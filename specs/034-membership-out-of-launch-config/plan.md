@@ -1,0 +1,119 @@
+# Implementation Plan: Project membership leaves the launch configuration
+
+**Branch**: `034-membership-out-of-launch-config` | **Date**: 2026-11-04 | **Spec**: [spec.md](spec.md)
+**Input**: Feature specification from `specs/034-membership-out-of-launch-config/spec.md`
+
+## Summary
+
+A repository's `.mcp.json` shrinks to an identity and one `parley` entry. Each machine's `node.json` becomes its Agents registry: one name per agent, how to start it, and which projects it is in, with an ownership line per project and an address where one is needed. One adapter holds a connection per project. One node per machine serves them all. The wire gains nothing for this, and no store schema changes. Existing repositories change through one command that shows its plan.
+
+## Approved by the owner, 2026-11-04
+
+1. **Retire, reinstate and purge stay per project.** Removing from the registry is separate, and refused while still included.
+2. **Enrolling needs no project.** `--into` does both in one line, so the one-project case stays one command.
+3. **Store rows do not get shorter (corrects what I said when you chose where the registry lives).** Nothing is enrolled through them any more, but each column is still used. Dropping any is a table rebuild on live stores, for little. See `research.md` R3.
+4. **One node per machine,** in place of #103's `parley-node-<project>`, because a checkout in two projects must be one process. See R4.
+5. **The move reports old permission rules and does not edit them.** After it, `mcp__parley-acme__*` stops matching and a person re-allows `mcp__parley__*`. Rules cannot be written to match both.
+6. **Until the move runs on a machine, its agents are told they are not enrolled.** Approved, and the owner added an install option that does the move in place: `install.ps1 -Migrate`, `install.sh --migrate`. It runs before the broker and node restart, so using it leaves no gap (FR-022a).
+7. **A line for an agent on another machine stays pending until accepted on that machine.** Auto Accept on the broker's machine cannot apply it. True on `main` today, but it is the main path of your example. See R8.
+8. **The smoke run goes first, as its own PR.** You chose to keep it in #103 before #103 paused.
+
+## Technical Context
+
+**Language/Version**: C# on .NET 10, plus Python for the plugin's hook and shell and PowerShell for install
+**Primary Dependencies**: Existing only: gRPC, the MCP server package, Terminal.Gui v2, Razor Pages. No new package
+**Storage**: Project stores unchanged at schema 6. `node.json` changes shape. No migration
+**Testing**: xUnit v3 on Microsoft.Testing.Platform; `[Unit]`, `[Integration]`, `[Slow]`
+**Target Platform**: Windows, Linux, macOS
+**Project Type**: Protocol, broker and tools
+**Performance Goals**: A record change reaches a running adapter within one minute (FR-012)
+**Constraints**: No route to SQLite from `Parley.Mcp`, `Setup`, `Client`, `Web`, `Terminal`. `Parley.Mcp` references neither `Broker` nor `Setup`. Live stores are kept. Loopback bind only
+**Scale/Scope**: Measured here: 24 checkouts, 5 in several projects. Large change: adapter, node, enrolment, three surfaces, plugin, docs, SPEC
+
+## Constitution Check
+
+| Principle or boundary | Result |
+|---|---|
+| I. Specification is the product | Pass. SPEC changes first (FR-024) |
+| II. No authority between agents | Pass. Unaffected |
+| **III. Identity fixed by the launch** | **Amendment needed.** Text says the name comes "from the environment its server was started with". It will come from this machine's registry, found by the checkout's identity, read once before the first turn. The guarantee stands: no operation takes a sender, and `project` selects a connection. It is stronger in one way: a commit can no longer choose a name (R6) |
+| IV. Terseness | Pass. Limits unchanged. A collection's limit applies across projects |
+| V. Invariants in storage | Pass. Schema unchanged. Note that uniqueness of names on a machine is file-level, held under the catalogue's exclusive hold, and the store's own checks stand |
+| Messages and files only cross | Pass. Each broker sees only its own. An agent's context already spans its projects |
+| Agent and operator surfaces apart | Pass. `project` is added to agent tools only. No operator operation moves |
+| No network bind | Pass. An address must be loopback unless hand-edited with today's warning |
+| A store has one broker | Pass |
+| Plugin ships no server config | **Reword.** It still ships none, but the rationale (a shared entry would give every repository one name) changes: the name now comes from the registry |
+| `CLAUDE.md` rule: accepting a line writes `.mcp.json` first | **Changes**: writes this machine's registry first |
+| `CLAUDE.md` rule: one launch key per project | **Goes**, along with `LaunchKey` |
+| SPEC §4.1 argument against a shared registry | **Changes** to: a name is unique per machine, and different machines' agents are told apart by `@machine`. Stores stay per project, so its isolation argument still holds |
+
+The amendments are owner-directed (2026-11-04). Re-check after design: no further violation.
+
+## Project Structure
+
+### Documentation
+
+```text
+specs/034-membership-out-of-launch-config/
+├── spec.md  plan.md  research.md  data-model.md  quickstart.md
+├── contracts/agent-tools-and-commands.md
+├── checklists/requirements.md
+└── tasks.md       (next: /speckit-tasks)
+```
+
+### Source Code
+
+```text
+src/Parley.Configuration/  NodeCatalogue.cs     registry: read, name, inclusions
+                           LaunchConfiguration.cs  identity and old-file detection only
+                           LaunchKey.cs         removed, and every use of it
+src/Parley.Mcp/            ServerOptions.cs     registry lookup replaces environment
+                           BrokerLink.cs        one per inclusion; retired stops one link
+                           AdapterLinks.cs      new: the links, watching the record
+                           ParleyTools.cs       `project`, and project on every result
+                           ChannelNudges.cs     counts per project
+                           ParleyInstructions.cs
+                           Program.cs           retired no longer ends the process
+src/Parley.Setup/          EnrollCommand, EnrollmentPlan, Enrolment, OwnershipLine,
+                           LaunchEntries, Registering, RepositoryProjects
+                           Move.cs              new: plan and apply
+src/Parley.Cli/            Program.cs, NodeCommand.cs   one node, a loop per project
+src/Parley.Headless/       unchanged in shape
+src/Parley.Terminal/, src/Parley.Web/   add, withdraw, accept use the registry
+plugins/parley/            hook reads through `parley waiting`; commands; skill
+install.ps1, install.sh    --agent-only; tell the person to run the move
+SPEC.md, CLAUDE.md, .specify/memory/constitution.md, docs/, README.md
+```
+
+## Order of work
+
+Each is a separately reviewable step. 0 and 1 are separate PRs; the rest land together, because no working state exists halfway.
+
+0. **Smoke run**, own PR off `main`, from #103's test and CI changes (R7).
+1. **Small carried pieces**, own PR if clean: `--keep-trying`, pings, `BrokerEndpoint.Read`, `JoinRequest.protocol_version`. They fix real things today.
+2. **SPEC and constitution**, for the owner to read, before code.
+3. **Registry**: shape, reading, writing in place. Tests from `data-model.md`.
+4. **Adapter**: links, `project`, failure per project. The real-client step of `quickstart.md` §2 runs **here**, early, because it can stop the design.
+5. **Node**: a loop per project, one table.
+6. **Enrolment and surfaces**, then `LaunchKey` removed.
+7. **The move**, and a dry run on a copy of real data.
+8. **Install migrate option, plugin, docs including the upgrade guide, install scripts, agent-only**.
+9. **Review gate.** The owner decides how far it goes.
+
+## Risks
+
+- **A resident agent without tools fails silently** if `parley` is not loaded in a non-interactive session. Docs say it loads, and stream-json is inferred. Step 4 proves it.
+- **The adapter's two jobs mix**: 2,139 lines of `ParleyTools` get a new argument on each tool. A wrong link choice sends to the wrong project, so one function picks the link and a source scan holds that every tool goes through it.
+- **A fleet stops at install** when installed without the migrate option, until the move runs (item 6 above). The install message must be loud. `-Force -Hidden` runs with nobody watching, so it cannot prompt: without a yes given in advance, the migrate option there shows the plan and changes nothing.
+- **Size.** This is larger than #103. The review rounds have been expensive at #103's size, which is the reason for the two early PRs.
+
+## Version
+
+Protocol 0.13 (from `JoinRequest`), schema 6, and a minor version bump because it breaks how repositories are configured. Bumped in the commit that changes shipped behaviour.
+
+## Complexity Tracking
+
+| Violation | Why needed | Simpler alternative rejected because |
+|---|---|---|
+| Principle III's wording amended | The owner's decision removes the name from the launch environment | Keeping `PARLEY_AGENT` in the entry leaves a role in a checked-in file, which FR-001 forbids |
