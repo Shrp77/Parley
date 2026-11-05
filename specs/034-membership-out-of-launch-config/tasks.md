@@ -64,6 +64,7 @@
 - [ ] T026 [P] [US1] Change counts to per project in `src/Parley.Mcp/ChannelNudges.cs`, and describe several projects in `src/Parley.Mcp/ParleyInstructions.cs`
 - [ ] T027 [US1] Change `parley_inbox` in `src/Parley.Mcp/ParleyTools.cs` to collect across links within one collection's limit, leaving the rest waiting and counted
 - [ ] T028 [US1] Make the attach report `owns` from the inclusion, and reattach one link when its line changes, in `src/Parley.Mcp/AdapterLinks.cs`
+- [ ] T028a [US1] Remove the restart after a first line is accepted automatically (owner, 2026-11-05): `RefreshAgent` in `proto/parley.proto`, `RequestRefresh` in `src/Parley.Server/NodesService.cs`, `RefreshAsync` in `src/Parley.Server/BrokerRuntime.cs` and its caller in `src/Parley.Cli/ServeCommand.cs`, the `Refresh` case in `src/Parley.Cli/NodeCommand.cs`, and `RefreshDueAsync` and `RefreshSentAsync` in `src/Parley.Store/OwnershipQuestionRepository.cs`, with `tests/Parley.Cli.Tests/NodeRefreshTests.cs` and `ARefreshedAgentIsGivenATurnTests.cs`. Keep the `restart_sent` and `refreshed_utc` columns, so no migration. The wire changes, so the protocol moves to 0.14 in `src/Parley.Core/ProtocolVersion.cs` and `SPEC.md` §18
 - [ ] T029 [US1] Mutate the link choice, the ambiguity refusal, the workspace check and the old-file refusal; watch each fail; restore
 
 ## Phase 5: User Story 1a, enrol once (P1)

@@ -161,6 +161,7 @@ A person installs this version on a machine with enrolled repositories and live 
 - **FR-010**: One project's failure MUST NOT affect another's: a broker that is down, refuses the agent, or has retired the agent stops that project only, and the adapter says so.
 - **FR-011**: A checkout MUST remain one running process and one launch per machine (SPEC §11.7, §12), whichever projects asked for it.
 - **FR-012**: Changes to the record MUST reach a running adapter within one minute, with no restart: a new membership connects, and a withdrawn one disconnects.
+- **FR-012a**: Accepting an ownership line MUST NOT restart an agent. The change reaches peers through FR-012's reattach, so the node's restart after a first line accepted automatically is removed. This is the one wire change of this feature, and it names no project.
 - **FR-013**: A checkout in no project on this machine MUST still start its adapter, which tells the agent in words that it is in none and how a person enrols it.
 
 **Enrolling and withdrawing**
@@ -187,7 +188,7 @@ A person installs this version on a machine with enrolled repositories and live 
 
 - **FR-024**: `SPEC.md` MUST change first: §4.1 (a catalogue saying nothing about projects, and its argument that a shared registry forces one naming convention), §4.1.1 (identity and names from the launch environment, and a name per project), §12 ("what a project calls a checkout is declared by the checkout"), §12.3, and the rule that accepting a line writes to the repository. The rule that the protocol has no concept of a project stays. `CLAUDE.md`, `docs/` and the plugin's commands and hook MUST state the new rule as the only one.
 - **FR-024a**: Every new or changed command and install option MUST be documented where a person looks for it: the command's own help, `README.md`, `docs/configuration.md`, `docs/operating.md`, `docs/launch-configuration.md` and the plugin's setup commands, with the move and the install option given as an upgrade guide. A test MUST hold that each one documented exists and each one that exists is documented.
-- **FR-025**: Tool names and instructions an agent reads MUST describe one adapter serving several projects. The protocol version MAY stay unchanged if no wire message changes.
+- **FR-025**: Tool names and instructions an agent reads MUST describe one adapter serving several projects.
 
 ### Key Entities
 
