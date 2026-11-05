@@ -1,6 +1,6 @@
 # Contract: what agents and people see
 
-The wire does not change for this feature (FR-007). `JoinRequest.protocol_version` comes over from #103 for its own reason, and takes protocol 0.13.
+No wire message names a project (FR-007). The only wire change here removes `RefreshAgent` (FR-012a), which takes protocol 0.14.
 
 ## Agent tools
 

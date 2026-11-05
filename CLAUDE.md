@@ -21,7 +21,7 @@ Read `SPEC.md` before changing protocol behaviour. Open design questions live in
 - Feature 035, Material 3 across the web console, is merged: `specs/035-material-3-web-ui/`, with its audit
   of every page and control in `audit.md`.
   Feature 027, session-owned delivery, is not committed yet; its plan predates the rule above and must move its schema
-  change into migration 012 (011 holds a person's freeze on an agent, 003 holds file problems, 004 when an agent was first asked what it owns and first refreshed,
+  change into migration 013 (012 holds feature 034's Agents registry, 011 holds a person's freeze on an agent, 003 holds file problems, 004 when an agent was first asked what it owns and first refreshed,
   005 a message's limit and the record of its length, 006 conversation links, moves and move notices, 007 image file names,
   008 where a move falls among the messages, 009 who read the exchange history, 010 the message indexes).
 - Feature 037, images in the conversation, a Media view and recipient chips, is merged:
@@ -29,12 +29,12 @@ Read `SPEC.md` before changing protocol behaviour. Open design questions live in
   its leading bytes are checked (SPEC.md §9.5); `read_shared_file` reads a file as the person and records nothing.
 - Feature 036, the Inbox following an exchange after it is answered (In flight, Closed, follow-up, `exchange #N`
   references), is merged: `specs/036-inbox-follows-exchanges/`.
-- Feature 038, a person stopping or restarting an agent its node started (SPEC.md §11.1's fourth way an agent ends), is
+- Feature 038, a person stopping or restarting an agent its node started (SPEC.md §11.1's third way an agent ends), is
   merged: `specs/038-stop-and-restart-agents/`. The node waits for the turn; it ends a process, never work.
 - Feature 039, background work an agent starts and ends a turn with, shown as waiting on its background work (SPEC.md §11.6), is merged:
   `specs/039-background-work/`.
 - Feature 040, agents reading the exchange history (`read_exchange`, `search_history`, each read shown to the person), is
-  merged: `specs/040-agent-history/`. It took migration 009; feature 027's moves to 012. A read is a
+  merged: `specs/040-agent-history/`. It took migration 009; feature 027's moves to 013. A read is a
   bounded, framed record that changes nothing, and the person is shown each reader (SPEC.md §5.8).
 <!-- SPECKIT START -->
 - Feature 041, a graph panel pinned to every console page and a person's freeze on an agent (SPEC.md §14), is merged:
@@ -50,7 +50,10 @@ Read `SPEC.md` before changing protocol behaviour. Open design questions live in
 - Feature 043, named background tasks (each task an agent runs in the background shown to the person by name, with a
   description and a link the agent gives through `parley_describe_background`), is in PR #115 on top of 042:
   `specs/043-background-task-names/`. Nothing is stored: the broker holds names in memory beside the count (SPEC.md §11.6).
-Current plan: `specs/043-background-task-names/plan.md`
+- Feature 034, project membership leaving `.mcp.json` for one Agents registry per machine that projects include agents from,
+  is in progress on its own branch: read `specs/034-membership-out-of-launch-config/`. Until it merges, that branch's `SPEC.md`
+  and this file state the rule it is building towards, ahead of its code. It takes migration 012.
+Current plan: `specs/034-membership-out-of-launch-config/plan.md`
 <!-- SPECKIT END -->
 - A person speaks to an agent only with a Request. An agent's row menu in the terminal has one
   ownership entry, *What this agent is responsible for* (`Alt+n`).
@@ -141,7 +144,7 @@ in §10.2 (`force_conclude` is not `conclude`) is too thin alone.
 and `DriftTests` asserts both screens bind every `BrokerClient` operation. Everything a person
 does to a deployment is the terminal's, and the web console also creates a project, enrols repositories, and retires,
 reinstates and purges agents; a project is removed or renamed only in the terminal. Renaming is two steps, removing it and naming the new one, which
-leave the conversations in the old store and every enrolled repository naming the old project until it is enrolled again.
+leave the conversations in the old store and every machine's Agents registry naming the old project until each withdraws it.
 The command line keeps `serve`, `up`, `autostart`,
 `use`, `project list`, `enroll`, `registry`, `open`, `waiting`, `files`, `web-ui` and `terminal`
 (the last two start their own tools); every other operator verb exits 64 and names the terminal.
@@ -165,12 +168,14 @@ The command line keeps `serve`, `up`, `autostart`,
 - A POST-only `[BindProperty]` is `[FromForm]`, and an `OnPost` parameter names its source (`[FromQuery]` only on
   purpose, as Files' Open). Forms post back to their own page and an agent's message renders as live links, so a
   field a form left out would otherwise come from the link. `FormBindingTests` holds it.
-- A repository may be enrolled in several projects. Its launch key in `.mcp.json` is `parley`
-  (always read) or `parley-<project>`; `LaunchKey` in Parley.Configuration is the one
-  implementation. An agent's identity is `parleyAgentId` in `.mcp.json`, and the per-machine
-  catalogue (`node.json`) is keyed by it. The name is only what is shown: the adapter reports the
-  identity on attach as a label, never authority, and an attach under a new name from the same
-  repository on the same machine renames the agent (§4.1.1).
+- Project membership belongs to the machine (§4.1.2). A repository's `.mcp.json` holds `parleyAgentId`
+  and one `parley` entry with no settings, and no surface writes a project, broker address, machine,
+  role or ownership line to a repository. Each machine's Agents registry (`node.json`) is keyed by the
+  identity and holds the agent's one name, how to start it, and its inclusions: per project, an
+  ownership line and any broker address. One adapter serves all of a checkout's projects on a machine;
+  its tools take an optional `project`, and with several, an act that names none is refused. The name is
+  only what is shown: the adapter reports the identity on attach as a label, never authority, and an
+  attach under a new name from the same repository on the same machine renames the agent (§4.1.1).
 - No surface writes a launch configuration for an agent whose machine is not this one.
 
 **Seats.** The broker provides two participants in every project, neither with a machine:
@@ -383,8 +388,9 @@ implementation detail, and needs to be argued.
   second launcher says so and exits. The lock file is never deleted on release, only by
   `project remove --destroy`.
 - **The plugin ships no MCP server configuration.** Claude Code keeps a plugin's configuration
-  in user scope, so a bundled server would hand every repository the same `PARLEY_AGENT`. The
-  agent's name comes from the launch environment, and the whole trust model rests on that. An
+  in user scope, so a bundled server would start in every folder a person opens, enrolled or not. A
+  repository's own entry says Parley runs there, its machine's Agents registry gives the name, and the
+  whole trust model rests on that. An
   integration for another client belongs beside `plugins/parley`, not inside `src`.
 
 ## Behaviours worth knowing
@@ -408,9 +414,10 @@ Decided and built. The reasoning is in `SPEC.md`, the feature's `research.md` an
 - **Message payloads are inert data** (§13). Addressing is never parsed out of a payload: an
   `@agent` completion is a chip recorded beside the text and removed at the send. An ownership
   discussion is recognised by its conversation identifier, never by a marker in a payload.
-- **Accepting an ownership line writes `PARLEY_OWNS` to the repository's `.mcp.json` first,
-  then records it** (`record_ownership`). It never writes `agents.owns`, which is filled from
-  the launch environment on attach, so *pending* is a comparison of two observations.
+- **Accepting an ownership line writes it to this machine's inclusion in the Agents registry first,
+  then records it** (`record_ownership`). With no inclusion it creates none and says so. It never
+  writes `agents.owns`, which is filled from the registry on attach, so *pending* is a comparison of
+  two observations.
 - **Turns.** The node reports each turn's start and end (`Nodes.ReportTurn`). Running turns
   live in the broker's memory, not a table. An older node reads as *unknown*, never *stopped*.
   A permission-refused stop is flagged at once.
