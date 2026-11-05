@@ -42,8 +42,8 @@
 - [X] T013 Rewrite `SPEC.md` §4.1, §4.1.1, §12 and §12.3, and add a section on the Agents registry and one adapter, keeping "the protocol has no concept of a project"; sweep so the new rule is the only statement
 - [X] T014 Amend Principle III and the plugin boundary's rationale in `.specify/memory/constitution.md`, and the launch-key, `PARLEY_OWNS` and `.mcp.json` rules in `CLAUDE.md`
 - [X] T015 Run `tests/Parley.Spec.Tests` and show the owner the SPEC diff
-- [ ] T016 Write failing tests for the shapes and rules in `data-model.md` in `tests/Parley.Cli.Tests/AgentsRegistryTests.cs`: duplicate names, hostile `projects` values, unknown members kept, an old line reads as not moved, no read of any repository file
-- [ ] T017 Change `src/Parley.Configuration/NodeCatalogue.cs` to the registry: `name`, `projects`, `owns`, `broker`, read through `StrictJson`; `Announceable(project)` reads only this file
+- [X] T016 Write failing tests for the shapes and rules in `data-model.md` in `tests/Parley.Cli.Tests/AgentsRegistryTests.cs`: duplicate names, hostile `projects` values, unknown members kept, an old line reads as not moved, no read of any repository file
+- [X] T017 Change `src/Parley.Configuration/NodeCatalogue.cs` to the registry: `name`, `projects`, `owns`, `broker`, read through `StrictJson`; `Announceable(project)` reads only this file
 - [ ] T018 Add registry writes in `src/Parley.Setup/Catalogues.cs` that edit an agent's fields in place under the exclusive hold; replace `List` and `Unlist` in `src/Parley.Setup/Enrolment.cs`; add a source scan that no path replaces a whole agent object
 - [ ] T019 Reduce `src/Parley.Configuration/LaunchConfiguration.cs` to finding `.mcp.json`, reading `parleyAgentId` and detecting an old file; carry the search from `src/Parley.Configuration/MachineBlock.cs` (`LocatedLaunch.Find`) without blocks
 

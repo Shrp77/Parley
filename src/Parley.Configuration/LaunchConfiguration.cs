@@ -185,18 +185,3 @@ public sealed record LaunchConfiguration
             : null;
 }
 
-/// <summary>One catalogued checkout, and what it says it is called.</summary>
-/// <param name="Identity">Which agent it is.</param>
-/// <param name="Workspace">Where it is, or null when the catalogue does not say.</param>
-/// <param name="Memberships">What each project calls it, empty when it declares nothing or could not be read.</param>
-/// <param name="Problem">Why its launch configuration could not be read, or null.</param>
-/// <remarks>
-/// <b>The problem travels with the entry rather than being thrown.</b> One unreadable repository must not
-/// stop a node announcing the rest, and it must not vanish either: an agent that cannot be addressed for a
-/// reason nothing states is the shape of defect this feature exists to remove.
-/// </remarks>
-public sealed record CataloguedWorkspace(
-    AgentIdentity Identity,
-    string? Workspace,
-    IReadOnlyList<LaunchMembership> Memberships,
-    string? Problem);
