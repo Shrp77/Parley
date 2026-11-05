@@ -15,22 +15,22 @@
 
 **Purpose**: Under-five-minute run and the gate change, off `main`, with no shipped code. Decided in `research.md` R7.
 
-- [ ] T001 Create branch `smoke-run` off `main`; carry `[Slow]` from `tests/TestCategories.cs` and the attribute on each class marked in #103, under `tests/`
-- [ ] T002 Carry the smoke category and 300 s warning in `scripts/test.ps1`, and `scripts/pull-test-metrics.ps1`
-- [ ] T003 Carry `.github/workflows/smoke.yml` and the comments in `.github/workflows/nightly.yml` and `build.yml`
-- [ ] T004 Carry the piped-output hang fix in `tests/Parley.Mcp.Tests/WaitingHookRunTests.cs`, without tests that need #103's code
-- [ ] T005 Carry the gate wording in `review/README.md`, `CLAUDE.md` and `.specify/memory/constitution.md`
-- [ ] T006 Run `pwsh scripts/test.ps1 -Category Smoke`, confirm under 300 s, and confirm the same test count as `main` less `[Slow]`; open the PR; merge only with the owner's yes
+- [X] T001 Create branch `smoke-run` off `main`; carry `[Slow]` from `tests/TestCategories.cs` and the attribute on each class marked in #103, under `tests/`
+- [X] T002 Carry the smoke category and 300 s warning in `scripts/test.ps1`, and `scripts/pull-test-metrics.ps1`
+- [X] T003 Carry `.github/workflows/smoke.yml` and the comments in `.github/workflows/nightly.yml` and `build.yml`
+- [X] T004 Carry the piped-output hang fix in `tests/Parley.Mcp.Tests/WaitingHookRunTests.cs`, without tests that need #103's code
+- [X] T005 Carry the gate wording in `review/README.md`, `CLAUDE.md` and `.specify/memory/constitution.md`
+- [X] T006 Run `pwsh scripts/test.ps1 -Category Smoke`, confirm under 300 s, and confirm the same test count as `main` less `[Slow]`; open the PR; merge only with the owner's yes
 
 ## Phase 2: Small carried pieces, their own PR (Setup)
 
 **Purpose**: Fixes that stand alone, off `main`, after Phase 1.
 
-- [ ] T007 Carry `BrokerEndpoint.Read`'s refusal of userinfo, path, query and fragment in `src/Parley.Core/BrokerEndpoint.cs`, with its tests
-- [ ] T008 Carry `--keep-trying`, `IsAnOutage` and `WaitOutAsync` in `src/Parley.Cli/NodeCommand.cs` and `src/Parley.Cli/Program.cs`, with `SilentRelay` tests from `tests/Parley.Cli.Tests/AMachineWithOnlyATunnelTests.cs`
-- [ ] T009 Carry HTTP/2 pings in `src/Parley.Server/ParleyServer.cs` and the node's channel in `src/Parley.Cli/Program.cs`
-- [ ] T010 Carry `JoinRequest.protocol_version` and its check in `proto/parley.proto` and `src/Parley.Server/NodesService.cs`, with protocol 0.13 in `src/Parley.Core/ProtocolVersion.cs`, `SPEC.md` §4.0 and §18, and a version bump in `Directory.Build.props`
-- [ ] T011 Mutate each carried guard so it still compiles, watch a test fail, restore, touch restored files; open the PR; merge only with the owner's yes
+- [X] T007 Carry `BrokerEndpoint.Read`'s refusal of userinfo, path, query and fragment in `src/Parley.Core/BrokerEndpoint.cs`, with its tests
+- [X] T008 Carry `--keep-trying`, `IsAnOutage` and `WaitOutAsync` in `src/Parley.Cli/NodeCommand.cs` and `src/Parley.Cli/Program.cs`, with `SilentRelay` tests from `tests/Parley.Cli.Tests/AMachineWithOnlyATunnelTests.cs`
+- [X] T009 Carry HTTP/2 pings in `src/Parley.Server/ParleyServer.cs` and the node's channel in `src/Parley.Cli/Program.cs`
+- [X] T010 Carry `JoinRequest.protocol_version` and its check in `proto/parley.proto` and `src/Parley.Server/NodesService.cs`, with protocol 0.13 in `src/Parley.Core/ProtocolVersion.cs`, `SPEC.md` §4.0 and §18, and a version bump in `Directory.Build.props`
+- [X] T011 Mutate each carried guard so it still compiles, watch a test fail, restore, touch restored files; open the PR; merge only with the owner's yes
 
 ## Phase 3: Foundational: spec, then registry
 
@@ -143,6 +143,7 @@
 ## Phase 11: Review and merge
 
 - [ ] T066 **By hand** on a throwaway machine or container: `quickstart.md` §5 step 4 and §6 step 7. On a real second machine: §3 step 5. Record what ran and what did not in the PR
+- [ ] T066a **By hand, remote testing** with a real second machine over a real ssh tunnel, as #105 was only tested on one machine through a loopback relay. Check that `parley up --keep-trying` waits for a tunnel that comes up later, rejoins after the tunnel drops, and notices a far end that dies with its sockets still open, on both sides; that a node on another protocol version is refused; and that an agent-only machine with no broker of its own works through the tunnel. Record what ran and what did not in the PR
 - [ ] T067 Run the review gate as the owner directs, with the safety brief from `review-probes-must-not-reach-the-live-broker`. Record runs in `REVIEW-LEDGER.md`
 - [ ] T068 Add the `full-tests` label for a full CI run on the final commit; confirm smoke on the merging commit; run the hygiene check, including untracked files
 - [ ] T069 Ask the owner to merge. After merge, close #103 unmerged with a pointer to this feature, and the owner runs the move on the live machine
