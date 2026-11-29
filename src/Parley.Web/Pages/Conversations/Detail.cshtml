@@ -226,7 +226,7 @@ else
         <p class="composer-to" id="to-summary" aria-live="polite"></p>
         @* Choosing who it goes to from the box itself (the person's feedback on feature 042): it opens the conversation's
            own list of who to write to, the one the rail's command opens, so there is one list and one way to tick it. *@
-        <button type="button" class="quiet choose-to" id="choose-to" hidden><span class="icon" aria-hidden="true">group</span> Choose recipients</button>
+        <button type="button" class="quiet choose-to" id="choose-to" title="Choose recipients" hidden><span class="icon" aria-hidden="true">group</span> <span class="choose-to-label">Choose recipients</span></button>
         @* A send that went as asked needs no reading, so what became of it waits behind the icon. *@
         @if (Model.SentAsAsked)
         {
@@ -363,7 +363,13 @@ else
                 named.forEach(function (name) {
                     var chip = document.createElement("span");
                     chip.className = "chip to-chip";
-                    chip.appendChild(document.createTextNode(name));
+                    chip.title = name;
+
+                    // In a span of its own so a long name is cut with an ellipsis rather than wrapped (components.css).
+                    var label = document.createElement("span");
+                    label.className = "to-name";
+                    label.textContent = name;
+                    chip.appendChild(label);
 
                     var x = document.createElement("button");
                     x.type = "button";
