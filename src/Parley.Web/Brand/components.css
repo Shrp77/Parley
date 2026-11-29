@@ -1879,8 +1879,19 @@ details.dgrid-row[open] > summary, details.dgrid-row[open] > summary:hover {
 .chip-x { min-height: 0; width: 1.5rem; height: 1.5rem; padding: 0; border-radius: 50%; color: var(--md-sys-color-on-surface-variant); background: transparent; }
 .chip-x:hover, .chip-x:focus-visible { color: var(--md-sys-color-on-surface); background: color-mix(in srgb, var(--md-sys-color-on-surface) var(--md-sys-state-hover), transparent); }
 
-/* Who a message goes to, one input chip each, on the composer's To line. */
-.composer-to .to-chip { margin: 0.1rem 0.25rem 0.1rem 0; min-height: 1.75rem; }
+/* Who a message goes to, one input chip each, on the composer's To line. **One line, however long the names**: a
+   long name wrapped a piece at a time, and on a phone the line grew until it hid the conversation being answered
+   (the person's report, exchange #64). A name is cut with an ellipsis and given whole in the chip's title, and chips
+   that do not fit scroll sideways rather than wrap. */
+.composer-bar .composer-to { display: flex; align-items: center; flex-wrap: nowrap; gap: 0.25rem; overflow-x: auto; overflow-y: hidden; white-space: nowrap; overflow-wrap: normal; scrollbar-width: thin; }
+.composer-to .to-chip { flex: 0 1 auto; min-width: 7rem; max-width: 16rem; margin: 0.1rem 0; min-height: 1.75rem; }
+/* On a phone the button is its icon alone, so the names have the width; its title and words still name it. */
+@media (max-width: 600px) {
+    .composer-bar .choose-to-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+    .composer-bar .choose-to { flex: none; padding-inline: 0.6rem; }
+}
+.composer-to .to-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.composer-to .chip-x { flex: none; }
 
 /* A placed file, in the transcript where it was placed and in Media (SPEC.md 9.5). The browser scales the
    original; nothing here makes a smaller copy. */

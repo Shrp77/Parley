@@ -181,6 +181,26 @@ public sealed partial class MaterialTokensTests
         }
     }
 
+    /// <summary>The composer's To line is one line however long the names, so on a phone it never hides the conversation.</summary>
+    /// <remarks>A long agent name wrapped a piece at a time, and the line grew until it took the screen (the person's
+    /// report, exchange #64). Each name sits in a span the stylesheet cuts with an ellipsis, the chip carries it whole as
+    /// its title, and on a phone the button beside the line is its icon alone.</remarks>
+    [Fact]
+    public void The_to_line_stays_one_line_whatever_the_names()
+    {
+        var css = File.ReadAllText(InRepository(Path.Combine("src", "Parley.Web", "Brand", "components.css")));
+        var page = File.ReadAllText(InRepository(Path.Combine("src", "Parley.Web", "Pages", "Conversations", "Detail.cshtml")));
+
+        Assert.Matches(@"\.composer-bar \.composer-to \{[^}]*flex-wrap: nowrap;[^}]*overflow-x: auto;[^}]*white-space: nowrap;", css);
+        Assert.Matches(@"\.composer-to \.to-name \{[^}]*overflow: hidden;[^}]*text-overflow: ellipsis;[^}]*white-space: nowrap;", css);
+        Assert.Matches(@"\.composer-to \.to-chip \{[^}]*min-width: 7rem;[^}]*max-width: 16rem;", css);
+        Assert.Matches(@"@media \(max-width: 600px\) \{\s*\.composer-bar \.choose-to-label \{[^}]*clip-path: inset\(50%\);", css);
+
+        Assert.Contains("chip.title = name;", page, StringComparison.Ordinal);
+        Assert.Contains("label.className = \"to-name\";", page, StringComparison.Ordinal);
+        Assert.Contains("<span class=\"choose-to-label\">Choose recipients</span>", page, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Every_control_shows_material_3s_focus_indicator()
     {
