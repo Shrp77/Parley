@@ -68,6 +68,24 @@
             } catch (e) { }
         })();
     </script>
+    @* **A page drawn as the answer to a form is remembered as a plain load of its address** (the person's report,
+       exchange #58). Most of the console's forms answer with the page itself, so the browser kept the entry as a form it
+       had sent: a reload had to send it again, and Chrome on Android said ERR_CACHE_MISS instead. Replacing the entry
+       makes a reload, or a return to it, load the page afresh and send nothing. The handler is taken off the address,
+       because a GET naming a POST's handler is no page. Words a failed send kept in the box go with a reload, as the
+       draft script has already let them go at the send. *@
+    @if (Microsoft.AspNetCore.Http.HttpMethods.IsPost(Context.Request.Method))
+    {
+        <script data-forget-the-post>
+            (function () {
+                try {
+                    var plain = new URL(location.href);
+                    plain.searchParams.delete("handler");
+                    history.replaceState(history.state, "", plain.pathname + plain.search + plain.hash);
+                } catch (e) { }
+            })();
+        </script>
+    }
     <title>@ViewData["Title"] — Parley console</title>
     <link rel="icon" href="/brand/icon.png" type="image/png" />
     @* Inline rather than a file, because a file has to survive `dotnet pack` into the tool that
