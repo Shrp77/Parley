@@ -18,11 +18,31 @@ A repository's `.mcp.json` shrinks to an identity and one `parley` entry. Each m
 7. **A line for an agent on another machine stays pending until accepted on that machine.** Auto Accept on the broker's machine cannot apply it. True on `main` today, but it is the main path of your example. See R8.
 8. **The smoke run goes first, as its own PR.** You chose to keep it in #103 before #103 paused.
 
+## Since the plan was written (refreshed 2026-11-30, rebased on `main` at 0.65.13)
+
+Phases 1 and 2 merged as #104 and #105. Features 035 to 043 merged after the plan was written, and each adds work here:
+
+| Merged | What it adds to this feature |
+|---|---|
+| 038 stop, restart, kill | `restart` reads the agent's launch afresh: from the registry entry now. One process serves every project the agent is in, so a stop or restart asked in one project ends it for all of them (open question Q1) |
+| 041 freeze | A freeze is kept per agent per project, but stops the one process. Whether another project may start it again is open question Q1 |
+| 039, 043 background work and names | The node reports background work per process; with one process in several projects it reports to each project's broker. `parley_describe_background` takes `project` like every tool |
+| 040 history reads | `parley_read_exchange` and `parley_search_history` take `project` |
+| 037 images, 036 Inbox | No change beyond `project` on the file tools |
+| 042 console layout | The web console enrols and withdraws (`Projects/Enrol`, `AgentWithdrawal`), and its *All Agents* page already lists every agent across projects. That page is where a person picks an agent from the registry to include in a project (T035a) |
+| 038 refresh rule | SPEC §11.1 now lists three endings and `kill`, with the refresh gone (T028a) |
+
+The SPEC.md and CLAUDE.md conflicts from the rebase were resolved toward `main`'s text, with 034's registry wording applied over it.
+
+### Open questions for the owner
+
+- **Q1. One process, several projects, one freeze.** A person stops, restarts or freezes an agent in one project. The agent's one process serves every project it is in. Does the act end it everywhere, and may another project's work start it again while it is frozen in this one?
+
 ## Technical Context
 
 **Language/Version**: C# on .NET 10, plus Python for the plugin's hook and shell and PowerShell for install
 **Primary Dependencies**: Existing only: gRPC, the MCP server package, Terminal.Gui v2, Razor Pages. No new package
-**Storage**: Project stores unchanged at schema 6. `node.json` changes shape. No migration
+**Storage**: Project stores unchanged at schema 11. `node.json` changes shape. No migration
 **Testing**: xUnit v3 on Microsoft.Testing.Platform; `[Unit]`, `[Integration]`, `[Slow]`
 **Target Platform**: Windows, Linux, macOS
 **Project Type**: Protocol, broker and tools
@@ -110,7 +130,7 @@ Each is a separately reviewable step. 0 and 1 are separate PRs; the rest land to
 
 ## Version
 
-Protocol 0.13 (from `JoinRequest`), schema 6, and a minor version bump because it breaks how repositories are configured. Bumped in the commit that changes shipped behaviour.
+Protocol 0.21 today, 0.22 once the refresh leaves the wire (T028a); schema 11, unchanged; and a minor version bump because it breaks how repositories are configured. Bumped in the commit that changes shipped behaviour.
 
 ## Complexity Tracking
 

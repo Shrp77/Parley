@@ -4709,8 +4709,8 @@ the next restart or by the next work for it, as any agent is. Killing the broker
 **A freeze keeps an agent stopped until the broker next starts, or until the person unfreezes it.** A person who is about to restart
 the machine, or log off, freezes the agents that would otherwise start at once (`freeze`, §10.2): the broker records it in the agent's
 row and honours it at the one place it asks a node to start an agent or give it a turn, so new work, a message and `start` all find
-it. A restart starts an agent again and a refresh after an accepted ownership line does too, so `restart` is refused for a frozen
-agent and a refresh waits for the unfreeze. It is the person's alone, per agent. It ends the process the way `stop` does (once the
+it. A restart starts an agent again, so `restart` is refused for a frozen
+agent. It is the person's alone, per agent. It ends the process the way `stop` does (once the
 turn is over, never mid-turn) and closes, moves and answers nothing: the work stays open and waits. An agent that was already being
 started when it was frozen is stopped the same way when it attaches. The freeze belongs to the agent's row: a rename (§4.1.1) carries
 it to the new name, and a purge ends it with the row, so a name registered again later is not frozen. This is a recorded reduction in the rule above, decided by the owner on

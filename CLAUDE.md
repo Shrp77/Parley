@@ -21,7 +21,7 @@ Read `SPEC.md` before changing protocol behaviour. Open design questions live in
 - Feature 035, Material 3 across the web console, is merged: `specs/035-material-3-web-ui/`, with its audit
   of every page and control in `audit.md`.
   Feature 027, session-owned delivery, is not committed yet; its plan predates the rule above and must move its schema
-  change into migration 013 (012 holds feature 034's Agents registry, 011 holds a person's freeze on an agent, 003 holds file problems, 004 when an agent was first asked what it owns and first refreshed,
+  change into migration 012 (011 holds a person's freeze on an agent, 003 holds file problems, 004 when an agent was first asked what it owns and first refreshed,
   005 a message's limit and the record of its length, 006 conversation links, moves and move notices, 007 image file names,
   008 where a move falls among the messages, 009 who read the exchange history, 010 the message indexes).
 - Feature 037, images in the conversation, a Media view and recipient chips, is merged:
@@ -34,7 +34,7 @@ Read `SPEC.md` before changing protocol behaviour. Open design questions live in
 - Feature 039, background work an agent starts and ends a turn with, shown as waiting on its background work (SPEC.md §11.6), is merged:
   `specs/039-background-work/`.
 - Feature 040, agents reading the exchange history (`read_exchange`, `search_history`, each read shown to the person), is
-  merged: `specs/040-agent-history/`. It took migration 009; feature 027's moves to 013. A read is a
+  merged: `specs/040-agent-history/`. It took migration 009; feature 027's moves to 012. A read is a
   bounded, framed record that changes nothing, and the person is shown each reader (SPEC.md §5.8).
 <!-- SPECKIT START -->
 - Feature 041, a graph panel pinned to every console page and a person's freeze on an agent (SPEC.md §14), is merged:
@@ -52,7 +52,7 @@ Read `SPEC.md` before changing protocol behaviour. Open design questions live in
   `specs/043-background-task-names/`. Nothing is stored: the broker holds names in memory beside the count (SPEC.md §11.6).
 - Feature 034, project membership leaving `.mcp.json` for one Agents registry per machine that projects include agents from,
   is in progress on its own branch: read `specs/034-membership-out-of-launch-config/`. Until it merges, that branch's `SPEC.md`
-  and this file state the rule it is building towards, ahead of its code. It takes migration 012.
+  and this file state the rule it is building towards, ahead of its code. It changes `node.json` and no store schema.
 Current plan: `specs/034-membership-out-of-launch-config/plan.md`
 <!-- SPECKIT END -->
 - A person speaks to an agent only with a Request. An agent's row menu in the terminal has one

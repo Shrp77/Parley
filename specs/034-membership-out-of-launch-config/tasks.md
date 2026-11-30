@@ -61,10 +61,12 @@
 - [ ] T023 [US1] Change `src/Parley.Mcp/BrokerLink.cs` and `src/Parley.Mcp/Program.cs` so a retired agent stops one link rather than ending the process
 - [ ] T024 [US1] **By hand, stop-the-line**: with T021 to T023 and one tool, run a real client from a one-entry `.mcp.json`, interactive and node-started in stream-json mode, per `quickstart.md` §2. Record approvals, prompts and tool names in `research.md` R1. If a node-started agent has no tools, stop and tell the owner
 - [ ] T025 [US1] Add `project` and one link-choosing function to every tool in `src/Parley.Mcp/ParleyTools.cs`; every result and collected item names its project; add a source scan in `tests/Parley.Mcp.Tests` that every tool goes through that function
+- [ ] T025a [US1] Give `parley_read_exchange`, `parley_search_history`, `parley_describe_background` and `parley_propose_roadmap` (features 040, 043 and the roadmap) `project` through the same link-choosing function
 - [ ] T026 [P] [US1] Change counts to per project in `src/Parley.Mcp/ChannelNudges.cs`, and describe several projects in `src/Parley.Mcp/ParleyInstructions.cs`
 - [ ] T027 [US1] Change `parley_inbox` in `src/Parley.Mcp/ParleyTools.cs` to collect across links within one collection's limit, leaving the rest waiting and counted
 - [ ] T028 [US1] Make the attach report `owns` from the inclusion, and reattach one link when its line changes, in `src/Parley.Mcp/AdapterLinks.cs`
 - [ ] T028a [US1] Remove the restart after a first line is accepted automatically (owner, 2026-11-05): `RefreshAgent` in `proto/parley.proto`, `RequestRefresh` in `src/Parley.Server/NodesService.cs`, `RefreshAsync` in `src/Parley.Server/BrokerRuntime.cs` and its caller in `src/Parley.Cli/ServeCommand.cs`, the `Refresh` case in `src/Parley.Cli/NodeCommand.cs`, and `RefreshDueAsync` and `RefreshSentAsync` in `src/Parley.Store/OwnershipQuestionRepository.cs`, with `tests/Parley.Cli.Tests/NodeRefreshTests.cs` and `ARefreshedAgentIsGivenATurnTests.cs`. Keep the `restart_sent` and `refreshed_utc` columns, so no migration. The wire changes, so the protocol moves to 0.14 in `src/Parley.Core/ProtocolVersion.cs` and `SPEC.md` §18
+- [ ] T028b [US1] Move the protocol to 0.22, not 0.14 (main is at 0.21 since the rebase) (§14's mention of a refresh was removed in the rebase)
 - [ ] T029 [US1] Mutate the link choice, the ambiguity refusal, the workspace check and the old-file refusal; watch each fail; restore
 
 ## Phase 5: User Story 1a, enrol once (P1)
@@ -79,6 +81,7 @@
 - [ ] T033 [US1a] Change `src/Parley.Cli/Program.cs`'s usage and help for the new `enroll` grammar
 - [ ] T034 [P] [US1a] Change `src/Parley.Terminal/Adding.cs` and `src/Parley.Terminal/Onboarding.cs` to pick from the registry, with tests in `tests/Parley.Terminal.Tests`; hold screens to what is drawn
 - [ ] T035 [P] [US1a] Change `src/Parley.Web/Pages/Projects/Enrol.cshtml.cs`, `Register.cshtml.cs` and `Agents.cshtml.cs` to pick from the registry, with tests in `tests/Parley.Web.Tests`, keeping `EveryActionHasADoorTests` and `FormBindingTests` green
+- [ ] T035a [US1a] On the web console's *All Agents* page (feature 042), offer each registered agent *Include in a project*, running the same enrolment as T031; and offer *Pick an agent already on this machine* on a project's Register panel. This is the selector the owner asked for on 2026-11-30
 
 ## Phase 6: User Story 2, a different job on each machine (P1)
 
@@ -112,6 +115,7 @@
 
 - [ ] T046 [US4] Write failing tests in `tests/Parley.Cli.Tests/OneNodePerMachineTests.cs`: a local project and one by address give one process and one launch token, reachable and woken in both
 - [ ] T047 [US4] Change `src/Parley.Cli/NodeCommand.cs` and `src/Parley.Cli/Program.cs` to one loop per project in the record, sharing one residents table; `parley up` with no project runs them all; `serve --with-node` includes those by address
+- [ ] T047a [US4] Make stop, restart, kill and freeze (features 038, 041) and background-work reports (039, 043) act on the one process every project shares, as the owner answers plan.md Q1; `restart` reads the registry entry afresh
 - [ ] T048 [US4] Change `RepositoryProjects`-style lookups and `--broker` confirmation against `human-user@<project>` in `src/Parley.Setup/BrokerProject.cs`
 - [ ] T049 [US4] Carry autostart in `src/Parley.Setup/AutostartPlan.cs`, `src/Parley.Setup/ScheduledTasks.cs` and `src/Parley.Cli/AutostartCommand.cs`, changed to one `parley-node` entry
 - [ ] T050 [US4] Carry `--agent-only` and `-AgentOnly` in `install.sh` and `install.ps1`, changed the same way, and `autostart remove --all` in `reset.ps1` and `reset.sh`
