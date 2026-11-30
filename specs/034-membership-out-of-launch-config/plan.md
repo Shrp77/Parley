@@ -38,6 +38,8 @@ The SPEC.md and CLAUDE.md conflicts from the rebase were resolved toward `main`'
 
 - **Q1. One process, several projects, one freeze.** A person stops, restarts or freezes an agent in one project. The agent's one process serves every project it is in. Does the act end it everywhere, and may another project's work start it again while it is frozen in this one?
 
+  **Answered by the owner, 2026-11-30 (exchange #68):** "The freeze / unfreeze was always intended to be agent-centric. The purpose was to halt ALL agent operations so it could be updated, then resumed afterwards." So a freeze belongs to the agent, not to a project. One freeze halts it in every project it is in, and nothing from any project starts it or gives it a turn until the one unfreeze. Stop and restart act on the one process, so they also reach every project, and the surface says so before the person confirms. Today's per-project `frozen_utc` (migration 011) must become one freeze per agent. Whether that is the registry entry, which the node honours, or a freeze written to every including project's store together, is decided at T047a and recorded in `research.md`. SPEC §14 and §10.2 `freeze` are reworded with it.
+
 ## Technical Context
 
 **Language/Version**: C# on .NET 10, plus Python for the plugin's hook and shell and PowerShell for install

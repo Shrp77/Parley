@@ -115,7 +115,7 @@
 
 - [ ] T046 [US4] Write failing tests in `tests/Parley.Cli.Tests/OneNodePerMachineTests.cs`: a local project and one by address give one process and one launch token, reachable and woken in both
 - [ ] T047 [US4] Change `src/Parley.Cli/NodeCommand.cs` and `src/Parley.Cli/Program.cs` to one loop per project in the record, sharing one residents table; `parley up` with no project runs them all; `serve --with-node` includes those by address
-- [ ] T047a [US4] Make stop, restart, kill and freeze (features 038, 041) and background-work reports (039, 043) act on the one process every project shares, as the owner answers plan.md Q1; `restart` reads the registry entry afresh
+- [ ] T047a [US4] Make stop, restart, kill and freeze (features 038, 041) and background-work reports (039, 043) act on the one process every project shares: a freeze is the agent's, one for every project it is in (owner, 2026-11-30, plan.md Q1), and stop and restart reach every project and say so first; reword SPEC §14 and §10.2 `freeze`; `restart` reads the registry entry afresh
 - [ ] T048 [US4] Change `RepositoryProjects`-style lookups and `--broker` confirmation against `human-user@<project>` in `src/Parley.Setup/BrokerProject.cs`
 - [ ] T049 [US4] Carry autostart in `src/Parley.Setup/AutostartPlan.cs`, `src/Parley.Setup/ScheduledTasks.cs` and `src/Parley.Cli/AutostartCommand.cs`, changed to one `parley-node` entry
 - [ ] T050 [US4] Carry `--agent-only` and `-AgentOnly` in `install.sh` and `install.ps1`, changed the same way, and `autostart remove --all` in `reset.ps1` and `reset.sh`
