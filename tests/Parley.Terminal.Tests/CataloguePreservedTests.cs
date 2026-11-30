@@ -233,7 +233,7 @@ public sealed class CataloguePreservedTests : IDisposable
 
         foreach (var (agent, workspace) in agents)
         {
-            Enrolment.List(listed, agent, workspace);
+            Assert.Null(AgentsRegistry.Enrol(listed, agent, $"agent-{listed.Count}", workspace));
         }
 
         return File.WriteAllTextAsync(

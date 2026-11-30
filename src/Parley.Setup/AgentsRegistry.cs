@@ -1,0 +1,330 @@
+using System.Text.Json.Nodes;
+using Parley.Core;
+
+namespace Parley.Setup;
+
+/// <summary>
+/// Every change to an agent in this machine's Agents registry (SPEC.md §4.1.2): enrolling it, including it in a
+/// project, recording its line there, taking it out of one, renaming it and forgetting it.
+/// </summary>
+/// <remarks>
+/// <para>
+/// <b>Each edits an agent's fields in place, and none replaces a whole agent.</b> Replacing an agent's object
+/// drops whatever another writer, a later version or a person put beside the fields it knows.
+/// <c>AgentsRegistryWritesTests</c> holds that nothing outside this class assigns an agent's object.
+/// </para>
+/// <para>
+/// <b>The caller holds the registry.</b> Every method works on the <c>agents</c> object of a file the caller read
+/// under the catalogue's exclusive hold and writes back under the same hold, so a decision here and the write it
+/// leads to are one act.
+/// </para>
+/// </remarks>
+internal static class AgentsRegistry
+{
+    /// <summary>What a node runs to start an agent enrolled here.</summary>
+    public const string Command = "claude";
+
+    /// <summary>Enrols an agent on this machine, or brings an existing entry's name and folder up to date.</summary>
+    /// <param name="agents">The registry's <c>agents</c> object.</param>
+    /// <param name="identity">Which agent: the repository's <c>parleyAgentId</c>.</param>
+    /// <param name="name">What this machine calls it.</param>
+    /// <param name="workspace">The folder holding its <c>.mcp.json</c>.</param>
+    /// <returns>Null when it was written, or a sentence saying why not.</returns>
+    /// <remarks>
+    /// <b>A name is unique on the machine, so another agent holding it is refused rather than shared.</b> Two
+    /// entries answering to one name would each collect the other's mail in every project both are in.
+    /// </remarks>
+    public static string? Enrol(JsonObject agents, AgentIdentity identity, string name, string workspace)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(workspace);
+
+        if (EnrolRefusal(agents, identity, name) is { } refused)
+        {
+            return refused;
+        }
+
+        var agent = Entry(agents, identity, create: true)!;
+
+        agent["name"] = name;
+        agent["workspace"] = workspace;
+
+        if (!agent.ContainsKey("command"))
+        {
+            agent["command"] = Command;
+        }
+
+        if (!agent.ContainsKey("projects"))
+        {
+            agent["projects"] = new JsonObject();
+        }
+
+        return null;
+    }
+
+    /// <summary>Why <see cref="Enrol"/> would refuse, asked before anything else is written.</summary>
+    /// <param name="agents">The registry's <c>agents</c> object.</param>
+    /// <param name="identity">Which agent.</param>
+    /// <param name="name">What this machine would call it.</param>
+    /// <returns>Null when it would be written, or a sentence saying why not.</returns>
+    /// <remarks>
+    /// <para>
+    /// <b>Its own method so an enrolment can ask before it writes the repository's files</b>, and a refusal never
+    /// leaves a launch configuration written for an agent the registry does not hold.
+    /// </para>
+    /// <para>
+    /// <b>An entry from before the move is refused rather than half moved.</b> It is in projects through the
+    /// repository's launch keys, which this cannot see; giving it a name and one project would read as moved and
+    /// drop the rest, and nothing would say so.
+    /// </para>
+    /// </remarks>
+    public static string? EnrolRefusal(JsonObject agents, AgentIdentity identity, string name)
+    {
+        ArgumentNullException.ThrowIfNull(agents);
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+
+        if (!AgentName.IsRole(name) || name is PersonSeat.Role or Facilitation.Role)
+        {
+            return $"{Quoting.Quoted(name)} is not a name an agent can have.";
+        }
+
+        if (HeldByAnother(agents, identity, name) is { } other)
+        {
+            return $"another agent on this machine is already called {Quoting.Quoted(name)}, at "
+                + $"{Quoting.Flat(other)}. Choose another name, or rename that one first.";
+        }
+
+        var key = identity.ToString();
+
+        if (!agents.ContainsKey(key))
+        {
+            return null;
+        }
+
+        if (agents[key] is not JsonObject agent)
+        {
+            return "its entry in this machine's registry is not an object. Fix or remove it by hand first.";
+        }
+
+        if (!agent.ContainsKey("name") && !agent.ContainsKey("projects"))
+        {
+            return "its entry in this machine's registry is from before this version. Run 'parley enroll --move' first.";
+        }
+
+        // Present is present, null included: the reader reports each of these, so writing over one would hide it.
+        if (agent.ContainsKey("name") && !IsText(agent["name"]))
+        {
+            return "its name in this machine's registry is not text. Fix it by hand first.";
+        }
+
+        if (agent.ContainsKey("command") && !(IsText(agent["command"]) && agent["command"]!.GetValue<string>().Length > 0))
+        {
+            return "its command in this machine's registry is not text. Fix it by hand first.";
+        }
+
+        if (agent.ContainsKey("projects") && agent["projects"] is not JsonObject)
+        {
+            return "its projects in this machine's registry are not an object. Fix them by hand first.";
+        }
+
+        // Renaming is its own act, because every project the agent is in sees the new name: a name typed while
+        // including it in one project must not rename it in the others.
+        if (agent["name"] is JsonValue held && held.TryGetValue<string>(out var current)
+            && !string.Equals(current, name, StringComparison.Ordinal))
+        {
+            return $"this agent is already called {Quoting.Quoted(current)} on this machine. Include it under that "
+                + "name, or rename it first.";
+        }
+
+        return null;
+    }
+
+    /// <summary>Includes an enrolled agent in a project, keeping whatever that inclusion already holds.</summary>
+    /// <param name="agents">The registry's <c>agents</c> object.</param>
+    /// <param name="identity">Which agent.</param>
+    /// <param name="project">The project.</param>
+    /// <param name="broker">Where the project is, when this machine reaches it by address; null to leave it as it is.</param>
+    /// <returns>True when it is in the project now; false, and nothing written, when the agent is not enrolled here.</returns>
+    public static bool Include(JsonObject agents, AgentIdentity identity, ProjectName project, string? broker = null)
+    {
+        ArgumentNullException.ThrowIfNull(agents);
+
+        if (Projects(agents, identity, create: true) is not { } projects)
+        {
+            return false;
+        }
+
+        if (projects[project.Value] is not JsonObject inclusion)
+        {
+            inclusion = new JsonObject();
+            projects[project.Value] = inclusion;
+        }
+
+        if (broker is not null)
+        {
+            inclusion["broker"] = broker;
+        }
+
+        return true;
+    }
+
+    /// <summary>Records an agent's ownership line in one project.</summary>
+    /// <param name="agents">The registry's <c>agents</c> object.</param>
+    /// <param name="identity">Which agent.</param>
+    /// <param name="project">The project the line is for.</param>
+    /// <param name="owns">The line, already validated, or null to clear it.</param>
+    /// <returns>False, and nothing written, when the agent is not in that project on this machine.</returns>
+    /// <remarks>
+    /// <b>No inclusion, no line.</b> An agent that is not in the project here has nowhere on this machine for the line
+    /// to live, and writing one would include it by the back door.
+    /// </remarks>
+    public static bool SetOwns(JsonObject agents, AgentIdentity identity, ProjectName project, string? owns)
+    {
+        ArgumentNullException.ThrowIfNull(agents);
+
+        if (Projects(agents, identity, create: false)?[project.Value] is not JsonObject inclusion)
+        {
+            return false;
+        }
+
+        if (owns is null)
+        {
+            inclusion.Remove("owns");
+        }
+        else
+        {
+            inclusion["owns"] = owns;
+        }
+
+        return true;
+    }
+
+    /// <summary>Takes an agent out of one project on this machine, leaving the rest of it alone.</summary>
+    /// <param name="agents">The registry's <c>agents</c> object.</param>
+    /// <param name="identity">Which agent.</param>
+    /// <param name="project">The project it leaves.</param>
+    /// <returns>Whether it was in that project.</returns>
+    public static bool Exclude(JsonObject agents, AgentIdentity identity, ProjectName project)
+    {
+        ArgumentNullException.ThrowIfNull(agents);
+
+        return Projects(agents, identity, create: false)?.Remove(project.Value) ?? false;
+    }
+
+    /// <summary>Gives an enrolled agent a new name on this machine.</summary>
+    /// <param name="agents">The registry's <c>agents</c> object.</param>
+    /// <param name="identity">Which agent.</param>
+    /// <param name="name">Its new name.</param>
+    /// <returns>Null when it was renamed, or a sentence saying why not.</returns>
+    public static string? Rename(JsonObject agents, AgentIdentity identity, string name)
+    {
+        ArgumentNullException.ThrowIfNull(agents);
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+
+        if (!AgentName.IsRole(name) || name is PersonSeat.Role or Facilitation.Role)
+        {
+            return $"{Quoting.Quoted(name)} is not a name an agent can have.";
+        }
+
+        if (Entry(agents, identity, create: false) is not { } agent)
+        {
+            return "this machine has no such agent.";
+        }
+
+        if (HeldByAnother(agents, identity, name) is { } other)
+        {
+            return $"another agent on this machine is already called {Quoting.Quoted(name)}, at {Quoting.Flat(other)}.";
+        }
+
+        agent["name"] = name;
+
+        return null;
+    }
+
+    /// <summary>Removes an agent from this machine's registry.</summary>
+    /// <param name="agents">The registry's <c>agents</c> object.</param>
+    /// <param name="identity">Which agent.</param>
+    /// <returns>Null when it was removed or was not there, or a sentence saying why not.</returns>
+    /// <remarks>
+    /// <b>Refused while the agent is still in a project.</b> Forgetting it then would leave each of those projects
+    /// with an agent nothing on this machine can start, and nobody told. Leaving each project first is what says so.
+    /// </remarks>
+    public static string? Forget(JsonObject agents, AgentIdentity identity)
+    {
+        ArgumentNullException.ThrowIfNull(agents);
+
+        if (Projects(agents, identity, create: false) is { Count: > 0 } projects)
+        {
+            return "it is still in " + string.Join(", ", projects.Select(p => Quoting.Quoted(p.Key)))
+                + " on this machine. Take it out of each first.";
+        }
+
+        agents.Remove(identity.ToString());
+
+        return null;
+    }
+
+    private static bool IsText(JsonNode? node) => node is JsonValue value && value.TryGetValue<string>(out _);
+
+    private static JsonObject? Entry(JsonObject agents, AgentIdentity identity, bool create)
+    {
+        var key = identity.ToString();
+
+        if (agents[key] is JsonObject agent)
+        {
+            return agent;
+        }
+
+        if (!create || agents.ContainsKey(key))
+        {
+            // Present and not an object is a hand edit the reader already reports; overwriting it would hide it.
+            return null;
+        }
+
+        agent = new JsonObject();
+        agents[key] = agent;
+
+        return agent;
+    }
+
+    private static JsonObject? Projects(JsonObject agents, AgentIdentity identity, bool create)
+    {
+        if (Entry(agents, identity, create: false) is not { } agent)
+        {
+            return null;
+        }
+
+        if (agent["projects"] is JsonObject projects)
+        {
+            return projects;
+        }
+
+        if (!create || agent.ContainsKey("projects"))
+        {
+            return null;
+        }
+
+        projects = new JsonObject();
+        agent["projects"] = projects;
+
+        return projects;
+    }
+
+    private static string? HeldByAnother(JsonObject agents, AgentIdentity identity, string name)
+    {
+        foreach (var (key, value) in agents)
+        {
+            if (string.Equals(key, identity.ToString(), StringComparison.Ordinal) || value is not JsonObject other)
+            {
+                continue;
+            }
+
+            if (other["name"] is JsonValue held && held.TryGetValue<string>(out var text)
+                && string.Equals(text, name, StringComparison.Ordinal))
+            {
+                return other["workspace"] is JsonValue where && where.TryGetValue<string>(out var path) ? path : key;
+            }
+        }
+
+        return null;
+    }
+}

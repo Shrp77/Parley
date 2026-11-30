@@ -208,8 +208,8 @@ public sealed class WithdrawalReachTests : IDisposable
         var mine = AgentIdentity.Mint();
         var listed = new JsonObject();
 
-        Enrolment.List(listed, mine, Workspace);
-        Enrolment.List(listed, Elsewhere, Path.Combine(_root, "somewhere-else"));
+        Assert.Null(AgentsRegistry.Enrol(listed, mine, "mine", Workspace));
+        Assert.Null(AgentsRegistry.Enrol(listed, Elsewhere, "elsewhere", Path.Combine(_root, "somewhere-else")));
 
         await File.WriteAllTextAsync(
             CataloguePath,

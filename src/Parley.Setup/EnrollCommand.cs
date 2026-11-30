@@ -37,6 +37,9 @@ public static class EnrollCommand
     private const int Config = 78;         // EX_CONFIG
     private const int IoError = 74;        // EX_IOERR
 
+    // Marks a refusal from this machine's Agents registry, which is said apart from a file that cannot be merged into.
+    private const string RegistryRefused = "parley.registry-refused";
+
     /// <summary>
     /// Runs one enroll subcommand.
     /// </summary>
@@ -854,13 +857,25 @@ public static class EnrollCommand
             // The instructions are read by whoever holds them: reading at the top of the loop and writing
             // at the bottom would lose an update to the file that is entirely somebody's own prose. The
             // decision receives what was read under the hold that writes it.
-            RepositoryPlan Decide(string? launch, string? instructions) => EnrollmentPlan.Describe(
-                entry,
-                launch,
-                instructions,
-                listed.ContainsKey(entry.Agent),
-                project?.Name.Value,
-                nodeWorkspace: listed[entry.Agent]?["workspace"]?.GetValue<string>());
+            RepositoryPlan Decide(string? launch, string? instructions)
+            {
+                var decided = EnrollmentPlan.Describe(
+                    entry,
+                    launch,
+                    instructions,
+                    listed.ContainsKey(entry.Agent),
+                    project?.Name.Value,
+                    nodeWorkspace: listed[entry.Agent]?["workspace"]?.GetValue<string>());
+
+                // Asked here, once the repository has said which agent it is and before either file is written, so a
+                // refused name leaves the repository as it was and the run stops saying why.
+                if (AgentsRegistry.EnrolRefusal(listed, decided.Identity, entry.Agent) is { } refused)
+                {
+                    throw new InvalidDataException(refused) { Data = { [RegistryRefused] = true } };
+                }
+
+                return decided;
+            }
 
             try
             {
@@ -918,6 +933,8 @@ public static class EnrollCommand
                     ex is IOException
                         ? $"{entry.Agent}: stopped — {OneSentence(ex.Message)}\n"
                           + "Close whatever holds it, or give this account access, and run this again."
+                        : ex.Data.Contains(RegistryRefused)
+                        ? $"{entry.Agent}: not enrolled, and nothing was written for it — {ex.Message}"
                         : $"{entry.Agent}: {launchPath} cannot be merged into — {OneSentence(ex.Message)}\n"
                           + "Fix or move it first; enrolling would replace what is there.").ConfigureAwait(false);
 
@@ -981,15 +998,25 @@ public static class EnrollCommand
             // Through Enrolment, the one writer of these two files. This loop wrote them itself
             // until the terminal needed to write them too, and two copies of a file write are how a
             // surface and a command come to disagree about what makes a repository an agent.
+            // Keyed by the identity the plan decided, which is the one the repository now carries. Decide asked the same
+            // question before anything was written, so this refuses only if the two came to disagree.
+            var before = listed.ToJsonString();
+
+            if (AgentsRegistry.Enrol(listed, plan.Identity, entry.Agent, entry.Workspace) is { } late)
+            {
+                throw new InvalidOperationException($"{entry.Agent}: {late}");
+            }
+
             written += wrote.Count;
             enrolled.Add(entry.Agent);
 
-            if (plan.AddsNodeEntry)
+            // Enrol has just written the entry, so this cannot find it missing unless the two disagree.
+            if (project is not null && !AgentsRegistry.Include(listed, plan.Identity, project.Name))
             {
-                // Keyed by the identity the plan decided, which is the one the repository now carries.
-                Enrolment.List(listed, plan.Identity, entry.Workspace);
-                nodeChanged = true;
+                throw new InvalidOperationException($"{entry.Agent}: enrolled but not included in {project.Name}");
             }
+
+            nodeChanged |= !string.Equals(before, listed.ToJsonString(), StringComparison.Ordinal);
         }
 
         if (!write)

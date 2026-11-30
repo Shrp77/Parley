@@ -44,8 +44,9 @@
 - [X] T015 Run `tests/Parley.Spec.Tests` and show the owner the SPEC diff
 - [X] T016 Write failing tests for the shapes and rules in `data-model.md` in `tests/Parley.Cli.Tests/AgentsRegistryTests.cs`: duplicate names, hostile `projects` values, unknown members kept, an old line reads as not moved, no read of any repository file
 - [X] T017 Change `src/Parley.Configuration/NodeCatalogue.cs` to the registry: `name`, `projects`, `owns`, `broker`, read through `StrictJson`; `Announceable(project)` reads only this file
-- [ ] T018 Add registry writes in `src/Parley.Setup/Catalogues.cs` that edit an agent's fields in place under the exclusive hold; replace `List` and `Unlist` in `src/Parley.Setup/Enrolment.cs`; add a source scan that no path replaces a whole agent object
+- [X] T018 Add registry writes that edit an agent's fields in place under the exclusive hold: `src/Parley.Setup/AgentsRegistry.cs` (enrol, include, set a line, exclude, rename, forget), used by `Enrolment.AddAsync` and `EnrollCommand`; `Enrolment.List` removed; `tests/Parley.Cli.Tests/AgentsRegistryWritesTests.cs` holds the rules and scans that nothing else assigns a whole agent. `Unlist` stays for T042, which replaces it with `AgentsRegistry.Exclude`
 - [ ] T019 Reduce `src/Parley.Configuration/LaunchConfiguration.cs` to finding `.mcp.json`, reading `parleyAgentId` and detecting an old file; carry the search from `src/Parley.Configuration/MachineBlock.cs` (`LocatedLaunch.Find`) without blocks
+- [ ] T019a Bring the integration tests' fixtures to the registry shape. On 2026-11-30 the smoke run on this branch failed 62 tests (47 in `Parley.Cli.Tests`, 3 in `Parley.Headless.Tests`; Terminal and Web were not reached). Most write an old `node.json` line (`command` and `workspace`, no `name`), which T017's reader rightly reads as not moved: `NodeStopTests`, `StartByIdentityTests`, `ANodeReportsAWorkspaceGoneTests`, `NodeCatalogueTests` and the like. The rest expect re-enrolling under a new name to rename (`ProbeSeventeenTests`) or a second claim on one name to be written (`ProbeThirtyTwoTests`); 034 refuses both, so those tests change with T031. Tests for the refresh go with T028a. The branch is not green until this is done
 
 **Checkpoint**: The registry holds everything FR-003 needs. Nothing reads it yet.
 
@@ -102,7 +103,7 @@
 **Independent Test**: `quickstart.md` §4, every step.
 
 - [ ] T041 [US3] Write failing tests in `tests/Parley.Cli.Tests/WithdrawalHoldsTests.cs`, one per scenario in `quickstart.md` §4 and each round 5 finding in `REVIEW-LEDGER.md`
-- [ ] T042 [US3] Change `src/Parley.Setup/Enrolment.cs` `WithdrawAsync` to remove one inclusion; remove `keptForAnother`, `remaining` and every shared-file inference; §4.1.1's purge and retire remain per project and untouched
+- [ ] T042 [US3] Change `src/Parley.Setup/Enrolment.cs` `WithdrawAsync` to remove one inclusion; remove `keptForAnother`, `remaining` and every shared-file inference; §4.1.1's purge and retire remain per project and untouched; replace `Unlist` with `AgentsRegistry.Exclude`, and refuse a forget while included (`AgentsRegistry.Forget`)
 - [ ] T043 [US3] Change `src/Parley.Terminal/Withdrawing.cs` and `src/Parley.Web/Pages/Projects/Act.cshtml.cs`, and test them, keeping `SurfaceTests`' one-file rules
 - [ ] T044 [US3] Confirm through a test that owed work stays open and flagged after a withdrawal (nothing times out); no new code expected
 - [ ] T045 [US3] Mutate each guard and watch; restore
@@ -127,7 +128,7 @@
 **Independent Test**: `quickstart.md` §6.
 
 - [ ] T051 [US5] Write failing tests in `tests/Parley.Cli.Tests/TheMoveTests.cs` for the fixture in `quickstart.md` §6, steps 1 to 6, including a kill between the two writes and row counts unchanged
-- [ ] T052 [US5] Add `src/Parley.Setup/Move.cs`: plan, apply, registry first then file, atomic, keeps byte-order mark, line endings, other servers and unknown keys; stops on different names until `--name`; scans `.claude/settings*.json` and reports old rules, never edits them
+- [ ] T052 [US5] Add `src/Parley.Setup/Move.cs`: plan, apply, registry first then file, atomic, keeps byte-order mark, line endings, other servers and unknown keys; stops on different names until `--name`; scans `.claude/settings*.json` and reports old rules, never edits them; refuse, never resolve, a clash between an old line's name and one a newer entry already took: until the move, `AgentsRegistry` cannot see an old line's name (security review, 2026-11-30)
 - [ ] T053 [US5] Wire `parley enroll --move` and `--apply` in `src/Parley.Setup/EnrollCommand.cs` and `src/Parley.Cli/Program.cs`
 - [ ] T054 [US5] Add `-Migrate -Yes` to `install.ps1` and `--migrate --yes` to `install.sh`, running the installed `parley enroll --move` after the tools install and before the restart; with nobody to ask and no yes, show the plan and change nothing; a repository that fails does not stop the install
 - [ ] T055 [US5] Make a plain install on a machine with old entries say what to run, plainly, in `install.ps1` and `install.sh`

@@ -212,26 +212,6 @@ public static class Enrolment
         }
     }
 
-    /// <summary>Puts an agent in a catalogue, so a node may start it.</summary>
-    /// <param name="catalogue">The catalogue's <c>agents</c> object.</param>
-    /// <param name="agent">Which agent, which is what the catalogue is keyed by.</param>
-    /// <param name="workspace">Where it would be started.</param>
-    /// <remarks>
-    /// <b>Keyed by identity, not by role.</b> A role is what one project calls a checkout. One checkout is
-    /// one entry, whatever it is called in however many projects, and enrolling into a further project
-    /// writes nothing here at all.
-    /// </remarks>
-    public static void List(JsonObject catalogue, AgentIdentity agent, string workspace)
-    {
-        ArgumentNullException.ThrowIfNull(catalogue);
-
-        catalogue[agent.ToString()] = new JsonObject
-        {
-            ["command"] = "claude",
-            ["workspace"] = workspace,
-        };
-    }
-
     /// <summary>What a path is a link to, or null when it is an ordinary file.</summary>
     /// <param name="path">The file.</param>
     /// <returns>Its target, or null.</returns>
@@ -576,7 +556,7 @@ public static class Enrolment
     /// <param name="agent">Which agent to remove.</param>
     /// <returns>Whether it was there to remove.</returns>
     /// <remarks>
-    /// Keyed by identity, as <see cref="List"/> is. The identity comes from the repository being withdrawn,
+    /// Keyed by identity, as <see cref="AgentsRegistry"/> is. The identity comes from the repository being withdrawn,
     /// so a withdrawal removes the entry for the checkout it was pointed at and never one that happens to
     /// answer to the same name.
     /// </remarks>
@@ -827,6 +807,12 @@ public static class Enrolment
 
                     RefuseACopy(listed, entry.Workspace);
 
+                    // Before any file is written, so a refused name leaves the repository as it was.
+                    if (AgentsRegistry.EnrolRefusal(agents, identity, entry.Agent) is { } refused)
+                    {
+                        throw new InvalidDataException($"{entry.Workspace}: {refused}");
+                    }
+
                     // **An attended enrolment beside a catalogued checkout still widens what a start
                     // starts, and this is the only moment anybody could be told.** The entry about to be
                     // written here is loaded by the client the node launches — one working directory has
@@ -894,10 +880,23 @@ public static class Enrolment
                 }
             }
 
-            if (plan.AddsNodeEntry)
-            {
-                List(agents, plan.Identity, entry.Workspace);
+            var before = agents.ToJsonString();
 
+            // Asked before the files were written, under the same hold, so this refuses only if that check and this one
+            // came to disagree.
+            if (AgentsRegistry.Enrol(agents, plan.Identity, entry.Agent, entry.Workspace) is { } late)
+            {
+                throw new InvalidDataException($"{entry.Workspace}: {late}");
+            }
+
+            // Enrol has just written the entry, so this cannot find it missing unless the two disagree.
+            if (!AgentsRegistry.Include(agents, plan.Identity, ProjectName.Create(project)))
+            {
+                throw new InvalidOperationException($"{entry.Workspace}: enrolled but not included in {project}");
+            }
+
+            if (!string.Equals(before, agents.ToJsonString(), StringComparison.Ordinal))
+            {
                 await SaveHeldCatalogueAsync(catalogueHeld, catalogueFile, catalogue, cancellationToken)
                     .ConfigureAwait(false);
 
