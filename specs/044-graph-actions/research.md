@@ -163,7 +163,9 @@ it from `?handler=HeldCount` every 15 seconds, as Held-up work refreshes. The ha
 its switch off under the same project and search, and draws a link in the error container colours, a warning glyph and "N held up", whose
 accessible name adds "N agents are holding up work. Open Held-up work." Nothing at all is drawn when N is zero, so a calm
 deployment has nothing to read past. A to Z and Held-up work itself draw no slot. A tick is skipped while a read is
-still under way, as Held-up work's and the graph's are (FR-020), since each read reads every project.
+still under way, as Held-up work's and the graph's are (FR-020), since each read reads every project. What each project's
+agents owe is read within a bound, spent as FR-002 says: the agents whose state turns on the read first, then the others
+not at work, then those at work, one exchange from each agent at a time.
 
 ## Open for the owner
 

@@ -445,7 +445,10 @@ public static class WorkNow
 
             // Fewer of what it owes were read than it owes, the read bounded at 100 locates and 30 exports or failed: work
             // sent to it may wait uncollected unseen, so "nothing uncollected" is not known (lens 1 on PR 120).
-            var partial = all.Any(s => Owes(s.Input.Waiting, s.Agent.Name) > s.Input.Owed.Count(o => o.Owner == s.Agent.Name));
+            // A project whose registry answered and whose wait-for graph did not leaves what it owes there unknown, never zero.
+            var partial = all.Any(s =>
+                (s.Input.Waiting is null && s.Input.Problem is not null)
+                || Owes(s.Input.Waiting, s.Agent.Name) > s.Input.Owed.Count(o => o.Owner == s.Agent.Name));
             var stall = atWork ? null : Stall([.. all.Select(s => (s.Agent, s.Input.Waiting ?? []))], owes, uncollected, partial);
             // Its home, where its links open: a project the filter left, at work there first, then by its standing's rank, then
             // where it owes the most, so its conversations open where its work is.
@@ -619,14 +622,49 @@ public static class WorkNow
     /// <returns>For each project, the names of its rows that belong to an agent at work somewhere.</returns>
     /// <remarks>
     /// <b>What the bounded read of owed work spends last on</b> (lens 1 on PR 120): an agent at work is not stalled whatever it
-    /// owes, so a reader spends its bound on the stall candidates first, and one busy agent's backlog cannot hide another's
-    /// one exchange. Decided across projects, as <see cref="DrawnByProject"/> is: one process at work anywhere is at work in
+    /// owes, so a reader spends the last of its bound on it (<see cref="TurnsOnTheReadByProject"/> says who comes first).
+    /// Decided across projects, as <see cref="DrawnByProject"/> is: one process at work anywhere is at work in
     /// every project that serves it.
     /// </remarks>
     public static IReadOnlyDictionary<string, HashSet<string>> AtWorkByProject(
         IReadOnlyList<(string Project, IReadOnlyList<AgentRecord>? Agents, IReadOnlyList<WaitingEdge>? Waiting)> rosters,
         DateTimeOffset now) =>
         ByProject(rosters, (agent, _) => AtWork(Activities.Now(agent, now)));
+
+    /// <summary>Each project's rows for the agents whose verdict turns on what they owe being read in full: not at work, waiting
+    /// on somebody, and with no reason that comes before waiting (left running, open outside Parley, frozen, stranded, refused
+    /// permissions) to decide them.</summary>
+    /// <param name="rosters">Each project's registry and wait-for graph, either null where it could not be read.</param>
+    /// <param name="now">Now.</param>
+    /// <returns>For each project, the names of its rows that belong to such an agent.</returns>
+    /// <remarks>
+    /// <b>Where a bounded read of owed work is spent first</b> (the owner's decision, lens 1 on PR 120): whether such an agent is
+    /// calm or a stall turns on whether all it owes was read, while every other agent's verdict does not. Decided by the rule
+    /// the verdict itself uses, across every project as an agent is grouped, so the two cannot drift.
+    /// </remarks>
+    public static IReadOnlyDictionary<string, HashSet<string>> TurnsOnTheReadByProject(
+        IReadOnlyList<(string Project, IReadOnlyList<AgentRecord>? Agents, IReadOnlyList<WaitingEdge>? Waiting)> rosters,
+        DateTimeOffset now)
+    {
+        ArgumentNullException.ThrowIfNull(rosters);
+
+        var rows = rosters
+            .SelectMany(r => (r.Agents ?? []).Where(Counts).Select(a => (r.Project, Agent: a, Waiting: r.Waiting ?? [])))
+            .ToList();
+        var picked = rows
+            .GroupBy(r => Key(r.Agent), StringComparer.Ordinal)
+            .Where(g => !g.Any(r => AtWork(Activities.Now(r.Agent, now)))
+                && TurnsOnTheRead([.. g.Select(r => (r.Agent, r.Waiting))]))
+            .Select(g => g.Key)
+            .ToHashSet(StringComparer.Ordinal);
+
+        return rosters.ToDictionary(
+            r => r.Project,
+            r => rows.Where(x => x.Project == r.Project && picked.Contains(Key(x.Agent)))
+                .Select(x => x.Agent.Name.Value)
+                .ToHashSet(StringComparer.Ordinal),
+            StringComparer.Ordinal);
+    }
 
     private static Dictionary<string, HashSet<string>> ByProject(
         IReadOnlyList<(string Project, IReadOnlyList<AgentRecord>? Agents, IReadOnlyList<WaitingEdge>? Waiting)> rosters,
@@ -827,6 +865,56 @@ public static class WorkNow
     private static AgentStall Stall(
         IReadOnlyList<(AgentRecord Agent, IReadOnlyList<WaitingEdge> Waiting)> rows, int owes, bool uncollected, bool partial)
     {
+        if (Decided(rows, owes, partial) is { } decided)
+        {
+            return decided;
+        }
+
+        var on = WaitsOn(rows);
+
+        // Not all it owes was read, so whether work sent to it waits uncollected is not known: like work left uncollected,
+        // that loses the calm of waiting, and the checks after it decide (lens 1 on PR 120). It forces no stall: an agent
+        // whose turns nobody reports stays calm, since whether it is working is not known.
+        if (on.Count > 0 && !uncollected && !partial)
+        {
+            var who = PersonSeat.Is(on[0]) ? "you" : on[0].Role;
+            var more = on.Count > 1 ? $" and {(on.Count - 1).ToString(System.Globalization.CultureInfo.InvariantCulture)} more" : "";
+
+            return new AgentStall(owes, $"waiting on {who}{more}", Activities.RunningMark, Alarm: false);
+        }
+
+        var running = rows.Where(r => r.Agent.Presence == AgentPresence.Running).ToList();
+
+        if (running.Any(r => !(r.Agent.Turns ?? TurnStanding.Unreported).Reported))
+        {
+            return new AgentStall(owes, "running, whether it is working is not known", Activities.RunningMark, Alarm: false, partial);
+        }
+
+        return running.Count > 0
+            ? new AgentStall(owes, "idle", Activities.StoppedMark, Alarm: true, partial)
+            : new AgentStall(owes, "not running", Activities.StoppedMark, Alarm: true, partial);
+    }
+
+    /// <summary>Whom an agent waits on, across its rows: everyone holding the next word on an exchange it is waiting on.</summary>
+    private static List<AgentName> WaitsOn(IReadOnlyList<(AgentRecord Agent, IReadOnlyList<WaitingEdge> Waiting)> rows) =>
+        [
+            .. rows
+                .SelectMany(r => r.Waiting.Where(e => e.Waiter == r.Agent.Name && e.WaitedOn != r.Agent.Name).Select(e => e.WaitedOn))
+                .Distinct()
+                .OrderBy(a => a.Value, StringComparer.Ordinal),
+        ];
+
+    /// <summary>Whether an agent's verdict turns on its owed work being read in full: it waits on somebody, and no reason that
+    /// comes before waiting (<see cref="Decided"/>) already decides it. One rule with <see cref="Stall"/>, so a reader that
+    /// spends a bounded read on these first cannot drift from the verdict it serves.</summary>
+    private static bool TurnsOnTheRead(IReadOnlyList<(AgentRecord Agent, IReadOnlyList<WaitingEdge> Waiting)> rows) =>
+        Decided(rows, 0, partial: false) is null && WaitsOn(rows).Count > 0;
+
+    /// <summary>The reasons that come before waiting, which nothing read of the agent's owed work can change: left running,
+    /// open outside Parley, frozen, stranded, refused permissions. Null where none holds.</summary>
+    private static AgentStall? Decided(
+        IReadOnlyList<(AgentRecord Agent, IReadOnlyList<WaitingEdge> Waiting)> rows, int owes, bool partial)
+    {
         var frozen = rows.Any(r => r.Agent.Frozen) ? "frozen, " : "";
 
         if (rows.Any(r => r.Agent.Unsupervised))
@@ -859,31 +947,7 @@ public static class WorkNow
             return new AgentStall(owes, $"stopped, {count} refused", Activities.StoppedMark, Alarm: true, partial);
         }
 
-        var on = rows
-            .SelectMany(r => r.Waiting.Where(e => e.Waiter == r.Agent.Name && e.WaitedOn != r.Agent.Name).Select(e => e.WaitedOn))
-            .Distinct()
-            .OrderBy(a => a.Value, StringComparer.Ordinal)
-            .ToList();
-
-        // Not all it owes was read, so whether work sent to it waits uncollected is not known: like work left uncollected,
-        // that loses the calm of waiting, and the checks after it decide (lens 1 on PR 120). It forces no stall: an agent
-        // whose turns nobody reports stays calm, since whether it is working is not known.
-        if (on.Count > 0 && !uncollected && !partial)
-        {
-            var who = PersonSeat.Is(on[0]) ? "you" : on[0].Role;
-            var more = on.Count > 1 ? $" and {(on.Count - 1).ToString(System.Globalization.CultureInfo.InvariantCulture)} more" : "";
-
-            return new AgentStall(owes, $"waiting on {who}{more}", Activities.RunningMark, Alarm: false);
-        }
-
-        if (running.Any(r => !(r.Agent.Turns ?? TurnStanding.Unreported).Reported))
-        {
-            return new AgentStall(owes, "running, whether it is working is not known", Activities.RunningMark, Alarm: false, partial);
-        }
-
-        return running.Count > 0
-            ? new AgentStall(owes, "idle", Activities.StoppedMark, Alarm: true, partial)
-            : new AgentStall(owes, "not running", Activities.StoppedMark, Alarm: true, partial);
+        return null;
     }
 
     private static WorkItem Item(string project, OwedWork owed) =>

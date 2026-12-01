@@ -81,6 +81,7 @@ public static class WorkReading
         // its row reads idle is still read when it works, or owes, in another.
         var drawn = WorkNow.DrawnByProject([.. read.Select(r => (r.Name, r.Agents, r.Waiting))], now);
         var working = WorkNow.AtWorkByProject([.. read.Select(r => (r.Name, r.Agents, r.Waiting))], now);
+        var first = WorkNow.TurnsOnTheReadByProject([.. read.Select(r => (r.Name, r.Agents, r.Waiting))], now);
         var inputs = new List<WorkInput>();
 
         foreach (var (name, broker, roster, waiting, problem1) in read)
@@ -94,7 +95,7 @@ public static class WorkReading
 
             if (waiting is not null && shown.Count > 0)
             {
-                problem ??= await ReadOwedAsync(broker, waiting, shown, working[name], owed, token).ConfigureAwait(false);
+                problem ??= await ReadOwedAsync(broker, waiting, shown, first[name], working[name], owed, token).ConfigureAwait(false);
             }
 
             inputs.Add(new WorkInput(name, roster, owed, problem, waiting));
@@ -107,15 +108,23 @@ public static class WorkReading
     /// have collected the message they owe an answer to.</summary>
     /// <returns>Why it could not be read in full, or null.</returns>
     /// <remarks>
-    /// <b>The bound is spent on the stall candidates first</b> (the owner's decision, lens 1 on PR 120): an agent at work is
-    /// not stalled whatever it owes, while whether one not at work is stalled, or only waiting, turns on whether all it owes
-    /// was read. So the exchanges of agents not at work come first, oldest first, then those of agents at work, oldest first;
-    /// one busy agent's backlog cannot leave another's one exchange unread and turn its calm wait into a stall.
+    /// <para>
+    /// <b>The bound is spent where the verdict turns on it</b> (the owner's decision, lens 1 on PR 120). First the agents
+    /// whose verdict turns on what they owe being read in full: waiting on somebody, with no earlier reason to decide them
+    /// (<see cref="WorkNow.TurnsOnTheReadByProject"/>, the rule the verdict uses). Then every other agent not at work, then
+    /// agents at work, whom nothing read can make stalled.
+    /// </para>
+    /// <para>
+    /// <b>Round by round within each tier</b>: each owner's oldest exchange, then each owner's next, and so on, so a few
+    /// exchanges are read in full before a long backlog takes the rest. The conversations are exported in the order their
+    /// exchanges were located, so the cap on conversations follows the same order.
+    /// </para>
     /// </remarks>
     private static async Task<string?> ReadOwedAsync(
         BrokerClient broker,
         IReadOnlyList<WaitingEdge> waiting,
         HashSet<string> busy,
+        HashSet<string> first,
         HashSet<string> working,
         List<OwedWork> owed,
         CancellationToken token)
@@ -124,14 +133,18 @@ public static class WorkReading
             .Where(e => busy.Contains(e.WaitedOn.Value))
             .Select(e => (e.ExchangeId, Owner: e.WaitedOn))
             .Distinct()
-            .OrderBy(e => working.Contains(e.Owner.Value) ? 1 : 0)
-            .ThenBy(e => e.ExchangeId)
+            .GroupBy(e => e.Owner)
+            .SelectMany(owner => owner.OrderBy(e => e.ExchangeId).Select((e, round) => (Exchange: e, Round: round)))
+            .OrderBy(e => first.Contains(e.Exchange.Owner.Value) ? 0 : working.Contains(e.Exchange.Owner.Value) ? 2 : 1)
+            .ThenBy(e => e.Round)
+            .ThenBy(e => e.Exchange.ExchangeId)
+            .Select(e => e.Exchange)
             .ToList();
 
         // No more than a bounded number: a peer can send an agent any number of requests, and each refresh of every open view
         // would otherwise read them all.
         string? problem = exchanges.Count > MostExchanges
-            ? $"Only {MostExchanges} of the {exchanges.Count} exchanges its agents owe are shown: those of agents not at work first, then the oldest."
+            ? $"Only {MostExchanges} of the {exchanges.Count} exchanges its agents owe are shown: a few from every agent first, and those of agents whose state depends on them before the rest."
             : null;
         var byConversation = new Dictionary<string, List<(long ExchangeId, AgentName Owner)>>(StringComparer.Ordinal);
 
@@ -154,7 +167,7 @@ public static class WorkReading
             {
                 if (byConversation.Count >= MostConversations)
                 {
-                    problem ??= $"Only the first {MostConversations} conversations its working agents owe work in are shown.";
+                    problem ??= $"Only {MostConversations} of the conversations its agents owe work in are shown, in the same order as their exchanges.";
 
                     continue;
                 }

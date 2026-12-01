@@ -191,6 +191,26 @@ public sealed class WorkNowStallTests
     }
 
     [Fact]
+    public void What_an_agent_owes_in_a_project_whose_wait_for_graph_could_not_be_read_is_unknown_not_none()
+    {
+        // In alpha it owes exchange 5, read and collected, and waits on stock. Beta's registry answered and its wait-for graph
+        // did not, so what it owes there is not known: waiting no longer makes it calm (lens 1 on PR 120).
+        var identity = AgentIdentity.Mint();
+        Parley.Client.Views.WorkInput[] Inputs(string? betaProblem) =>
+        [
+            new WorkInput("alpha", [Agent("orders@pc", Idle) with { Identity = identity }], [Owed(5, "orders@pc", collected: true, request: 50)], null,
+                [Edge("billing@pc", "orders@pc", 5), Edge("orders@pc", "stock@pc", 7)]),
+            new WorkInput("beta", [Agent("orders@pc", Idle) with { Identity = identity }], [], betaProblem, null),
+        ];
+
+        var unknown = Assert.Single(WorkNow.Build(Inputs("the wait-for graph could not be read"), Now).Working).Stalled!;
+        var known = Assert.Single(WorkNow.Build(Inputs(null), Now).Working).Stalled!;
+
+        Assert.Equal(("idle", true, true), (unknown.Reason, unknown.Alarm, unknown.Partial));
+        Assert.Equal(("waiting on stock", false, false), (known.Reason, known.Alarm, known.Partial));
+    }
+
+    [Fact]
     public void An_agent_whose_turns_nobody_reports_stays_calm_when_not_all_it_owes_was_read()
     {
         // Waiting no longer explains it, but whether it is working is not known, so it is never drawn stopped (SPEC.md §11.6):
@@ -733,7 +753,7 @@ public sealed class WorkNowStallTests
     }
 
     [Theory]
-    [InlineData("Only 100 of the 101 exchanges its agents owe are shown: those of agents not at work first, then the oldest.")]
+    [InlineData("Only 100 of the 101 exchanges its agents owe are shown: a few from every agent first, and those of agents whose state depends on them before the rest.")]
     [InlineData("the broker did not answer")]
     public void A_read_of_work_that_was_bounded_or_failed_withholds_nothing(string problem)
     {

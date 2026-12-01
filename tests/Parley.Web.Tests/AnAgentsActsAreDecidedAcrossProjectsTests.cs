@@ -416,50 +416,116 @@ public sealed class AnAgentsActsAreDecidedAcrossProjectsTests
         Assert.True(handler.Cancelled, $"The scenario never reached {cancelledDuring}.");
     }
 
-    [Fact]
-    public async Task An_agent_at_work_with_a_long_backlog_does_not_starve_a_waiting_agents_one_exchange_of_its_read()
+    [Theory]
+    [InlineData("at work", 100, false)]
+    [InlineData("not running", 100, false)]
+    [InlineData("frozen", 100, false)]
+    [InlineData("not running", 31, true)]
+    [InlineData("many not running", 100, false)]
+    [InlineData("many not running", 31, true)]
+    public async Task Another_agents_old_backlog_does_not_starve_a_waiting_agents_newer_exchange_of_its_read(
+        string backlogOwner, int backlog, bool conversationEach)
     {
-        // billing is at work and owes exchanges 1 to 100, all older; orders is idle, owes exchange 101 (collected) and waits on
-        // stock. Read oldest first across everyone, 101 was never read, so orders' wait could not be judged and it was drawn a
-        // stall. The bound is spent on the agents not at work first (the owner's decision, lens 1 on PR 120).
+        // "many": each older exchange is owed by an agent of its own, all not running, so taking a few from every agent in
+        // turn is not enough; the waiting agent's verdict turns on its read, so it is read first.
+        // billing owes the older backlog (one conversation, or one conversation each, past the 30-conversation cap); orders is
+        // idle, owes one newer exchange (collected) and waits on stock, so its verdict turns on that exchange being read. Read
+        // oldest first, it went unread and orders was drawn a false stall. The bound goes first to the agents whose verdict
+        // turns on the read, whatever the backlog's owner is doing (the owner's decision, lens 1 on PR 120).
+        var broker = new ScriptedExport();
+        var now = DateTimeOffset.UtcNow;
+        var many = backlogOwner == "many not running";
+        var billing = Row("billing@pc", now, backlogOwner.EndsWith("not running", StringComparison.Ordinal) ? Wire.AgentPresence.Startable : Wire.AgentPresence.Running, working: backlogOwner == "at work");
+
+        if (backlogOwner == "frozen")
+        {
+            billing.FrozenUtc = Utc(now.AddMinutes(-30));
+        }
+
+        broker.Registry.Add(billing);
+        broker.Registry.Add(Row("orders@pc", now, Wire.AgentPresence.Running));
+
+        for (var n = 1; n <= backlog; n++)
+        {
+            var owner = many ? $"a{n}@pc" : "billing@pc";
+
+            if (many)
+            {
+                broker.Registry.Add(Row(owner, now, Wire.AgentPresence.Startable));
+            }
+
+            Owe(broker, n, "inventory@pc", owner, conversationEach ? $"c{n}" : "backlog", now.AddMinutes(-300 + n));
+        }
+
+        Owe(broker, backlog + 1, "billing@pc", "orders@pc", "returns", now.AddMinutes(-10));
+        broker.Edges.Add(new Wire.WaitingEdge { Waiter = "orders@pc", WaitedOn = "stock@pc", ExchangeId = 900 });
+
+        var inputs = await ReadAsync(broker, now);
+        var orders = Assert.Single(Parley.Client.Views.WorkNow.Build(inputs, now).Working, a => a.Name == "orders@pc");
+
+        Assert.Contains(inputs[0].Owed, o => o.Exchange == backlog + 1);
+        Assert.Equal(("waiting on stock", false), (orders.Stalled!.Reason, orders.Stalled.Alarm));
+        Assert.False(orders.Stalled.Partial);
+        Assert.NotNull(inputs[0].Problem);
+    }
+
+    [Fact]
+    public async Task Two_waiting_agents_are_each_read_round_by_round_so_only_the_long_backlog_is_left_partly_read()
+    {
+        // orders owes 150 older exchanges, billing owes one newer; both are idle and wait on inventory. Each owner's oldest is
+        // read first, then each one's next, so billing's one is read and only orders' long backlog is cut short (lens 1 on PR
+        // 120).
         var broker = new ScriptedExport();
         var now = DateTimeOffset.UtcNow;
 
-        broker.Registry.Add(new Wire.RegistryRow
-        {
-            Name = "billing@pc", Adapter = "claude-code", Tier = Wire.AgentTier.Full, Status = Wire.AgentStatus.Active,
-            Presence = Wire.AgentPresence.Running, Connected = true, TurnsReported = true, TurnRunningSinceUtc = Utc(now.AddMinutes(-3)),
-        });
-        broker.Registry.Add(new Wire.RegistryRow
-        {
-            Name = "orders@pc", Adapter = "claude-code", Tier = Wire.AgentTier.Full, Status = Wire.AgentStatus.Active,
-            Presence = Wire.AgentPresence.Running, Connected = true, TurnsReported = true, LastTurnEndedUtc = Utc(now.AddHours(-1)),
-        });
+        broker.Registry.Add(Row("orders@pc", now, Wire.AgentPresence.Running));
+        broker.Registry.Add(Row("billing@pc", now, Wire.AgentPresence.Running));
 
-        for (var n = 1; n <= 101; n++)
+        for (var n = 1; n <= 150; n++)
         {
-            var to = n <= 100 ? "billing@pc" : "orders@pc";
-            broker.Messages.Add(new Wire.Message
-            {
-                Id = n, ExchangeId = n, Type = Wire.MessageType.Request, From = n <= 100 ? "inventory@pc" : "billing@pc", To = to,
-                PayloadJson = """{"ask":"Price the order"}""", ConversationId = n <= 100 ? "backlog" : "returns",
-                CreatedUtc = Utc(now.AddMinutes(-300 + n)), DeliveredUtc = Utc(now.AddMinutes(-299 + n)),
-            });
-            broker.Edges.Add(new Wire.WaitingEdge { Waiter = n <= 100 ? "inventory@pc" : "billing@pc", WaitedOn = to, ExchangeId = n });
+            Owe(broker, n, "inventory@pc", "orders@pc", "orders-backlog", now.AddMinutes(-300 + n));
         }
 
-        broker.Edges.Add(new Wire.WaitingEdge { Waiter = "orders@pc", WaitedOn = "stock@pc", ExchangeId = 200 });
+        Owe(broker, 151, "inventory@pc", "billing@pc", "returns", now.AddMinutes(-10));
+        broker.Edges.Add(new Wire.WaitingEdge { Waiter = "orders@pc", WaitedOn = "inventory@pc", ExchangeId = 900 });
+        broker.Edges.Add(new Wire.WaitingEdge { Waiter = "billing@pc", WaitedOn = "inventory@pc", ExchangeId = 901 });
 
+        var inputs = await ReadAsync(broker, now);
+        var working = Parley.Client.Views.WorkNow.Build(inputs, now).Working;
+        var orders = Assert.Single(working, a => a.Name == "orders@pc").Stalled!;
+        var billing = Assert.Single(working, a => a.Name == "billing@pc").Stalled!;
+
+        Assert.Equal(("waiting on inventory", false, false), (billing.Reason, billing.Alarm, billing.Partial));
+        Assert.True(orders.Partial);
+        Assert.Equal(99, inputs[0].Owed.Count(o => o.Owner.Value == "orders@pc"));
+    }
+
+    private static Wire.RegistryRow Row(string name, DateTimeOffset now, Wire.AgentPresence presence, bool working = false) => new()
+    {
+        Name = name, Adapter = "claude-code", Tier = Wire.AgentTier.Full, Status = Wire.AgentStatus.Active,
+        Presence = presence, Connected = presence == Wire.AgentPresence.Running, TurnsReported = true,
+        TurnRunningSinceUtc = working ? Utc(now.AddMinutes(-3)) : "",
+        LastTurnEndedUtc = working ? "" : Utc(now.AddHours(-1)),
+    };
+
+    private static void Owe(ScriptedExport broker, long exchange, string from, string to, string conversation, DateTimeOffset at)
+    {
+        broker.Messages.Add(new Wire.Message
+        {
+            Id = exchange, ExchangeId = exchange, Type = Wire.MessageType.Request, From = from, To = to,
+            PayloadJson = """{"ask":"Price the order"}""", ConversationId = conversation,
+            CreatedUtc = Utc(at), DeliveredUtc = Utc(at.AddMinutes(1)),
+        });
+        broker.Edges.Add(new Wire.WaitingEdge { Waiter = from, WaitedOn = to, ExchangeId = exchange });
+    }
+
+    private static async Task<IReadOnlyList<Parley.Client.Views.WorkInput>> ReadAsync(ScriptedExport broker, DateTimeOffset now)
+    {
         using var directory = new BrokerDirectory(
             [new ProjectSettings(ProjectName.Create("shop"), "shop.db", "http://127.0.0.1:5405", null)],
             address => GrpcChannel.ForAddress(address, new GrpcChannelOptions { HttpHandler = broker, DisposeHttpClient = false }));
 
-        var (inputs, _) = await Parley.Web.Pages.WorkReading.ReadAsync(directory, now, Ct);
-        var orders = Assert.Single(Parley.Client.Views.WorkNow.Build(inputs, now).Working, a => a.Name == "orders@pc");
-
-        Assert.Contains(inputs[0].Owed, o => o.Exchange == 101);
-        Assert.Equal(("waiting on stock", false), (orders.Stalled!.Reason, orders.Stalled.Alarm));
-        Assert.StartsWith("Only 100 of the 101 exchanges", inputs[0].Problem, StringComparison.Ordinal);
+        return (await Parley.Web.Pages.WorkReading.ReadAsync(directory, now, Ct)).Inputs;
     }
 
     /// <summary>Answers every call, and cancels the read the first time one call to <paramref name="path"/> is answered.</summary>

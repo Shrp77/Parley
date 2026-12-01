@@ -201,9 +201,12 @@ each exchange with its conversation, number, ask and wait, and each link goes to
   each win over waiting on somebody, since only the person can move them. Waiting is calm only where every exchange the
   agent owes was read: where fewer were read than it owes (a read bounded or failed), whether one waits uncollected is not
   known, so it loses the calm of waiting, as work left uncollected does, and the reasons after waiting decide (idle and not
-  running are stalls; turns nobody reports stay calm); its words say it owes N, not all read. The bounded read of owed work
-  is spent on agents not at work first, oldest first, then on agents at work, so one busy agent's backlog cannot leave
-  another's exchanges unread.
+  running are stalls; turns nobody reports stay calm); its words say it owes N, not all read. A project whose registry was
+  read and whose wait-for graph was not leaves what its agents owe there unknown, which counts the same way. Each project's
+  read of owed work is bounded (100 exchanges, 30 conversations) and is spent in three tiers: first the agents whose state
+  turns on the read (waiting on somebody, with nothing that comes before waiting to decide them, the same rule the state
+  uses), then every other agent not at work, then agents at work. Within a tier it takes one exchange from each agent, the
+  oldest, then the next from each, and so on; conversations are read in the same order.
 - **FR-003**: The root's line MUST count stalled agents beside working ones.
 - **FR-004**: The exchanges a stalled agent owes MUST be drawn under it as held (collected) or queued (not collected), as
   for an agent at work, but a stalled agent with nothing collected draws no "nothing it holds" box.
