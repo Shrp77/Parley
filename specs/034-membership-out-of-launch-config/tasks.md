@@ -144,7 +144,12 @@
 - [x] T062 Add `tests/Parley.Cli.Tests/CommandsAreDocumentedTests.cs`, holding that each command and install option exists and is documented, in both directions (FR-024a)
 - [x] T063 Sweep `src`, `docs`, `plugins`, `README.md`, `CLAUDE.md` and `SPEC.md` for `parley-<project>`, `PARLEY_PROJECT`, `PARLEY_AGENT`, launch key, and the old rule's wording, so that the new rule is the only statement; and give SPEC §10.1's operation table `project` on every operation, with the refusals (`project is required: this agent is in acme and beta`), and how one collection takes one project's mail and counts the rest (`messages_waiting_in`), which the owner is asked to confirm
 - [x] T064 Bump `VersionPrefix` in `Directory.Build.props` and the state line in `CLAUDE.md`; update `.specify/feature.json`
-- [ ] T065 Run `pwsh scripts/test.ps1 -Category Smoke`, then Linux in a container
+- [x] T065 Run `pwsh scripts/test.ps1 -Category Smoke`, then Linux in a container. Done 2026-12-01 at `070bff6f`, every
+  `PARLEY_` variable cleared and `PARLEY_BROKER` at a dead loopback port. Windows: unit 1667 (1657 passed, 10 skipped);
+  integration with `[Slow]`, Headless 61, Mcp 321, Cli 1330, none failed. Linux (podman, `git archive`): unit tests in
+  every project pass; integration Headless 61 and Mcp 321 pass, Cli 1330 with one failure,
+  `AKillEndsTheWholeTreeTests.What_the_left_process_started_is_ended_with_it`, which also fails 3 of 3 on `origin/main`
+  (`59c799ed`) in the same container, so it is not 034's and is left for its own fix
 
 ## Phase 11: Review and merge
 
