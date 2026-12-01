@@ -7,4 +7,4 @@
 5. Had `billing` proposed closing the conversation while the to-do was open, that last Mark done is the person's yes,
    and the conversation closes once everybody asked has agreed.
 
-The screenshot round `rounds/result-todos` shows steps 3 and 4.
+The screenshot round `rounds/045-result-todos` shows steps 3 and 4.

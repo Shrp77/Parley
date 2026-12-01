@@ -27,12 +27,24 @@ public static class ResultTodos
     public const int LongestLine = 300;
 
     /// <summary>What every to-do's group starts with.</summary>
+    /// <remarks>
+    /// A prefix a role's group can never have, since that is sixteen hexadecimal digits, so the store can tell the two
+    /// apart in a query and every reader can ask <see cref="RequestGroups.IsRole"/> rather than guess.
+    /// </remarks>
     public const string GroupPrefix = "todo-";
 
     /// <summary>The word every surface marks a to-do with, in a list of what waits on the person.</summary>
+    /// <remarks>
+    /// One word in one place, so the web Inbox, the terminal Inbox, the room and its pickers mark a to-do the same way and
+    /// a person learns it once (FR-007).
+    /// </remarks>
     public const string Tag = "to do";
 
     /// <summary>What a person pressing Mark done says, under their own name.</summary>
+    /// <remarks>
+    /// Fixed and short because it goes out in the person's voice without their typing it: every surface shows these exact
+    /// words beside the button, so nothing is said for them that they did not see first.
+    /// </remarks>
     public const string DoneWords = "Done.";
 
     /// <summary>What every Mark done says beside the words it sends, before the person presses it.</summary>
@@ -72,6 +84,11 @@ public static class ResultTodos
     /// <param name="lines">Each line trimmed, repeats once, in the order given; empty when there is a problem.</param>
     /// <param name="problem">What is wrong, in a sentence naming the line, or null.</param>
     /// <returns>True when every line may be opened.</returns>
+    /// <remarks>
+    /// Checked before anything is stored, so a bad line refuses the whole Result and the agent can send it again put right.
+    /// One pass with a set, stopping at the first distinct line past <see cref="Most"/>: the wire carries any number of
+    /// lines, and reading them must not cost the broker the square of how many there are.
+    /// </remarks>
     public static bool TryRead(IReadOnlyList<string>? todos, out IReadOnlyList<string> lines, out string? problem)
     {
         lines = [];

@@ -477,4 +477,43 @@ public sealed class ResultTodoTests : IDisposable
         Assert.Null(OutcomeOf(asked.Exchange!.Id));
         Assert.Empty(Todos());
     }
+    [Fact]
+    public async Task One_todo_moves_alone_because_a_results_todos_are_no_request_to_a_role()
+    {
+        // SPEC.md §5.0 moves only a Request to a role whole, and §5.3 says a to-do's group is never one (lens 1, round 2).
+        var asked = await AskAsync(Person, Billing, "fix the invoice rounding", 1);
+        var todos = (await ResultAsync(asked, Billing, 2, "Merge billing PR #152", "Approve the deploy of billing 4.2")).Todos;
+        var (going, staying) = (todos[0].ExchangeId, todos[1].ExchangeId);
+        var console = new OperatorConsole(_connection);
+
+        var preview = await console.PreviewMoveAsync(Conversation, [going], Ct);
+
+        Assert.Null(preview.Refused);
+        var only = Assert.Single(preview.Exchanges);
+        Assert.Equal(going, only.Id);
+        Assert.Null(only.AddedBecause);
+
+        var moved = await console.MoveExchangesAsync(Conversation, "merge-steps", true, [going], T0.AddMinutes(3), Ct);
+
+        Assert.Null(moved.Refused);
+        Assert.Equal(
+            "merge-steps",
+            _connection.ExecuteScalar<string>("SELECT conversation_id FROM exchanges WHERE id = @X;", new { X = going }));
+        Assert.Equal(
+            Conversation,
+            _connection.ExecuteScalar<string>("SELECT conversation_id FROM exchanges WHERE id = @X;", new { X = staying }));
+    }
+
+    [Fact]
+    public async Task An_agent_not_party_to_parleys_question_is_told_only_that()
+    {
+        // Lens 2, round 2: the facilitator check must not tell a stranger which exchange was Parley's question.
+        var asked = await _broker.RequestAsync(
+            Parley, Billing, Requests.Model, Requests.Request("what are you responsible for?"), T0.AddMinutes(1), "owns-billing", Ct);
+
+        var said = await ResultAsync(asked.Exchange!.Id, Orders, 2, "Merge billing PR #152");
+
+        Assert.False(said.Succeeded);
+        Assert.Equal(TransitionError.NotAParticipant, said.Error);
+    }
 }

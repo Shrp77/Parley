@@ -19,7 +19,7 @@
   operation can set it, and the schema already checks its shape. A role's group is 16 hex digits, so `todo-` can never be
   one. It also records which Result handed the to-do over, which the transcript shows.
 - **Consequences**: the role count delivered beside a Result (`GetRoleProgressAsync`) and the transcript's role line
-  skip to-do groups. A move keeps a group whole, so one Result's to-dos move together: acceptable, they were one act.
+  skip to-do groups. A move keeps only a role's group whole (`RequestGroups.IsRole`), so each to-do moves on its own (lens 1, round 2).
 - **Alternatives**: a new column (a migration).
 
 ## R3. Limits and refusals
@@ -37,8 +37,8 @@
   and no to-do opens twice.
 - **A line admission refuses** (lens 1, owner 2026-12-01): the Result is kept and the line is named with a plain word
   (`too_many_open`, `you_are_retired`, `conversation_closed`, `refused`). Losing the answer is worse than losing a to-do.
-- **Parley's ownership question**: a Result to it carries no to-dos (lens 2); its conversation would otherwise wait on the
-  person for a step that belongs with the work.
+- **A Request from Parley** (its ownership question): a Result to it carries no to-dos (lens 2); its conversation would
+  otherwise wait on the person for a step that belongs with the work.
 
 ## R4. Marking done
 

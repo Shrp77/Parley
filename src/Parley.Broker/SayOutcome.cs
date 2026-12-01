@@ -87,4 +87,8 @@ public sealed record SayOutcome
 /// <param name="NotOpened">
 /// Null when it is waiting on the person; otherwise why it could not be opened, in a plain word, and the exchange is 0.
 /// </param>
+/// <remarks>
+/// One entry per distinct line, opened or not, so the agent always learns what became of each thing it handed over: a
+/// line admission refused is named with why, and never costs the Result it came with (SPEC.md §5.3).
+/// </remarks>
 public sealed record TodoOpened(long ExchangeId, string Line, bool AlreadyOpen, string? NotOpened = null);

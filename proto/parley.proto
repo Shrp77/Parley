@@ -248,7 +248,7 @@ message ResultRequest {
 
   // Things the person must do, one line each (section 5.3). Each opens its own exchange from this agent to the person, in
   // this exchange's conversation, in the same transaction as the Result. At most 10, each one line of at most 300
-  // characters; anything else refuses the whole Result. Refused from the person.
+  // characters; anything else refuses the whole Result. Refused from the person, and on a Request from the facilitator.
   repeated string todos = 6;
 }
 
@@ -277,8 +277,9 @@ message TodoOpened {
   int64 exchange_id = 1;         // the exchange waiting on the person
   string line = 2;               // the line, as stored
   bool already_open = 3;         // an identical request to the person was already open; this is that exchange
-  // Empty when it is waiting on the person. Otherwise why it could not be opened, and exchange_id is 0: too_many_open,
-  // you_are_retired, conversation_closed or refused. The Result is kept either way (section 5.3).
+  // Empty when it is waiting on the person. Otherwise why it could not be opened, and exchange_id is 0: you_are_retired,
+  // conversation_closed, too_many_open (a cap on open exchanges between two, which no deployment sets today) or refused.
+  // The Result is kept either way (section 5.3).
   string not_opened = 4;
 }
 

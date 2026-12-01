@@ -806,16 +806,19 @@ exchange the Result closes and in the same transaction: an ordinary Request, owe
 
 - **It is a to-do because the broker says so.** Each such exchange's group (§9.2) is `todo-<N>`, N the exchange the Result
   closed. The broker writes it and no operation sets it, so a Request that merely reads like a task is a question like any
-  other. A to-do's group is never a Request to a role's: the count of who answered (§5.5) does not include it.
-- **Bounded, all or none.** At most 10 a Result, each one line of at most 300 characters by the character rule a roadmap's
-  text follows (§5.7). A Result breaking either is refused whole and nothing is stored. A line given twice is opened once;
-  one identical to a Request this agent already has open with the person (§7.1) is not opened again, and the reply names
-  the exchange carrying it. The person's own Result hands nobody anything, the facilitator sends no Result, and a Result
-  to the facilitator's own question (§14) carries none: it is refused, saying to send the step as a Request to the person.
-- **A line that cannot be opened costs only itself.** When admission refuses one (§7.1) — the agent was retired while
-  its session still runs, or the deployment caps the open exchanges between two — the Result is still stored, and the
-  reply names that line with why, in a plain word: `too_many_open`, `you_are_retired`, `conversation_closed` or
-  `refused`. Losing the agent's answer would be worse than losing a to-do, and sending again could never help a retired
+  other. A to-do's group is never a Request to a role's: the count of who answered (§5.5) does not include it, and a move takes
+  each to-do on its own (§5.0).
+- **Bounded, all or none.** At most 10 distinct lines a Result, each one line of at most 300 characters by the character
+  rule a roadmap's text follows (§5.7). A Result breaking either is refused whole and nothing is stored. A line given
+  twice counts once toward the 10 and is opened once; one identical to a Request this agent already has open with the
+  person (§7.1) is not opened again, and the reply names the exchange carrying it. The person's own Result hands nobody
+  anything, the facilitator sends no Result, and a Result to any Request from the facilitator carries none: it is
+  refused, saying to send the step as a Request to the person.
+- **A line that cannot be opened costs only itself.** When admission refuses one (§7.1), for instance because the agent
+  was retired while its session still runs, the Result is still stored, and the reply names that line with why, in a
+  plain word: `you_are_retired`, `conversation_closed`, `too_many_open` or `refused`. `too_many_open` answers admission's
+  cap on open exchanges between two, which no deployment sets today (§7.1); it is there so a cap, if one is ever set,
+  is told plainly rather than as a fault. Losing the agent's answer would be worse than losing a to-do, and sending again could never help a retired
   agent.
 - **It waits on the person like any Request to them.** Every count and list of what waits on the person shows it (§5.6),
   and the conversation is open with work in it. A poll in progress is voided when one opens (§5.0), and a poll begun while

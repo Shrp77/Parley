@@ -5914,12 +5914,12 @@ internal sealed partial class Shell : Window
     /// </remarks>
     private void ListQuestions(OutstandingItem item)
     {
-        // A to-do is marked in the list, in the Inbox's word (spec 045, FR-007).
         if (App is not { } app)
         {
             return;
         }
 
+        // A to-do is marked in the list, in the Inbox's word (spec 045, FR-007).
         var entries = item.Questions
             .Select((question, at) => (
                 Question: question,

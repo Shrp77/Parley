@@ -253,7 +253,10 @@ public static class Reading
         return lines;
     }
 
-    /// <summary>Where a Request to a role stands, beneath the first of its Requests in the conversation (SPEC.md §5.5).</summary>
+    /// <summary>
+    /// The line beneath a Request that belongs to a group: where a Request to a role stands, beneath the first of its
+    /// Requests (SPEC.md §5.5), or that a Request is a to-do and which Result handed it over (§5.3).
+    /// </summary>
     /// <param name="message">A message in the conversation.</param>
     /// <param name="export">The conversation.</param>
     /// <returns>
@@ -280,6 +283,11 @@ public static class Reading
         if (ResultTodos.RaisedBy(group) is { } raisedBy)
         {
             return TodoLine(raisedBy);
+        }
+
+        if (!RequestGroups.IsRole(group))
+        {
+            return null;
         }
 
         var members = export.Exchanges.Where(e => e.RequestGroup == group).Select(e => e.ExchangeId).ToHashSet();

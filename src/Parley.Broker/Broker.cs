@@ -587,6 +587,15 @@ public sealed class Broker
             return SayOutcome.Refused(TransitionError.ExchangeNotOpen);
         }
 
+        var moved = transition(exchange, from);
+
+        if (!moved.Succeeded)
+        {
+            return SayOutcome.Refused(moved.Error);
+        }
+
+        // After the transition, so only the exchange's own receiver learns it was Parley's question: anybody else is told
+        // NotAParticipant, as everywhere (lens 2, round 2). Nothing is written yet, and the scope is left uncompleted.
         if (todos is { Count: > 0 } && Facilitation.Is(exchange.Requester))
         {
             // Parley's ownership question is answered and done with; a to-do on it would keep that conversation waiting on
@@ -595,13 +604,6 @@ public sealed class Broker
                 "A Result to Parley's own question hands the person nothing. Send what the person must do as a " +
                 "parley_request to them, in the conversation of the work. Nothing was sent. See SPEC.md §5.3.",
                 nameof(todos));
-        }
-
-        var moved = transition(exchange, from);
-
-        if (!moved.Succeeded)
-        {
-            return SayOutcome.Refused(moved.Error);
         }
 
         var to = from == exchange.Requester ? exchange.Receiver : exchange.Requester;

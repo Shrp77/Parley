@@ -31,6 +31,6 @@ waiting on the person and otherwise why admission refused it (`too_many_open`, `
 
 ## Validation (broker)
 
-- 0 to 10 lines a Result; each trimmed, 1 to 300 UTF-16 units, one printable line (`OwnershipStatement.IsValid`).
+- 0 to 10 distinct lines a Result, a repeat counting once; each trimmed, 1 to 300 UTF-16 units, one printable line (`OwnershipStatement.IsValid`).
 - Repeats count once. A line already open between the two is named, not reopened.
-- Refused when the Result's sender is the person, or the exchange it closes is the facilitator's ownership question.
+- Refused when the Result's sender is the person, or the exchange it closes is any Request from the facilitator.

@@ -487,11 +487,11 @@ public sealed class ParleyTools(BrokerLink link, ServerOptions options)
             return (JsonNode?)entry;
         })]);
         confirmation["todos_note"] =
-            "Each is open and waiting on the person. When they mark one done or answer it, their Result arrives in your "
-            + "inbox with the to-do attached. An entry marked already_open was already waiting on them, so it was not "
-            + "opened again. An entry with not_opened is not waiting on them, and says why: too_many_open (this deployment caps "
-            + "the open requests between two), you_are_retired, conversation_closed or refused. Your Result was sent either "
-            + "way; send what the person must still do as a parley_request when you can.";
+            "Your Result was sent. An entry with an exchange_id is open and waiting on the person; when they mark one done "
+            + "or answer it, their Result arrives in your inbox with the to-do attached. One marked already_open was already "
+            + "waiting on them, so it was not opened again. An entry with not_opened instead is not waiting on them, and says "
+            + "why: you_are_retired, conversation_closed, too_many_open (more open requests to the person than allowed) or "
+            + "refused; send what the person must still do as a parley_request when you can.";
 
         return confirmation;
     }

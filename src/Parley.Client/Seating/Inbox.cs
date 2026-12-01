@@ -233,6 +233,10 @@ public sealed record InboxRow(
     long? TodoFrom = null)
 {
     /// <summary>Whether Mark done may be offered: a to-do still waiting on the person.</summary>
+    /// <remarks>
+    /// Only under Waiting on you: a to-do already answered, closed or settled is shown under Closed with its group intact,
+    /// and offering Mark done there would send a Result the broker can only refuse.
+    /// </remarks>
     public bool CanMarkDone => TodoFrom is not null && View == InboxView.WaitingOnYou;
 
     /// <summary>Whether a follow-up may be offered: not to the facilitator, which is never given work.</summary>

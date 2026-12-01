@@ -95,4 +95,13 @@ public sealed class TodosReadAsTodosTests
         Assert.Equal(7L, row.TodoFrom);
         Assert.False(row.CanMarkDone);
     }
+    [Fact]
+    public void A_todo_is_picked_to_move_alone_and_a_request_to_a_role_whole()
+    {
+        var todos = Export((10, ResultTodos.GroupFor(7)), (11, ResultTodos.GroupFor(7)));
+        var role = Export((10, "3f9a0c1d2e4b5a6c"), (11, "3f9a0c1d2e4b5a6c"));
+
+        Assert.Equal([10L], MovePicking.Whole(todos, [10]));
+        Assert.Equal([10L, 11L], MovePicking.Whole(role, [10]));
+    }
 }

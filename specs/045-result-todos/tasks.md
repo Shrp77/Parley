@@ -60,6 +60,12 @@
 - [x] T028 The terminal room, its list and the pickers mark a to-do (FR-007); a closed to-do offers no Mark done
 - [x] T029 The person's surface is told of a to-do on a Result to another agent (test); the web note's exchange opens in place
 
+## Phase 9: Gate round 2
+
+- [x] T030 Each to-do moves on its own: `RequestGroups.IsRole` in the move's preview and move and in `MovePicking` (lens 1)
+- [x] T031 The facilitator check runs after the transition, so a stranger is told only NotAParticipant (lens 2)
+- [x] T032 Lens 3 lows: the reply note's order, the cap no deployment sets said plainly, docs naming any Request from Parley, remarks
+
 ## Dependencies
 
 T001–T004 before everything; US1 before US2 (Mark done needs a to-do to show); US3 independent.

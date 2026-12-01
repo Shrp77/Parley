@@ -34,4 +34,4 @@ New parameter `todos: string[]?`. Reply on success:
 ```
 
 An entry that was already open carries `"already_open": true`. One admission refused carries no `exchange_id` and
-`"not_opened"`: `too_many_open`, `you_are_retired`, `conversation_closed` or `refused`. The Result is sent either way.
+`"not_opened"`: `you_are_retired`, `conversation_closed`, `too_many_open` (a cap no deployment sets today) or `refused`. The Result is sent either way.

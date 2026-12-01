@@ -88,14 +88,16 @@ Result's words.
   and to-dos are never counted in it.
 - **A Result sent again**: the exchange closed with the first, so the second is refused as any Result on a closed exchange
   is (SPEC.md §13.1), and no to-do is opened twice.
-- **A to-do that cannot be opened** (the agent was retired while its session runs, or the deployment caps open exchanges
-  between two): the Result is still stored, and the reply names the line with why, in a plain word.
-- **A Result to Parley's ownership question**: carries no to-dos; refused, saying to send the step as a Request.
+- **A to-do that cannot be opened** (for instance the agent was retired while its session runs): the Result is still
+  stored, and the reply names the line with why, in a plain word.
+- **A Result to a Request from Parley** (its ownership question is the one it sends): carries no to-dos; refused, saying
+  to send the step as a Request.
 - **A conversation being polled to close**: opening a to-do is new activity and voids the poll, as any Request does. A poll
   begun while a to-do is open asks the person; marking done the last thing the person owes or is owed in the
   conversation is their yes to it (owner, 2026-12-01, option b). A to-do answered any other way (in words with another outcome, blocked, settled or
   closed) votes nothing; an answer the person already gave stands; a poll in another conversation is not touched.
-- **Moving**: the to-dos one Result handed over move together, as a Request to a role does.
+- **Moving**: each to-do moves on its own. Only a Request to a role goes whole (SPEC.md §5.0), and a to-do's group is
+  never one (§5.3).
 - **Retention**: pruning a to-do's words leaves the exchange and its state.
 
 ## Requirements *(mandatory)*
@@ -114,7 +116,7 @@ Result's words.
 - **FR-005**: A Result's to-dos MUST be refused when the sender is the person.
 - **FR-006**: The reply to the agent MUST list each to-do with its exchange, and say which were already open. A to-do
   admission refuses MUST NOT cost the Result: the Result is stored and the line is listed with why it was not opened.
-- **FR-006a**: A Result to the facilitator's ownership question MUST be refused if it carries to-dos.
+- **FR-006a**: A Result to any Request from the facilitator MUST be refused if it carries to-dos.
 - **FR-007**: Every surface MUST list an open to-do under what waits on the person (the Inbox's Waiting on you, the
   terminal's Inbox and room), labelled as a to-do, and count it in what waits on the person.
 - **FR-008**: The web console and the terminal MUST each offer a one-act *Mark done* on an open to-do, which sends a Result
