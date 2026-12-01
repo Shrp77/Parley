@@ -78,8 +78,9 @@ The fragment is `/?handler=HeldCount`; it is empty when N is zero.
 
 - Node: `<g class="pg-hit" role="button" tabindex="0" aria-haspopup="dialog" aria-expanded="false" aria-controls="pg-m-N"
   aria-label="..." data-pg-node="KEY">`.
-- Node key (`data-pg-node`): `root`; `a:P:A` for an agent, by its home project; `x:P:X` for an exchange; `t:P:A:i` for
-  a task.
+- Node key (`data-pg-node`): `root`; `a:K` for an agent and `t:K:i` for its task `i`, where `K` is `WorkingAgent.Key`
+  (`identity@machine`, or the agent's name where it presented no identity), which the filter cannot change; `x:P:X` for
+  an exchange. The fold button's `data-pg-fold` is `K` too.
 - Menu: `<div class="pg-menu" id="pg-m-N" role="dialog" aria-labelledby="pg-m-N-h" tabindex="-1" data-pg-menu hidden>`
   in `.pg-menus` inside the stage, with `<h3 id="pg-m-N-h">`, a Close button (`data-pg-close`) and a `<ul>` of links.
   As a bottom sheet it carries `aria-modal="true"` and a scrim (`data-pg-scrim`) behind it.

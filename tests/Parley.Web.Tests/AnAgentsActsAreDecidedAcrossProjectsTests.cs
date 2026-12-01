@@ -355,10 +355,25 @@ public sealed class AnAgentsActsAreDecidedAcrossProjectsTests
     {
         // A hand-made broker may send any id; one with a right-to-left override would reorder the line it is drawn in.
         using var console = new TwoProjectConsole();
-        var key = Script(console, Wire.AgentPresence.Startable, conversation: "returns" + (char)0x202E + "txt");
+        var conversation = "returns" + (char)0x202E + "txt";
+        var key = Script(console, Wire.AgentPresence.Startable, conversation: conversation);
+
+        // One more, not collected, so the name is drawn on a queued box and the list's queued line as well as a held one.
+        console.Shop.Messages.Add(new Wire.Message
+        {
+            Id = 70, ExchangeId = 7, Type = Wire.MessageType.Request, From = "billing@pc", To = "orders@pc",
+            PayloadJson = """{"ask":"Price the replacement"}""", ConversationId = conversation, CreatedUtc = Utc(DateTimeOffset.UtcNow.AddMinutes(-40)),
+        });
+        console.Shop.Edges.Add(new Wire.WaitingEdge { Waiter = "billing@pc", WaitedOn = "orders@pc", ExchangeId = 7 });
 
         var graph = await GraphAsync(console, "");
         var card = await CardAsync(console, "");
+        var said = WebUtility.HtmlDecode(graph);
+
+        // The queued box's tooltip and title, and the list's queued line, each with the name neutralised.
+        Assert.Contains("<title>shop, returns txt, exchange #7,", said, StringComparison.Ordinal);
+        Assert.Contains("class=\"pg-title\">returns txt <tspan class=\"pg-sub\">#7</tspan>", said, StringComparison.Ordinal);
+        Assert.Matches(@"Queued 1, [^:]*: <a href=""[^""]*"">shop, returns txt</a>, exchange #7", said);
 
         foreach (var drawn in new[] { graph, card })
         {

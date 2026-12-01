@@ -28,7 +28,6 @@ public sealed partial class OfferedActsReadOneDecisionTests
     private static readonly Dictionary<string, string> MayReadRows = new(StringComparer.Ordinal)
     {
         ["GraphMenus.FreezeEntries(WorkingAgent agent)"] = "Freeze and Unfreeze are per project, as a freeze is kept (SPEC.md §14).",
-        ["GraphMenus.Act(AgentPost post, string action)"] = "Writes the link for a row the decision, or a freeze, already chose; decides nothing.",
         ["GraphMenus.TaskPage(WorkingAgent agent)"] = "Finds the agent's name in the project that named its tasks; offers no act.",
         ["IndexModel.Searched(HeldUpAgent agent, string q)"] = "Matches the person's search against the agent's name in any project; offers no act.",
     };
@@ -55,6 +54,15 @@ public sealed partial class OfferedActsReadOneDecisionTests
         // Only the rows themselves; every act is on Offers.
         Assert.Equal(["Posts"], properties);
         Assert.Contains(typeof(WorkingAgent).GetProperties(), p => p.PropertyType == typeof(AgentOffers));
+
+        // And the decision hands out no row: where it sends the person carries no row's freeze to decide from (lens 3, round
+        // 6 on #120).
+        Assert.DoesNotContain(
+            typeof(AgentOffers).GetProperties(BindingFlags.Public | BindingFlags.Instance),
+            p => p.PropertyType == typeof(AgentPost) || typeof(IEnumerable<AgentPost>).IsAssignableFrom(p.PropertyType));
+        Assert.Equal(
+            ["Name", "Project"],
+            typeof(ActIn).GetProperties(BindingFlags.Public | BindingFlags.Instance).Select(p => p.Name).Order(StringComparer.Ordinal));
     }
 
     [Fact]
@@ -69,19 +77,12 @@ public sealed partial class OfferedActsReadOneDecisionTests
                                  && !p.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.Ordinal)))
         {
             var text = File.ReadAllText(path);
+            var source = path.EndsWith(".cs", StringComparison.Ordinal);
 
-            foreach (Match read in RowRead().Matches(text))
+            // Prose in a comment reads nothing, wherever on a line the comment sits, and code beside it is still read.
+            foreach (Match read in RowRead().Matches(source ? Blanked(text, literals: false) : BlankedMarkup(text)))
             {
-                // Prose in a comment reads nothing.
                 var lineStart = text.LastIndexOf('\n', Math.Max(0, read.Index - 1)) + 1;
-                var lineText = text[lineStart..read.Index].TrimStart();
-
-                if (lineText.StartsWith("//", StringComparison.Ordinal) || lineText.StartsWith("@*", StringComparison.Ordinal))
-                {
-                    continue;
-                }
-
-                var source = path.EndsWith(".cs", StringComparison.Ordinal);
                 var member = source ? Enclosing(text, read.Index) : null;
 
                 if (member is null || !MayReadRows.ContainsKey(member))
@@ -120,6 +121,12 @@ public sealed partial class OfferedActsReadOneDecisionTests
             """;
 
         Assert.Equal("GraphMenus.Agent(WorkingAgent agent)", Enclosing(Source, Source.IndexOf("Posts", StringComparison.Ordinal)));
+
+        // A Razor comment hides only itself, every line of a long one: code after it on the same line is still read.
+        const string Markup = "@* a note *@ @agent.Posts[0].Name\n@* Posts\n   Posts *@\n<p>@agent.Offers.Home.Name</p>";
+        var reads = RowRead().Matches(BlankedMarkup(Markup)).Select(m => m.Index).ToList();
+
+        Assert.Equal([Markup.IndexOf("Posts[0]", StringComparison.Ordinal)], reads);
     }
 
     [Fact]
@@ -129,9 +136,9 @@ public sealed partial class OfferedActsReadOneDecisionTests
         const string Source = """
             public static class GraphMenus
             {
-                private static string Act(AgentPost post, string action) => post.Project + action;
+                public static string TaskPage(WorkingAgent agent) => agent.Posts[0].Name;
 
-                private static string Act(WorkingAgent agent, string action) => Act(agent.Posts.First(), action);
+                public static string TaskPage(WorkingAgent agent, string action) => agent.Posts.First().Name + action;
 
                 public GraphMenus(WorkingAgent agent)
                 {
@@ -140,13 +147,13 @@ public sealed partial class OfferedActsReadOneDecisionTests
             }
             """;
 
-        var allowed = Enclosing(Source, Source.IndexOf("AgentPost", StringComparison.Ordinal));
-        var overload = Enclosing(Source, Source.IndexOf("Posts", StringComparison.Ordinal));
+        var allowed = Enclosing(Source, Source.IndexOf("Posts", StringComparison.Ordinal));
+        var overload = Enclosing(Source, Source.IndexOf("Posts.First", StringComparison.Ordinal));
         var constructor = Enclosing(Source, Source.LastIndexOf("Posts", StringComparison.Ordinal));
 
-        Assert.Equal("GraphMenus.Act(AgentPost post, string action)", allowed);
+        Assert.Equal("GraphMenus.TaskPage(WorkingAgent agent)", allowed);
         Assert.True(MayReadRows.ContainsKey(allowed!));
-        Assert.Equal("GraphMenus.Act(WorkingAgent agent, string action)", overload);
+        Assert.Equal("GraphMenus.TaskPage(WorkingAgent agent, string action)", overload);
         Assert.False(MayReadRows.ContainsKey(overload!));
         Assert.Equal("GraphMenus.GraphMenus(WorkingAgent agent)", constructor);
     }
@@ -306,8 +313,35 @@ public sealed partial class OfferedActsReadOneDecisionTests
         return code.Length;
     }
 
+    /// <summary>Markup with every Razor comment made spaces, however many lines it spans, and nothing else changed.</summary>
+    private static string BlankedMarkup(string text)
+    {
+        var code = text.ToCharArray();
+
+        for (var start = text.IndexOf("@*", StringComparison.Ordinal); start >= 0; start = text.IndexOf("@*", start, StringComparison.Ordinal))
+        {
+            var end = text.IndexOf("*@", start + 2, StringComparison.Ordinal);
+            end = end < 0 ? text.Length : end + 2;
+
+            for (var k = start; k < end; k++)
+            {
+                if (code[k] != '\n')
+                {
+                    code[k] = ' ';
+                }
+            }
+
+            start = end;
+        }
+
+        return new string(code);
+    }
+
     /// <summary>The source with every comment, string and character literal made spaces, so its brackets can be counted.</summary>
-    private static string Blanked(string text)
+    /// <param name="text">The source.</param>
+    /// <param name="literals">Whether strings and characters are made spaces too; false to blank comments only, as the
+    /// scan for row reads does, since an interpolated string's holes are code.</param>
+    private static string Blanked(string text, bool literals = true)
     {
         var code = text.ToCharArray();
         var i = 0;
@@ -392,13 +426,21 @@ public sealed partial class OfferedActsReadOneDecisionTests
                     }
                 }
 
-                Blank(start, i);
+                if (literals)
+                {
+                    Blank(start, i);
+                }
             }
             else if (text[i] == '\'')
             {
                 var end = text[i + 1] == '\\' ? text.IndexOf('\'', i + 3) : i + 2;
                 end = end < 0 ? text.Length : end + 1;
-                Blank(i, end);
+
+                if (literals)
+                {
+                    Blank(i, end);
+                }
+
                 i = end;
             }
             else

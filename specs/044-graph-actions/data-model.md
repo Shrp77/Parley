@@ -6,7 +6,7 @@ Nothing is stored. These are the in-memory shapes the graph is drawn from.
 
 | Field | Meaning |
 |---|---|
-| `Waiting` | The project's wait-for graph, or empty when it could not be read. New. Counts what each agent owes and whom it waits on. |
+| `Waiting` | The project's wait-for graph, or null when it could not be read (or its registry could not). New. Counts what each agent owes and whom it waits on. |
 
 ## OwedWork, WorkItem (changed)
 
@@ -38,7 +38,9 @@ project, so Freeze and Unfreeze are the only acts read from a row. No act is dec
 ## AgentOffers (new)
 
 What the agent may be offered, decided once across every project's row, whatever the filter chose. `WorkingAgent.Offers`
-holds it; the graph's menu, its list and Held-up work read every act from it.
+holds it; the graph's menu, its list and Held-up work read every act from it. `Home`, `Start`, `Stop` and `Restart` are
+each an `ActIn`: a project and the agent's name there, and no row's freeze, so nothing can decide from one row through
+the decision.
 
 | Field | Meaning |
 |---|---|

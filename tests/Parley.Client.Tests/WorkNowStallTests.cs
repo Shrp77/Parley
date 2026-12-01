@@ -707,8 +707,7 @@ public sealed class WorkNowStallTests
     [Fact]
     public void The_line_naming_what_could_not_be_read_is_neutralised()
     {
-        var post = new AgentPost("alpha", "orders@pc", false);
-        var offers = new AgentOffers(post, null, null, null, false, 1, ["be" + (char)0x202E + "ta"], Unlisted: true, Withheld: true);
+        var offers = new AgentOffers(new ActIn("alpha", "orders@pc"), null, null, null, false, 1, ["be" + (char)0x202E + "ta"], Unlisted: true, Withheld: true);
 
         Assert.Equal("be ta could not be read and a project could not be listed, so a freeze there is not known", offers.Unknown);
     }

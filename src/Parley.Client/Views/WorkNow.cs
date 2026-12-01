@@ -79,6 +79,16 @@ public sealed record WorkItem(
 /// </remarks>
 public sealed record AgentPost(string Project, string Name, bool Frozen);
 
+/// <summary>Where an act the agent-wide decision chose is asked: a project, and the agent's name there.</summary>
+/// <param name="Project">The project.</param>
+/// <param name="Name">The agent's name in that project.</param>
+/// <remarks>
+/// <b>No row's facts</b> (lens 3, round 6 on #120). An <see cref="AgentPost"/> carries its row's freeze, and a decision
+/// that handed one out would let a surface read <c>Offers.Home.Frozen</c> and decide from one row again; this carries only
+/// where to send the person.
+/// </remarks>
+public sealed record ActIn(string Project, string Name);
+
 /// <summary>What an agent may be offered, decided once for the agent across every project that serves it, whatever the
 /// filter chose (feature 044, FR-025).</summary>
 /// <param name="Home">Where its page, the Request form, what it is responsible for and its conversations open: a project the
@@ -109,10 +119,10 @@ public sealed record AgentPost(string Project, string Name, bool Frozen);
 /// a freeze and is kept. Every surface that offers an act on an agent reads it here.
 /// </remarks>
 public sealed record AgentOffers(
-    AgentPost Home,
-    AgentPost? Start,
-    AgentPost? Stop,
-    AgentPost? Restart,
+    ActIn Home,
+    ActIn? Start,
+    ActIn? Stop,
+    ActIn? Restart,
     bool Frozen,
     int Projects,
     IReadOnlyList<string> Unread,
@@ -146,13 +156,13 @@ public sealed record AgentOffers(
     }
 
     /// <summary>Where a link opens, in words, where the agent serves more than one project: <c> in alpha</c>; else nothing.</summary>
-    /// <param name="post">Where it opens.</param>
+    /// <param name="at">Where it opens.</param>
     /// <returns>The words, with a leading space, or empty.</returns>
-    public string In(AgentPost post)
+    public string In(ActIn at)
     {
-        ArgumentNullException.ThrowIfNull(post);
+        ArgumentNullException.ThrowIfNull(at);
 
-        return Projects > 1 ? $" in {post.Project}" : "";
+        return Projects > 1 ? $" in {at.Project}" : "";
     }
 }
 
@@ -570,31 +580,17 @@ public static class WorkNow
         return Counts(agent) && AtWork(Activities.Now(agent, now));
     }
 
-    /// <summary>Each project's rows for the agents the picture will show: every row of an agent at work in any project.</summary>
-    /// <param name="rosters">Each project's registry, or null where it could not be read.</param>
-    /// <param name="now">Now.</param>
-    /// <returns>For each project, the names of its rows that belong to an agent at work somewhere.</returns>
-    /// <remarks>
-    /// <b>Decided across projects, as the picture groups them</b> (<see cref="Build"/>): a given turn is reported only to the
-    /// project that gave it, so an agent working on one project's turn reads idle in the others, and what it owes there
-    /// would otherwise never be read for the agent the picture draws as working (lens 1 run 3 on #115).
-    /// </remarks>
-    public static IReadOnlyDictionary<string, HashSet<string>> AtWorkByProject(
-        IReadOnlyList<(string Project, IReadOnlyList<AgentRecord>? Agents)> rosters, DateTimeOffset now)
-    {
-        ArgumentNullException.ThrowIfNull(rosters);
-
-        return DrawnByProject([.. rosters.Select(r => (r.Project, r.Agents, (IReadOnlyList<WaitingEdge>?)null))], now);
-    }
-
     /// <summary>Each project's rows for the agents the picture will draw: every row of an agent at work in any project, or
     /// owed an answer on an open exchange in any project.</summary>
     /// <param name="rosters">Each project's registry and wait-for graph, either null where it could not be read.</param>
     /// <param name="now">Now.</param>
     /// <returns>For each project, the names of its rows that belong to an agent the picture draws.</returns>
     /// <remarks>
-    /// <b>What a stalled agent owes is read as an agent at work's is</b> (feature 044), and across projects for the same
-    /// reason (<see cref="AtWorkByProject"/>): one process owing in one project is drawn with what it owes in every other.
+    /// <b>Decided across projects, as the picture groups them</b> (<see cref="Build"/>): a given turn is reported only to the
+    /// project that gave it, so an agent working on one project's turn reads idle in the others, and what it owes there
+    /// would otherwise never be read for the agent the picture draws as working (lens 1 run 3 on #115). What a stalled agent
+    /// owes is read as an agent at work's is (feature 044): one process owing in one project is drawn with what it owes in
+    /// every other.
     /// </remarks>
     public static IReadOnlyDictionary<string, HashSet<string>> DrawnByProject(
         IReadOnlyList<(string Project, IReadOnlyList<AgentRecord>? Agents, IReadOnlyList<WaitingEdge>? Waiting)> rosters,
@@ -688,16 +684,20 @@ public static class WorkNow
             && AgentName.TryJoin("a", candidate[(at + 1)..], out _);
     }
 
-    /// <summary>Whether this row's process runs, Parley started it and a node holds it, so its broker can stop it at its
-    /// turn's end; and its own row is not frozen, where the agent's page offers neither Stop nor Restart.</summary>
+    /// <summary>Whether this row's broker can stop its process at its turn's end: its process runs, and its own row is not
+    /// frozen, where the agent's page offers neither Stop nor Restart.</summary>
+    /// <remarks>Only what one row decides. That a node holds the process is the agent-wide check in <see cref="Offer"/>
+    /// (no row open outside Parley or left running), which is asked first, and a retired row is never among the rows
+    /// (<see cref="Counts"/>).</remarks>
     private static bool Held(AgentRecord agent) =>
-        agent.Presence == AgentPresence.Running && !agent.OpenOutside && !agent.Unsupervised && !agent.Frozen
-        && agent.Status != AgentStatus.Retired;
+        agent.Presence == AgentPresence.Running && !agent.Frozen;
 
     /// <summary>Whether this row's broker could ask its node for a start: no process is connected and its machine's node can
     /// start one. Narrower than the agent's page, which offers Start to a stranded agent too.</summary>
+    /// <remarks>Only what one row decides. No row frozen, open outside Parley or left running is the agent-wide check in
+    /// <see cref="Offer"/>, which is asked first, and a retired row is never among the rows (<see cref="Counts"/>).</remarks>
     private static bool CanAsk(AgentRecord agent) =>
-        agent.Presence == AgentPresence.Startable && !agent.OpenOutside && !agent.Frozen && agent.Status != AgentStatus.Retired;
+        agent.Presence == AgentPresence.Startable;
 
     /// <summary>Where one agent serves, and what it may be offered, decided once across every project's row.</summary>
     /// <param name="rows">Every project's row of the agent, whatever the filter chose.</param>
@@ -743,8 +743,8 @@ public static class WorkNow
         var nodeless = rows.Any(r => r.Agent.OpenOutside || r.Agent.Unsupervised);
         var running = rows.Any(r => r.Agent.Presence == AgentPresence.Running);
 
-        AgentPost? First(Func<AgentRecord, bool> may) =>
-            ordered.FindIndex(r => may(r.Agent)) is var at and >= 0 ? posts[at] : null;
+        ActIn? First(Func<AgentRecord, bool> may) =>
+            ordered.FindIndex(r => may(r.Agent)) is var at and >= 0 ? new ActIn(posts[at].Project, posts[at].Name) : null;
 
         var known = unread.Count == 0 && !unlisted;
 
@@ -755,7 +755,7 @@ public static class WorkNow
         var withheld = !known && (mayStart is not null || mayRestart is not null);
 
         return (posts, new AgentOffers(
-            posts[0],
+            new ActIn(posts[0].Project, posts[0].Name),
             known ? mayStart : null,
             stop,
             known ? mayRestart : null,

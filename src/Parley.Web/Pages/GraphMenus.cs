@@ -164,7 +164,7 @@ public static class GraphMenus
         agent.Posts.Select(post => (post.Frozen, new GraphEntry(
             (post.Frozen ? "Unfreeze" : "Freeze")
                 + $" {(string.Equals(post.Name, agent.Name, StringComparison.Ordinal) ? "" : post.Name + " ")}in {post.Project}",
-            Act(post, post.Frozen ? "unfreeze" : "freeze"),
+            Act(new ActIn(post.Project, post.Name), post.Frozen ? "unfreeze" : "freeze"),
             post.Frozen ? "check" : "warning")));
 
     /// <summary>Start it, for a stalled agent a start can be asked for.</summary>
@@ -203,8 +203,8 @@ public static class GraphMenus
             : null;
     }
 
-    private static string Act(AgentPost post, string action) =>
-        $"/Projects/Act?project={Enc(post.Project)}&action={action}&subject={Enc(post.Name)}";
+    private static string Act(ActIn at, string action) =>
+        $"/Projects/Act?project={Enc(at.Project)}&action={action}&subject={Enc(at.Name)}";
 
     /// <summary>A held-up exchange's links on All Agents' Held-up work.</summary>
     /// <param name="item">The exchange.</param>
