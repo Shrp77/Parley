@@ -112,4 +112,33 @@ public sealed class AWrittenConfigurationFileKeepsItsShapeTests : IDisposable
             AssertShape(path, crlf && body.Contains("\r\n", StringComparison.Ordinal), mark, unknown);
         }
     }
+
+    [Fact]
+    public void A_project_file_and_the_settings_file_keep_their_mode_off_windows()
+    {
+        // Replaced by renaming a new file over each, which would otherwise give the default mode (review, lens 2, PR #122).
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Windows keeps a file's access in its folder's rules, not a mode.");
+
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        const UnixFileMode ownerOnly = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+        var name = ProjectName.Create("orders");
+        var project = ProjectFolder.ConfigurationFor(_root, name);
+        var settings = Path.Combine(_root, ParleySettings.FileName);
+
+        _ = Directory.CreateDirectory(Path.GetDirectoryName(project)!);
+        File.WriteAllText(project, "{}\n");
+        File.WriteAllText(settings, "{}\n");
+        File.SetUnixFileMode(project, ownerOnly);
+        File.SetUnixFileMode(settings, ownerOnly);
+
+        ProjectFolder.Write(_root, new ProjectSettings(name, ProjectFolder.StoreFor(_root, name), "http://127.0.0.1:19100", null));
+        Assert.Null(ParleySettings.WriteClosedDays(_root, 7));
+
+        Assert.Equal(ownerOnly, File.GetUnixFileMode(project));
+        Assert.Equal(ownerOnly, File.GetUnixFileMode(settings));
+    }
 }

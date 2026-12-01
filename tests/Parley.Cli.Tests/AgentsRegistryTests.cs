@@ -186,6 +186,23 @@ public sealed class AgentsRegistryTests : IDisposable
         Assert.Single(registry.Announceable("acme").Unread);
     }
 
+    [Theory]
+    [InlineData("7F3A1C92-0B4D-4E88-9A15-2C6E0D3B5471")]
+    [InlineData(" 7f3a1c92-0b4d-4e88-9a15-2c6e0d3b5471")]
+    public void Two_keys_that_are_one_identity_make_the_registry_ambiguous(string other)
+    {
+        // Strict JSON allows both keys, and an identity is read past case and spacing: taking the last would let a hand
+        // edit decide silently which entry speaks for the agent.
+        var path = Path.Combine(_folder, "node.json");
+
+        File.WriteAllText(
+            path,
+            $$"""{ "agents": { {{Agent(Infra, "\"name\": \"infra\"")}}, {{Agent(other, "\"name\": \"orders\"")}} } }""");
+
+        Assert.False(NodeCatalogue.TryReadFrom(path, out _, out var problem));
+        Assert.Contains("more than once", problem, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void A_member_written_twice_makes_the_file_unreadable()
     {

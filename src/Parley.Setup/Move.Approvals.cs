@@ -34,6 +34,12 @@ namespace Parley.Setup;
 /// while it runs, so a session open during the move can write its own copy back; the worst that does is ask the person to
 /// approve <c>parley</c> again.
 /// </para>
+/// <para>
+/// <b>A lost update, the other way round, is possible and accepted</b> (review, PR #122). Claude Code takes no lock this
+/// can share, so a write it makes to <c>~/.claude.json</c> between the move reading the file and renaming the new one
+/// over it, a window of a few milliseconds, is lost: the file holds the move's copy, without that write. It is recorded
+/// here and in the upgrade guide rather than prevented, because nothing short of Claude Code's own cooperation could.
+/// </para>
 /// </remarks>
 internal static partial class Move
 {

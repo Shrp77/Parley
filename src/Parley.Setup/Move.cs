@@ -1067,6 +1067,12 @@ internal static partial class Move
         {
             try
             {
+                // Off Windows the new file would otherwise have the default mode, and a 0600 file become 0644.
+                if (held is not null)
+                {
+                    KeptMode.Copy(held.SafeFileHandle, created.SafeFileHandle);
+                }
+
                 created.Write(bytes);
                 created.Flush(flushToDisk: true);
             }

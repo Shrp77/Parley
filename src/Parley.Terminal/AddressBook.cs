@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Parley.Configuration;
 using Parley.Core;
 
 namespace Parley.Terminal;
@@ -199,6 +200,7 @@ internal sealed class AddressBook(string? path)
         try
         {
             File.WriteAllText(temporary, written.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
+            KeptMode.Copy(path, temporary);
             File.Move(temporary, path, overwrite: true);
         }
         catch (Exception unwritable) when (unwritable is IOException or UnauthorizedAccessException)

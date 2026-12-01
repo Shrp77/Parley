@@ -218,6 +218,17 @@ public sealed class NodeCatalogue
                     continue;
                 }
 
+                // **Two keys that are one identity make the registry ambiguous.** An identity is read past case and
+                // spacing, so `7f3a…` and `7F3A…` are one agent; taking the last would let a hand edit, or a key pasted
+                // twice, silently decide which entry speaks for it (review, PR #122).
+                if (entries.ContainsKey(identity))
+                {
+                    problem = $"{path} lists the agent {identity} more than once, under keys that differ only in case or "
+                        + "spacing, so Parley cannot tell which entry is that agent's. Keep one and remove the other.";
+
+                    return false;
+                }
+
                 entries[identity] = ReadEntry(entry.Value);
             }
 

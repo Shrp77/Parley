@@ -371,6 +371,9 @@ public static class ProjectFolder
 
         try
         {
+            // Off Windows the new file would otherwise have the default mode, and a 0600 file become 0644.
+            KeptMode.Copy(path, pending);
+
             try
             {
                 File.Replace(pending, path, destinationBackupFileName: null);

@@ -154,7 +154,9 @@ repository's `.claude/settings.local.json`, and that folder's entry in your `~/.
 Only the lists of approved and turned-down servers change. Everything else in those files stays as
 it was. A file the move cannot read cleanly is not touched, and the plan says so; approve the
 `parley` server when Claude Code asks. If a Claude Code session is open while the move runs, it can
-write its own copy of `~/.claude.json` back, and then it asks you once more.
+write its own copy of `~/.claude.json` back, and then it asks you once more. It can also go the
+other way: anything a running session saves to `~/.claude.json` in the few milliseconds while the
+move rewrites it is lost. To be safe, close Claude Code before you run the move.
 
 Another settings file that approves servers by name, such as a committed `.claude/settings.json`,
 is not edited. The plan names it, with a line like `approve the parley server in

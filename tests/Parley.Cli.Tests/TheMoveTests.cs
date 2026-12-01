@@ -430,6 +430,43 @@ public sealed class TheMoveTests : IDisposable
     }
 
     [Fact]
+    public async Task Off_windows_every_file_the_move_replaces_keeps_its_mode()
+    {
+        // The move renames a new file over each one, which would otherwise give the default mode: a 0600 ~/.claude.json
+        // became 0644 (review, lens 2, PR #122).
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Windows keeps a file's access in its folder's rules, not a mode.");
+
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        const UnixFileMode ownerOnly = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+
+        Fixture();
+        Write(ClientState, StateWith("""{ "enabledMcpjsonServers": ["parley-acme"] }"""));
+
+        var files = new[]
+        {
+            Registry, Path.Combine(Orders, ".mcp.json"), Path.Combine(Orders, ".claude", "settings.local.json"), ClientState,
+        };
+
+        foreach (var file in files)
+        {
+            File.SetUnixFileMode(file, ownerOnly);
+        }
+
+        var (code, said, complained) = await MoveAsync(Orders, "--apply");
+
+        Assert.True(code == 0, $"exit {code}\n{complained}\n{said}");
+
+        foreach (var file in files)
+        {
+            Assert.True(File.GetUnixFileMode(file) == ownerOnly, $"{file} is {File.GetUnixFileMode(file)}");
+        }
+    }
+
+    [Fact]
     public async Task An_old_entry_the_person_turned_down_leaves_parley_turned_down()
     {
         Fixture();
