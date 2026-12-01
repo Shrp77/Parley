@@ -1,0 +1,50 @@
+# Tasks: A Result can hand the person things to do
+
+**Input**: `specs/045-result-todos/` (spec, plan, research, data-model, contracts)
+**Tests**: required by the repository (every guard is tested and mutated).
+
+## Phase 1: Setup
+
+- [ ] T001 Bump `VersionPrefix` to 0.67.0 in Directory.Build.props and the protocol to 0.23 in src/Parley.Core/ProtocolVersion.cs, with SPEC.md §18
+- [ ] T002 Add `repeated string todos = 6` to `ResultRequest`, `repeated TodoOpened todos = 9` to `SayReply` and the `TodoOpened` message in proto/parley.proto
+
+## Phase 2: Foundational
+
+- [ ] T003 Add `ResultTodos` (group `todo-<N>`, `GroupFor`, `RaisedBy`, `Most = 10`, `LongestLine = 300`, `Check`) in src/Parley.Core/ResultTodos.cs
+- [ ] T004 Skip to-do groups in `GetRoleProgressAsync` in src/Parley.Store/ExchangeRepository.cs
+
+## Phase 3: User Story 1 - What the person must do waits for them (P1)
+
+**Independent test**: a Result with to-dos opens one exchange per line, agent to person, in the Result's conversation.
+
+- [ ] T005 [US1] Take `todos` in `Broker.ResultAsync` and open them in the Result's transaction in `SayAsync`; refuse from the person; reuse an open duplicate; carry them on `SayOutcome` in src/Parley.Broker/Broker.cs and src/Parley.Broker/SayOutcome.cs
+- [ ] T006 [US1] Pass `todos` through and return them in src/Parley.Server/AgentsService.cs; nudge the person when any opened
+- [ ] T007 [US1] Add the `todos` parameter and reply fields to `parley_result` in src/Parley.Mcp/ParleyTools.cs
+- [ ] T008 [P] [US1] Mark a to-do on `WaitingQuestion`, `Delivered` and `InboxRow` in src/Parley.Client/Seating/WaitingOnYou.cs, WaitingOnThePerson.cs, Delivered.cs, Inbox.cs
+- [ ] T009 [P] [US1] Say beneath a to-do's Request that it is one, and from which exchange, in src/Parley.Client/Rendering/Reading.cs (shared by the terminal transcript and the conversation page)
+- [ ] T010 [US1] Label a to-do row in src/Parley.Web/Pages/Inbox.cshtml
+- [ ] T011 [US1] Tests: tests/Parley.Broker.Tests (opening, limits, person refused, duplicate, retry, role count), tests/Parley.Server.Tests (wire), tests/Parley.Mcp.Tests (tool), tests/Parley.Client.Tests (derivations, role line)
+
+## Phase 4: User Story 2 - The person marks a to-do done (P1)
+
+**Independent test**: from both surfaces, Mark done closes the to-do with the person's done Result.
+
+- [ ] T012 [US2] Add `SeatVoice.MarkDoneAsync` (outcome done, words "Done.") in src/Parley.Client/Seating/SeatVoice.cs
+- [ ] T013 [US2] Add `OnPostDoneAsync` and the Mark done form in src/Parley.Web/Pages/Inbox.cshtml(.cs); style in wwwroot
+- [ ] T014 [US2] Add Alt+d *Mark a to-do done* in the transcript (src/Parley.Terminal/ShellCommands.cs, Shell.cs) and the Inbox dialog (src/Parley.Terminal/InboxWindow.cs)
+- [ ] T015 [US2] Tests: tests/Parley.Web.Tests (Inbox mark done), tests/Parley.Terminal.Tests (drawn key, done sent)
+
+## Phase 5: User Story 3 - Agents are told to use it (P1)
+
+- [ ] T016 [P] [US3] One bullet in src/Parley.Mcp/ParleyInstructions.cs; the tool description in src/Parley.Mcp/ParleyTools.cs
+- [ ] T017 [P] [US3] plugins/parley/commands/write-peers.md and plugins/parley/skills/parley-operator/SKILL.md
+
+## Phase 6: Polish
+
+- [ ] T018 SPEC.md §5.3, §5.6, §6, §9.2, §10.1; README.md and docs/; CLAUDE.md state line
+- [ ] T019 Screenshot round tools/Parley.Screens/rounds/result-todos and look at the shots
+- [ ] T020 Mutate each new guard, run `pwsh scripts/test.ps1` and the smoke run, hygiene grep, commit, push
+
+## Dependencies
+
+T001–T004 before everything; US1 before US2 (Mark done needs a to-do to show); US3 independent.

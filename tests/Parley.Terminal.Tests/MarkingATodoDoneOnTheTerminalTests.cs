@@ -1,0 +1,100 @@
+using Parley.Client.Views;
+using Parley.Core;
+using Terminal.Gui.Input;
+using Xunit;
+
+namespace Parley.Terminal.Tests;
+
+/// <summary>Marking done what an agent's Result handed the person, from a transcript and from the Inbox (spec 045).</summary>
+/// <remarks>
+/// Pressed as a person presses it, and held by what the broker recorded: a done Result from the person, with the words the
+/// list said it would send. The fixture's own question from orders waits on the person too, and is never offered: it is
+/// a question, not a to-do.
+/// </remarks>
+[Integration]
+[Slow]
+public sealed class MarkingATodoDoneOnTheTerminalTests
+{
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    private static async Task<(Seated Seated, long Todo)> HandedATodoAsync()
+    {
+        var seated = await Seated.OpenAsync(Ct);
+        var asked = await seated.AsksAsync(seated.Person, Seated.Orders, "fix the rounding", Seated.Conversation, Ct);
+        var todo = Assert.Single(await seated.ResultsWithTodosAsync(Seated.Orders, asked, ["Merge orders PR #9"], Ct));
+
+        await Walking.GoAsync(seated.Shell, Viewing.Conversation, Seated.Conversation);
+        await seated.Shell.Settled;
+
+        return (seated, todo);
+    }
+
+    private static async Task AssertMarkedDoneAsync(Seated seated, long todo)
+    {
+        var export = await seated.Operators.ExportAsync(Seated.Conversation, Ct);
+        var done = Assert.Single(export.Messages, m => m.ExchangeId == todo && m.Type == MessageType.Result);
+
+        Assert.Equal(seated.Person, done.From);
+        Assert.Contains("\"outcome\":\"done\"", done.PayloadJson, StringComparison.Ordinal);
+        Assert.Contains(ResultTodos.DoneWords, done.PayloadJson, StringComparison.Ordinal);
+        Assert.Equal(ExchangeOutcome.Complete, export.Exchanges.Single(e => e.ExchangeId == todo).Outcome);
+    }
+
+    [Fact]
+    public async Task The_transcript_key_lists_only_the_todos_and_marks_the_one_picked_done()
+    {
+        var (seated, todo) = await HandedATodoAsync();
+        await using var _ = seated;
+
+        Assert.Single(seated.Shell.TodosWaiting);
+        Assert.Contains(seated.Shell.Actions(), a => a.Label == Shell.MarkDoneTitle);
+
+        seated.Focus<TranscriptRegion>();
+        await seated.Session.PressThenSettleAsync(new Key(Shell.MarkDoneKey).WithAlt, () => seated.Shell.Settled);
+
+        var list = (ChoiceDialog)seated.Session.Find(Shell.MarkDoneTitle);
+        var offered = list.Choices.Source!.ToList().Cast<object?>().Select(choice => choice?.ToString() ?? string.Empty).ToList();
+
+        Assert.Contains(ResultTodos.DoneWords, list.Described, StringComparison.Ordinal);
+        var only = Assert.Single(offered);
+        Assert.Contains("Merge orders PR #9", only, StringComparison.Ordinal);
+
+        seated.Session.Row(list.Choices, "Merge orders PR #9");
+        list.Choices.InvokeCommand(Command.Accept);
+        await seated.Shell.Settled;
+
+        await AssertMarkedDoneAsync(seated, todo);
+        Assert.Empty(seated.Shell.TodosWaiting);
+        Assert.DoesNotContain(seated.Shell.Actions(), a => a.Label == Shell.MarkDoneTitle);
+    }
+
+    [Fact]
+    public async Task The_inbox_says_a_row_is_a_todo_and_its_key_marks_it_done()
+    {
+        var (seated, todo) = await HandedATodoAsync();
+        await using var _ = seated;
+
+        seated.Focus<RoomRegion>();
+        await seated.Session.PressThenSettleAsync(new Key(Shell.InboxKey).WithAlt, () => seated.Shell.Settled);
+
+        var inbox = Assert.IsType<InboxWindow>(seated.Shell.InboxShown);
+        var lines = inbox.Shown.ToList();
+        var at = lines.FindIndex(line => line.Contains("Merge orders PR #9", StringComparison.Ordinal));
+
+        Assert.True(at >= 0, string.Join('\n', lines));
+        Assert.Contains("to do for you", lines[at], StringComparison.Ordinal);
+
+        // The fixture's question is a row too, and offers no mark done.
+        inbox.Select(lines.FindIndex(line => line.Contains(Seated.Orders.Value, StringComparison.Ordinal) && !line.Contains("to do", StringComparison.Ordinal)));
+        Assert.False(inbox.Selected!.CanMarkDone);
+
+        inbox.Select(at);
+        Assert.True(inbox.Selected!.CanMarkDone);
+
+        inbox.NewKeyDownEvent(new Key(Shell.MarkDoneKey).WithAlt);
+        await seated.Shell.Settled;
+
+        await AssertMarkedDoneAsync(seated, todo);
+        Assert.Empty(seated.Shell.TodosWaiting);
+    }
+}

@@ -10,7 +10,7 @@ Read `SPEC.md` before changing protocol behaviour. Open design questions live in
 
 ## State
 
-- Version 0.66.0, protocol 0.22, schema 11. Nothing has been released, but **live stores hold work
+- Version 0.67.0, protocol 0.23, schema 11. Nothing has been released, but **live stores hold work
   in flight and are kept**: schema 1 is fixed (`SchemaOneIsFrozenTests` pins what
   `001_initial.sql` creates), and every schema change is a new migration, `002_…` onwards, that
   upgrades a store in place and keeps its rows. A new build is installed with `install.ps1 -Force
@@ -50,7 +50,11 @@ Read `SPEC.md` before changing protocol behaviour. Open design questions live in
 - Feature 043, named background tasks (each task an agent runs in the background shown to the person by name, with a
   description and a link the agent gives through `parley_describe_background`), is in PR #115 on top of 042:
   `specs/043-background-task-names/`. Nothing is stored: the broker holds names in memory beside the count (SPEC.md §11.6).
-Current plan: `specs/043-background-task-names/plan.md`
+- Feature 045, a Result handing the person things to do (`todos` on `parley_result`, each opened as an exchange from the
+  agent to the person in group `todo-<N>`, shown as *to do* under Waiting on you and marked done by the person's own done
+  Result: *Mark done* on the web, Alt+d in the terminal), is on branch `045-result-todos`: `specs/045-result-todos/`. No
+  migration (SPEC.md §5.3).
+Current plan: `specs/045-result-todos/plan.md`
 <!-- SPECKIT END -->
 - A person speaks to an agent only with a Request. An agent's row menu in the terminal has one
   ownership entry, *What this agent is responsible for* (`Alt+n`).

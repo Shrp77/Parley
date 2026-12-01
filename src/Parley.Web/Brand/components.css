@@ -2817,3 +2817,21 @@ table.registry { display: table; width: 100%; }
     .dgrid-detail .facts { grid-template-columns: minmax(0, 1fr); gap: 0 1rem; }
     .dgrid-detail .facts dd + dt { margin-top: 0.5rem; }
 }
+
+/* A to-do an agent handed the person (spec 045): its own tag in the tertiary colour, so it reads as work for the person rather
+   than an alarm, and a Mark done press set apart from the boxes that answer in words. */
+.tag.todo { color: var(--md-sys-color-tertiary); border-color: var(--md-sys-color-tertiary); }
+form.mark-done {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 1rem;
+    margin: 0.75rem 0;
+    padding: 0.75rem 1rem;
+    border-radius: var(--md-sys-shape-corner-medium);
+    background: var(--md-sys-color-tertiary-container);
+    color: var(--md-sys-color-on-tertiary-container);
+}
+form.mark-done .todo-origin { flex: 1 1 100%; margin: 0; }
+form.mark-done .composer-note { margin: 0; color: inherit; opacity: 0.85; }
+.todo-or { margin: 0.75rem 0 0.25rem; font: var(--md-sys-typescale-label-large); color: var(--md-sys-color-on-surface-variant); }

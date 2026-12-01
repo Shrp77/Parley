@@ -36,6 +36,15 @@ public sealed record SayOutcome
     /// <value>Empty unless the reply named some and was stored.</value>
     public IReadOnlyList<long> HandedBack { get; private init; } = [];
 
+    /// <summary>Gets what a Result handed the person to do, one entry for each distinct line (SPEC.md §5.3).</summary>
+    /// <value>Empty unless the Result carried to-dos and was stored.</value>
+    public IReadOnlyList<TodoOpened> Todos { get; private init; } = [];
+
+    /// <summary>The same outcome, with what it handed the person to do.</summary>
+    /// <param name="todos">The to-dos.</param>
+    /// <returns>The outcome.</returns>
+    internal SayOutcome WithTodos(IReadOnlyList<TodoOpened> todos) => this with { Todos = todos };
+
     /// <summary>Gets the message as stored, or the earlier identical one.</summary>
     /// <value>Non-null exactly when <see cref="Succeeded"/> is <see langword="true"/>.</value>
     public Message? Message { get; }
@@ -70,3 +79,9 @@ public sealed record SayOutcome
     internal static SayOutcome Refused(TransitionError error) =>
         new(message: null, stored: false, error);
 }
+
+/// <summary>One thing a Result handed the person to do (SPEC.md §5.3).</summary>
+/// <param name="ExchangeId">The exchange waiting on the person.</param>
+/// <param name="Line">The line, as stored.</param>
+/// <param name="AlreadyOpen">An identical Request to the person was already open, and this is that exchange.</param>
+public sealed record TodoOpened(long ExchangeId, string Line, bool AlreadyOpen);

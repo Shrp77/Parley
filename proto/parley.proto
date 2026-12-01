@@ -245,6 +245,11 @@ message ResultRequest {
 
   // As on ClarifyRequest (section 5.6).
   repeated int64 settles = 5;
+
+  // Things the person must do, one line each (section 5.3). Each opens its own exchange from this agent to the person, in
+  // this exchange's conversation, in the same transaction as the Result. At most 10, each one line of at most 300
+  // characters; anything else refuses the whole Result. Refused from the person.
+  repeated string todos = 6;
 }
 
 message SayReply {
@@ -262,6 +267,16 @@ message SayReply {
   repeated int64 handed_back = 7;
 
   bool waited = 8;               // the send waited for a rewrite of the store to finish (section 9.1)
+
+  // On a Result with todos: one entry for each distinct line, in the order given (section 5.3).
+  repeated TodoOpened todos = 9;
+}
+
+// One thing a Result handed the person to do.
+message TodoOpened {
+  int64 exchange_id = 1;         // the exchange waiting on the person
+  string line = 2;               // the line, as stored
+  bool already_open = 3;         // an identical request to the person was already open; this is that exchange
 }
 
 message SettleRefusal {

@@ -421,8 +421,11 @@ public sealed class Broker
     /// <param name="nowUtc">The instant.</param>
     /// <param name="cancellationToken">Cancels the Result.</param>
     /// <param name="settles">Exchanges the person's Request settled, on a reply to one (SPEC.md §5.6); empty otherwise.</param>
+    /// <param name="todos">Things the person must do, one line each (SPEC.md §5.3); null or empty for none.</param>
     /// <returns>The Result as stored, or why the exchange refused it.</returns>
-    /// <exception cref="ArgumentException">The payload has no readable outcomes.</exception>
+    /// <exception cref="ArgumentException">
+    /// The payload has no readable outcomes, or the to-dos break a bound, or the person is the one handing them over.
+    /// </exception>
     /// <remarks>
     /// <para>
     /// <b>The rolled-up outcome is derived here, not supplied.</b> A sender reporting every item blocked
@@ -432,6 +435,11 @@ public sealed class Broker
     /// A Request is answered whole: the Result carries one outcome for the ask, recorded under
     /// <see cref="PayloadShape.WholeRequest"/> (SPEC.md §5.1, §5.3).
     /// </para>
+    /// <para>
+    /// <b>What the person must do is not left in the words.</b> A Result closes its exchange, so a task written only in its
+    /// text was filed as finished while the person still had it (owner, 2026-12-01). Each to-do opens its own exchange from
+    /// this agent to the person, in this exchange's conversation and this transaction (<see cref="ResultTodos"/>).
+    /// </para>
     /// </remarks>
     public async Task<SayOutcome> ResultAsync(
         long exchangeId,
@@ -440,10 +448,23 @@ public sealed class Broker
         string payloadJson,
         DateTimeOffset nowUtc,
         CancellationToken cancellationToken = default,
-        IReadOnlyList<long>? settles = null)
+        IReadOnlyList<long>? settles = null,
+        IReadOnlyList<string>? todos = null)
     {
         ArgumentException.ThrowIfNullOrEmpty(payloadJson);
         RequireUnambiguousNames(payloadJson);
+
+        if (!ResultTodos.TryRead(todos, out var lines, out var todoProblem))
+        {
+            throw new ArgumentException($"{todoProblem} Nothing was sent. See SPEC.md §5.3.", nameof(todos));
+        }
+
+        if (lines.Count > 0 && PersonSeat.Is(from))
+        {
+            // Nobody hands themselves work, and a to-do from the person would be the person waiting on the person.
+            throw new ArgumentException(
+                "Only an agent's Result hands the person things to do; the person's own carries none.", nameof(todos));
+        }
 
         if (!PayloadShape.TryReadOutcomes(payloadJson, out var outcomes))
         {
@@ -466,7 +487,8 @@ public sealed class Broker
             exchangeId, from, MessageType.Result, responderModel, payloadJson, nowUtc,
             (exchange, speaker) => exchange.Close(speaker, nowUtc, rollup),
             settles ?? [],
-            cancellationToken).ConfigureAwait(false);
+            cancellationToken,
+            lines).ConfigureAwait(false);
     }
 
     /// <summary>Refuses a payload the store and the broker could read two ways (SPEC.md §13).</summary>
@@ -515,6 +537,7 @@ public sealed class Broker
     /// <param name="transition">The domain transition to attempt.</param>
     /// <param name="settles">Exchanges the person's Request settled (SPEC.md §5.6).</param>
     /// <param name="cancellationToken">Cancels the move.</param>
+    /// <param name="todos">What a Result hands the person to do, already checked (SPEC.md §5.3); null for none.</param>
     /// <returns>The message as stored, or why the move was refused.</returns>
     /// <remarks>
     /// <para>
@@ -542,7 +565,8 @@ public sealed class Broker
         DateTimeOffset nowUtc,
         Func<Exchange, AgentName, TransitionResult> transition,
         IReadOnlyList<long> settles,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        IReadOnlyList<string>? todos = null)
     {
         RequireStarted(type == MessageType.Result ? "sending a result" : "clarifying");
         RequireAdapterResponder(responderModel);
@@ -586,23 +610,98 @@ public sealed class Broker
                 "the connection is not honouring IMMEDIATE transactions.");
         }
 
-        if (settles.Count == 0)
+        var said = SayOutcome.Said(appended.Message, appended.Stored);
+
+        if (settles.Count > 0)
         {
-            scope.Complete();
-            return SayOutcome.Said(appended.Message, appended.Stored);
+            var settled = await SettleAsync(exchange, from, settles, nowUtc, scope.Transaction, cancellationToken)
+                .ConfigureAwait(false);
+
+            if (settled.Problems.Count > 0)
+            {
+                // Not completed, so the message and the transition go with it: the whole reply is refused (§5.6).
+                return SayOutcome.RefusedToSettle(settled.Problems);
+            }
+
+            said = SayOutcome.Said(appended.Message, settled.Settled, settled.HandedBack);
         }
 
-        var settled = await SettleAsync(exchange, from, settles, nowUtc, scope.Transaction, cancellationToken)
-            .ConfigureAwait(false);
-
-        if (settled.Problems.Count > 0)
+        if (todos is { Count: > 0 })
         {
-            // Not completed, so the message and the transition go with it: the whole reply is refused (§5.6).
-            return SayOutcome.RefusedToSettle(settled.Problems);
+            said = said.WithTodos(await OpenTodosAsync(
+                exchange, from, responderModel, todos, nowUtc, scope.Transaction, cancellationToken).ConfigureAwait(false));
         }
 
         scope.Complete();
-        return SayOutcome.Said(appended.Message, settled.Settled, settled.HandedBack);
+        return said;
+    }
+
+    /// <summary>Opens what a Result handed the person to do, inside the Result's own transaction (SPEC.md §5.3).</summary>
+    /// <param name="closed">The exchange the Result closed.</param>
+    /// <param name="from">The agent that sent it.</param>
+    /// <param name="responderModel">What produced it.</param>
+    /// <param name="lines">The lines, already checked.</param>
+    /// <param name="nowUtc">The Result's instant.</param>
+    /// <param name="transaction">The Result's transaction.</param>
+    /// <param name="cancellationToken">Cancels the writes.</param>
+    /// <returns>One entry for each line.</returns>
+    /// <exception cref="InvalidOperationException">The project has no person seat, or admission refused a to-do.</exception>
+    /// <remarks>
+    /// <para>
+    /// <b>In the conversation of the exchange the Result closed</b>, not one assigned from what the agent holds: the to-dos
+    /// are part of this Result, as its words are, and the agent may hold nothing once it has sent it.
+    /// </para>
+    /// <para>
+    /// <b>A line already open between the two is named, not refused.</b> Distinctness (§7.1) would refuse a second copy,
+    /// and refusing the Result for it would make an agent that repeats a reminder lose its answer.
+    /// </para>
+    /// <para>
+    /// Any other refusal leaves the transaction uncommitted, so the Result is refused with it: a sender retired mid-call,
+    /// or a person seat retired, which storage forbids. Neither is reachable through an ordinary call.
+    /// </para>
+    /// </remarks>
+    private async Task<IReadOnlyList<TodoOpened>> OpenTodosAsync(
+        Exchange closed,
+        AgentName from,
+        string responderModel,
+        IReadOnlyList<string> lines,
+        DateTimeOffset nowUtc,
+        SqliteTransaction transaction,
+        CancellationToken cancellationToken)
+    {
+        var person = await _agents.PersonAsync(transaction, cancellationToken).ConfigureAwait(false)
+            ?? throw new InvalidOperationException("This project has no person seat, so nothing can be handed to the person.");
+
+        var conversation = (await _messages.GetRequestAsync(closed.Id, transaction, cancellationToken).ConfigureAwait(false))
+            ?.ConversationId
+            ?? throw new InvalidOperationException($"Exchange {closed.Id} has no Request, so its conversation is unknown.");
+
+        var group = ResultTodos.GroupFor(closed.Id);
+        var opened = new List<TodoOpened>(lines.Count);
+
+        foreach (var line in lines)
+        {
+            var ask = new System.Text.Json.Nodes.JsonObject { ["ask"] = line }.ToJsonString();
+            var outcome = await OpenAsync(
+                from, person, responderModel, ask, nowUtc, conversation, group, transaction, cancellationToken)
+                .ConfigureAwait(false);
+
+            if (outcome.Exchange is { } exchange)
+            {
+                opened.Add(new TodoOpened(exchange.Id, line, AlreadyOpen: false));
+            }
+            else if (outcome.Rejection == RequestRejection.Duplicate && outcome.Admission.Outstanding is [var existing])
+            {
+                opened.Add(new TodoOpened(existing.Id, line, AlreadyOpen: true));
+            }
+            else
+            {
+                throw new InvalidOperationException(
+                    $"The to-do '{line}' could not be opened ({outcome.Rejection}), so the Result was not sent either.");
+            }
+        }
+
+        return opened;
     }
 
     /// <summary>Settles what a reply on the person's Request names (SPEC.md §5.6), or says why it cannot.</summary>

@@ -160,15 +160,17 @@ internal sealed class Seeder : IAsyncDisposable
                     outcome["sources"] = new JsonArray(sources.Select(s => (JsonNode)_scenario.NameOf(s)!).ToArray());
                 }
 
-                Said(await _agents.ResultAsync(
-                    new Wire.ResultRequest
-                    {
-                        From = _scenario.NameOf(step.From!),
-                        ResponderModel = _scenario.ModelOf(step.From!),
-                        ExchangeId = ExchangeOf(step.Exchange!),
-                        PayloadJson = new JsonObject { ["outcomes"] = new JsonArray(outcome) }.ToJsonString(),
-                    },
-                    cancellationToken: cancellationToken).ConfigureAwait(false));
+                var resulting = new Wire.ResultRequest
+                {
+                    From = _scenario.NameOf(step.From!),
+                    ResponderModel = _scenario.ModelOf(step.From!),
+                    ExchangeId = ExchangeOf(step.Exchange!),
+                    PayloadJson = new JsonObject { ["outcomes"] = new JsonArray(outcome) }.ToJsonString(),
+                };
+
+                resulting.Todos.AddRange(step.Todos ?? []);
+
+                Said(await _agents.ResultAsync(resulting, cancellationToken: cancellationToken).ConfigureAwait(false));
                 break;
 
             case StepKind.Place:

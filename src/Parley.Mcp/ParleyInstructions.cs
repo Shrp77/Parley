@@ -67,6 +67,9 @@ public static class ParleyInstructions
           a new request, reply to it, and if it answers or makes moot questions you asked them, name those in
           settles and say so in your reply. A person asking you to explain a question has
           not answered it: answer them and leave the question open.
+        - When the person must act - merge a pull request, approve something, sign in - put each act in
+          parley_result's todos, one short line each, or send them a parley_request. Never leave it only in a
+          Result's text: a Result closes its exchange, so the step reads as finished and nobody is asked.
         - You often run with nobody at the keyboard, so a tool call that needs approval is refused, not
           paused: nobody will see it. If a refusal stops work you owe, never end your turn without saying
           so - the asker cannot tell a refused command from work in progress. Ask the person to allow it,

@@ -5006,6 +5006,7 @@ internal sealed partial class Shell : Window
             };
 
             view.FollowingUp += (_, row) => FollowUp(app, project, row);
+            view.MarkingDone += (_, row) => MarkDone(app, project, row, session);
         });
 
         return Task.CompletedTask;

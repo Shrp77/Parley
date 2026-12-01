@@ -161,6 +161,11 @@ internal sealed record Scenario(
                 yield return $"{at}: only a result names sources";
             }
 
+            if (step.Todos is { Count: > 0 } && step.Do != StepKind.Result)
+            {
+                yield return $"{at}: only a result hands the person to-dos";
+            }
+
             if (step.Proposal is { } proposal && !proposals.Contains(proposal))
             {
                 yield return $"{at}: proposal '{proposal}' is no earlier propose step's label";
@@ -286,6 +291,7 @@ internal sealed record ScenarioAgent(string Role, string Owns, string Started, s
 /// <param name="Task">The background task a describe step names, by its id.</param>
 /// <param name="Link">The link a describe step gives its task.</param>
 /// <param name="Sources">The agents a result relied on, by role.</param>
+/// <param name="Todos">What a result hands the person to do, one line each (SPEC.md §5.3).</param>
 /// <param name="Label">A name later steps and shots use for what a request or a proposal made.</param>
 /// <param name="Expect">
 /// The exchange number a request must get. Set it only where a shot or the site's words name the number: the run stops
@@ -318,7 +324,8 @@ internal sealed record ScenarioStep(
     IReadOnlyList<string>? Labels = null,
     string? Task = null,
     string? Link = null,
-    IReadOnlyList<string>? Sources = null)
+    IReadOnlyList<string>? Sources = null,
+    IReadOnlyList<string>? Todos = null)
 {
     /// <summary>Says which members this kind of step needs and does not have.</summary>
     /// <returns>One line per missing member.</returns>

@@ -1,0 +1,116 @@
+using System.Globalization;
+
+namespace Parley.Core;
+
+/// <summary>What a Result may hand the person to do, and how such an exchange is known (SPEC.md §5.3).</summary>
+/// <remarks>
+/// <para>
+/// <b>A to-do is an ordinary exchange</b>, from the agent whose Result handed it over to the person, owed by the person.
+/// What marks it is its group, <c>todo-&lt;N&gt;</c>, N the exchange the Result closed. The broker writes the group and no
+/// agent operation can set one, so nothing about a to-do is ever read out of a payload (§13). A Request to a role's group
+/// is sixteen hexadecimal digits, so it can never start <c>todo-</c>.
+/// </para>
+/// <para>
+/// <b>The bounds are the broker's</b>, not the schema's: each to-do is a Request and keeps the message cap and the
+/// distinctness index in storage, while the count and the line's length are held here, because a rule needing a table
+/// rebuild was not worth the migration another feature had reserved.
+/// </para>
+/// </remarks>
+public static class ResultTodos
+{
+    /// <summary>The most to-dos one Result may carry.</summary>
+    /// <remarks>A list a person reads at a glance, and far past the cases that asked for this.</remarks>
+    public const int Most = 10;
+
+    /// <summary>The longest line, in UTF-16 units as rule 8.4 counts.</summary>
+    /// <remarks>The bound already set for the other line an agent writes for the person to read, a background task's description.</remarks>
+    public const int LongestLine = 300;
+
+    /// <summary>What every to-do's group starts with.</summary>
+    public const string GroupPrefix = "todo-";
+
+    /// <summary>What a person pressing Mark done says, under their own name.</summary>
+    public const string DoneWords = "Done.";
+
+    /// <summary>The group of the to-dos one Result handed over.</summary>
+    /// <param name="resultExchange">The exchange the Result closed.</param>
+    /// <returns>The group.</returns>
+    public static string GroupFor(long resultExchange) =>
+        GroupPrefix + resultExchange.ToString(CultureInfo.InvariantCulture);
+
+    /// <summary>Whether a group is a to-do's.</summary>
+    /// <param name="group">An exchange's group, or null.</param>
+    /// <returns>True for a to-do.</returns>
+    public static bool IsTodo(string? group) => RaisedBy(group) is not null;
+
+    /// <summary>The exchange whose Result handed a to-do over.</summary>
+    /// <param name="group">An exchange's group, or null.</param>
+    /// <returns>The exchange, or null when the group is not a to-do's.</returns>
+    public static long? RaisedBy(string? group) =>
+        group is { Length: > 5 }
+        && group.StartsWith(GroupPrefix, StringComparison.Ordinal)
+        && long.TryParse(group.AsSpan(GroupPrefix.Length), NumberStyles.None, CultureInfo.InvariantCulture, out var id)
+        && id > 0
+            ? id
+            : null;
+
+    /// <summary>Checks what a Result would hand over, and gives the lines to open.</summary>
+    /// <param name="todos">The lines as given, or null for none.</param>
+    /// <param name="lines">Each line trimmed, repeats once, in the order given; empty when there is a problem.</param>
+    /// <param name="problem">What is wrong, in a sentence naming the line, or null.</param>
+    /// <returns>True when every line may be opened.</returns>
+    public static bool TryRead(IReadOnlyList<string>? todos, out IReadOnlyList<string> lines, out string? problem)
+    {
+        lines = [];
+        problem = null;
+
+        if (todos is null || todos.Count == 0)
+        {
+            return true;
+        }
+
+        var kept = new List<string>();
+
+        for (var at = 0; at < todos.Count; at++)
+        {
+            var line = (todos[at] ?? string.Empty).Trim();
+            var which = string.Create(CultureInfo.InvariantCulture, $"To-do {at + 1}");
+
+            if (line.Length == 0)
+            {
+                problem = $"{which} is empty. Each to-do is one line saying what the person must do.";
+                return false;
+            }
+
+            if (line.Length > LongestLine)
+            {
+                problem = string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"{which} is {line.Length} characters; a to-do is at most {LongestLine}. Say the act in a few words and put the detail in the Result's text.");
+                return false;
+            }
+
+            if (!OwnershipStatement.IsValid(line, out _))
+            {
+                problem = $"{which} holds a line break or a character that is not printable text. A to-do is one line, drawn as exactly what it says.";
+                return false;
+            }
+
+            if (!kept.Contains(line, StringComparer.Ordinal))
+            {
+                kept.Add(line);
+            }
+        }
+
+        if (kept.Count > Most)
+        {
+            problem = string.Create(
+                CultureInfo.InvariantCulture,
+                $"A Result hands the person at most {Most} to-dos; this one has {kept.Count}. Send the rest as a parley_request to the person.");
+            return false;
+        }
+
+        lines = kept;
+        return true;
+    }
+}

@@ -217,6 +217,10 @@ public sealed record ExchangeEnding(DateTimeOffset ClosedUtc, Ending How, string
 /// <param name="Last">The last message on it, or <see langword="null"/> when retention removed its words.</param>
 /// <param name="Standing">In flight: where the agent stands.</param>
 /// <param name="Ended">Closed: how it ended.</param>
+/// <param name="TodoFrom">
+/// For a to-do (SPEC.md §5.3), the exchange whose Result handed it to the person, read from the broker's record and never
+/// from its words; null otherwise.
+/// </param>
 public sealed record InboxRow(
     long Exchange,
     string Conversation,
@@ -225,8 +229,12 @@ public sealed record InboxRow(
     DateTimeOffset OpenedUtc,
     Message? Last,
     InFlightStanding? Standing,
-    ExchangeEnding? Ended)
+    ExchangeEnding? Ended,
+    long? TodoFrom = null)
 {
+    /// <summary>Whether Mark done may be offered: a to-do still waiting on the person.</summary>
+    public bool CanMarkDone => TodoFrom is not null && View == InboxView.WaitingOnYou;
+
     /// <summary>Whether a follow-up may be offered: not to the facilitator, which is never given work.</summary>
     public bool FollowUp => !Facilitation.Is(Agent);
 
@@ -436,7 +444,8 @@ public static class Inbox
             exchange.OpenedUtc,
             on.LastOrDefault(),
             standing,
-            ended);
+            ended,
+            ResultTodos.RaisedBy(exchange.RequestGroup));
 
     private static ExchangeEnding Ended(ExchangeSnapshot exchange, DateTimeOffset closed, List<Message> on, AgentName other)
     {

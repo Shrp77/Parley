@@ -236,6 +236,33 @@ internal sealed class Seated : IAsyncDisposable
         return sent.Exchange!.Id;
     }
 
+    /// <summary>Has an agent answer a request with a Result that hands the person things to do (SPEC.md §5.3).</summary>
+    /// <param name="from">The agent answering.</param>
+    /// <param name="exchange">The request it answers.</param>
+    /// <param name="todos">What it hands the person.</param>
+    /// <param name="cancellationToken">Stops the write.</param>
+    /// <returns>The exchange of each to-do.</returns>
+    internal async Task<IReadOnlyList<long>> ResultsWithTodosAsync(
+        AgentName from, long exchange, IReadOnlyList<string> todos, CancellationToken cancellationToken)
+    {
+        var speaking = new Broker.Broker(_connection, Parley.Broker.BrokerOptions.Default);
+
+        await speaking.StartAsync(from, DateTimeOffset.UtcNow, cancellationToken).ConfigureAwait(false);
+
+        var said = await speaking.ResultAsync(
+            exchange,
+            from,
+            "model-a",
+            """{"outcomes":[{"id":"request","outcome":"done","text":"Fixed; it is in a pull request."}]}""",
+            DateTimeOffset.UtcNow,
+            cancellationToken,
+            todos: todos).ConfigureAwait(false);
+
+        Assert.True(said.Succeeded, $"the result was refused: {said.Error}");
+
+        return [.. said.Todos.Select(t => t.ExchangeId)];
+    }
+
     /// <summary>Lays the screen out, which is what makes a frame true.</summary>
     /// <remarks>
     /// The harness never pumps the loop, so a frame read without this is whatever was last drawn — which for

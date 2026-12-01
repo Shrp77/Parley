@@ -1,0 +1,146 @@
+using System.Globalization;
+using Parley.Client.Seating;
+using Parley.Core;
+using Terminal.Gui.App;
+
+namespace Parley.Terminal;
+
+/// <summary>Marking done what an agent's Result handed the person to do (SPEC.md §5.3, spec 045).</summary>
+/// <remarks>
+/// <para>
+/// <b>An ordinary Result from the person</b> (<see cref="SeatVoice.MarkDoneAsync"/>), so the agent collects it as any
+/// Result. Its words, <see cref="ResultTodos.DoneWords"/>, go under the person's name, which is why the list says them.
+/// </para>
+/// <para>
+/// A to-do is known from the broker's record of its exchange, read with the conversation (<see cref="WaitingQuestion.TodoFrom"/>),
+/// never from its words, so a Request that merely reads like a task is never offered here.
+/// </para>
+/// </remarks>
+internal sealed partial class Shell
+{
+    /// <summary>The key that marks a to-do done, with Alt, in a transcript and in the Inbox.</summary>
+    internal const char MarkDoneKey = 'd';
+
+    /// <summary>The command's name.</summary>
+    internal const string MarkDoneTitle = "Mark a to-do done";
+
+    /// <summary>What the list of to-dos says before the person picks one.</summary>
+    private static readonly string MarkDoneSays =
+        $"Which one did you do? It sends “{ResultTodos.DoneWords}” to its agent under your name, and closes it.";
+
+    /// <summary>The to-dos waiting on the person in the conversation on screen, oldest first within each agent.</summary>
+    internal IReadOnlyList<(AgentName Peer, WaitingQuestion Todo)> TodosWaiting =>
+        [.. Room.Outstanding.SelectMany(item => item.Questions.Where(q => q.TodoFrom is not null).Select(q => (item.Peer, q)))];
+
+    /// <summary>Lists the to-dos waiting on the person here, and marks the one picked done.</summary>
+    /// <returns>When the list has been opened.</returns>
+    internal Task MarkTodoDone()
+    {
+        if (App is not { } app || Current is not { } project)
+        {
+            return Task.CompletedTask;
+        }
+
+        var todos = TodosWaiting
+            .Select((todo, at) => (
+                Label: Safe.Text(string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"{at + 1}. {todo.Peer.Role}, exchange #{todo.Todo.Exchange}: {Cut(todo.Todo.Asked)}")),
+                todo.Todo.Exchange))
+            .ToList();
+
+        if (todos.Count == 0)
+        {
+            Said = "Nothing here is a to-do waiting on you.";
+
+            return Task.CompletedTask;
+        }
+
+        var conversation = Transcript.Open;
+
+        var choosing = Prompting.Choose(MarkDoneTitle, MarkDoneSays, [.. todos.Select(t => t.Label)]);
+        var token = Prompting.Open(app, choosing);
+
+        choosing.Done += (_, picked) =>
+        {
+            Prompting.Close(app, token);
+
+            if (todos.FirstOrDefault(t => string.Equals(t.Label, picked, StringComparison.Ordinal)) is not { Label: not null } chosen)
+            {
+                return;
+            }
+
+            Queue(async cancellationToken =>
+            {
+                Said = await MarkDoneAsync(project, chosen.Exchange, cancellationToken).ConfigureAwait(false);
+
+                await RedrawAsync(project, conversation, cancellationToken).ConfigureAwait(false);
+            });
+        };
+
+        return Task.CompletedTask;
+    }
+
+    /// <summary>Reads again what marking a to-do done changed: the project, and the conversation if it is still on screen.</summary>
+    /// <param name="project">The project the to-do is in.</param>
+    /// <param name="conversation">The conversation on screen when the key was pressed, or null.</param>
+    /// <param name="cancellationToken">Stops the reads.</param>
+    /// <returns>When both are drawn.</returns>
+    /// <remarks>
+    /// The room's list of what waits on the person is drawn from the conversation, so without the second read the done
+    /// to-do stayed listed and the key stayed live. Drawn only while that conversation in that project is still the one on
+    /// screen: a read can land after the person has moved on.
+    /// </remarks>
+    private async Task RedrawAsync(ProjectSettings project, string? conversation, CancellationToken cancellationToken)
+    {
+        if (Current?.Name != project.Name)
+        {
+            return;
+        }
+
+        await SelectAsync(project, cancellationToken).ConfigureAwait(false);
+
+        if (conversation is not null && StillReading(project, conversation))
+        {
+            await OpenAsync(project, conversation, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>Marks the to-do on an Inbox row done, from the Inbox's own project.</summary>
+    /// <param name="app">The application.</param>
+    /// <param name="project">The Inbox's project, never whatever is in view when the key is pressed.</param>
+    /// <param name="row">The row.</param>
+    /// <param name="session">The Inbox's session, closed once it is sent so its rows are never read stale.</param>
+    /// <remarks>Raised only on a row that can be marked done: the Inbox's command is live on nothing else.</remarks>
+    private void MarkDone(IApplication app, ProjectSettings project, InboxRow row, SessionToken? session)
+    {
+        Prompting.Close(app, session);
+
+        Queue(async cancellationToken =>
+        {
+            Said = await MarkDoneAsync(project, row.Exchange, cancellationToken).ConfigureAwait(false);
+
+            await RedrawAsync(project, Transcript.Open, cancellationToken).ConfigureAwait(false);
+        });
+    }
+
+    /// <summary>Sends the person's done Result on one to-do.</summary>
+    /// <param name="project">The project it is in.</param>
+    /// <param name="exchange">The to-do's exchange.</param>
+    /// <param name="cancellationToken">Cancels the send.</param>
+    /// <returns>What happened, in a sentence.</returns>
+    /// <remarks>The seat is asked for when this runs, not when the key was pressed: a list stays open as long as a person takes.</remarks>
+    private async Task<string> MarkDoneAsync(ProjectSettings project, long exchange, CancellationToken cancellationToken)
+    {
+        if (Seats?.Held(project.Name.Value) is not { } projectHeld)
+        {
+            return "Marking it done answers as you, and you are not seated in this project.";
+        }
+
+        var sent = await new SeatVoice(_directory.AgentsFor(project), projectHeld.Seat)
+            .MarkDoneAsync(projectHeld, exchange, cancellationToken)
+            .ConfigureAwait(false);
+
+        return sent.Says;
+    }
+}

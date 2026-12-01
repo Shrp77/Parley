@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.Globalization;
 using Parley.Client.Rendering;
 using Parley.Client.Seating;
+using Parley.Core;
 using Terminal.Gui.App;
 using Terminal.Gui.Input;
 using Terminal.Gui.ViewBase;
@@ -75,6 +76,12 @@ internal sealed class InboxWindow : TableDialog<InboxWindow>, IKeyTable<InboxWin
     /// <summary>Raised with the row a follow-up is asked for on.</summary>
     internal event EventHandler<InboxRow>? FollowingUp;
 
+    /// <summary>Raised with the to-do row the person marks done.</summary>
+    internal event EventHandler<InboxRow>? MarkingDone;
+
+    /// <summary>The mark-done command's name here, saying what it sends, since there is no list to say it.</summary>
+    internal static readonly string MarkDoneTitle = $"Mark this to-do done (sends “{ResultTodos.DoneWords}”)";
+
     /// <summary>Every line this dialog shows.</summary>
     internal IReadOnlyList<string> Shown => _lines;
 
@@ -126,7 +133,9 @@ internal sealed class InboxWindow : TableDialog<InboxWindow>, IKeyTable<InboxWin
     {
         var where = row.Standing is { } standing
             ? standing.Chip + (standing.FlagWords is { } flag ? $", {flag}" : string.Empty)
-            : row.Ended is { } ended ? ended.Words : "owes you an answer";
+            : row.Ended is { } ended ? ended.Words
+            : row.TodoFrom is { } raisedBy ? $"to do for you, from the Result of exchange #{raisedBy.ToString(CultureInfo.InvariantCulture)}"
+            : "owes you an answer";
 
         var said = row.Last is { } last ? Preview(last.PayloadJson) : "its words were removed by retention";
         var when = row.MovedUtc.ToLocalTime().ToString("d MMM HH:mm", CultureInfo.InvariantCulture);
@@ -166,6 +175,18 @@ internal sealed class InboxWindow : TableDialog<InboxWindow>, IKeyTable<InboxWin
                     }
                 }),
                 dialog => dialog.Selected is { FollowUp: true }),
+            new(
+                KeyContext.InboxDialog,
+                Shell.MarkDoneKey,
+                MarkDoneTitle,
+                KeyCommand.Doing<InboxWindow>(dialog =>
+                {
+                    if (dialog.Selected is { CanMarkDone: true } row)
+                    {
+                        dialog.MarkingDone?.Invoke(dialog, row);
+                    }
+                }),
+                dialog => dialog.Selected is { CanMarkDone: true }),
         ],
         [
             new(KeyContext.InboxDialog, Key.Enter, "open its conversation"),

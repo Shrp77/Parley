@@ -677,7 +677,11 @@ public sealed class ExchangeRepository(SqliteConnection connection)
     /// <param name="exchangeId">One member's exchange.</param>
     /// <param name="cancellationToken">Cancels the read.</param>
     /// <returns>How many members it has and how many a Result closed, or null when the exchange is no role's member.</returns>
-    /// <remarks>Answered is read from how each member closed, so retention pruning a Result's words keeps it counted.</remarks>
+    /// <remarks>
+    /// Answered is read from how each member closed, so retention pruning a Result's words keeps it counted. The to-dos one
+    /// Result handed the person share a group too (<see cref="ResultTodos"/>), and are no role's members: counted, the
+    /// person marking one done would tell the agent "1 of 2 answered" about a Request it never sent to a role.
+    /// </remarks>
     public async Task<RoleRequestProgress?> GetRoleProgressAsync(long exchangeId, CancellationToken cancellationToken = default)
     {
         var row = await _connection.QuerySingleOrDefaultAsync<ProgressRow>(
@@ -688,9 +692,10 @@ public sealed class ExchangeRepository(SqliteConnection connection)
                   FROM exchanges AS this
                   JOIN exchanges AS member ON member.request_group = this.request_group
                  WHERE this.id = @Exchange AND this.request_group IS NOT NULL
+                   AND substr(this.request_group, 1, length(@Todo)) <> @Todo
                 HAVING COUNT(*) > 0;
                 """,
-                new { Exchange = exchangeId },
+                new { Exchange = exchangeId, Todo = ResultTodos.GroupPrefix },
                 cancellationToken: cancellationToken)).ConfigureAwait(false);
 
         return row is null ? null : new RoleRequestProgress((int)row.Asked, (int)row.Answered);
