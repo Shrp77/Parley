@@ -640,7 +640,7 @@ public sealed class ResidentAgent : IAsyncDisposable
 
     /// <summary>
     /// Waits until no turn is in progress, then tells the agent to quit while still holding the turn, so none can begin
-    /// between the two (SPEC.md §11.1's third way a resident ends, the refresh).
+    /// between the two (SPEC.md §11.1's third way a resident ends, a person's stop or restart).
     /// </summary>
     /// <param name="grace">How long to allow it to exit once told, before killing it.</param>
     /// <param name="cancellationToken">Cancels the wait for the turn, which leaves the agent running.</param>
@@ -648,10 +648,9 @@ public sealed class ResidentAgent : IAsyncDisposable
     /// <remarks>
     /// <para>
     /// <b>The opposite choice to <see cref="ShutdownAsync"/>, and for the opposite reason.</b> That method refuses to
-    /// wait on a turn, because stopping a fleet must not be held up by one wedged agent. A refresh is not a fleet stopping:
-    /// it is one agent being restarted so it reads its launch configuration afresh, and doing that mid-turn would discard
-    /// the work in flight for the sake of one sentence. So this waits, for as long as the turn takes — an agent that is
-    /// never idle is never refreshed, and its line stays pending, which is the documented cost.
+    /// wait on a turn, because stopping a fleet must not be held up by one wedged agent. A person's stop or restart is not
+    /// a fleet stopping: it is one agent, and doing it mid-turn would discard the work in flight. So this waits, for as
+    /// long as the turn takes; an agent that is never idle is never stopped this way, and the person is told it waits.
     /// </para>
     /// <para>
     /// <b>The turn is held across the stop.</b> Waiting for the lock and then releasing it before stopping would leave a

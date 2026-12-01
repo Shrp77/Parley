@@ -346,6 +346,70 @@ public sealed class OneAdapterTests : IDisposable
     }
 
     [Fact]
+    public async Task A_changed_line_reattaches_that_one_project_carrying_the_new_line()
+    {
+        // SPEC.md §4.1.2: the attach reports this machine's inclusion's line, and a changed line reattaches that one
+        // connection with no restart. The other project's connection is the same one it was.
+        await using var acme = await LoopbackBroker.StartAsync();
+        await using var beta = await LoopbackBroker.StartAsync();
+        var options = Included(("acme", acme.Address, "Answers questions about the network."), ("beta", beta.Address, "Answers questions about DNS."));
+
+        await using var links = await AdapterLinks.StartAsync(options, Look, Ct);
+        var before = links.Projects.Single(project => project.Project == "acme").Link;
+        var untouched = links.Projects.Single(project => project.Project == "beta").Link;
+        Assert.NotNull(before);
+
+        _rig.Include(options.Identity, "acme", acme.Address, "Answers questions about the network and the firewall.");
+
+        await Eventually(() => acme.OwnsOf(Infra) == "Answers questions about the network and the firewall.");
+        await Eventually(() => acme.Runtime.SessionsFor(Infra) == 1);
+
+        var after = links.Projects.Single(project => project.Project == "acme");
+        Assert.Equal(LinkState.Attached, after.State);
+        Assert.NotSame(before, after.Link);
+        Assert.Same(untouched, links.Projects.Single(project => project.Project == "beta").Link);
+        Assert.Equal(1, beta.Runtime.SessionsFor(Infra));
+        Assert.Equal("Answers questions about DNS.", beta.OwnsOf(Infra));
+    }
+
+    [Fact]
+    public async Task A_line_taken_out_of_the_inclusion_is_cleared_at_the_reattach()
+    {
+        // The broker clears `owns` when the attach stops supplying one (§12.3), so a line a person removed here is not
+        // left standing in that project's roster.
+        await using var acme = await LoopbackBroker.StartAsync();
+        var options = Included(("acme", acme.Address, "Answers questions about the network."));
+
+        await using var links = await AdapterLinks.StartAsync(options, Look, Ct);
+        Assert.Equal("Answers questions about the network.", acme.OwnsOf(Infra));
+
+        _rig.Include(options.Identity, "acme", acme.Address);
+
+        await Eventually(() => acme.OwnsOf(Infra) is null);
+        await Eventually(() => acme.Runtime.SessionsFor(Infra) == 1);
+        Assert.Equal(LinkState.Attached, links.Projects.Single().State);
+    }
+
+    [Fact]
+    public async Task A_registry_saved_again_unchanged_reattaches_nothing()
+    {
+        // A save that changes nothing about this agent, as another agent's enrolment makes, must not drop and remake its
+        // connections: a reattach is a session ended and begun at the broker.
+        await using var acme = await LoopbackBroker.StartAsync();
+        var options = Included(("acme", acme.Address, "Answers questions about the network."));
+
+        await using var links = await AdapterLinks.StartAsync(options, Look, Ct);
+        var before = links.Projects.Single().Link;
+
+        _rig.Include(options.Identity, "acme", acme.Address, "Answers questions about the network.");
+
+        await Task.Delay(Look * 5, Ct);
+
+        Assert.Same(before, links.Projects.Single().Link);
+        Assert.Equal(1, acme.Runtime.SessionsFor(Infra));
+    }
+
+    [Fact]
     public async Task A_registry_that_does_not_read_cleanly_changes_nothing()
     {
         await using var acme = await LoopbackBroker.StartAsync();

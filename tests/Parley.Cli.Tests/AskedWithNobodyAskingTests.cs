@@ -145,7 +145,7 @@ public sealed class AskedWithNobodyAskingTests : IAsyncDisposable
     [Fact]
     public async Task An_answer_naming_an_environment_variable_waits_for_a_person_and_nothing_is_written()
     {
-        // Lens 2 run 101: written as PARLEY_OWNS, Claude Code would expand it when the refresh restarted the agent, and
+        // Lens 2 run 101: written as PARLEY_OWNS, Claude Code would expand it when the agent next started, and
         // the variable's value would be reported as its line to every agent.
         var before = await File.ReadAllTextAsync(Path.Combine(_workspace, ".mcp.json"), Ct);
         var agents = new Wire.Agents.AgentsClient(_channel);

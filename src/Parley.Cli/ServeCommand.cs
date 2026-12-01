@@ -939,7 +939,7 @@ public static class ServeCommand
 
     /// <summary>
     /// Parley's own loop for one project (SPEC.md principle 2.11): asks every attached agent that is due what it owns,
-    /// decides what becomes of each answer, and refreshes an agent whose first line was accepted automatically.
+    /// and decides what becomes of each answer. A line accepted reaches the agent's peers when it next attaches.
     /// </summary>
     /// <param name="runtime">The project's broker.</param>
     /// <param name="project">The project's name, which is the launch configuration's key.</param>
@@ -1067,13 +1067,6 @@ public static class ServeCommand
             await output.WriteLineAsync(
                 $"{project}: {answer.Agent.Value} answered Parley; its answer waits for a person: {Inert.Line(because)}")
                 .ConfigureAwait(false);
-        }
-
-        foreach (var refreshed in await runtime.RefreshAsync(cancellationToken).ConfigureAwait(false))
-        {
-            await output.WriteLineAsync(
-                $"{project}: asked {refreshed.Machine}'s node to restart {refreshed.Value} once it is idle, so its peers " +
-                "read its new ownership line.").ConfigureAwait(false);
         }
     }
 

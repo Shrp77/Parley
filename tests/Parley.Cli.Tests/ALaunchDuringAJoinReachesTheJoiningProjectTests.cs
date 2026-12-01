@@ -18,7 +18,7 @@ namespace Parley.Cli.Tests;
 /// </summary>
 /// <remarks>
 /// Found by review, lens 1 run 109. A joining loop took its seat on the board only after re-announcing what the table
-/// held, and a refresh told the board before putting the new process in the table, so a launch in either gap reached the
+/// held, and a restart told the board before putting the new process in the table, so a launch in either gap reached the
 /// joining project by neither route and it read the process as open outside Parley until its node next joined. A broker
 /// slow to answer one report holds each gap open.
 /// </remarks>
@@ -107,16 +107,16 @@ public sealed class ALaunchDuringAJoinReachesTheJoiningProjectTests : IAsyncDisp
         }
     }
 
-    [Fact(Skip = "034 T028a: the refresh is removed")]
-    public async Task A_refresh_while_the_other_project_joins_reaches_it()
+    [Fact]
+    public async Task A_restart_while_the_other_project_joins_reaches_it()
     {
         var (catalogue, target, _) = await LayOutAsync();
         var residents = new ConcurrentDictionary<AgentIdentity, ResidentAgent>();
-        var old = StandIn(InAlpha, "before-the-refresh");
+        var old = StandIn(InAlpha, "before-the-restart");
         residents[target] = old;
 
-        // Alpha's join re-announces the old process (1), the refresh reports its launch (2) and then tells alpha's own
-        // seat (3), which its broker is slow to answer while beta joins.
+        // Alpha's join re-announces the old process (1), a person's restart reports its launch (2) and then tells alpha's
+        // own seat (3), which its broker is slow to answer while beta joins.
         var alphaHandler = new HoldingReport(holdAt: 3);
         using var alphaChannel = GrpcChannel.ForAddress(_alpha.Address, new GrpcChannelOptions { HttpHandler = alphaHandler });
         using var betaChannel = GrpcChannel.ForAddress(_beta.Address);
@@ -137,8 +137,8 @@ public sealed class ALaunchDuringAJoinReachesTheJoiningProjectTests : IAsyncDisp
         {
             Assert.Equal(1, alphaHandler.Count);
 
-            await NodeCommand.RefreshAsync(
-                new Wire.RefreshAgent { Agent = InAlpha.Value, Identity = target.ToString(), Because = "a test" },
+            await NodeCommand.StopAsync(
+                new Wire.StopAgent { Agent = InAlpha.Value, Identity = target.ToString(), Restart = true, Because = "a test" },
                 NodeCatalogue.ReadFrom(catalogue), "alpha", residents, TextWriter.Null, Ct,
                 new TurnReporter(new Wire.Nodes.NodesClient(alphaChannel), NodeCatalogue.Machine, TextWriter.Null));
 
@@ -164,7 +164,7 @@ public sealed class ALaunchDuringAJoinReachesTheJoiningProjectTests : IAsyncDisp
             await Task.Delay(500, Ct);
 
             Assert.False(await AttachReadsOutsideAsync(betaChannel, _beta, InBeta, target, token),
-                "beta read alpha's refreshed process as open outside Parley");
+                "beta read alpha's restarted process as open outside Parley");
         }
         finally
         {

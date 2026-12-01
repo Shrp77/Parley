@@ -137,8 +137,10 @@ public sealed class OwnershipQuestionTests : IDisposable
     }
 
     [Fact]
-    public void The_refresh_is_sent_at_most_once_per_agent()
+    public void The_unused_restart_mark_is_still_held_to_one_per_agent()
     {
+        // Nothing sets restart_sent now (SPEC.md §9.2, §11.1). The column and its index stay, since removing them is a
+        // table rebuild, so the store still holds what it held.
         _store.Question("orders@test", "owns-orders-1", Asked());
         _store.Accepted("orders@test", "owns-orders-1", "automatic");
         _store.Execute($"""

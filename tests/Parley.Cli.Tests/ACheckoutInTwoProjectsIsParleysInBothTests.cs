@@ -63,10 +63,8 @@ public sealed class ACheckoutInTwoProjectsIsParleysInBothTests : IAsyncDisposabl
         }
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true, Skip = "034 T028a: the refresh is removed")]
-    public async Task A_process_one_project_started_is_Parleys_in_the_other_too(bool refreshed)
+    [Fact]
+    public async Task A_process_one_project_started_is_Parleys_in_the_other_too()
     {
         var identity = AgentIdentity.Mint();
         var workspace = Path.Combine(_root, "checkout");
@@ -112,39 +110,11 @@ public sealed class ACheckoutInTwoProjectsIsParleysInBothTests : IAsyncDisposabl
 
             ResidentAgent? started = null;
 
-            if (refreshed)
+            for (var tries = 0; tries < 50 && started is null; tries++)
             {
-                // Idle, as a refresh waits for, with an old token: alpha's refresh replaces it with a new one.
-                var old = ResidentAgent.Start(
-                    InAlpha, InvocationCommand.Parse(StandingAgent.Command), workspace, TimeProvider.System,
-                    new Dictionary<string, string> { [LaunchToken.Variable] = "before-the-refresh" });
-                residents[identity] = old;
-
-                await NodeCommand.RefreshAsync(
-                    new Wire.RefreshAgent { Agent = InAlpha.Value, Identity = identity.ToString(), Because = "a test" },
-                    NodeCatalogue.ReadFrom(cataloguePath),
-                    "alpha",
-                    residents,
-                    TextWriter.Null,
-                    Ct,
-                    new TurnReporter(new Wire.Nodes.NodesClient(alphaChannel), NodeCatalogue.Machine, TextWriter.Null));
-
-                for (var tries = 0; tries < 50 && started is null; tries++)
-                {
-                    await Task.Delay(200, Ct);
-                    started = residents.TryGetValue(identity, out var now) && !ReferenceEquals(now, old) && now.IsAlive ? now : null;
-                }
-
-                await old.DisposeAsync();
-            }
-            else
-            {
-                for (var tries = 0; tries < 50 && started is null; tries++)
-                {
-                    _ = _alpha.Runtime.RequestAttention(InAlpha, "a test asks alpha to start it");
-                    await Task.Delay(200, Ct);
-                    started = residents.Values.FirstOrDefault(resident => resident.IsAlive);
-                }
+                _ = _alpha.Runtime.RequestAttention(InAlpha, "a test asks alpha to start it");
+                await Task.Delay(200, Ct);
+                started = residents.Values.FirstOrDefault(resident => resident.IsAlive);
             }
 
             Assert.NotNull(started);

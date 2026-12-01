@@ -12,13 +12,13 @@ namespace Parley.Cli.Tests;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Review, lens 1 run C, 3 of 3 in each order: a person's stop then restart, a restart then a stop, or a pending ownership
-/// refresh then a person's stop, kept the first and dropped the second without a word. The web said it had asked for a
+/// Review, lens 1 run C, 3 of 3 in each order: a person's stop then restart, or a restart then a stop, kept the first and
+/// dropped the second without a word. The web said it had asked for a
 /// restart and nothing ran afterwards; after a restart then a stop the process kept running.
 /// </para>
 /// <para>
 /// Driven with a stand-in agent whose turn takes three seconds, so both endings are asked while the first waits for it.
-/// Each case is a three-second turn plus a three-second wait for anything still to come: about 26 seconds a run, so it
+/// Each case is a three-second turn plus a three-second wait for anything still to come: about 20 seconds a run, so it
 /// stays out of the smoke run.
 /// </para>
 /// </remarks>
@@ -82,48 +82,6 @@ public sealed class TheLastEndingAskedIsTheOneDoneTests : IDisposable
             Assert.False(old.IsAlive, "the old process is still running");
             Assert.True(residents.IsEmpty, $"something is running. The node said: {said.Text}");
             Assert.Contains("stopped once its turn was over, as a person asked", said.Text, StringComparison.Ordinal);
-        }
-        finally
-        {
-            await DisposeAllAsync(residents);
-        }
-    }
-
-    [Fact]
-    public async Task A_refresh_then_a_stop_leaves_nothing_running()
-    {
-        var (residents, _, old, said) = await DuringOneTurnAsync(
-            (catalogue, residents, output) => NodeCommand.RefreshAsync(
-                new Wire.RefreshAgent { Agent = Agent, Because = "line accepted" }, catalogue, "alpha", residents, output, Ct),
-            (catalogue, residents, output) => NodeCommand.StopAsync(
-                new Wire.StopAgent { Agent = Agent, Because = "stuck" }, catalogue, "alpha", residents, output, Ct));
-
-        try
-        {
-            Assert.False(old.IsAlive, "the old process is still running");
-            Assert.True(residents.IsEmpty, $"something is running. The node said: {said.Text}");
-            Assert.Contains("stopped once its turn was over, as a person asked", said.Text, StringComparison.Ordinal);
-        }
-        finally
-        {
-            await DisposeAllAsync(residents);
-        }
-    }
-
-    [Fact]
-    public async Task A_refresh_after_a_stop_does_not_undo_the_stop()
-    {
-        // The one exception to the latest winning: a refresh needs only that the process ends before the agent next starts.
-        var (residents, _, old, said) = await DuringOneTurnAsync(
-            (catalogue, residents, output) => NodeCommand.StopAsync(
-                new Wire.StopAgent { Agent = Agent, Because = "stuck" }, catalogue, "alpha", residents, output, Ct),
-            (catalogue, residents, output) => NodeCommand.RefreshAsync(
-                new Wire.RefreshAgent { Agent = Agent, Because = "line accepted" }, catalogue, "alpha", residents, output, Ct));
-
-        try
-        {
-            Assert.False(old.IsAlive, "the old process is still running");
-            Assert.True(residents.IsEmpty, $"something is running. The node said: {said.Text}");
         }
         finally
         {

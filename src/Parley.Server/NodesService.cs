@@ -448,35 +448,6 @@ public sealed class JoinedNode : IAsyncDisposable
         });
     }
 
-    /// <summary>Asks the node to restart an agent it started, once its turn is over (SPEC.md §11.1).</summary>
-    /// <param name="agent">The agent.</param>
-    /// <param name="identity">Its identity when the broker knows one, so the node can find the checkout by it.</param>
-    /// <param name="because">Why, for the operator's benefit.</param>
-    /// <returns><see langword="true"/> if the command was queued.</returns>
-    /// <remarks>
-    /// <para>
-    /// <b>The node decides when, because only the node knows whether a turn is in progress.</b>
-    /// The broker has no turn state and must not grow one; it sends this when the agent owes nothing, and the node
-    /// waits for the turn lock before stopping anything.
-    /// </para>
-    /// <para>
-    /// Only for a role the node said it can launch, as a start is: a node cannot restart what it could not have
-    /// started, and an agent attached from somebody's editor window is refreshed by nothing.
-    /// </para>
-    /// </remarks>
-    internal bool RequestRefresh(AgentName agent, AgentIdentity identity, string because)
-    {
-        if (!Can(agent, identity))
-        {
-            return false;
-        }
-
-        return _commands.Writer.TryWrite(new Wire.NodeCommand
-        {
-            Refresh = new Wire.RefreshAgent { Agent = agent.Value, Because = because, Identity = IdentityText(identity) }
-        });
-    }
-
     /// <summary>Asks the node to stop an agent it started, or restart it, once its turn is over (SPEC.md §11.1).</summary>
     /// <param name="agent">The agent.</param>
     /// <param name="identity">Its identity when the broker knows one, so the node can find the checkout by it.</param>
@@ -484,8 +455,9 @@ public sealed class JoinedNode : IAsyncDisposable
     /// <param name="because">Why, for the operator's benefit.</param>
     /// <returns><see langword="true"/> if the command was queued.</returns>
     /// <remarks>
-    /// A person's act, where a refresh is the broker's. The node waits for the turn lock, as for a refresh, because only
-    /// the node knows whether a turn is in progress, and a turn is bounded by the node's patience.
+    /// <b>The node decides when, because only the node knows whether a turn is in progress.</b> The broker has no turn
+    /// state and must not grow one; the node waits for the turn lock before stopping anything, and a turn is bounded by
+    /// the node's patience. Only for a role the node said it can launch: a node cannot stop what it did not start.
     /// </remarks>
     internal bool RequestStop(AgentName agent, AgentIdentity identity, bool restart, string because)
     {

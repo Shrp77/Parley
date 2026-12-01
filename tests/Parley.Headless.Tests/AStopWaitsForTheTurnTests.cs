@@ -4,14 +4,13 @@ using Xunit;
 namespace Parley.Headless.Tests;
 
 /// <summary>
-/// That refreshing an agent waits for its turn to end and never stops it mid-work (SPEC.md §11.1).
+/// That a person's stop or restart of an agent waits for its turn to end and never stops it mid-work (SPEC.md §11.1).
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>The one promise the refresh rests on.</b> The broker cannot see a turn in progress and must
-/// not learn to; it sends a refresh only when the agent owes nothing, and the node keeps the rest of the promise by
-/// waiting on the turn lock. A refresh that did not wait would discard whatever the agent was halfway through, for the
-/// sake of one sentence about what it owns.
+/// <b>The one promise a stop rests on.</b> The broker cannot see a turn in progress and must not learn to, so the node
+/// keeps the promise by waiting on the turn lock. A stop that did not wait would discard whatever the agent was halfway
+/// through.
 /// </para>
 /// <para>
 /// Driven with a real stand-in process that takes three seconds over its turn, and watched to fail against a
@@ -19,12 +18,12 @@ namespace Parley.Headless.Tests;
 /// </para>
 /// </remarks>
 [Integration]
-public sealed class RefreshWaitsForTheTurnTests : IDisposable
+public sealed class AStopWaitsForTheTurnTests : IDisposable
 {
     private readonly string _workspace =
-        Path.Combine(Path.GetTempPath(), "parley-refresh-" + Guid.NewGuid().ToString("N"));
+        Path.Combine(Path.GetTempPath(), "parley-stop-" + Guid.NewGuid().ToString("N"));
 
-    public RefreshWaitsForTheTurnTests() => Directory.CreateDirectory(_workspace);
+    public AStopWaitsForTheTurnTests() => Directory.CreateDirectory(_workspace);
 
     public void Dispose()
     {
@@ -40,7 +39,7 @@ public sealed class RefreshWaitsForTheTurnTests : IDisposable
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     [Fact]
-    public async Task A_refresh_sent_during_a_turn_stops_the_agent_only_after_the_turn_ends()
+    public async Task A_stop_asked_during_a_turn_stops_the_agent_only_after_the_turn_ends()
     {
         await using var agent = ResidentAgent.Start(
             AgentName.Create("billing@test"),
@@ -54,7 +53,7 @@ public sealed class RefreshWaitsForTheTurnTests : IDisposable
         await Task.Delay(TimeSpan.FromMilliseconds(500), Ct);
 
         // **A grace far shorter than the turn, and that is what makes this a test.** Closing a runner's input does not end
-        // its turn -- the stand-in finishes the line it is on -- so with a generous grace a refresh that ignored the turn
+        // its turn -- the stand-in finishes the line it is on -- so with a generous grace a stop that ignored the turn
         // would still pass here. With 200 ms, one that did not wait kills the agent halfway through its work.
         var stopped = agent.ShutdownWhenIdleAsync(TimeSpan.FromMilliseconds(200), Ct);
 
@@ -70,7 +69,7 @@ public sealed class RefreshWaitsForTheTurnTests : IDisposable
     [Fact]
     public async Task No_turn_begins_between_the_wait_and_the_stop()
     {
-        // A turn asked for after the refresh took the lock finds the process gone rather than being started and then
+        // A turn asked for after the stop took the lock finds the process gone rather than being started and then
         // killed halfway through.
         await using var agent = ResidentAgent.Start(
             AgentName.Create("billing@test"),

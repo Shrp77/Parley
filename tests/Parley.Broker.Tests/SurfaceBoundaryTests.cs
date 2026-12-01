@@ -306,8 +306,6 @@ public sealed class SurfaceBoundaryTests
             nameof(Facilitator.HoldAsync),
             nameof(Facilitator.SettledByPersonAsync),
             nameof(Facilitator.AutoAcceptAsync),
-            nameof(Facilitator.RefreshDueAsync),
-            nameof(Facilitator.RefreshSentAsync),
 
             // The person's side (§10.2): what they read, the switch, and the three decisions about a question. Asking
             // again is asking; the reply is a person's words sent through Parley; a discard settles its own question.

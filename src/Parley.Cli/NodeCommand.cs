@@ -274,13 +274,6 @@ public static class NodeCommand
                                     .ConfigureAwait(false);
                                 break;
 
-                            case Wire.NodeCommand.CommandOneofCase.Refresh:
-                                await RefreshAsync(
-                                    command.Refresh, catalogue, project, residents, output, cancellationToken,
-                                    new TurnReporter(nodes, request.Machine, output))
-                                    .ConfigureAwait(false);
-                                break;
-
                             case Wire.NodeCommand.CommandOneofCase.Stop:
                                 await StopAsync(
                                     command.Stop, catalogue, project, residents, output, cancellationToken,
@@ -738,7 +731,7 @@ public static class NodeCommand
                     // **Being stopped, and not gone yet.** Its input is closed, so a turn given to it now comes back as a
                     // process that died, and the stop then starts nothing: the broker was told the agent was started and
                     // nothing ran. The stop is told a start is wanted and makes it once the process has gone
-                    // (RefreshWhenIdleAsync), under this same gate, so the two cannot miss each other.
+                    // (EndWhenIdleAsync), under this same gate, so the two cannot miss each other.
                     existing.StartAskedWhileStopping = true;
 
                     await output.WriteLineAsync(
@@ -1368,46 +1361,6 @@ public static class NodeCommand
             ? ", reason " + label
             : string.Empty;
 
-    /// <summary>
-    /// Restarts an agent this node started, once its turn is over, so it reads its launch configuration afresh (SPEC.md
-    /// §11.1's fourth way a resident ends).
-    /// </summary>
-    /// <param name="refresh">Which agent, and why.</param>
-    /// <param name="catalogue">What this machine can start, which is what resolves a name.</param>
-    /// <param name="project">The project this node serves, or null to accept every claim.</param>
-    /// <param name="residents">The agents running here.</param>
-    /// <param name="output">Where to report.</param>
-    /// <param name="cancellationToken">Stops the node, and with it the wait.</param>
-    /// <param name="reporter">Reports the restarted agent's first turn to the broker, when there is a broker to tell.</param>
-    /// <returns>A task that completes once the refresh has been handed off.</returns>
-    /// <remarks>
-    /// <para>
-    /// <b>Only an agent this node started.</b> One attached from somebody's editor window is not this machine's to stop,
-    /// and it is told so in the log rather than stopped: its line waits for its next start on its own.
-    /// </para>
-    /// <para>
-    /// <b>The wait for the turn happens off this loop</b>, as a turn does (<see cref="DispatchTurn"/>). A refresh waiting
-    /// inline for a long turn would hold every other command to this node behind it — a start or another
-    /// agent's turn. Replacing the process happens under <see cref="Residency"/>, as a start does, so a start racing it
-    /// cannot leave two processes for one checkout.
-    /// </para>
-    /// </remarks>
-    internal static async Task RefreshAsync(
-        Wire.RefreshAgent refresh,
-        NodeCatalogue catalogue,
-        string? project,
-        ConcurrentDictionary<AgentIdentity, ResidentAgent> residents,
-        TextWriter output,
-        CancellationToken cancellationToken,
-        TurnReporter? reporter = null)
-    {
-        ArgumentNullException.ThrowIfNull(refresh);
-
-        await ReplaceWhenIdleAsync(
-            refresh.Agent, refresh.Identity, Ending.Refresh, catalogue, project, residents, output, cancellationToken,
-            reporter).ConfigureAwait(false);
-    }
-
     /// <summary>Stops an agent this node started once its turn is over, as a person asked, and restarts it if asked to.</summary>
     /// <param name="stop">The command.</param>
     /// <param name="catalogue">What this machine can start, which is what resolves a name.</param>
@@ -1419,9 +1372,14 @@ public static class NodeCommand
     /// <returns>A task that completes once the stop has been handed off.</returns>
     /// <remarks>
     /// <para>
-    /// <b>A person's, where a refresh is the broker's</b> (SPEC.md §11.1), and the same mechanism: wait for the turn
-    /// lock off this loop, then end the process under <see cref="Residency"/>. A turn is bounded by the node's patience,
-    /// so the wait is too.
+    /// <b>Only an agent this node started</b> (SPEC.md §11.1). One attached from somebody's editor window is not this
+    /// machine's to stop, and it is told so in the log rather than stopped.
+    /// </para>
+    /// <para>
+    /// <b>The wait for the turn happens off this loop</b>, as a turn does (<see cref="DispatchTurn"/>). A stop waiting
+    /// inline for a long turn would hold every other command to this node behind it, a start or another agent's turn. The
+    /// process is ended under <see cref="Residency"/>, as a start is made, so a start racing a restart cannot leave two
+    /// processes for one checkout. A turn is bounded by the node's patience, so the wait is too.
     /// </para>
     /// <para>
     /// <b>A stop starts nothing of its own.</b> The next work for the agent starts it again through the ordinary start,
@@ -1535,7 +1493,7 @@ public static class NodeCommand
         }
     }
 
-    /// <summary>Finds the resident a refresh, restart or stop is for, and hands its ending off the loop.</summary>
+    /// <summary>Finds the resident a restart or stop is for, and hands its ending off the loop.</summary>
     /// <param name="named">The agent's name, as the wire carried it.</param>
     /// <param name="identityText">Its identity, as the wire carried it, or empty.</param>
     /// <param name="ending">What the ending is for.</param>
@@ -1568,7 +1526,7 @@ public static class NodeCommand
         }
 
         // **The last ending asked of a resident is the one done** (review, lens 1 run C on Linux: a person's stop then restart,
-        // restart then stop, or a refresh then a stop, during one turn, kept the first and dropped the second without a word).
+        // or restart then stop, during one turn, kept the first and dropped the second without a word).
         // One waiter per resident: a later ending only replaces what it will do, read under the same gate the waiter takes,
         // so the two cannot miss each other, and a process that has already exited but not yet been taken still counts.
         string? said = null;
@@ -1605,23 +1563,23 @@ public static class NodeCommand
             return;
         }
 
-        _ = Observed(RefreshWhenIdleAsync(identity, resident, ending, asker, residents));
+        _ = Observed(EndWhenIdleAsync(identity, resident, ending, asker, residents));
     }
 
     /// <summary>Awaits an ending's waiter that nothing else awaits.</summary>
-    /// <param name="refreshing">The waiter.</param>
+    /// <param name="ending">The waiter.</param>
     /// <returns>A task that completes when the waiter has, whatever it threw.</returns>
 #pragma warning disable CA1031 // Do not catch general exception types
-    private static async Task Observed(Task refreshing)
+    private static async Task Observed(Task ending)
     {
         try
         {
-            await refreshing.ConfigureAwait(false);
+            await ending.ConfigureAwait(false);
         }
         catch
         {
             // The same boundary DispatchTurn's Observe is, for the same reason: nothing awaits this, and a node must
-            // not be taken off the air by the reporting of one agent's refresh.
+            // not be taken off the air by the reporting of one agent's stop or restart.
         }
     }
 #pragma warning restore CA1031
@@ -1653,14 +1611,6 @@ public static class NodeCommand
     /// <param name="For">What it was stopped for, in the lines that say it was not started again.</param>
     private sealed record Ending(string NotRunning, bool Restarts, string Stopped, string Restarted, string For)
     {
-        /// <summary>The broker's one restart, for an agent's first line accepted automatically.</summary>
-        public static readonly Ending Refresh = new(
-            "not refreshed — this node is not running it, so it reads its new ownership line the next time it starts.",
-            Restarts: true,
-            string.Empty,
-            "restarted once its turn was over, so it reads its new ownership line.",
-            "a refresh");
-
         /// <summary>A person's restart.</summary>
         public static readonly Ending Restart = new(
             "not restarted — this node is not running it.",
@@ -1701,20 +1651,12 @@ public static class NodeCommand
     /// <param name="asker">Who asked it.</param>
     /// <returns>The line to report.</returns>
     /// <remarks>
-    /// <b>The latest wins, except a refresh.</b> A person's later word replaces their earlier one or the broker's refresh, and
-    /// its asker becomes the one it is done for: that node's catalogue starts a restart, and that node's loop keeps the
-    /// waiter going if the first asker's stops. A refresh needs only that the process end before the agent next starts,
-    /// which any ending already waiting gives it, so it never undoes a person's stop and replaces nothing.
+    /// <b>The latest wins.</b> A person's later word replaces their earlier one, and its asker becomes the one it is done
+    /// for: that node's catalogue starts a restart, and that node's loop keeps the waiter going if the first asker's stops.
     /// </remarks>
     private static string Supersede(EndingAsked asked, Ending ending, Asker asker)
     {
         var earlier = asked.Latest;
-
-        if (ReferenceEquals(ending, Ending.Refresh))
-        {
-            return $"not refreshed on its own — {earlier.For} already waits for its turn to end, and it reads its new "
-                + "ownership line the next time it starts.";
-        }
 
         asked.Latest = ending;
         asked.Asker = asker;
@@ -1726,7 +1668,7 @@ public static class NodeCommand
 
     /// <summary>Waits for an agent's turn to end, stops it, and starts it again unless it was only stopped.</summary>
     /// <returns>A task that completes when the new process is running, or it was stopped and left.</returns>
-    private static async Task RefreshWhenIdleAsync(
+    private static async Task EndWhenIdleAsync(
         AgentIdentity identity,
         ResidentAgent resident,
         Ending ending,
@@ -1913,7 +1855,7 @@ public static class NodeCommand
             return false;
         }
 
-        _ = Observed(RefreshWhenIdleAsync(identity, resident, ending, next, residents));
+        _ = Observed(EndWhenIdleAsync(identity, resident, ending, next, residents));
 
         return true;
     }
