@@ -23,13 +23,14 @@ namespace Parley.Web.Tests;
 [Unit]
 public sealed partial class OfferedActsReadOneDecisionTests
 {
-    /// <summary>Each member of the web console that may read an agent's rows, and why that is not an act decided from one.</summary>
+    /// <summary>Each member of the web console that may read an agent's rows, by its name and parameter list so an overload
+    /// is a member of its own, and why that is not an act decided from one.</summary>
     private static readonly Dictionary<string, string> MayReadRows = new(StringComparer.Ordinal)
     {
-        ["GraphMenus.FreezeEntries"] = "Freeze and Unfreeze are per project, as a freeze is kept (SPEC.md §14).",
-        ["GraphMenus.Act"] = "Writes the link for a row the decision, or a freeze, already chose; decides nothing.",
-        ["GraphMenus.TaskPage"] = "Finds the agent's name in the project that named its tasks; offers no act.",
-        ["IndexModel.Searched"] = "Matches the person's search against the agent's name in any project; offers no act.",
+        ["GraphMenus.FreezeEntries(WorkingAgent agent)"] = "Freeze and Unfreeze are per project, as a freeze is kept (SPEC.md §14).",
+        ["GraphMenus.Act(AgentPost post, string action)"] = "Writes the link for a row the decision, or a freeze, already chose; decides nothing.",
+        ["GraphMenus.TaskPage(WorkingAgent agent)"] = "Finds the agent's name in the project that named its tasks; offers no act.",
+        ["IndexModel.Searched(HeldUpAgent agent, string q)"] = "Matches the person's search against the agent's name in any project; offers no act.",
     };
 
     [Fact]
@@ -80,12 +81,18 @@ public sealed partial class OfferedActsReadOneDecisionTests
                     continue;
                 }
 
-                var member = path.EndsWith(".cs", StringComparison.Ordinal) ? Enclosing(text, read.Index) : null;
+                var source = path.EndsWith(".cs", StringComparison.Ordinal);
+                var member = source ? Enclosing(text, read.Index) : null;
 
                 if (member is null || !MayReadRows.ContainsKey(member))
                 {
                     var line = text[..read.Index].Count(c => c == '\n') + 1;
-                    found.Add($"{Path.GetRelativePath(root, path)}:{line} ({member ?? "markup"})");
+                    var lineEnd = text.IndexOf('\n', read.Index);
+                    var where = member
+                        ?? (source
+                            ? "in no member the scan can name, such as one with no access modifier: " + text[lineStart..(lineEnd < 0 ? text.Length : lineEnd)].Trim()
+                            : "markup");
+                    found.Add($"{Path.GetRelativePath(root, path)}:{line} ({where})");
                 }
             }
         }
@@ -112,7 +119,36 @@ public sealed partial class OfferedActsReadOneDecisionTests
             }
             """;
 
-        Assert.Equal("GraphMenus.Agent", Enclosing(Source, Source.IndexOf("Posts", StringComparison.Ordinal)));
+        Assert.Equal("GraphMenus.Agent(WorkingAgent agent)", Enclosing(Source, Source.IndexOf("Posts", StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    public void An_overload_of_a_member_that_may_read_rows_is_a_member_of_its_own()
+    {
+        // An overload that picks a row and hands it on would otherwise pass as the allowed member (lens 3 on #120).
+        const string Source = """
+            public static class GraphMenus
+            {
+                private static string Act(AgentPost post, string action) => post.Project + action;
+
+                private static string Act(WorkingAgent agent, string action) => Act(agent.Posts.First(), action);
+
+                public GraphMenus(WorkingAgent agent)
+                {
+                    var first = agent.Posts[0];
+                }
+            }
+            """;
+
+        var allowed = Enclosing(Source, Source.IndexOf("AgentPost", StringComparison.Ordinal));
+        var overload = Enclosing(Source, Source.IndexOf("Posts", StringComparison.Ordinal));
+        var constructor = Enclosing(Source, Source.LastIndexOf("Posts", StringComparison.Ordinal));
+
+        Assert.Equal("GraphMenus.Act(AgentPost post, string action)", allowed);
+        Assert.True(MayReadRows.ContainsKey(allowed!));
+        Assert.Equal("GraphMenus.Act(WorkingAgent agent, string action)", overload);
+        Assert.False(MayReadRows.ContainsKey(overload!));
+        Assert.Equal("GraphMenus.GraphMenus(WorkingAgent agent)", constructor);
     }
 
     [Fact]
@@ -149,10 +185,10 @@ public sealed partial class OfferedActsReadOneDecisionTests
             return at;
         }
 
-        Assert.Equal("GraphMenus.TaskPage", Enclosing(Source, At("Posts")));
+        Assert.Equal("GraphMenus.TaskPage(WorkingAgent agent)", Enclosing(Source, At("Posts")));
         Assert.Equal("GraphMenus.Count", Enclosing(Source, At("Posts", 1)));
         Assert.Equal("GraphMenus.Field", Enclosing(Source, At("Posts", 2)));
-        Assert.Equal("GraphMenus.Pair", Enclosing(Source, At("AgentPost")));
+        Assert.Equal("GraphMenus.Pair(WorkingAgent agent)", Enclosing(Source, At("AgentPost")));
 
         // Between members is in none, so a read there is found; a type is never taken for a member.
         Assert.Null(Enclosing(Source, At("\n\n    public static int")));
@@ -167,31 +203,67 @@ public sealed partial class OfferedActsReadOneDecisionTests
     [GeneratedRegex(@"\b(?:class|record|struct|interface)\s+(\w+)")]
     private static partial Regex TypeDeclaration();
 
-    /// <summary>A method, property or field: modifiers with an access modifier among them, a type, a name, then what opens
-    /// its body or ends it. Local functions carry no access modifier, so a read in one counts for its method.</summary>
+    /// <summary>A method, constructor, property or field: modifiers with an access modifier among them, a type (none for a
+    /// constructor), a name, then what opens its body or ends it. Local functions carry no access modifier, so a read in one
+    /// counts for its method.</summary>
     [GeneratedRegex(
-        @"^[ \t]*(?=[^\n]*\b(?:public|private|internal|protected)\b)(?>(?:(?:public|private|internal|protected|static|readonly|async|override|sealed|virtual|abstract|new|partial|required|const|extern|volatile)\s+)+)(?!(?:class|record|struct|interface|enum|delegate)\b)[\w<>\[\]?,.() ]+?\s+(\w+)\s*(?=\(|\{|=>|=|;)",
+        @"^[ \t]*(?=[^\n]*\b(?:public|private|internal|protected)\b)(?>(?:(?:public|private|internal|protected|static|readonly|async|override|sealed|virtual|abstract|new|partial|required|const|extern|volatile)\s+)+)(?!(?:class|record|struct|interface|enum|delegate)\b)(?:[\w<>\[\]?,.() ]+?\s+)?(\w+)\s*(?=\(|\{|=>|=|;)",
         RegexOptions.Multiline)]
     private static partial Regex MemberDeclaration();
 
-    /// <summary>The type and member a position falls in, as <c>Type.Member</c>, each the innermost whose extent holds it, or
-    /// null where it is in no member (markup, a constructor, or between members).</summary>
+    /// <summary>The type and member a position falls in, as <c>Type.Member(parameters)</c> for a method or constructor and
+    /// <c>Type.Member</c> for a property or field, each the innermost whose extent holds it, or null where it is in no member
+    /// the scan can name (markup, or between members).</summary>
+    /// <remarks>The parameter list is part of the name, so an overload of a member that may read rows is a member of its
+    /// own and must be argued for (lens 3 on #120).</remarks>
     private static string? Enclosing(string text, int at)
     {
         var code = Blanked(text);
 
-        static (int Start, int End, string Name)? Innermost(IEnumerable<Match> declarations, string code, int at) =>
+        static (int Start, int End, string Name)? Innermost(IEnumerable<Match> declarations, string code, int at, bool parameters) =>
             declarations
-                .Select(m => (Start: m.Index, End: Extent(code, m.Index + m.Length), Name: m.Groups[1].Value))
+                .Select(m => (Start: m.Index, End: Extent(code, m.Index + m.Length), Name: m.Groups[1].Value + (parameters ? Parameters(code, m.Index + m.Length) : "")))
                 .Where(d => d.Start <= at && at < d.End)
                 .OrderByDescending(d => d.Start)
                 .Cast<(int, int, string)?>()
                 .FirstOrDefault();
 
-        var type = Innermost(TypeDeclaration().Matches(code), code, at);
-        var member = Innermost(MemberDeclaration().Matches(code), code, at);
+        var type = Innermost(TypeDeclaration().Matches(code), code, at, parameters: false);
+        var member = Innermost(MemberDeclaration().Matches(code), code, at, parameters: true);
 
         return type is null || member is null || member.Value.Start < type.Value.Start ? null : $"{type.Value.Name}.{member.Value.Name}";
+    }
+
+    /// <summary>A method's parameter list as written, its spaces made one, or empty for a property or field.</summary>
+    private static string Parameters(string code, int from)
+    {
+        var open = from;
+
+        while (open < code.Length && char.IsWhiteSpace(code[open]))
+        {
+            open++;
+        }
+
+        if (open >= code.Length || code[open] != '(')
+        {
+            return "";
+        }
+
+        var depth = 0;
+
+        for (var i = open; i < code.Length; i++)
+        {
+            depth += code[i] == '(' ? 1 : code[i] == ')' ? -1 : 0;
+
+            if (depth == 0)
+            {
+                return string.Join(' ', code[open..(i + 1)].Split((char[])[' ', '\t', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries))
+                    .Replace("( ", "(", StringComparison.Ordinal)
+                    .Replace(" )", ")", StringComparison.Ordinal);
+            }
+        }
+
+        return "";
     }
 
     /// <summary>Where a declaration ends: at the brace that closes its body, or at the semicolon that ends an expression

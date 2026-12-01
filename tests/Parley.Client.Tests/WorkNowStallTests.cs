@@ -33,7 +33,7 @@ public sealed class WorkNowStallTests
         bool unsupervised = false,
         AgentStatus status = AgentStatus.Active) =>
         new(AgentName.Create(name), "claude-code", AgentTier.Full, null, null, null, true, status,
-            Presence: presence, Turns: turns, FrozenUtc: frozen, OpenOutside: outside || unsupervised, Unsupervised: unsupervised);
+            Presence: presence, Turns: turns, FrozenUtc: frozen, OpenOutside: outside, Unsupervised: unsupervised);
 
     private static WaitingEdge Edge(string waiter, string waitedOn, long exchange) =>
         new(AgentName.Create(waiter), AgentName.Create(waitedOn), exchange);
@@ -542,6 +542,40 @@ public sealed class WorkNowStallTests
 
         Assert.Null(drawn.Offers.Stop);
         Assert.Null(drawn.Offers.Restart);
+    }
+
+    [Fact]
+    public void A_process_one_project_says_is_open_outside_parley_is_offered_no_stop_in_another()
+    {
+        // Alpha's row says a node holds it; beta's says somebody opened it themselves. That process is theirs, not a node's.
+        var drawn = AcrossTwo(Agent("orders@pc", Idle), Agent("orders@pc", Idle, outside: true));
+
+        Assert.Null(drawn.Offers.Stop);
+        Assert.Null(drawn.Offers.Restart);
+    }
+
+    [Fact]
+    public void A_process_one_project_says_is_open_outside_parley_is_offered_no_start_where_another_says_one_can_be_asked()
+    {
+        var drawn = AcrossTwo(
+            Agent("orders@pc", Idle, AgentPresence.Startable), Agent("orders@pc", Idle, AgentPresence.Startable, outside: true));
+
+        Assert.NotNull(drawn.Stalled);
+        Assert.Null(drawn.Offers.Start);
+    }
+
+    [Fact]
+    public void Its_links_open_where_a_turn_runs_before_where_background_work_runs_or_it_owes_more()
+    {
+        // A turn and background work both rank first on presence; the turn is where it is working.
+        var identity = AgentIdentity.Mint();
+        var inputs = new[]
+        {
+            new WorkInput("alpha", [Agent("orders@pc", Idle with { BackgroundTasks = 1 }) with { Identity = identity }], [], null, [Edge("billing@pc", "orders@pc", 5)]),
+            new WorkInput("beta", [Agent("orders@pc", Working) with { Identity = identity }], [], null, []),
+        };
+
+        Assert.Equal("beta", Assert.Single(WorkNow.Build(inputs, Now).Working).Offers.Home.Project);
     }
 
     [Fact]
