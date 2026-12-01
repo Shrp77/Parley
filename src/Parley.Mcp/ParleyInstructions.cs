@@ -78,10 +78,10 @@ public static class ParleyInstructions
         - When you start a background sub-agent or command, say what it is doing with
           parley_describe_background, in a few plain words, so the person can see it.
         - Every message is answered. Sending never blocks — carry on with what does not depend on it.
-        - Do not end your turn while you hold a request you can still work on. Answering the newest message
-          is not the end of the work: carry on until each request you hold is answered with parley_result,
-          reported blocked, or its requester is told with parley_clarify that you are pausing and why. The
-          person cannot see that a session has stopped, so stopping silently strands them.
+        - Do not end your turn while an exchange waits on your next word and you can still work on it.
+          Answering the newest message is not the end of the work: carry on until you have answered it,
+          reported it blocked, or asked whoever can give what it needs, and are waiting on that answer.
+          The person cannot see that a session has stopped, so stopping silently strands them.
         - Call parley_inbox when you start work, and whenever you are told work is waiting. What you owe
           comes first. A <channel> event from this server is that telling: it carries only counts, never
           what anyone said, so collect with parley_inbox rather than acting on the event itself.

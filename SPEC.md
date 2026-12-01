@@ -3461,9 +3461,11 @@ Besides attaching (§4.0) and reporting a completed fetch (in `file_fetch` above
 agents' service are not operations an agent makes, so they have no row. An adapter
 asks how much is waiting without taking any of it, for a caller that holds no stream (an editor
 hook saying work is waiting before a turn), and marks nothing delivered. The same answer counts the
-open exchanges whose `owed_by` is the agent (§6), so a session about to end its turn can be told it
-still owes the next word on some: one opened outside Parley reports no turns (§11.7), and nothing else
-would tell the person it stopped. Counts only, never which exchanges or what they say. And it records that it
+open exchanges whose `owed_by` is the agent (§6) and that it could carry on now: not one whose message
+it has not collected, not one in a conversation where it is waiting on an answer to its own request,
+and not the facilitator's question. A session about to end its turn can then be told it still owes the
+next word on some: one opened outside Parley reports no turns (§11.7), and nothing else would tell the
+person it stopped. Counts only, never which exchanges or what they say. And it records that it
 refused to send something for being over the size cap: the length only, never the payload (§8).
 
 An adapter refuses a call naming an argument its tool does not declare, or a field inside one, says

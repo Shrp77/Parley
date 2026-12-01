@@ -1,4 +1,4 @@
-"""Tell an attended session when Parley mail is waiting for it.
+"""Tell an attended session when Parley mail is waiting for it, and when it is about to stop owing work.
 
 Why this exists
 ---------------
@@ -32,6 +32,23 @@ returned here continues the conversation so the model can act on it, which turns
 cannot walk past: it may not go idle carrying uncollected mail. That does not
 rescue a session already parked at an empty prompt -- nothing can, since a parked
 session runs no code -- but it stops one entering that state with mail waiting.
+
+Work owed
+---------
+At ``Stop`` alone it also asks how many open exchanges wait on this agent's next
+word that it could carry on now (``--with-owed``; the broker leaves out an
+exchange whose message is still uncollected, one in a conversation where the
+agent is waiting on an answer to its own request, and the facilitator's
+question). A session a person opened reports no turns, so an agent that answered
+the newest message and stopped with work left would look, on every surface, as
+if the work were in hand. Held once, like mail, and told the ways out: answer,
+report blocked, or ask whoever can give what it needs. None of them is a Clarify
+that only says "pausing": that would hand the next word to a requester who was
+asked nothing, whose own hook would hand it straight back.
+
+The cost recurs: unlike mail, which collecting clears, an exchange stays owed
+until it is answered, so every ``Stop`` while it is owed costs one more model
+turn.
 
 Why the event comes from the payload
 ------------------------------------
@@ -170,6 +187,9 @@ STRUCTURED = frozenset({"PostToolBatch", "Stop"})
 TIMEOUT = 5
 BUDGET = 10
 
+# What `parley` exits with when it does not know an option it was given (EX_USAGE).
+USAGE = 64
+
 
 def expand(value: str) -> str:
     """Resolve ${VAR:-default} against the environment."""
@@ -291,6 +311,13 @@ def waiting(
             return None
 
     finished = ask(command + ["--with-files", "--with-owed"])
+    told = 4
+
+    # The plugin and the tool are installed apart, so a tool older than this file refuses `--with-owed` as a usage
+    # error (64). Asked again without it, the mail is still told; only the work owed goes unsaid.
+    if finished is not None and finished.returncode == USAGE:
+        finished = ask(command + ["--with-files"])
+        told = 3
 
     if finished is None or finished.returncode != 0:
         return 0, 0, 0, 0
@@ -300,7 +327,10 @@ def waiting(
     try:
         counts = [int(count) for count in finished.stdout.split()]
 
-        return counts[0], counts[1], counts[2], counts[3]
+        if len(counts) != told:
+            return 0, 0, 0, 0
+
+        return counts[0], counts[1], counts[2], counts[3] if told == 4 else 0
     except (IndexError, ValueError):
         return 0, 0, 0, 0
 
@@ -367,17 +397,21 @@ def sentence(unread: int, owed: int, event: str, notices: int = 0) -> str:
 
 
 def unfinished(work: int, alone: bool = True) -> str:
-    """Say, at Stop, that this agent still owes the next word on open exchanges."""
+    """Say, at Stop, that this agent still owes the next word on open exchanges it could carry on now."""
     # Said only at Stop, because only stopping strands it: while the agent is in a turn it may well be doing the work.
-    # A count and never what the exchanges are about, for the reason a message's words never appear here. The three ways out are named
-    # because each one tells the person something: done, blocked, or paused and why. Going quiet tells them nothing,
-    # and a session opened outside Parley reports no turns, so its going quiet is invisible to them.
+    # A count and never what the exchanges are about, for the reason a message's words never appear here. The broker
+    # leaves out what the agent is rightly waiting on (an answer to its own request), so each way out named here moves
+    # the work or says why it cannot move. None of them hands the next word to somebody who was not asked for anything:
+    # a Clarify that only said "pausing" would make the requester look as if it owed an answer, and its own hook would
+    # hand it straight back.
     return (
-        f"Parley: {work} exchange{'s' if work != 1 else ''} still wait{'' if work != 1 else 's'} on your next word. "
-        "Do not finish here while you can still work on them. For each: carry on with the work and send "
-        "`parley_result` when it is done; send `parley_result` with outcome `blocked` if something stops you; or, "
-        "if you must pause, tell the requester with `parley_clarify` that you are pausing and why. Answering the "
-        "newest message is not the end of the work." + (UNAVAILABLE if alone else "")
+        f"Parley: {work} exchange{'s' if work != 1 else ''} still wait{'' if work != 1 else 's'} on your next word, "
+        "with nothing you asked for outstanding. Do not finish here while you can still work on "
+        f"{'them' if work != 1 else 'it'}: carry on and answer (`parley_result` on a request you received, "
+        "`parley_clarify` on one you sent that was asked back about); report `blocked` with `parley_result` if "
+        "something stops you that you cannot resolve; or, if you need something first, ask whoever can give it with "
+        "`parley_request` - waiting for that answer is correct, and this notice stops. If another session of yours is "
+        "already doing this work, say so in one line and finish." + (UNAVAILABLE if alone else "")
     )
 
 

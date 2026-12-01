@@ -1,0 +1,148 @@
+using Microsoft.Data.Sqlite;
+using Parley.Core;
+using Xunit;
+
+namespace Parley.Store.Tests;
+
+/// <summary>
+/// Which exchanges a session about to stop is told it could still carry on (SPEC.md §10.1, the waiting call).
+/// </summary>
+/// <remarks>
+/// Each rule is a fixture of its own, because each is a way the count could pull an agent back on every stop for work it
+/// cannot do, or let one stop with work it could.
+/// </remarks>
+[Integration]
+public sealed class WorkToCarryOnTests : IDisposable
+{
+    private static readonly AgentName Orders = AgentName.Create("orders@test");
+    private static readonly AgentName Billing = AgentName.Create("billing@test");
+    private static readonly AgentName Inventory = AgentName.Create("inventory@test");
+    private static readonly AgentName Facilitator = AgentName.Create("parley-facilitator@test");
+    private static readonly DateTimeOffset T0 = new(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
+
+    private readonly SqliteConnection _connection;
+    private readonly ExchangeRepository _exchanges;
+    private readonly MessageRepository _messages;
+
+    public WorkToCarryOnTests()
+    {
+        _connection = ParleyDatabase.OpenInMemory();
+        Work.Register(_connection, Orders, Billing, Inventory);
+
+        new AgentRepository(_connection).UpsertAsync(
+            new AgentRecord(Facilitator, Facilitation.Adapter, AgentTier.Pull, null, null, null, false, AgentStatus.Active),
+            TestContext.Current.CancellationToken).GetAwaiter().GetResult();
+
+        _exchanges = new ExchangeRepository(_connection);
+        _messages = new MessageRepository(_connection);
+    }
+
+    /// <inheritdoc />
+    public void Dispose() => _connection.Dispose();
+
+    private static CancellationToken Token => TestContext.Current.CancellationToken;
+
+    private Task<int> CountAsync(AgentName agent) => _exchanges.CountWorkToCarryOnAsync(agent, Token);
+
+    private async Task<Exchange> CollectedAsync(AgentName from, AgentName to, string conversation, string text)
+    {
+        var (exchange, request) = await Work.OpenAsync(
+            _connection, from, to, T0, Work.Request(text), conversation, cancellationToken: Token);
+
+        Assert.True(await _messages.MarkDeliveredAsync(request.Id, T0, Token));
+
+        return exchange;
+    }
+
+    private async Task AskBackAsync(Exchange exchange, bool collected)
+    {
+        Assert.True(exchange.Clarify(exchange.Receiver, T0.AddMinutes(1)).Succeeded);
+        Assert.True(await _exchanges.SaveAsync(exchange, cancellationToken: Token));
+
+        var sent = await _messages.AppendAsync(
+            exchange.Id, MessageType.Clarify, exchange.Receiver, exchange.Requester, Work.Model,
+            """{"text":"which year?"}""", T0.AddMinutes(1), cancellationToken: Token);
+
+        if (collected)
+        {
+            Assert.True(await _messages.MarkDeliveredAsync(sent.Message.Id, T0.AddMinutes(2), Token));
+        }
+    }
+
+    [Fact]
+    public async Task A_request_collected_and_unanswered_is_work_to_carry_on()
+    {
+        _ = await CollectedAsync(Orders, Billing, "rounding", "is the total gross or net?");
+
+        Assert.Equal(1, await CountAsync(Billing));
+        Assert.Equal(0, await CountAsync(Orders));
+    }
+
+    [Fact]
+    public async Task A_request_not_yet_collected_is_mail_and_not_counted_here()
+    {
+        _ = await Work.OpenAsync(_connection, Orders, Billing, T0, Work.Request(), "rounding", cancellationToken: Token);
+
+        Assert.Equal(0, await CountAsync(Billing));
+    }
+
+    [Fact]
+    public async Task A_closed_exchange_owes_nothing()
+    {
+        var exchange = await CollectedAsync(Orders, Billing, "rounding", "is the total gross or net?");
+
+        _ = await Work.CloseAsync(_connection, exchange, T0.AddMinutes(5), cancellationToken: Token);
+
+        Assert.Equal(0, await CountAsync(Billing));
+    }
+
+    [Fact]
+    public async Task A_question_asked_back_on_a_request_it_sent_is_the_requester_s_to_answer()
+    {
+        var exchange = await CollectedAsync(Orders, Billing, "rounding", "is the total gross or net?");
+
+        await AskBackAsync(exchange, collected: true);
+
+        Assert.Equal(1, await CountAsync(Orders));
+        Assert.Equal(0, await CountAsync(Billing));
+    }
+
+    [Fact]
+    public async Task Waiting_on_its_own_request_in_the_same_conversation_is_not_counted()
+    {
+        // Billing received a request and asked inventory for what it needs: waiting for that answer is correct.
+        _ = await CollectedAsync(Orders, Billing, "rounding", "is the total gross or net?");
+        _ = await CollectedAsync(Billing, Inventory, "rounding", "what does the price table say?");
+
+        Assert.Equal(0, await CountAsync(Billing));
+        Assert.Equal(1, await CountAsync(Inventory));
+    }
+
+    [Fact]
+    public async Task Its_own_request_in_another_conversation_does_not_excuse_this_one()
+    {
+        _ = await CollectedAsync(Orders, Billing, "rounding", "is the total gross or net?");
+        _ = await CollectedAsync(Billing, Inventory, "stock-levels", "how many are left?");
+
+        Assert.Equal(1, await CountAsync(Billing));
+    }
+
+    [Fact]
+    public async Task An_answer_back_to_its_own_request_makes_the_work_its_own_again()
+    {
+        _ = await CollectedAsync(Orders, Billing, "rounding", "is the total gross or net?");
+        var asked = await CollectedAsync(Billing, Inventory, "rounding", "what does the price table say?");
+
+        _ = await Work.CloseAsync(_connection, asked, T0.AddMinutes(5), cancellationToken: Token);
+
+        Assert.Equal(1, await CountAsync(Billing));
+    }
+
+    [Fact]
+    public async Task The_facilitator_s_question_is_not_work()
+    {
+        _ = await CollectedAsync(Facilitator, Billing, "owns-billing", "what are you responsible for?");
+
+        Assert.Equal(0, await CountAsync(Billing));
+    }
+}

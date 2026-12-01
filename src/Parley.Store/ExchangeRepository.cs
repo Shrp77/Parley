@@ -236,26 +236,54 @@ public sealed class ExchangeRepository(SqliteConnection connection)
         return rows.AsList();
     }
 
-    /// <summary>How many open exchanges wait on this participant's next word (SPEC.md §6).</summary>
+    /// <summary>How many open exchanges wait on this participant's next word and on nothing else (SPEC.md §6).</summary>
     /// <param name="agent">The participant.</param>
     /// <param name="cancellationToken">Stops the read.</param>
-    /// <returns>The count of open exchanges whose <c>owed_by</c> is this participant.</returns>
+    /// <returns>The count, which is work only this participant can carry on now.</returns>
     /// <remarks>
     /// <para>
-    /// <b>Owed, not held.</b> A request the participant received and has asked back about is the requester's to answer
-    /// until it answers; a request it sent that the receiver asked back about is its own to answer. <c>owed_by</c> says
-    /// which, so this counts what nobody else can move: work the participant is the only one able to carry on.
+    /// <b>Not <see cref="CountOwedByAsync"/>, which counts every exchange owed.</b> This is for a session about to stop
+    /// (<c>parley waiting --with-owed</c>): one opened outside Parley reports no turns, so its stopping with work it could
+    /// do is invisible to the person unless the session is told first. Telling it about work it cannot do would only pull
+    /// it back on every stop, so four kinds of owed exchange are left out.
     /// </para>
     /// <para>
-    /// <b>For a session that is about to stop</b> (<c>parley waiting --with-owed</c>): an agent opened outside Parley
-    /// reports no turns, so its stopping with work owed is invisible to the person unless the session is told first.
+    /// <b>Waiting on its own request.</b> An agent that asked another for what its work needs is doing what it should
+    /// (waiting for an answer is correct, SPEC.md §5.2), so a stop then strands nobody. Matched by conversation, because
+    /// the broker files what a request leads to in the request's conversation (§5.0).
+    /// </para>
+    /// <para>
+    /// <b>Not collected yet.</b> A message waiting on the exchange is told as mail, and collecting it comes first.
+    /// </para>
+    /// <para>
+    /// <b>The facilitator's question</b>, which is not work (principle 2.10), as <see cref="GetHeldConversationsAsync"/>
+    /// leaves it out.
+    /// </para>
+    /// <para>
+    /// Closed exchanges, which owe nothing.
     /// </para>
     /// </remarks>
-    public async Task<int> CountOwedAsync(AgentName agent, CancellationToken cancellationToken = default) =>
+    public async Task<int> CountWorkToCarryOnAsync(AgentName agent, CancellationToken cancellationToken = default) =>
         await _connection.ExecuteScalarAsync<int>(
             new CommandDefinition(
-                "SELECT count(*) FROM exchanges WHERE state = 'OPEN' AND owed_by = @Agent;",
-                new { Agent = agent.Value },
+                """
+                SELECT count(*)
+                  FROM exchanges owed
+                 WHERE owed.state = 'OPEN' AND owed.owed_by = @Agent
+                   AND owed.requester NOT IN (SELECT name FROM agents WHERE adapter = @Facilitator)
+                   AND NOT EXISTS (
+                       SELECT 1 FROM messages waiting
+                        WHERE waiting.exchange_id = owed.id
+                          AND waiting.to_agent = @Agent
+                          AND waiting.delivered_utc IS NULL)
+                   AND NOT EXISTS (
+                       SELECT 1 FROM exchanges asked
+                        WHERE asked.state = 'OPEN'
+                          AND asked.conversation_id = owed.conversation_id
+                          AND asked.requester = @Agent
+                          AND asked.owed_by <> @Agent);
+                """,
+                new { Agent = agent.Value, Facilitator = Facilitation.Adapter },
                 cancellationToken: cancellationToken)).ConfigureAwait(false);
 
     /// <summary>Decides which conversation a Request goes into (§5.0).</summary>
