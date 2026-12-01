@@ -200,7 +200,10 @@ each exchange with its conversation, number, ask and wait, and each link goes to
   waiting on somebody, turns nobody reports, idle or not running; so a freeze, a stranded machine and refused permissions
   each win over waiting on somebody, since only the person can move them. Waiting is calm only where every exchange the
   agent owes was read: where fewer were read than it owes (a read bounded or failed), whether one waits uncollected is not
-  known, so it is a stall, and its words say it owes N, not all read.
+  known, so it loses the calm of waiting, as work left uncollected does, and the reasons after waiting decide (idle and not
+  running are stalls; turns nobody reports stay calm); its words say it owes N, not all read. The bounded read of owed work
+  is spent on agents not at work first, oldest first, then on agents at work, so one busy agent's backlog cannot leave
+  another's exchanges unread.
 - **FR-003**: The root's line MUST count stalled agents beside working ones.
 - **FR-004**: The exchanges a stalled agent owes MUST be drawn under it as held (collected) or queued (not collected), as
   for an agent at work, but a stalled agent with nothing collected draws no "nothing it holds" box.

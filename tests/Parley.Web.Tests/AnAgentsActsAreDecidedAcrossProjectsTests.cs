@@ -416,6 +416,52 @@ public sealed class AnAgentsActsAreDecidedAcrossProjectsTests
         Assert.True(handler.Cancelled, $"The scenario never reached {cancelledDuring}.");
     }
 
+    [Fact]
+    public async Task An_agent_at_work_with_a_long_backlog_does_not_starve_a_waiting_agents_one_exchange_of_its_read()
+    {
+        // billing is at work and owes exchanges 1 to 100, all older; orders is idle, owes exchange 101 (collected) and waits on
+        // stock. Read oldest first across everyone, 101 was never read, so orders' wait could not be judged and it was drawn a
+        // stall. The bound is spent on the agents not at work first (the owner's decision, lens 1 on PR 120).
+        var broker = new ScriptedExport();
+        var now = DateTimeOffset.UtcNow;
+
+        broker.Registry.Add(new Wire.RegistryRow
+        {
+            Name = "billing@pc", Adapter = "claude-code", Tier = Wire.AgentTier.Full, Status = Wire.AgentStatus.Active,
+            Presence = Wire.AgentPresence.Running, Connected = true, TurnsReported = true, TurnRunningSinceUtc = Utc(now.AddMinutes(-3)),
+        });
+        broker.Registry.Add(new Wire.RegistryRow
+        {
+            Name = "orders@pc", Adapter = "claude-code", Tier = Wire.AgentTier.Full, Status = Wire.AgentStatus.Active,
+            Presence = Wire.AgentPresence.Running, Connected = true, TurnsReported = true, LastTurnEndedUtc = Utc(now.AddHours(-1)),
+        });
+
+        for (var n = 1; n <= 101; n++)
+        {
+            var to = n <= 100 ? "billing@pc" : "orders@pc";
+            broker.Messages.Add(new Wire.Message
+            {
+                Id = n, ExchangeId = n, Type = Wire.MessageType.Request, From = n <= 100 ? "inventory@pc" : "billing@pc", To = to,
+                PayloadJson = """{"ask":"Price the order"}""", ConversationId = n <= 100 ? "backlog" : "returns",
+                CreatedUtc = Utc(now.AddMinutes(-300 + n)), DeliveredUtc = Utc(now.AddMinutes(-299 + n)),
+            });
+            broker.Edges.Add(new Wire.WaitingEdge { Waiter = n <= 100 ? "inventory@pc" : "billing@pc", WaitedOn = to, ExchangeId = n });
+        }
+
+        broker.Edges.Add(new Wire.WaitingEdge { Waiter = "orders@pc", WaitedOn = "stock@pc", ExchangeId = 200 });
+
+        using var directory = new BrokerDirectory(
+            [new ProjectSettings(ProjectName.Create("shop"), "shop.db", "http://127.0.0.1:5405", null)],
+            address => GrpcChannel.ForAddress(address, new GrpcChannelOptions { HttpHandler = broker, DisposeHttpClient = false }));
+
+        var (inputs, _) = await Parley.Web.Pages.WorkReading.ReadAsync(directory, now, Ct);
+        var orders = Assert.Single(Parley.Client.Views.WorkNow.Build(inputs, now).Working, a => a.Name == "orders@pc");
+
+        Assert.Contains(inputs[0].Owed, o => o.Exchange == 101);
+        Assert.Equal(("waiting on stock", false), (orders.Stalled!.Reason, orders.Stalled.Alarm));
+        Assert.StartsWith("Only 100 of the 101 exchanges", inputs[0].Problem, StringComparison.Ordinal);
+    }
+
     /// <summary>Answers every call, and cancels the read the first time one call to <paramref name="path"/> is answered.</summary>
     private sealed class CancelOn(HttpMessageHandler inner, string path, CancellationTokenSource read) : DelegatingHandler(inner)
     {
@@ -539,7 +585,7 @@ public sealed class AnAgentsActsAreDecidedAcrossProjectsTests
         var graph = await GraphAsync(console, "");
         var (menu, _) = AgentMenus(graph, "orders@pc");
 
-        Assert.Contains("Only the oldest 100 of 101 exchanges", graph, StringComparison.Ordinal);
+        Assert.Contains("Only 100 of the 101 exchanges its agents owe are shown", graph, StringComparison.Ordinal);
         Assert.Contains(Act("shop", "start"), menu, StringComparison.Ordinal);
         Assert.DoesNotContain("could not be read", WebUtility.HtmlDecode(menu), StringComparison.Ordinal);
         Assert.Contains("action=start", await CardAsync(console, ""), StringComparison.Ordinal);

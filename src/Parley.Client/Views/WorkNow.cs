@@ -610,13 +610,33 @@ public static class WorkNow
     /// </remarks>
     public static IReadOnlyDictionary<string, HashSet<string>> DrawnByProject(
         IReadOnlyList<(string Project, IReadOnlyList<AgentRecord>? Agents, IReadOnlyList<WaitingEdge>? Waiting)> rosters,
-        DateTimeOffset now)
+        DateTimeOffset now) =>
+        ByProject(rosters, (agent, waiting) => AtWork(Activities.Now(agent, now)) || Owes(waiting, agent.Name) > 0);
+
+    /// <summary>Each project's rows for the agents at work in any project: a turn runs for them, or background work.</summary>
+    /// <param name="rosters">Each project's registry and wait-for graph, either null where it could not be read.</param>
+    /// <param name="now">Now.</param>
+    /// <returns>For each project, the names of its rows that belong to an agent at work somewhere.</returns>
+    /// <remarks>
+    /// <b>What the bounded read of owed work spends last on</b> (lens 1 on PR 120): an agent at work is not stalled whatever it
+    /// owes, so a reader spends its bound on the stall candidates first, and one busy agent's backlog cannot hide another's
+    /// one exchange. Decided across projects, as <see cref="DrawnByProject"/> is: one process at work anywhere is at work in
+    /// every project that serves it.
+    /// </remarks>
+    public static IReadOnlyDictionary<string, HashSet<string>> AtWorkByProject(
+        IReadOnlyList<(string Project, IReadOnlyList<AgentRecord>? Agents, IReadOnlyList<WaitingEdge>? Waiting)> rosters,
+        DateTimeOffset now) =>
+        ByProject(rosters, (agent, _) => AtWork(Activities.Now(agent, now)));
+
+    private static Dictionary<string, HashSet<string>> ByProject(
+        IReadOnlyList<(string Project, IReadOnlyList<AgentRecord>? Agents, IReadOnlyList<WaitingEdge>? Waiting)> rosters,
+        Func<AgentRecord, IReadOnlyList<WaitingEdge>?, bool> picks)
     {
         ArgumentNullException.ThrowIfNull(rosters);
 
         var rows = rosters.SelectMany(r => (r.Agents ?? []).Where(Counts).Select(a => (r.Project, Agent: a, r.Waiting))).ToList();
         var drawn = rows
-            .Where(r => AtWork(Activities.Now(r.Agent, now)) || Owes(r.Waiting, r.Agent.Name) > 0)
+            .Where(r => picks(r.Agent, r.Waiting))
             .Select(r => Key(r.Agent))
             .ToHashSet(StringComparer.Ordinal);
 
@@ -799,8 +819,9 @@ public static class WorkNow
     /// <para>
     /// An agent waiting on somebody else on an open exchange has ended its turn to wait, which is what it should do, so it
     /// is drawn without the alarm, unless work sent to it waits uncollected, which waiting does not explain, or not all it owes
-    /// could be read, so whether any waits uncollected is not known. One running under a node that reports no turns is drawn
-    /// without it too, since nothing is known.
+    /// could be read, so whether any waits uncollected is not known; then the reasons after waiting decide, as they would for an
+    /// agent waiting on nobody. One running under a node that reports no turns is drawn without the alarm, since nothing is
+    /// known.
     /// </para>
     /// </remarks>
     private static AgentStall Stall(
@@ -844,15 +865,15 @@ public static class WorkNow
             .OrderBy(a => a.Value, StringComparer.Ordinal)
             .ToList();
 
-        if (on.Count > 0 && !uncollected)
+        // Not all it owes was read, so whether work sent to it waits uncollected is not known: like work left uncollected,
+        // that loses the calm of waiting, and the checks after it decide (lens 1 on PR 120). It forces no stall: an agent
+        // whose turns nobody reports stays calm, since whether it is working is not known.
+        if (on.Count > 0 && !uncollected && !partial)
         {
             var who = PersonSeat.Is(on[0]) ? "you" : on[0].Role;
             var more = on.Count > 1 ? $" and {(on.Count - 1).ToString(System.Globalization.CultureInfo.InvariantCulture)} more" : "";
 
-            // Not all it owes was read, so whether work sent to it waits uncollected is not known: never calm on that rule.
-            return partial
-                ? new AgentStall(owes, $"waiting on {who}{more}, but not all it owes could be read", Activities.StoppedMark, Alarm: true, Partial: true)
-                : new AgentStall(owes, $"waiting on {who}{more}", Activities.RunningMark, Alarm: false);
+            return new AgentStall(owes, $"waiting on {who}{more}", Activities.RunningMark, Alarm: false);
         }
 
         if (running.Any(r => !(r.Agent.Turns ?? TurnStanding.Unreported).Reported))

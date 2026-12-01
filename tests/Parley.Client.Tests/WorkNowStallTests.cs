@@ -167,25 +167,42 @@ public sealed class WorkNowStallTests
     }
 
     [Fact]
-    public void An_agent_waiting_on_somebody_whose_owed_work_was_not_all_read_is_never_drawn_calm()
+    public void An_agent_waiting_on_somebody_whose_owed_work_was_not_all_read_loses_the_calm_of_waiting()
     {
         // It owes exchanges 5 and 6; only 5 was read (the read was bounded, or 6 could not be found), collected. Exchange 6 may
-        // wait uncollected, which waiting would not explain, so it is a stall, saying why (lens 1 on PR 120).
+        // wait uncollected, which waiting would not explain, so waiting no longer makes it calm and the reasons after it
+        // decide: idle is a stall, and says it owes 2, not all read (lens 1 on PR 120).
         var read = WorkNow.Build(
-            [new WorkInput("shop", [Agent("orders@pc", Idle)], [Owed(5, "orders@pc", collected: true, request: 50)], "Only the oldest 100 …",
+            [new WorkInput("shop", [Agent("orders@pc", Idle)], [Owed(5, "orders@pc", collected: true, request: 50)], "Only 100 of …",
                 [Edge("billing@pc", "orders@pc", 5), Edge("billing@pc", "orders@pc", 6), Edge("orders@pc", "stock@pc", 7)])],
             Now);
         var stall = Assert.Single(read.Working).Stalled!;
 
         Assert.True(stall.Alarm);
         Assert.True(stall.Partial);
-        Assert.Equal("waiting on stock, but not all it owes could be read", stall.Reason);
+        Assert.Equal("idle", stall.Reason);
         Assert.Equal("owes 2 exchanges, not all read", stall.OwesWords);
+        Assert.Equal("■ idle — owes 2 exchanges, not all read, not being worked on", stall.Words);
 
         // Every one read, the same agent waits calmly.
         var whole = AllRead(Agent("orders@pc", Idle), Edge("billing@pc", "orders@pc", 5), Edge("billing@pc", "orders@pc", 6), Edge("orders@pc", "stock@pc", 7));
         Assert.False(whole.Stalled!.Alarm);
         Assert.Equal("owes 2 exchanges", whole.Stalled.OwesWords);
+    }
+
+    [Fact]
+    public void An_agent_whose_turns_nobody_reports_stays_calm_when_not_all_it_owes_was_read()
+    {
+        // Waiting no longer explains it, but whether it is working is not known, so it is never drawn stopped (SPEC.md §11.6):
+        // calm, with the words that say not all it owes was read.
+        var stall = Assert.Single(WorkNow.Build(
+            [new WorkInput("shop", [Agent("orders@pc", TurnStanding.Unreported)], [Owed(5, "orders@pc", collected: true, request: 50)], "Only 100 of …",
+                [Edge("billing@pc", "orders@pc", 5), Edge("billing@pc", "orders@pc", 6), Edge("orders@pc", "stock@pc", 7)])],
+            Now).Working).Stalled!;
+
+        Assert.False(stall.Alarm);
+        Assert.Equal("running, whether it is working is not known", stall.Reason);
+        Assert.Equal("owes 2 exchanges, not all read", stall.OwesWords);
     }
 
     [Fact]
@@ -716,7 +733,7 @@ public sealed class WorkNowStallTests
     }
 
     [Theory]
-    [InlineData("Only the oldest 100 of 101 exchanges its working agents owe are shown.")]
+    [InlineData("Only 100 of the 101 exchanges its agents owe are shown: those of agents not at work first, then the oldest.")]
     [InlineData("the broker did not answer")]
     public void A_read_of_work_that_was_bounded_or_failed_withholds_nothing(string problem)
     {
