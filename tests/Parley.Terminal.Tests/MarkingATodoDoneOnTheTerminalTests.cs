@@ -1,3 +1,4 @@
+using Delivered = Parley.Client.Seating.Delivered;
 using Parley.Client.Views;
 using Parley.Core;
 using Terminal.Gui.Input;
@@ -132,37 +133,72 @@ public sealed class MarkingATodoDoneOnTheTerminalTests
     [Fact]
     public async Task The_inbox_hint_keeps_its_vote_words_at_sixty_columns()
     {
-        // Three rows under the list: at 199 characters the vote was cut below 80 columns (lens 3).
-        var (seated, _) = await HandedATodoAsync(width: 60);
+        // The rows under the list: at 199 characters the vote was cut below 80 columns (lens 3). The screen is set to sixty
+        // columns after the surface is open, and the drawn lines are measured, so the width is what is drawn (lens 3 found
+        // the harness drawing wider than asked).
+        var (seated, _) = await HandedATodoAsync();
         await using var _ = seated;
 
         seated.Focus<RoomRegion>();
         await seated.Session.PressThenSettleAsync(new Key(Shell.InboxKey).WithAlt, () => seated.Shell.Settled);
+        seated.Session.Resize(60, 40);
 
-        var drawn = System.Text.RegularExpressions.Regex.Replace(seated.Session.Text(), @"[\s┃│]+", " ");
+        var screen = seated.Session.Text();
+        Assert.All(screen.Split('\n'), line => Assert.True(line.TrimEnd('\r').Length <= 60, $"a line is {line.Length} columns wide"));
+
+        var drawn = System.Text.RegularExpressions.Regex.Replace(screen, @"[\s┃│]+", " ");
 
         Assert.Contains(ResultTodos.AgreesToCloseShort, drawn, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public async Task A_room_list_from_another_project_marks_nothing_done()
+    public static TheoryData<string, bool> ActsAndHalves => new()
+    {
+        { "mark", true }, { "mark", false },
+        { "close", true }, { "close", false },
+        { "clarify", true }, { "clarify", false },
+    };
+
+    [Theory]
+    [MemberData(nameof(ActsAndHalves))]
+    public async Task An_act_from_a_room_list_read_elsewhere_does_nothing(string act, bool otherProject)
     {
         // The list of what waits is drawn from a read, and only the work queue's order kept it with the project in view
-        // (lens 1). Forced apart here, the key must refuse rather than send a Result into the wrong project.
+        // (lens 1). Each half of where it was read is changed alone: a conversation's id repeats across projects (c-1),
+        // so the project half matters with the same id, and the conversation half with the same project (lens 3).
         var (seated, todo) = await HandedATodoAsync();
         await using var _ = seated;
 
         var room = seated.Shell.Room;
-        room.Show(room.Pairs, room.Outstanding, seated: true, project: "elsewhere");
+        room.Show(
+            room.Pairs, room.Outstanding, seated: true,
+            project: otherProject ? Seated.Beta.Value : Walking.Alpha.Value,
+            conversation: otherProject ? Seated.Conversation : "another-room");
 
-        seated.Focus<TranscriptRegion>();
-        await seated.Session.PressThenSettleAsync(new Key(Shell.MarkDoneKey).WithAlt, () => seated.Shell.Settled);
+        var title = act switch { "mark" => Shell.MarkDoneTitle, "close" => ClosingARequest.Title, _ => Participation.ClarifyTitle };
 
-        Assert.False(seated.Session.Has(Shell.MarkDoneTitle));
-        Assert.Contains("another project", seated.Shell.Said ?? string.Empty, StringComparison.Ordinal);
+        await (act switch { "mark" => seated.Shell.MarkTodoDone(), "close" => seated.Shell.CloseRequest(), _ => seated.Shell.Clarify() });
+        await seated.Shell.Settled;
+
+        Assert.False(seated.Session.Has(title), $"{act} offered a list read elsewhere");
+        Assert.Equal(Shell.RoomFromElsewhere, seated.Shell.Said);
 
         var export = await seated.Operators.ExportAsync(Seated.Conversation, Ct);
         Assert.DoesNotContain(export.Messages, m => m.ExchangeId == todo && m.Type == MessageType.Result);
+    }
+
+    [Fact]
+    public async Task A_room_list_read_for_this_project_and_conversation_is_offered()
+    {
+        // The control for the theory above: tagged with where it really was read, the same forced write offers the list.
+        var (seated, _) = await HandedATodoAsync();
+        await using var _ = seated;
+
+        var room = seated.Shell.Room;
+        room.Show(room.Pairs, room.Outstanding, seated: true, project: Walking.Alpha.Value, conversation: Seated.Conversation);
+
+        await seated.Shell.MarkTodoDone();
+
+        Assert.True(seated.Session.Has(Shell.MarkDoneTitle));
     }
 
     /// <summary>
@@ -266,5 +302,39 @@ public sealed class MarkingATodoDoneOnTheTerminalTests
         Assert.DoesNotContain(
             export.Messages,
             m => m.ExchangeId == todo && m.Type == MessageType.Result && m.PayloadJson.Contains(ResultTodos.DoneWords, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Clarify_from_a_list_read_in_another_project_offers_nothing_there()
+    {
+        // The open half of Clarify; AnActChosenInOneProjectStaysThereTests holds its send (lens 3).
+        await using var seated = await Seated.OpenAsync(Ct, withBeta: true);
+        var (_, gate) = await MovedToBetaWithAlphasListAsync(seated, "Merge orders PR #11");
+
+        await seated.Shell.Clarify();
+
+        var listed = seated.Session.Has(Participation.ClarifyTitle);
+
+        gate.SetResult();
+        await seated.Shell.Settled;
+
+        Assert.False(listed, "alpha's waiting list was offered to clarify while beta was open");
+        Assert.Equal(Shell.RoomFromElsewhere, seated.Shell.Said);
+    }
+
+    [Fact]
+    public void Mark_done_sends_nothing_when_what_is_owed_cannot_be_read_or_has_moved_on()
+    {
+        // The decision MarkDoneAsync takes on the re-read, including the read that failed (lens 3).
+        var todo = new Delivered(new Message(4, 3, MessageType.Request, Seated.Orders, AgentName.Create("human-user@test"),
+            "model-a", """{"ask":"Merge orders PR #9"}""", Seated.Conversation, DateTimeOffset.UnixEpoch, null)) { TodoFrom = 2 };
+
+        Assert.Equal(
+            "Nothing was marked done. The broker could not be reached.",
+            Shell.RefusalToMarkDone(Parley.Client.ProjectRead<IReadOnlyList<Delivered>>.Unreachable("The broker could not be reached."), 3));
+        Assert.Equal(
+            "That is not a to-do still waiting on you, so nothing was sent.",
+            Shell.RefusalToMarkDone(Parley.Client.ProjectRead<IReadOnlyList<Delivered>>.Read([todo with { TodoFrom = null }]), 3));
+        Assert.Null(Shell.RefusalToMarkDone(Parley.Client.ProjectRead<IReadOnlyList<Delivered>>.Read([todo]), 3));
     }
 }

@@ -42,7 +42,7 @@ internal sealed class InboxWindow : TableDialog<InboxWindow>, IKeyTable<InboxWin
     private readonly ListView _list = Lists.Filling();
 
     /// <summary>The rows under the list that say what marking a to-do done sends and agrees to.</summary>
-    private const int HintRows = 3;
+    private const int HintRows = 4;
 
     internal InboxWindow(string project, InboxReading reading)
     {
@@ -73,7 +73,7 @@ internal sealed class InboxWindow : TableDialog<InboxWindow>, IKeyTable<InboxWin
 
         // Alt+d sends at once, with no list to describe it, so what it sends and what it agrees to are said here, before the
         // press: on the last thing the person owes there it is their yes to a vote to close (SPEC.md §5.0). The vote comes
-        // first and the whole fits three rows at sixty columns, so a narrow terminal cuts nothing a person must read.
+        // first and the whole fits its rows at sixty columns, so a narrow terminal cuts nothing a person must read.
         var hint = new Plain
         {
             Text = $"{ResultTodos.AgreesToCloseShort} {Table.Label(MarkDoneTitle)}",

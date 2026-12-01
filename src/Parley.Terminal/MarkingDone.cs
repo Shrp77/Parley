@@ -1,4 +1,5 @@
 using System.Globalization;
+using Parley.Client;
 using Parley.Client.Seating;
 using Parley.Core;
 using Terminal.Gui.App;
@@ -38,23 +39,29 @@ internal sealed partial class Shell
     internal const string RoomFromElsewhere =
         "The list of what waits on you was read for another project or conversation, so nothing was done. Open the conversation again, then try once more.";
 
-    /// <summary>Whether the room's list of what waits on the person was read for this project and the conversation open in it.</summary>
+    /// <summary>Whether a list of what waits on the person was read for this project and the conversation open in it.</summary>
+    /// <param name="waiting">The room's list, read once by the caller for both this check and what it then offers.</param>
     /// <param name="project">The project an act would go to.</param>
-    /// <returns>True when the transcript open is in that project and the room's list was read from it and from that conversation.</returns>
+    /// <returns>True when the transcript open is in that project and the list was read from it and from that conversation.</returns>
     /// <remarks>
     /// Exchange numbers are unique only within a project, so an act taken from a list read in another would land on
     /// whatever has that number there (lens 2 reproduced a "Done." on another project's question). The transcript is
     /// held to the same check (<see cref="StillReading"/>, <see cref="TranscriptRegion.OpenIn"/>).
     /// </remarks>
-    private bool RoomReadFor(ProjectSettings project) =>
+    private bool ReadFor(WaitingList waiting, ProjectSettings project) =>
         Transcript.Open is { } conversation
         && StillReading(project, conversation)
-        && string.Equals(Room.OutstandingIn, project.Name.Value, StringComparison.Ordinal)
-        && string.Equals(Room.OutstandingFor, conversation, StringComparison.Ordinal);
+        && string.Equals(waiting.Project, project.Name.Value, StringComparison.Ordinal)
+        && string.Equals(waiting.Conversation, conversation, StringComparison.Ordinal);
 
     /// <summary>The to-dos waiting on the person in the conversation on screen, oldest first within each agent.</summary>
-    internal IReadOnlyList<(AgentName Peer, WaitingQuestion Todo)> TodosWaiting =>
-        [.. Room.Outstanding.SelectMany(item => item.Questions.Where(q => q.TodoFrom is not null).Select(q => (item.Peer, q)))];
+    internal IReadOnlyList<(AgentName Peer, WaitingQuestion Todo)> TodosWaiting => TodosIn(Room.Snapshot);
+
+    /// <summary>The to-dos in one list of what waits on the person, oldest first within each agent.</summary>
+    /// <param name="waiting">The list.</param>
+    /// <returns>Each to-do with the agent that handed it over.</returns>
+    private static IReadOnlyList<(AgentName Peer, WaitingQuestion Todo)> TodosIn(WaitingList waiting) =>
+        [.. waiting.Items.SelectMany(item => item.Questions.Where(q => q.TodoFrom is not null).Select(q => (item.Peer, q)))];
 
     /// <summary>Lists the to-dos waiting on the person here, and marks the one picked done.</summary>
     /// <returns>When the list has been opened.</returns>
@@ -67,14 +74,17 @@ internal sealed partial class Shell
 
         // The list is drawn from a read, and a read can land after the person moved on: act only on one read for the project
         // and conversation open, as the transcript is checked (CLAUDE.md), or a done Result would go into the wrong project.
-        if (TodosWaiting.Count > 0 && !RoomReadFor(project))
+        // Read once, so the check and the list offered are the same read.
+        var waiting = Room.Snapshot;
+
+        if (TodosIn(waiting).Count > 0 && !ReadFor(waiting, project))
         {
             Said = RoomFromElsewhere;
 
             return Task.CompletedTask;
         }
 
-        var todos = TodosWaiting
+        var todos = TodosIn(waiting)
             .Select((todo, at) => (
                 Label: Safe.Text(string.Create(
                     CultureInfo.InvariantCulture,
@@ -157,6 +167,25 @@ internal sealed partial class Shell
         });
     }
 
+    /// <summary>Why the person's done Result must not be sent on an exchange, judged from what they owe as just read.</summary>
+    /// <param name="owed">What waits on the person, read from the project's broker now, or why it could not be read.</param>
+    /// <param name="exchange">The exchange the person chose.</param>
+    /// <returns>The sentence the person is told, or null when it is still a to-do waiting on them.</returns>
+    /// <remarks>The web's words, so both surfaces refuse alike. A read that failed sends nothing rather than guessing.</remarks>
+    internal static string? RefusalToMarkDone(ProjectRead<IReadOnlyList<Delivered>> owed, long exchange)
+    {
+        ArgumentNullException.ThrowIfNull(owed);
+
+        if (owed.Problem is { } problem)
+        {
+            return $"Nothing was marked done. {problem}";
+        }
+
+        return owed.Value?.Any(item => item.Message.ExchangeId == exchange && item.CanMarkDone) == true
+            ? null
+            : "That is not a to-do still waiting on you, so nothing was sent.";
+    }
+
     /// <summary>Sends the person's done Result on one to-do.</summary>
     /// <param name="project">The project it is in.</param>
     /// <param name="exchange">The to-do's exchange.</param>
@@ -181,14 +210,9 @@ internal sealed partial class Shell
 
         var owed = await OwedNowAsync(project, projectHeld.Seat.Name, cancellationToken).ConfigureAwait(false);
 
-        if (owed.Problem is { } problem)
+        if (RefusalToMarkDone(owed, exchange) is { } refused)
         {
-            return $"Nothing was marked done. {problem}";
-        }
-
-        if (owed.Value?.Any(item => item.Message.ExchangeId == exchange && item.CanMarkDone) != true)
-        {
-            return "That is not a to-do still waiting on you, so nothing was sent.";
+            return refused;
         }
 
         var sent = await new SeatVoice(_directory.AgentsFor(project), projectHeld.Seat)

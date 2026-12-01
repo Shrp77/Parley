@@ -129,7 +129,7 @@ internal sealed class RoomRegion : FrameView
 
     /// <summary>What follows the name of an agent that has not registered. Short, since the column is narrow.</summary>
     internal const string NotStarted = " (never run)";
-    private IReadOnlyList<OutstandingItem> _outstanding = [];
+    private WaitingList _waiting = WaitingList.None;
     private IReadOnlyList<AgentName> _addressed = [];
     private AgentName? _me;
     private bool _seated;
@@ -202,26 +202,23 @@ internal sealed class RoomRegion : FrameView
     internal GuardedList List => _list;
 
     /// <summary>Every agent with questions the column last showed as waiting on this person.</summary>
-    internal IReadOnlyList<OutstandingItem> Outstanding => _outstanding;
+    internal IReadOnlyList<OutstandingItem> Outstanding => _waiting.Items;
+
+    /// <summary>What waits on the person as last shown, with the project and conversation it was read from, as one value.</summary>
+    /// <remarks>
+    /// Read once by whatever acts on the list, for both the check and the list itself: the list and where it was read are
+    /// set together in one write, so no act can pair one read's list with another's tag (lenses 1 and 2).
+    /// </remarks>
+    internal WaitingList Snapshot => _waiting;
 
     /// <summary>The participants as last shown.</summary>
     internal IReadOnlyList<PairState> Pairs => _pairs;
-
-    /// <summary>The project <see cref="Outstanding"/> was read from, or null when it holds nothing read from one.</summary>
-    /// <remarks>
-    /// The list is drawn from a read that can land after the person has moved on, so whatever acts on it checks the project
-    /// it was read in against the one in view, as <see cref="TranscriptRegion.OpenIn"/> is checked for the transcript.
-    /// </remarks>
-    internal string? OutstandingIn { get; private set; }
-
-    /// <summary>The conversation <see cref="Outstanding"/> was read from, or null when it holds nothing read from one.</summary>
-    internal string? OutstandingFor { get; private set; }
 
     /// <summary>The questions of one agent the column last showed as waiting on this person.</summary>
     /// <param name="peer">The agent.</param>
     /// <returns>Its questions, or null when it has none waiting.</returns>
     internal IReadOnlyList<WaitingQuestion>? Waiting(AgentName peer) =>
-        _outstanding.FirstOrDefault(item => item.Peer == peer)?.Questions;
+        _waiting.Items.FirstOrDefault(item => item.Peer == peer)?.Questions;
 
     /// <summary>The outstanding item under the cursor, or null when the cursor is not on one.</summary>
     internal OutstandingItem? Selected => Under?.Item;
@@ -262,7 +259,7 @@ internal sealed class RoomRegion : FrameView
 
         // With the activity it already has: a tick changes who a line goes to, not what anybody is doing, and drawing
         // without it blanked every mark until the next read.
-        Show(_pairs, _outstanding, _seated, _me, addressed, _activity, _now, _others);
+        Show(_pairs, _waiting.Items, _seated, _me, addressed, _activity, _now, _others, _waiting.Project, _waiting.Conversation);
     }
 
     /// <inheritdoc/>
@@ -276,7 +273,7 @@ internal sealed class RoomRegion : FrameView
 
         if (Viewport.Width != _width && _width >= 0)
         {
-            Show(_pairs, _outstanding, _seated, _me, _addressed, _activity, _now, _others);
+            Show(_pairs, _waiting.Items, _seated, _me, _addressed, _activity, _now, _others, _waiting.Project, _waiting.Conversation);
         }
     }
 
@@ -310,15 +307,14 @@ internal sealed class RoomRegion : FrameView
         ArgumentNullException.ThrowIfNull(pairs);
         ArgumentNullException.ThrowIfNull(outstanding);
 
-        OutstandingIn = project;
-        OutstandingFor = conversation;
+        // One write for the list and where it was read, so nothing reads one without the other.
+        _waiting = new WaitingList(outstanding, project, conversation);
 
         _activity = activity ?? new Dictionary<AgentName, Activity>();
         _now = now ?? DateTimeOffset.UtcNow;
 
         _pairs = pairs;
         _others = others ?? [];
-        _outstanding = outstanding;
         _seated = seated;
         _me = me;
         _addressed = addressed ?? [.. pairs.Select(pair => pair.Peer)];
@@ -619,6 +615,19 @@ internal sealed class RoomRegion : FrameView
     /// two branches were written in.
     /// </remarks>
     private sealed record Row(string Text, OutstandingItem? Item, int? Slot, AgentName? Peer, string? Role = null);
+}
+
+/// <summary>What waits on the person, and the project and conversation it was read from, as one value.</summary>
+/// <param name="Items">Each agent with its questions waiting on the person.</param>
+/// <param name="Project">The project it was read from, or null when it was read from none.</param>
+/// <param name="Conversation">The conversation it was read from, or null likewise.</param>
+/// <remarks>
+/// Exchange numbers are unique only within a project, so the list is never taken without where it came from.
+/// </remarks>
+internal sealed record WaitingList(IReadOnlyList<OutstandingItem> Items, string? Project, string? Conversation)
+{
+    /// <summary>Nothing read yet.</summary>
+    public static WaitingList None { get; } = new([], null, null);
 }
 
 /// <summary>

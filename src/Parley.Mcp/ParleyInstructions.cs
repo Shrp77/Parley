@@ -28,16 +28,16 @@ namespace Parley.Mcp;
 /// working one whether or not the agent says so.
 /// </para>
 /// <para>
-/// <b>The bullets an agent most needs come first</b>: collecting the inbox, answering every request, not ending a turn
-/// with work held, and reporting a refusal. Claude Code shows only the first 4096 characters of a server's instructions,
-/// and a bullet added above them once pushed the inbox bullet out of view (lens 3); the tests hold each inside it.
-/// </para>
-/// <para>
 /// <b>So does the bullet about not ending a turn while work is held.</b> An agent that answers the newest message and
 /// ends its turn leaves the rest of what it holds unworked, and nothing gives it another turn until something new
 /// arrives. A surface shows it stopped only when its turns are reported and nothing it started runs on (§11.6), and a
 /// session opened outside Parley reports none (§11.7), so the person may not notice for hours. The plugin's Stop hook
 /// says the same at the moment it matters, and this is what an agent without the plugin is told.
+/// </para>
+/// <para>
+/// <b>The bullets an agent most needs come first</b>: collecting the inbox, answering every request, not ending a turn
+/// with work held, and reporting a refusal. Claude Code shows only the first 4096 characters of a server's instructions,
+/// and a bullet added above them once pushed the inbox bullet out of view (lens 3); the tests hold each inside it.
 /// </para>
 /// </remarks>
 public static class ParleyInstructions
