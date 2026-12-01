@@ -233,10 +233,17 @@ internal static class Adding
         ArgumentNullException.ThrowIfNull(queue);
         ArgumentNullException.ThrowIfNull(done);
 
+        // **Refused at the door when there is no registry to write**, before a dialog asks the person for anything: an
+        // agent added into a file beside the working directory is one no node offers (Catalogue.Proposed).
+        if (catalogue.Proposed() is not { } registry)
+        {
+            return done(ProjectResolution.NoRegistry);
+        }
+
         // **An agent already on this machine is picked, not named again** (SPEC.md §4.1.2). The registry holds its name
         // and its folder, so including it in this project asks for neither; a checkout not yet enrolled is found by
         // browsing, as before.
-        var onThisMachine = EnrollCommand.Registered(catalogue.Proposed());
+        var onThisMachine = EnrollCommand.Registered(registry);
         var offered = Offered(onThisMachine, project);
 
         if (offered.Count > 0)
@@ -358,7 +365,7 @@ internal static class Adding
     {
         var asking = Prompting.Choose(
             IncludeTitle,
-            DescribeInclude(picked, catalogue.Proposed(), project.Name.Value),
+            DescribeInclude(picked, catalogue.Required(), project.Name.Value),
             [NotNow, Include]);
 
         var token = Prompting.Open(app, asking);
@@ -405,7 +412,7 @@ internal static class Adding
         var code = await EnrollCommand.EnrolAsync(
             [picked.Row!],
             describe: false,
-            new Resolved(catalogue.Proposed(), ValueSource.Argument),
+            new Resolved(catalogue.Required(), ValueSource.Argument),
             said,
             complained,
             project,
@@ -527,13 +534,13 @@ internal static class Adding
 
         var asking = Prompting.Choose(
             ConfirmTitle,
-            Describe(workspace, catalogue.Proposed(), project.Name.Value)
+            Describe(workspace, catalogue.Required(), project.Name.Value)
             + Environment.NewLine
             + Environment.NewLine
             + (catalogue.Exists()
                 ? string.Empty
                 : $"This machine has no catalogue yet, so one is created at "
-                  + $"{catalogue.Proposed()}."),
+                  + $"{catalogue.Required()}."),
             [NotNow, Write]);
 
         var token = Prompting.Open(app, asking);
@@ -775,18 +782,25 @@ internal sealed record Catalogue(string? ManifestPath, string? Given = null)
 
     /// <summary>Whether this machine already has a catalogue.</summary>
     /// <returns>Whether the file is there.</returns>
-    internal bool Exists() => File.Exists(Proposed());
+    internal bool Exists() => Proposed() is { } path && File.Exists(path);
 
     /// <summary>Where this machine's catalogue is, whether or not it has been written yet.</summary>
-    /// <returns>The path.</returns>
+    /// <returns>The path, or null when nothing names one and there is no root.</returns>
     /// <remarks>
-    /// What somebody named wins, then the file beside the manifest, then the bare name the node falls
-    /// back to when there is no manifest at all — so the two always agree about which file consent is
-    /// written into. **The environment is not read here**: whoever builds the surface resolves it and
-    /// passes it in, because reading it from inside this call is what let the terminal's own tests
-    /// enrol their temporary repositories into a real machine's catalogue.
+    /// <para>
+    /// What somebody named wins, then the file in the root, as the node resolves it, so the two always
+    /// agree about which file consent is written into. **The environment is not read here**: whoever
+    /// builds the surface resolves it and passes it in, because reading it from inside this call is what
+    /// let the terminal's own tests enrol their temporary repositories into a real machine's catalogue.
+    /// </para>
+    /// <para>
+    /// <b>Never the bare file name.</b> With no root a bare name resolves against wherever the terminal
+    /// was started, and no node reads a registry there: an agent added or withdrawn through it would
+    /// change nothing a node offers, while the person was told it had (as <c>WebCatalogue</c> decides
+    /// for the web console).
+    /// </para>
     /// </remarks>
-    internal string Proposed()
+    internal string? Proposed()
     {
         if (Given is { Length: > 0 } named)
         {
@@ -794,13 +808,19 @@ internal sealed record Catalogue(string? ManifestPath, string? Given = null)
         }
 
         // In the root itself, never its parent: the manifest path is the root (`ProjectResolution.BesideTheManifest`).
-        if (ManifestPath is { Length: > 0 } manifest)
-        {
-            return Path.Combine(Path.GetFullPath(manifest), NodeCatalogue.DefaultFileName);
-        }
-
-        return NodeCatalogue.DefaultFileName;
+        return ManifestPath is { Length: > 0 } manifest
+            ? Path.Combine(Path.GetFullPath(manifest), NodeCatalogue.DefaultFileName)
+            : null;
     }
+
+    /// <summary>Where this machine's catalogue is, for a write that must have one.</summary>
+    /// <returns>The path.</returns>
+    /// <exception cref="InvalidOperationException">There is none: <see cref="ProjectResolution.NoRegistry"/>.</exception>
+    /// <remarks>
+    /// For the steps after <see cref="Proposed"/> has been checked at the door, so a path that reaches
+    /// them without one fails loudly rather than writing beside the working directory.
+    /// </remarks>
+    internal string Required() => Proposed() ?? throw new InvalidOperationException(ProjectResolution.NoRegistry);
 
     /// <summary>Makes sure this machine has a catalogue, creating one if not.</summary>
     /// <param name="said">Appended to with what was done.</param>
@@ -818,7 +838,7 @@ internal sealed record Catalogue(string? ManifestPath, string? Given = null)
     {
         ArgumentNullException.ThrowIfNull(said);
 
-        var path = Proposed();
+        var path = Required();
 
         if (!File.Exists(path))
         {

@@ -54,6 +54,7 @@ public static class EnrollCommand
     public const string Grammar =
         "parley enroll <folder> [--name <role>]       enrol a checkout on this machine, in no project\n" +
         "parley enroll <folder> --into <project>      include it in a project, enrolling it first if need be\n" +
+        "              [--broker <address>]           one reached only by address, once its broker says it is that project\n" +
         "parley enroll <folder> --leave <project>     take this machine's agent out of one project\n" +
         "parley enroll --rename <folder> --name <role>  give it a new name here, from its next start\n" +
         "parley enroll --forget <folder>              remove it from this machine's registry; refused\n" +
@@ -83,6 +84,11 @@ public static class EnrollCommand
     /// <param name="describe">
     /// Report what enrolling would change and change nothing.
     /// </param>
+    /// <param name="broker">
+    /// The address of the broker <c>--into</c> names, for a project this machine reaches by address and does not describe,
+    /// or null. The broker is asked which project it serves before anything is recorded (FR-016), and the address is kept in
+    /// that inclusion alone.
+    /// </param>
     /// <returns>The exit code.</returns>
     /// <exception cref="ArgumentNullException">A required argument is null.</exception>
     public static async Task<int> RunAsync(
@@ -94,7 +100,8 @@ public static class EnrollCommand
         CancellationToken cancellationToken = default,
         IReadOnlyList<ProjectSettings>? projects = null,
         string? manifestPath = null,
-        bool describe = false)
+        bool describe = false,
+        string? broker = null)
     {
         ArgumentNullException.ThrowIfNull(arguments);
         ArgumentNullException.ThrowIfNull(nodeConfig);
@@ -160,6 +167,19 @@ public static class EnrollCommand
 
         ProjectSettings? project = null;
 
+        if (broker is not null)
+        {
+            if (ByAddress(into, broker, projects ?? []) is not { } reached)
+            {
+                return await RefuseByAddressAsync(into, broker, projects ?? [], error).ConfigureAwait(false);
+            }
+
+            return await EnrollAsync(
+                    folder, name, selectAll, describe, nodeConfig, output, error,
+                    reached, manifestPath, cancellationToken, byAddress: reached.Endpoint)
+                .ConfigureAwait(false);
+        }
+
         if (into is not null && !ProjectResolution.TrySelect(into, projects ?? [], out project, out var unknown))
         {
             await error.WriteLineAsync(unknown).ConfigureAwait(false);
@@ -171,6 +191,75 @@ public static class EnrollCommand
                 folder, name, selectAll, describe, nodeConfig, output, error,
                 project, manifestPath, cancellationToken)
             .ConfigureAwait(false);
+    }
+
+    /// <summary>The project an address reaches, before its broker has confirmed it, or null when it cannot be one.</summary>
+    /// <param name="into">The project named with <c>--into</c>.</param>
+    /// <param name="broker">The address given.</param>
+    /// <param name="projects">The projects this machine describes.</param>
+    /// <returns>The project at that address, or null.</returns>
+    /// <remarks>
+    /// A project this machine describes is never reached by address: its own file says where it is, and a second address
+    /// for it would leave two answers to one question (the node joins neither, <c>MachineNode</c>).
+    /// </remarks>
+    private static ProjectSettings? ByAddress(string? into, string broker, IReadOnlyList<ProjectSettings> projects)
+    {
+        if (into is null
+            || !ProjectName.TryCreate(into, out var named)
+            || projects.Any(p => string.Equals(p.Name.Value, into, StringComparison.Ordinal)))
+        {
+            return null;
+        }
+
+        try
+        {
+            return new ProjectSettings(named, string.Empty, BrokerEndpoint.Read(_ => broker), null);
+        }
+        catch (InvalidOperationException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>Says why an address cannot be enrolled into, and refuses.</summary>
+    /// <param name="into">The project named with <c>--into</c>.</param>
+    /// <param name="broker">The address given.</param>
+    /// <param name="projects">The projects this machine describes.</param>
+    /// <param name="error">Where to say it.</param>
+    /// <returns>The exit code.</returns>
+    private static async Task<int> RefuseByAddressAsync(
+        string? into, string broker, IReadOnlyList<ProjectSettings> projects, TextWriter error)
+    {
+        string why;
+
+        if (into is null)
+        {
+            why = "--broker names where a project is, and goes with --into <project>, which names it.";
+        }
+        else if (!ProjectName.TryCreate(into, out _))
+        {
+            why = $"'{into}' is not a project name.";
+        }
+        else if (projects.Any(p => string.Equals(p.Name.Value, into, StringComparison.Ordinal)))
+        {
+            why = $"This machine describes '{into}', so it is reached at its own address. Leave out --broker.";
+        }
+        else
+        {
+            try
+            {
+                _ = BrokerEndpoint.Read(_ => broker);
+                why = $"'{broker}' cannot be used as the address of '{into}'.";
+            }
+            catch (InvalidOperationException invalid)
+            {
+                why = invalid.Message;
+            }
+        }
+
+        await error.WriteLineAsync(why).ConfigureAwait(false);
+
+        return into is null ? Usage : Config;
     }
 
     /// <summary>The folder and the options a command line gives, or null when it is not one this reads.</summary>
@@ -238,6 +327,7 @@ public static class EnrollCommand
     /// <param name="project">The project to include them in, or null.</param>
     /// <param name="projectManifest">The machine's root, so the gate can be held across the run.</param>
     /// <param name="cancellationToken">Cancels the work.</param>
+    /// <param name="byAddress">The address the project is reached at, when it is reached by address, or null.</param>
     /// <returns>The exit code.</returns>
     /// <remarks>
     /// <b>A folder holding <c>.git</c> is one checkout; any other folder is a folder of them.</b> The second is the bulk
@@ -253,7 +343,8 @@ public static class EnrollCommand
         TextWriter error,
         ProjectSettings? project,
         string? projectManifest,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        string? byAddress = null)
     {
         if (!LocalOpen.FolderThere(folder))
         {
@@ -281,7 +372,7 @@ public static class EnrollCommand
 
             return await ConfigureAsync(
                 [one], source: folder, write: !describe, nodeConfig, output, error,
-                project, projectManifest, cancellationToken).ConfigureAwait(false);
+                project, projectManifest, cancellationToken, byAddress: byAddress).ConfigureAwait(false);
         }
 
         if (name is not null)
@@ -328,7 +419,8 @@ public static class EnrollCommand
             error,
             project,
             projectManifest,
-            cancellationToken).ConfigureAwait(false);
+            cancellationToken,
+            byAddress: byAddress).ConfigureAwait(false);
     }
 
     /// <summary>The git repositories directly under a directory, for a surface to offer.</summary>
@@ -793,6 +885,10 @@ public static class EnrollCommand
     /// <param name="projectManifest">The machine's root, so the gate can be held across the run.</param>
     /// <param name="cancellationToken">Cancels the work.</param>
     /// <param name="outcome">Filled in with who was enrolled and who registered, or null.</param>
+    /// <param name="byAddress">
+    /// The address <paramref name="project"/> is reached at when this machine does not describe it, or null. Its broker must
+    /// say it is that project before anything is written, and the address is recorded in each inclusion.
+    /// </param>
     /// <returns>The exit code.</returns>
     /// <remarks>
     /// <para>
@@ -813,7 +909,8 @@ public static class EnrollCommand
         ProjectSettings? project,
         string? projectManifest,
         CancellationToken cancellationToken,
-        EnrolmentOutcome? outcome = null)
+        EnrolmentOutcome? outcome = null,
+        string? byAddress = null)
     {
         // Held for the whole run: validation and writing are far apart by design (everything is refused
         // before anything is written), so a gate spanning only one of them would leave a window.
@@ -876,7 +973,7 @@ public static class EnrollCommand
             && project is { } target
             && !string.IsNullOrWhiteSpace(target.Endpoint)
             && await Registering.UnreachableAsync(
-                target.Endpoint, target.Name.Value, cancellationToken).ConfigureAwait(false)
+                target.Endpoint, target.Name.Value, cancellationToken, confirm: byAddress is not null).ConfigureAwait(false)
                 is { } unreachableBroker)
         {
             problems.Add(unreachableBroker);
@@ -1155,7 +1252,7 @@ public static class EnrollCommand
             enrolled.Add(entry.Agent);
 
             // Enrol has just written the entry, so this cannot find it missing unless the two disagree.
-            if (project is not null && !AgentsRegistry.Include(listed, plan.Identity, project.Name))
+            if (project is not null && !AgentsRegistry.Include(listed, plan.Identity, project.Name, byAddress))
             {
                 throw new InvalidOperationException($"{entry.Agent}: enrolled but not included in {project.Name}");
             }

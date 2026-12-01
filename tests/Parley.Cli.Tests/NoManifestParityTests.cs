@@ -71,16 +71,14 @@ public sealed class NoManifestParityTests : IDisposable
     [Fact]
     public void With_no_manifest_every_value_is_what_it_was_before()
     {
-        // Value for value, which is what "additive" has to mean to be worth asserting. The node
-        // catalogue in particular: a bare file name resolved against the working directory, which
-        // is the resolution that caused the defect this feature exists for — and changing only
-        // this side of it would reintroduce the same disagreement in the other direction, because
-        // the node itself still resolves it that way.
+        // Value for value, which is what "additive" has to mean to be worth asserting. Except the node catalogue: a bare file
+        // name resolved against the working directory is the resolution that caused the defect this feature exists for, and
+        // with no root and nothing naming one there is now no catalogue at all, as the web console decided first.
         Assert.True(ProjectResolution.TrySelect(null, [], out var project, out _));
         Assert.Null(project);
 
         Assert.Equal(BrokerEndpoint.Default, ProjectResolution.Endpoint(null, NoVariables, project).Value);
-        Assert.Equal(NodeCatalogue.DefaultFileName, ProjectResolution.NodeConfig(null, NoVariables, null).Value);
+        Assert.Null(ProjectResolution.NodeConfig(null, NoVariables, null).Value);
     }
 
     [Theory]
@@ -123,14 +121,14 @@ public sealed class NoManifestParityTests : IDisposable
     }
 
     [Fact]
-    public void A_machine_with_no_manifest_still_resolves_a_catalogue()
+    public void A_machine_with_no_root_resolves_no_catalogue_rather_than_one_in_the_working_directory()
     {
-        // A machine may legitimately name no projects, and §4.1 keeps that supported. The catalogue is
-        // the machine's rather than any project's, so there is nothing for a project to fail
-        // to supply — what has to hold is that the answer is still the one the node reaches.
+        // A machine may legitimately name no projects, and §4.1 keeps that supported; it still has a root, and the
+        // catalogue is in it. With no root at all, and nothing naming one, the only file left is one beside wherever the
+        // command was typed, which no node reads.
         var node = ProjectResolution.NodeConfig(null, NoVariables, null);
 
-        Assert.Equal(NodeCatalogue.DefaultFileName, node.Value);
+        Assert.Null(node.Value);
         Assert.Equal(ValueSource.Default, node.Source);
     }
 

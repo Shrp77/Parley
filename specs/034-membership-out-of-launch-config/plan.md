@@ -47,6 +47,20 @@ decided by hand:
   agent and says nothing: no mail notice and no work-owed notice at `Stop`. `parley waiting --with-owed` itself works. This is
   T058's to fix, by asking `parley waiting` by identity.
 
+**Phase 8 as built (2026-12-01).** Decided by hand, for the owner to confirm:
+
+- **`parley up` with no project named joins every project in the registry** (`MachineNode`), and `--project` or an address
+  still runs the one loop it names. `PARLEY_PROJECT` narrows it too, as it narrows every command; a repository the command
+  runs in, or the only project on the machine, does not. `up --broker <address>` with no project keeps today's loop that
+  announces every agent in any project; it is not yet asked which project the broker serves.
+- **Two addresses for one project, or an address beside an inclusion this machine's own project answers, join neither.**
+  The node says so once and joins the rest. Nothing in SPEC settles which address would be right.
+- **`serve --with-node` joins only the projects it does not serve itself**, by name. A project this machine describes and
+  some agent also reaches by address is the case above.
+- **One `parley-node` entry**, installed by `parley autostart install --agent-only`, removed by `autostart remove
+  --agent-only` or `--all`. The install scripts register none themselves: they say what to run, as #103's did.
+- **A freeze stays in every including store** (research R9).
+
 ### Open questions for the owner
 
 - **Q1. One process, several projects, one freeze.** A person stops, restarts or freezes an agent in one project. The agent's one process serves every project it is in. Does the act end it everywhere, and may another project's work start it again while it is frozen in this one?

@@ -114,6 +114,13 @@
     With -Reset only: a directory of checkouts whose .mcp.json files lose their Parley entries,
     passed to reset.ps1 as its own -Repositories.
 
+.PARAMETER AgentOnly
+    For a machine that only runs agents and reaches its brokers by a tunnel: parley, parley-mcp and
+    the terminal, and no broker and no broker entry. This machine's node, if
+    `parley autostart install --agent-only` registered it, is stopped while the tools are replaced
+    and started again afterwards. It joins every project this machine's agents are in, each at the
+    address enrolment recorded. -Surfaces still says which surface.
+
 .EXAMPLE
     .\install.ps1
 
@@ -142,7 +149,8 @@ param(
     [string] $Surfaces,
     [string[]] $Only,
     [switch] $Reset,
-    [string] $Repositories
+    [string] $Repositories,
+    [switch] $AgentOnly
 )
 
 $ErrorActionPreference = 'Stop'
@@ -195,7 +203,13 @@ $tools = @(
 # web UI alone, because a terminal surface on a machine nobody has a session on is a package
 # installed to be never run.
 if (-not $Surfaces) {
-    $Surfaces = if ([Environment]::OSVersion.Platform -eq 'Win32NT') { 'both' } else { 'web-ui' }
+    $Surfaces = if ($AgentOnly) {
+        # It is reached over a remote session, an ownership line is accepted from a surface on the machine holding the
+        # registry, and no broker is there to start a web UI as its child.
+        'terminal'
+    }
+    elseif ([Environment]::OSVersion.Platform -eq 'Win32NT') { 'both' }
+    else { 'web-ui' }
 
     # Said only when it decides anything. -Only names the tools outright, so announcing a
     # surface set it does not consult is a line that contradicts what the run then does.
@@ -281,6 +295,39 @@ function Installed {
     A broker somebody started by hand is left alone. Ending a process a person launched
     themselves is their decision, and the checks downstream report honestly when it blocks them.
 #>
+# This machine's node alone, which `parley autostart install --agent-only` registers on a machine with no broker: one entry
+# for every project, because one process serves them all.
+$nodeTask = 'parley-node'
+
+function Get-NodeEntry {
+    return Get-ScheduledTask -TaskName $nodeTask -ErrorAction SilentlyContinue
+}
+
+function Stop-Node {
+    # For the reason Stop-Broker stops the broker: Windows will not replace a binary a running process holds. It ends the
+    # agents that node started, as stopping a broker's node does.
+    if (-not (Get-NodeEntry)) { return }
+
+    Stop-ScheduledTask -TaskName $nodeTask -ErrorAction SilentlyContinue
+
+    $deadline = (Get-Date).AddSeconds(10)
+
+    while (((Get-NodeEntry).State -eq 'Running') -and (Get-Date) -lt $deadline) {
+        Start-Sleep -Milliseconds 200
+    }
+}
+
+function Start-Node {
+    if (-not (Get-NodeEntry)) { return }
+
+    try {
+        Start-ScheduledTask -TaskName $nodeTask -ErrorAction Stop
+    }
+    catch {
+        Write-Warning "could not start ${nodeTask}: $($_.Exception.Message)"
+    }
+}
+
 function Stop-Broker {
     if (-not (Get-ScheduledTask -TaskName $task -ErrorAction SilentlyContinue)) { return }
 
@@ -501,6 +548,24 @@ if ($Reset -and $Only) {
     Write-Error '-Reset wipes the whole deployment and stops the broker, and -Only exists to leave the broker running. Use one or the other.'
 }
 
+if ($AgentOnly -and $Reset) {
+    Write-Error '-AgentOnly and -Reset together make no sense: -Reset wipes a deployment, and this machine holds none.'
+}
+
+if ($AgentOnly -and $Only) {
+    Write-Error '-AgentOnly says which tools a machine has, and -Only names them outright. Use one or the other.'
+}
+
+if ($AgentOnly -and $Shortcut) {
+    Write-Error '-Shortcut opens a web console, and a machine that only runs agents serves none. Leave out one of them.'
+}
+
+# A routine upgrade must not quietly put a broker on a machine that only runs agents. Asked before anything is stopped.
+if (-not $AgentOnly -and -not $Force -and -not $Only -and -not $Reset -and -not $Uninstall -and (Get-NodeEntry) -and
+    -not (Get-ScheduledTask -TaskName $task -ErrorAction SilentlyContinue)) {
+    Write-Error "This machine runs its node with no broker of its own ($nodeTask). Run this with -AgentOnly to keep it that way, or -Force to add a broker here. Nothing has been changed."
+}
+
 if ($Repositories -and -not $Reset) {
     Write-Error '-Repositories is only used with -Reset.'
 }
@@ -522,6 +587,7 @@ if ($Uninstall) {
     # how this script came to print "Every tool is gone" with one of them still installed.
     Write-Step 'Stopping the broker'
 
+    Stop-Node
     Stop-Broker
 
     # Anything left is a broker somebody started by hand. Ending a process a person launched
@@ -551,7 +617,7 @@ if ($Uninstall) {
     Write-Step 'Removing the autostart entry'
 
     if (Get-Command parley -ErrorAction SilentlyContinue) {
-        & parley autostart remove 2>&1 | Out-Null
+        & parley autostart remove --all 2>&1 | Out-Null
     }
     else {
         Write-Note 'parley is not on PATH; nothing to remove it with'
@@ -801,7 +867,17 @@ Write-Note 'nothing is holding the tool store'
 # that check because this is about to stop it. Two computations of one thing agree until one is
 # edited, and these two would disagree in the direction that matters -- a web UI excluded from the
 # guard and then never stopped is a locked file with nothing left to say so.
-if ($replacingBroker) {
+#
+# **A machine that only runs agents has no broker to ask what is open**, so its node is stopped without the question: the
+# agents it started end with it, and what they owe stays owed and is picked up when the node starts again below.
+if ($AgentOnly) {
+    Write-Step 'Stopping this machine''s node'
+    Write-Note 'there is no broker on this machine to ask what is open'
+
+    Stop-Node
+    Stop-Broker
+}
+elseif ($replacingBroker) {
     # **What stopping it will interrupt, said before it is stopped.**
     #
     # SPEC.md section 11.1: a process outlives the node that started it, so on Windows the agents the
@@ -1029,6 +1105,31 @@ foreach ($says in $reported) {
 #
 # Nothing here is needed for a surface: a terminal is not registered with a supervisor, does not
 # listen on a port, and has no store. There is nothing to configure and nothing to prove.
+#
+# **A machine that only runs agents gets no broker entry**, and its node is started again if it has one. What a person runs
+# next is said, because nothing here can know the tunnel's address or the project's name.
+if ($AgentOnly) {
+    Start-Node
+
+    Write-Host ''
+    Write-Host 'This machine runs agents and has no broker.' -ForegroundColor Green
+
+    if (Get-ScheduledTask -TaskName $task -ErrorAction SilentlyContinue) {
+        Write-Warning "An earlier install left a broker entry ($task), which starts at logon. To take it out: parley autostart remove"
+    }
+
+    if (Get-NodeEntry) {
+        Write-Host "Its node ($nodeTask) is running again, and joins every project its agents are in."
+    }
+    else {
+        Write-Host 'With a tunnel to the broker up:'
+        Write-Host '  parley enroll <folder> --into <project> --broker <its address>'
+        Write-Host '  parley autostart install --agent-only'
+    }
+
+    exit 0
+}
+
 if (-not $replacingBroker) {
     if ($Shortcut) { New-WebConsoleShortcut $null }
 

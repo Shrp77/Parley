@@ -68,7 +68,7 @@ public sealed class StoppingAnAgentTests
 
     [Theory]
     [InlineData("stop", "next work for it starts it again")]
-    [InlineData("restart", "launch configuration afresh")]
+    [InlineData("restart", "Agents registry afresh")]
     public async Task Each_is_described_and_nothing_is_asked_until_it_is_posted(string action, string said)
     {
         using var console = new RoadmapConsole();

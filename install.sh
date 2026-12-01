@@ -63,6 +63,12 @@
 #   ./install.sh --reset --repositories <dir>
 #                                also take the Parley entries out of every checkout's
 #                                .mcp.json under <dir>, as reset.sh --repositories does.
+#   ./install.sh --agent-only    for a machine that only runs agents and reaches its brokers
+#                                by a tunnel: parley, parley-mcp and the terminal, and no
+#                                broker and no broker entry. This machine's node, if
+#                                `parley autostart install --agent-only` registered it, is
+#                                stopped while the tools are replaced and started again. It
+#                                joins every project this machine's agents are in.
 #
 # --force ends a broker somebody started by hand and the parley-mcp adapter of every editor
 # session with Parley configured. Those sessions keep running and lose Parley until the editor
@@ -95,10 +101,12 @@ surfaces=""
 only=""
 reset=0
 repositories=""
+agent_only=0
 
 while [ $# -gt 0 ]; do
     case "$1" in
         --uninstall) uninstall=1; shift ;;
+        --agent-only) agent_only=1; shift ;;
         --surfaces) surfaces="${2:-}"; shift 2 ;;
         --only) only="${only:+$only }${2:-}"; shift 2 ;;
         --only=*) only="${only:+$only }${1#--only=}"; shift ;;
@@ -114,7 +122,7 @@ while [ $# -gt 0 ]; do
         -h|--help) awk 'NR>1 && /^#/ { sub(/^# ?/, ""); print; next } NR>1 { exit }' "${BASH_SOURCE[0]}"; exit 0 ;;
         *)
             echo "Unknown argument: $1" >&2
-            echo "Usage: ./install.sh [--surfaces terminal|web-ui|both|none] [--only <command>] [--uninstall] [--force] [--hidden] [--reset [--repositories <dir>]]" >&2
+            echo "Usage: ./install.sh [--surfaces terminal|web-ui|both|none] [--only <command>] [--uninstall] [--force] [--hidden] [--reset [--repositories <dir>]] [--agent-only]" >&2
             exit 64
             ;;
     esac
@@ -136,6 +144,16 @@ if [ -n "$repositories" ] && [ "$reset" = "0" ]; then
     exit 64
 fi
 
+if [ "$agent_only" = "1" ] && [ "$reset" = "1" ]; then
+    echo "--agent-only and --reset together make no sense: --reset wipes a deployment, and this machine holds none." >&2
+    exit 64
+fi
+
+if [ "$agent_only" = "1" ] && [ -n "$only" ]; then
+    echo "--agent-only says which tools a machine has, and --only names them outright. Use one or the other." >&2
+    exit 64
+fi
+
 # A fourth array rather than three. `surface_of` says which of the two operator surfaces a tool
 # is, and empty means it is not one: the broker and the agent adapter are what Parley is, and
 # every machine that runs Parley at all needs both.
@@ -148,7 +166,12 @@ surface_of=("" "" "terminal" "web-ui")
 # The web UI alone by default, for the reason at the top: this script runs where there is usually
 # no browser, and a terminal nobody has a session on is a package installed to be never run.
 if [ -z "$surfaces" ]; then
-    surfaces="web-ui"
+    # A machine that only runs agents is reached over a remote session, and no broker there starts a web UI.
+    if [ "$agent_only" = "1" ]; then
+        surfaces="terminal"
+    else
+        surfaces="web-ui"
+    fi
 fi
 
 case "$surfaces" in
@@ -216,6 +239,48 @@ broker="parley"
 
 step() { printf '%s==> %s%s\n' "$cyan" "$1" "$plain"; }
 note() { printf '%s    %s%s\n' "$grey" "$1" "$plain"; }
+
+# This machine's node alone, which `parley autostart install --agent-only` registers on a machine with no broker. Duplicated
+# from AutostartPlan.NodeName for the reason `task` is: one entry for every project, because one process serves them all.
+node_task="parley-node"
+
+# Whether this machine has the node's entry, and whether it has the broker's, as each supervisor keeps them.
+has_entry() {
+    if command -v systemctl >/dev/null 2>&1; then
+        [ -f "$HOME/.config/systemd/user/$1.service" ]
+    else
+        [ -f "$HOME/Library/LaunchAgents/$1.plist" ]
+    fi
+}
+
+# For the reason stop_broker stops the broker: a running node holds the binary. Its agents end with it.
+stop_node() {
+    has_entry "$node_task" || return 0
+
+    if command -v systemctl >/dev/null 2>&1; then
+        systemctl --user stop "$node_task.service" >/dev/null 2>&1 || true
+    elif command -v launchctl >/dev/null 2>&1; then
+        launchctl bootout "gui/$(id -u)/$node_task" >/dev/null 2>&1 || true
+    fi
+}
+
+start_node() {
+    has_entry "$node_task" || return 0
+
+    if command -v systemctl >/dev/null 2>&1; then
+        systemctl --user start "$node_task.service" >/dev/null 2>&1 || echo "    could not start $node_task" >&2
+    elif command -v launchctl >/dev/null 2>&1; then
+        launchctl bootstrap "gui/$(id -u)" "$HOME/Library/LaunchAgents/$node_task.plist" >/dev/null 2>&1 \
+            || echo "    could not start $node_task" >&2
+    fi
+}
+
+# A routine upgrade must not quietly put a broker on a machine that only runs agents. Asked before anything is stopped.
+if [ "$agent_only" = "0" ] && [ "$force" = "0" ] && [ -z "$only" ] && [ "$reset" = "0" ] && [ "$uninstall" = "0" ] \
+    && has_entry "$node_task" && ! has_entry "$task"; then
+    echo "This machine runs its node with no broker of its own ($node_task). Run this with --agent-only to keep it that way, or --force to add a broker here. Nothing has been changed." >&2
+    exit 64
+fi
 
 # Stops the broker the autostart entry started.
 #
@@ -376,6 +441,7 @@ if [ "$uninstall" = "1" ]; then
     # delete the binary that broker is running.
     step "Stopping the broker"
 
+    stop_node
     stop_broker
 
     # Anything left is a broker somebody started by hand. Ending a process a person launched
@@ -402,7 +468,7 @@ if [ "$uninstall" = "1" ]; then
     step "Removing the autostart entry"
 
     if command -v parley >/dev/null 2>&1; then
-        parley autostart remove >/dev/null 2>&1 || true
+        parley autostart remove --all >/dev/null 2>&1 || true
     else
         note "parley is not on PATH; nothing to remove it with"
     fi
@@ -616,7 +682,15 @@ for i in "${!commands[@]}"; do
     fi
 done
 
-if [ "$replacing_broker" = "1" ]; then
+# **A machine that only runs agents has no broker to ask what is open**, so its node is stopped without the question: the
+# agents it started end with it, and what they owe stays owed and is picked up when the node starts again below.
+if [ "$agent_only" = "1" ]; then
+    step "Stopping this machine's node"
+    note "there is no broker on this machine to ask what is open"
+
+    stop_node
+    stop_broker
+elif [ "$replacing_broker" = "1" ]; then
     # **What stopping it will interrupt, said before it is stopped.**
     #
     # Stopping the broker ends its node, and under systemd or launchd the agents that node started end
@@ -857,6 +931,30 @@ done
 #
 # Nothing here is needed for a surface: a terminal is not registered with a supervisor, does not
 # listen on a port, and has no store. There is nothing to configure and nothing to prove.
+#
+# **A machine that only runs agents gets no broker entry**, and its node is started again if it has one. What a person runs
+# next is said, because nothing here can know the tunnel's address or the project's name.
+if [ "$agent_only" = "1" ]; then
+    start_node
+
+    echo ""
+    echo "${green}This machine runs agents and has no broker.${plain}"
+
+    if has_entry "$task"; then
+        echo "warning: an earlier install left a broker entry ($task), which starts at logon. To take it out: parley autostart remove" >&2
+    fi
+
+    if has_entry "$node_task"; then
+        echo "Its node ($node_task) is running again, and joins every project its agents are in."
+    else
+        echo "With a tunnel to the broker up:"
+        echo "  parley enroll <folder> --into <project> --broker <its address>"
+        echo "  parley autostart install --agent-only"
+    fi
+
+    exit 0
+fi
+
 if [ "$replacing_broker" != "1" ]; then
     echo ""
     echo "${green}The broker was not touched, and is still serving whatever it was serving.${plain}"

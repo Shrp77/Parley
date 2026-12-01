@@ -184,6 +184,7 @@ public sealed class ProbeTwoTests
         // renamed since it registered is still found by what it is. `NamesIn` is what each is called in one project.
         // `PathFrom` is where the adapter finds the file, the same answer the node and the person's tools reach, and
         // `ProblemOf` is why one agent's entry cannot be used, which the adapter says when it takes no name.
+        // `Included` is every project an agent here is in and the addresses given for it, which the one node joins.
         Assert.Equal(
             [
                 "Announceable",
@@ -191,6 +192,7 @@ public sealed class ProbeTwoTests
                 "DefaultFileName",
                 "Empty",
                 "Identities",
+                "Included",
                 "Machine",
                 "NameOf",
                 "NamesIn",

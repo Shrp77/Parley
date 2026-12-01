@@ -75,7 +75,12 @@ const string Help = """
                                                        testing. --no-web-ui leaves the web UI
                                                        out, and --hidden stops a console window
                                                        appearing on your desktop at every logon
-      parley autostart remove                          stop doing that
+      parley autostart install --agent-only            on a machine with no broker of its own:
+                               [--hidden]              start this machine's node at logon, as
+                                                       `parley up --keep-trying`, joining every
+                                                       project its agents are in
+      parley autostart remove [--agent-only | --all]   stop doing that: the broker's entry, the
+                                                       node's, or both
       parley autostart status                          say whether it is set up, and what it
                                                        was registered to run
 
@@ -89,14 +94,21 @@ const string Help = """
                                                        the terminal
 
       parley up [--node-config <path>]                 run this machine's node: report it to
-                [--keep-trying]                        the broker and start the agents on it
-                                                       when a question arrives; --keep-trying
+                [--keep-trying]                        each project's broker and start the
+                [--log <path> [--hidden]]              agents on it when a question arrives.
+                                                       With no project named it joins every
+                                                       project this machine's agents are in,
+                                                       each at its own broker, as one process;
+                                                       --project joins one. --keep-trying
                                                        waits for a broker it cannot reach
 
       parley enroll <folder> [--name <role>]           enrol a checkout on this machine, in no
                                                        project; --name says what it is called here
       parley enroll <folder> --into <project>          include it in a project, enrolling it first
                                                        if it is not, and start it once there
+      parley enroll <folder> --into <project>          include it in a project this machine reaches
+                    --broker <address>                 only by address, once that broker says it
+                                                       serves that project
       parley enroll <folder> --leave <project>         take this machine's agent out of one project
       parley enroll --rename <folder> --name <role>    give it a new name on this machine
       parley enroll --forget <folder>                  remove it from this machine's registry;
@@ -281,6 +293,10 @@ var heartbeat = TakeFlag("--heartbeat");
 var webUiOn = TakeOption("--web-ui", null);
 var noWebUi = TakeFlag("--no-web-ui");
 var keepTrying = TakeFlag("--keep-trying");
+
+// **`autostart install --agent-only` registers this machine's node alone**, for a machine with no broker of its own: one
+// entry, `parley-node`, that runs `parley up --keep-trying` and joins every project its Agents registry includes an agent in.
+var agentOnly = TakeFlag("--agent-only");
 var withFiles = TakeFlag("--with-files");
 var withOwed = TakeFlag("--with-owed");
 var shellName = TakeOption("--shell", null);
@@ -452,6 +468,15 @@ if (keepTrying && verb != "up")
     await Console.Error.WriteLineAsync(
         $"--keep-trying is only for `parley up`, the node that waits for a broker. `parley {verb}` does not have it.")
         .ConfigureAwait(false);
+
+    return Usage;
+}
+
+if (agentOnly && verb != "autostart")
+{
+    await Console.Error.WriteLineAsync(
+        $"--agent-only is only for `parley autostart`, where it installs or removes the entry that runs this machine's node "
+        + $"alone. `parley {verb}` does not have it.").ConfigureAwait(false);
 
     return Usage;
 }
@@ -781,6 +806,41 @@ if (verb == "serve" && rest.Length == 0)
                 .ConfigureAwait(false);
         }
 
+        // **And the projects this machine reaches only by address** (SPEC.md §4.1.2), in the same table, so a checkout in
+        // a project served here and one reached through a tunnel is one process. The projects served here have their loop
+        // above, one per broker as it starts; these are the rest of the registry. Keeps trying for the same reason.
+        Task<int> HostingByAddress(TextWriter reporting, CancellationToken stopping) =>
+            MachineNode.RunAsync(
+                Path.GetFullPath(machineCatalogue),
+                () => ProjectManifest.TryRead(manifestPath, out var described, out _) ? described : [],
+                reporting,
+                onlyByAddress: true,
+                residents: residents,
+                keepTrying: true,
+                cancellationToken: stopping);
+
+        // What runs beside the brokers: the web UI, and the node's loops for projects reached by address. Each is
+        // contained on its own, and the worse of their codes is the process's.
+        async Task<int> Beside(
+            IReadOnlyList<string> addresses, TextWriter reporting, TextWriter failing, CancellationToken stopping)
+        {
+            var tasks = new List<Task<int>>();
+
+            if (hostWebUi)
+            {
+                tasks.Add(HostingWebUi(addresses, reporting, failing, stopping));
+            }
+
+            if (hostNode)
+            {
+                tasks.Add(HostingByAddress(reporting, stopping));
+            }
+
+            var codes = await Task.WhenAll(tasks).ConfigureAwait(false);
+
+            return codes.FirstOrDefault(code => code != 0);
+        }
+
         // **Started as a child process, not hosted here.** The web UI is its own tool: `parley` does
         // not reference it, so a machine that installs a broker does not install Kestrel and Razor
         // with it -- which is most machines, since most only run agents.
@@ -1108,7 +1168,7 @@ if (verb == "serve" && rest.Length == 0)
             new SurvivingWriter(Console.Out),
             new SurvivingWriter(Console.Error),
             hostNode ? HostingNodeFor : null,
-            hostWebUi ? HostingWebUi : null,
+            hostWebUi || hostNode ? Beside : null,
             watching ? rereadManifest : null,
             checkInstall: true,
             heartbeat: heartbeat,
@@ -1144,6 +1204,50 @@ if (verb == "serve" && rest.Length == 0)
 // nobody is watching. Where a broker listens comes from the project and from nothing else.
 if (verb == "autostart" && rest.Length == 1)
 {
+    // **The node's own entry names no project and no address**: the node it runs reads both from the registry, every
+    // time it looks. So a project or an address given beside it would be accepted and ignored, and is refused.
+    if (agentOnly)
+    {
+        if (!string.IsNullOrWhiteSpace(projectName) || !string.IsNullOrWhiteSpace(brokerAddress) || webUiOn is not null)
+        {
+            await Console.Error.WriteLineAsync(
+                "--agent-only installs this machine's node alone, which joins every project its Agents registry includes "
+                + "an agent in, at the address each gives. It takes no --project, --broker or --web-ui.").ConfigureAwait(false);
+
+            return Usage;
+        }
+
+        return await AutostartCommand.RunAsync(
+            rest[0],
+            manifestPath,
+            null,
+            nodeConfigPath,
+            null,
+            null,
+            Console.Out,
+            Console.Error,
+            CancellationToken.None,
+            hidden,
+            agentOnly: true).ConfigureAwait(false);
+    }
+
+    // `remove --all` takes both entries, the broker's and the node's, for a reset that must not have to know which this
+    // machine has.
+    if (selectAllRepositories && rest[0] != "remove")
+    {
+        await Console.Error.WriteLineAsync("--all is only for `parley autostart remove`, which then removes both entries.")
+            .ConfigureAwait(false);
+
+        return Usage;
+    }
+
+    if (selectAllRepositories)
+    {
+        return await AutostartCommand.RunAsync(
+            rest[0], manifestPath, null, null, null, null, Console.Out, Console.Error, CancellationToken.None,
+            removeEverything: true).ConfigureAwait(false);
+    }
+
     // **A project named is the only way to narrow this.** An entry serves this machine, or the one
     // project it names.
     ProjectSettings? named = null;
@@ -1227,17 +1331,9 @@ if (verb == "enroll")
         return Usage;
     }
 
-    if (!string.IsNullOrWhiteSpace(brokerAddress))
-    {
-        // Including a project reached only by address is not built yet, and an address accepted and ignored would read as
-        // done.
-        await Console.Error.WriteLineAsync(
-            "`parley enroll` cannot yet include a project by its broker's address; include a project this machine names.")
-            .ConfigureAwait(false);
-
-        return Usage;
-    }
-
+    // **`--broker` with `--into` includes a project this machine reaches only by address** (SPEC.md §4.1.2): the broker is
+    // asked which project it serves, by its person's seat, before anything is recorded, and the address is kept in that
+    // inclusion alone. Only the flag: PARLEY_BROKER is where a terminal's commands connect, never a project to join.
     if (selectAllRepositories && selectNoRepositories)
     {
         await Console.Error.WriteLineAsync("--all and --none say opposite things; pass one.")
@@ -1259,7 +1355,36 @@ if (verb == "enroll")
         CancellationToken.None,
         configuredProjects,
         manifestPath,
-        describeOnly).ConfigureAwait(false);
+        describeOnly,
+        string.IsNullOrWhiteSpace(brokerAddress) ? null : brokerAddress).ConfigureAwait(false);
+}
+
+// **`parley up` with no project named is this machine's one node** (SPEC.md §4.1.2): a loop for every project its Agents
+// registry includes an agent in, each at its own broker, sharing one table of running agents, so a checkout in two projects
+// is one process with one launch token. Answered before a project is chosen, because there is none to choose: a machine
+// that only runs agents describes no project, and one that names several would otherwise be refused. A project named, or an
+// address given, still runs the one node loop it names, below.
+if (verb == "up" && rest.Length == 0
+    && string.IsNullOrWhiteSpace(projectName)
+    && string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(EnrollmentPlan.ProjectVariable))
+    && string.IsNullOrWhiteSpace(brokerAddress)
+    && string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(BrokerEndpoint.Variable)))
+{
+    if (resolvedNodeConfig.Value is not { } registryFile)
+    {
+        await Console.Error.WriteLineAsync(ProjectResolution.NoRegistry).ConfigureAwait(false);
+
+        return Config;
+    }
+
+    return await NodeHereAsync((report, token) => MachineNode.RunAsync(
+            Path.GetFullPath(registryFile),
+            () => ProjectManifest.TryRead(manifestPath, out var described, out _) ? described : [],
+            report,
+            residents: null,
+            keepTrying: keepTrying,
+            cancellationToken: token))
+        .ConfigureAwait(false);
 }
 
 // **The project a command acts on comes from its context**, in this order: --project; PARLEY_PROJECT, which `parley use`
@@ -1448,19 +1573,62 @@ catch (RpcException failure)
 // PARLEY_NODE_CONFIG and fall back to the working directory. A supervisor starts a process with no
 // shell environment and no working directory worth relying on, which is exactly where the two
 // resolutions disagree, and the result reads as a machine that has no agents listed on it.
-async Task<int> UpAsync() =>
-    await UntilInterrupted(token =>
+async Task<int> UpAsync()
+{
+    if (resolvedNodeConfig.Value is not { } registryFile)
+    {
+        await Console.Error.WriteLineAsync(ProjectResolution.NoRegistry).ConfigureAwait(false);
+
+        return Config;
+    }
+
+    return await NodeHereAsync((report, token) =>
         NodeCommand.RunAsync(
             channel,
             endpoint,
-            resolvedNodeConfig.Value ?? NodeCatalogue.DefaultFileName,
-
-            // A closed terminal must not end the node or lose the agent it was starting (SurvivingWriter).
-            new SurvivingWriter(Console.Out),
+            registryFile,
+            report,
             project?.Name.Value,
             null,
             token,
             keepTrying: keepTrying)).ConfigureAwait(false);
+}
+
+// Runs this machine's node until stopped, in this process, reporting to the console and to --log.
+//
+// **--log and --hidden are the node's as they are the broker's**, for the same reason: a supervisor runs a program, not a
+// command line, and the entry `autostart install --agent-only` registers runs a node with nobody watching. Hiding the window
+// with nowhere else to report is refused, as `serve` refuses it.
+//
+// A closed terminal must not end the node or lose the agent it was starting (SurvivingWriter).
+async Task<int> NodeHereAsync(Func<TextWriter, CancellationToken, Task<int>> run)
+{
+    if (hidden && string.IsNullOrWhiteSpace(logPath))
+    {
+        await Console.Error.WriteLineAsync(
+            "--hidden closes the console this would report to, so it needs somewhere to report instead: pass --log <path>. "
+            + "`parley autostart install --agent-only` always does.").ConfigureAwait(false);
+
+        return Usage;
+    }
+
+    using var log = Logging.Open(logPath, Console.Error);
+
+    if (hidden && Windowless.Detach())
+    {
+        Console.SetOut(TextWriter.Null);
+        Console.SetError(TextWriter.Null);
+    }
+
+    TextWriter report = new SurvivingWriter(Console.Out);
+
+    if (log is not null)
+    {
+        report = new TeeWriter(report, log);
+    }
+
+    return await UntilInterrupted(token => run(report, token)).ConfigureAwait(false);
+}
 
 // Runs something that would otherwise never return, and gives the terminal back on Ctrl+C.
 //

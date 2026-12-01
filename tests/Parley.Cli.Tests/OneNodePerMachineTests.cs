@@ -1,0 +1,394 @@
+using System.Collections.Concurrent;
+using System.Diagnostics;
+using System.Text.Json.Nodes;
+using Grpc.Core;
+using Grpc.Net.Client;
+using Microsoft.Data.Sqlite;
+using Parley.Client;
+using Parley.Configuration;
+using Parley.Core;
+using Parley.Headless;
+using Parley.Store;
+using Xunit;
+using Wire = Parley.Transport;
+
+namespace Parley.Cli.Tests;
+
+/// <summary>
+/// That a machine has one node: a loop for every project its Agents registry includes an agent in, whether the project is
+/// served here or reached by address, sharing one table, so a checkout in both is one process with one launch token
+/// (SPEC.md §4.1.2, §11.7; feature 034, T046).
+/// </summary>
+/// <remarks>
+/// Alpha stands for a project this machine describes and beta for one it reaches only by address, through a tunnel. Both
+/// are loopback brokers in this process; what differs is only where the node learns each one's address.
+/// </remarks>
+[Integration]
+public sealed class OneNodePerMachineTests : IAsyncDisposable
+{
+    private static readonly AgentName Billing = AgentName.Create("billing@" + NodeCatalogue.Machine);
+
+    private readonly SqliteConnection _alphaStore = ParleyDatabase.OpenInMemory();
+    private readonly SqliteConnection _betaStore = ParleyDatabase.OpenInMemory();
+    private readonly LoopbackOperator _alpha;
+    private readonly LoopbackOperator _beta;
+    private readonly string _root = Path.Combine(Path.GetTempPath(), "parley-one-node-" + Path.GetRandomFileName());
+    private readonly List<Process> _running = [];
+
+    public OneNodePerMachineTests()
+    {
+        _alpha = LoopbackOperator.Start(_alphaStore);
+        _beta = LoopbackOperator.Start(_betaStore);
+        _ = Directory.CreateDirectory(_root);
+    }
+
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    private string Registry => Path.Combine(_root, NodeCatalogue.DefaultFileName);
+
+    public async ValueTask DisposeAsync()
+    {
+        foreach (var process in _running)
+        {
+            try
+            {
+                if (!process.HasExited)
+                {
+                    process.Kill(entireProcessTree: true);
+                    _ = process.WaitForExit(5000);
+                }
+            }
+            catch (InvalidOperationException)
+            {
+                // Already gone.
+            }
+
+            process.Dispose();
+        }
+
+        await _alpha.DisposeAsync().ConfigureAwait(false);
+        await _beta.DisposeAsync().ConfigureAwait(false);
+        _alphaStore.Dispose();
+        _betaStore.Dispose();
+
+        try
+        {
+            Directory.Delete(_root, recursive: true);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+        }
+    }
+
+    [Fact]
+    public async Task A_project_served_here_and_one_by_address_are_one_process_with_one_token()
+    {
+        var identity = await CheckoutAsync(new JsonObject
+        {
+            ["alpha"] = new JsonObject(),
+            ["beta"] = new JsonObject { ["broker"] = _beta.Address },
+        });
+
+        var residents = new ConcurrentDictionary<AgentIdentity, ResidentAgent>();
+
+        using var stopping = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+
+        var node = MachineNode.RunAsync(
+            Registry, () => [Alpha], TextWriter.Null, residents: residents, keepTrying: true,
+            cancellationToken: stopping.Token, interval: TimeSpan.FromMilliseconds(200));
+
+        try
+        {
+            await UntilAsync(
+                () => _alpha.Runtime.Nodes.Contains(NodeCatalogue.Machine) && _beta.Runtime.Nodes.Contains(NodeCatalogue.Machine),
+                "the one node did not join both brokers");
+
+            ResidentAgent? started = null;
+
+            for (var tries = 0; tries < 50 && started is null; tries++)
+            {
+                _ = _alpha.Runtime.RequestAttention(Billing, "a test asks alpha to start it");
+                await Task.Delay(200, Ct);
+                started = residents.Values.FirstOrDefault(resident => resident.IsAlive);
+            }
+
+            Assert.NotNull(started);
+            var token = Assert.IsType<string>(started.IssuedToken);
+
+            // Beta, reached by address, wakes the same checkout: nothing new is started for it.
+            _ = _beta.Runtime.RequestAttention(Billing, "a test asks beta for it");
+            await Task.Delay(1000, Ct);
+
+            Assert.Single(residents);
+            Assert.Same(started, residents[identity]);
+
+            // And the process beta's adapter attaches from carries the one token beta was told, so beta reads it as
+            // Parley's, which it can wake, rather than open outside Parley.
+            using var channel = GrpcChannel.ForAddress(_beta.Address);
+            using var attached = new Wire.Agents.AgentsClient(channel).Attach(
+                new Wire.AttachRequest
+                {
+                    Agent = Billing.Value,
+                    Adapter = "test",
+                    Tier = Wire.AgentTier.Pull,
+                    Identity = identity.ToString(),
+                    LaunchToken = token,
+                    ProtocolVersion = ProtocolVersion.Current,
+                },
+                cancellationToken: Ct);
+            Assert.True(await attached.ResponseStream.MoveNext(Ct));
+
+            var row = (await new BrokerClient(_beta.Operators).RegistryAsync(Ct)).Single(agent => agent.Name == Billing);
+            Assert.False(row.OpenOutside, "beta read the one process as open outside Parley");
+        }
+        finally
+        {
+            await stopping.CancelAsync();
+
+            try
+            {
+                _ = await node;
+            }
+            catch (Exception ex) when (ex is OperationCanceledException || ex is RpcException { StatusCode: StatusCode.Cancelled })
+            {
+            }
+
+            foreach (var resident in residents.Values)
+            {
+                await resident.DisposeAsync();
+            }
+        }
+    }
+
+    [Fact]
+    public async Task A_project_included_while_it_runs_is_joined_and_one_withdrawn_is_left()
+    {
+        _ = await CheckoutAsync(new JsonObject { ["alpha"] = new JsonObject() });
+
+        using var stopping = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+
+        var node = MachineNode.RunAsync(
+            Registry, () => [Alpha], TextWriter.Null, keepTrying: true,
+            cancellationToken: stopping.Token, interval: TimeSpan.FromMilliseconds(200));
+
+        try
+        {
+            await UntilAsync(() => _alpha.Runtime.Nodes.Contains(NodeCatalogue.Machine), "alpha was not joined");
+            Assert.DoesNotContain(NodeCatalogue.Machine, _beta.Runtime.Nodes);
+
+            await RewriteProjectsAsync(new JsonObject { ["beta"] = new JsonObject { ["broker"] = _beta.Address } });
+
+            await UntilAsync(() => _beta.Runtime.Nodes.Contains(NodeCatalogue.Machine), "beta, included later, was not joined");
+            await UntilAsync(() => !_alpha.Runtime.Nodes.Contains(NodeCatalogue.Machine), "alpha, withdrawn, was still joined");
+        }
+        finally
+        {
+            await stopping.CancelAsync();
+            _ = await node;
+        }
+    }
+
+    [Fact]
+    public async Task Serve_joins_only_the_projects_it_does_not_serve_itself()
+    {
+        _ = await CheckoutAsync(new JsonObject
+        {
+            ["alpha"] = new JsonObject(),
+            ["beta"] = new JsonObject { ["broker"] = _beta.Address },
+        });
+
+        using var stopping = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+
+        var node = MachineNode.RunAsync(
+            Registry, () => [Alpha], TextWriter.Null, onlyByAddress: true, keepTrying: true,
+            cancellationToken: stopping.Token, interval: TimeSpan.FromMilliseconds(200));
+
+        try
+        {
+            await UntilAsync(() => _beta.Runtime.Nodes.Contains(NodeCatalogue.Machine), "beta was not joined");
+            await Task.Delay(600, Ct);
+            Assert.DoesNotContain(NodeCatalogue.Machine, _alpha.Runtime.Nodes);
+        }
+        finally
+        {
+            await stopping.CancelAsync();
+            _ = await node;
+        }
+    }
+
+    [Fact]
+    public async Task A_registry_that_includes_nothing_is_said_and_the_node_ends()
+    {
+        await File.WriteAllTextAsync(Registry, """{ "agents": {} }""", Ct);
+
+        var said = new StringWriter();
+
+        var code = await MachineNode.RunAsync(Registry, () => [], said, cancellationToken: Ct);
+
+        Assert.Equal(78, code);
+        Assert.Contains("includes no agent in a project", said.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Two_addresses_for_one_project_join_neither()
+    {
+        var catalogue = Read(new JsonObject
+        {
+            ["a"] = Agent("orders", new JsonObject { ["acme"] = new JsonObject { ["broker"] = "http://127.0.0.1:19101" } }),
+            ["b"] = Agent("billing", new JsonObject { ["acme"] = new JsonObject { ["broker"] = "http://127.0.0.1:19102" } }),
+            ["c"] = Agent("inventory", new JsonObject { ["beta"] = new JsonObject { ["broker"] = "http://127.0.0.1:19103" } }),
+        });
+
+        var reached = MachineNode.Projects(catalogue, []);
+
+        var acme = Assert.Single(reached, reach => reach.Project == "acme");
+        Assert.Null(acme.Endpoint);
+        Assert.Contains("different addresses", acme.Problem, StringComparison.Ordinal);
+
+        var beta = Assert.Single(reached, reach => reach.Project == "beta");
+        Assert.Equal("http://127.0.0.1:19103", beta.Endpoint);
+        Assert.True(beta.ByAddress);
+    }
+
+    [Fact]
+    public void An_address_beside_this_machines_own_project_joins_neither()
+    {
+        var catalogue = Read(new JsonObject
+        {
+            ["a"] = Agent("orders", new JsonObject { ["alpha"] = new JsonObject() }),
+            ["b"] = Agent("billing", new JsonObject { ["alpha"] = new JsonObject { ["broker"] = "http://127.0.0.1:19101" } }),
+        });
+
+        var alpha = Assert.Single(MachineNode.Projects(catalogue, [Alpha]));
+
+        Assert.Null(alpha.Endpoint);
+        Assert.NotNull(alpha.Problem);
+    }
+
+    [Fact]
+    public void A_project_this_machine_does_not_describe_and_no_address_reaches_is_said()
+    {
+        var catalogue = Read(new JsonObject { ["a"] = Agent("orders", new JsonObject { ["gone"] = new JsonObject() }) });
+
+        var gone = Assert.Single(MachineNode.Projects(catalogue, [Alpha]));
+
+        Assert.Null(gone.Endpoint);
+        Assert.Contains("no project by that name", gone.Problem, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Up_with_no_project_named_joins_a_project_reached_only_by_address()
+    {
+        _ = await CheckoutAsync(new JsonObject { ["beta"] = new JsonObject { ["broker"] = _beta.Address } });
+
+        var up = ToolProcess.Launch(
+            [(ProjectManifest.PathVariable, _root), ("PARLEY_MACHINE", "tunnelled"), (NodeCatalogue.PathVariable, Registry)],
+            "up");
+
+        _running.Add(up);
+        up.OutputDataReceived += (_, _) => { };
+        up.ErrorDataReceived += (_, _) => { };
+        up.BeginOutputReadLine();
+        up.BeginErrorReadLine();
+
+        await UntilAsync(() => _beta.Runtime.Nodes.Contains("tunnelled"), "`parley up` did not join beta by its address", 150);
+    }
+
+    [Fact]
+    public void Up_with_nothing_included_says_so_and_exits()
+    {
+        File.WriteAllText(Registry, """{ "agents": {} }""");
+
+        var (code, output, _) = ToolProcess.RunFully(
+            [(ProjectManifest.PathVariable, _root), (NodeCatalogue.PathVariable, Registry)], "up");
+
+        Assert.Equal(78, code);
+        Assert.Contains("includes no agent in a project", output, StringComparison.Ordinal);
+    }
+
+    private ProjectSettings Alpha => new(ProjectName.Create("alpha"), string.Empty, _alpha.Address, null);
+
+    private static JsonObject Agent(string name, JsonObject projects) => new()
+    {
+        ["name"] = name,
+        ["command"] = StandingAgent.Command,
+        ["workspace"] = Path.GetTempPath(),
+        ["projects"] = projects,
+    };
+
+    private NodeCatalogue Read(JsonObject agents)
+    {
+        var keyed = new JsonObject();
+
+        foreach (var (_, entry) in agents)
+        {
+            keyed[AgentIdentity.Mint().ToString()] = entry!.DeepClone();
+        }
+
+        File.WriteAllText(Registry, new JsonObject { ["agents"] = keyed }.ToJsonString());
+
+        Assert.True(NodeCatalogue.TryReadFrom(Registry, out var catalogue, out var problem), problem);
+
+        return catalogue;
+    }
+
+    private async Task<AgentIdentity> CheckoutAsync(JsonObject projects)
+    {
+        var identity = AgentIdentity.Mint();
+        var workspace = Path.Combine(_root, "checkout");
+        _ = Directory.CreateDirectory(workspace);
+
+        await File.WriteAllTextAsync(
+            Path.Combine(workspace, ".mcp.json"),
+            $$"""
+            {
+              "mcpServers": {
+                "parley": { "command": "parley-mcp" }
+              },
+              "parleyAgentId": "{{identity}}"
+            }
+            """,
+            Ct);
+
+        await File.WriteAllTextAsync(
+            Registry,
+            new JsonObject
+            {
+                ["agents"] = new JsonObject
+                {
+                    [identity.ToString()] = new JsonObject
+                    {
+                        ["name"] = "billing",
+                        ["command"] = StandingAgent.Command,
+                        ["workspace"] = workspace,
+                        ["projects"] = projects,
+                    },
+                },
+            }.ToJsonString(),
+            Ct);
+
+        return identity;
+    }
+
+    private async Task RewriteProjectsAsync(JsonObject projects)
+    {
+        var registry = JsonNode.Parse(await File.ReadAllTextAsync(Registry, Ct))!.AsObject();
+        var agent = registry["agents"]!.AsObject().Single().Value!.AsObject();
+
+        agent["projects"] = projects;
+
+        var staged = Registry + ".staged";
+        await File.WriteAllTextAsync(staged, registry.ToJsonString(), Ct);
+        File.Move(staged, Registry, overwrite: true);
+    }
+
+    private static async Task UntilAsync(Func<bool> condition, string because, int tries = 75)
+    {
+        for (var attempt = 0; attempt < tries && !condition(); attempt++)
+        {
+            await Task.Delay(200, Ct);
+        }
+
+        Assert.True(condition(), because);
+    }
+}

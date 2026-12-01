@@ -9,6 +9,11 @@ namespace Parley.Configuration;
 /// <param name="Broker">Where the project is when it is reached by address, or null when this machine's own project file says.</param>
 public sealed record Inclusion(string? Owns, string? Broker);
 
+/// <summary>How this machine reaches one project its agents are included in (SPEC.md §4.1.2).</summary>
+/// <param name="Addresses">Every distinct address an inclusion in the project names, in order; empty when none does.</param>
+/// <param name="Local">Whether an inclusion names none, and so is reached at the project this machine describes.</param>
+public sealed record ProjectReach(IReadOnlyList<string> Addresses, bool Local);
+
 /// <summary>
 /// This machine's Agents registry: which agents are here, what each is called, how to start it, and which
 /// projects it is in (SPEC.md §4.1.2).
@@ -401,6 +406,34 @@ public sealed class NodeCatalogue
     /// <returns>Each project and what this machine holds for the agent there. Empty when it is in none.</returns>
     public IReadOnlyDictionary<string, Inclusion> ProjectsOf(AgentIdentity identity) =>
         _agents.TryGetValue(identity, out var entry) ? entry.Projects : NoProjects;
+
+    /// <summary>Every project an agent this machine can start is included in, and the addresses those inclusions give.</summary>
+    /// <remarks>
+    /// <para>
+    /// <b>What a node with no project named joins</b>: one loop per project here, so a checkout in two projects is one process
+    /// (SPEC.md §4.1.2). Each project's addresses are every distinct <c>broker</c> its inclusions name, in order; an
+    /// inclusion with none is reached at the project this machine describes, which <see cref="ProjectReach.Local"/> says.
+    /// </para>
+    /// <para>
+    /// The caller decides what two addresses for one project mean. Nothing here picks one: a node announcing a project's
+    /// agents to whichever broker was listed first would offer them to a broker that may not be that project's.
+    /// </para>
+    /// </remarks>
+    public IReadOnlyDictionary<string, ProjectReach> Included =>
+        _agents.Values
+            .Where(entry => entry.Problem is null)
+            .SelectMany(entry => entry.Projects)
+            .GroupBy(inclusion => inclusion.Key, StringComparer.Ordinal)
+            .ToDictionary(
+                project => project.Key,
+                project => new ProjectReach(
+                    [.. project
+                        .Select(inclusion => inclusion.Value.Broker)
+                        .OfType<string>()
+                        .Distinct(StringComparer.Ordinal)
+                        .Order(StringComparer.Ordinal)],
+                    project.Any(inclusion => inclusion.Value.Broker is null)),
+                StringComparer.Ordinal);
 
     /// <summary>Every agent this machine can start.</summary>
     public IReadOnlyCollection<AgentIdentity> Identities =>

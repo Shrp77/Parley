@@ -61,8 +61,14 @@ public sealed class InstallSurfacesTests
         // Windows has somebody at a screen; the machine install.sh runs on usually does not, and
         // has no browser either -- but it can serve a web UI over a tunnel, so the default there
         // is the web UI rather than nothing.
-        Assert.Contains("'both' } else { 'web-ui' }", Windows, StringComparison.Ordinal);
+        Assert.Contains("-eq 'Win32NT') { 'both' }", Windows, StringComparison.Ordinal);
+        Assert.Contains("else { 'web-ui' }", Windows, StringComparison.Ordinal);
         Assert.Contains("surfaces=\"web-ui\"", Unix, StringComparison.Ordinal);
+
+        // A machine that only runs agents takes the terminal on both: it is reached over a remote session, and no broker
+        // there starts a web UI.
+        Assert.Contains("'terminal'", Windows, StringComparison.Ordinal);
+        Assert.Contains("surfaces=\"terminal\"", Unix, StringComparison.Ordinal);
     }
 
     [Theory]

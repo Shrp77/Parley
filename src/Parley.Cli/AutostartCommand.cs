@@ -63,6 +63,11 @@ public static class AutostartCommand
     /// entry starts a console program in the person's own session, so without this one appears on
     /// their desktop at every logon.
     /// </param>
+    /// <param name="agentOnly">
+    /// Whether the entry is this machine's node alone, for a machine with no broker of its own: installed, removed or
+    /// reported in place of the broker's.
+    /// </param>
+    /// <param name="removeEverything">Whether removing takes both entries, the broker's and the node's, as an uninstall does.</param>
     /// <returns>The exit code.</returns>
     /// <exception cref="ArgumentNullException">A required argument is null.</exception>
     public static async Task<int> RunAsync(
@@ -75,7 +80,9 @@ public static class AutostartCommand
         TextWriter output,
         TextWriter error,
         CancellationToken cancellationToken = default,
-        bool hidden = false)
+        bool hidden = false,
+        bool agentOnly = false,
+        bool removeEverything = false)
     {
         ArgumentNullException.ThrowIfNull(output);
         ArgumentNullException.ThrowIfNull(error);
@@ -92,10 +99,19 @@ public static class AutostartCommand
 
         return action switch
         {
+            "install" when agentOnly => await InstallNodeAsync(
+                root, MachineCatalogue(nodeConfig, root), output, error, cancellationToken, hidden)
+                .ConfigureAwait(false),
+
             "install" => await InstallAsync(
                 root, project, nodeConfig, consoleOn, manifestToServe, output, error,
                 cancellationToken, hidden)
                 .ConfigureAwait(false),
+
+            "remove" when removeEverything => await RemoveEverythingAsync(output, error, cancellationToken)
+                .ConfigureAwait(false),
+
+            "remove" when agentOnly => await RemoveNodeAsync(output, error, cancellationToken).ConfigureAwait(false),
 
             "remove" => await RemoveAsync(output, error, cancellationToken).ConfigureAwait(false),
 
@@ -104,6 +120,137 @@ public static class AutostartCommand
             _ => await UnknownAsync(action, error).ConfigureAwait(false)
         };
     }
+
+    /// <summary>Installs the entry that runs only this machine's node, for a machine with no broker of its own.</summary>
+    /// <param name="root">This machine's root.</param>
+    /// <param name="nodeConfig">This machine's Agents registry, absolute.</param>
+    /// <param name="output">Where to report.</param>
+    /// <param name="error">Where to report what failed.</param>
+    /// <param name="cancellationToken">Cancels the work.</param>
+    /// <param name="hidden">Whether the node should let go of its console window.</param>
+    /// <returns>The exit code.</returns>
+    /// <remarks>
+    /// <b>One entry, <see cref="AutostartPlan.NodeName"/>, for every project</b> (SPEC.md §4.1.2): the node it runs joins
+    /// each project the registry includes an agent in, including one included after this was installed, so nothing here
+    /// names a project or an address. The tunnel is the person's to keep up; the node waits for it.
+    /// </remarks>
+    private static async Task<int> InstallNodeAsync(
+        string root,
+        string nodeConfig,
+        TextWriter output,
+        TextWriter error,
+        CancellationToken cancellationToken,
+        bool hidden)
+    {
+        var plan = AutostartPlan.DescribeNode(root, nodeConfig, hidden: hidden);
+
+        _ = Directory.CreateDirectory(Path.GetDirectoryName(plan.LogPath)!);
+
+        var installed = plan.Supervisor switch
+        {
+            Supervisor.ScheduledTask when OperatingSystem.IsWindows() =>
+                await InstallScheduledTaskAsync(plan, error, cancellationToken).ConfigureAwait(false),
+
+            Supervisor.SystemdUser =>
+                await InstallSystemdAsync(plan, error, cancellationToken).ConfigureAwait(false),
+
+            Supervisor.LaunchAgent =>
+                await InstallLaunchAgentAsync(plan, error, cancellationToken).ConfigureAwait(false),
+
+            _ => false
+        };
+
+        if (!installed)
+        {
+            return Unavailable;
+        }
+
+        await output.WriteLineAsync(
+            $"This machine's node is running, and will start when you log in, as {Describe(plan.Supervisor, plan.Label)}. "
+            + "There is no broker on this machine.").ConfigureAwait(false);
+        await output.WriteLineAsync($"  runs:  {plan.CommandLine()}").ConfigureAwait(false);
+        await output.WriteLineAsync($"  logs:  {plan.LogPath}").ConfigureAwait(false);
+        await output.WriteLineAsync(
+            $"  joins: every project this machine's Agents registry includes an agent in, from {nodeConfig}, "
+            + "including one\n         included later.").ConfigureAwait(false);
+        await output.WriteLineAsync(
+            "  A tunnel is yours to keep up. The node waits for it, and keeps its agents meanwhile. It starts at logon "
+            + "and\n  stops at logout.").ConfigureAwait(false);
+
+        return 0;
+    }
+
+    /// <summary>Removes the entry that runs only this machine's node.</summary>
+    /// <param name="output">Where to report.</param>
+    /// <param name="error">Where to report that there was none.</param>
+    /// <param name="cancellationToken">Cancels the work.</param>
+    /// <returns>The exit code: 1 when there was nothing to remove.</returns>
+    private static async Task<int> RemoveNodeAsync(TextWriter output, TextWriter error, CancellationToken cancellationToken)
+    {
+        if (!await RemoveEntryAsync(AutostartPlan.DescribeNode("placeholder", "placeholder"), cancellationToken)
+                .ConfigureAwait(false))
+        {
+            await error.WriteLineAsync("Nothing to remove: this machine's node is not registered to start at logon here.")
+                .ConfigureAwait(false);
+
+            return 1;
+        }
+
+        await output.WriteLineAsync(
+            "Removed. A node that is already running keeps running, with its agents; stop it yourself.").ConfigureAwait(false);
+
+        return 0;
+    }
+
+    /// <summary>Removes both entries, for an uninstall: neither being there is not a failure.</summary>
+    /// <param name="output">Where to report.</param>
+    /// <param name="error">Where to report what could not be removed.</param>
+    /// <param name="cancellationToken">Cancels the work.</param>
+    /// <returns>The exit code.</returns>
+    /// <remarks>
+    /// <b>A machine has one or the other, and a reset must not have to know which.</b> A machine that only runs agents has no
+    /// broker entry, and one with a broker has no node entry, so a missing entry is said and is not why this fails.
+    /// </remarks>
+    private static async Task<int> RemoveEverythingAsync(TextWriter output, TextWriter error, CancellationToken cancellationToken)
+    {
+        var removed = 0;
+
+        foreach (var plan in new[] { AutostartPlan.Describe("placeholder"), AutostartPlan.DescribeNode("placeholder", "placeholder") })
+        {
+            if (await RemoveEntryAsync(plan, cancellationToken).ConfigureAwait(false))
+            {
+                removed++;
+                await output.WriteLineAsync($"Removed {Describe(plan.Supervisor, plan.Label)}.").ConfigureAwait(false);
+            }
+        }
+
+        if (removed == 0)
+        {
+            await error.WriteLineAsync("Nothing to remove: neither Parley's broker nor its node starts at logon here.")
+                .ConfigureAwait(false);
+        }
+        else
+        {
+            await output.WriteLineAsync(
+                "What is already running keeps running; stop it yourself when the agents attached to it are done.")
+                .ConfigureAwait(false);
+        }
+
+        return 0;
+    }
+
+    /// <summary>Removes one entry from this platform's supervisor.</summary>
+    /// <param name="plan">The entry.</param>
+    /// <param name="cancellationToken">Cancels the work.</param>
+    /// <returns>Whether there was one to remove.</returns>
+    private static async Task<bool> RemoveEntryAsync(AutostartPlan plan, CancellationToken cancellationToken) =>
+        plan.Supervisor switch
+        {
+            Supervisor.ScheduledTask when OperatingSystem.IsWindows() => ScheduledTasks.Delete(plan.Label),
+            Supervisor.SystemdUser => await RemoveSystemdAsync(plan, cancellationToken).ConfigureAwait(false),
+            Supervisor.LaunchAgent => await RemoveLaunchAgentAsync(plan, cancellationToken).ConfigureAwait(false),
+            _ => false
+        };
 
     private static async Task<int> UnknownAsync(string action, TextWriter error)
     {
@@ -645,6 +792,30 @@ public static class AutostartCommand
             ? null
             : await EnabledAsync(plan, cancellationToken).ConfigureAwait(false);
 
+        // **A machine that only runs agents has the node's entry and no broker's**, and that is not something gone wrong:
+        // said first, and as the answer, so "does not start on its own" is not read as the whole truth.
+        var node = AutostartPlan.DescribeNode("placeholder", "placeholder");
+        var nodePresent = node.Supervisor switch
+        {
+            Supervisor.ScheduledTask when OperatingSystem.IsWindows() => ScheduledTasks.Exists(node.Label),
+            _ => node.UnitPath is { } unit && File.Exists(unit),
+        };
+
+        if (nodePresent)
+        {
+            await output.WriteLineAsync(
+                $"This machine's node starts at logon, as {Describe(node.Supervisor, node.Label)}: it joins every project "
+                + "this machine's Agents registry includes an agent in.").ConfigureAwait(false);
+
+            if (!present)
+            {
+                await output.WriteLineAsync("There is no broker entry on this machine, which only runs agents.")
+                    .ConfigureAwait(false);
+
+                return 0;
+            }
+        }
+
         await output.WriteLineAsync(
             (present, enabled) switch
             {
@@ -741,14 +912,15 @@ public static class AutostartCommand
     internal static string WebUiLine(string? address, string absent) =>
         address is { Length: > 0 } front ? $"  web UI: {front}" : $"  web UI: {absent}";
 
-    /// <summary>Names a supervisor the way somebody would look for it.</summary>
+    /// <summary>Names a supervisor's entry the way somebody would look for it.</summary>
     /// <param name="supervisor">The supervisor.</param>
+    /// <param name="label">The entry's name: the broker's unless said.</param>
     /// <returns>Its name, and where to find it.</returns>
-    private static string Describe(Supervisor supervisor) => supervisor switch
+    private static string Describe(Supervisor supervisor, string label = AutostartPlan.Name) => supervisor switch
     {
-        Supervisor.ScheduledTask => $"a scheduled task called '{AutostartPlan.Name}'",
-        Supervisor.SystemdUser => $"the systemd user unit '{AutostartPlan.Name}.service'",
-        Supervisor.LaunchAgent => $"the launch agent '{AutostartPlan.Name}'",
+        Supervisor.ScheduledTask => $"a scheduled task called '{label}'",
+        Supervisor.SystemdUser => $"the systemd user unit '{label}.service'",
+        Supervisor.LaunchAgent => $"the launch agent '{label}'",
         _ => "nothing this build knows about"
     };
 

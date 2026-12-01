@@ -254,6 +254,12 @@ public static class ProjectResolution
             BrokerEndpoint.Default);
     }
 
+    /// <summary>What is said where this machine's Agents registry is needed and <see cref="NodeConfig"/> found none.</summary>
+    /// <remarks>One sentence for every surface and command, so a person meets one wording for one absence.</remarks>
+    public const string NoRegistry =
+        "This machine has no Agents registry here: nothing names one (--node-config or PARLEY_NODE_CONFIG) and there is "
+        + "no deployment root to hold one, so there is nothing to read or write.";
+
     /// <summary>
     /// Resolves this machine's node catalogue: the flag, then the variable, then beside the manifest.
     /// </summary>
@@ -273,8 +279,13 @@ public static class ProjectResolution
     /// chose. The node resolves it the same way and must:
     /// writing consent into a file the supervisor does not read is the defect this whole feature exists
     /// to remove, and changing one side of the resolution alone would reintroduce it in the opposite
-    /// direction. With no manifest at all it is still the bare name, which is what the node falls back
-    /// to as well.
+    /// direction.
+    /// </para>
+    /// <para>
+    /// <b>With no root and nothing named, there is no catalogue</b>, and the value is null. A bare file name resolves
+    /// against wherever the caller was started, and no node reads a registry there: an enrolment or a withdrawal a
+    /// surface wrote into it would change nothing a node offers, while telling the person it had. The web console met
+    /// this first (<c>WebCatalogue</c>); every caller now meets it here.
     /// </para>
     /// </remarks>
     public static Resolved NodeConfig(string? argument, Func<string, string?> variable, string? manifestPath)
@@ -292,16 +303,16 @@ public static class ProjectResolution
 
     /// <summary>Where this machine's catalogue sits when nothing names one.</summary>
     /// <param name="root">The machine's root, or null.</param>
-    /// <returns>The path.</returns>
+    /// <returns>The path, or null when there is no root.</returns>
     /// <remarks>
     /// <b>At the root itself</b>, not its parent: a catalogue beside somebody's <c>Parley</c> folder rather
     /// than in it would not be found. The root holds exactly two files that are not a project, and this is
     /// one of them.
     /// </remarks>
-    private static string BesideTheManifest(string? root) =>
+    private static string? BesideTheManifest(string? root) =>
         root is { Length: > 0 } configured
             ? Path.Combine(Path.GetFullPath(configured), NodeCatalogue.DefaultFileName)
-            : NodeCatalogue.DefaultFileName;
+            : null;
 
     private static Resolved Choose(
         string? argument,

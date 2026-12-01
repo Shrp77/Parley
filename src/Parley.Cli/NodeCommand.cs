@@ -277,7 +277,7 @@ public static class NodeCommand
                             case Wire.NodeCommand.CommandOneofCase.Stop:
                                 await StopAsync(
                                     command.Stop, catalogue, project, residents, output, cancellationToken,
-                                    new TurnReporter(nodes, request.Machine, output))
+                                    new TurnReporter(nodes, request.Machine, output), catalogueFile)
                                     .ConfigureAwait(false);
                                 break;
 
@@ -1369,6 +1369,10 @@ public static class NodeCommand
     /// <param name="output">Where to report.</param>
     /// <param name="cancellationToken">Stops the node, and with it the wait.</param>
     /// <param name="reporter">Reports a restarted agent's first turn to the broker, when there is a broker to tell.</param>
+    /// <param name="catalogueFile">
+    /// The registry this node reads, which a restart reads again so it starts the entry as it is now; null to start what
+    /// <paramref name="catalogue"/> says.
+    /// </param>
     /// <returns>A task that completes once the stop has been handed off.</returns>
     /// <remarks>
     /// <para>
@@ -1393,13 +1397,14 @@ public static class NodeCommand
         ConcurrentDictionary<AgentIdentity, ResidentAgent> residents,
         TextWriter output,
         CancellationToken cancellationToken,
-        TurnReporter? reporter = null)
+        TurnReporter? reporter = null,
+        string? catalogueFile = null)
     {
         ArgumentNullException.ThrowIfNull(stop);
 
         await ReplaceWhenIdleAsync(
             stop.Agent, stop.Identity, stop.Restart ? Ending.Restart : Ending.Stop, catalogue, project, residents, output,
-            cancellationToken, reporter).ConfigureAwait(false);
+            cancellationToken, reporter, catalogueFile).ConfigureAwait(false);
     }
 
     /// <summary>Ends a process a node that is gone left running, which a person asked for (SPEC.md §11.1).</summary>
@@ -1503,6 +1508,7 @@ public static class NodeCommand
     /// <param name="output">Where to report.</param>
     /// <param name="cancellationToken">Stops the node, and with it the wait.</param>
     /// <param name="reporter">Reports a restarted agent's first turn to the broker, when there is a broker to tell.</param>
+    /// <param name="catalogueFile">The registry, read again for a restart, or null.</param>
     /// <returns>A task that completes once the ending has been handed off.</returns>
     private static async Task ReplaceWhenIdleAsync(
         string named,
@@ -1513,7 +1519,8 @@ public static class NodeCommand
         ConcurrentDictionary<AgentIdentity, ResidentAgent> residents,
         TextWriter output,
         CancellationToken cancellationToken,
-        TurnReporter? reporter)
+        TurnReporter? reporter,
+        string? catalogueFile)
     {
         ArgumentNullException.ThrowIfNull(catalogue);
         ArgumentNullException.ThrowIfNull(residents);
@@ -1531,7 +1538,7 @@ public static class NodeCommand
         // so the two cannot miss each other, and a process that has already exited but not yet been taken still counts.
         string? said = null;
         ResidentAgent? resident = null;
-        var asker = new Asker(agent, catalogue, output, reporter, cancellationToken);
+        var asker = new Asker(agent, catalogue, output, reporter, cancellationToken, catalogueFile);
 
         await Residency.WaitAsync(cancellationToken).ConfigureAwait(false);
 
@@ -1590,6 +1597,7 @@ public static class NodeCommand
     /// <param name="Output">Where that node reports.</param>
     /// <param name="Reporter">Reports a restarted agent's first turn to that node's broker, when there is one to tell.</param>
     /// <param name="Token">Stops that node.</param>
+    /// <param name="CatalogueFile">The registry that node reads, read again when the ending restarts, or null to use <paramref name="Catalogue"/>.</param>
     /// <remarks>
     /// <b>One residents table serves every project <c>parley serve</c> runs, each with its own node loop</b>, so the asker
     /// of the ending a waiter does need not be the one whose loop started the waiter. The waiter does the ending in its
@@ -1601,7 +1609,8 @@ public static class NodeCommand
         NodeCatalogue Catalogue,
         TextWriter Output,
         TurnReporter? Reporter,
-        CancellationToken Token);
+        CancellationToken Token,
+        string? CatalogueFile);
 
     /// <summary>What ending a resident is for, and how each step of it is said.</summary>
     /// <param name="NotRunning">Said when this node holds no live process for it.</param>
@@ -1710,7 +1719,15 @@ public static class NodeCommand
                 _ = EndingsAsked.Remove(resident);
             }
 
-            var (agent, catalogue, output, reporter, cancellationToken) = asker;
+            var (agent, catalogue, output, reporter, cancellationToken, catalogueFile) = asker;
+
+            // **A restart reads the registry entry afresh** (SPEC.md §10.2 `restart`): the person restarts an agent to pick
+            // up a change, and the loop's copy is refreshed only when the names it announces change, so a new command or
+            // folder would otherwise be missed. A file that cannot be read now keeps the loop's copy.
+            if (catalogueFile is not null && NodeCatalogue.TryReadFrom(catalogueFile, out var afresh, out _))
+            {
+                catalogue = afresh;
+            }
 
             // A start that got here first found the process gone and replaced it, which already reads the launch
             // configuration afresh — so there is nothing left to do, and the corpse is the start's to dispose.

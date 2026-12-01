@@ -16,15 +16,24 @@ public static class StoppingWords
     /// <param name="agent">The agent.</param>
     /// <returns>The description.</returns>
     public static string Stopping(string agent) =>
-        $"'{agent}' is stopped once its current turn is over. " + WhatItKeeps + " The next work for it starts it "
-        + "again, as any agent is started; to keep it from being started, freeze it, or retire it for good.";
+        $"'{agent}' is stopped once its current turn is over. " + EveryProject + " " + WhatItKeeps + " The next work for "
+        + "it starts it again, as any agent is started; to keep it from being started, freeze it, or retire it for good.";
 
     /// <summary>Describes a restart before the person confirms it.</summary>
     /// <param name="agent">The agent.</param>
     /// <returns>The description.</returns>
     public static string Restarting(string agent) =>
-        $"'{agent}' is stopped once its current turn is over, and started again, reading its launch configuration "
-        + "afresh. " + WhatItKeeps;
+        $"'{agent}' is stopped once its current turn is over, and started again, reading this machine's Agents registry "
+        + "afresh. " + EveryProject + " " + WhatItKeeps;
+
+    /// <summary>That the one process is every project's, said before a stop or a restart is confirmed.</summary>
+    /// <remarks>
+    /// <b>One process serves every project the agent is in on its machine</b> (SPEC.md §4.1.2, §11.6), so stopping it for
+    /// one project's sake stops its work in the others too. Said first, because the person acting in one project may not
+    /// know the agent is in another.
+    /// </remarks>
+    public const string EveryProject =
+        "One process serves every project it is in on its machine, so this ends it in all of them.";
 
     /// <summary>What ending a process a node that is gone left running does, said before it is done (SPEC.md §11.1).</summary>
     /// <param name="agent">The agent's name.</param>

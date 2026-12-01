@@ -109,3 +109,33 @@ Carried over means copied and re-reviewed on the new branch, not merged. #103 is
 
 - **A line accepted for an agent on another machine.** "No surface writes for an agent whose machine is not this one" stands. So Auto Accept on the broker's machine cannot write `infra@server`'s line. It stays pending until someone accepts it on the server, through a surface reached over the tunnel. This matches main today, but it is the main path of the owner's example, so `quickstart.md` walks it.
 - **Unmoved machines.** Between install and the move, agents on that machine are told they are not enrolled and have no Parley tools working. The owner chose this by choosing the command. The installer must say so plainly, and quickly enough that it is seen.
+
+## R9. One process, several projects: stop, restart, kill, freeze and background work (T047a)
+
+**Decision**: A freeze stays written to every including project's store together, by the surface, as `AgentFreezing` already
+does (feature 041). The node does not hold a freeze of its own, and the registry entry does not carry one.
+
+**Rationale**:
+- The owner's answer to Q1 (2026-11-30) makes a freeze the agent's: one freeze halts it in every project, and nothing from any
+  project starts it until the one unfreeze. Each broker already refuses to ask a node to start a frozen agent, at the one place
+  it asks (`BrokerRuntime.Ask`), and keeps the freeze across its own restarts with `keep_frozen`. A freeze in every store that
+  serves the agent therefore stops every start, with no new rule.
+- A freeze in the registry, honoured by the node, would be a second record of one fact. It could be made only on the agent's
+  own machine, so a person at the broker's machine could not freeze an agent on a tunnelled server, and the two records would
+  disagree whenever one write failed.
+- `AgentFreezing` finds the same agent in each project by its identity and the machine, never its name, and names any project
+  it could not reach. SPEC §10.2 `freeze` and §14 now say the freeze is the agent's.
+
+**What else was checked**:
+- **Stop and restart** are commands to the one node process, which holds one table for every loop (`MachineNode`, and
+  `serve --with-node`, which hosts the same loops). A stop asked in one project ends the one process, so the agent's work stops
+  in every project. Both surfaces now say so before the person confirms (`StoppingWords.EveryProject`).
+- **Restart reads the registry entry afresh**: the node reads the file again when it starts the new process, because the loop's
+  copy is refreshed only when the names it announces change (`NodeStopTests.A_restart_starts_the_registry_entry_as_it_is_now`).
+- **Kill** ends a process no node holds, so it is unchanged.
+- **Background work** is reported by the one process to every loop sharing the table, so every project's broker shows it
+  (`TheNodeReportsWhatAnAgentDoesOnItsOwnTests`), and `parley_describe_background` takes `project`.
+
+**Known limit**: a surface freezes the agent in the projects it can reach. A project served on a third machine, which this
+surface does not know, is not frozen by it. The agent's own node joins that project, so the agent can still be started there.
+This was true before 034 for an agent in two deployments, and is recorded rather than fixed here.

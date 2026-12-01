@@ -23,6 +23,16 @@ public sealed class StoppingWordsTests
     }
 
     [Fact]
+    public void A_stop_and_a_restart_say_first_that_they_end_the_agent_in_every_project()
+    {
+        // One process serves every project the agent is in on its machine, so a person acting in one project stops the
+        // others too, and is told before confirming (feature 034, T047a).
+        Assert.Contains("every project it is in", StoppingWords.Stopping("billing@m1"), StringComparison.Ordinal);
+        Assert.Contains("every project it is in", StoppingWords.Restarting("billing@m1"), StringComparison.Ordinal);
+        Assert.Contains("Agents registry afresh", StoppingWords.Restarting("billing@m1"), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void A_kill_of_a_frozen_agent_never_says_new_work_starts_it_again()
     {
         // A freeze gates starting, so after the kill nothing starts it until it is unfrozen; the words said the next work would

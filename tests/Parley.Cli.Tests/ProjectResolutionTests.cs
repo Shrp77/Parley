@@ -86,7 +86,7 @@ public sealed class ProjectResolutionTests
     public void With_no_project_every_value_resolves_as_it_did_before()
     {
         Assert.Equal(BrokerEndpoint.Default, ProjectResolution.Endpoint(null, NoVariables, null).Value);
-        Assert.Equal(NodeCatalogue.DefaultFileName, ProjectResolution.NodeConfig(null, NoVariables, null).Value);
+        Assert.Null(ProjectResolution.NodeConfig(null, NoVariables, null).Value);
     }
 
     [Fact]
@@ -166,14 +166,13 @@ public sealed class ProjectResolutionTests
     }
 
     [Fact]
-    public void With_no_manifest_the_catalogue_is_the_name_the_node_falls_back_to()
+    public void With_no_manifest_there_is_no_catalogue_rather_than_one_in_the_working_directory()
     {
-        // A machine may legitimately name no projects, and §4.1 keeps that supported. The answer has to
-        // be the one the node itself would reach, or the two disagree about which file consent is
-        // written into — which is the defect this resolution exists to prevent.
+        // A bare name resolves against wherever the command was typed, which no node reads, so a write there would record
+        // consent nothing honours. With no root and nothing named there is no answer, and each caller says so.
         var resolved = ProjectResolution.NodeConfig(null, NoVariables, null);
 
-        Assert.Equal(NodeCatalogue.DefaultFileName, resolved.Value);
+        Assert.Null(resolved.Value);
         Assert.Equal(ValueSource.Default, resolved.Source);
     }
 

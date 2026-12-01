@@ -71,7 +71,8 @@ public sealed class AClosedTerminalEndsNoNodeTests
     }
 
     [Theory]
-    [InlineData("async Task<int> UpAsync() =>")]
+    // `NodeHereAsync` is where every `parley up`, one project or all, gets its console.
+    [InlineData("TextWriter report = ")]
     [InlineData("return ServeCommand.RunAsync(")]
     public void Up_and_serve_hand_their_node_a_console_that_survives_the_terminal(string call)
     {
