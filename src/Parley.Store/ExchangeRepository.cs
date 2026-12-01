@@ -243,9 +243,10 @@ public sealed class ExchangeRepository(SqliteConnection connection)
     /// <remarks>
     /// <para>
     /// <b>Not <see cref="CountOwedByAsync"/>, which counts every exchange owed.</b> This is for a session about to stop
-    /// (<c>parley waiting --with-owed</c>): one opened outside Parley reports no turns, so its stopping with work it could
-    /// do is invisible to the person unless the session is told first. Telling it about work it cannot do would only pull
-    /// it back on every stop, so four kinds of owed exchange are left out.
+    /// (<c>parley waiting --with-owed</c>): nothing gives an agent another turn until something new arrives, and a person
+    /// may not notice it stopped (one opened outside Parley reports no turns at all), so the session is told first.
+    /// Telling it about work it cannot do would only pull it back on every stop, so four kinds of owed exchange are left
+    /// out.
     /// </para>
     /// <para>
     /// <b>Waiting on its own request.</b> An agent that asked another for what its work needs is doing what it should

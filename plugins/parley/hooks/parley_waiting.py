@@ -39,9 +39,9 @@ At ``Stop`` alone it also asks how many open exchanges wait on this agent's next
 word that it could carry on now (``--with-owed``; the broker leaves out an
 exchange whose message is still uncollected, one in a conversation where the
 agent is waiting on an answer to its own request, and the facilitator's
-question). A session a person opened reports no turns, so an agent that answered
-the newest message and stopped with work left would look, on every surface, as
-if the work were in hand. Held once, like mail, and told the ways out: answer,
+question). Nothing gives an agent another turn until something new arrives, so
+one that answered the newest message and stopped with work left leaves it there
+until a person notices, and a session a person opened reports no turns at all. Held once, like mail, and told the ways out: answer,
 report blocked, or ask whoever can give what it needs. None of them is a Clarify
 that only says "pausing": that would hand the next word to a requester who was
 asked nothing, whose own hook would hand it straight back.

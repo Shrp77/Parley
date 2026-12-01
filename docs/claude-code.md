@@ -126,8 +126,9 @@ it asks it once to call `parley_inbox` first, so the session does not go idle ca
 costs one more model turn, once per turn. And when the agent is about to finish while an exchange
 still waits on its next word, one it could carry on with now rather than one where it is waiting for
 somebody else's answer, the hook asks it once to carry on: answer, say it is blocked, or ask whoever
-can give it what it needs. Without that, a session you opened yourself could stop half way through
-and nothing in Parley would show it, because Parley only sees turns end for agents it started. It
+can give it what it needs. Without that, an agent could stop half way through and wait for you to
+notice: nothing gives it another turn until something new arrives, and for a session you opened
+yourself Parley cannot even see that it stopped. It
 asks again at each finish for as long as that work is left, so it costs one more model turn each time. In a repository where the Parley server cannot start,
 collecting never succeeds, so that extra turn comes every time until the server is fixed. It
 reports counts only, never contents, so a message cannot reach the agent without the wrapping

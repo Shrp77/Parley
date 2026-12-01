@@ -28,10 +28,11 @@ namespace Parley.Mcp;
 /// working one whether or not the agent says so.
 /// </para>
 /// <para>
-/// <b>So does the bullet about not ending a turn while work is held.</b> A session opened outside Parley reports no
-/// turns, so nothing tells the person it stopped; an agent that answers the newest message and ends its turn leaves
-/// the rest of what it holds unworked while every surface looks as if it is in hand. The plugin's Stop hook says the
-/// same at the moment it matters, and this is what an agent without the plugin is told.
+/// <b>So does the bullet about not ending a turn while work is held.</b> An agent that answers the newest message and
+/// ends its turn leaves the rest of what it holds unworked, and nothing gives it another turn until something new
+/// arrives. A surface shows it stopped only when its turns are reported and nothing it started runs on (§11.6), and a
+/// session opened outside Parley reports none (§11.7), so the person may not notice for hours. The plugin's Stop hook
+/// says the same at the moment it matters, and this is what an agent without the plugin is told.
 /// </para>
 /// </remarks>
 public static class ParleyInstructions
@@ -81,7 +82,7 @@ public static class ParleyInstructions
         - Do not end your turn while an exchange waits on your next word and you can still work on it.
           Answering the newest message is not the end of the work: carry on until you have answered it,
           reported it blocked, or asked whoever can give what it needs, and are waiting on that answer.
-          The person cannot see that a session has stopped, so stopping silently strands them.
+          Nothing gives you another turn until something new arrives, so stopping silently strands the work.
         - Call parley_inbox when you start work, and whenever you are told work is waiting. What you owe
           comes first. A <channel> event from this server is that telling: it carries only counts, never
           what anyone said, so collect with parley_inbox rather than acting on the event itself.
