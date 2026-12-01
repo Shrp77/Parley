@@ -142,7 +142,7 @@
 - [ ] T060 [P] Rewrite `docs/launch-configuration.md`, `docs/configuration.md`, `docs/operating.md`, `docs/claude-code.md` and `docs/faq.md`, with an upgrade guide covering the move, the install option, and re-allowing tools (FR-024a)
 - [ ] T061 [P] Document the commands and install options in `README.md`, which must stand alone with no spec section references
 - [ ] T062 Add `tests/Parley.Cli.Tests/CommandsAreDocumentedTests.cs`, holding that each command and install option exists and is documented, in both directions (FR-024a)
-- [ ] T063 Sweep `src`, `docs`, `plugins`, `README.md`, `CLAUDE.md` and `SPEC.md` for `parley-<project>`, `PARLEY_PROJECT`, `PARLEY_AGENT`, launch key, and the old rule's wording, so that the new rule is the only statement
+- [ ] T063 Sweep `src`, `docs`, `plugins`, `README.md`, `CLAUDE.md` and `SPEC.md` for `parley-<project>`, `PARLEY_PROJECT`, `PARLEY_AGENT`, launch key, and the old rule's wording, so that the new rule is the only statement; and give SPEC §10.1's operation table `project` on every operation, with the refusals (`project is required: this agent is in acme and beta`), and how one collection takes one project's mail and counts the rest (`messages_waiting_in`), which the owner is asked to confirm
 - [ ] T064 Bump `VersionPrefix` in `Directory.Build.props` and the state line in `CLAUDE.md`; update `.specify/feature.json`
 - [ ] T065 Run `pwsh scripts/test.ps1 -Category Smoke`, then Linux in a container
 
