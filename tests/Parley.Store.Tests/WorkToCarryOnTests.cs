@@ -131,6 +131,40 @@ public sealed class WorkToCarryOnTests : IDisposable
     }
 
     [Fact]
+    public async Task Two_agents_asking_each_other_leave_the_one_who_asked_first_told()
+    {
+        // Orders asks billing to do something; billing asks orders what it needs for it. Billing is rightly waiting;
+        // orders can answer, and must be told, or both stop for good with nothing to wake either.
+        _ = await CollectedAsync(Orders, Billing, "rounding", "is the total gross or net?");
+        _ = await CollectedAsync(Billing, Orders, "rounding", "which invoice do you mean?");
+
+        Assert.Equal(0, await CountAsync(Billing));
+        Assert.Equal(1, await CountAsync(Orders));
+    }
+
+    [Fact]
+    public async Task Three_agents_asking_round_a_cycle_leave_the_first_asker_told()
+    {
+        _ = await CollectedAsync(Orders, Billing, "rounding", "is the total gross or net?");
+        _ = await CollectedAsync(Billing, Inventory, "rounding", "what does the price table say?");
+        _ = await CollectedAsync(Inventory, Orders, "rounding", "which invoice is this for?");
+
+        Assert.Equal(0, await CountAsync(Billing));
+        Assert.Equal(0, await CountAsync(Inventory));
+        Assert.Equal(1, await CountAsync(Orders));
+    }
+
+    [Fact]
+    public async Task A_request_asked_before_the_work_arrived_excuses_none_of_it()
+    {
+        // Billing asked inventory something, then orders asked billing: the earlier question cannot be for the later work.
+        _ = await CollectedAsync(Billing, Inventory, "rounding", "what does the price table say?");
+        _ = await CollectedAsync(Orders, Billing, "rounding", "is the total gross or net?");
+
+        Assert.Equal(1, await CountAsync(Billing));
+    }
+
+    [Fact]
     public async Task A_request_to_a_role_is_one_request_however_many_it_reached()
     {
         // A Request to a role opens an exchange per member under one request_group (SPEC.md §5.5): it is still one request,

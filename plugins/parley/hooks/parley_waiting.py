@@ -335,7 +335,8 @@ def waiting(
     # Counts, or nothing at all: a tool answering something this cannot read must
     # not take the whole check down with it.
     try:
-        counts = [int(count) for count in finished.stdout.split()]
+        # Never below nothing: a count is how many, and a tool that says less than none has said nothing usable.
+        counts = [max(0, int(count)) for count in finished.stdout.split()]
 
         if len(counts) != told:
             return 0, 0, 0, 0
