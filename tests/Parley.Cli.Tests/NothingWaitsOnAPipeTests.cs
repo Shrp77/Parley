@@ -260,9 +260,11 @@ public sealed class NothingWaitsOnAPipeTests : IDisposable
     private string Catalogue(params (AgentIdentity Identity, string Workspace)[] agents)
     {
         var path = Path.Combine(_root.FullName, "node.json");
+        // Each in a project: a node announces only an agent some project includes (NodeCatalogue.Announceable).
         var entries = agents.Select(agent =>
             $"\"{agent.Identity}\": {{ \"name\": {JsonSerializer.Serialize(Path.GetFileName(agent.Workspace))}, " +
-            $"\"command\": \"claude\", \"workspace\": {JsonSerializer.Serialize(agent.Workspace)}, \"projects\": {{}} }}");
+            $"\"command\": \"claude\", \"workspace\": {JsonSerializer.Serialize(agent.Workspace)}, " +
+            "\"projects\": { \"acme\": {} } }");
 
         File.WriteAllText(path, "{ \"agents\": { " + string.Join(", ", entries) + " } }");
 
