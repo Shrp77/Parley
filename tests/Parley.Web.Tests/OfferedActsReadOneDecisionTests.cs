@@ -484,30 +484,86 @@ public sealed partial class OfferedActsReadOneDecisionTests
     public void The_agent_is_built_from_no_rows_fact_but_its_name_and_turns()
     {
         // A new positional field on WorkingAgent filled from one row's fact (HomeFrozen from best.Agent.Frozen) would hand a
-        // surface that fact under a name the scan cannot see (lens 3 on PR 120). Every argument of the construction in
-        // WorkNow may read a row's record only for its name and its turns. Held by syntax, and only that far: a fact copied to
-        // a local first and the local passed is not seen.
+        // surface that fact under a name the scan cannot see (lens 3 on PR 120). Every argument and initialiser of whatever
+        // could build or rebuild the agent in WorkNow may read a row's record only for its name and its turns. Held by syntax,
+        // and only that far: a fact copied to a local first and the local passed is not seen. A new property on WorkingAgent
+        // is caught by the reflection test beside this one, until someone reviews it.
         var code = File.ReadAllText(RepositoryPath("src/Parley.Client/Views/WorkNow.cs"));
 
         Assert.Equal(["Name", "Turns"], RowFactsBuiltInto(code).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal));
-        Assert.Equal(
-            ["Frozen", "Name"],
-            RowFactsBuiltInto("""
-                var a = new WorkingAgent(best.Agent.Name.Value, busiest.Now, [], [], 0, posts, offers, key, HomeFrozen: best.Agent.Frozen);
-                """).Order(StringComparer.Ordinal));
     }
 
-    /// <summary>Each fact of a row's agent record (<c>x.Agent.Fact</c>) an argument of a <c>new WorkingAgent(...)</c> reads.</summary>
-    private static IEnumerable<string> RowFactsBuiltInto(string code) =>
-        CSharpSyntaxTree.ParseText(code, cancellationToken: TestContext.Current.CancellationToken)
-            .GetRoot(TestContext.Current.CancellationToken)
-            .DescendantNodes()
-            .OfType<ObjectCreationExpressionSyntax>()
-            .Where(created => created.Type is IdentifierNameSyntax { Identifier.ValueText: "WorkingAgent" })
-            .SelectMany(created => created.ArgumentList?.Arguments ?? [])
-            .SelectMany(argument => argument.DescendantNodesAndSelf().OfType<MemberAccessExpressionSyntax>())
-            .Where(access => access.Expression is MemberAccessExpressionSyntax { Name.Identifier.ValueText: "Agent" })
-            .Select(access => access.Name.Identifier.ValueText);
+    [Theory]
+    [InlineData("var a = new WorkingAgent(best.Agent.Name.Value, busiest.Now, HomeFrozen: best.Agent.Frozen);")]
+    [InlineData("var a = new Parley.Client.Views.WorkingAgent(best.Agent.Frozen);")]
+    [InlineData("WorkingAgent a = new(best.Agent.Frozen);")]
+    [InlineData("var a = new WorkingAgent(x) { Folded = best.Agent.Frozen };")]
+    [InlineData("var b = a with { Folded = best.Agent.Frozen };")]
+    [InlineData("var a = new WorkingAgent(best.Agent?.Frozen ?? false);")]
+    [InlineData("var a = new WorkingAgent(best?.Agent.Frozen ?? false);")]
+    public void Each_shape_that_builds_the_agent_from_a_rows_freeze_is_seen(string code)
+    {
+        Assert.Contains("Frozen", RowFactsBuiltInto(code));
+    }
+
+    [Fact]
+    public void The_agents_properties_are_the_ones_reviewed()
+    {
+        // A new property on WorkingAgent fails here until somebody reviews whether it carries one row's fact past the
+        // agent-wide decision (lens 3 on PR 120).
+        var properties = typeof(WorkingAgent).GetProperties(BindingFlags.Public | BindingFlags.Instance)
+            .Select(p => p.Name)
+            .Order(StringComparer.Ordinal);
+
+        Assert.Equal(
+            ["Background", "Current", "Folded", "Key", "Name", "Now", "Offers", "PartlyRead", "Posts", "Queued", "Stalled", "Tasks", "TasksProject"],
+            properties);
+    }
+
+    /// <summary>Each fact of a row's agent record (<c>x.Agent.Fact</c>) read by an argument or initialiser of whatever could
+    /// build or rebuild a <c>WorkingAgent</c>.</summary>
+    private static IEnumerable<string> RowFactsBuiltInto(string code)
+    {
+        var root = CSharpSyntaxTree.ParseText(code, cancellationToken: TestContext.Current.CancellationToken)
+            .GetRoot(TestContext.Current.CancellationToken);
+
+        // What could build or rebuild an agent: a creation naming WorkingAgent (bare or qualified), any target-typed new(...),
+        // whose type syntax cannot tell, and any with expression, whose type syntax cannot tell either. Their arguments and
+        // initialisers are read.
+        static bool NamesTheAgent(TypeSyntax type) =>
+            type is IdentifierNameSyntax { Identifier.ValueText: "WorkingAgent" }
+            || type is QualifiedNameSyntax { Right.Identifier.ValueText: "WorkingAgent" };
+
+        var built = root.DescendantNodes()
+            .Where(node => node switch
+            {
+                ObjectCreationExpressionSyntax created => NamesTheAgent(created.Type),
+                ImplicitObjectCreationExpressionSyntax => true,
+                WithExpressionSyntax => true,
+                _ => false,
+            })
+            .SelectMany(node => node switch
+            {
+                BaseObjectCreationExpressionSyntax created =>
+                    (created.ArgumentList?.Arguments.Select(a => (SyntaxNode)a) ?? []).Concat(created.Initializer?.Expressions ?? []),
+                WithExpressionSyntax with => with.Initializer.Expressions.Select(e => (SyntaxNode)e),
+                _ => [],
+            });
+
+        // x.Agent.Fact, x?.Agent.Fact (a member binding for Agent) and x.Agent?.Fact (a conditional access on x.Agent).
+        static bool IsAgent(ExpressionSyntax expression) =>
+            expression is MemberAccessExpressionSyntax { Name.Identifier.ValueText: "Agent" }
+                or MemberBindingExpressionSyntax { Name.Identifier.ValueText: "Agent" };
+
+        return built.SelectMany(part => part.DescendantNodesAndSelf())
+            .SelectMany(node => node switch
+            {
+                MemberAccessExpressionSyntax access when IsAgent(access.Expression) => [access.Name.Identifier.ValueText],
+                ConditionalAccessExpressionSyntax { Expression: var agent, WhenNotNull: var then } when IsAgent(agent) =>
+                    then.DescendantNodesAndSelf().OfType<MemberBindingExpressionSyntax>().Take(1).Select(b => b.Name.Identifier.ValueText),
+                _ => Enumerable.Empty<string>(),
+            });
+    }
 
     private static IEnumerable<string> Sources(string root, string pattern) =>
         Directory.GetFiles(root, pattern, SearchOption.AllDirectories)

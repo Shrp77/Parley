@@ -14,6 +14,10 @@
     var exchanges = alarmed.Sum(a => a.Agent.Stalled?.Owes ?? 0);
     var a = 0;
 }
+@if (Model.Unlisted)
+{
+    <p class="held-problem" data-unlisted role="alert">A project on this machine could not be listed, so it was not read.</p>
+}
 @foreach (var problem in Model.Problems)
 {
     <p class="held-problem" data-unread="@problem.Project" role="alert"><span class="alarm">@problem.Project:</span>
@@ -21,11 +25,14 @@
 }
 @if (alarmed.Count == 0)
 {
-    @* With a project that could not be read, nothing can be said of it: the sentence speaks only of what was read. *@
+    @* With a project that could not be read, or one the list of projects left out, nothing can be said of it: the sentence
+       speaks only of what was read, filtered or not. *@
     <p class="held-none" role="status" data-held-none>@(Model.Filtered
-        ? "No held-up work matches these filters."
-        : Model.Problems.Count > 0
-            ? "Nothing is held up in what could be read. A project above could not be read in full, so work there is not known."
+        ? Model.SomethingUnread
+            ? "No held-up work matches these filters in what could be read. Not every project could be read, so work there is not known."
+            : "No held-up work matches these filters."
+        : Model.SomethingUnread
+            ? "Nothing is held up in what could be read. Not every project could be read, so work there is not known."
             : "Nothing is held up. Every exchange an agent owes is being worked on, or waits on something that can move it.")</p>
 }
 else

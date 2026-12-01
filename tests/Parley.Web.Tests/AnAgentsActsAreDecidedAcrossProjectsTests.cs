@@ -676,22 +676,93 @@ public sealed class AnAgentsActsAreDecidedAcrossProjectsTests
         }
     }
 
-    [Fact]
-    public async Task With_a_project_that_could_not_be_read_nothing_held_up_never_claims_everything_is_being_worked_on()
+    [Theory]
+    [InlineData("unreachable")]
+    [InlineData("unlisted")]
+    public async Task With_a_project_not_read_no_empty_view_claims_everything_is_being_worked_on(string how)
     {
-        // shop owes nothing; warehouse's registry cannot be read. Neither page may say every exchange is being worked on,
-        // since warehouse's are not known (lens 1 on PR 120).
+        // shop owes nothing; warehouse's registry cannot be read, or a project the list of projects left out was never read.
+        // No sentence on either page may say all is well, since that project's work is not known (lens 1 on PR 120).
         using var console = new TwoProjectConsole();
-        console.Warehouse.FailsOn = "DescribeRegistry";
+
+        if (how == "unreachable")
+        {
+            console.Warehouse.FailsOn = "DescribeRegistry";
+        }
+        else
+        {
+            console.ManifestProblem = "projects/beta/project.json could not be read";
+        }
+
         using var client = console.CreateClient();
 
         var held = WebUtility.HtmlDecode(await client.GetStringAsync(new Uri("/?tab=agents&by=held&handler=HeldUp", UriKind.Relative), Ct));
+        var filtered = WebUtility.HtmlDecode(await client.GetStringAsync(new Uri("/?tab=agents&by=held&handler=HeldUp&q=refund", UriKind.Relative), Ct));
         var graph = WebUtility.HtmlDecode(await GraphAsync(console, ""));
 
         Assert.Contains("Nothing is held up in what could be read.", held, StringComparison.Ordinal);
         Assert.DoesNotContain("Every exchange an agent owes is being worked on", held, StringComparison.Ordinal);
+        Assert.Contains("No held-up work matches these filters in what could be read.", filtered, StringComparison.Ordinal);
+        Assert.Contains("In what could be read, nothing is being worked on right now, and no agent owes work.", graph, StringComparison.Ordinal);
+        Assert.DoesNotContain(">Nothing is being worked on right now", graph, StringComparison.Ordinal);
         Assert.Contains("In what could be read, no agent is working and none owes work.", graph, StringComparison.Ordinal);
         Assert.DoesNotContain("No agent is working, and none owes work.", graph, StringComparison.Ordinal);
+
+        if (how == "unlisted")
+        {
+            // Said where the work is shown, without the path: the graph, Held-up work and the Agents tab.
+            var page = WebUtility.HtmlDecode(await client.GetStringAsync(new Uri("/?tab=agents", UriKind.Relative), Ct));
+
+            Assert.Contains("A project on this machine could not be listed, so it was not read.", graph, StringComparison.Ordinal);
+            Assert.Contains("A project on this machine could not be listed, so it was not read.", held, StringComparison.Ordinal);
+            Assert.Contains("A project on this machine could not be listed, so its agents are not shown here.", page, StringComparison.Ordinal);
+            Assert.DoesNotContain("project.json", graph + held, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public async Task A_broker_that_sends_a_time_that_does_not_parse_is_its_projects_problem_and_every_other_project_still_draws()
+    {
+        // shop's export of the conversation orders owes work in carries a history read whose time does not parse; warehouse
+        // is honest, and stock there is frozen and owes exchange 7 (lens 3 on PR 120).
+        using var console = new TwoProjectConsole();
+        var now = DateTimeOffset.UtcNow;
+        console.Shop.Registry.Add(Row("orders@pc", now, Wire.AgentPresence.Startable));
+        Owe(console.Shop, 5, "billing@pc", "orders@pc", "returns", now.AddMinutes(-30));
+        console.Shop.Reads.Add(new Wire.HistoryReadRow { Reader = "orders@pc", ExchangeId = 5, CreatedUtc = "not a time", Count = 1 });
+
+        var stock = Row("stock@pc", now, Wire.AgentPresence.Running);
+        stock.FrozenUtc = Utc(now.AddMinutes(-30));
+        console.Warehouse.Registry.Add(stock);
+        Owe(console.Warehouse, 7, "billing@pc", "stock@pc", "restock", now.AddMinutes(-20));
+
+        using var client = console.CreateClient();
+        var graph = await client.GetAsync(new Uri("/Graph", UriKind.Relative), Ct);
+        var held = await client.GetAsync(new Uri("/?tab=agents&by=held&handler=HeldUp", UriKind.Relative), Ct);
+
+        Assert.Equal(HttpStatusCode.OK, graph.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, held.StatusCode);
+
+        var graphText = WebUtility.HtmlDecode(await graph.Content.ReadAsStringAsync(Ct));
+        var heldText = WebUtility.HtmlDecode(await held.Content.ReadAsStringAsync(Ct));
+
+        Assert.Contains("data-pg-node=\"a:stock@pc\"", graphText, StringComparison.Ordinal);
+        Assert.Contains("data-held-agent=\"stock@pc\"", heldText, StringComparison.Ordinal);
+        Assert.Contains("broker sent something that could not be read", graphText, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task The_graphs_filter_chips_are_the_projects_its_read_looked_at()
+    {
+        // warehouse reads at the first look and is broken at every later one. The chips come from the read's own look, so a
+        // chip never names a project the read did not read (lens 1 on PR 120).
+        using var console = new TwoProjectConsole { BreaksAfterFirstLook = true };
+        using var client = console.CreateClient();
+
+        var fragment = WebUtility.HtmlDecode(await client.GetStringAsync(new Uri("/Graph?project=warehouse", UriKind.Relative), Ct));
+
+        Assert.Contains("Project: warehouse", fragment, StringComparison.Ordinal);
+        Assert.DoesNotContain("could not be listed", fragment, StringComparison.Ordinal);
     }
 
     private static Wire.RegistryRow Row(string name, DateTimeOffset now, Wire.AgentPresence presence, bool working = false) => new()
@@ -918,6 +989,11 @@ public sealed class AnAgentsActsAreDecidedAcrossProjectsTests
         /// folder fixed while the console reads.</summary>
         public bool RepairedDuringRead { get; set; }
 
+        /// <summary>Whether warehouse's project.json reads at the first look and is broken at every later one.</summary>
+        public bool BreaksAfterFirstLook { get; set; }
+
+        private int _looks;
+
         /// <summary>What answers for shop instead of its scripted broker, when set.</summary>
         public HttpMessageHandler? ShopHandler { get; set; }
 
@@ -951,7 +1027,11 @@ public sealed class AnAgentsActsAreDecidedAcrossProjectsTests
                     ? new BrokerDirectory(
                         () => _repaired ? new ProjectsRead(both, null) : new ProjectsRead([both[0]], "warehouse/project.json could not be read"),
                         Connect)
-                    : new BrokerDirectory(both, Connect, ManifestProblem));
+                    : BreaksAfterFirstLook
+                        ? new BrokerDirectory(
+                            () => Interlocked.Increment(ref _looks) == 1 ? new ProjectsRead(both, null) : new ProjectsRead([both[0]], "warehouse/project.json could not be read"),
+                            Connect)
+                        : new BrokerDirectory(both, Connect, ManifestProblem));
             });
         }
 

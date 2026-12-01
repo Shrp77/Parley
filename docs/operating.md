@@ -141,6 +141,10 @@ phone it is under *More*.
   not stalled in another, even when the filter shows only the other.
 - Under each agent, **NOW** is work it has collected and not yet answered. A turn does not say
   which conversation it is for, so this is the closest true reading.
+- Parley reads only so much of what agents owe on each refresh. Where not all an agent owes was
+  read, nothing claims it holds nothing: a working agent with none read shows *What it holds could
+  not all be read*, a box under what was read says *and more not read*, and a stalled agent's
+  line says *OWES 3+* (the plus: there may be more than was read).
 - **QUEUED** is work sent to it that it has not collected yet, in the order it arrived, with the
   first line of what was asked. **REPLY WAITS** is work it took earlier where a reply to it, such
   as an answer to its own question, waits to be collected.

@@ -106,9 +106,16 @@
         <p class="pg-note" role="status"><strong>@problem.Project</strong> @(problem.Unreachable ? "project, unreachable." : "project, could not be read in full.") @Parley.Core.HistoryText.Neutralised(problem.Problem)</p>
     }
 
+    @if (Model.Unlisted)
+    {
+        @* Without its path: the Projects tab on All Agents says why. *@
+        <p class="pg-note" role="status" data-unlisted>A project on this machine could not be listed, so it was not read.</p>
+    }
+
     @if (picture.Working.Count == 0)
     {
-        <p class="pg-empty">Nothing is being worked on right now@(filtered ? " in what is chosen" : ""), and no agent@(filtered ? " there" : "") owes work.@(hiddenWords is null ? "" : $" {hiddenWords}.")</p>
+        @* Decided, as the list's sentence is, from whether something was not read: never "nothing" of what was not read. *@
+        <p class="pg-empty">@(Model.SomethingUnread ? "In what could be read, nothing" : "Nothing") is being worked on right now@(filtered ? " in what is chosen" : ""), and no agent@(filtered ? " there" : "") owes work.@(hiddenWords is null ? "" : $" {hiddenWords}.")@(Model.SomethingUnread ? " Not every project could be read, so work there is not known." : "")</p>
     }
     else
     {
@@ -378,8 +385,8 @@
         <h2 class="pg-list-head">What is being worked on, as a list</h2>
         @if (picture.Working.Count == 0)
         {
-            <p>@(picture.Problems.Count > 0
-                ? "In what could be read, no agent is working and none owes work. A project could not be read in full, so work there is not known."
+            <p>@(Model.SomethingUnread
+                ? "In what could be read, no agent is working and none owes work. Not every project could be read, so work there is not known."
                 : "No agent is working, and none owes work.")</p>
         }
         @foreach (var agent in picture.Working)

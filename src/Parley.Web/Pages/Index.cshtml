@@ -110,6 +110,13 @@
         <span class="tally" id="tally" role="status"></span>
         </div>
 
+        @* A project the list of projects left out is not read here at all; said, without its path, so a list that looks whole
+           is never taken for one. The Projects tab says why. *@
+        @if (Model.ManifestProblem is { Length: > 0 })
+        {
+            <p class="unreachable" role="alert" data-unlisted>A project on this machine could not be listed, so its agents are not shown here. The Projects tab says why.</p>
+        }
+
         @if (Model.ByHeld)
         {
             @* Drawn before any broker is asked, as the grid is; the page fills it and refreshes it in place. Links only: each

@@ -33,6 +33,13 @@ public sealed class GraphModel(BrokerDirectory directory) : PageModel
     /// <summary>When the brokers answered.</summary>
     public DateTimeOffset AsOf { get; private set; }
 
+    /// <summary>Whether the look at the projects that chose what to read left one out because it could not be read.</summary>
+    public bool Unlisted { get; private set; }
+
+    /// <summary>Whether something was not read: a project unreachable or read only in part, or one the list of projects left
+    /// out. The one value the picture's and the list's empty sentences are decided from.</summary>
+    public bool SomethingUnread => Picture.Problems.Count > 0 || Unlisted;
+
     /// <summary>The projects chosen in the filter.</summary>
     public IReadOnlyList<string> ChosenProjects { get; private set; } = [];
 
@@ -50,13 +57,15 @@ public sealed class GraphModel(BrokerDirectory directory) : PageModel
     {
         var token = HttpContext.RequestAborted;
         var now = DateTimeOffset.UtcNow;
-        var served = directory.Projects.Select(p => p.Name.Value).ToHashSet(StringComparer.Ordinal);
+        var (inputs, unlisted) = await WorkReading.ReadAsync(directory, now, token).ConfigureAwait(false);
+
+        // The projects the read itself looked at, so the filter's chips match what was read, never a second look.
+        var served = inputs.Select(i => i.Project).ToHashSet(StringComparer.Ordinal);
 
         ChosenProjects = [.. (project ?? []).Where(served.Contains).Distinct(StringComparer.Ordinal)];
         // Held to the name grammar, so a chip never draws a character that could reorder or hide its text.
         ChosenAgents = [.. (agent ?? []).Where(a => AgentName.TryCreate(a, out _)).Distinct(StringComparer.Ordinal).Take(200)];
-
-        var (inputs, unlisted) = await WorkReading.ReadAsync(directory, now, token).ConfigureAwait(false);
+        Unlisted = unlisted;
 
         // Held to an agent's key, an identity and machine or a name, and bounded, as the filter's agents are: only a key that
         // could be drawn is looked up.
