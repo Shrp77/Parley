@@ -53,6 +53,8 @@ The agents `WorkNow.Stalled` returns, each a card; under each, every exchange it
 | the agent | its name | `/Projects/Agent?project=P&agent=A` | always |
 | the agent | Start it | as on the menu | as on the menu |
 | the agent | Unfreeze in P | `/Projects/Act?project=P&action=unfreeze&subject=A` | P's row is frozen |
+| the agent | the line saying which project could not be read (or that a project could not be listed), so a freeze there is not known; "See its page" | `/Projects/Agent?project=P&agent=A` | Start was withheld because a registry could not be read or a project could not be listed (FR-025) |
+| the agent | Its conversations, after "N more exchanges it owes are not listed here." | `/Projects/Agents?project=P&participant=A` | it owes more than its card lists |
 | an exchange | Open at this exchange | as on the menu | always |
 | an exchange | Move to another conversation | as on the menu | always |
 | an exchange | Close without answering | a button that submits the page's copy of the Inbox's Close form, `POST /Inbox?view=closed&handler=Close` with `For=P` and `Exchange=X` | the person sent its Request (the owner, exchange #71) |

@@ -136,14 +136,18 @@
     "sdk" — not in dotnet.config, whose INI format was dropped during .NET 10 RC2.
   -->
   <!--
-    Analyzers, not dependencies: PrivateAssets keeps them off every consumer's graph, and nothing
-    they enforce reaches a shipped assembly.
+    Used by test projects only, so nothing here reaches a shipped assembly. The test framework
+    (xunit.v3, above), one analyzer and one library:
 
-    BannedApiAnalyzers bans SqliteConnection.ClearAllPools(). It is process-global and xUnit runs
+    BannedApiAnalyzers is an analyzer, not a dependency: each test project references it with
+    PrivateAssets, which keeps it off every consumer's graph. It bans SqliteConnection.ClearAllPools(). It is process-global and xUnit runs
     test classes in parallel, so under load it disposes the native handle of a connection another
     class is using, surfacing as "ObjectDisposedException: SQLitePCL.sqlite3" in whichever test is
     mid-query. The reason not to call it is invisible at the call site: the code looks local and
     is not.
+
+    Microsoft.CodeAnalysis.CSharp is a library one test project calls, to parse source as
+    syntax only; see the note beside its entry.
   -->
   <ItemGroup Label="Testing">
     <PackageVersion Include="xunit.v3" Version="4.0.0" />

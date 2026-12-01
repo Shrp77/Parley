@@ -205,10 +205,10 @@ each exchange with its conversation, number, ask and wait, and each link goes to
   names a new conversation; no entry posts, and every act that changes the deployment keeps the confirmation its page
   already asks for.
 - **FR-007**: An agent's menu MUST offer exactly, in this order: Open its page; Send it a Request; Start it (a stalled agent
-  only, FR-016); Stop after its turn and Restart after its turn (as FR-025 decides); one line, "*project* could not be read,
-  so a freeze there is not known. See its page" (or "A project could not be listed, ..."), linking to its page, only where
-  FR-025 withheld Start or Restart; Freeze or Unfreeze for each project it serves; What it is responsible for; Its
-  conversations.
+  only, FR-016); Stop after its turn and Restart after its turn (as FR-025 decides); one line, only where FR-025 withheld
+  Start or Restart, that names each project whose registry could not be read, says when a project could not be listed,
+  says a freeze there is not known, and links to its page; Freeze or Unfreeze for each project it serves; What it is
+  responsible for; Its conversations.
 - **FR-008**: A held or queued exchange's menu MUST offer: Open at this exchange; Move to another conversation; Spin off a
   new conversation from it.
 - **FR-009**: A background task's menu MUST offer its link where the agent gave one, then the agent's page.

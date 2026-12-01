@@ -364,6 +364,77 @@ public sealed class AnAgentsActsAreDecidedAcrossProjectsTests
         Assert.DoesNotContain("Asked by orders", card, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("DescribeWaiting", "before what a project's drawn agents owe is read")]
+    [InlineData("LocateExchange", "before the next exchange is located")]
+    [InlineData("Export", "before the next conversation is exported")]
+    public async Task A_read_the_browser_gave_up_on_stops_at_each_step_after_the_registries(string cancelledDuring, string where)
+    {
+        // The request is cancelled while one call of the read is answered; the read stops at the next step, not only before the
+        // next broker. Each scenario is one where nothing but that step's own check would end it: without it, the next call
+        // fails as cancelled, is caught as that call's problem, and the read finishes as if it had been asked for.
+        _ = where;
+        var broker = new ScriptedExport();
+        var now = DateTimeOffset.UtcNow;
+
+        broker.Registry.Add(new Wire.RegistryRow
+        {
+            Name = "orders@pc", Adapter = "claude-code", Tier = Wire.AgentTier.Full, Status = Wire.AgentStatus.Active,
+            Presence = Wire.AgentPresence.Running, Connected = true, TurnsReported = true,
+            TurnRunningSinceUtc = cancelledDuring == "DescribeWaiting" ? Utc(now.AddMinutes(-3)) : "",
+            LastTurnEndedUtc = cancelledDuring == "DescribeWaiting" ? "" : Utc(now.AddHours(-1)),
+        });
+
+        if (cancelledDuring != "DescribeWaiting")
+        {
+            // Two exchanges. Located: neither (so no conversation follows the locates), or each in a conversation of its own
+            // (so a second export follows the first).
+            foreach (var exchange in new long[] { 1, 2 })
+            {
+                broker.Edges.Add(new Wire.WaitingEdge { Waiter = "billing@pc", WaitedOn = "orders@pc", ExchangeId = exchange });
+
+                if (cancelledDuring == "Export")
+                {
+                    broker.Messages.Add(new Wire.Message
+                    {
+                        Id = exchange * 10, ExchangeId = exchange, Type = Wire.MessageType.Request, From = "billing@pc", To = "orders@pc",
+                        PayloadJson = """{"ask":"Refund the order"}""", ConversationId = $"c{exchange}", CreatedUtc = Utc(now.AddMinutes(-exchange)),
+                    });
+                }
+            }
+        }
+
+        using var gaveUp = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+        using var handler = new CancelOn(broker, "/parley.v1.Operators/" + cancelledDuring, gaveUp);
+        using var directory = new BrokerDirectory(
+            [new ProjectSettings(ProjectName.Create("shop"), "shop.db", "http://127.0.0.1:5405", null)],
+            address => GrpcChannel.ForAddress(address, new GrpcChannelOptions { HttpHandler = handler, DisposeHttpClient = false }));
+
+        var reading = Parley.Web.Pages.WorkReading.ReadAsync(directory, now, gaveUp.Token);
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => reading.WaitAsync(TimeSpan.FromSeconds(20), Ct));
+        Assert.True(handler.Cancelled, $"The scenario never reached {cancelledDuring}.");
+    }
+
+    /// <summary>Answers every call, and cancels the read the first time one call to <paramref name="path"/> is answered.</summary>
+    private sealed class CancelOn(HttpMessageHandler inner, string path, CancellationTokenSource read) : DelegatingHandler(inner)
+    {
+        public bool Cancelled { get; private set; }
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var response = await base.SendAsync(request, cancellationToken);
+
+            if (!Cancelled && request.RequestUri!.AbsolutePath == path)
+            {
+                Cancelled = true;
+                await read.CancelAsync();
+            }
+
+            return response;
+        }
+    }
+
     /// <summary>A broker that accepts every call and never answers, until the call is cancelled.</summary>
     private sealed class Hangs : HttpMessageHandler
     {

@@ -35,9 +35,9 @@ public sealed partial class OfferedActsReadOneDecisionTests
     /// is a member of its own, and why that is not an act decided from one.</summary>
     private static readonly Dictionary<string, string> MayReadRows = new(StringComparer.Ordinal)
     {
-        ["GraphMenus.FreezeEntries(WorkingAgent agent)"] = "Freeze and Unfreeze are per project, as a freeze is kept (SPEC.md §14).",
-        ["GraphMenus.TaskPage(WorkingAgent agent)"] = "Finds the agent's name in the project that named its tasks; offers no act.",
-        ["IndexModel.Searched(HeldUpAgent agent, string q)"] = "Matches the person's search against the agent's name in any project; offers no act.",
+        ["Parley.Web.Pages.GraphMenus.FreezeEntries(WorkingAgent)"] = "Freeze and Unfreeze are per project, as a freeze is kept (SPEC.md §14).",
+        ["Parley.Web.Pages.GraphMenus.TaskPage(WorkingAgent)"] = "Finds the agent's name in the project that named its tasks; offers no act.",
+        ["Parley.Web.Pages.IndexModel.Searched(HeldUpAgent, string)"] = "Matches the person's search against the agent's name in any project; offers no act.",
     };
 
     /// <summary>The names that reach an agent's rows: the list of them, and a row by its type.</summary>
@@ -81,19 +81,32 @@ public sealed partial class OfferedActsReadOneDecisionTests
     {
         var root = RepositoryPath("src/Parley.Web");
         var found = new List<string>();
+        var allowed = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
 
         foreach (var path in Sources(root, "*.cs"))
         {
-            foreach (var (line, member) in Reads(File.ReadAllText(path)))
+            foreach (var (line, member, declared) in ReadsDeclared(File.ReadAllText(path)))
             {
                 if (member is null || !MayReadRows.ContainsKey(member))
                 {
                     found.Add($"{Path.GetRelativePath(root, path)}:{line} ({member ?? "in no member: a type's own declaration"})");
+
+                    continue;
                 }
+
+                // Where each allowed member is declared, so one declared twice, or never, is found below.
+                (allowed.TryGetValue(member, out var at) ? at : allowed[member] = []).Add($"{path}@{declared}");
             }
         }
 
         Assert.True(found.Count == 0, "An agent's rows are read outside the agent-wide decision: " + string.Join(", ", found));
+
+        // A floor under the scan: every allowance is a member that reads the rows, declared exactly once. An entry that names
+        // nothing (a renamed member, a wrong namespace) or two (a copy elsewhere) fails here rather than allowing nothing, or
+        // more than was argued for (lens 3, round 8 on #120).
+        Assert.All(MayReadRows.Keys, key => Assert.True(
+            allowed.TryGetValue(key, out var at) && at.Count == 1,
+            $"{key} is allowed to read the rows, and is declared {(allowed.TryGetValue(key, out var n) ? n.Count : 0)} times reading them."));
     }
 
     [Fact]
@@ -130,7 +143,7 @@ public sealed partial class OfferedActsReadOneDecisionTests
             }
             """;
 
-        Assert.Equal(new (int, string?)[] { (5, "GraphMenus.Agent(WorkingAgent agent)") }, Reads(Source));
+        Assert.Equal(new (int, string?)[] { (5, "GraphMenus.Agent(WorkingAgent)") }, Reads(Source));
     }
 
     [Fact]
@@ -145,7 +158,7 @@ public sealed partial class OfferedActsReadOneDecisionTests
             }
             """;
 
-        Assert.Equal(new (int, string?)[] { (4, "GraphMenus.Agent(WorkingAgent agent, bool external)") }, Reads(Source));
+        Assert.Equal(new (int, string?)[] { (4, "GraphMenus.Agent(WorkingAgent, bool)") }, Reads(Source));
     }
 
     [Fact]
@@ -175,10 +188,10 @@ public sealed partial class OfferedActsReadOneDecisionTests
         Assert.Equal(
             new (int, string?)[]
             {
-                (7, "GraphMenus.TaskPage(WorkingAgent agent)"),
+                (7, "GraphMenus.TaskPage(WorkingAgent)"),
                 (11, "GraphMenus.Count"),
                 (13, "GraphMenus.Field"),
-                (15, "GraphMenus.Pair(WorkingAgent agent)"),
+                (15, "GraphMenus.Pair(WorkingAgent)"),
             },
             Reads(Source));
     }
@@ -188,6 +201,8 @@ public sealed partial class OfferedActsReadOneDecisionTests
     {
         // An overload that picks a row and hands it on would otherwise pass as the allowed member.
         const string Source = """
+            namespace Parley.Web.Pages;
+
             public static class GraphMenus
             {
                 public static string TaskPage(WorkingAgent agent) => agent.Posts[0].Name;
@@ -208,14 +223,62 @@ public sealed partial class OfferedActsReadOneDecisionTests
         Assert.Equal(
             new (int, string?)[]
             {
-                (3, "GraphMenus.TaskPage(WorkingAgent agent)"),
-                (5, "GraphMenus.TaskPage(WorkingAgent agent, string action)"),
-                (9, "GraphMenus.GraphMenus(WorkingAgent agent)"),
-                (13, null),
+                (5, "Parley.Web.Pages.GraphMenus.TaskPage(WorkingAgent)"),
+                (7, "Parley.Web.Pages.GraphMenus.TaskPage(WorkingAgent, string)"),
+                (11, "Parley.Web.Pages.GraphMenus.GraphMenus(WorkingAgent)"),
+                (15, null),
             },
             reads);
         Assert.True(MayReadRows.ContainsKey(reads[0].Member!));
         Assert.False(MayReadRows.ContainsKey(reads[1].Member!));
+    }
+
+    [Fact]
+    public void A_generic_overload_a_nested_type_and_a_type_of_the_same_name_in_another_namespace_are_members_of_their_own()
+    {
+        // Each has the name of an allowed member, and none is it (lens 3, round 8 on #120).
+        const string Pages = """
+            namespace Parley.Web.Pages;
+
+            public static class GraphMenus
+            {
+                public static string TaskPage<T>(WorkingAgent agent) => agent.Posts[0].Name;
+            }
+
+            public static class Outer
+            {
+                public static class GraphMenus
+                {
+                    private static IEnumerable<int> FreezeEntries(WorkingAgent agent) => agent.Posts.Select(p => 1);
+                }
+            }
+
+            public sealed class Generic<T>
+            {
+                public static string TaskPage(WorkingAgent agent) => agent.Posts[0].Name;
+            }
+            """;
+        const string Projects = """
+            namespace Parley.Web.Pages.Projects
+            {
+                public sealed class IndexModel
+                {
+                    private static HeldUpAgent? Searched(HeldUpAgent agent, string q) => agent.Agent.Posts.Count > 0 ? agent : null;
+                }
+            }
+            """;
+
+        var reads = Reads(Pages).Concat(Reads(Projects)).Select(r => r.Member!).ToList();
+
+        Assert.Equal(
+            [
+                "Parley.Web.Pages.GraphMenus.TaskPage``1(WorkingAgent)",
+                "Parley.Web.Pages.Outer.GraphMenus.FreezeEntries(WorkingAgent)",
+                "Parley.Web.Pages.Generic`1.TaskPage(WorkingAgent)",
+                "Parley.Web.Pages.Projects.IndexModel.Searched(HeldUpAgent, string)",
+            ],
+            reads);
+        Assert.All(reads, member => Assert.False(MayReadRows.ContainsKey(member), member));
     }
 
     [Fact]
@@ -233,12 +296,13 @@ public sealed partial class OfferedActsReadOneDecisionTests
     [GeneratedRegex(@"\bPosts\b|\bAgentPost\b")]
     private static partial Regex RowWord();
 
-    /// <summary>Every read of an agent's rows in C# source: the line it is on, and the member it is in as
-    /// <c>Type.Member(parameters)</c> for a method or constructor and <c>Type.Member</c> for a property or field, or null
-    /// where it is in no member.</summary>
-    /// <remarks>The parameter list is part of the name, so an overload of a member that may read rows is a member of its own
-    /// and must be argued for.</remarks>
-    private static List<(int Line, string? Member)> Reads(string text)
+    /// <summary>Every read of an agent's rows in C# source: the line it is on, and the member it is in (<see cref="Member"/>),
+    /// or null where it is in no member.</summary>
+    private static List<(int Line, string? Member)> Reads(string text) =>
+        [.. ReadsDeclared(text).Select(r => (r.Line, r.Member))];
+
+    /// <summary>As <see cref="Reads"/>, with where the member each read is in is declared.</summary>
+    private static List<(int Line, string? Member, int Declared)> ReadsDeclared(string text)
     {
         var root = CSharpSyntaxTree.ParseText(text, cancellationToken: TestContext.Current.CancellationToken)
             .GetRoot(TestContext.Current.CancellationToken);
@@ -248,22 +312,53 @@ public sealed partial class OfferedActsReadOneDecisionTests
             .. root.DescendantNodes()
                 .OfType<IdentifierNameSyntax>()
                 .Where(name => RowNames.Contains(name.Identifier.ValueText))
-                .Select(name => (name.GetLocation().GetLineSpan().StartLinePosition.Line + 1, Member(name))),
+                .Select(name => (
+                    name.GetLocation().GetLineSpan().StartLinePosition.Line + 1,
+                    Member(name),
+                    Enclosing(name)?.SpanStart ?? -1)),
         ];
     }
 
-    /// <summary>The member a node is in, named as <see cref="Reads"/> names it, or null.</summary>
+    /// <summary>The method, constructor, property or field a node is in; a local function counts for its member.</summary>
+    private static MemberDeclarationSyntax? Enclosing(SyntaxNode node) =>
+        node.Ancestors().OfType<MemberDeclarationSyntax>()
+            .FirstOrDefault(m => m is not BaseTypeDeclarationSyntax and not BaseNamespaceDeclarationSyntax);
+
+    /// <summary>The member a node is in, as a key no other member shares: the namespace, every containing type with its
+    /// generic arity, the member's name, its type-parameter count and its parameter types, as in
+    /// <c>Parley.Web.Pages.GraphMenus.TaskPage(WorkingAgent)</c>, <c>Outer`1.Inner.Run``1(string)</c> or
+    /// <c>Parley.Web.Pages.IndexModel.Count</c>; null where it is in no member.</summary>
+    /// <remarks>
+    /// <b>Qualified in full</b> (lens 3, round 8 on #120). A bare type name let a generic overload, a nested type of the same
+    /// name, or a page model of the same name in another folder's namespace (Razor gives each folder its own
+    /// <c>IndexModel</c>) pass as the member that was argued for.
+    /// </remarks>
     private static string? Member(SyntaxNode node)
     {
-        var type = node.Ancestors().OfType<BaseTypeDeclarationSyntax>().FirstOrDefault()?.Identifier.ValueText;
-        var member = node.Ancestors().OfType<MemberDeclarationSyntax>().FirstOrDefault(m => m is not BaseTypeDeclarationSyntax);
+        if (Enclosing(node) is not { } member)
+        {
+            return null;
+        }
+
+        var types = member.Ancestors().OfType<BaseTypeDeclarationSyntax>().Reverse()
+            .Select(t => t.Identifier.ValueText + (t is TypeDeclarationSyntax { TypeParameterList: { } generic } ? "`" + generic.Parameters.Count : ""))
+            .ToList();
+
+        if (types.Count == 0)
+        {
+            return null;
+        }
+
+        var space = member.Ancestors().OfType<BaseNamespaceDeclarationSyntax>().Reverse().Select(n => n.Name.ToString());
 
         static string Parameters(ParameterListSyntax list) =>
-            "(" + string.Join(", ", list.Parameters.Select(p => $"{p.Type} {p.Identifier.ValueText}")) + ")";
+            "(" + string.Join(", ", list.Parameters.Select(p => string.Concat((p.Type?.ToString() ?? "").Where(c => !char.IsWhiteSpace(c))))) + ")";
+
+        static string Generic(TypeParameterListSyntax? list) => list is { } l ? "``" + l.Parameters.Count : "";
 
         var name = member switch
         {
-            MethodDeclarationSyntax method => method.Identifier.ValueText + Parameters(method.ParameterList),
+            MethodDeclarationSyntax method => method.Identifier.ValueText + Generic(method.TypeParameterList) + Parameters(method.ParameterList),
             ConstructorDeclarationSyntax constructor => constructor.Identifier.ValueText + Parameters(constructor.ParameterList),
             PropertyDeclarationSyntax property => property.Identifier.ValueText,
             FieldDeclarationSyntax field => string.Join(", ", field.Declaration.Variables.Select(v => v.Identifier.ValueText)),
@@ -271,7 +366,7 @@ public sealed partial class OfferedActsReadOneDecisionTests
             _ => null,
         };
 
-        return type is null || name is null ? null : $"{type}.{name}";
+        return name is null ? null : string.Join('.', space.Concat(types).Append(name));
     }
 
     /// <summary>Markup with every Razor comment made spaces, however many lines it spans, and nothing else changed.</summary>
