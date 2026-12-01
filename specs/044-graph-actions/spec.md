@@ -249,10 +249,14 @@ each exchange with its conversation, number, ask and wait, and each link goes to
   left running by a node that is gone, or while its process runs in any. Stop after its turn is offered while its process
   runs, Parley started it and a node holds it (no row says open outside Parley or left running), in a project whose own
   row is not frozen. Restart after its turn is offered where Stop is, and never while any row is frozen, since a restart
-  asked where its own row is free would run the one process against the person's freeze (SPEC.md §14). While any project
-  the console serves could not be read in full, its registry or its work, neither Start nor Restart is offered for any
-  agent, because a freeze there is not known; Stop is kept, and the menu and the Held-up card say in one line which project
-  could not be read, so a freeze there is not known, linking to the agent's own page. Freeze or Unfreeze is offered once
+  asked where its own row is free would run the one process against the person's freeze (SPEC.md §14). A freeze is kept
+  in a project's registry, so while any project's registry could not be read, or the console's list of projects left a
+  project out because it could not be read, neither Start nor Restart is offered for any agent, because a freeze there is
+  not known. Stop is kept. Any other part of a read that failed or was bounded (the 100-exchange and 30-conversation
+  limits, a conversation that could not be found or exported) stays a note and withholds nothing. An agent that would
+  otherwise have been offered Start or Restart is told in one line, in its menu and on its Held-up card, which project
+  could not be read (or that a project could not be listed), so a freeze there is not known, linking to its own page; an
+  agent that would not have been offered either is told nothing. Freeze or Unfreeze is offered once
   for each project, from that project's row, as a freeze is kept. The links (its page, Send it a Request, what it is
   responsible for, its conversations) open in a project the filter leaves, chosen in this order: the one it is working in,
   then the best presence rank, then where it owes the most, then by name; they name that project where the agent serves

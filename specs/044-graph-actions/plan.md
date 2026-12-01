@@ -22,7 +22,8 @@ From [research.md](research.md):
    project's row before the filter chooses what is drawn, and holds it as `WorkingAgent.Offers`; `AgentPost` keeps only
    the project, the name and its freeze. Start never while any row is frozen, open outside Parley, left running or
    running; Stop from the first project whose own row is free; Restart where Stop is, never while any row is frozen;
-   neither Start nor Restart while any project could not be read (`Offers.Unread`, said in the menu and on the card);
+   neither Start nor Restart while any project's registry could not be read (`Offers.Unread`) or a project could not be
+   listed (`Offers.Unlisted`), said in the menu and on the card only where one was withheld (`Offers.Withheld`);
    Freeze or Unfreeze per row; the links in `Offers.Home` (working, then presence rank, then owes most), named for it. `GraphMenus` and `_HeldUpCard` read every act
    there, and `OfferedActsReadOneDecisionTests` fails a member of the web console that reads an agent's rows outside the
    few it names with a reason. The agent's box and fold are keyed by `WorkingAgent.Key`, its identity and machine.

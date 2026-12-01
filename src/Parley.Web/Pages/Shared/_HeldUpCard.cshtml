@@ -34,7 +34,8 @@
     </div>
     @if (GraphMenus.Unknown(agent) is { } unknown)
     {
-        @* A project that could not be read may hold a freeze on it, so Start is not offered (FR-025); said, not left out. *@
+        @* A registry that could not be read, or a project that could not be listed, may hold a freeze on it, so Start is not
+           offered (FR-025); said, not left out. *@
         <p class="held-unknown" data-held-unknown><a href="@unknown.Href">@unknown.Label</a></p>
     }
     @if (held.Lines.Count > 0)

@@ -62,7 +62,8 @@ public sealed class GraphModel(BrokerDirectory directory) : PageModel
         // could be drawn is looked up.
         var folded = (fold ?? []).Where(WorkNow.IsAgentKey).Distinct(StringComparer.Ordinal).Take(200).ToHashSet(StringComparer.Ordinal);
 
-        Picture = WorkNow.Build(inputs, now, ChosenProjects, ChosenAgents, narrow, folded);
+        // A project the list of projects left out could not be read at all, so a freeze in it is not known (FR-025).
+        Picture = WorkNow.Build(inputs, now, ChosenProjects, ChosenAgents, narrow, folded, unlisted: directory.ManifestProblem is not null);
         AsOf = DateTimeOffset.Now;
 
         return Page();

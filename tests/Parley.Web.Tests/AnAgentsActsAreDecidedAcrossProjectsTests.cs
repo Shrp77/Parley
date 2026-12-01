@@ -254,6 +254,65 @@ public sealed class AnAgentsActsAreDecidedAcrossProjectsTests
         }
     }
 
+    [Theory]
+    [InlineData("")]
+    [InlineData("shop")]
+    public async Task A_project_the_list_of_projects_left_out_withholds_start_on_both_surfaces_and_each_says_why(string filter)
+    {
+        // A third project's project.json is broken, so the console lists shop and warehouse only; orders may be frozen there.
+        using var console = new TwoProjectConsole { ManifestProblem = "projects holds something that is not a usable project, and it was left out" };
+        var key = Script(console, Wire.AgentPresence.Startable);
+        console.Warehouse.Registry[0].FrozenUtc = "";
+
+        const string Why = "A project could not be listed, so a freeze there is not known. See its page";
+        var (menu, listed) = AgentMenus(await GraphAsync(console, filter), key);
+        var card = await CardAsync(console, filter);
+
+        foreach (var drawn in new[] { menu, listed, card })
+        {
+            Assert.DoesNotContain("action=start", drawn, StringComparison.Ordinal);
+            Assert.Contains(Why, WebUtility.HtmlDecode(drawn), StringComparison.Ordinal);
+        }
+
+        // Listed in full, the same agent is offered its start.
+        using var whole = new TwoProjectConsole();
+        var wholeKey = Script(whole, Wire.AgentPresence.Startable);
+        whole.Warehouse.Registry[0].FrozenUtc = "";
+
+        Assert.Contains("action=start", AgentMenus(await GraphAsync(whole, filter), wholeKey).Menu, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task An_agent_owing_more_exchanges_than_are_read_is_still_offered_its_start()
+    {
+        // The 100-exchange bound is a note about the picture, not a registry that could not be read (lens 1, round 5 on #120).
+        using var console = new TwoProjectConsole();
+        var now = DateTimeOffset.UtcNow;
+        console.Shop.Registry.Add(new Wire.RegistryRow
+        {
+            Name = "orders@pc", Adapter = "claude-code", Tier = Wire.AgentTier.Full, Status = Wire.AgentStatus.Active,
+            Presence = Wire.AgentPresence.Startable, TurnsReported = true, LastTurnEndedUtc = Utc(now.AddHours(-2)),
+        });
+
+        for (var n = 1; n <= 101; n++)
+        {
+            console.Shop.Messages.Add(new Wire.Message
+            {
+                Id = n, ExchangeId = n, Type = Wire.MessageType.Request, From = "billing@pc", To = "orders@pc",
+                PayloadJson = """{"ask":"Refund the order"}""", ConversationId = "returns", CreatedUtc = Utc(now.AddMinutes(-200 + n)),
+            });
+            console.Shop.Edges.Add(new Wire.WaitingEdge { Waiter = "billing@pc", WaitedOn = "orders@pc", ExchangeId = n });
+        }
+
+        var graph = await GraphAsync(console, "");
+        var (menu, _) = AgentMenus(graph, "orders@pc");
+
+        Assert.Contains("Only the oldest 100 of 101 exchanges", graph, StringComparison.Ordinal);
+        Assert.Contains(Act("shop", "start"), menu, StringComparison.Ordinal);
+        Assert.DoesNotContain("could not be read", WebUtility.HtmlDecode(menu), StringComparison.Ordinal);
+        Assert.Contains("action=start", await CardAsync(console, ""), StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task Held_up_work_opened_inside_a_project_with_nothing_held_up_says_nothing_is_held_up()
     {
@@ -299,6 +358,9 @@ public sealed class AnAgentsActsAreDecidedAcrossProjectsTests
 
         public ScriptedExport Warehouse { get; } = new();
 
+        /// <summary>What the list of projects says it left out, as a broken project.json makes it say.</summary>
+        public string? ManifestProblem { get; set; }
+
         protected override void ConfigureWebHost(IWebHostBuilder builder)
         {
             builder.ConfigureServices(services =>
@@ -315,7 +377,8 @@ public sealed class AnAgentsActsAreDecidedAcrossProjectsTests
                         {
                             HttpHandler = address.Contains("5406", StringComparison.Ordinal) ? Warehouse : Shop,
                             DisposeHttpClient = false,
-                        })));
+                        }),
+                    ManifestProblem));
             });
         }
     }

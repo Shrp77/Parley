@@ -584,13 +584,11 @@ public sealed class WorkNowStallTests
         Assert.Equal("beta", Assert.Single(WorkNow.Build(inputs, Now).Working).Offers.Home.Project);
     }
 
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public void While_a_project_cannot_be_read_no_start_or_restart_is_offered_and_stop_is(bool registry)
+    [Fact]
+    public void While_a_projects_registry_cannot_be_read_no_start_or_restart_is_offered_and_stop_is()
     {
-        // A freeze in gamma is not known, whether its registry or only its work could not be read (lens 1, round 4 on #120).
-        var gamma = new WorkInput("gamma", registry ? null : [], [], "the broker did not answer", null);
+        // A freeze is kept in the registry, and gamma's could not be read, so one there is not known (lens 1, round 4 on #120).
+        var gamma = new WorkInput("gamma", null, [], "the broker did not answer", null);
 
         var idle = AcrossTwo(Agent("orders@pc", Idle), Agent("orders@pc", Idle), gamma);
         var startable = AcrossTwo(Agent("orders@pc", Idle, AgentPresence.Startable), Agent("orders@pc", Idle, AgentPresence.Startable), gamma);
@@ -606,6 +604,79 @@ public sealed class WorkNowStallTests
         Assert.Equal("alpha", read.Offers.Restart?.Project);
         Assert.Null(read.Offers.Unknown);
         Assert.Equal("alpha", AcrossTwo(Agent("orders@pc", Idle, AgentPresence.Startable), Agent("orders@pc", Idle, AgentPresence.Startable)).Offers.Start?.Project);
+    }
+
+    [Theory]
+    [InlineData("Only the oldest 100 of 101 exchanges its working agents owe are shown.")]
+    [InlineData("the broker did not answer")]
+    public void A_read_of_work_that_was_bounded_or_failed_withholds_nothing(string problem)
+    {
+        // The registry answered, so every freeze is known; one busy agent with 101 open exchanges, or a failed read of a
+        // conversation, says nothing about a freeze (lens 1, round 5 on #120).
+        var identity = AgentIdentity.Mint();
+        var inputs = new[]
+        {
+            new WorkInput("alpha", [Agent("orders@pc", Idle, AgentPresence.Startable) with { Identity = identity }], [], problem, [Edge("billing@pc", "orders@pc", 5)]),
+            new WorkInput("beta", [Agent("billing@pc", Idle)], [], problem, [Edge("orders@pc", "billing@pc", 6)]),
+        };
+
+        var picture = WorkNow.Build(inputs, Now);
+        var orders = Assert.Single(picture.Working, a => a.Name == "orders@pc");
+        var billing = Assert.Single(picture.Working, a => a.Name == "billing@pc");
+
+        Assert.Equal("alpha", orders.Offers.Start?.Project);
+        Assert.Equal("beta", billing.Offers.Restart?.Project);
+        Assert.Empty(orders.Offers.Unread);
+        Assert.Null(orders.Offers.Unknown);
+    }
+
+    [Fact]
+    public void A_project_the_list_of_projects_left_out_withholds_start_and_restart_and_says_so()
+    {
+        // beta's project.json is broken, so the console lists alpha only; orders may be frozen in beta.
+        var inputs = new[] { new WorkInput("alpha", [Agent("orders@pc", Idle, AgentPresence.Startable), Agent("billing@pc", Idle)], [], null, [Edge("billing@pc", "orders@pc", 5), Edge("orders@pc", "billing@pc", 6)]) };
+
+        var listed = WorkNow.Build(inputs, Now);
+        var unlisted = WorkNow.Build(inputs, Now, unlisted: true);
+
+        Assert.NotNull(Assert.Single(listed.Working, a => a.Name == "orders@pc").Offers.Start);
+        Assert.NotNull(Assert.Single(listed.Working, a => a.Name == "billing@pc").Offers.Restart);
+
+        var orders = Assert.Single(unlisted.Working, a => a.Name == "orders@pc");
+        var billing = Assert.Single(unlisted.Working, a => a.Name == "billing@pc");
+        Assert.Null(orders.Offers.Start);
+        Assert.Null(billing.Offers.Restart);
+        Assert.Equal("alpha", billing.Offers.Stop?.Project);
+        Assert.Equal("A project could not be listed, so a freeze there is not known", orders.Offers.Unknown);
+        Assert.Equal("A project could not be listed, so a freeze there is not known", billing.Offers.Unknown);
+        Assert.Single(WorkNow.Stalled(inputs, Now, unlisted: true), a => a.Name == "orders@pc" && a.Offers.Start is null);
+    }
+
+    [Fact]
+    public void Only_an_agent_that_would_have_been_offered_start_or_restart_is_told_why_not()
+    {
+        var gamma = new WorkInput("gamma", null, [], "down", null);
+
+        // Frozen, open outside Parley, or with no process a node holds and nothing to start: nothing was withheld.
+        Assert.Null(AcrossTwo(Agent("orders@pc", Idle, AgentPresence.Startable, frozen: Now), Agent("orders@pc", Idle, AgentPresence.Startable), gamma).Offers.Unknown);
+        Assert.Null(AcrossTwo(Agent("orders@pc", null, outside: true), Agent("orders@pc", null, outside: true), gamma).Offers.Unknown);
+        Assert.Null(AcrossTwo(Agent("orders@pc", Idle, AgentPresence.Stranded), Agent("orders@pc", Idle, AgentPresence.Stranded), gamma).Offers.Unknown);
+
+        // Every unread project is still listed, for whoever reads it.
+        Assert.Equal(["gamma"], AcrossTwo(Agent("orders@pc", Idle, AgentPresence.Stranded), Agent("orders@pc", Idle, AgentPresence.Stranded), gamma).Offers.Unread);
+
+        // Would have been offered Start, or Restart: told.
+        Assert.NotNull(AcrossTwo(Agent("orders@pc", Idle, AgentPresence.Startable), Agent("orders@pc", Idle, AgentPresence.Startable), gamma).Offers.Unknown);
+        Assert.NotNull(AcrossTwo(Agent("orders@pc", Idle), Agent("orders@pc", Idle), gamma).Offers.Unknown);
+    }
+
+    [Fact]
+    public void The_line_naming_what_could_not_be_read_is_neutralised()
+    {
+        var post = new AgentPost("alpha", "orders@pc", false);
+        var offers = new AgentOffers(post, null, null, null, false, 1, ["be" + (char)0x202E + "ta"], Unlisted: true, Withheld: true);
+
+        Assert.Equal("be ta could not be read and a project could not be listed, so a freeze there is not known", offers.Unknown);
     }
 
     [Fact]

@@ -84,31 +84,63 @@ public sealed record AgentPost(string Project, string Name, bool Frozen);
 /// <param name="Home">Where its page, the Request form, what it is responsible for and its conversations open: a project the
 /// filter left, at work there first, then by its standing's rank, then where it owes the most.</param>
 /// <param name="Start">Where Start it is offered, or null: a stalled agent with no process running in any project, no row
-/// frozen, open outside Parley or left running by a node that is gone, and no project unread, in the first project whose
+/// frozen, open outside Parley or left running by a node that is gone, and every project listed and its registry read, in the first project whose
 /// node can start it.</param>
 /// <param name="Stop">Where Stop after its turn is offered, or null: its process runs, Parley started it and a node holds it,
 /// in a project whose own row is not frozen, so that project's broker stops it.</param>
 /// <param name="Restart">Where Restart after its turn is offered, or null: where Stop is, and only when no row is frozen and
-/// every project was read.</param>
+/// every project's registry was read.</param>
 /// <param name="Frozen">Whether a person froze it in any project it serves.</param>
 /// <param name="Projects">How many projects serve it, so a link names its project where there is more than one.</param>
-/// <param name="Unread">Every project the console serves that could not be read in full, in order: a freeze on the agent
+/// <param name="Unread">Every project the console serves whose registry could not be read, in order: a freeze on the agent
 /// there is not known, so neither Start nor Restart is offered while there is one.</param>
+/// <param name="Unlisted">Whether the console's list of projects left one out because it could not be read, so a freeze in
+/// it is not known either.</param>
+/// <param name="Withheld">Whether Start or Restart would have been offered but for <paramref name="Unread"/> or
+/// <paramref name="Unlisted"/>: the only agent whose menu says why.</param>
 /// <remarks>
 /// <b>One process, so one decision</b> (SPEC.md §4.1.1, §14). Every row of an agent is the same repository on the same
 /// machine. A start or restart asked where its own row is free would launch that process against a freeze recorded in
-/// another project, and the filter only chooses what is drawn, so it cannot change what is offered. A project that could not
-/// be read may hold such a freeze, so it withholds both too; Stop only agrees with a freeze and is kept. Every surface that
-/// offers an act on an agent reads it here.
+/// another project, and the filter only chooses what is drawn, so it cannot change what is offered. A freeze is kept in a
+/// project's registry, so a registry, or a project, that could not be read may hold one, and it withholds both too; any
+/// other part of a read that failed or was bounded says nothing about a freeze and withholds nothing. Stop only agrees with
+/// a freeze and is kept. Every surface that offers an act on an agent reads it here.
 /// </remarks>
 public sealed record AgentOffers(
-    AgentPost Home, AgentPost? Start, AgentPost? Stop, AgentPost? Restart, bool Frozen, int Projects, IReadOnlyList<string> Unread)
+    AgentPost Home,
+    AgentPost? Start,
+    AgentPost? Stop,
+    AgentPost? Restart,
+    bool Frozen,
+    int Projects,
+    IReadOnlyList<string> Unread,
+    bool Unlisted = false,
+    bool Withheld = false)
 {
-    /// <summary>Why Start and Restart are withheld for a project that could not be read, in one plain line, or null when
-    /// every project was read.</summary>
-    public string? Unknown => Unread.Count == 0
-        ? null
-        : $"{(Unread.Count == 1 ? Unread[0] : string.Join(", ", Unread.Take(Unread.Count - 1)) + " and " + Unread[^1])} could not be read, so a freeze there is not known";
+    /// <summary>Why Start or Restart is withheld, in one plain line, or null where nothing was withheld.</summary>
+    /// <remarks>Neutralised as it is built: a project's name keeps to its grammar today, but the line is drawn text and must
+    /// not depend on where every part of it came from.</remarks>
+    public string? Unknown
+    {
+        get
+        {
+            if (!Withheld || (Unread.Count == 0 && !Unlisted))
+            {
+                return null;
+            }
+
+            var named = Unread.Count == 0 ? null
+                : (Unread.Count == 1 ? Unread[0] : string.Join(", ", Unread.Take(Unread.Count - 1)) + " and " + Unread[^1]) + " could not be read";
+            var why = (named, Unlisted) switch
+            {
+                (null, _) => "A project could not be listed",
+                (_, true) => named + " and a project could not be listed",
+                _ => named,
+            };
+
+            return HistoryText.Neutralised(why + ", so a freeze there is not known");
+        }
+    }
 
     /// <summary>Where a link opens, in words, where the agent serves more than one project: <c> in alpha</c>; else nothing.</summary>
     /// <param name="post">Where it opens.</param>
@@ -314,6 +346,8 @@ public static class WorkNow
     /// <param name="agents">The agent names chosen in the filter; none chosen is every agent.</param>
     /// <param name="narrow">Whether to draw one column, for a narrow panel.</param>
     /// <param name="folded">The agents the person folded, by <see cref="WorkingAgent.Key"/>, so only their own box is drawn.</param>
+    /// <param name="unlisted">Whether the console's list of projects left one out because it could not be read
+    /// (<c>BrokerDirectory.ManifestProblem</c>), so a freeze in it is not known.</param>
     /// <returns>The picture.</returns>
     public static WorkPicture Build(
         IReadOnlyList<WorkInput> inputs,
@@ -321,7 +355,8 @@ public static class WorkNow
         IReadOnlyCollection<string>? projects = null,
         IReadOnlyCollection<string>? agents = null,
         bool narrow = false,
-        IReadOnlyCollection<string>? folded = null)
+        IReadOnlyCollection<string>? folded = null,
+        bool unlisted = false)
     {
         ArgumentNullException.ThrowIfNull(inputs);
 
@@ -345,10 +380,10 @@ public static class WorkNow
             .SelectMany(i => (i.Agents ?? []).Where(Counts).Select(a => (Input: i, Agent: a)))
             .GroupBy(r => Key(r.Agent), StringComparer.Ordinal);
 
-        // A project that could not be read in full may hold a freeze on any agent, so no Start or Restart is offered while
-        // there is one (FR-025).
+        // A project whose registry could not be read may hold a freeze on any agent, so no Start or Restart is offered while
+        // there is one (FR-025). A freeze is kept in the registry, so a bounded or failed read of work withholds nothing.
         var unread = inputs
-            .Where(i => i.Problem is not null)
+            .Where(i => i.Agents is null)
             .Select(i => i.Project)
             .Distinct(StringComparer.Ordinal)
             .Order(StringComparer.Ordinal)
@@ -406,7 +441,7 @@ public static class WorkNow
 
             var key = group.Key;
             var (posts, offers) = Offer(
-                [.. all.Select(s => (s.Input.Project, s.Agent))], best.Input.Project, standings.Select(s => s.Input.Project), stall is not null, unread);
+                [.. all.Select(s => (s.Input.Project, s.Agent))], best.Input.Project, standings.Select(s => s.Input.Project), stall is not null, unread, unlisted);
 
             working.Add(new WorkingAgent(
                 best.Agent.Name.Value,
@@ -466,6 +501,7 @@ public static class WorkNow
     /// <param name="now">Now.</param>
     /// <param name="projects">The projects chosen; none chosen is every project. An agent is listed only when it owes work in
     /// one of them, with what it owes there.</param>
+    /// <param name="unlisted">Whether the console's list of projects left one out because it could not be read.</param>
     /// <returns>The stalled agents, each with what it owes that was read.</returns>
     /// <remarks>
     /// <b>The graph's own rule, never a second copy</b> (the owner, exchange #71): All Agents' Held-up work lists exactly the
@@ -474,11 +510,11 @@ public static class WorkNow
     /// work in one project is not holding up what it owes in another, since one process serves them all.
     /// </remarks>
     public static IReadOnlyList<WorkingAgent> Stalled(
-        IReadOnlyList<WorkInput> inputs, DateTimeOffset now, IReadOnlyCollection<string>? projects = null)
+        IReadOnlyList<WorkInput> inputs, DateTimeOffset now, IReadOnlyCollection<string>? projects = null, bool unlisted = false)
     {
         ArgumentNullException.ThrowIfNull(inputs);
 
-        return [.. Build(inputs, now, projects).Working.Where(agent => agent.Stalled is not null)];
+        return [.. Build(inputs, now, projects, unlisted: unlisted).Working.Where(agent => agent.Stalled is not null)];
     }
 
     /// <summary>The most characters of an ask shown on a line of held-up work.</summary>
@@ -665,14 +701,16 @@ public static class WorkNow
     /// <param name="home">Its home: the project the filter left that its links open in.</param>
     /// <param name="chosen">The projects the filter left.</param>
     /// <param name="stalled">Whether it is drawn stalled, the only agent offered Start.</param>
-    /// <param name="unread">Every project that could not be read in full.</param>
+    /// <param name="unread">Every project whose registry could not be read.</param>
+    /// <param name="unlisted">Whether the list of projects left one out because it could not be read.</param>
     /// <remarks>
     /// <para>
-    /// <b>Decided across every project, as its stall is</b> (lens 1, rounds 2 to 4 on #120). The rows are one process, so a
+    /// <b>Decided across every project, as its stall is</b> (lens 1, rounds 2 to 5 on #120). The rows are one process, so a
     /// freeze in one project, a process open outside Parley in one or one left running by a node that is gone holds for the
     /// agent, and Start and Restart are offered in no project while any row says so: either asked where its own row is free
     /// would run the one process against the person's freeze (SPEC.md §14), or put a second model in a checkout that has one.
-    /// A project that could not be read may hold such a freeze, so it withholds both as well. Rows are read from several
+    /// A project whose registry, or which itself, could not be read may hold such a freeze, so it withholds both as well, and
+    /// only an agent that would otherwise have been offered one is told why. Rows are read from several
     /// brokers at different moments, so one may say left running while another says a start can be asked; each guard stands
     /// alone for that reason. Stop is offered while its process runs under a node, from a project whose broker can stop it,
     /// since stopping it only agrees with a freeze. Every row is listed whatever the filter chose, so a card that says frozen
@@ -684,7 +722,12 @@ public static class WorkNow
     /// </para>
     /// </remarks>
     private static (List<AgentPost> Posts, AgentOffers Offers) Offer(
-        IReadOnlyList<(string Project, AgentRecord Agent)> rows, string home, IEnumerable<string> chosen, bool stalled, IReadOnlyList<string> unread)
+        IReadOnlyList<(string Project, AgentRecord Agent)> rows,
+        string home,
+        IEnumerable<string> chosen,
+        bool stalled,
+        IReadOnlyList<string> unread,
+        bool unlisted)
     {
         var drawn = chosen.ToHashSet(StringComparer.Ordinal);
         var ordered = rows
@@ -700,13 +743,24 @@ public static class WorkNow
         AgentPost? First(Func<AgentRecord, bool> may) =>
             ordered.FindIndex(r => may(r.Agent)) is var at and >= 0 ? posts[at] : null;
 
-        var known = unread.Count == 0;
+        var known = unread.Count == 0 && !unlisted;
 
-        var start = stalled && known && !frozen && !nodeless && !running ? First(CanAsk) : null;
+        // What every row alone allows; then nothing of it while a freeze somewhere is not known.
+        var mayStart = stalled && !frozen && !nodeless && !running ? First(CanAsk) : null;
         var stop = nodeless ? null : First(Held);
-        var restart = !known || frozen ? null : stop;
+        var mayRestart = frozen ? null : stop;
+        var withheld = !known && (mayStart is not null || mayRestart is not null);
 
-        return (posts, new AgentOffers(posts[0], start, stop, restart, frozen, posts.Count, unread));
+        return (posts, new AgentOffers(
+            posts[0],
+            known ? mayStart : null,
+            stop,
+            known ? mayRestart : null,
+            frozen,
+            posts.Count,
+            unread,
+            unlisted,
+            withheld));
     }
 
     /// <summary>Why an agent that owes work has nothing running for it: the first reason that holds, across its rows, which

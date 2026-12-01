@@ -174,7 +174,8 @@ public static class GraphMenus
     /// <b>A stalled agent only</b> (the owner, exchange #71, 2026-12-01): an agent at work needs no start, and the menu is not
     /// where agents are started in general. <see cref="AgentOffers.Start"/> is narrower than the agent's page, since its rows
     /// are one process: none is offered while, in any project it serves, it is frozen, open outside Parley, left running by a
-    /// node that is gone or running, or while any project could not be read, where a freeze is not known (FR-025). The link
+    /// node that is gone or running, or while any project's registry could not be read or a project could not be listed, where
+    /// a freeze is not known (FR-025). The link
     /// is to the Start page, which describes the act and asks before anything is sent; nothing starts from here.
     /// </remarks>
     public static GraphEntry? Start(WorkingAgent agent)
@@ -186,8 +187,8 @@ public static class GraphMenus
             : null;
     }
 
-    /// <summary>Why Start and Restart are not offered while a project could not be read, as a line that opens the agent's
-    /// page.</summary>
+    /// <summary>Why Start or Restart is not offered while a registry could not be read or a project could not be listed, as a
+    /// line that opens the agent's page; only for an agent that would otherwise have been offered one.</summary>
     /// <param name="agent">The agent.</param>
     /// <returns>The entry, or null when every project was read.</returns>
     /// <remarks>Said rather than left out, so the person knows why the acts are missing and where to go instead.</remarks>
