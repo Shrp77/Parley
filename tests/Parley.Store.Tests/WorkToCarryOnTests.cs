@@ -58,7 +58,8 @@ public sealed class WorkToCarryOnTests : IDisposable
         return exchange;
     }
 
-    private async Task AskBackAsync(Exchange exchange, bool collected)
+    /// <summary>The receiver asks back, and the requester collects the question.</summary>
+    private async Task AskedBackAndCollectedAsync(Exchange exchange)
     {
         Assert.True(exchange.Clarify(exchange.Receiver, T0.AddMinutes(1)).Succeeded);
         Assert.True(await _exchanges.SaveAsync(exchange, cancellationToken: Token));
@@ -67,18 +68,11 @@ public sealed class WorkToCarryOnTests : IDisposable
             exchange.Id, MessageType.Clarify, exchange.Receiver, exchange.Requester, Work.Model,
             """{"text":"which year?"}""", T0.AddMinutes(1), cancellationToken: Token);
 
-        if (collected)
-        {
-            Assert.True(await _messages.MarkDeliveredAsync(sent.Message.Id, T0.AddMinutes(2), Token));
-        }
+        Assert.True(await _messages.MarkDeliveredAsync(sent.Message.Id, T0.AddMinutes(2), Token));
     }
 
-    private Task FreezeAsync(AgentName agent)
-    {
-        _ = _frozen.Add(agent.Value);
-
-        return Task.CompletedTask;
-    }
+    // The broker's own set of who is frozen, as it passes it in.
+    private void Freeze(AgentName agent) => _frozen.Add(agent.Value);
 
     private Task FreezeOnTheRowOnlyAsync(AgentName agent) =>
         _connection.ExecuteAsync(
@@ -129,7 +123,7 @@ public sealed class WorkToCarryOnTests : IDisposable
     {
         var exchange = await CollectedAsync(Orders, Billing, "rounding", "is the total gross or net?");
 
-        await AskBackAsync(exchange, collected: true);
+        await AskedBackAndCollectedAsync(exchange);
 
         Assert.Equal(1, await CountAsync(Orders));
         Assert.Equal(0, await CountAsync(Billing));
@@ -184,7 +178,7 @@ public sealed class WorkToCarryOnTests : IDisposable
         _ = await CollectedAsync(Orders, Billing, "rounding", "is the total gross or net?");
         _ = await CollectedAsync(Billing, Inventory, "rounding", "what does the price table say?");
 
-        await FreezeAsync(Inventory);
+        Freeze(Inventory);
 
         Assert.Equal(0, await CountAsync(Billing));
     }
@@ -195,7 +189,7 @@ public sealed class WorkToCarryOnTests : IDisposable
         _ = await CollectedAsync(Orders, Billing, "rounding", "is the total gross or net?");
         _ = await CollectedAsync(Billing, Inventory, "stock-levels", "how many are left?");
 
-        await FreezeAsync(Inventory);
+        Freeze(Inventory);
 
         Assert.Equal(1, await CountAsync(Billing));
     }
@@ -206,7 +200,7 @@ public sealed class WorkToCarryOnTests : IDisposable
         // Orders is frozen, but billing asked nothing of orders; what orders asked of billing is still billing's to do.
         _ = await CollectedAsync(Orders, Billing, "rounding", "is the total gross or net?");
 
-        await FreezeAsync(Orders);
+        Freeze(Orders);
 
         Assert.Equal(1, await CountAsync(Billing));
     }
@@ -219,7 +213,7 @@ public sealed class WorkToCarryOnTests : IDisposable
         _ = await CollectedAsync(Orders, Billing, "rounding", "is the total gross or net?");
         _ = await CollectedAsync(Orders, Inventory, "rounding", "what does the price table say?");
 
-        await FreezeAsync(Inventory);
+        Freeze(Inventory);
 
         Assert.Equal(1, await CountAsync(Billing));
     }
@@ -231,7 +225,7 @@ public sealed class WorkToCarryOnTests : IDisposable
         var asked = await CollectedAsync(Billing, Inventory, "rounding", "what does the price table say?");
 
         _ = await Work.CloseAsync(_connection, asked, T0.AddMinutes(5), cancellationToken: Token);
-        await FreezeAsync(Inventory);
+        Freeze(Inventory);
 
         Assert.Equal(1, await CountAsync(Billing));
     }
