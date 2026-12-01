@@ -394,7 +394,29 @@ public static class EnrollmentPlan
                 notes.Add($".mcp.json: mint {LaunchConfiguration.IdentityMember}, which is what this agent is");
             }
 
-            if (!runsTheAdapter)
+            if (!runsTheAdapter && existing is not null && RefusedSettings(servers[LaunchConfiguration.EntryKey]) is { } refused)
+            {
+                // The adapter's entry with settings the adapter refuses (LaunchConfiguration.Refused): each is taken out
+                // and said, and the responder, the one setting it may make, is kept.
+                var tidied = new JsonObject { ["command"] = AdapterCommand };
+
+                if (refused.Responder is { } responder)
+                {
+                    var kept = new JsonObject { [LaunchConfiguration.ResponderVariable] = responder };
+
+                    tidied.Add("env", kept);
+                }
+
+                servers[LaunchConfiguration.EntryKey] = tidied;
+                notes.Add(
+                    $".mcp.json: take {string.Join(", ", refused.Names)} out of the {LaunchConfiguration.EntryKey} " +
+                    "entry, where Parley refuses it: this agent's projects and brokers are this machine's, in its Agents " +
+                    "registry" +
+                    (refused.Broker is { } address
+                        ? $". To reach a project at that address: parley enroll <folder> --into <project> --broker {address}"
+                        : string.Empty));
+            }
+            else if (!runsTheAdapter)
             {
                 var others = servers.Count(pair => !string.Equals(pair.Key, LaunchConfiguration.EntryKey, StringComparison.Ordinal));
                 var plain = new JsonObject { ["command"] = AdapterCommand };
@@ -470,7 +492,7 @@ public static class EnrollmentPlan
         return new RepositoryPlan(notes, launchOutput, instructionsOutput, addsNode, chosen);
     }
 
-    /// <summary>Whether an entry starts the adapter and nothing else, with no setting but Parley's own.</summary>
+    /// <summary>Whether an entry starts the adapter and nothing else, with no setting but the responder.</summary>
     /// <param name="entry">The entry at the key this writes at.</param>
     /// <returns>True when it is left as it is.</returns>
     /// <remarks>
@@ -481,19 +503,91 @@ public static class EnrollmentPlan
     /// it is Parley. So such an entry is replaced by the plain one, as it always was.
     /// </para>
     /// <para>
-    /// <b>A <c>PARLEY_</c> setting a person put in the entry is left.</b> Whether the adapter obeys one is the adapter's
-    /// rule, decided apart from this; rewriting the entry would change a repository file enrolling has no reason to.
+    /// <b>Correct means what the adapter takes a name from.</b> The adapter refuses an entry that makes any
+    /// <c>PARLEY_</c> setting but the responder (<see cref="LaunchConfiguration.Refused"/>), so an entry that makes one
+    /// is not left as it is: calling it correct left an agent that starts with no name (<see cref="RefusedSettings"/>).
     /// </para>
     /// </remarks>
     private static bool RunsOnlyTheAdapter(JsonNode? entry) =>
-        entry is JsonObject server
-        && server["command"] is JsonValue command
-        && command.TryGetValue<string>(out var run)
-        && string.Equals(run, AdapterCommand, StringComparison.Ordinal)
-        && server.All(member => member.Key is "command" or "env" or "type")
-        && (server["env"] is null
-            || (server["env"] is JsonObject env
-                && env.All(variable => variable.Key.StartsWith("PARLEY_", StringComparison.Ordinal))));
+        StartsTheAdapter(entry, out var env)
+        && (env is null
+            || env.All(variable => string.Equals(variable.Key, LaunchConfiguration.ResponderVariable, StringComparison.Ordinal)
+                && variable.Value is JsonValue value && value.TryGetValue<string>(out _)));
+
+    /// <summary>Whether an entry starts the adapter, with nothing but <c>PARLEY_</c> settings beside the command.</summary>
+    /// <param name="entry">The entry at the key this writes at.</param>
+    /// <param name="env">Its settings, or null when it makes none.</param>
+    /// <returns>True when it does.</returns>
+    private static bool StartsTheAdapter(JsonNode? entry, out JsonObject? env)
+    {
+        env = null;
+
+        if (entry is not JsonObject server
+            || server["command"] is not JsonValue command
+            || !command.TryGetValue<string>(out var run)
+            || !string.Equals(run, AdapterCommand, StringComparison.Ordinal)
+            || !server.All(member => member.Key is "command" or "env" or "type"))
+        {
+            return false;
+        }
+
+        if (server["env"] is null)
+        {
+            return true;
+        }
+
+        env = server["env"] as JsonObject;
+
+        return env is not null && env.All(variable => variable.Key.StartsWith("PARLEY_", StringComparison.Ordinal));
+    }
+
+    /// <summary>What a <c>parley</c> entry that starts the adapter sets that the adapter refuses.</summary>
+    /// <param name="Names">Each refused variable, in the file's order.</param>
+    /// <param name="Responder">The responder it also sets, kept, or null.</param>
+    /// <param name="Broker">The address a <c>PARLEY_BROKER</c> in it named, made safe to print, or null.</param>
+    private sealed record Refusals(IReadOnlyList<string> Names, string? Responder, string? Broker);
+
+    /// <summary>The settings to take out of an entry that starts the adapter and makes settings it refuses.</summary>
+    /// <param name="entry">The entry at the key this writes at.</param>
+    /// <returns>What to take out and what to keep, or null when the entry is not the adapter's or makes none.</returns>
+    /// <remarks>
+    /// The entry names no project, so an address in it has no inclusion to go to: the note names the command that adds
+    /// one, rather than this guessing the project. A file from before the registry, whose entries name their projects,
+    /// is the move's, which carries each address into its inclusion.
+    /// </remarks>
+    private static Refusals? RefusedSettings(JsonNode? entry)
+    {
+        if (!StartsTheAdapter(entry, out var env) || env is null)
+        {
+            return null;
+        }
+
+        string? responder = null;
+        string? broker = null;
+        var names = new List<string>();
+
+        foreach (var (name, value) in env)
+        {
+            var text = value is JsonValue scalar && scalar.TryGetValue<string>(out var read) ? read : null;
+
+            if (string.Equals(name, LaunchConfiguration.ResponderVariable, StringComparison.Ordinal) && text is not null)
+            {
+                responder = text;
+
+                continue;
+            }
+
+            if (string.Equals(name, BrokerVariable, StringComparison.Ordinal) && !string.IsNullOrWhiteSpace(text))
+            {
+                broker = Quoting.Flat(text);
+            }
+
+            // From a repository's file, and printed: kept to what cannot rearrange the line (Quoting.Flat).
+            names.Add(Quoting.Flat(name));
+        }
+
+        return names.Count == 0 ? null : new Refusals(names, responder, broker);
+    }
 
     /// <summary>Which agent a launch configuration says its repository is.</summary>
     /// <param name="launchConfiguration">The file's contents, or null when there is no file.</param>

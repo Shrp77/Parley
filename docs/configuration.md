@@ -158,8 +158,9 @@ be set in the environment of the machine itself, for a test setup or a second ac
 Any other `PARLEY_` setting in the entry is refused too, `PARLEY_BROKER` included. The agent still
 starts, but it joins no project, and each Parley tool says which setting to take out of the entry.
 A broker reached through a tunnel goes in the Agents registry instead, with `parley enroll <folder>
---into <project> --broker <address>`. `PARLEY_BROKER` set in your own terminal is not the entry's,
-and works as before.
+--into <project> --broker <address>`. Enrolling the repository again takes the refused settings out
+of the entry for you, keeps `PARLEY_RESPONDER`, and prints that command with the address the entry
+held. `PARLEY_BROKER` set in your own terminal is not the entry's, and works as before.
 
 [The launch configuration reference](launch-configuration.md) covers what each program that reads
 and writes this file owes the others, and how to move a repository from an older build: `parley

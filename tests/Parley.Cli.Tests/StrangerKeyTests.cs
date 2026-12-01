@@ -69,10 +69,11 @@ public sealed class StrangerKeyTests
     }
 
     [Fact]
-    public void Our_own_entry_with_a_setting_of_its_own_is_left_as_it_is()
+    public void Our_own_entry_with_a_setting_of_its_own_is_ours_and_loses_the_setting()
     {
-        // Carries a parley variable and no agent: a person's own override. Refusing it would refuse the repair, and
-        // rewriting it would change a repository file enrolling has no business changing.
+        // Carries a parley variable and no agent: still this tooling's entry, not a stranger's, so it is not refused, which
+        // would refuse the repair. The adapter refuses an entry making the setting (SPEC.md §4.1.2), so enrolling takes it
+        // out rather than calling the file correct (feature 034, Q2).
         const string Existing = """
             {
               "mcpServers": {
@@ -83,8 +84,10 @@ public sealed class StrangerKeyTests
             """;
 
         var plan = EnrollmentPlan.Describe(Entry(), Existing, null, false);
+        var entry = JsonNode.Parse(plan.LaunchConfiguration!)!["mcpServers"]!["parley"]!;
 
-        Assert.Null(plan.LaunchConfiguration);
+        Assert.Equal("""{"command":"parley-mcp"}""", entry.ToJsonString());
+        Assert.Contains(plan.Notes, n => n.Contains("PARLEY_OWNS", StringComparison.Ordinal));
     }
 
     [Fact]

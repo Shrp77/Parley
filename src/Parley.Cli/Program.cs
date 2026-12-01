@@ -1454,8 +1454,9 @@ if (!ProjectResolution.TrySelect(
     // **An address given explicitly is a choice, and is not refused for naming no project.** --broker and PARLEY_BROKER
     // say exactly where to connect, which is all a project would have added for a client, and the help says explicit
     // flags and variables win over a project. Refusing them on a machine naming several would leave every caller that
-    // connects by address -- a launch configuration's PARLEY_BROKER read by the waiting hook, a script pointed at one
-    // broker -- unable to ask anything. A project named that the manifest does not describe is still refused,
+    // connects by address -- a terminal pointed through a tunnel, a script pointed at one broker -- unable to ask
+    // anything. (The waiting hook no longer connects by address: it asks `parley waiting` from the repository, which
+    // reads the Agents registry.) A project named that the manifest does not describe is still refused,
     // address or not.
     var explicitBroker = !string.IsNullOrWhiteSpace(brokerAddress)
         || !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(BrokerEndpoint.Variable));

@@ -436,10 +436,11 @@ public sealed class EnrollmentPlanTests
     }
 
     [Fact]
-    public void An_entry_pinned_to_an_address_by_a_person_is_left_as_it_is()
+    public void An_entry_pinned_to_an_address_is_not_correct_and_the_setting_is_taken_out()
     {
-        // Not a file from before the registry: it names no agent and no project. Whether the adapter obeys a setting an
-        // entry makes is the adapter's rule; enrolling has no business rewriting a person's entry either way.
+        // Not a file from before the registry: it names no agent and no project, so there is no inclusion to carry the
+        // address into. The adapter refuses an entry that sets it (SPEC.md §4.1.2), so calling the file correct would
+        // leave an agent that starts with no name; the setting is taken out, and the note says how to reach the address.
         var existing = """
             {
               "mcpServers": {
@@ -450,9 +451,59 @@ public sealed class EnrollmentPlanTests
             """;
 
         var plan = EnrollmentPlan.Describe(Entry(), existing, null, false);
+        var entry = JsonNode.Parse(plan.LaunchConfiguration!)!["mcpServers"]!["parley"]!;
 
-        Assert.Null(plan.LaunchConfiguration);
-        Assert.Contains(plan.Notes, n => n.Contains("already correct", StringComparison.Ordinal));
+        Assert.Equal("""{"command":"parley-mcp"}""", entry.ToJsonString());
+        Assert.DoesNotContain(plan.Notes, n => n.Contains("already correct", StringComparison.Ordinal));
+        Assert.Contains(plan.Notes, n => n.Contains("PARLEY_BROKER", StringComparison.Ordinal)
+            && n.Contains("--broker http://127.0.0.1:7777", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("PARLEY_NODE_CONFIG")]
+    [InlineData("PARLEY_OWNS")]
+    [InlineData("PARLEY_LAUNCH_TOKEN")]
+    public void An_entry_making_any_refused_setting_is_not_correct(string variable)
+    {
+        // The adapter's list (LaunchConfiguration.Refused), so enrolment never calls a file correct that the adapter
+        // refuses to take a name from.
+        var existing = $$"""
+            { "mcpServers": { "parley": { "command": "parley-mcp", "env": { "{{variable}}": "x" } } },
+              "parleyAgentId": "3f2b86d1-9c47-4a05-b8e3-51d0c7a29e64" }
+            """;
+
+        var plan = EnrollmentPlan.Describe(Entry(), existing, null, false);
+
+        Assert.NotNull(plan.LaunchConfiguration);
+        Assert.Null(JsonNode.Parse(plan.LaunchConfiguration)!["mcpServers"]!["parley"]!["env"]);
+        Assert.Contains(plan.Notes, n => n.Contains(variable, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void An_entry_that_says_which_model_answers_is_correct_and_keeps_it_when_another_setting_goes()
+    {
+        // The one setting an entry may make. Left alone on its own, and kept when a refused one beside it is taken out.
+        const string Identity = "3f2b86d1-9c47-4a05-b8e3-51d0c7a29e64";
+        var alone = $$"""
+            { "mcpServers": { "parley": { "command": "parley-mcp", "env": { "PARLEY_RESPONDER": "a-model" } } },
+              "parleyAgentId": "{{Identity}}" }
+            """;
+
+        var left = EnrollmentPlan.Describe(Entry(), alone, null, false);
+
+        Assert.Null(left.LaunchConfiguration);
+        Assert.Contains(left.Notes, n => n.Contains("already correct", StringComparison.Ordinal));
+
+        var beside = $$"""
+            { "mcpServers": { "parley": { "command": "parley-mcp",
+                "env": { "PARLEY_BROKER": "http://127.0.0.1:7777", "PARLEY_RESPONDER": "a-model" } } },
+              "parleyAgentId": "{{Identity}}" }
+            """;
+
+        var tidied = EnrollmentPlan.Describe(Entry(), beside, null, false);
+        var entry = JsonNode.Parse(tidied.LaunchConfiguration!)!["mcpServers"]!["parley"]!;
+
+        Assert.Equal("""{"command":"parley-mcp","env":{"PARLEY_RESPONDER":"a-model"}}""", entry.ToJsonString());
     }
 
     [Fact]
