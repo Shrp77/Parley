@@ -55,6 +55,31 @@ public sealed class TheGraphReadsAnAgentsWorkInEveryProjectTests
     }
 
     [Fact]
+    public async Task A_project_filter_draws_an_agent_by_what_it_left_uncollected_in_a_project_left_out()
+    {
+        // billing is idle in both. In shop it owes exchange 9 and waits on orders, which alone would be calm; in warehouse
+        // work sent to it waits uncollected, which waiting does not explain. Filtered to shop, the graph must still read
+        // warehouse and draw the stall Held-up work lists.
+        using var console = new TwoProjectConsole();
+        var now = DateTimeOffset.UtcNow;
+        var identity = AgentIdentity.Mint().ToString();
+
+        console.Shop.Registry.Add(Row("billing@pc", identity, now, running: false));
+        console.Warehouse.Registry.Add(Row("billing@pc", identity, now, running: false));
+        Owes(console.Shop, "billing@pc", "Price the new range", now);
+        console.Shop.Messages[0].DeliveredUtc = Utc(now.AddMinutes(-1));
+        console.Shop.Edges.Add(new Wire.WaitingEdge { Waiter = "billing@pc", WaitedOn = "orders@pc", ExchangeId = 4 });
+        Owes(console.Warehouse, "billing@pc", "Count the pallets", now);
+
+        using var client = console.CreateClient();
+        var fragment = System.Net.WebUtility.HtmlDecode(await client.GetStringAsync(new Uri("/Graph?project=shop", UriKind.Relative), Ct));
+
+        Assert.Contains("idle — owes 1 exchange, not being worked on", fragment, StringComparison.Ordinal);
+        Assert.Contains("Price the new range", fragment, StringComparison.Ordinal);
+        Assert.DoesNotContain("Count the pallets", fragment, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task One_checkout_enrolled_under_another_name_in_each_project_is_one_agent_whose_work_is_read_in_both()
     {
         // One repository may be enrolled in several projects under different names: it is one agent by its identity and

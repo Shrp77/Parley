@@ -19,9 +19,9 @@ agents' flags from Health (that is a different, slower signal, raised after a ti
 
 | Reason | Mark | Words | Alarm |
 |---|---|---|---|
+| left running by a node that is gone | ◇ | left running by a node that is gone, Parley cannot tell whether it is working (after `frozen, ` where frozen) | no |
+| open outside Parley | ◇ | open outside Parley, Parley cannot tell whether it is working (after `frozen, ` where frozen) | no |
 | frozen in any project | ■ | frozen | yes |
-| left running by a node that is gone | ◇ | left running by a node that is gone, Parley cannot tell whether it is working | no |
-| open outside Parley | ◇ | open outside Parley, Parley cannot tell whether it is working | no |
 | stranded (its machine's node is gone) | ■ | stranded, its machine's node is gone | yes |
 | waiting on another participant, nothing sent to it left uncollected | ● | waiting on *who* | no |
 | running, turns not reported | ● | running, whether it is working is not known | no |

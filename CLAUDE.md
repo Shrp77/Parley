@@ -45,10 +45,10 @@ Read `SPEC.md` before changing protocol behaviour. Open design questions live in
 - Feature 042, the web console's theme and layout refresh (the Frost look and palettes the person picks, and a layout for
   phone, tablet and desktop on the Material 3 base: a bottom bar and More on a phone, each page's commands in the menu, agents
   grouped by state with an A to Z view, Add files and Choose recipients in every message box, and the graph panel showing
-  work under way with a filter by project and agent), is in PR #115 with 043:
+  work under way with a filter by project and agent), is merged (#115, with 043):
   `specs/042-theme-and-layout-refresh/`. The person's inspiration images are in the git-ignored `artifacts/inspiration/`.
 - Feature 043, named background tasks (each task an agent runs in the background shown to the person by name, with a
-  description and a link the agent gives through `parley_describe_background`), is in PR #115 on top of 042:
+  description and a link the agent gives through `parley_describe_background`), is merged (#115, with 042):
   `specs/043-background-task-names/`. Nothing is stored: the broker holds names in memory beside the count (SPEC.md §11.6).
 - Feature 044, graph actions and stalled work (a menu of links on every node of the graph, a bottom sheet on a phone, and
   the graph drawing an agent that owes work nothing is doing, first and in the error colours; Start it on a stalled agent;
@@ -170,7 +170,9 @@ The command line keeps `serve`, `up`, `autostart`,
   other page embeds.
 - A POST-only `[BindProperty]` is `[FromForm]`, and an `OnPost` parameter names its source (`[FromQuery]` only on
   purpose, as Files' Open). Forms post back to their own page and an agent's message renders as live links, so a
-  field a form left out would otherwise come from the link. `FormBindingTests` holds it.
+  field a form left out would otherwise come from the link. `FormBindingTests` holds it. One form posts elsewhere: All
+  Agents' Close without answering submits the Inbox's own Close form (`asp-page="/Inbox"`), so the act and its words are
+  the Inbox's; it is safe because the Inbox's `For` and `Exchange` are `[FromForm]`, so a link cannot fill them.
 - A repository may be enrolled in several projects. Its launch key in `.mcp.json` is `parley`
   (always read) or `parley-<project>`; `LaunchKey` in Parley.Configuration is the one
   implementation. An agent's identity is `parleyAgentId` in `.mcp.json`, and the per-machine

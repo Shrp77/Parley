@@ -608,13 +608,14 @@ public sealed class IndexModel(BrokerDirectory directory, SeatBook seats) : Page
         ScopeToTheProjectItIsIn();
 
         var now = DateTimeOffset.UtcNow;
-        var inputs = await WorkReading.ReadAsync(directory, [], [], now, HttpContext.RequestAborted).ConfigureAwait(false);
+        var inputs = await WorkReading.ReadAsync(directory, now, HttpContext.RequestAborted).ConfigureAwait(false);
         var q = Q?.Trim() ?? string.Empty;
 
-        var agents = WorkNow.Stalled(inputs, now)
+        // The project filter is the graph's own: an agent is kept only when it owes work in that project, counted there.
+        var agents = WorkNow.Stalled(inputs, now, string.IsNullOrEmpty(Scope) ? null : [Scope])
             .Where(agent => calm || agent.Stalled is { Alarm: true })
             .Select(HeldUpAgent.Of)
-            .Select(agent => Narrowed(agent, Scope, q))
+            .Select(agent => Searched(agent, q))
             .OfType<HeldUpAgent>()
             .ToList();
 
@@ -626,24 +627,17 @@ public sealed class IndexModel(BrokerDirectory directory, SeatBook seats) : Page
         return (agents, problems, now);
     }
 
-    /// <summary>An agent's card as the filters leave it, or null when they leave nothing of it.</summary>
-    /// <remarks>The project filter keeps the agent's lines in that project; the search keeps every line of an agent whose name
-    /// matches, else the lines whose project, conversation or ask does.</remarks>
-    private static HeldUpAgent? Narrowed(HeldUpAgent agent, string? scope, string q)
+    /// <summary>An agent's card as the search leaves it, or null when it leaves nothing of it.</summary>
+    /// <remarks>The search keeps every line of an agent whose name matches, else the lines whose project, conversation or ask
+    /// does. The project filter was applied when the agents were chosen.</remarks>
+    private static HeldUpAgent? Searched(HeldUpAgent agent, string q)
     {
-        if (!string.IsNullOrEmpty(scope) && !agent.Agent.Posts.Any(p => p.Project == scope))
-        {
-            return null;
-        }
-
-        var lines = agent.Lines.Where(l => string.IsNullOrEmpty(scope) || l.Item.Project == scope).ToList();
-
         if (q.Length == 0 || agent.Agent.Posts.Any(p => Contains(p.Name, q)))
         {
-            return agent with { Lines = lines };
+            return agent;
         }
 
-        lines = [.. lines.Where(l => Contains(l.Item.Project, q) || Contains(l.Item.Conversation, q) || Contains(l.Item.Whole, q))];
+        List<HeldUpLine> lines = [.. agent.Lines.Where(l => Contains(l.Item.Project, q) || Contains(l.Item.Conversation, q) || Contains(l.Item.Whole, q))];
 
         return lines.Count == 0 ? null : agent with { Lines = lines };
     }

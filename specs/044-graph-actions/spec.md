@@ -166,7 +166,10 @@ each exchange with its conversation, number, ask and wait, and each link goes to
 - A stalled agent owing more exchanges than the graph reads is counted in full from the wait-for graph; the exchanges
   drawn are bounded as they are today, and what was left out is said.
 - The person seat, the facilitator and retired agents are never drawn, stalled or not.
-- An agent filtered out by the person's filter is not drawn, stalled or not.
+- An agent filtered out by the person's filter is not drawn, stalled or not. Whether an agent is at work, stalled or
+  calm is decided across every project first; the filter only chooses what is drawn. An agent at work in one project
+  and owing work in a chosen one is drawn as at work, never as a stall, under either filter. Held-up work's project
+  filter is the same: an agent is listed only when it owes work in that project, counted there.
 - The menu holds only links and one GET form; its words that come from an agent (a conversation's name, an agent's name)
   are drawn as text, never as markup.
 - **Closing one exchange that was overtaken by events.** The console has no page that closes a single exchange between two
@@ -183,10 +186,16 @@ each exchange with its conversation, number, ask and wait, and each link goes to
 
 - **FR-001**: The graph MUST draw every agent that owes at least one open exchange and is not at work, as well as every
   agent at work. An agent owes an exchange when the wait-for graph says the exchange waits on it.
-- **FR-002**: A stalled agent MUST be drawn before the agents at work, in a style that cannot be mistaken for work under
-  way, with words that say how many exchanges it owes and why nothing is doing them, in the console's existing marks: a
-  frozen agent, an agent not running, an idle one, one left running by a gone node, one open outside Parley, and one
-  waiting on somebody else each have their own words. No words may claim an agent whose turns nobody reports is stopped.
+- **FR-002**: An agent that owes open exchanges while no turn or background work runs for it MUST be drawn with words
+  that say how many exchanges it owes and why, in the console's existing marks: a frozen agent, an agent not running, an
+  idle one, a stranded one, one whose last turn ended on refused permissions, one left running by a gone node, one open
+  outside Parley, one whose turns nobody reports, and one waiting on somebody else each have their own words. Where
+  nothing will move the work on its own (frozen, not running, idle, stranded, refused permissions) it is a stall: drawn
+  before the agents at work, in a style that cannot be mistaken for work under way, and counted as stalled. Where Parley
+  cannot tell whether it is working (left running, open outside Parley, turns nobody reports), or it is waiting on
+  somebody else with nothing sent to it left uncollected, it is calm: drawn after the agents at work, never in the
+  stall's style and never counted as stalled. Calm wins over a freeze: a frozen agent open outside Parley or left running
+  says it is frozen and is still calm. No words may claim an agent whose turns nobody reports is stopped.
 - **FR-003**: The root's line MUST count stalled agents beside working ones.
 - **FR-004**: The exchanges a stalled agent owes MUST be drawn under it as held (collected) or queued (not collected), as
   for an agent at work, but a stalled agent with nothing collected draws no "nothing it holds" box.
@@ -237,9 +246,10 @@ each exchange with its conversation, number, ask and wait, and each link goes to
 
 ### Key Entities
 
-- **Stalled agent**: an agent drawn on the graph because it owes open exchanges and no turn or background work runs for it.
-  It has a count of what it owes, a reason (frozen, not running, idle, left running, open outside, waiting on somebody),
-  and the exchanges read for it.
+- **Agent owing work**: an agent drawn on the graph because it owes open exchanges and no turn or background work runs
+  for it in any project. It has a count of what it owes in the projects drawn, a reason (frozen, not running, idle,
+  stranded, permissions refused, left running, open outside, turns not reported, waiting on somebody), whether that
+  reason is a stall (nothing will move the work) or calm, and the exchanges read for it. Only a stall is held up.
 - **Node menu**: the entries for one node, each a label and where it goes.
 - **Held-up work**: a stalled agent with every exchange it owes that was read, each with who asked and when.
 

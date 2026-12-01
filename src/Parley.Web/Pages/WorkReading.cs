@@ -33,22 +33,18 @@ public static class WorkReading
 
     /// <summary>Reads every project the console serves.</summary>
     /// <param name="directory">The projects and their brokers.</param>
-    /// <param name="projects">The projects whose owed work is read; none is every project. Every registry and wait-for graph is
-    /// read whatever is chosen, since who is drawn is decided across them all.</param>
-    /// <param name="agents">The agent names whose owed work is read; none is every agent.</param>
     /// <param name="now">Now.</param>
     /// <param name="token">Cancels the reads.</param>
     /// <returns>What each project's broker returned, in the directory's order.</returns>
-    public static async Task<IReadOnlyList<WorkInput>> ReadAsync(
-        BrokerDirectory directory,
-        IReadOnlyCollection<string> projects,
-        IReadOnlyCollection<string> agents,
-        DateTimeOffset now,
-        CancellationToken token)
+    /// <remarks>
+    /// <b>Every project is read whatever a filter chooses.</b> Whether a stalled agent is waiting on somebody, or left work
+    /// uncollected, is decided across every project that serves it (<see cref="WorkNow.Build"/>), so a filter that left a
+    /// project's owed work unread would let the graph and Held-up work disagree about the same agent. A filter chooses only
+    /// what is drawn.
+    /// </remarks>
+    public static async Task<IReadOnlyList<WorkInput>> ReadAsync(BrokerDirectory directory, DateTimeOffset now, CancellationToken token)
     {
         ArgumentNullException.ThrowIfNull(directory);
-        ArgumentNullException.ThrowIfNull(projects);
-        ArgumentNullException.ThrowIfNull(agents);
 
         var read = new List<(string Name, BrokerClient Broker, IReadOnlyList<AgentRecord>? Agents, IReadOnlyList<WaitingEdge>? Waiting, string? Problem)>();
 
@@ -79,11 +75,9 @@ public static class WorkReading
             var owed = new List<OwedWork>();
             var problem = problem1;
 
-            var shown = drawn[name]
-                .Where(a => agents.Count == 0 || agents.Contains(a))
-                .ToHashSet(StringComparer.Ordinal);
+            var shown = drawn[name];
 
-            if (waiting is not null && shown.Count > 0 && (projects.Count == 0 || projects.Contains(name)))
+            if (waiting is not null && shown.Count > 0)
             {
                 problem ??= await ReadOwedAsync(broker, waiting, shown, owed, token).ConfigureAwait(false);
             }

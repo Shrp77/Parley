@@ -113,6 +113,10 @@ public sealed class WorkNowStallTests
         Assert.Equal(("open outside Parley, Parley cannot tell whether it is working", false), Reason(Only(Agent("orders@pc", null, outside: true), owed)));
         Assert.Equal(("left running by a node that is gone, Parley cannot tell whether it is working", false), Reason(Only(Agent("orders@pc", null, unsupervised: true), owed)));
 
+        // Frozen as well changes neither: a freeze stops only what a node starts, so it is said, and still no alarm.
+        Assert.Equal(("frozen, open outside Parley, Parley cannot tell whether it is working", false), Reason(Only(Agent("orders@pc", null, frozen: Now, outside: true), owed)));
+        Assert.Equal(("frozen, left running by a node that is gone, Parley cannot tell whether it is working", false), Reason(Only(Agent("orders@pc", null, frozen: Now, unsupervised: true), owed)));
+
         // Turns nobody reports: running is all that is known, never stopped and never a stall.
         Assert.Equal(("running, whether it is working is not known", false), Reason(Only(Agent("orders@pc", TurnStanding.Unreported), owed)));
 
@@ -137,10 +141,91 @@ public sealed class WorkNowStallTests
     {
         var owed = Edge("billing@pc", "orders@pc", 5);
 
-        foreach (var agent in new[] { Agent("orders@pc", null, outside: true), Agent("orders@pc", null, unsupervised: true), Agent("orders@pc", TurnStanding.Unreported) })
+        foreach (var agent in new[]
         {
-            Assert.DoesNotContain("stopped", Only(agent, owed).Now.Words, StringComparison.OrdinalIgnoreCase);
+            Agent("orders@pc", null, outside: true), Agent("orders@pc", null, unsupervised: true), Agent("orders@pc", TurnStanding.Unreported),
+            Agent("orders@pc", null, frozen: Now, outside: true), Agent("orders@pc", null, frozen: Now, unsupervised: true),
+        })
+        {
+            var drawn = Only(agent, owed);
+            Assert.DoesNotContain("stopped", drawn.Now.Words, StringComparison.OrdinalIgnoreCase);
+            Assert.NotEqual(Activities.StoppedMark, drawn.Now.Mark);
         }
+    }
+
+    [Fact]
+    public void A_frozen_agent_parley_cannot_see_sorts_after_work_under_way_and_is_not_held_up()
+    {
+        var inputs = new[]
+        {
+            new WorkInput(
+                "shop",
+                [Agent("a-outside@pc", null, frozen: Now, outside: true), Agent("b-works@pc", Working), Agent("c-left@pc", null, frozen: Now, unsupervised: true)],
+                [],
+                null,
+                [Edge("x@pc", "a-outside@pc", 1), Edge("x@pc", "c-left@pc", 2)]),
+        };
+
+        Assert.Equal(["b-works@pc", "a-outside@pc", "c-left@pc"], WorkNow.Build(inputs, Now).Working.Select(a => a.Name));
+        Assert.DoesNotContain(WorkNow.Stalled(inputs, Now), a => a.Stalled!.Alarm);
+    }
+
+    [Fact]
+    public void An_agent_at_work_in_one_project_is_not_a_stall_where_the_project_filter_shows_what_it_owes_in_another()
+    {
+        var identity = AgentIdentity.Mint();
+        var inputs = new[]
+        {
+            new WorkInput("alpha", [Agent("orders@pc", Idle) with { Identity = identity }], [Owed(5, "orders@pc", true, 50)], null, [Edge("billing@pc", "orders@pc", 5)]),
+            new WorkInput("beta", [Agent("orders@pc", Working) with { Identity = identity }], [], null, []),
+        };
+
+        var drawn = Assert.Single(WorkNow.Build(inputs, Now, projects: ["alpha"]).Working);
+
+        Assert.Null(drawn.Stalled);
+        Assert.True(drawn.Now.Working);
+        Assert.Equal("alpha", Assert.Single(drawn.Current).Project);
+        Assert.Empty(WorkNow.Stalled(inputs, Now, ["alpha"]));
+    }
+
+    [Fact]
+    public void An_agent_at_work_under_another_name_is_not_a_stall_where_the_agent_filter_names_it()
+    {
+        var identity = AgentIdentity.Mint();
+        var inputs = new[]
+        {
+            new WorkInput("alpha", [Agent("orders@pc", Idle) with { Identity = identity }], [], null, [Edge("billing@pc", "orders@pc", 5)]),
+            new WorkInput("beta", [Agent("sales@pc", Working) with { Identity = identity }], [], null, []),
+        };
+
+        var drawn = Assert.Single(WorkNow.Build(inputs, Now, agents: ["orders@pc"]).Working);
+
+        Assert.Null(drawn.Stalled);
+        Assert.Equal("orders@pc", drawn.Name);
+        Assert.Equal(["alpha"], drawn.Posts.Select(p => p.Project));
+    }
+
+    [Fact]
+    public void A_project_filter_lists_only_the_stalled_agents_that_owe_work_there_and_counts_only_that()
+    {
+        var identity = AgentIdentity.Mint();
+        var inputs = new[]
+        {
+            new WorkInput("alpha", [Agent("orders@pc", Idle, AgentPresence.Startable) with { Identity = identity }], [], null, [Edge("billing@pc", "orders@pc", 5)]),
+            new WorkInput("beta", [Agent("orders@pc", Idle, AgentPresence.Startable) with { Identity = identity }], [], null, [Edge("billing@pc", "orders@pc", 6), Edge("billing@pc", "orders@pc", 7)]),
+            new WorkInput("gamma", [Agent("orders@pc", Idle, AgentPresence.Startable) with { Identity = identity }], [], null, []),
+        };
+
+        Assert.Equal(3, Assert.Single(WorkNow.Stalled(inputs, Now)).Stalled!.Owes);
+        Assert.Equal(2, Assert.Single(WorkNow.Stalled(inputs, Now, ["beta"])).Stalled!.Owes);
+        Assert.Empty(WorkNow.Stalled(inputs, Now, ["gamma"]));
+    }
+
+    [Fact]
+    public void An_exchange_an_agent_waits_on_itself_for_is_not_waiting_on_somebody()
+    {
+        // An edge from the agent to itself is the work it owes, never somebody it waits on.
+        Assert.Equal(("idle", true), Reason(Only(Agent("orders@pc", Idle), Edge("orders@pc", "orders@pc", 5))));
     }
 
     [Fact]

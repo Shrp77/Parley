@@ -283,10 +283,11 @@ public static class WorkNow
             .Select(i => new ProjectProblem(i.Project, i.Problem!, i.Agents is null))
             .ToList();
 
+        // Every project's rows, grouped into agents before the filter is applied: whether an agent is at work, and why one is
+        // stalled, is decided across every project that serves it, as Held-up work decides it, and the filter only chooses
+        // what is drawn. Filtering first drew an agent at work in one project as an idle stall in another.
         var rows = inputs
-            .Where(i => projects is not { Count: > 0 } || projects.Contains(i.Project))
             .SelectMany(i => (i.Agents ?? []).Where(Counts).Select(a => (Input: i, Agent: a)))
-            .Where(r => agents is not { Count: > 0 } || agents.Contains(r.Agent.Name.Value))
             .GroupBy(r => Key(r.Agent));
 
         var working = new List<WorkingAgent>();
@@ -294,27 +295,39 @@ public static class WorkNow
 
         foreach (var group in rows)
         {
-            var standings = group.Select(r => (r.Input, r.Agent, Now: Activities.Now(r.Agent, now))).ToList();
-            var atWork = standings.Any(s => AtWork(s.Now));
+            var all = group.Select(r => (r.Input, r.Agent, Now: Activities.Now(r.Agent, now))).ToList();
+            var standings = all
+                .Where(s => projects is not { Count: > 0 } || projects.Contains(s.Input.Project))
+                .Where(s => agents is not { Count: > 0 } || agents.Contains(s.Agent.Name.Value))
+                .ToList();
+
+            if (standings.Count == 0)
+            {
+                continue;
+            }
+
+            var atWork = all.Any(s => AtWork(s.Now));
             var owes = standings.Sum(s => Owes(s.Input.Waiting, s.Agent.Name));
 
-            if (!atWork && owes == 0)
+            // Drawn for what the filter leaves: work under way in a chosen project, or work owed in one.
+            if (!standings.Any(s => AtWork(s.Now)) && owes == 0)
             {
                 hidden++;
 
                 continue;
             }
 
-            var uncollected = standings.Any(s => s.Input.Owed.Any(o => o.Owner == s.Agent.Name && !o.Collected));
-            var stall = atWork ? null : Stall([.. standings.Select(s => (s.Agent, s.Input.Waiting ?? []))], owes, uncollected);
+            var uncollected = all.Any(s => s.Input.Owed.Any(o => o.Owner == s.Agent.Name && !o.Collected));
+            var stall = atWork ? null : Stall([.. all.Select(s => (s.Agent, s.Input.Waiting ?? []))], owes, uncollected);
             var best = standings.OrderBy(s => s.Now.Working ? 0 : 1).ThenBy(s => s.Now.Rank).First();
+            var busiest = all.OrderBy(s => s.Now.Working ? 0 : 1).ThenBy(s => s.Now.Rank).First();
             var owed = standings
                 .SelectMany(s => s.Input.Owed.Where(o => o.Owner == s.Agent.Name).Select(o => (s.Input.Project, Owed: o)))
                 .ToList();
 
             // One process, so the same tasks in every project that serves it; the agent's own words are in whichever
             // project it said them through, so the project where it named most itself is drawn, then the one naming most.
-            var named = standings
+            var named = all
                 .OrderByDescending(s => s.Agent.Turns?.Named.Count(t => t.Said) ?? 0)
                 .ThenByDescending(s => s.Agent.Turns?.Named.Count(t => t.Name.Length > 0) ?? 0)
                 .ThenBy(s => s.Input.Project, StringComparer.Ordinal)
@@ -322,10 +335,11 @@ public static class WorkNow
 
             working.Add(new WorkingAgent(
                 best.Agent.Name.Value,
-                stall is null ? best.Now : new AgentNow(stall.Words, stall.Alarm ? 1 : 2, Mark: stall.Mark),
+                // One process, so its standing is its busiest in any project, chosen or not.
+                stall is null ? busiest.Now : new AgentNow(stall.Words, stall.Alarm ? 1 : 2, Mark: stall.Mark),
                 [.. owed.Where(o => o.Owed.Collected).OrderBy(o => o.Owed.Sent).Select(o => Item(o.Project, o.Owed))],
                 [.. owed.Where(o => !o.Owed.Collected).OrderBy(o => o.Owed.Sent).Select(o => Item(o.Project, o.Owed))],
-                standings.Max(s => s.Agent.Turns?.BackgroundTasks ?? 0),
+                all.Max(s => s.Agent.Turns?.BackgroundTasks ?? 0),
                 [.. standings
                     .Select(s => new AgentPost(s.Input.Project, s.Agent.Name.Value, s.Agent.Frozen, Stoppable(s.Agent), Startable(s.Agent)))
                     .OrderBy(p => string.Equals(p.Project, best.Input.Project, StringComparison.Ordinal) ? 0 : 1)
@@ -371,22 +385,26 @@ public static class WorkNow
         return Shorten(name, NameShown);
     }
 
-    /// <summary>Every agent holding up work: the agents the picture draws with a stall, in the picture's order, alarmed
-    /// stalls first.</summary>
+    /// <summary>Every agent the picture draws with a stall, in the picture's order: first those holding up work, whose
+    /// stall raises the alarm, then the calm ones, which owe work while waiting on somebody or while Parley cannot tell
+    /// whether they are working.</summary>
     /// <param name="inputs">What each project's broker returned, every project the console serves.</param>
     /// <param name="now">Now.</param>
+    /// <param name="projects">The projects chosen; none chosen is every project. An agent is listed only when it owes work in
+    /// one of them, with what it owes there.</param>
     /// <returns>The stalled agents, each with what it owes that was read.</returns>
     /// <remarks>
     /// <b>The graph's own rule, never a second copy</b> (the owner, exchange #71): All Agents' Held-up work lists exactly the
-    /// agents the graph draws as stalled, so the two cannot come to disagree about whether an agent is holding work up. It is
-    /// decided across every project given, as the picture is: an agent at work in one project is not holding up what it owes
-    /// in another, since one process serves them all.
+    /// agents the graph draws as stalled, under the same project filter, so the two cannot come to disagree about whether an
+    /// agent is holding work up. It is decided across every project given whatever is chosen, as the picture is: an agent at
+    /// work in one project is not holding up what it owes in another, since one process serves them all.
     /// </remarks>
-    public static IReadOnlyList<WorkingAgent> Stalled(IReadOnlyList<WorkInput> inputs, DateTimeOffset now)
+    public static IReadOnlyList<WorkingAgent> Stalled(
+        IReadOnlyList<WorkInput> inputs, DateTimeOffset now, IReadOnlyCollection<string>? projects = null)
     {
         ArgumentNullException.ThrowIfNull(inputs);
 
-        return [.. Build(inputs, now).Working.Where(agent => agent.Stalled is not null)];
+        return [.. Build(inputs, now, projects).Working.Where(agent => agent.Stalled is not null)];
     }
 
     /// <summary>The most characters of an ask shown on a line of held-up work.</summary>
@@ -542,10 +560,10 @@ public static class WorkNow
     /// are one process.</summary>
     /// <remarks>
     /// <para>
-    /// A freeze first, because nothing else matters until a person lifts it. Then the two kinds of process no node gives a
-    /// turn: whether they are working is not known (SPEC.md §11.6), so they are drawn without the alarm, saying Parley
-    /// cannot tell. Then a machine whose node is gone: no process is connected, so nothing is working, and nothing can start
-    /// one.
+    /// First the two kinds of process no node gives a turn: whether they are working is not known (SPEC.md §11.6), so they
+    /// are drawn without the alarm, saying Parley cannot tell, and saying frozen too where a person froze one, since a freeze
+    /// stops only what a node starts. Then a freeze, because nothing else matters until a person lifts it. Then a machine
+    /// whose node is gone: no process is connected, so nothing is working, and nothing can start one.
     /// </para>
     /// <para>
     /// An agent waiting on somebody else on an open exchange has ended its turn to wait, which is what it should do, so it
@@ -556,19 +574,21 @@ public static class WorkNow
     /// </remarks>
     private static AgentStall Stall(IReadOnlyList<(AgentRecord Agent, IReadOnlyList<WaitingEdge> Waiting)> rows, int owes, bool uncollected)
     {
-        if (rows.Any(r => r.Agent.Frozen))
-        {
-            return new AgentStall(owes, "frozen", Activities.StoppedMark, Alarm: true);
-        }
+        var frozen = rows.Any(r => r.Agent.Frozen) ? "frozen, " : "";
 
         if (rows.Any(r => r.Agent.Unsupervised))
         {
-            return new AgentStall(owes, "left running by a node that is gone, Parley cannot tell whether it is working", Activities.OutsideMark, Alarm: false);
+            return new AgentStall(owes, frozen + "left running by a node that is gone, Parley cannot tell whether it is working", Activities.OutsideMark, Alarm: false);
         }
 
         if (rows.Any(r => r.Agent.OpenOutside))
         {
-            return new AgentStall(owes, "open outside Parley, Parley cannot tell whether it is working", Activities.OutsideMark, Alarm: false);
+            return new AgentStall(owes, frozen + "open outside Parley, Parley cannot tell whether it is working", Activities.OutsideMark, Alarm: false);
+        }
+
+        if (frozen.Length > 0)
+        {
+            return new AgentStall(owes, "frozen", Activities.StoppedMark, Alarm: true);
         }
 
         if (rows.All(r => r.Agent.Presence == AgentPresence.Stranded))

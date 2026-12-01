@@ -88,7 +88,11 @@ strip under the top bar.
 - **Projects** is where the console opens: a grid of your projects. Each row says whether its
   broker is answering, how many agents it has and how many are running, and how many
   conversations. Open a row for its address and any warnings. You can create a project here.
-- **All Agents** lists every agent in every project, one line each.
+- **All Agents** lists every agent in every project, one line each. Its *Held-up work* view
+  lists every stalled agent and each exchange it owes: where it is, who asked, what, and how long
+  ago. Some work may no longer matter, so each piece offers its conversation, moving it, or
+  closing its conversation, and on a request you sent, *Close without answering*. A switch also
+  lists the calm cases. *By state* shows a *N held up* link to it when anything is held up.
 - **Inbox** is everything that involves you, across projects (below).
 
 Open a project and its own pages appear under its name:
@@ -120,8 +124,19 @@ and density, kept in this browser only. It also holds how many days the Inbox's
 A tab at the right edge of every page opens a picture of what is being worked on right now. On a
 phone it is under *More*.
 
-- Only agents with work under way are drawn: one with a turn running, or one waiting on its own
-  background work. The others are counted as hidden.
+- Agents with work under way are drawn: one with a turn running, or one waiting on its own
+  background work. So is an agent that owes an answer on an open exchange while nothing runs
+  for it. Every other agent is counted as hidden.
+- An agent that owes work and that nothing will move on its own is **stalled**: frozen, not
+  running, idle, stranded because its machine's node is gone, or stopped on a refused
+  permission. It is drawn first, in the error colors, with *OWES 3 · NOT BEING WORKED ON* and
+  why. The box at the top counts it as stalled.
+- Some agents owe work but are not stalled. One waiting on somebody else has done what it
+  should. For one open outside Parley, left running by a node that is gone, or whose turns
+  nobody reports, Parley cannot see whether it is working, so it says so. That holds even when
+  you froze it, and then it says frozen too. These are drawn calm, after the agents at work.
+- One agent is judged across every project it serves. If it is at work in one project, it is
+  not stalled in another, even when the filter shows only the other.
 - Under each agent, **NOW** is work it has collected and not yet answered. A turn does not say
   which conversation it is for, so this is the closest true reading.
 - **QUEUED** is work sent to it that it has not collected yet, in the order it arrived, with the
@@ -142,6 +157,15 @@ phone it is under *More*.
 - The arrow on an agent's box hides what is under it, so the other agents come up. The box then
   says how many items it is hiding. Press the arrow again to show them. This browser remembers
   which agents you folded.
+- Select any box (click it, tap it, or focus it and press Enter or Space) to open its menu: links
+  to the pages that act on it. For an agent that is its page, a request to it, what it is
+  responsible for, its conversations, Stop and Restart where Parley started it, Start where a
+  stalled one can be started, and Freeze or Unfreeze. For a piece of work it is its
+  conversation at that exchange, moving it, or a new conversation spun off from it. A background
+  task offers the link the agent gave and the agent's page; Parley's own box offers the Inbox
+  and each project's health. Nothing happens from the menu itself: a link that changes
+  something goes to a page that says what will happen and asks first. On a phone the menu opens
+  as a sheet from the bottom of the screen.
 - *Filter* narrows it to the projects and agents you tick. Each choice shows as a chip; press a
   chip to take it off. The choice is kept in this browser.
 - The same facts are also kept as a list after the picture, for a screen reader and the

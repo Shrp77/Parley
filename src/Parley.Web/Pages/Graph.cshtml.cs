@@ -56,7 +56,7 @@ public sealed class GraphModel(BrokerDirectory directory) : PageModel
         // Held to the name grammar, so a chip never draws a character that could reorder or hide its text.
         ChosenAgents = [.. (agent ?? []).Where(a => AgentName.TryCreate(a, out _)).Distinct(StringComparer.Ordinal).Take(200)];
 
-        var inputs = await WorkReading.ReadAsync(directory, ChosenProjects, ChosenAgents, now, token).ConfigureAwait(false);
+        var inputs = await WorkReading.ReadAsync(directory, now, token).ConfigureAwait(false);
 
         // Held to the name grammar and bounded, as the filter's agents are: only a name that could be drawn is looked up.
         var folded = (fold ?? []).Where(a => AgentName.TryCreate(a, out _)).Distinct(StringComparer.Ordinal).Take(200).ToHashSet(StringComparer.Ordinal);

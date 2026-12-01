@@ -205,6 +205,76 @@ public sealed class HeldUpWorkTests
     }
 
     [Fact]
+    public async Task The_search_matches_a_conversation_or_a_project_as_well_as_an_ask()
+    {
+        using var console = new TwoProjectConsole();
+        Script(console);
+
+        var conversation = await HeldUpAsync(console, "&q=basket");
+        Assert.Contains("data-held-exchange=\"shop:6\"", conversation, StringComparison.Ordinal);
+        Assert.DoesNotContain("data-held-exchange=\"shop:5\"", conversation, StringComparison.Ordinal);
+        Assert.DoesNotContain("data-held-agent=\"stock@pc\"", conversation, StringComparison.Ordinal);
+
+        var project = await HeldUpAsync(console, "&q=wareh");
+        Assert.Contains("data-held-exchange=\"warehouse:7\"", project, StringComparison.Ordinal);
+        Assert.DoesNotContain("data-held-agent=\"orders@pc\"", project, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task The_project_filter_leaves_out_an_agent_that_owes_nothing_there_though_it_serves_it()
+    {
+        using var console = new TwoProjectConsole();
+        Script(console);
+
+        // orders serves warehouse too, as the same checkout, and owes nothing there.
+        var identity = AgentIdentity.Mint().ToString();
+        console.Shop.Registry.Single(r => r.Name == "orders@pc").Identity = identity;
+        var there = Row("orders@pc", Wire.AgentPresence.Startable, DateTimeOffset.UtcNow);
+        there.Identity = identity;
+        console.Warehouse.Registry.Add(there);
+
+        var warehouse = await HeldUpAsync(console, "&scope=warehouse");
+        Assert.Contains("data-held-agent=\"stock@pc\"", warehouse, StringComparison.Ordinal);
+        Assert.DoesNotContain("data-held-agent=\"orders@pc\"", warehouse, StringComparison.Ordinal);
+        Assert.DoesNotContain("not listed here", warehouse, StringComparison.Ordinal);
+
+        using var client = console.CreateClient();
+        var count = await client.GetStringAsync(new Uri("/?tab=agents&scope=warehouse&handler=HeldCount", UriKind.Relative), Ct);
+        Assert.Contains("data-held-count=\"1\"", count, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Work_owed_that_could_not_be_listed_is_counted_as_not_listed()
+    {
+        using var console = new TwoProjectConsole();
+        Script(console);
+
+        // Exchange 9 waits on orders, but no message on it is addressed to orders, so there is nothing to list.
+        console.Shop.Messages.Add(new Wire.Message
+        {
+            Id = 91, ExchangeId = 9, Type = Wire.MessageType.Request, From = "orders@pc", To = "billing@pc",
+            PayloadJson = """{"ask":"x"}""", ConversationId = "returns", CreatedUtc = Utc(DateTimeOffset.UtcNow.AddMinutes(-9)),
+        });
+        console.Shop.Edges.Add(new Wire.WaitingEdge { Waiter = "billing@pc", WaitedOn = "orders@pc", ExchangeId = 9 });
+
+        var orders = WebUtility.HtmlDecode(CardOf(await HeldUpAsync(console), "orders@pc"));
+
+        Assert.Contains("1 more exchange it owes is not listed here.", orders, StringComparison.Ordinal);
+        Assert.DoesNotContain("not listed here", WebUtility.HtmlDecode(CardOf(await HeldUpAsync(console), "stock@pc")), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_project_filter_names_only_its_own_project_that_could_not_be_read()
+    {
+        using var console = new TwoProjectConsole();
+        Script(console);
+        console.Warehouse.FailsOn = "DescribeRegistry";
+
+        Assert.DoesNotContain("data-unread=\"warehouse\"", await HeldUpAsync(console, "&scope=shop"), StringComparison.Ordinal);
+        Assert.Contains("data-unread=\"warehouse\"", await HeldUpAsync(console, "&scope=warehouse"), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Nothing_held_up_is_said_in_a_sentence()
     {
         using var console = new TwoProjectConsole();
@@ -385,6 +455,10 @@ public sealed class HeldUpWorkTests
         // The same project and search as the view it opens.
         var scoped = await client.GetStringAsync(new Uri("/?tab=agents&scope=warehouse&q=stock&handler=HeldCount", UriKind.Relative), Ct);
         Assert.Contains("href=\"/?tab=agents&amp;by=held&amp;scope=warehouse&amp;q=stock\" data-held-count=\"1\"", scoped, StringComparison.Ordinal);
+
+        // Inside a project's agents page, the link stays in that project.
+        var inside = await client.GetStringAsync(new Uri("/?tab=agents&project=warehouse&handler=HeldCount", UriKind.Relative), Ct);
+        Assert.Contains("href=\"/?tab=agents&amp;project=warehouse&amp;by=held\" data-held-count=\"1\"", inside, StringComparison.Ordinal);
 
         // The slot is on By state only.
         const string Slot = "<span class=\"held-link-slot\" data-held-link></span>";

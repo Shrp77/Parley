@@ -172,7 +172,11 @@ Parley is early. The specification is settling down, and the code is still movin
   you lift it or the broker next starts. You can ask for it to last through a broker restart too.
 - A graph, on every page of the web console, shows what is being worked on now: each working
   agent, the work it holds, the work queued for it and its background tasks, each by name, with what the agent says it is doing. You can filter it by
-  project and agent.
+  project and agent. An agent that owes work and that nothing is doing, because it is frozen, not
+  running or idle, is drawn first as stalled. Every box opens a menu of links to the pages that act
+  on it. Nothing happens from the menu itself, and a page that changes something asks first.
+- *Held-up work*, in All Agents, lists every stalled agent and each piece of work it owes, with who
+  asked and how long ago, so you can judge what still matters and open, move or close it.
 - An agent can read an old exchange by its number, or search past messages, to pick up where it
   left off. You see every read.
 - Tidy up many conversations at once: archive, bring back, or end the ones you tick.

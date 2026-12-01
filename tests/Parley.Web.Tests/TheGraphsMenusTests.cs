@@ -99,6 +99,45 @@ public sealed partial class TheGraphsMenusTests
     private static partial Regex EntryLabel();
 
     [Fact]
+    public async Task An_agent_parley_cannot_see_or_one_waiting_on_somebody_is_drawn_calm_and_never_counted_stalled()
+    {
+        using var console = new TranscriptConsole();
+        var now = DateTimeOffset.UtcNow;
+
+        // Frozen and open outside Parley: whether it is working is not known, so it is never drawn as a stall (SPEC.md §11.6).
+        var outside = Row("outside@pc", Wire.AgentPresence.Running);
+        outside.OpenOutside = true;
+        outside.TurnsReported = false;
+        outside.FrozenUtc = Utc(now.AddMinutes(-30));
+        console.Broker.Registry.Add(outside);
+
+        // Idle and waiting on billing for the exchange it is answering: doing what it should.
+        var waits = Row("waits@pc", Wire.AgentPresence.Running);
+        waits.LastTurnEndedUtc = Utc(now.AddHours(-1));
+        console.Broker.Registry.Add(waits);
+
+        var billing = Row("billing@pc", Wire.AgentPresence.Running);
+        billing.TurnRunningSinceUtc = Utc(now.AddMinutes(-3));
+        console.Broker.Registry.Add(billing);
+        Message(console.Broker, 11, 5, "outside@pc", "returns", "Refund the returned order", now.AddMinutes(-50), delivered: true);
+        Message(console.Broker, 12, 6, "waits@pc", "restock", "Count the shelf", now.AddMinutes(-40), delivered: true);
+        console.Broker.Edges.Add(new Wire.WaitingEdge { Waiter = "billing@pc", WaitedOn = "outside@pc", ExchangeId = 5 });
+        console.Broker.Edges.Add(new Wire.WaitingEdge { Waiter = "billing@pc", WaitedOn = "waits@pc", ExchangeId = 6 });
+        console.Broker.Edges.Add(new Wire.WaitingEdge { Waiter = "waits@pc", WaitedOn = "billing@pc", ExchangeId = 7 });
+
+        using var client = console.CreateClient();
+        var fragment = WebUtility(await client.GetStringAsync(new Uri("/Graph", UriKind.Relative), Ct));
+
+        Assert.DoesNotContain("pg-stalled", fragment, StringComparison.Ordinal);
+        Assert.Contains("class=\"pg-node pg-agent pg-frozen pg-owing\"", fragment, StringComparison.Ordinal);
+        Assert.Contains("class=\"pg-node pg-agent pg-owing\"", fragment, StringComparison.Ordinal);
+        Assert.DoesNotContain("stalled", fragment[..fragment.IndexOf("data-pg-node=\"a:", StringComparison.Ordinal)], StringComparison.Ordinal);
+        Assert.Contains("2 waiting", fragment, StringComparison.Ordinal);
+        Assert.DoesNotContain("NOT BEING WORKED ON", fragment, StringComparison.Ordinal);
+        Assert.Contains("frozen, open outside Parley, Parley cannot tell whether it is working", fragment, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task A_stalled_agent_is_drawn_first_and_plainly_with_what_it_owes()
     {
         var fragment = await GraphAsync();
