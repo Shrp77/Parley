@@ -25,7 +25,7 @@ The plugin does not install the server. Until the first release you build the to
 | `/parley:status` | Reports whether Parley is working here: tools bound, agent registered, and the Peers section matching the live list |
 | `/parley:files-place`, `-list`, `-remove`, `-prune`, `-open`, `-folder`, `-problems` | Place your own files, manage the files agents have placed, and see what Parley found changed in the file location. A person has to type these; a model cannot run them |
 | `parley-operator` skill | Lets you ask for a roster, what was said, or what is waiting in words instead of remembering command flags, and points you to the terminal for the rest |
-| A hook | Tells an open session when mail is waiting, and keeps it from going idle with mail uncollected |
+| A hook | Tells an open session when mail is waiting, keeps it from going idle with mail uncollected, and asks it once to carry on when it is about to finish with work still waiting on it |
 
 ## Setting up one repository
 
@@ -148,8 +148,8 @@ claude --dangerously-load-development-channels server:parley-acme
 ```
 
 Claude Code shows a warning you confirm once per start. Without the flag, nothing is pushed and
-the hook is all there is. The event carries the same counts as the hook and never carries what
-anybody said.
+the hook is all there is. The event carries counts of the waiting mail, never what anybody said; whether
+work is still waiting on the agent is told only by the hook, when the agent is about to finish.
 
 ## Why the plugin ships no server configuration
 
