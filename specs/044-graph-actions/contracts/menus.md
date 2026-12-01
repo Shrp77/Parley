@@ -15,6 +15,7 @@ the agent's name in P, C the conversation, X the exchange, M the Request's messa
 | Entry | Goes to | When |
 |---|---|---|
 | Open its page | `/Projects/Agent?project=P&agent=A` | always |
+| Start it | `/Projects/Act?project=P&action=start&subject=A` | stalled, and P's row is startable (R8); P is the first such project |
 | Send it a Request (form: Call the conversation) | `GET /Conversations/Detail?project=P&id=<name>&With=A` | always |
 | Stop after its turn | `/Projects/Act?project=P&action=stop&subject=A` | P's row is stoppable |
 | Restart after its turn | `/Projects/Act?project=P&action=restart&subject=A` | P's row is stoppable |
@@ -31,6 +32,21 @@ P is the agent's home post (its busiest project) except where a line names its o
 | Open at this exchange | `/Conversations/Detail?project=P&id=C#mM` (no anchor when M is unknown) |
 | Move to another conversation | `/Conversations/Move?project=P&id=C&x=X` |
 | Spin off a new conversation | `/Conversations/SpinOff?project=P&id=C&from=M` (no `from` when M is unknown) |
+
+## Held-up work (All Agents, `/?tab=agents&by=held`)
+
+The agents `WorkNow.Stalled` returns, each a card; under each, every exchange it owes that was read.
+
+| On | Entry | Goes to | When |
+|---|---|---|---|
+| the agent | its name | `/Projects/Agent?project=P&agent=A` | always |
+| the agent | Start it | as on the menu | as on the menu |
+| the agent | Unfreeze in P | `/Projects/Act?project=P&action=unfreeze&subject=A` | P's row is frozen |
+| an exchange | Open at this exchange | as on the menu | always |
+| an exchange | Move to another conversation | as on the menu | always |
+| an exchange | Close its conversation | `/Projects/Act?project=P&action=forceconclude&subject=C` | always |
+
+The fragment is `/?handler=HeldUp`, with the page's `scope` and `q`; it holds links only, never a form.
 
 ## A background task
 

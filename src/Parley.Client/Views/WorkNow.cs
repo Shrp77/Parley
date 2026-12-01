@@ -13,6 +13,8 @@ namespace Parley.Client.Views;
 /// before and an answer to its question is what waits.</param>
 /// <param name="Request">The message id of the exchange's Request, or null when it was not read: where the conversation is
 /// opened at, and what a spin-off starts from.</param>
+/// <param name="From">Who sent the exchange's Request, or null when it was not read: who asked, which is half of judging
+/// whether held-up work still matters.</param>
 public sealed record OwedWork(
     long Exchange,
     AgentName Owner,
@@ -21,7 +23,8 @@ public sealed record OwedWork(
     DateTimeOffset Sent,
     bool Collected,
     bool AnswerWaits = false,
-    long? Request = null);
+    long? Request = null,
+    AgentName? From = null);
 
 /// <summary>What one project's broker returned, for the picture of work under way.</summary>
 /// <param name="Project">The project.</param>
@@ -46,8 +49,17 @@ public sealed record WorkInput(
 /// <param name="Sent">When it arrived.</param>
 /// <param name="AnswerWaits">Whether an answer to the agent's own question on it is what waits.</param>
 /// <param name="Request">The message id of its Request, or null when it was not read.</param>
+/// <param name="From">Who sent its Request, or null when it was not read.</param>
 public sealed record WorkItem(
-    string Project, string Conversation, long Exchange, string Ask, string Whole, DateTimeOffset Sent, bool AnswerWaits, long? Request = null);
+    string Project,
+    string Conversation,
+    long Exchange,
+    string Ask,
+    string Whole,
+    DateTimeOffset Sent,
+    bool AnswerWaits,
+    long? Request = null,
+    AgentName? From = null);
 
 /// <summary>Where one agent serves, for its Freeze and its page.</summary>
 /// <param name="Project">The project.</param>
@@ -55,7 +67,10 @@ public sealed record WorkItem(
 /// <param name="Frozen">Whether a person froze it there.</param>
 /// <param name="Stoppable">Whether its page in that project offers Stop and Restart: it runs as a process Parley started and
 /// a node holds, and it is not frozen (a frozen agent is stopped at its turn's end already, and a restart is refused).</param>
-public sealed record AgentPost(string Project, string Name, bool Frozen, bool Stoppable = false);
+/// <param name="Startable">Whether a start can be asked for it in that project: no process is connected and its machine's
+/// node can start one, and it is neither frozen nor open outside Parley, both of which the broker refuses a start for
+/// (SPEC.md §10.2), nor retired.</param>
+public sealed record AgentPost(string Project, string Name, bool Frozen, bool Stoppable = false, bool Startable = false);
 
 /// <summary>Why an agent that owes work is drawn though nothing runs for it (feature 044).</summary>
 /// <param name="Owes">How many open exchanges wait on it, across the projects drawn.</param>
@@ -312,7 +327,7 @@ public static class WorkNow
                 [.. owed.Where(o => !o.Owed.Collected).OrderBy(o => o.Owed.Sent).Select(o => Item(o.Project, o.Owed))],
                 standings.Max(s => s.Agent.Turns?.BackgroundTasks ?? 0),
                 [.. standings
-                    .Select(s => new AgentPost(s.Input.Project, s.Agent.Name.Value, s.Agent.Frozen, Stoppable(s.Agent)))
+                    .Select(s => new AgentPost(s.Input.Project, s.Agent.Name.Value, s.Agent.Frozen, Stoppable(s.Agent), Startable(s.Agent)))
                     .OrderBy(p => string.Equals(p.Project, best.Input.Project, StringComparison.Ordinal) ? 0 : 1)
                     .ThenBy(p => p.Project, StringComparer.Ordinal)],
                 folded is { Count: > 0 } && folded.Contains(best.Agent.Name.Value),
@@ -354,6 +369,62 @@ public static class WorkNow
         ArgumentNullException.ThrowIfNull(name);
 
         return Shorten(name, NameShown);
+    }
+
+    /// <summary>Every agent holding up work: the agents the picture draws with a stall, in the picture's order, alarmed
+    /// stalls first.</summary>
+    /// <param name="inputs">What each project's broker returned, every project the console serves.</param>
+    /// <param name="now">Now.</param>
+    /// <returns>The stalled agents, each with what it owes that was read.</returns>
+    /// <remarks>
+    /// <b>The graph's own rule, never a second copy</b> (the owner, exchange #71): All Agents' Held-up work lists exactly the
+    /// agents the graph draws as stalled, so the two cannot come to disagree about whether an agent is holding work up. It is
+    /// decided across every project given, as the picture is: an agent at work in one project is not holding up what it owes
+    /// in another, since one process serves them all.
+    /// </remarks>
+    public static IReadOnlyList<WorkingAgent> Stalled(IReadOnlyList<WorkInput> inputs, DateTimeOffset now)
+    {
+        ArgumentNullException.ThrowIfNull(inputs);
+
+        return [.. Build(inputs, now).Working.Where(agent => agent.Stalled is not null)];
+    }
+
+    /// <summary>The most characters of an ask shown on a line of held-up work.</summary>
+    /// <remarks>Longer than a box's <see cref="AskShown"/>: judging whether work was overtaken by events needs the gist of
+    /// what was asked, and the line has a page's width rather than a box's.</remarks>
+    public const int GistShown = 240;
+
+    /// <summary>What was asked, cut short for a line of held-up work.</summary>
+    /// <param name="whole">What was asked, already neutralised (<see cref="WorkItem.Whole"/>).</param>
+    /// <returns>Its runs of spaces made one, cut at <see cref="GistShown"/> characters with an ellipsis.</returns>
+    public static string Gist(string whole)
+    {
+        ArgumentNullException.ThrowIfNull(whole);
+
+        return Shorten(string.Join(' ', whole.Split(' ', StringSplitOptions.RemoveEmptyEntries)), GistShown);
+    }
+
+    /// <summary>How long work has waited, in words a person reads at a glance.</summary>
+    /// <param name="since">When it was sent.</param>
+    /// <param name="now">Now.</param>
+    /// <returns>For example <c>under a minute</c>, <c>5 minutes</c>, <c>3 hours</c> or <c>2 days</c>.</returns>
+    /// <remarks>Whole units, the largest that fits: whether work is stale is a question of days or hours, and
+    /// <c>50h03m</c> asks the reader to do the sum.</remarks>
+    public static string Waited(DateTimeOffset since, DateTimeOffset now)
+    {
+        var span = now - since;
+
+        static string Of(double count, string unit)
+        {
+            var whole = (long)Math.Floor(count);
+
+            return whole == 1 ? $"1 {unit}" : $"{whole.ToString(System.Globalization.CultureInfo.InvariantCulture)} {unit}s";
+        }
+
+        return span < TimeSpan.FromMinutes(1) ? "under a minute"
+            : span < TimeSpan.FromHours(1) ? Of(span.TotalMinutes, "minute")
+            : span < TimeSpan.FromDays(1) ? Of(span.TotalHours, "hour")
+            : Of(span.TotalDays, "day");
     }
 
     /// <summary>Whether an agent is at work: a turn runs, or its node says background work runs.</summary>
@@ -462,6 +533,11 @@ public static class WorkNow
         agent.Presence == AgentPresence.Running && !agent.OpenOutside && !agent.Unsupervised && !agent.Frozen
         && agent.Status != AgentStatus.Retired;
 
+    /// <summary>Whether a start can be asked for this row and carried out: narrower than the agent's page, which offers Start
+    /// to a stranded agent and to one open outside Parley too, where the broker cannot or will not start it.</summary>
+    private static bool Startable(AgentRecord agent) =>
+        agent.Presence == AgentPresence.Startable && !agent.OpenOutside && !agent.Frozen && agent.Status != AgentStatus.Retired;
+
     /// <summary>Why an agent that owes work has nothing running for it: the first reason that holds, across its rows, which
     /// are one process.</summary>
     /// <remarks>
@@ -536,7 +612,7 @@ public static class WorkNow
     }
 
     private static WorkItem Item(string project, OwedWork owed) =>
-        new(project, owed.Conversation, owed.Exchange, AskLine(owed.Ask), Whole(owed.Ask), owed.Sent, owed.AnswerWaits, owed.Request);
+        new(project, owed.Conversation, owed.Exchange, AskLine(owed.Ask), Whole(owed.Ask), owed.Sent, owed.AnswerWaits, owed.Request, owed.From);
 
     /// <summary>What was asked, for the tooltip and the list: neutralised, and cut where a message is long, since every
     /// refresh of every open panel draws it.</summary>

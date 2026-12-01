@@ -74,15 +74,64 @@ pointer on press, which sends the click to the canvas and would never reach a no
 
 ## R7. Version
 
-**Decision**: 0.65.14, a patch: shipped behaviour of the console changes; nothing on the wire. PR #119 may merge first and
-take 0.66.0, so the number is checked at merge.
+**Decision**: a patch: shipped behaviour of the console changes; nothing on the wire. PR #119 merged first and took 0.66.0,
+so the branch is 0.66.1, and the owner's later decisions (R8 to R11) ship in the same patch.
+
+## R8. Start it on a stalled agent
+
+**Decision** (the owner, exchange #71, 2026-12-01): a stalled agent's menu offers **Start it**, a link to
+`Projects/Act?action=start`, which describes the act and asks. It is offered where the start can be asked at all:
+presence `Startable` (no process connected, and its machine's node can start it), not frozen (SPEC.md §10.2 refuses a
+start for a frozen agent; Unfreeze is in the menu), not open outside Parley (refused too), not retired. The rule is
+`AgentPost.Startable`, beside `Stoppable`, and one function (`GraphMenus.Start`) makes the entry for the graph's menu, its
+list and the Held-up work view.
+
+**Alternatives considered**: the agent's page's own rule, which offers Start to a stranded agent and to one open outside
+Parley as well. The broker refuses or cannot carry out both, so a door that always fails is left out.
+
+## R9. Reply stays off the graph
+
+**Decision** (the owner, exchange #71, 2026-12-01): as R1 found, an exchange the graph draws never waits on the person, so
+there is nothing to reply to there. Open at this exchange reaches the conversation, where Reply to this sits.
+
+## R10. Held-up work on All Agents
+
+**Decision**: a third way to list the agents on All Agents, beside By state and A to Z: **Held-up work**
+(`/?tab=agents&by=held`). It lists `WorkNow.Stalled`: the agents `WorkNow.Build` draws with a stall, the one rule, read
+from every project the console serves exactly as the graph reads them (`WorkReading`, shared by both pages), and filtered
+for display by the page's project and search filters only. Alarmed stalls come first, as on the graph. Each agent's card
+says why nothing is doing its work and offers Start it (R8) and Unfreeze where frozen; each exchange under it says its
+project, conversation, exchange #N, who asked, what was asked (neutralised, cut at `WorkNow.GistShown`), how long it has
+waited and whether it was collected, and offers Open at this exchange, Move to another conversation and Close its
+conversation. Close goes to `Projects/Act?action=forceconclude`, the page Health already links for a stalled
+conversation, which says what closing does and asks for a reason.
+
+**Rationale**: the person's question is "is this still worth doing?", which needs the ask, the asker and the age. A link
+per act keeps every confirmation where it is (SC-004). A view of the existing page, not a new page, because the owner
+asked for it on All Agents and the page's refresh, filter and frame already fit.
+
+**Layout**: a card per agent; on a phone each line's facts stack and its links wrap under them, each at least 48px tall;
+where the card is 44rem or wider the links sit beside the facts. Each link's accessible name carries its conversation and
+exchange, so a screen reader's list of links is not "Open, Open, Open".
+
+## R11. Closing one exchange overtaken by events
+
+**Finding**: there is no page, and no broker operation, that closes one exchange between two agents. SPEC.md §10.2's
+`close_request` closes only a Request the person is a party to; the web offers it (Close without answering) only where the
+person is the one waited on, so a Request the person sent and an agent holds has no door on the web, although the broker
+would take it. Between agents, a Request is closed by its receiver or with its conversation. Not built, by the owner's
+instruction: the view offers closing the conversation, and says that moving the exchange alone to a new conversation and
+closing that one closes just it. A door for the person's own held-up Request is a question for the owner.
+
+## R12. The conversations list beside the pinned graph
+
+**Finding**: at 1440px with the graph pinned, the list has about 24rem, and its five fixed columns need about 29rem before
+the name gets any, so the name was one letter a line. The same rules and the same panel width are on main (044 changes
+neither), so it happens there too. **Decision**: `.grid` is a size container and its narrow layout is a container query at
+40rem rather than a viewport query, as `.dgrid` already does, so the list lays out by the room it has.
 
 ## Open for the owner
 
-- **Reply on a piece of work** is in the approved list but never applies: the graph draws exchanges whose next word is the
-  agent's (R1), and an exchange has one edge. Not built. If wanted, the graph would need to draw questions that wait on
-  the person.
-- **Start on a stalled agent** is not in the approved list. Not built; Open its page, the first entry, offers Start behind
-  its confirmation.
 - The approved list names "its full page `/Graph`". `/Graph` is the panel's fragment and has no page of its own; the menu
   is in the fragment, so it is in the panel wherever the panel is drawn.
+- A door for `close_request` on a held-up Request the person sent (R11).

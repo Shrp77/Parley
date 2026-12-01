@@ -45,6 +45,18 @@
 - [x] T018 Mutate each new guard and watch its test fail; restore and touch
 - [x] T019 Unit and smoke runs; hygiene check; CLAUDE.md's State line for 044
 
+## Phase 8: The owner's decisions of 2026-12-01 (exchange #71)
+
+- [x] T020 Record Reply off the graph and Start on a stalled agent as decided, and the Held-up work view, in spec.md, plan.md, research.md, data-model.md and contracts/menus.md
+- [x] T021 `AgentPost.Startable`, `OwedWork.From` and `WorkItem.From`, `WorkNow.Stalled`, `Gist` and `Waited` in src/Parley.Client/Views/WorkNow.cs; tests in tests/Parley.Client.Tests/WorkNowStallTests.cs
+- [x] T022 `GraphMenus.Start` (on the agent's menu and its list, a stalled agent only) and `GraphMenus.HeldUp` in src/Parley.Web/Pages/GraphMenus.cs; tests in tests/Parley.Web.Tests/TheGraphsMenusTests.cs
+- [x] T023 Move the graph's reads into src/Parley.Web/Pages/WorkReading.cs and read through it from src/Parley.Web/Pages/Graph.cshtml.cs, recording the Request's sender
+- [x] T024 The Held-up work view: the `by=held` toggle, `OnGetHeldUpAsync`, src/Parley.Web/Pages/Shared/_HeldUp.cshtml, its refresh in src/Parley.Web/Pages/Index.cshtml, and its styles in src/Parley.Web/Brand/components.css
+- [x] T025 [P] Tests for the view (who is listed, each line's facts and links, nothing posts, an agent at work left out, an unread project named) in tests/Parley.Web.Tests/HeldUpWorkTests.cs
+- [x] T026 The conversations list lays out by its own width (`.grid` a size container), in src/Parley.Web/Brand/components.css
+- [x] T027 Screenshot steps for the Held-up work view (desktop, tablet, phone) and the stalled agent's menu with Start it, in tools/Parley.Screens/rounds/044-graph-actions/
+- [x] T028 Mutate each new guard and watch its test fail; unit and smoke runs; hygiene check
+
 ## Dependencies
 
 T001 to T003 first. US1 (T004 to T008) before US2 (T010 builds on T006's markup). T014 and T015 after T010. T017 after

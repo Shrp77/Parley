@@ -1,6 +1,6 @@
 // Feature 044: the graph's node menus, and agents that owe work nothing is doing. Every name and fact here is invented.
-// billing ends its turn with two requests waiting (idle, owing work); inventory is frozen with one waiting; orders works,
-// with two background tasks.
+// billing ends its turn with two requests waiting and then leaves (not running, owing work, so its menu offers Start it);
+// inventory is frozen with one waiting; orders works, with two background tasks.
 {
   "project": "shop",
   "machine": "devbox",
@@ -26,6 +26,7 @@
     { "do": "turn", "agent": "orders", "phase": "ended" },
     { "do": "turn", "agent": "orders", "phase": "background", "tasks": 2, "labels": ["Run tax tests", "Draft reply"] },
     { "do": "describe", "agent": "orders", "task": "t1", "name": "Running the tax tests",
-      "text": "The checkout tax suite, against the new rounding rule.", "link": "https://tickets.example.com/browse/SHOP-142" }
+      "text": "The checkout tax suite, against the new rounding rule.", "link": "https://tickets.example.com/browse/SHOP-142" },
+    { "do": "leave", "agent": "billing" }
   ]
 }

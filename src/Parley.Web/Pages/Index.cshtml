@@ -16,7 +16,7 @@
     var filters = new List<(string Says, string Key)>();
     if (Model.Q is { Length: > 0 } searched) { filters.Add(($"Search: {searched}", "q")); }
     if (Model.Scope is { Length: > 0 } scoped) { filters.Add(($"Project: {scoped}", "scope")); }
-    if (Model.State is { Length: > 0 } inState) { filters.Add(($"State: {inState}", "state")); }
+    if (Model.State is { Length: > 0 } inState && !Model.ByHeld) { filters.Add(($"State: {inState}", "state")); }
     if (Model.Status is { Length: > 0 } status) { filters.Add(($"Status: {(status == "up" ? "Answering" : "Not answering")}", "status")); }
 }
 
@@ -45,9 +45,9 @@
             <summary class="button tonal"><span class="icon" aria-hidden="true">tune</span> Filter</summary>
         <form method="get" class="view-card view-filters" aria-label="Filter the agents">
             <input type="hidden" name="tab" value="agents" />
-            @if (Model.ByName)
+            @if (Model.ByName || Model.ByHeld)
             {
-                <input type="hidden" name="by" value="name" />
+                <input type="hidden" name="by" value="@Model.By" />
             }
             @if (Model.InProject is { } inside)
             {
@@ -70,7 +70,8 @@
                 </select>
             </div>
             }
-            <div class="field">
+            @* Held-up work is one state already, so it has no state to choose. *@
+            <div class="field" hidden="@(Model.ByHeld ? "hidden" : null)">
                 <label for="f-state">State</label>
                 <select id="f-state" name="state">
                     <option value="">Any state</option>
@@ -81,23 +82,45 @@
                 </select>
             </div>
             <button type="submit">Filter</button>
-            <a class="button quiet" href="/?tab=agents@(Model.InProject is { } cleared ? "&amp;project=" + Uri.EscapeDataString(cleared.Name.Value) : "")@(Model.ByName ? "&amp;by=name" : "")">Clear</a>
+            <a class="button quiet" href="/?tab=agents@(Model.InProject is { } cleared ? "&amp;project=" + Uri.EscapeDataString(cleared.Name.Value) : "")@(Model.ByName || Model.ByHeld ? "&amp;by=" + Model.By : "")">Clear</a>
         </form>
         </details>
         <partial name="_FilterChips" model="filters" />
         @* By state or A to Z (the person's feedback on feature 042), as links, so it works with no script and the page's
            refresh keeps it. *@
+        @* Held-up work (feature 044, the owner in exchange #71) is the third way to look at them: every agent holding up work
+           and what that work is, to judge what was overtaken by events. *@
         @{
             var byState = Parley.Web.Pages.Shared.FilterChips.Without(ViewContext.HttpContext.Request, "by");
-            var byName = byState + (byState.Contains('?', StringComparison.Ordinal) ? "&" : "?") + "by=name";
+            var joiner = byState.Contains('?', StringComparison.Ordinal) ? "&" : "?";
+            var byName = byState + joiner + "by=name";
+            var byHeld = byState + joiner + "by=held";
         }
         <nav class="view-toggle" aria-label="List the agents">
-            <a href="@byState" aria-current="@(Model.ByName ? null : "page")">By state</a>
+            <a href="@byState" aria-current="@(Model.ByName || Model.ByHeld ? null : "page")">By state</a>
             <a href="@byName" aria-current="@(Model.ByName ? "page" : null)">A–Z</a>
+            <a href="@byHeld" aria-current="@(Model.ByHeld ? "page" : null)">Held-up work</a>
         </nav>
         <span class="tally" id="tally" role="status"></span>
         </div>
 
+        @if (Model.ByHeld)
+        {
+            @* Drawn before any broker is asked, as the grid is; the page fills it and refreshes it in place. Links only: each
+               act is done on the page it leads to, which says what it does and asks first. *@
+            <section class="held" data-load="held" aria-labelledby="held-head">
+                <h2 id="held-head" class="visually-hidden">Held-up work</h2>
+                <div class="held-body" data-held-view>
+                    <p class="faint" role="status">Reading what is held up…</p>
+                </div>
+                @if (Model.Projects.Count == 0)
+                {
+                    <p>No projects are named on this machine yet. Create one on the Projects view.</p>
+                }
+            </section>
+        }
+        else
+        {
         <section class="view-card dgrid" data-load="agents" style="--cols: minmax(9rem, 1.2fr) minmax(6rem, 0.7fr) minmax(7rem, 0.9fr) minmax(13rem, 1.6fr); --min: 38rem;" aria-label="Agents">
             <div class="dgrid-inner" role="table">
                 <div class="dgrid-head" role="row">
@@ -137,6 +160,7 @@
                 <li><span class="state-mark" aria-hidden="true">❄</span> @Parley.Client.Views.Standing.Frozen</li>
             </ul>
         </section>
+        }
     }
     else
     {
@@ -290,6 +314,53 @@
                     }).catch(function () { });
                 });
             }, 30000);
+        } else if (kind === 'held') {
+            // Held-up work is read as the graph is read, so it is refreshed less often than the grid; swapped only when it
+            // changed, keeping the scroll, so a refresh that changes nothing changes nothing on screen.
+            var view = grid.querySelector('[data-held-view]');
+            var heldAsOf = document.querySelector('.as-of');
+            var heldLast = null;
+
+            var heldCount = function () {
+                var agents = grid.querySelectorAll('[data-held-agent]').length;
+                var lines = grid.querySelectorAll('[data-held-exchange]').length;
+                tally.textContent = agents === 0 ? '' : agents + (agents === 1 ? ' agent, ' : ' agents, ') + lines + (lines === 1 ? ' exchange' : ' exchanges');
+            };
+
+            var heldRefresh = function () {
+                var q = new URLSearchParams(location.search);
+                q.set('handler', 'HeldUp');
+
+                fetch(location.pathname + '?' + q.toString(), { cache: 'no-store', credentials: 'same-origin' })
+                    .then(function (r) { if (!r.ok) { throw new Error(r.status); } return r.text(); })
+                    .then(function (text) {
+                        if (heldAsOf) { heldAsOf.textContent = 'As of ' + new Date().toLocaleTimeString([], { hour12: false }) + '.'; }
+                        if (text === heldLast) { return; }
+                        heldLast = text;
+                        // Focus inside the view is put back on the same link after the swap, so a keyboard reader is not
+                        // thrown to the top of the page by a refresh.
+                        var focused = document.activeElement && view.contains(document.activeElement) ? document.activeElement.getAttribute('href') : null;
+                        var top = grid.scrollTop;
+                        view.replaceChildren(parse(text));
+                        grid.scrollTop = top;
+                        if (focused) {
+                            var again = Array.prototype.find.call(view.querySelectorAll('a[href]'), function (a) { return a.getAttribute('href') === focused; });
+                            if (again) { again.focus({ preventScroll: true }); }
+                        }
+                        heldCount();
+                    })
+                    .catch(function () {
+                        if (heldLast === null) {
+                            var p = document.createElement('p');
+                            p.setAttribute('role', 'alert');
+                            p.textContent = 'What is held up could not be read. This page tries again in a few seconds.';
+                            view.replaceChildren(p);
+                        }
+                    });
+            };
+
+            heldRefresh();
+            setInterval(heldRefresh, 15000);
         } else {
             var holder = grid.querySelector('[data-agent-table]');
             var asOf = document.querySelector('.as-of');

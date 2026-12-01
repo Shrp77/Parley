@@ -185,5 +185,59 @@ public sealed class WorkNowStallTests
         Assert.True(Only(Agent("orders@pc", Idle), owed).Posts[0].Stoppable);
     }
 
+    [Fact]
+    public void A_start_is_offered_only_where_one_can_be_asked_and_carried_out()
+    {
+        var owed = Edge("billing@pc", "orders@pc", 5);
+
+        Assert.True(Only(Agent("orders@pc", Idle, AgentPresence.Startable), owed).Posts[0].Startable);
+
+        // The broker refuses a start for a frozen agent and one open outside Parley; a stranded one has no node to start it;
+        // one running needs none.
+        Assert.False(Only(Agent("orders@pc", Idle, AgentPresence.Startable, frozen: Now), owed).Posts[0].Startable);
+        Assert.False(Only(Agent("orders@pc", null, AgentPresence.Startable, outside: true), owed).Posts[0].Startable);
+        Assert.False(Only(Agent("orders@pc", Idle, AgentPresence.Stranded), owed).Posts[0].Startable);
+        Assert.False(Only(Agent("orders@pc", Idle), owed).Posts[0].Startable);
+    }
+
+    [Fact]
+    public void Held_up_work_is_the_pictures_stalled_agents_and_never_an_agent_at_work()
+    {
+        var stalled = WorkNow.Stalled(
+            [new WorkInput(
+                "shop",
+                [Agent("billing@pc", Working), Agent("orders@pc", Idle, AgentPresence.Startable), Agent("stock@pc", Idle)],
+                [Owed(5, "orders@pc", collected: false, request: 50) with { From = AgentName.Create("human-user@shop") }],
+                null,
+                [Edge("human-user@shop", "orders@pc", 5), Edge("orders@pc", "billing@pc", 6)])],
+            Now);
+
+        // billing owes exchange 6 but is at work; stock owes nothing.
+        var orders = Assert.Single(stalled);
+        Assert.Equal("orders@pc", orders.Name);
+        Assert.Equal("human-user@shop", Assert.Single(orders.Queued).From?.Value);
+    }
+
+    [Theory]
+    [InlineData(20, "under a minute")]
+    [InlineData(60, "1 minute")]
+    [InlineData(59 * 60, "59 minutes")]
+    [InlineData(3600, "1 hour")]
+    [InlineData((3 * 3600) + 1800, "3 hours")]
+    [InlineData(86400, "1 day")]
+    [InlineData((50 * 3600) + 180, "2 days")]
+    public void How_long_work_has_waited_is_said_in_whole_units(int seconds, string said) =>
+        Assert.Equal(said, WorkNow.Waited(Now.AddSeconds(-seconds), Now));
+
+    [Fact]
+    public void The_gist_of_an_ask_is_cut_short_with_its_spaces_made_one()
+    {
+        Assert.Equal("Refund the order now", WorkNow.Gist("Refund  the   order now"));
+
+        var cut = WorkNow.Gist(new string('a', 500));
+        Assert.Equal(WorkNow.GistShown, cut.Length);
+        Assert.EndsWith("…", cut, StringComparison.Ordinal);
+    }
+
     private static (string Reason, bool Alarm) Reason(WorkingAgent agent) => (agent.Stalled!.Reason, agent.Stalled.Alarm);
 }

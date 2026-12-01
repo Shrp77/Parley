@@ -170,6 +170,38 @@ public sealed partial class TheGraphsMenusTests
     }
 
     [Fact]
+    public async Task A_stalled_agent_that_can_be_started_is_offered_start_and_no_other_agent_is()
+    {
+        // The owner, exchange #71: Start on a stalled agent's menu only, as a door to the Start page and its confirmation.
+        var fragment = await GraphAsync();
+
+        var orders = MenuOf(fragment, "a:alpha:orders@pc");
+        Assert.Equal(["Open its page", "Send it a Request", "Start it", "Freeze in alpha", "What it is responsible for", "Its conversations"], Entries(orders));
+        Assert.Contains("href=\"/Projects/Act?project=alpha&amp;action=start&amp;subject=orders%40pc\"", orders, StringComparison.Ordinal);
+
+        // At work, or frozen (the broker refuses its start): no Start.
+        Assert.DoesNotContain("action=start", MenuOf(fragment, "a:alpha:billing@pc"), StringComparison.Ordinal);
+        Assert.DoesNotContain("action=start", MenuOf(fragment, "a:alpha:stock@pc"), StringComparison.Ordinal);
+
+        // The list after the picture offers it too, as a link.
+        Assert.Contains("href=\"/Projects/Act?project=alpha&amp;action=start&amp;subject=orders%40pc\">Start it</a>", fragment, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Start_is_for_a_stalled_agent_only_whatever_its_row_says()
+    {
+        var post = new Parley.Client.Views.AgentPost("alpha", "orders@pc", Frozen: false, Startable: true);
+        var now = new Parley.Client.Views.AgentNow("idle", 1);
+        var stall = new Parley.Client.Views.AgentStall(1, "not running", "■", Alarm: true);
+
+        Assert.Null(Parley.Web.Pages.GraphMenus.Start(new Parley.Client.Views.WorkingAgent("orders@pc", now, [], [], 0, [post])));
+        Assert.Equal(
+            "/Projects/Act?project=alpha&action=start&subject=orders%40pc",
+            Parley.Web.Pages.GraphMenus.Start(new Parley.Client.Views.WorkingAgent("orders@pc", now, [], [], 0, [post], Stalled: stall))?.Href);
+        Assert.Null(Parley.Web.Pages.GraphMenus.Start(new Parley.Client.Views.WorkingAgent("orders@pc", now, [], [], 0, [post with { Startable = false }], Stalled: stall)));
+    }
+
+    [Fact]
     public async Task A_piece_of_works_menu_opens_it_at_its_request_moves_it_and_spins_off_from_it()
     {
         var fragment = await GraphAsync();

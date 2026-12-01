@@ -13,6 +13,7 @@ Nothing is stored. These are the in-memory shapes the graph is drawn from.
 | Field | Meaning |
 |---|---|
 | `Request` | The message id of the exchange's Request, or null when it was not read. New. The menu's Open anchors on it and Spin off starts from it. |
+| `From` | Who sent the Request, or null when it was not read. New. Held-up work says who asked, so the person can judge whether it still matters. |
 
 ## AgentStall (new)
 
@@ -34,6 +35,15 @@ Nothing is stored. These are the in-memory shapes the graph is drawn from.
 | Field | Meaning |
 |---|---|
 | `Stoppable` | Whether its page offers Stop and Restart in that project: running as a process Parley started, not frozen, not left running, not retired. |
+| `Startable` | Whether a start can be asked in that project: presence startable, not frozen, not open outside Parley, not retired. Start it is offered on a stalled agent only. |
+
+## Held-up work (web)
+
+| Field | Meaning |
+|---|---|
+| `Agents` | The stalled agents the filters leave in, alarmed first, each with its exchanges oldest first. |
+| `Problems` | Each project that could not be read, or not in full. |
+| `Now` | When it was read, for how long each exchange has waited. |
 
 ## Node menu entry (web)
 

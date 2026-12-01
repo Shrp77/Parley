@@ -1,6 +1,6 @@
 # Implementation Plan: Graph actions and stalled work
 
-**Branch**: `044-graph-actions` (from `main` at 0.65.13) | **Date**: 2026-12-01 | **Spec**: [spec.md](spec.md)
+**Branch**: `044-graph-actions` (from `main` at 0.65.13, main merged in at 0.66.0) | **Date**: 2026-12-01 | **Spec**: [spec.md](spec.md)
 **Input**: Feature specification from `specs/044-graph-actions/spec.md`
 
 ## Summary
@@ -16,7 +16,15 @@ From [research.md](research.md):
    hidden, holding only links to existing pages and the one existing GET form that names a new conversation. The
    layout's graph script opens it beside its node, or as a bottom sheet on a phone, handles the keyboard and focus, and
    holds the refresh while it is open.
-3. **Version 0.65.14** (R7).
+3. **Start it on a stalled agent** (R8), decided by the owner in exchange #71: a link to the existing Start page, offered
+   only where a start can be asked (`AgentPost.Startable`). **Reply stays off the graph** (R9), decided the same day.
+4. **Held-up work on All Agents** (R10): a third way to list the agents, every stalled agent across every project, grouped
+   by agent, each exchange with its project, conversation, number, asker, ask and wait, and links to open it, move it, close
+   its conversation (force-conclude, with its confirmation) or start or unfreeze its agent. Stalled is `WorkNow.Stalled`,
+   the graph's own rule; the reads are one class, `WorkReading`, that both pages call. Nothing closes a single exchange
+   between agents, and nothing is added for it (R11).
+5. **The conversations list lays out by its own width** (R12), so the pinned graph no longer squeezes its names.
+6. **Version 0.66.1** (R7).
 
 ## Technical Context
 
@@ -27,7 +35,8 @@ From [research.md](research.md):
 and script guards read from the layout as code)
 **Target Platform**: the web console on desktop, tablet and phone browsers
 **Project Type**: web console, a client of the broker
-**Performance Goals**: one extra operator read (the wait-for graph) per project per refresh while the panel is open
+**Performance Goals**: one extra operator read (the wait-for graph) per project per refresh while the panel is open; the
+Held-up work view costs the graph's reads, every 15 seconds, only while it is the view shown
 **Constraints**: nothing new posts; reading changes nothing; agent words drawn as text; the person seat, the facilitator
 and retired agents are never drawn
 **Scale/Scope**: the existing bounds (100 exchanges, 30 conversations per project; 3 held, 5 queued drawn per agent)
@@ -39,7 +48,7 @@ and retired agents are never drawn
 | The specification is the product | SPEC.md says nothing about the graph's drawing; §11.6 ("an agent whose turns nobody reports is not stopped") and §14 (a stall is shown to the person) are followed, not changed. |
 | No agent has authority over another | Untouched: every entry is the person's, through pages that already ask. |
 | Destructive acts need a description and a deliberate act | Retire, purge and kill are not in the menu. Stop, Restart, Freeze and Unfreeze go to `Projects/Act`, which describes the act and asks. |
-| `EveryActionHasADoorTests` | Only `action=` values `Act` already performs are linked. |
+| `EveryActionHasADoorTests` | Only `action=` values `Act` already performs are linked: `start`, `unfreeze` and `forceconclude` are. |
 | `FormBindingTests` | No page model gains a bound property. The Request form is a GET to the conversation page, as the Agents page's New conversation is. |
 | One composer, one message view | The menu holds no message box; naming a conversation is not one. |
 | Framing and DNS rebinding | Unchanged. The panel is not drawn in an embedded page, as before. |
@@ -53,17 +62,22 @@ No violations.
 specs/044-graph-actions/  spec.md plan.md research.md data-model.md quickstart.md contracts/menus.md tasks.md
 
 src/Parley.Client/Views/WorkNow.cs        stalls: WorkInput.Waiting, AgentStall, WorkingAgent.Stalled, DrawnByProject,
-                                          order, root counts, box heights; OwedWork/WorkItem carry the Request's id
-src/Parley.Web/Pages/Graph.cshtml.cs      reads every project's wait-for graph; reads what drawn agents owe
-src/Parley.Web/Pages/GraphMenus.cs        the entries of each node's menu, as links (new)
+                                          order, root counts, box heights; OwedWork/WorkItem carry the Request's id and
+                                          sender; AgentPost.Startable; Stalled, Gist and Waited for the Held-up view
+src/Parley.Web/Pages/WorkReading.cs       the reads both pages draw from: registries, wait-for graphs, what drawn agents owe (new)
+src/Parley.Web/Pages/Graph.cshtml.cs      reads through WorkReading
+src/Parley.Web/Pages/GraphMenus.cs        the entries of each node's menu, as links (new); Start and a held-up exchange's links
+src/Parley.Web/Pages/Index.cshtml(.cs)    the Held-up work view: the by=held toggle, the HeldUp handler, its refresh
+src/Parley.Web/Pages/Shared/_HeldUp.cshtml  the view's cards (new)
 src/Parley.Web/Pages/Graph.cshtml         nodes as buttons; stalled styling; hidden menus; the list gains the entries
 src/Parley.Web/Pages/Shared/_Layout.cshtml  the graph script: open, place, sheet, keys, focus, hold the refresh
-src/Parley.Web/Brand/components.css       stalled node, node focus, menu and sheet
+src/Parley.Web/Brand/components.css       stalled node, node focus, menu and sheet; the Held-up work cards; .grid as a container
 tests/Parley.Client.Tests/WorkNowStallTests.cs (new)
 tests/Parley.Web.Tests/TheGraphsMenusOpenAndCloseTests.cs (new)
 tests/Parley.Web.Tests/TheGraphsMenusTests.cs (new)
+tests/Parley.Web.Tests/HeldUpWorkTests.cs (new)
 tools/Parley.Screens/rounds/044-graph-actions/ (scenario and shots)
-Directory.Build.props                     0.65.14
+Directory.Build.props                     0.66.1
 ```
 
 **Structure Decision**: the drawing's facts stay in `WorkNow` (Parley.Client), where the terminal could use them; the

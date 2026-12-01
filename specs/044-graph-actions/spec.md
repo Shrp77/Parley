@@ -4,7 +4,9 @@
 **Created**: 2026-12-01
 **Status**: Draft
 **Input**: The owner's approval in exchange #71 (2026-12-01): a menu on each node of the web console's graph, and the
-graph drawing an agent that owes work nobody is doing.
+graph drawing an agent that owes work nobody is doing. The owner's decisions later the same day, in exchange #71: Reply
+stays off the graph; Start on a stalled agent's menu; and a view on All Agents of every agent holding up work, with what
+that work is and a way to act on it, since "it's possible some of the work has been OBE (Overcome By Events)".
 
 ## Background
 
@@ -69,6 +71,10 @@ changes the deployment still asks there first.
    conversation page opens with that agent ticked as the recipient and nothing sent.
 5. **Given** an agent serving two projects, **When** its menu opens, **Then** Freeze or Unfreeze is offered for each
    project, as the graph's list offers today.
+6. **Given** a stalled agent that is not running, whose machine's node can start it, and that is neither frozen nor open
+   outside Parley, **When** its menu opens, **Then** it offers Start it, which goes to the console's existing Start page and
+   its confirmation; nothing starts from the menu. **Given** any other agent (at work, frozen, stranded, open outside
+   Parley, or running), **Then** Start it is not offered.
 
 ---
 
@@ -111,6 +117,36 @@ the node. A screen reader is told each node's name and that it opens a menu, and
    **Then** it closes.
 4. **Given** the person drags the picture, **When** they let go, **Then** no menu opens: a drag is not a click.
 
+### User Story 6 - See every agent holding up work, and judge each piece (Priority: P1)
+
+The person opens All Agents and chooses **Held-up work**. Every agent the graph draws as stalled is listed, across every
+project the console serves, grouped by agent, with why nothing is doing its work. Under each agent is each exchange it
+owes: the project, the conversation, exchange #N, who asked, what was asked (neutralised, cut short), and how long it has
+waited. Some of it may have been overtaken by events, so each line offers what the console already has: open it at the
+exchange, move it, or close the conversation it is in; and the agent offers Start it (where its graph menu does) or
+Unfreeze (where it is frozen). Each goes to its existing page, which describes the act and asks first.
+
+**Why this priority**: the graph shows a stall; this is where the person goes through all of them and clears what is stale.
+
+**Independent Test**: orders is not running and owes two exchanges, stock is frozen and owes one. The view lists both,
+each exchange with its conversation, number, ask and wait, and each link goes to an existing page.
+
+**Acceptance Scenarios**:
+
+1. **Given** stalled agents in two projects, **When** Held-up work is opened, **Then** they are listed together, each line
+   naming its project.
+2. **Given** an agent at work that also owes exchanges, **When** the view is drawn, **Then** it is not listed: its work is
+   being worked on. The rule is the graph's, one rule in Parley.Client.
+3. **Given** a held-up exchange, **When** its line is read, **Then** it offers Open at this exchange, Move to another
+   conversation and Close its conversation, each a link to the existing page, the last to the force-conclude page with its
+   confirmation, and the view says that closing ends every open exchange in that conversation.
+4. **Given** nothing is held up, **When** the view is opened, **Then** it says so in a sentence.
+5. **Given** a project that cannot be read, **When** the view is drawn, **Then** the others are listed and the project is
+   named.
+6. **Given** a phone, a tablet or a desktop, **When** the view is drawn, **Then** each line's facts come first and its links
+   wrap below them on a phone and sit beside them where there is room; every link is at least 48 pixels tall on a phone,
+   reachable by keyboard, and named for its exchange to a screen reader.
+
 ### Edge Cases
 
 - An agent at work in one project and owing work in another is drawn once, as at work, with all its work, as today.
@@ -120,6 +156,13 @@ the node. A screen reader is told each node's name and that it opens a menu, and
 - An agent filtered out by the person's filter is not drawn, stalled or not.
 - The menu holds only links and one GET form; its words that come from an agent (a conversation's name, an agent's name)
   are drawn as text, never as markup.
+- **Closing one exchange that was overtaken by events.** The console has no page that closes a single exchange between two
+  agents, and the broker has no such operation: SPEC.md §10.2's `close_request` closes only a Request the person is a
+  party to, and the web offers it only where the person is the one waited on. The view offers what exists: close the whole
+  conversation (`force_conclude`), or move the exchange alone to a new conversation and close that one. No broker
+  operation is added.
+- The conversations list beside the pinned graph (1440 pixels wide) drew each name one letter a line, on main as well: its
+  fixed columns needed more room than the panel leaves. It lays out by the list's own width now, as the data grids do.
 
 ## Requirements *(mandatory)*
 
@@ -139,7 +182,7 @@ the node. A screen reader is told each node's name and that it opens a menu, and
 - **FR-006**: The menu's entries MUST each be a link to a page the console already has, or the existing GET form that
   names a new conversation; no entry posts, and every act that changes the deployment keeps the confirmation its page
   already asks for.
-- **FR-007**: An agent's menu MUST offer exactly: Open its page; Send it a Request; Stop after its turn and Restart after its
+- **FR-007**: An agent's menu MUST offer exactly: Open its page; Send it a Request; Start it (a stalled agent only, FR-016); Stop after its turn and Restart after its
   turn (only where its page offers them); Freeze or Unfreeze for each project it serves; What it is responsible for; Its
   conversations.
 - **FR-008**: A held or queued exchange's menu MUST offer: Open at this exchange; Move to another conversation; Spin off a
@@ -155,6 +198,17 @@ the node. A screen reader is told each node's name and that it opens a menu, and
   entries as links, so nothing depends on the picture.
 - **FR-015**: Reading the graph MUST still change nothing: what a stalled agent owes is read from the record as it is for
   an agent at work.
+- **FR-016**: A stalled agent's menu MUST offer Start it where it is not running, its machine's node can start it, and it is
+  neither frozen nor open outside Parley nor retired; the entry goes to `Projects/Act`'s Start, which asks first.
+- **FR-017**: All Agents MUST offer a Held-up work view listing every agent the graph draws as stalled, decided by the one
+  rule in Parley.Client, across every project the console serves, grouped by agent, alarmed stalls first.
+- **FR-018**: Each line MUST name its project, conversation, exchange #N, who asked, what was asked (neutralised and cut
+  short), how long it has waited, and whether the agent has collected it.
+- **FR-019**: Each line MUST offer Open at this exchange, Move to another conversation, and Close its conversation (the
+  force-conclude page); each agent MUST offer Start it where FR-016 allows and Unfreeze where it is frozen. All are links;
+  the view posts nothing.
+- **FR-020**: Reading the view MUST change nothing, as the graph's reading does, and it refreshes in place.
+- **FR-021**: The conversations list MUST lay out by its own width, so a name is never squeezed to one letter a line.
 
 ### Key Entities
 
@@ -162,6 +216,7 @@ the node. A screen reader is told each node's name and that it opens a menu, and
   It has a count of what it owes, a reason (frozen, not running, idle, left running, open outside, waiting on somebody),
   and the exchanges read for it.
 - **Node menu**: the entries for one node, each a label and where it goes.
+- **Held-up work**: a stalled agent with every exchange it owes that was read, each with who asked and when.
 
 ## Success Criteria *(mandatory)*
 
@@ -174,15 +229,17 @@ the node. A screen reader is told each node's name and that it opens a menu, and
 - **SC-003**: Every menu entry can be reached and followed with the keyboard alone, and on a phone every entry is at least
   48 pixels tall.
 - **SC-004**: No new way exists to change the deployment without the confirmation the console asked for before.
+- **SC-005**: From All Agents the person reaches every held-up exchange across every project in one selection, and from
+  each, in one more, the page that opens, moves or closes it, or starts its agent.
 
 ## Assumptions
 
 - The graph is the panel's fragment, `/Graph`; it has no page of its own with the console's frame, so "the graph's full
   page" is the panel, which fills the window on a phone. The menu lives in the fragment, so it is wherever the graph is.
-- **Reply is not offered on a piece of work.** Each open exchange has one edge in the wait-for graph, on whoever holds the
-  next word (SPEC.md §7.2). The graph draws exchanges whose next word is the agent's, so the next word is never the
-  person's on a drawn exchange. Open at this exchange reaches the conversation, where Reply to this sits on any question
-  that does wait on the person. Recorded as an open question for the owner.
-- **Start is not offered on a stalled agent.** The approved list names Stop and Restart only. The agent's page, the first
-  entry, offers Start behind its confirmation. Recorded as an open question for the owner.
+- **Reply stays off the graph (decided by the owner, exchange #71, 2026-12-01).** Each open exchange has one edge in the
+  wait-for graph, on whoever holds the next word (SPEC.md §7.2). The graph draws exchanges whose next word is the agent's,
+  so the next word is never the person's on a drawn exchange. The menu's Open at this exchange reaches the conversation,
+  where Reply to this sits on any question that does wait on the person.
+- **Start it is on a stalled agent's menu only (decided by the owner, exchange #71, 2026-12-01).** It goes to the existing
+  Start page and its confirmation; nothing starts from the menu.
 - A stalled agent's menu is the same as any agent's, as the owner asked.

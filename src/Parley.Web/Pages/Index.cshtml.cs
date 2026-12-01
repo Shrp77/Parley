@@ -74,6 +74,45 @@ public sealed record UnreadProject(string Project, string? Problem);
 /// <param name="ByName">Whether to list them A to Z rather than grouped by what they are doing.</param>
 public sealed record AgentTable(IReadOnlyList<AgentLine> Lines, IReadOnlyList<UnreadProject> Unread, bool ByName = false);
 
+/// <summary>One exchange a stalled agent owes, as Held-up work lists it.</summary>
+/// <param name="Item">The exchange.</param>
+/// <param name="Collected">Whether the agent has collected what it owes an answer to.</param>
+public sealed record HeldUpLine(WorkItem Item, bool Collected);
+
+/// <summary>One agent holding up work, and each exchange it owes that was read, oldest first.</summary>
+/// <param name="Agent">The agent, as the graph draws it.</param>
+/// <param name="Lines">What it owes that was read and the filters leave in.</param>
+public sealed record HeldUpAgent(WorkingAgent Agent, IReadOnlyList<HeldUpLine> Lines)
+{
+    /// <summary>The agent, with what it holds and what waits for it as one list, oldest first.</summary>
+    /// <param name="agent">A stalled agent.</param>
+    /// <returns>Its lines.</returns>
+    /// <remarks>One list rather than the graph's two, because the person is judging each piece by its age and its ask; the
+    /// line says whether it was collected.</remarks>
+    public static HeldUpAgent Of(WorkingAgent agent)
+    {
+        ArgumentNullException.ThrowIfNull(agent);
+
+        return new HeldUpAgent(
+            agent,
+            [.. agent.Current.Select(item => new HeldUpLine(item, true))
+                .Concat(agent.Queued.Select(item => new HeldUpLine(item, false)))
+                .OrderBy(line => line.Item.Sent)
+                .ThenBy(line => line.Item.Exchange)]);
+    }
+
+    /// <summary>How many it owes that are not listed: past the bound of what is read, or in a conversation that could not
+    /// be read, or left out by a filter.</summary>
+    public int NotListed => Math.Max(0, (Agent.Stalled?.Owes ?? 0) - Lines.Count);
+}
+
+/// <summary>All Agents' Held-up work: every agent holding up work, and the projects that could not be read.</summary>
+/// <param name="Agents">The stalled agents the filters leave in, alarmed first.</param>
+/// <param name="Problems">Each project that could not be read, or not in full.</param>
+/// <param name="Now">When it was read, for how long each exchange has waited.</param>
+/// <param name="Filtered">Whether a filter is on, so an empty view says no match rather than nothing held up.</param>
+public sealed record HeldUpView(IReadOnlyList<HeldUpAgent> Agents, IReadOnlyList<ProjectProblem> Problems, DateTimeOffset Now, bool Filtered);
+
 /// <summary>
 /// The projects this machine is configured for.
 /// </summary>
@@ -137,6 +176,9 @@ public sealed class IndexModel(BrokerDirectory directory, SeatBook seats) : Page
 
     /// <summary>Whether the agents are listed A to Z rather than grouped by state.</summary>
     public bool ByName => string.Equals(By, "name", StringComparison.Ordinal);
+
+    /// <summary>Whether the view is Held-up work: every agent holding up work, and what that work is (feature 044).</summary>
+    public bool ByHeld => string.Equals(By, "held", StringComparison.Ordinal);
 
     /// <summary>The project the agents view is inside, when it is: the one named by <c>project</c>, as every project page names it.</summary>
     /// <remarks>
@@ -467,6 +509,63 @@ public sealed class IndexModel(BrokerDirectory directory, SeatBook seats) : Page
             lines,
             [.. reads.Where(read => read.Read.Value is null).Select(read => new UnreadProject(read.Project, read.Read.Problem))],
             ByName));
+    }
+
+    /// <summary>Reads every project and lists every agent holding up work, with each exchange it owes.</summary>
+    /// <returns>The view's cards, as a fragment the page puts in place and refreshes.</returns>
+    /// <remarks>
+    /// <para>
+    /// <b>Stalled is the graph's rule</b> (<see cref="WorkNow.Stalled"/>), read through the graph's own reading
+    /// (<see cref="WorkReading"/>), and always from every project: an agent at work in one project is not holding up what it
+    /// owes in another, so the project filter narrows what is listed, never who counts as stalled.
+    /// </para>
+    /// <para>
+    /// <b>Reading changes nothing</b>, as the graph's does, and the view offers only links: every act keeps the confirmation
+    /// of the page it leads to (the owner, exchange #71).
+    /// </para>
+    /// </remarks>
+    public async Task<IActionResult> OnGetHeldUpAsync()
+    {
+        ScopeToTheProjectItIsIn();
+
+        var now = DateTimeOffset.UtcNow;
+        var inputs = await WorkReading.ReadAsync(directory, [], [], now, HttpContext.RequestAborted).ConfigureAwait(false);
+        var q = Q?.Trim() ?? string.Empty;
+
+        var agents = WorkNow.Stalled(inputs, now)
+            .Select(HeldUpAgent.Of)
+            .Select(agent => Narrowed(agent, Scope, q))
+            .OfType<HeldUpAgent>()
+            .ToList();
+
+        var problems = inputs
+            .Where(i => i.Problem is not null && (string.IsNullOrEmpty(Scope) || Scope == i.Project))
+            .Select(i => new ProjectProblem(i.Project, i.Problem!, i.Agents is null))
+            .ToList();
+
+        return Partial("_HeldUp", new HeldUpView(agents, problems, now, !string.IsNullOrEmpty(Scope) || q.Length > 0));
+    }
+
+    /// <summary>An agent's card as the filters leave it, or null when they leave nothing of it.</summary>
+    /// <remarks>The project filter keeps the agent's lines in that project; the search keeps every line of an agent whose name
+    /// matches, else the lines whose project, conversation or ask does.</remarks>
+    private static HeldUpAgent? Narrowed(HeldUpAgent agent, string? scope, string q)
+    {
+        if (!string.IsNullOrEmpty(scope) && !agent.Agent.Posts.Any(p => p.Project == scope))
+        {
+            return null;
+        }
+
+        var lines = agent.Lines.Where(l => string.IsNullOrEmpty(scope) || l.Item.Project == scope).ToList();
+
+        if (q.Length == 0 || agent.Agent.Posts.Any(p => Contains(p.Name, q)))
+        {
+            return agent with { Lines = lines };
+        }
+
+        lines = [.. lines.Where(l => Contains(l.Item.Project, q) || Contains(l.Item.Conversation, q) || Contains(l.Item.Whole, q))];
+
+        return lines.Count == 0 ? null : agent with { Lines = lines };
     }
 
     /// <summary>Names a new project on this machine.</summary>

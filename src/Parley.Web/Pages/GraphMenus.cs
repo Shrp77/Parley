@@ -15,20 +15,21 @@ public sealed record GraphEntry(string Label, string Href, string Icon, bool Ext
 /// <summary>What each node of the graph offers: links to the pages that already do each thing, and nothing else.</summary>
 /// <remarks>
 /// <para>
-/// <b>Every entry is a door, never the act</b> (the owner's approval, exchange #71). Stop, Restart, Freeze and Unfreeze go to
+/// <b>Every entry is a door, never the act</b> (the owner's approval, exchange #71). Start, Stop, Restart, Freeze and Unfreeze go to
 /// <c>Projects/Act</c>, which describes the act and asks before anything happens; Move and Spin off go to their own pages,
 /// which show what would happen first. Retire, Purge and Kill are not offered: they stay on the agent's page, behind the
 /// typed name.
 /// </para>
 /// <para>
 /// <b>Stop and Restart only where the agent's page offers them</b> (<see cref="AgentPost.Stoppable"/>), so the graph never
-/// offers an act its page would refuse. Reply is not offered on a piece of work: the graph draws exchanges whose next word is
-/// the agent's, and an open exchange has one edge, on whoever holds that word (SPEC.md §7.2), so the person's reply to a
-/// question is found in the conversation, which Open reaches.
+/// offers an act its page would refuse; Start only on a stalled agent (<see cref="Start"/>). Reply is not offered on a piece
+/// of work, as the owner decided: the graph draws exchanges whose next word is the agent's, and an open exchange has one edge,
+/// on whoever holds that word (SPEC.md §7.2), so the person's reply to a question is found in the conversation, which Open
+/// reaches.
 /// </para>
 /// <para>
-/// Here rather than in the page so each node's entries are one list, held by one set of tests, and the picture's menus and
-/// the list after it cannot come to offer different things.
+/// Here rather than in the page so each node's entries are one list, held by one set of tests, and the picture's menus, the
+/// list after it and All Agents' Held-up work cannot come to offer different things.
 /// </para>
 /// </remarks>
 public static class GraphMenus
@@ -75,6 +76,11 @@ public static class GraphMenus
         var who = Enc(home.Name);
         var entries = new List<GraphEntry>();
 
+        if (Start(agent) is { } start)
+        {
+            entries.Add(start);
+        }
+
         if (home.Stoppable)
         {
             entries.Add(new GraphEntry("Stop after its turn", $"/Projects/Act?{at}&action=stop&subject={who}", "remove"));
@@ -96,6 +102,49 @@ public static class GraphMenus
         entries.Add(new GraphEntry("Its conversations", $"/Projects/Agents?{at}&participant={who}", "chat_bubble"));
 
         return entries;
+    }
+
+    /// <summary>Start it, for a stalled agent a start can be asked for.</summary>
+    /// <param name="agent">The agent.</param>
+    /// <returns>The entry, in the first project where its row is startable, or null.</returns>
+    /// <remarks>
+    /// <b>A stalled agent only</b> (the owner, exchange #71, 2026-12-01): an agent at work needs no start, and the menu is not
+    /// where agents are started in general. Startable is narrower than the agent's page (<see cref="AgentPost.Startable"/>):
+    /// a frozen agent is offered Unfreeze instead, since the broker refuses its start. The link is to the Start page, which
+    /// describes the act and asks before anything is sent; nothing starts from here.
+    /// </remarks>
+    public static GraphEntry? Start(WorkingAgent agent)
+    {
+        ArgumentNullException.ThrowIfNull(agent);
+
+        return agent.Stalled is not null && agent.Posts.FirstOrDefault(p => p.Startable) is { } post
+            ? new GraphEntry("Start it", $"/Projects/Act?project={Enc(post.Project)}&action=start&subject={Enc(post.Name)}", "chevron_right")
+            : null;
+    }
+
+    /// <summary>A held-up exchange's links on All Agents' Held-up work.</summary>
+    /// <param name="item">The exchange.</param>
+    /// <returns>Open the conversation at it, move it, and close the conversation it is in.</returns>
+    /// <remarks>
+    /// <b>What the console has for work overtaken by events</b>, as the owner asked: nothing closes one exchange between two
+    /// agents (SPEC.md §10.2's <c>close_request</c> is for a Request the person is a party to), so the third entry closes the
+    /// conversation, through the force-conclude page that says what closing does and asks for a reason first.
+    /// </remarks>
+    public static IReadOnlyList<GraphEntry> HeldUp(WorkItem item)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+
+        var work = Work(item);
+
+        return
+        [
+            work[0],
+            work[1],
+            new GraphEntry(
+                "Close its conversation",
+                $"/Projects/Act?project={Enc(item.Project)}&action=forceconclude&subject={Enc(item.Conversation)}",
+                "close"),
+        ];
     }
 
     /// <summary>A held or queued exchange's entries.</summary>

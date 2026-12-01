@@ -1349,6 +1349,51 @@ body.pg-docked { padding-right: min(46rem, 100vw); }
 @media (forced-colors: active) { .pg-node > .pg-hit:focus-visible { outline: 2px solid Highlight; } }
 .pg-scrim { position: fixed; inset: 0; z-index: 60; background: color-mix(in srgb, var(--md-sys-color-scrim) 32%, transparent); }
 .pg-scrim[hidden] { display: none; }
+
+/* Feature 044, All Agents' Held-up work: a card per agent holding up work, each exchange it owes a line under it. The
+   facts come first and the links after, wrapping under them where the card is narrow and beside them where it has room,
+   measured on the card so the pinned graph narrows it as a phone would. A stall nothing will move is edged in the error
+   colour, as on the graph; one that waits on somebody, or that Parley cannot see into, is not. */
+.held { flex: 1 1 auto; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 0.75rem; padding: 0.1rem 0.1rem 1rem; }
+.held-body { display: flex; flex-direction: column; gap: 0.75rem; }
+.held-body > p { margin: 0; }
+.held-intro { max-width: 62rem; color: var(--md-sys-color-on-surface-variant); }
+.held-note { font-size: 0.875rem; }
+.held-none { padding: 1.4rem 1.1rem; border-radius: var(--md-sys-shape-corner-large); background: var(--md-sys-color-surface-container-low); }
+.held, .held-body > .held-agent { margin: 0; }
+.held-agent { container: held / inline-size; padding: 1rem 1.1rem 0.4rem; }
+.view-card.held-alarm { border-color: var(--md-sys-color-error); box-shadow: inset 4px 0 0 var(--md-sys-color-error), var(--md-sys-elevation-1); }
+.held-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.9rem; }
+.held-who { flex: 1 1 14rem; min-width: 0; }
+.held-who h3 { margin: 0; font: var(--md-sys-typescale-title-medium); overflow-wrap: anywhere; }
+.held-who h3 a { color: inherit; }
+.held-why { margin: 0.15rem 0 0; color: var(--md-sys-color-on-surface-variant); }
+.held-alarm .held-why { color: var(--md-sys-color-error); font-weight: 600; }
+.held-agent-acts, .held-acts { display: flex; flex-wrap: wrap; gap: 0.4rem 0.5rem; }
+/* Lines in a card, not cards of their own, which the frame makes of a section's list items. */
+.held-list { display: block; list-style: none; margin: 0.75rem 0 0; padding: 0; }
+.held-list > .held-item { display: grid; gap: 0.6rem; padding: 0.85rem 0; background: none; border: 0; border-top: 1px solid var(--md-sys-color-outline-variant); border-radius: 0; }
+.held-facts { min-width: 0; }
+.held-facts > p { margin: 0; }
+.held-where { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.2rem 0.6rem; }
+.held-project { display: inline-flex; align-items: center; min-height: 1.5rem; padding: 0 0.6rem; border-radius: var(--md-sys-shape-corner-small); color: var(--md-sys-color-on-secondary-container); background: var(--md-sys-color-secondary-container); font: var(--md-sys-typescale-label-medium); }
+.held-conversation { overflow-wrap: anywhere; }
+.held-x { color: var(--md-sys-color-on-surface-variant); font: var(--md-sys-typescale-label-large); }
+.held-facts > .held-ask { margin-top: 0.3rem; overflow-wrap: anywhere; }
+.held-facts > .held-meta { margin-top: 0.3rem; font-size: 0.85rem; color: var(--md-sys-color-on-surface-variant); }
+.held-acts .button.text { padding: 0 0.9rem; }
+.held-more { margin: 0; padding: 0.6rem 0 0.4rem; border-top: 1px solid var(--md-sys-color-outline-variant); font-size: 0.875rem; color: var(--md-sys-color-on-surface-variant); }
+.held-problem { margin: 0; }
+/* Beside the facts only where all three links fit on one line beside a readable ask; otherwise under them. */
+@container held (min-width: 64rem) {
+    .held-list > .held-item { grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 1.5rem; }
+    .held-acts { flex-wrap: nowrap; justify-content: flex-end; }
+}
+/* A phone: every link at least 48px tall, the size a thumb hits (Material 3). */
+@media (max-width: 37.5rem) {
+    .held-acts .button, .held-agent-acts .button { min-height: 3rem; }
+    .held-agent { padding: 0.9rem 0.9rem 0.3rem; }
+}
 .select-grid .row-act, .dgrid-line .row-act { margin: 0; padding: 0; border: 0; background: none; box-shadow: none; }
 .select-grid input[type=checkbox] { margin: 0; align-self: center; }
 .bulk-bar { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: center; margin: 0.5rem 0; }
@@ -1375,7 +1420,11 @@ body.embed .page { margin-left: 0; padding: 0 0.75rem 0.75rem; }
 .grid-detail { padding: 0.2rem 1rem 0.8rem; display: flex; flex-wrap: wrap; gap: 0.6rem 1rem; align-items: center; }
 .grid-detail .between { flex: 1 1 100%; margin: 0; font-size: 0.85rem; color: var(--ink-soft); }
 .grid-detail form { margin: 0; }
-@media (max-width: 37.49rem) {
+/* Measured on the grid itself rather than the window, as `.dgrid` is: beside the pinned graph on a 1440px screen the
+   conversations list has about 24rem, its fixed columns need about 29rem before the name gets any, and the name was drawn
+   one letter a line (feature 044's screenshots; the same on main). */
+.grid { container: grid / inline-size; }
+@container grid (max-width: 40rem) {
     /* A grid whose last column is a date gives the date a row of its own; one of short numbers keeps them in line. */
     .grid-head, .grid-row > summary { grid-template-columns: minmax(0, 1fr) 3.5rem; }
     .grid:has(.when) .grid-head :last-child, .grid .when { grid-column: 1 / -1; }
