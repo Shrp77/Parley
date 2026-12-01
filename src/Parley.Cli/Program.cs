@@ -152,6 +152,9 @@ const string Help = """
                                                        await it, and with --with-owed how many open
                                                        exchanges wait on its next word; a bare role
                                                        means that role on this machine
+      parley waiting [--with-files] [--with-owed]      the same for the agent the repository this
+                                                       runs in is, added across every project this
+                                                       machine includes it in; --project asks one
 
 
       parley --version                                 this build, and the protocol it speaks
@@ -1411,6 +1414,30 @@ if (verb == "up" && rest.Length == 0
             keepTrying: keepTrying,
             cancellationToken: token))
         .ConfigureAwait(false);
+}
+
+// **`parley waiting` with no agent asks about the agent this repository is, in every project this machine includes it in**,
+// read from the Agents registry as the adapter reads it (`WaitingHere`). The plugin's waiting hook asks this, because a
+// repository's .mcp.json no longer names its agent or its projects. Answered before a project is chosen, as `up` is: an
+// agent in two projects on a machine naming several would otherwise be refused. --project narrows it to one of them;
+// --broker is refused, because which brokers to ask is the registry's to say.
+if (verb == "waiting" && rest.Length == 0)
+{
+    if (!string.IsNullOrWhiteSpace(brokerAddress))
+    {
+        await Console.Error.WriteLineAsync(
+            "`parley waiting` with no agent asks each project this machine includes the repository's agent in, at the " +
+            "broker its registry names, so --broker does not apply. Name an agent to ask one broker about it.")
+            .ConfigureAwait(false);
+
+        return Usage;
+    }
+
+    var here = RepositoryAgent.Read(
+        Environment.CurrentDirectory, resolvedNodeConfig.Value, configuredProjects, out var notHere);
+
+    return await WaitingHere.RunAsync(
+        here, notHere, projectName, withFiles, withOwed, Console.Out, Console.Error).ConfigureAwait(false);
 }
 
 // **The project a command acts on comes from its context**, in this order: --project; PARLEY_PROJECT, which `parley use`

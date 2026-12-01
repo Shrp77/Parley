@@ -1,5 +1,5 @@
-using Parley.Configuration;
-﻿using Grpc.Net.Client;
+﻿using Parley.Configuration;
+using Grpc.Net.Client;
 using Microsoft.Data.Sqlite;
 using Parley.Broker;
 using Parley.Client;

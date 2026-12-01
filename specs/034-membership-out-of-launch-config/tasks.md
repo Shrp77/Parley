@@ -137,7 +137,7 @@
 
 ## Phase 10: Polish: plugin and documents
 
-- [ ] T058 [P] Change `plugins/parley/hooks/parley_waiting.py` to ask `parley waiting` by identity rather than reading `.mcp.json`, with `tests/Parley.Mcp.Tests/WaitingHookRunTests.cs`
+- [x] T058 [P] Change `plugins/parley/hooks/parley_waiting.py` to ask `parley waiting` by identity rather than reading `.mcp.json`, with `tests/Parley.Mcp.Tests/WaitingHookRunTests.cs`
 - [ ] T059 [P] Change `plugins/parley/commands/*.md` and `plugins/parley/skills/parley-operator/SKILL.md` to the new rule and the new commands
 - [ ] T060 [P] Rewrite `docs/launch-configuration.md`, `docs/configuration.md`, `docs/operating.md`, `docs/claude-code.md` and `docs/faq.md`, with an upgrade guide covering the move, the install option, and re-allowing tools (FR-024a)
 - [ ] T061 [P] Document the commands and install options in `README.md`, which must stand alone with no spec section references

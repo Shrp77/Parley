@@ -241,6 +241,21 @@ public sealed class WaitingHookTests
     }
 
     [Fact]
+    public void It_asks_the_tool_which_agent_this_is_and_never_reads_the_registry_or_an_old_entry()
+    {
+        // A repository's .mcp.json says only which agent it is; the name and the projects are in this machine's Agents
+        // registry, which `parley` reads with the adapter's rules. A hook reading the old entries found nothing in a moved
+        // file and said nothing, and a second reader of the registry here would be a second rule for which agent a folder
+        // is (WaitingHookRunTests holds what it does when run).
+        Assert.Contains("[tool, \"waiting\"]", Code, StringComparison.Ordinal);
+        Assert.DoesNotContain("PARLEY_AGENT", Code, StringComparison.Ordinal);
+        Assert.DoesNotContain("PARLEY_PROJECT", Code, StringComparison.Ordinal);
+        Assert.DoesNotContain("node.json", Code, StringComparison.Ordinal);
+        Assert.DoesNotContain("PARLEY_NODE_CONFIG", Code, StringComparison.Ordinal);
+        Assert.DoesNotContain("parley-", Code, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Work_owed_holds_only_a_stop()
     {
         Assert.Contains("if event == \"Stop\" and work:", Code, StringComparison.Ordinal);
