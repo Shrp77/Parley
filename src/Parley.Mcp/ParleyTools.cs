@@ -300,7 +300,8 @@ public sealed class ParleyTools(BrokerLink link, ServerOptions options)
         [Description(
             "Optional. Things the person (human-user) must do themselves, one short line each, verb first, for example " +
             "\"Merge billing PR #152\". Each opens its own exchange waiting on the person, in this conversation, until they " +
-            "mark it done or answer it. At most 10, each one line of at most 300 characters.")]
+            "mark it done or answer it. At most 10, each one line of at most 300 characters. One that cannot be opened is " +
+            "named in the reply with not_opened and why; your Result is sent either way.")]
         string[]? todos = null,
         CancellationToken cancellationToken = default)
     {
@@ -471,6 +472,11 @@ public sealed class ParleyTools(BrokerLink link, ServerOptions options)
 
         confirmation["todos_for_the_person"] = new JsonArray([.. reply.Todos.Select(t =>
         {
+            if (t.NotOpened.Length > 0)
+            {
+                return (JsonNode?)new JsonObject { ["todo"] = t.Line, ["not_opened"] = t.NotOpened };
+            }
+
             var entry = new JsonObject { ["exchange_id"] = t.ExchangeId, ["todo"] = t.Line };
 
             if (t.AlreadyOpen)
@@ -483,7 +489,9 @@ public sealed class ParleyTools(BrokerLink link, ServerOptions options)
         confirmation["todos_note"] =
             "Each is open and waiting on the person. When they mark one done or answer it, their Result arrives in your "
             + "inbox with the to-do attached. An entry marked already_open was already waiting on them, so it was not "
-            + "opened again.";
+            + "opened again. An entry with not_opened is not waiting on them, and says why: too_many_open (this deployment caps "
+            + "the open requests between two), you_are_retired, conversation_closed or refused. Your Result was sent either "
+            + "way; send what the person must still do as a parley_request when you can.";
 
         return confirmation;
     }

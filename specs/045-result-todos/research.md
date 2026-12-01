@@ -33,7 +33,12 @@
   existing one, so no second list.
 - **Who may**: any agent's Result, on a Request from the person or from another agent. Refused from the person's seat.
   The facilitator never sends a Result.
-- **Retry**: a Result found to be a deduplicated retry stores nothing more, so no to-do opens twice.
+- **Sent again**: the exchange closed with the first Result, so a second is refused `exchange_not_open` (SPEC.md §13.1)
+  and no to-do opens twice.
+- **A line admission refuses** (lens 1, owner 2026-12-01): the Result is kept and the line is named with a plain word
+  (`too_many_open`, `you_are_retired`, `conversation_closed`, `refused`). Losing the answer is worse than losing a to-do.
+- **Parley's ownership question**: a Result to it carries no to-dos (lens 2); its conversation would otherwise wait on the
+  person for a step that belongs with the work.
 
 ## R4. Marking done
 
@@ -59,12 +64,13 @@
 
 ## R6a. Marking the last to-do done answers the poll
 
-- **Decision** (owner, 2026-12-01, option b): when the person marks the last open to-do in a conversation done, that is
-  their yes to a poll there that is waiting on them. With other to-dos open, nothing is voted. A poll not waiting on them
-  is not touched.
+- **Decision** (owner, 2026-12-01, option b): when the person marks a to-do done and it was the last thing they owed or
+  were owed in that conversation, that is their yes to a poll there that is waiting on them. While they are party to any
+  other open exchange there, in either direction, nothing is voted (lens 2 showed a yes would otherwise close a Request of
+  theirs or a question to them unanswered). A poll not waiting on them is not touched.
 - **How**: `Broker.SayAsync`, after the Result is stored and in its transaction, when every outcome is `done`.
-  `ExchangeRepository.ConversationOfLastTodoAsync` names the conversation when the closed exchange is a to-do and no other
-  to-do is open there; `ConversationRepository.IsWaitingOnAsync` says the poll is waiting on the person (polling, asked,
+  `ExchangeRepository.ConversationOfLastTodoAsync` names the conversation when the closed exchange is a to-do and the
+  person is requester or receiver of no other open exchange there; `ConversationRepository.IsWaitingOnAsync` says the poll is waiting on the person (polling, asked,
   no answer). Then the ordinary `RecordVoteAsync` and `TryConcludeAsync`. Read from groups and outcomes, never words.
 - **Why `done` and not the words**: the broker never reads a payload (§13). Mark done sends outcome `done`; a person who
   answers the last to-do in words with outcome `done` has also said it is done.

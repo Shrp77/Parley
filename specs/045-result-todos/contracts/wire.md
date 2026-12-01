@@ -19,6 +19,7 @@ message TodoOpened {
   int64 exchange_id = 1;
   string line = 2;
   bool already_open = 3;   // an identical Request to the person was already open; this is that exchange
+  string not_opened = 4;   // empty when waiting on the person; otherwise why not, and exchange_id is 0
 }
 ```
 
@@ -32,4 +33,5 @@ New parameter `todos: string[]?`. Reply on success:
   "todos_note": "Each is open and waiting on the person. ..." }
 ```
 
-An entry that was already open carries `"already_open": true`.
+An entry that was already open carries `"already_open": true`. One admission refused carries no `exchange_id` and
+`"not_opened"`: `too_many_open`, `you_are_retired`, `conversation_closed` or `refused`. The Result is sent either way.

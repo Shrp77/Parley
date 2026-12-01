@@ -587,6 +587,16 @@ public sealed class Broker
             return SayOutcome.Refused(TransitionError.ExchangeNotOpen);
         }
 
+        if (todos is { Count: > 0 } && Facilitation.Is(exchange.Requester))
+        {
+            // Parley's ownership question is answered and done with; a to-do on it would keep that conversation waiting on
+            // the person for a step that belongs in the conversation of the work.
+            throw new ArgumentException(
+                "A Result to Parley's own question hands the person nothing. Send what the person must do as a " +
+                "parley_request to them, in the conversation of the work. Nothing was sent. See SPEC.md §5.3.",
+                nameof(todos));
+        }
+
         var moved = transition(exchange, from);
 
         if (!moved.Succeeded)
@@ -657,11 +667,12 @@ public sealed class Broker
     /// <para>
     /// <b>No surface lets a person vote</b>, and a poll begun while a to-do waited on them asks them, so without this the
     /// conversation stayed open after the to-do was done until the person closed it by hand (owner, 2026-12-01, option b).
-    /// Marking the last one done says they have nothing left there, which is what agreeing to close says.
+    /// Marking the last thing they owe there done says they have nothing left there, which is what agreeing to close says.
     /// </para>
     /// <para>
-    /// <b>Only a poll still waiting on them, and only once nothing they were handed there is open.</b> With another to-do open
-    /// nothing is voted; an answer already given stands; a conversation not being polled is not polled. The vote goes through
+    /// <b>Only a poll still waiting on them, and only once it was the last thing they owed or were owed there.</b> With
+    /// another to-do, a Request of theirs or a question to them still open nothing is voted, because agreement would close it
+    /// unanswered; an answer already given stands; a conversation not being polled is not polled. The vote goes through
     /// the one poll-answer path, so it is recorded as theirs, and the conversation closes by consensus exactly when it would
     /// had they voted. Done in the Result's transaction, so the to-do and the vote are stored together or not at all.
     /// </para>
@@ -673,7 +684,7 @@ public sealed class Broker
         SqliteTransaction transaction,
         CancellationToken cancellationToken)
     {
-        if (await _exchanges.ConversationOfLastTodoAsync(closed, transaction, cancellationToken).ConfigureAwait(false)
+        if (await _exchanges.ConversationOfLastTodoAsync(closed, speaker, transaction, cancellationToken).ConfigureAwait(false)
                 is not { } conversation
             || !await _conversations.IsWaitingOnAsync(conversation, speaker, transaction, cancellationToken).ConfigureAwait(false))
         {
@@ -693,8 +704,8 @@ public sealed class Broker
     /// <param name="nowUtc">The Result's instant.</param>
     /// <param name="transaction">The Result's transaction.</param>
     /// <param name="cancellationToken">Cancels the writes.</param>
-    /// <returns>One entry for each line.</returns>
-    /// <exception cref="InvalidOperationException">The project has no person seat, or admission refused a to-do.</exception>
+    /// <returns>One entry for each line, each opened, already open, or named as not opened with why.</returns>
+    /// <exception cref="InvalidOperationException">The project has no person seat, which the broker creates in every project.</exception>
     /// <remarks>
     /// <para>
     /// <b>In the conversation of the exchange the Result closed</b>, not one assigned from what the agent holds: the to-dos
@@ -705,8 +716,10 @@ public sealed class Broker
     /// and refusing the Result for it would make an agent that repeats a reminder lose its answer.
     /// </para>
     /// <para>
-    /// Any other refusal leaves the transaction uncommitted, so the Result is refused with it: a sender retired mid-call,
-    /// or a person seat retired, which storage forbids. Neither is reachable through an ordinary call.
+    /// <b>A to-do that cannot be opened never costs the Result</b> (owner, 2026-12-01, after lens 1): an agent retired while
+    /// its session still runs, or a deployment's cap on open exchanges between two (§7.1), refuses the line, not the answer.
+    /// The Result is kept and the line comes back named with a plain word saying why, as <c>already_open</c> does. Losing
+    /// the agent's answer is worse than losing a to-do, and a retry could never help a retired sender.
     /// </para>
     /// </remarks>
     private async Task<IReadOnlyList<TodoOpened>> OpenTodosAsync(
@@ -745,13 +758,24 @@ public sealed class Broker
             }
             else
             {
-                throw new InvalidOperationException(
-                    $"The to-do '{line}' could not be opened ({outcome.Rejection}), so the Result was not sent either.");
+                opened.Add(new TodoOpened(0, line, AlreadyOpen: false, NotOpened(outcome.Rejection)));
             }
         }
 
         return opened;
     }
+
+    /// <summary>Why a to-do could not be opened, in the plain word the agent is told (SPEC.md §5.3).</summary>
+    /// <param name="rejection">What admission said.</param>
+    /// <returns>The word.</returns>
+    /// <remarks>Words rather than the store's names, as <c>already_open</c> is: the agent reads them, never a parser.</remarks>
+    private static string NotOpened(RequestRejection rejection) => rejection switch
+    {
+        RequestRejection.Saturated => "too_many_open",
+        RequestRejection.SenderRetired => "you_are_retired",
+        RequestRejection.ConversationClosed => "conversation_closed",
+        _ => "refused",
+    };
 
     /// <summary>Settles what a reply on the person's Request names (SPEC.md §5.6), or says why it cannot.</summary>
     /// <param name="reply">The exchange the reply is on, as it stood before the reply moved it.</param>

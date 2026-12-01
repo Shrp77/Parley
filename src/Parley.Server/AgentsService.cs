@@ -267,7 +267,7 @@ public sealed class AgentsService : Wire.Agents.AgentsBase
 
         // What it handed the person to do is a Request to them, and a surface they have open is told, as for any (§5.4). Once,
         // however many: one asking covers everything waiting.
-        if (outcome is { Stored: true } && outcome.Todos.Any(t => !t.AlreadyOpen))
+        if (outcome is { Stored: true } && outcome.Todos.Any(t => !t.AlreadyOpen && t.NotOpened is null))
         {
             var person = await _runtime.UseConnectionAsync(
                 async (connection, _, ct) => await new AgentRepository(connection).PersonAsync(cancellationToken: ct).ConfigureAwait(false),
@@ -857,7 +857,8 @@ public sealed class AgentsService : Wire.Agents.AgentsBase
         {
             ExchangeId = t.ExchangeId,
             Line = t.Line,
-            AlreadyOpen = t.AlreadyOpen
+            AlreadyOpen = t.AlreadyOpen,
+            NotOpened = t.NotOpened ?? string.Empty
         }));
         return reply;
     }

@@ -28,6 +28,12 @@ internal sealed partial class Shell
     private static readonly string MarkDoneSays =
         $"Which one did you do? It sends “{ResultTodos.DoneWords}” to its agent under your name, and closes it. {ResultTodos.AgreesToClose}";
 
+    /// <summary>How a picker of what waits on the person marks one: a to-do in the Inbox's word, anything else as waiting.</summary>
+    /// <param name="question">What waits.</param>
+    /// <returns>The words in the brackets.</returns>
+    private static string Waiting(WaitingQuestion question) =>
+        question.TodoFrom is null ? "waiting" : $"waiting, {ResultTodos.Tag}";
+
     /// <summary>The to-dos waiting on the person in the conversation on screen, oldest first within each agent.</summary>
     internal IReadOnlyList<(AgentName Peer, WaitingQuestion Todo)> TodosWaiting =>
         [.. Room.Outstanding.SelectMany(item => item.Questions.Where(q => q.TodoFrom is not null).Select(q => (item.Peer, q)))];

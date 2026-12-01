@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using Dapper;
 using Parley.Broker;
 using Parley.Core;
 using Xunit;
@@ -101,5 +102,25 @@ public sealed class TodosToolTests
         var again = await billing.ResultAsync(asked, "done", "Fixed.", todos: ["Merge billing PR #152"], cancellationToken: Ct);
 
         Assert.True((bool)again["ok"]!, again.ToJsonString());
+    }
+    [Fact]
+    public async Task A_todo_that_cannot_be_opened_is_named_with_why_and_the_result_is_still_sent()
+    {
+        await using var fixture = new ServerFixture(T0);
+        var (_, billing) = await fixture.LaunchAsync(Billing.Value, Ct);
+
+        var asked = await PersonAsksAsync(fixture, "Fix the invoice rounding.");
+        _ = await billing.InboxAsync(cancellationToken: Ct);
+
+        // Retired while its session runs, which retiring does not end.
+        fixture.Connection.Execute("UPDATE agents SET status = 'retired' WHERE name = @N;", new { N = Billing.Value });
+
+        var said = await billing.ResultAsync(asked, "done", "Fixed.", todos: ["Merge billing PR #152"], cancellationToken: Ct);
+
+        Assert.True((bool)said["ok"]!, said.ToJsonString());
+        var todo = Assert.Single(said["todos_for_the_person"]!.AsArray())!;
+        Assert.Equal("you_are_retired", (string?)todo["not_opened"]);
+        Assert.Null(todo["exchange_id"]);
+        Assert.Contains("not_opened", (string?)said["todos_note"], StringComparison.Ordinal);
     }
 }

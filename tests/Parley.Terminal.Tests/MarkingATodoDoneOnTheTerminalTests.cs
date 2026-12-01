@@ -103,4 +103,29 @@ public sealed class MarkingATodoDoneOnTheTerminalTests
         await AssertMarkedDoneAsync(seated, todo);
         Assert.Empty(seated.Shell.TodosWaiting);
     }
+    [Fact]
+    public async Task The_room_and_the_list_its_row_opens_say_which_is_a_todo()
+    {
+        var (seated, _) = await HandedATodoAsync();
+        await using var _ = seated;
+
+        seated.Lay();
+        seated.Focus<RoomRegion>();
+
+        // The room's row counts the agent's questions and says how many are to-dos, in the Inbox's word.
+        var room = System.Text.RegularExpressions.Regex.Replace(seated.Session.Text(), @"[\s┃│]+", " ");
+        Assert.Contains($"(2, 1 {ResultTodos.Tag})", room, StringComparison.Ordinal);
+
+        seated.Row(seated.Shell.Room.List, $"(2, 1 {ResultTodos.Tag})");
+        seated.Shell.Room.List.NewKeyDownEvent(Key.Enter);
+
+        var listing = (ChoiceDialog)seated.Session.Find(RoomRegion.ListTitle(Seated.Orders.Value));
+        var offered = listing.Choices.Source!.ToList().Cast<object?>().Select(choice => choice?.ToString() ?? string.Empty).ToList();
+
+        Assert.Single(offered, line => line.Contains("Merge orders PR #9", StringComparison.Ordinal) && line.Contains($"({ResultTodos.Tag})", StringComparison.Ordinal));
+        Assert.Single(offered, line => !line.Contains($"({ResultTodos.Tag})", StringComparison.Ordinal));
+
+        var drawn = System.Text.RegularExpressions.Regex.Replace(seated.Session.Text(), @"[\s┃│]+", " ");
+        Assert.Contains($"Merge orders PR #9 ({ResultTodos.Tag})", drawn, StringComparison.Ordinal);
+    }
 }

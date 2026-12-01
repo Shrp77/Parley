@@ -18,7 +18,7 @@
    row. Terminal: Alt+d in a transcript and in the Inbox dialog. The agent collects that Result like any other (R5).
 5. **The conversation** (R6): an open to-do is an open exchange waiting on the person, so every surface shows the
    conversation waiting on the person, and the person is asked in any poll, which keeps it from closing by consensus.
-   Marking the last open to-do in a conversation done is the person's yes to a poll there waiting on them (R6a): in the
+   Marking done the last thing the person owes or is owed in a conversation is their yes to a poll there waiting on them (R6a): in the
    Result's own transaction, through `ConversationRepository.RecordVoteAsync` and `TryConcludeAsync`, as a vote would be.
 6. **Instructions** (R7): ParleyInstructions, the tool description, the plugin's peers block and operator skill.
 7. **Protocol 0.23, version 0.67.0** (R8).
@@ -39,7 +39,7 @@
 
 | Principle or boundary | How this feature stands |
 |---|---|
-| I. The specification is the product | SPEC.md §5.3, §5.6, §6, §9.2 (`request_group`), §10.1 (`result`) and §18 change with the code. |
+| I. The specification is the product | SPEC.md §5.0, §5.3, §9.2 (`request_group`), §10.1 (`result`), §17 question 18 and §18 change with the code. |
 | II. No agent has authority over another | Held. A to-do goes only to the person; it is a Request from the agent, which it may already send. |
 | III. Identity is fixed by the launch | Held. The to-do's requester is the Result's sender, which the server takes from the caller. |
 | IV. Terseness is a security control | Held. Each to-do is a Request held by the message cap; 10 lines of 300 characters a Result. |

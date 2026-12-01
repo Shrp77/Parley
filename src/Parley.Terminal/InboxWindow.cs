@@ -75,7 +75,7 @@ internal sealed class InboxWindow : TableDialog<InboxWindow>, IKeyTable<InboxWin
         // press: on the last to-do in a conversation it is the person's yes to a vote to close (SPEC.md §5.0).
         var hint = new Plain
         {
-            Text = $"{Table.Label(MarkDoneTitle)} on a to do row. {ResultTodos.AgreesToClose}",
+            Text = $"{Table.Label(MarkDoneTitle)} on a to-do row. {ResultTodos.AgreesToClose}",
             X = 0,
             Y = Pos.AnchorEnd(HintRows),
             Width = Dim.Fill(),

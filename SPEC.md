@@ -655,11 +655,12 @@ others.
   progress and every answer cast in it, because a participant that was finished may not be
   once somebody reopens the subject.
 - **The person's last to-do done is their yes.** No surface lets a person vote, and a poll begun while a to-do waits on
-  them (§5.3) asks them. So when the person marks done the last to-do open in a conversation (their Result on it, outcome
-  `done`), that counts as their agreeing to close it, if a poll there is waiting on them: recorded as their answer, in the
-  same act as the Result, and the conversation closes by consensus if that completes it. With another to-do still open
-  there nothing is voted. An answer they already gave stands, a conversation not being polled is not polled, and a poll
-  elsewhere is not touched.
+  them (§5.3) asks them. So when the person marks a to-do done (their Result on it, outcome `done`) and it was the last
+  thing they owed or were owed in that conversation, that counts as their agreeing to close it, if a poll there is
+  waiting on them: recorded as their answer, in the same act as the Result, and the conversation closes by consensus if
+  that completes it. While they are party to any other open exchange there, in either direction (another to-do, a
+  Request of theirs, a question to them), nothing is voted, because agreement would close it unanswered. An answer they
+  already gave stands, a conversation not being polled is not polled, and a poll elsewhere is not touched.
 - **A retired participant's decline lapses** (§14). A judgement is only worth honouring while
   the agent that made it can act on it.
 - **The poll leaks nothing.** A participant learns whether the conversation is open or closed.
@@ -809,14 +810,20 @@ exchange the Result closes and in the same transaction: an ordinary Request, owe
 - **Bounded, all or none.** At most 10 a Result, each one line of at most 300 characters by the character rule a roadmap's
   text follows (§5.7). A Result breaking either is refused whole and nothing is stored. A line given twice is opened once;
   one identical to a Request this agent already has open with the person (§7.1) is not opened again, and the reply names
-  the exchange carrying it. The person's own Result hands nobody anything, and the facilitator sends no Result.
+  the exchange carrying it. The person's own Result hands nobody anything, the facilitator sends no Result, and a Result
+  to the facilitator's own question (§14) carries none: it is refused, saying to send the step as a Request to the person.
+- **A line that cannot be opened costs only itself.** When admission refuses one (§7.1) — the agent was retired while
+  its session still runs, or the deployment caps the open exchanges between two — the Result is still stored, and the
+  reply names that line with why, in a plain word: `too_many_open`, `you_are_retired`, `conversation_closed` or
+  `refused`. Losing the agent's answer would be worse than losing a to-do, and sending again could never help a retired
+  agent.
 - **It waits on the person like any Request to them.** Every count and list of what waits on the person shows it (§5.6),
   and the conversation is open with work in it. A poll in progress is voided when one opens (§5.0), and a poll begun while
-  one is open asks the person. It does not close by agreement while a to-do is open: marking the last one done is the
-  person's yes to it (§5.0), so the conversation then closes as it would had they voted.
+  one is open asks the person. It does not close by agreement while a to-do is open: marking done the last thing the
+  person owes or is owed there is their yes to it (§5.0), so the conversation then closes as it would had they voted.
 - **The person marks it done with a Result of their own**: outcome `done`, the words `Done.`, one act on every surface,
-  which says what it sends before the person sends it, and that on the last one it also agrees to close a conversation
-  whose poll waits on them (§5.0). The person may answer in words instead, ask back, or close it
+  which says what it sends before the person sends it, and that on the last thing they owe or are owed there it also
+  agrees to close a conversation whose poll waits on them (§5.0). The person may answer in words instead, ask back, or close it
   without an answer, as for any Request to them, and the agent may settle it as its own question to the person (§5.6).
 - **The agent learns of it as of any Result**: at its next collection, with the to-do attached as the Request it answers.
 - **Every agent is told to use it.** When the person must act, the step goes in `todos` or in a Request to the person,
@@ -3480,7 +3487,7 @@ as a framed record and nothing more (§5.8). §10.2 is what the person running t
 | `agents()` | List registered agents: what each one owns (§17 q10), their adapters, and liveness. The project's person seat (§12.3) is listed too, as the person rather than as an agent, with `here` or `away` in place of liveness (§14), so an agent can find who to ask when no agent can help (principle 2.6). |
 | `request(to, ask, conversation_id?)` | Send a Request (§5.1): one ask, and nothing else. `to` is a full name or a bare role (§5.5). Returns, per exchange opened, its identifier and the conversation the broker assigned it to (§5.0), or a refusal (§7.3). Never returns a Result. |
 | `clarify(exchange_id, text, settles?)` | Hand the turn on an open exchange to the other participant: ask what was meant, or answer what you were asked (§5.2). On a Request the person opened, `settles` names exchanges the person's words settled (§5.6). |
-| `result(exchange_id, outcome, text, blocker?, sources?, settles?, todos?)` | Close an exchange you received, with one outcome for its ask (§5.3): `text` is what was done, the answer, or exactly what blocks it; `blocker` is given only with `blocked`; `sources` names the agents whose Results it relied on. `settles` as for `clarify`; the whole call is refused if any exchange named cannot be settled. `todos` are the things the person must do, one line each, each opened as an exchange waiting on the person (§5.3); the reply names each one's exchange. |
+| `result(exchange_id, outcome, text, blocker?, sources?, settles?, todos?)` | Close an exchange you received, with one outcome for its ask (§5.3): `text` is what was done, the answer, or exactly what blocks it; `blocker` is given only with `blocked`; `sources` names the agents whose Results it relied on. `settles` as for `clarify`; the whole call is refused if any exchange named cannot be settled. `todos` are the things the person must do, one line each, each opened as an exchange waiting on the person (§5.3); the reply names each one's exchange, or why it could not be opened, and the Result is kept either way. |
 | `inbox()` | Drain pending messages, debts first (§7.3). One collection carries about 64,000 characters of messages and never fewer than one, or fewer messages when the caller asks for fewer (§7.3); the rest wait for the next and are counted, because a collection too large to arrive would never be delivered (principle 2.2). Delivered only when acknowledged (§6): a collection whose call ends first is handed over again by the next. Results arrive here, carrying the identifier `request` returned and the Request they close (§4.2, §13). Also surfaces the closure polls outstanding for the caller (§5.0), at most 200, oldest first, with a count of the rest, which stay outstanding until answered, and gone and tampered notices about files the caller fetched or placed, at most 200 at once with a count of the rest (§9.5), any open exchanges of the caller's the person moved to another conversation (§5.0), at most 50 with a count of the rest, and what became of the caller's own roadmap proposals, at most 50 at once with a count of the rest — confirmed, declined or superseded, each with the caller's own title cut to 200 characters as a heading is, never waking anybody (§5.7). A Request from the person arrives with the caller's own open questions to the person in that conversation, at most 20 with a count of the rest (§5.6). A Result answering one member of the caller's Request to a role carries how many that Request reached and how many have answered (§5.5). |
 | `read_exchange(exchange_id, after?)` | Read one exchange of this project by number, as a record of the past: its messages in order, each in its own history envelope (§13), its conversation and how it stands. The exchange need not be one the caller took part in; a store is one project, so no read reaches another. One reply carries about 64,000 characters and never fewer than one message; the rest are counted and `after` continues. Changes nothing a participant can observe: nothing is marked delivered, nobody is woken or given a turn, the caller does not become a participant, and no debt or state moves. Refused, with how long to wait, past the rate in §13. A number that names nothing here reads the same whether it never existed, belongs to another project, or was destroyed or pruned, and returns no text. Recorded for the person (§5.8). |
 | `search_history(words, participant?, conversation?, type?, since?, until?, continue_after?)` | Find messages of this project by words, optionally only those from or to one `participant`: every word, at most eight different ones, must occur in the message's text, ignoring the case of the letters A to Z and no other. Words are plain text and no operator is read, and a word with a control, invisible (format or tag) or line-separating character, or that is not well-formed text, is refused. Returns at most 20 matches, newest first, each with its exchange, message, conversation, sender, recipient, kind, time and a snippet of at most 240 characters, never a whole message, and how many more there are; `continue_after` pages. The caller then reads the exchange it needs with `read_exchange`. Changes nothing, as `read_exchange` changes nothing. Recorded for the person with the words and the number of matches (§5.8). |
@@ -5212,8 +5219,8 @@ decided is removed and its number is not reused, so the list has gaps.
     change to principle 2.11 if it ever is. A second thing waits on the same evidence: the sizes recorded
     with every proposal (§16), from which a bound might one day be chosen.
 18. **Should the person be asked in a poll?** The person is a participant, so a poll begun while they hold an
-    open exchange asks them (§5.0), and no surface lets a person vote. For a to-do this is settled: marking the
-    last one in a conversation done is the person's yes (§5.0, owner 2026-12-01). It is not settled for an
+    open exchange asks them (§5.0), and no surface lets a person vote. For a to-do this is settled: marking done
+    the last thing the person owes or is owed in a conversation is their yes (§5.0, owner 2026-12-01). It is not settled for an
     ordinary question to the person: a conversation polled while one waited on them still waits for the person
     to close it after they answer. Leaving the person out of polls, and holding closure while anything waits on
     them instead, would fix that, and is a change to §5.0's consensus rule. Not decided.

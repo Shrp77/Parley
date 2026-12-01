@@ -79,7 +79,8 @@ public sealed partial class MarkingATodoDoneFromTheInboxTests
         Assert.Contains("Merge billing PR #152", page, StringComparison.Ordinal);
         Assert.Contains("class=\"tag todo\"", page, StringComparison.Ordinal);
         Assert.Contains("For you to do", page, StringComparison.Ordinal);
-        Assert.Contains($"exchange #{RaisedBy}", page, StringComparison.Ordinal);
+        // Opens in place, as every other exchange reference on the console does.
+        Assert.Contains($"class=\"exchange-ref\" data-exchange=\"{RaisedBy}\"", page, StringComparison.Ordinal);
         Assert.Contains("?handler=Done", page, StringComparison.Ordinal);
         Assert.Contains("Mark done", page, StringComparison.Ordinal);
 

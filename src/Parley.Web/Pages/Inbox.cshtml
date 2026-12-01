@@ -236,7 +236,7 @@
                         <span role="cell">
                             @if (item.CanMarkDone)
                             {
-                                <span class="tag todo">to do</span>
+                                <span class="tag todo">@ResultTodos.Tag</span>
                             }
                             else
                             {
@@ -275,14 +275,11 @@
                                     <input type="hidden" name="For" value="@projectName" />
                                     <input type="hidden" name="Exchange" value="@item.Message.ExchangeId" />
                                     <p class="todo-origin">
-                                        @if (item.Message.ConversationId is { Length: > 0 } origin)
+                                        @* The exchange opens in place, as every exchange reference on the console does (_Layout's script). *@
+                                        <span>Handed to you with the Result of exchange <button type="button" class="exchange-ref" data-exchange="@raisedBy" aria-expanded="false" title="Show exchange #@raisedBy here">#@raisedBy</button>@if (item.Message.ConversationId is { Length: > 0 } origin)
                                         {
-                                            <span>Handed to you with the Result of <a href="/Conversations/Detail?project=@Uri.EscapeDataString(projectName)&amp;id=@Uri.EscapeDataString(origin)">exchange #@raisedBy</a>.</span>
-                                        }
-                                        else
-                                        {
-                                            <span>Handed to you with the Result of exchange #@raisedBy.</span>
-                                        }
+                                            <text>, in <a href="/Conversations/Detail?project=@Uri.EscapeDataString(projectName)&amp;id=@Uri.EscapeDataString(origin)">its conversation</a></text>
+                                        }.</span>
                                     </p>
                                     <button type="submit"><span class="icon" aria-hidden="true">check</span> Mark done</button>
                                     <p class="composer-note">Sends “@ResultTodos.DoneWords” to @item.Message.From.Role under your name, and closes it. @ResultTodos.AgreesToClose</p>

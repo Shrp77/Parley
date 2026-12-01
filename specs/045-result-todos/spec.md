@@ -55,8 +55,9 @@ Result from the person, and the agent collects that Result.
 3. **Given** an open to-do, **When** the person later writes the agent a Request saying it is done, **Then** the agent may
    settle the to-do as its own question to the person (SPEC.md §5.6).
 4. **Given** a conversation whose agents have proposed closing it, with the poll waiting on the person because a to-do is
-   open, **When** the person marks the last open to-do there done, **Then** that is the person's yes to the poll, and the
-   conversation closes if everybody else asked has agreed. With another to-do still open, nothing is voted.
+   open, **When** the person marks a to-do done and it was the last thing they owed or were owed there, **Then** that is
+   the person's yes to the poll, and the conversation closes if everybody else asked has agreed. While another to-do, a
+   Request of theirs or a question to them is still open there, nothing is voted.
 
 ---
 
@@ -85,10 +86,14 @@ Result's words.
 - **A Result on a Request from another agent**: allowed; the to-dos still go to the person, in the same conversation.
 - **A Request to a role**: each member's Result carries its own to-dos; the role's count of who answered is unchanged
   and to-dos are never counted in it.
-- **A retried Result** (the same Result inside the deduplication window): reported as sent, and no to-do is opened twice.
+- **A Result sent again**: the exchange closed with the first, so the second is refused as any Result on a closed exchange
+  is (SPEC.md §13.1), and no to-do is opened twice.
+- **A to-do that cannot be opened** (the agent was retired while its session runs, or the deployment caps open exchanges
+  between two): the Result is still stored, and the reply names the line with why, in a plain word.
+- **A Result to Parley's ownership question**: carries no to-dos; refused, saying to send the step as a Request.
 - **A conversation being polled to close**: opening a to-do is new activity and voids the poll, as any Request does. A poll
-  begun while a to-do is open asks the person; marking the last open to-do in the conversation done is the person's yes
-  to it (owner, 2026-12-01, option b). A to-do answered any other way (in words with another outcome, blocked, settled or
+  begun while a to-do is open asks the person; marking done the last thing the person owes or is owed in the
+  conversation is their yes to it (owner, 2026-12-01, option b). A to-do answered any other way (in words with another outcome, blocked, settled or
   closed) votes nothing; an answer the person already gave stands; a poll in another conversation is not touched.
 - **Moving**: the to-dos one Result handed over move together, as a Request to a role does.
 - **Retention**: pruning a to-do's words leaves the exchange and its state.
@@ -107,7 +112,9 @@ Result's words.
 - **FR-004**: A Result carries at most 10 to-dos; each line is at most 300 characters and follows the one-line character
   rule a roadmap item and an ownership line follow. A Result breaking any of these is refused whole.
 - **FR-005**: A Result's to-dos MUST be refused when the sender is the person.
-- **FR-006**: The reply to the agent MUST list each to-do with its exchange, and say which were already open.
+- **FR-006**: The reply to the agent MUST list each to-do with its exchange, and say which were already open. A to-do
+  admission refuses MUST NOT cost the Result: the Result is stored and the line is listed with why it was not opened.
+- **FR-006a**: A Result to the facilitator's ownership question MUST be refused if it carries to-dos.
 - **FR-007**: Every surface MUST list an open to-do under what waits on the person (the Inbox's Waiting on you, the
   terminal's Inbox and room), labelled as a to-do, and count it in what waits on the person.
 - **FR-008**: The web console and the terminal MUST each offer a one-act *Mark done* on an open to-do, which sends a Result
@@ -116,10 +123,11 @@ Result's words.
   to-do attached, waking it as every message does.
 - **FR-010**: A conversation with an open to-do MUST NOT read as closed and MUST NOT close by consensus. (It holds an open
   exchange waiting on the person, so it shows as waiting on the person, and the person is asked in any poll.)
-- **FR-010a**: When the person marks the last open to-do in a conversation done (their Result on it, every outcome
-  `done`), the broker MUST record the person's yes to a poll in that conversation that is waiting on them, through the
-  ordinary poll answer and in the same transaction as the Result; if that completes agreement the conversation closes by
-  consensus. With another to-do open there, with no poll, or with the person's answer already given, nothing is voted.
+- **FR-010a**: When the person marks a to-do done (their Result on it, every outcome `done`) and they are party to no
+  other open exchange in that conversation, in either direction, the broker MUST record the person's yes to a poll in
+  that conversation that is waiting on them, through the ordinary poll answer and in the same transaction as the Result;
+  if that completes agreement the conversation closes by consensus. While they owe or are owed anything else there,
+  with no poll, or with their answer already given, nothing is voted.
   The Mark done button on both surfaces MUST say so before it is pressed.
 - **FR-011**: The transcript, on both surfaces and in the conversation page, MUST say beneath a to-do's Request that it is
   a to-do for the person and which exchange's Result handed it over.
@@ -141,7 +149,8 @@ Result's words.
 - **SC-001**: A Result handing the person one task leaves exactly one more item in the person's Waiting on you, on both
   surfaces, until the person acts on it.
 - **SC-002**: Marking a to-do done is one press on the web console and one key and a choice in the terminal.
-- **SC-003**: No conversation holding an open to-do closes by agreement of its agents.
+- **SC-003**: No conversation holding an open to-do closes by agreement of its agents, and no automatic yes closes an
+  exchange the person still owes or is owed.
 - **SC-004**: Every instruction an agent reads about Results names the to-do list.
 
 ## Assumptions

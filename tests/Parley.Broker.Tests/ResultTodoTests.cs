@@ -20,6 +20,7 @@ public sealed class ResultTodoTests : IDisposable
     private static readonly AgentName Orders = AgentName.Create("orders@test");
     private static readonly AgentName Billing = AgentName.Create("billing@test");
     private static readonly AgentName Person = AgentName.Create("human-user@test");
+    private static readonly AgentName Parley = AgentName.Create("parley-facilitator@test");
 
     private readonly SqliteConnection _connection = ParleyDatabase.OpenInMemory();
     private readonly Broker _broker;
@@ -32,7 +33,8 @@ public sealed class ResultTodoTests : IDisposable
             INSERT INTO agents (name, adapter, tier, status) VALUES
                 ('orders@test', 'claude-code', 'full', 'active'),
                 ('billing@test', 'claude-code', 'full', 'active'),
-                ('human-user@test', 'parley-console', 'pull', 'active');
+                ('human-user@test', 'parley-console', 'pull', 'active'),
+                ('parley-facilitator@test', 'parley-facilitator', 'pull', 'active');
             """);
 
         _broker = new Broker(_connection, BrokerOptions.Default);
@@ -229,10 +231,14 @@ public sealed class ResultTodoTests : IDisposable
         var asked = await AskAsync(Person, Billing, "fix the invoice rounding", 1);
         _ = await ResultAsync(asked, Billing, 2, "Merge billing PR #152");
 
-        _ = await ResultAsync(asked, Billing, 2, "Merge billing PR #152", "Something else");
+        var again = await ResultAsync(asked, Billing, 2, "Merge billing PR #152", "Something else");
 
+        // The exchange closed with the first, so the second is refused as any Result on a closed exchange is (SPEC.md §13.1).
+        Assert.False(again.Succeeded);
+        Assert.Equal(TransitionError.ExchangeNotOpen, again.Error);
         Assert.Single(Todos());
     }
+
     private Task<SayOutcome> MarkDoneAsync(long todo, int minute, string outcome = "done") =>
         _broker.ResultAsync(todo, Person, Requests.Model, Requests.Result((PayloadShape.WholeRequest, outcome)), T0.AddMinutes(minute), Ct);
 
@@ -380,5 +386,95 @@ public sealed class ResultTodoTests : IDisposable
         Assert.Null(VoteOf(Person, elsewhere));
         Assert.Equal("CLOSING", StateOf(elsewhere));
         Assert.Equal("OPEN", StateOf(Conversation));
+    }
+    [Fact]
+    public async Task A_request_of_the_persons_still_open_there_keeps_the_last_todo_from_voting()
+    {
+        // Lens 2, scenario A: closing by agreement would end the second Request with no answer.
+        var first = await AskAsync(Person, Billing, "fix the invoice rounding", 1);
+        var second = await AskAsync(Person, Billing, "and the credit notes", 2);
+        var todo = Assert.Single((await ResultAsync(first, Billing, 3, "Merge billing PR #152")).Todos).ExchangeId;
+
+        _ = await _broker.ConcludeAsync(Conversation, Billing, finished: true, T0.AddMinutes(4), Ct);
+        Assert.True(Polled(Person, Conversation));
+
+        Assert.True((await MarkDoneAsync(todo, 5)).Succeeded);
+
+        Assert.Null(VoteOf(Person, Conversation));
+        Assert.Equal("CLOSING", StateOf(Conversation));
+        Assert.Null(OutcomeOf(second));
+    }
+
+    [Fact]
+    public async Task A_question_to_the_person_still_open_there_keeps_the_last_todo_from_voting()
+    {
+        // Lens 2, scenario B: closing by agreement would end the agent's question to the person with no answer.
+        var asked = await AskAsync(Person, Billing, "fix the invoice rounding", 1);
+        var question = await AskAsync(Billing, Person, "which rounding mode?", 2);
+        var todo = Assert.Single((await ResultAsync(asked, Billing, 3, "Merge billing PR #152")).Todos).ExchangeId;
+
+        _ = await _broker.ConcludeAsync(Conversation, Billing, finished: true, T0.AddMinutes(4), Ct);
+
+        Assert.True((await MarkDoneAsync(todo, 5)).Succeeded);
+
+        Assert.Null(VoteOf(Person, Conversation));
+        Assert.Equal("CLOSING", StateOf(Conversation));
+        Assert.Null(OutcomeOf(question));
+    }
+
+    [Fact]
+    public async Task Todos_past_the_open_pair_cap_are_named_as_not_opened_and_the_result_is_kept()
+    {
+        var broker = new Broker(
+            _connection, BrokerOptions.Default with { ExchangePolicy = ExchangePolicy.Default with { OpenPairCap = 2 } });
+        broker.ServeFrom(T0);
+
+        var asked = (await broker.RequestAsync(
+            Person, Billing, Requests.Model, Requests.Request("fix the invoice rounding"), T0.AddMinutes(1), Conversation, Ct)).Exchange!.Id;
+
+        var said = await broker.ResultAsync(
+            asked, Billing, Requests.Model, Requests.Result(), T0.AddMinutes(2), Ct,
+            todos: ["Merge billing PR #152", "Merge billing PR #153", "Merge billing PR #154"]);
+
+        // Losing the agent's answer is worse than losing a to-do (owner, 2026-12-01): the Result is kept, and the agent is
+        // told which line was not opened and why, in a plain word.
+        Assert.True(said.Succeeded, $"refused: {said.Error}");
+        Assert.Equal("complete", OutcomeOf(asked));
+        Assert.Equal(2, Todos().Count);
+        Assert.Equal(
+            [(null, true), (null, true), ("too_many_open", false)],
+            said.Todos.Select(t => (t.NotOpened, t.ExchangeId > 0)));
+        Assert.Equal("Merge billing PR #154", said.Todos[2].Line);
+    }
+
+    [Fact]
+    public async Task A_retired_agents_result_is_kept_and_its_todos_are_named_as_not_opened()
+    {
+        // Retiring does not end a running session, so a retired agent can still answer what it holds (lens 1).
+        var asked = await AskAsync(Person, Billing, "fix the invoice rounding", 1);
+        _connection.Execute("UPDATE agents SET status = 'retired' WHERE name = @N;", new { N = Billing.Value });
+
+        var said = await ResultAsync(asked, Billing, 2, "Merge billing PR #152");
+
+        Assert.True(said.Succeeded, $"refused: {said.Error}");
+        Assert.Equal("complete", OutcomeOf(asked));
+        Assert.Empty(Todos());
+        var todo = Assert.Single(said.Todos);
+        Assert.Equal(("you_are_retired", 0L, false), (todo.NotOpened, todo.ExchangeId, todo.AlreadyOpen));
+    }
+
+    [Fact]
+    public async Task A_result_to_the_facilitators_question_hands_the_person_nothing()
+    {
+        var asked = await _broker.RequestAsync(
+            Parley, Billing, Requests.Model, Requests.Request("what are you responsible for?"), T0.AddMinutes(1), "owns-billing", Ct);
+        Assert.True(asked.Exchange is not null, $"refused: {asked.Admission.Rejection}");
+
+        var refused = await Assert.ThrowsAsync<ArgumentException>(
+            () => ResultAsync(asked.Exchange!.Id, Billing, 2, "Merge billing PR #152"));
+
+        Assert.Contains("Parley's own question", refused.Message, StringComparison.Ordinal);
+        Assert.Null(OutcomeOf(asked.Exchange!.Id));
+        Assert.Empty(Todos());
     }
 }

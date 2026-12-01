@@ -370,11 +370,16 @@ internal sealed class RoomRegion : FrameView
         }
         else
         {
-            // **One row per agent, with how many of its questions are waiting**; Enter on the row lists them.
+            // **One row per agent, with how many of its questions are waiting** and how many of those are to-dos, in the
+            // Inbox's word (spec 045, FR-007); Enter on the row lists them.
             foreach (var item in outstanding)
             {
+                var todos = item.Questions.Count(question => question.TodoFrom is not null);
+                var count = item.Questions.Count.ToString(CultureInfo.InvariantCulture)
+                    + (todos > 0 ? $", {todos.ToString(CultureInfo.InvariantCulture)} {ResultTodos.Tag}" : string.Empty);
+
                 rows.Add(new Row(
-                    "  " + Safe.Text(Shown(item.Peer, pairs)) + " (" + item.Questions.Count.ToString(CultureInfo.InvariantCulture) + ")",
+                    "  " + Safe.Text(Shown(item.Peer, pairs)) + " (" + count + ")",
                     item,
                     Palette.SlotFor(item.Peer),
                     null));

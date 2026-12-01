@@ -29,16 +29,20 @@ public static class ResultTodos
     /// <summary>What every to-do's group starts with.</summary>
     public const string GroupPrefix = "todo-";
 
+    /// <summary>The word every surface marks a to-do with, in a list of what waits on the person.</summary>
+    public const string Tag = "to do";
+
     /// <summary>What a person pressing Mark done says, under their own name.</summary>
     public const string DoneWords = "Done.";
 
     /// <summary>What every Mark done says beside the words it sends, before the person presses it.</summary>
     /// <remarks>
-    /// The last to-do in a conversation marked done is the person's yes to a vote to close it that is waiting on them
+    /// The last to-do in a conversation marked done, when the person owes and is owed nothing else there, is their yes to a
+    /// vote to close it that is waiting on them
     /// (SPEC.md §5.0, owner 2026-12-01), so pressing it can close the conversation. One sentence, so the surfaces say the same.
     /// </remarks>
     public const string AgreesToClose =
-        "If it is the last to-do in its conversation and a vote to close the conversation is waiting on you, it also votes yes.";
+        "If it is the last thing you owe or are owed in its conversation and a vote to close the conversation is waiting on you, it also votes yes.";
 
     /// <summary>The group of the to-dos one Result handed over.</summary>
     /// <param name="resultExchange">The exchange the Result closed.</param>
@@ -55,7 +59,8 @@ public static class ResultTodos
     /// <param name="group">An exchange's group, or null.</param>
     /// <returns>The exchange, or null when the group is not a to-do's.</returns>
     public static long? RaisedBy(string? group) =>
-        group is { Length: > 5 }
+        group is not null
+        && group.Length > GroupPrefix.Length
         && group.StartsWith(GroupPrefix, StringComparison.Ordinal)
         && long.TryParse(group.AsSpan(GroupPrefix.Length), NumberStyles.None, CultureInfo.InvariantCulture, out var id)
         && id > 0
@@ -78,6 +83,7 @@ public static class ResultTodos
         }
 
         var kept = new List<string>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
 
         for (var at = 0; at < todos.Count; at++)
         {
@@ -104,18 +110,19 @@ public static class ResultTodos
                 return false;
             }
 
-            if (!kept.Contains(line, StringComparer.Ordinal))
+            if (seen.Add(line))
             {
                 kept.Add(line);
             }
-        }
 
-        if (kept.Count > Most)
-        {
-            problem = string.Create(
-                CultureInfo.InvariantCulture,
-                $"A Result hands the person at most {Most} to-dos; this one has {kept.Count}. Send the rest as a parley_request to the person.");
-            return false;
+            // Stops at the first line past the cap: any number may arrive on the wire, and the answer is already no.
+            if (kept.Count > Most)
+            {
+                problem = string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"A Result hands the person at most {Most} to-dos; this one has more. Send the rest as a parley_request to the person.");
+                return false;
+            }
         }
 
         lines = kept;

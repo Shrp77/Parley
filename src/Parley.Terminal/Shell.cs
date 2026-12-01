@@ -5323,7 +5323,7 @@ internal sealed partial class Shell : Window
             foreach (var question in item.Questions.Where(q => choices.All(c => c.Exchange != q.Exchange)))
             {
                 choices.Add((
-                    Safe.Text($"{item.Peer.Value} (waiting): {Cut(question.Asked)}"),
+                    Safe.Text($"{item.Peer.Value} ({Waiting(question)}): {Cut(question.Asked)}"),
                     question.Exchange,
                     $"From {Safe.Text(item.Peer.Value)}:{Environment.NewLine}{Safe.Text(question.Asked)}"));
             }
@@ -5625,7 +5625,7 @@ internal sealed partial class Shell : Window
         {
             foreach (var question in item.Questions.Where(q => choices.All(c => c.Exchange != q.Exchange)))
             {
-                choices.Add((Safe.Text($"{item.Peer.Value} (waiting): {Cut(question.Asked)}"), question.Exchange));
+                choices.Add((Safe.Text($"{item.Peer.Value} ({Waiting(question)}): {Cut(question.Asked)}"), question.Exchange));
             }
         }
 
@@ -5914,6 +5914,7 @@ internal sealed partial class Shell : Window
     /// </remarks>
     private void ListQuestions(OutstandingItem item)
     {
+        // A to-do is marked in the list, in the Inbox's word (spec 045, FR-007).
         if (App is not { } app)
         {
             return;
@@ -5922,7 +5923,8 @@ internal sealed partial class Shell : Window
         var entries = item.Questions
             .Select((question, at) => (
                 Question: question,
-                Label: $"{at + 1}. {LocalTime.Write(question.AskedUtc)[..16]}  {Safe.Text(Cut(question.Asked))}"))
+                Label: $"{at + 1}. {LocalTime.Write(question.AskedUtc)[..16]}  {Safe.Text(Cut(question.Asked))}"
+                    + (question.TodoFrom is null ? string.Empty : $" ({ResultTodos.Tag})")))
             .ToList();
 
         var dialog = Prompting.Choose(

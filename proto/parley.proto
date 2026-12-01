@@ -277,6 +277,9 @@ message TodoOpened {
   int64 exchange_id = 1;         // the exchange waiting on the person
   string line = 2;               // the line, as stored
   bool already_open = 3;         // an identical request to the person was already open; this is that exchange
+  // Empty when it is waiting on the person. Otherwise why it could not be opened, and exchange_id is 0: too_many_open,
+  // you_are_retired, conversation_closed or refused. The Result is kept either way (section 5.3).
+  string not_opened = 4;
 }
 
 message SettleRefusal {

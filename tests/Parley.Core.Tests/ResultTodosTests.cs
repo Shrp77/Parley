@@ -26,6 +26,21 @@ public sealed class ResultTodosTests
     public void Nothing_else_reads_as_a_todo(string? group) => Assert.Null(ResultTodos.RaisedBy(group));
 
     [Fact]
+    public void A_huge_list_is_read_in_one_pass()
+    {
+        // Any number of lines can arrive on the wire; reading them must not cost the square of how many there are.
+        var huge = Enumerable.Range(0, 60_000).Select(n => $"Merge PR #{n}").Append(string.Empty).ToList();
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+
+        Assert.False(ResultTodos.TryRead(huge, out _, out var problem));
+
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(5), $"took {clock.Elapsed}");
+
+        // It stops once the cap is passed, so a bad line far past it is never read and the count is the refusal given.
+        Assert.Contains($"at most {ResultTodos.Most}", problem, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Lines_are_trimmed_and_a_repeat_counts_once_in_order()
     {
         Assert.True(ResultTodos.TryRead(["  Merge PR #2 ", "Merge PR #1", "Merge PR #2"], out var lines, out var problem));

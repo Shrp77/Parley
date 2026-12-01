@@ -41,7 +41,7 @@
 
 ## Phase 6: Polish
 
-- [x] T018 SPEC.md §5.3, §5.6, §6, §9.2, §10.1; README.md and docs/; CLAUDE.md state line
+- [x] T018 SPEC.md §5.3, §9.2, §10.1, §18; README.md and docs/; CLAUDE.md state line
 - [x] T019 Screenshot round tools/Parley.Screens/rounds/result-todos and look at the shots
 - [x] T020 Mutate each new guard, run `pwsh scripts/test.ps1` and the smoke run, hygiene grep, commit, push
 
@@ -51,6 +51,14 @@
 - [x] T022 `Broker.AgreeOnTheLastTodoAsync` in the Result's transaction; `ExchangeRepository.ConversationOfLastTodoAsync`, `ConversationRepository.IsWaitingOnAsync`
 - [x] T023 Mark done says it (`ResultTodos.AgreesToClose`) in src/Parley.Web/Pages/Inbox.cshtml and src/Parley.Terminal/MarkingDone.cs
 - [x] T024 SPEC.md §5.0, §5.3, §17 Q18; this feature's spec, plan, research, data model and quickstart; docs
+
+## Phase 8: Gate round 1 (lenses 1, 2 and 3 on 9b81fbe6)
+
+- [x] T025 The yes only when the person is party to no other open exchange there (lens 2, scenarios A and B)
+- [x] T026 A to-do admission refuses is named in the reply and the Result is kept (lens 1: retired sender, open pair cap)
+- [x] T027 A Result to the facilitator's question carries no to-dos; to-do lines read once, stopping past the cap
+- [x] T028 The terminal room, its list and the pickers mark a to-do (FR-007); a closed to-do offers no Mark done
+- [x] T029 The person's surface is told of a to-do on a Result to another agent (test); the web note's exchange opens in place
 
 ## Dependencies
 

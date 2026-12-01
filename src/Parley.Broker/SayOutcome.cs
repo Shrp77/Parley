@@ -84,4 +84,7 @@ public sealed record SayOutcome
 /// <param name="ExchangeId">The exchange waiting on the person.</param>
 /// <param name="Line">The line, as stored.</param>
 /// <param name="AlreadyOpen">An identical Request to the person was already open, and this is that exchange.</param>
-public sealed record TodoOpened(long ExchangeId, string Line, bool AlreadyOpen);
+/// <param name="NotOpened">
+/// Null when it is waiting on the person; otherwise why it could not be opened, in a plain word, and the exchange is 0.
+/// </param>
+public sealed record TodoOpened(long ExchangeId, string Line, bool AlreadyOpen, string? NotOpened = null);

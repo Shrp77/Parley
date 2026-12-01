@@ -78,4 +78,21 @@ public sealed class TodosReadAsTodosTests
         Assert.True(new Delivered(export.Messages[1]) { TodoFrom = 7 }.CanMarkDone);
         Assert.False(new Delivered(export.Messages[0]).CanMarkDone);
     }
+    [Fact]
+    public void A_todo_already_closed_is_still_one_and_offers_no_mark_done()
+    {
+        var request = Request(1, 12, "Merge PR #1");
+        var done = new Message(
+            2, 12, MessageType.Result, Person, Billing, string.Empty,
+            """{"outcomes":[{"id":"request","outcome":"done","text":"Done."}]}""", "c-1", T0.AddMinutes(30), null);
+        var export = new ConversationExport(
+            [request, done],
+            [new ExchangeSnapshot(12, ExchangeState.Closed, T0, T0.AddMinutes(30), ExchangeOutcome.Complete, null, ResultTodos.GroupFor(7))]);
+
+        var reading = Inbox.Build(Person, [], [export], [], [], 7, 0, T0.AddDays(-7), T0.AddDays(1));
+        var row = Assert.Single(reading.In(InboxView.Closed));
+
+        Assert.Equal(7L, row.TodoFrom);
+        Assert.False(row.CanMarkDone);
+    }
 }

@@ -59,4 +59,23 @@ public sealed class MarkingTheLastTodoDoneAgreesToCloseTests
         Assert.Single(
             (await operators.ListConversationsAsync(new Wire.ListConversationsRequest(), cancellationToken: Ct)).Conversations,
             c => c.ConversationId == Conversation).Closed;
+    [Fact]
+    public async Task A_todo_on_a_result_to_another_agent_tells_the_persons_open_surface()
+    {
+        // The Result goes to orders, so only this tells the person's surface something now waits on them (SPEC.md §5.4).
+        await using var broker = await LoopbackBroker.StartAsync(Ct);
+        await using var seat = await AttachedClient.AttachAsync(broker, Person, cancellationToken: Ct, adapter: Parley.Core.PersonSeat.Adapter);
+        await using var orders = await AttachedClient.AttachAsync(broker, "orders@test", cancellationToken: Ct);
+        await using var billing = await AttachedClient.AttachAsync(broker, Billing, cancellationToken: Ct);
+
+        var asked = Assert.Single((await orders.Client.RequestAsync(
+            Requests.Open("orders@test", Billing, "stop recomputing the price", Conversation), cancellationToken: Ct)).Outcomes).ExchangeId;
+        _ = await billing.Client.DrainInboxAsync(new Wire.DrainInboxRequest { Agent = Billing }, cancellationToken: Ct);
+
+        var result = Requests.Result(Billing, asked, "done");
+        result.Todos.Add("Merge billing PR #152");
+        Assert.True((await billing.Client.ResultAsync(result, cancellationToken: Ct)).Ok);
+
+        Assert.Equal(1, (await seat.WaitForNoticeAsync(TimeSpan.FromSeconds(5))).MessagesWaiting);
+    }
 }

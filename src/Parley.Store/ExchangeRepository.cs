@@ -122,18 +122,30 @@ public sealed class ExchangeRepository(SqliteConnection connection)
     }
 
     /// <summary>
-    /// The conversation a to-do closed in, when it was the last to-do open there (SPEC.md §5.0, §5.3); null otherwise.
+    /// The conversation a to-do closed in, when it was the last thing the person owed or was owed there (SPEC.md §5.0, §5.3);
+    /// null otherwise.
     /// </summary>
     /// <param name="exchangeId">The exchange a Result has just closed.</param>
+    /// <param name="person">The person, who closed it.</param>
     /// <param name="transaction">The Result's transaction, so the read sees its own close.</param>
     /// <param name="cancellationToken">Cancels the read.</param>
-    /// <returns>The conversation, or null when the exchange is no to-do or another to-do is still open beside it.</returns>
+    /// <returns>
+    /// The conversation, or null when the exchange is no to-do or the person is still party to another open exchange there.
+    /// </returns>
     /// <remarks>
-    /// Read from the groups the broker writes and never from a payload (§13). Every to-do in the conversation counts, whoever
-    /// handed it over: the person agrees to close only once nothing they were handed there is left.
+    /// <para>
+    /// Known as a to-do from the group the broker writes, never from a payload (§13).
+    /// </para>
+    /// <para>
+    /// <b>Any open exchange the person is party to, in either direction, holds the vote back</b> (owner, 2026-12-01, after lens
+    /// 2 found it): a Request of theirs still unanswered, a question an agent asked them, another to-do. Agreement closes
+    /// every exchange still open, so a yes cast while one of those stood would end it with no answer. Every other to-do is
+    /// one of these, since the person receives each.
+    /// </para>
     /// </remarks>
     public async Task<string?> ConversationOfLastTodoAsync(
         long exchangeId,
+        AgentName person,
         SqliteTransaction transaction,
         CancellationToken cancellationToken = default) =>
         await _connection.ExecuteScalarAsync<string?>(
@@ -146,9 +158,9 @@ public sealed class ExchangeRepository(SqliteConnection connection)
                    AND NOT EXISTS (SELECT 1 FROM exchanges AS other
                                     WHERE other.conversation_id = this.conversation_id
                                       AND other.state = 'OPEN'
-                                      AND substr(other.request_group, 1, length(@Todo)) = @Todo);
+                                      AND (other.requester = @Person OR other.receiver = @Person));
                 """,
-                new { Exchange = exchangeId, Todo = ResultTodos.GroupPrefix },
+                new { Exchange = exchangeId, Todo = ResultTodos.GroupPrefix, Person = person.Value },
                 transaction,
                 cancellationToken: cancellationToken)).ConfigureAwait(false);
 
