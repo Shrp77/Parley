@@ -5,13 +5,13 @@ using Xunit;
 namespace Parley.Cli.Tests;
 
 /// <summary>
-/// That the four illustrations of a launch configuration agree with each other and with the writer.
+/// That the illustrations of a launch configuration agree with each other and with the writer.
 /// </summary>
 /// <remarks>
 /// <para>
-/// Every illustration a person is shown must carry the project-keyed shape, and there are four, the
-/// fourth being the adapter's own header comment. A rule
-/// satisfied by hand across four files is a rule that holds until somebody edits one.
+/// Every illustration a person is shown must carry the project-keyed shape, and there are three since the
+/// adapter's own header moved to the one-entry file. A rule
+/// satisfied by hand across several files is a rule that holds until somebody edits one.
 /// </para>
 /// <para>
 /// <b>The key is the easy half and was already right everywhere.</b> What differed is the variable
@@ -27,13 +27,15 @@ public sealed class IllustrationsAgreeTests
     private static readonly string Root =
         Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", ".."));
 
-    /// <summary>The four illustrations a person is shown.</summary>
+    /// <summary>The illustrations a person is shown.</summary>
     public static TheoryData<string> Illustrations =>
     [
         Path.Combine("docs", "configuration.md"),
         Path.Combine("plugins", "parley", "commands", "setup.md"),
         Path.Combine("src", "Parley.Web", "Pages", "Projects", "Register.cshtml"),
-        Path.Combine("src", "Parley.Mcp", "Program.cs"),
+
+        // The adapter's own header left this list with feature 034's T021: it shows the one-entry file the adapter now
+        // reads (SPEC.md §4.1.2). The other three follow when the enrolment writer and the docs change (T031, T060).
     ];
 
     private static string Read(string relative)
@@ -75,7 +77,7 @@ public sealed class IllustrationsAgreeTests
     {
         // The control, and the thing that makes the two above more than a spell-check: the variables
         // are asserted against what `Describe` actually emits, so an illustration cannot agree with
-        // three others and all four be wrong together.
+        // the others and all be wrong together.
         var plan = EnrollmentPlan.Describe(
             new EnrollmentEntry("/src/orders", "orders", "Carts and totals.", Unattended: false)
             {

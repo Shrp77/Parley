@@ -66,6 +66,7 @@ public sealed class BrokerLink : IAsyncDisposable
         AsyncServerStreamingCall<Wire.Event> stream,
         Wire.AttachRequest request,
         AgentName agent,
+        string project,
         Wire.Attached attached)
     {
         _channel = channel;
@@ -74,6 +75,7 @@ public sealed class BrokerLink : IAsyncDisposable
 
         Agents = agents;
         Agent = agent;
+        Project = project;
         Attached = attached;
 
         _pump = Task.Run(PumpAsync);
@@ -84,6 +86,31 @@ public sealed class BrokerLink : IAsyncDisposable
 
     /// <summary>Gets the agent this server speaks for.</summary>
     public AgentName Agent { get; }
+
+    /// <summary>Gets the project this link is to, as this machine's registry names it.</summary>
+    /// <remarks>
+    /// Held here and never sent: the broker sees an ordinary attach by an ordinary agent (SPEC.md §4.1.2). It is what the
+    /// adapter tells its agent a message came from, and what a stop is reported under.
+    /// </remarks>
+    public string Project { get; }
+
+    /// <summary>Gets why this link stopped for good, or null while it is attached or trying to be.</summary>
+    /// <value>
+    /// Set once, before <see cref="Ended"/> is raised, when the broker refused a re-attach for a reason retrying cannot
+    /// fix: this agent retired in the project, or a name another repository holds.
+    /// </value>
+    public string? Stopped { get; private set; }
+
+    /// <summary>Gets whether <see cref="Stopped"/> was a retirement, which a person clears by reinstating the agent.</summary>
+    public bool StoppedRetired { get; private set; }
+
+    /// <summary>Raised on the pump's thread once, after <see cref="Stopped"/> is set.</summary>
+    /// <remarks>
+    /// So the adapter can stop this project and only this one (SPEC.md §4.1.2). Before, the pump simply ended and the link
+    /// stayed in place refusing every act as not attached, with nothing saying why. A handler must not wait for this link
+    /// to be disposed, because disposing waits for the thread that raised it.
+    /// </remarks>
+    public event EventHandler? Ended;
 
     /// <summary>Gets what the most recent attach sequence of SPEC.md §14 did.</summary>
     /// <value>
@@ -139,27 +166,35 @@ public sealed class BrokerLink : IAsyncDisposable
     }
 
     /// <summary>
-    /// Connects to the broker and attaches this agent.
+    /// Connects to one project's broker and attaches this agent there.
     /// </summary>
-    /// <param name="options">What this server was launched with.</param>
+    /// <param name="options">Who this server speaks for.</param>
+    /// <param name="target">Which project, where its broker is, and the agent's line there.</param>
     /// <param name="cancellationToken">Cancels the attach.</param>
     /// <returns>The link.</returns>
-    /// <exception cref="ArgumentNullException"><paramref name="options"/> is null.</exception>
-    /// <exception cref="AgentRetiredException">This agent's registration has been withdrawn.</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="options"/> or <paramref name="target"/> is null.</exception>
+    /// <exception cref="ArgumentException"><paramref name="target"/> has no broker address.</exception>
+    /// <exception cref="AgentRetiredException">This agent's registration has been withdrawn in that project.</exception>
     /// <exception cref="BrokerUnreachableException">Nothing is listening.</exception>
     /// <remarks>
-    /// The attach runs at start-up rather than lazily, because §14 makes it the thing that
+    /// The attach runs before the link exists rather than lazily, because §14 makes it the thing that
     /// invalidates what the previous session believed — and every operation refuses until it
-    /// has. Doing it here means a launch either works or fails visibly, rather than producing a
-    /// server whose every tool reports that the broker has not started.
+    /// has. A failure here is one project's (<see cref="AdapterLinks"/>), never the process's.
     /// </remarks>
     public static async Task<BrokerLink> StartAsync(
         ServerOptions options,
+        LinkTarget target,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(options);
+        ArgumentNullException.ThrowIfNull(target);
 
-        var channel = GrpcChannel.ForAddress(options.Broker, new GrpcChannelOptions
+        if (target.Broker is not { Length: > 0 } broker)
+        {
+            throw new ArgumentException($"Project '{target.Project}' has no broker address to attach to.", nameof(target));
+        }
+
+        var channel = GrpcChannel.ForAddress(broker, new GrpcChannelOptions
         {
             // A short connect timeout, because the default is ten seconds and this sits in front
             // of a model's turn. A broker that is down is down: waiting longer does not find it,
@@ -192,7 +227,7 @@ public sealed class BrokerLink : IAsyncDisposable
                 Adapter = Adapter,
                 Tier = Wire.AgentTier.Pull,
                 Workspace = options.Workspace ?? string.Empty,
-                Owns = options.Owns ?? string.Empty,
+                Owns = target.Owns ?? string.Empty,
                 ProtocolVersion = ProtocolVersion.Current,
                 LaunchToken = options.LaunchToken ?? string.Empty,
                 Identity = options.Identity.Known ? options.Identity.ToString() : string.Empty,
@@ -209,22 +244,20 @@ public sealed class BrokerLink : IAsyncDisposable
             {
                 throw new InvalidOperationException(
                     "The broker did not acknowledge the attach. This is a version mismatch " +
-                    $"between this adapter and the broker at {options.Broker}.");
+                    $"between this adapter and the broker at {broker}.");
             }
 
             return new BrokerLink(
-                channel, agents, stream, request, options.Agent,
+                channel, agents, stream, request, options.Agent, target.Project,
                 stream.ResponseStream.Current.Attached);
         }
         catch (RpcException failure) when (failure.StatusCode == StatusCode.Unavailable)
         {
             channel.Dispose();
 
-            throw new BrokerUnreachableException(options.Broker, failure);
+            throw new BrokerUnreachableException(broker, failure);
         }
-        catch (RpcException failure)
-            when (failure.StatusCode == StatusCode.FailedPrecondition
-                  && failure.Status.Detail.Contains("retired", StringComparison.OrdinalIgnoreCase))
+        catch (RpcException failure) when (IsRetired(failure))
         {
             channel.Dispose();
 
@@ -282,7 +315,8 @@ public sealed class BrokerLink : IAsyncDisposable
     /// <para>
     /// A refusal that is not a connection failure ends the loop. A retired agent or a name
     /// another repository has taken will refuse identically for ever, and retrying it every two
-    /// seconds would fill a log with the same line rather than surfacing anything.
+    /// seconds would fill a log with the same line rather than surfacing anything. It is said through
+    /// <see cref="Ended"/>, so the adapter stops this one project and carries on in the others.
     /// </para>
     /// </remarks>
     private async Task<bool> ReattachAsync()
@@ -318,14 +352,39 @@ public sealed class BrokerLink : IAsyncDisposable
             {
                 // Still down. Round again.
             }
-            catch (RpcException)
+            catch (RpcException failure)
             {
-                // Refused for a reason retrying cannot fix. See the remarks.
+                // Refused for a reason retrying cannot fix. See the remarks. Said, so this project stops and no other.
+                Stop(failure);
+
                 return false;
             }
         }
 
         return false;
+    }
+
+    /// <summary>Whether a refused attach is this agent's retirement.</summary>
+    /// <param name="failure">The refusal.</param>
+    /// <returns>True when the broker refused it as retired.</returns>
+    /// <remarks>
+    /// Read from the broker's words because the wire gives a refused attach no reason code. One place, so the first attach
+    /// and a re-attach cannot come to read the same refusal differently.
+    /// </remarks>
+    private static bool IsRetired(RpcException failure) =>
+        failure.StatusCode == StatusCode.FailedPrecondition
+        && failure.Status.Detail.Contains("retired", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Records why this link stopped for good, and says so.</summary>
+    /// <param name="failure">The broker's refusal of a re-attach.</param>
+    private void Stop(RpcException failure)
+    {
+        StoppedRetired = IsRetired(failure);
+        Stopped = StoppedRetired
+            ? $"this agent is retired in {Project}; a person reinstates it there"
+            : $"{Project}'s broker refused this agent: {failure.Status.Detail}";
+
+        Ended?.Invoke(this, EventArgs.Empty);
     }
 
     /// <summary>Ends the attachment, which is what tells the broker this agent has gone.</summary>

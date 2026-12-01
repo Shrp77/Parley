@@ -25,7 +25,7 @@ public sealed class TheAdapterNamesItsHostToTheBrokerTests
 
         // A token no current node issued: what a node that is gone leaves behind.
         var options = fixture.OptionsFor("orders@test") with { LaunchToken = Guid.NewGuid().ToString("N") };
-        await using var link = await BrokerLink.StartAsync(options, ct);
+        await using var link = await BrokerLink.StartAsync(options, fixture.Target(), ct);
 
         Assert.True(fixture.Runtime.Unsupervised(options.Agent), "the attach did not read as left running");
 

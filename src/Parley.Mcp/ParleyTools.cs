@@ -35,6 +35,34 @@ public sealed class ParleyTools(BrokerLink link, ServerOptions options)
 
     private readonly ServerOptions _options = options ?? throw new ArgumentNullException(nameof(options));
 
+    /// <summary>Binds the tools to the one link an act goes through, as the server builds them for each call.</summary>
+    /// <param name="links">This adapter's connections.</param>
+    /// <param name="options">Who this server speaks for.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="links"/> is null.</exception>
+    /// <exception cref="ModelContextProtocol.McpException">There is no one link to choose; its message says why, in words.</exception>
+    /// <remarks>
+    /// <para>
+    /// The constructor the server uses, and not one taking a <see cref="BrokerLink"/> from the container: the container
+    /// disposes what it builds for a call when the call ends, and disposing a link tells its broker the agent has gone.
+    /// </para>
+    /// <para>
+    /// Interim, until every tool takes <c>project</c> (feature 034, T025): with one project the act goes there, and with
+    /// several or none it is refused in words, naming the projects, and nothing is sent.
+    /// </para>
+    /// </remarks>
+    [Microsoft.Extensions.DependencyInjection.ActivatorUtilitiesConstructor]
+    public ParleyTools(AdapterLinks links, ServerOptions options)
+        : this(Choose(links), options)
+    {
+    }
+
+    private static BrokerLink Choose(AdapterLinks links)
+    {
+        ArgumentNullException.ThrowIfNull(links);
+
+        return links.TryChoose(out var link, out var why) ? link : throw new ModelContextProtocol.McpException(why);
+    }
+
     /// <summary>What an agent is told beside the questions it could settle (SPEC.md §5.6).</summary>
     internal const string Settling =
         "These are questions you asked the person that are still open. If their words answer any of them or make them " +

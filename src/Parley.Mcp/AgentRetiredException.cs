@@ -8,16 +8,18 @@ namespace Parley.Mcp;
 /// <remarks>
 /// <para>
 /// A type of its own rather than an <see cref="InvalidOperationException"/> carrying a message,
-/// because the caller has to act on it: this is the one start-up failure that is neither a
-/// broken environment nor a broken database, and it exits with a different code. Distinguishing
-/// it by matching on message text would work until somebody improved the wording.
+/// because the caller has to act on it: this is the one attach failure that is neither a
+/// broken environment nor a broken database, and it stops the project as retired rather than as refused
+/// (<see cref="AdapterLinks"/>). Distinguishing it by matching on message text would work until somebody
+/// improved the wording.
 /// </para>
 /// <para>
-/// It is also the one start-up failure that was decided rather than suffered: a person retired the agent, or its node
+/// It is also the one attach failure that was decided rather than suffered: a person retired the agent, or its node
 /// found its workspace gone (a repository put back afterwards meets exactly this). SPEC.md §14 makes
-/// retirement clearable only by an explicit reinstatement — never by registration, and starting
-/// a server is the closest thing to registration there is — so the server has to stop rather
-/// than quietly work around the withdrawal it just discovered.
+/// retirement clearable only by an explicit reinstatement — never by registration, and attaching
+/// is the closest thing to registration there is — so that project's link has to stop rather
+/// than quietly work around the withdrawal it just discovered. Retirement is one project's (SPEC.md §4.1.2), so the
+/// process and the agent's other projects carry on.
 /// </para>
 /// </remarks>
 public sealed class AgentRetiredException : Exception

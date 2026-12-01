@@ -125,7 +125,7 @@ public sealed class TwoServersTests
         await using var fixture = new ServerFixture(T0);
 
         var options = fixture.OptionsFor("billing@test", responder: "script:contracts-lookup");
-        var link = await BrokerLink.StartAsync(options, ct);
+        var link = await BrokerLink.StartAsync(options, fixture.Target(), ct);
 
         await using (link)
         {

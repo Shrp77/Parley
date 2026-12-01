@@ -40,10 +40,11 @@ public sealed record LaunchConfiguration
     /// <remarks>Spelled once, in <see cref="LaunchKey"/>, until T032 retires it and the spelling moves here.</remarks>
     public const string EntryKey = LaunchKey.Unnamed;
 
-    private LaunchConfiguration(AgentIdentity identity, bool isOld)
+    private LaunchConfiguration(AgentIdentity identity, bool isOld, IReadOnlyList<string> entrySets)
     {
         Identity = identity;
         IsOld = isOld;
+        EntrySets = entrySets;
     }
 
     /// <summary>Which agent this repository is, or the default when it says nothing.</summary>
@@ -52,8 +53,17 @@ public sealed record LaunchConfiguration
     /// <summary>Whether the file is from before the Agents registry, and needs the move before it is used.</summary>
     public bool IsOld { get; }
 
+    /// <summary>The <c>PARLEY_</c> variables the <c>parley</c> entry sets in its own environment, in the file's order.</summary>
+    /// <remarks>
+    /// Read from the file rather than from a process's environment, because only the file says which values a commit
+    /// chose. An adapter inherits its environment from the client and the node as well, and cannot tell those apart from
+    /// what the entry added; this list is what the entry added, so a variable that would let a commit pick which registry
+    /// is read can be refused by name (SPEC.md §4.1.2).
+    /// </remarks>
+    public IReadOnlyList<string> EntrySets { get; }
+
     /// <summary>Nothing: a folder with no launch configuration, which is most folders.</summary>
-    public static LaunchConfiguration None { get; } = new(default, false);
+    public static LaunchConfiguration None { get; } = new(default, false, []);
 
     /// <summary>Reads what a workspace declares.</summary>
     /// <param name="workspace">The repository's directory.</param>
@@ -121,7 +131,7 @@ public sealed record LaunchConfiguration
                     ? read
                     : default;
 
-            configuration = new LaunchConfiguration(identity, Old(root));
+            configuration = new LaunchConfiguration(identity, Old(root), EntryVariables(root));
 
             return true;
         }
@@ -194,6 +204,29 @@ public sealed record LaunchConfiguration
 
     private static bool IsARepository(string folder) =>
         LocalOpen.Entry(Path.Combine(folder, ".git")) == LocalOpenStatus.Opened;
+
+    /// <summary>The <c>PARLEY_</c> variables the <c>parley</c> entry sets.</summary>
+    /// <param name="root">The file.</param>
+    /// <returns>Their names, empty when the entry sets none or is not there.</returns>
+    private static string[] EntryVariables(JsonElement root)
+    {
+        if (!root.TryGetProperty("mcpServers", out var servers)
+            || servers.ValueKind != JsonValueKind.Object
+            || !servers.TryGetProperty(EntryKey, out var entry)
+            || entry.ValueKind != JsonValueKind.Object
+            || !entry.TryGetProperty("env", out var env)
+            || env.ValueKind != JsonValueKind.Object)
+        {
+            return [];
+        }
+
+        return
+        [
+            .. env.EnumerateObject()
+                .Select(variable => variable.Name)
+                .Where(name => name.StartsWith("PARLEY_", StringComparison.Ordinal))
+        ];
+    }
 
     /// <summary>Whether a file is from before the Agents registry.</summary>
     /// <param name="root">The file.</param>

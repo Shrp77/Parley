@@ -83,6 +83,32 @@ public sealed class NodeCatalogue
     /// </remarks>
     public static string Machine => MachineName.Current;
 
+    /// <summary>Where this machine's registry is, as an adapter finds it.</summary>
+    /// <param name="variable">Reads an environment variable.</param>
+    /// <returns>The file named by <see cref="PathVariable"/>, or <see cref="DefaultFileName"/> at the machine's root.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="variable"/> is null.</exception>
+    /// <remarks>
+    /// The same answer the node and the person's tools reach with no argument given (<c>ProjectResolution.NodeConfig</c>
+    /// in Parley.Setup, which the adapter may not reference): a registry the adapter looked for somewhere else would read
+    /// as a checkout nobody enrolled, on a machine where somebody did.
+    /// </remarks>
+    public static string PathFrom(Func<string, string?> variable)
+    {
+        ArgumentNullException.ThrowIfNull(variable);
+
+        var named = variable(PathVariable);
+
+        return string.IsNullOrWhiteSpace(named)
+            ? Path.Combine(Path.GetFullPath(ProjectManifest.Locate(null, variable)), DefaultFileName)
+            : named;
+    }
+
+    /// <summary>Why one agent's entry cannot be used.</summary>
+    /// <param name="identity">Which agent.</param>
+    /// <returns>The problem, or null when the entry is usable or is not in this file.</returns>
+    public string? ProblemOf(AgentIdentity identity) =>
+        _agents.TryGetValue(identity, out var entry) ? entry.Problem : null;
+
     /// <summary>An empty registry: a machine that has been told about no agents.</summary>
     /// <remarks>
     /// Not an error. A deployment with no supervision is the ordinary state of a machine

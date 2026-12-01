@@ -42,7 +42,7 @@ namespace Parley.Mcp;
 /// looks again every few seconds, so a count that rose before the session was ready is still told once it is.
 /// </para>
 /// </remarks>
-public sealed partial class ChannelNudges(BrokerLink link, McpServer server, ILogger<ChannelNudges> logger)
+public sealed partial class ChannelNudges(AdapterLinks links, McpServer server, ILogger<ChannelNudges> logger)
     : BackgroundService
 {
     /// <summary>The Claude Code notification that pushes an event into a session.</summary>
@@ -54,7 +54,8 @@ public sealed partial class ChannelNudges(BrokerLink link, McpServer server, ILo
     /// <summary>How long the loop waits for a notice before looking again.</summary>
     public static readonly TimeSpan LookAgainEvery = TimeSpan.FromSeconds(5);
 
-    private readonly BrokerLink _link = link ?? throw new ArgumentNullException(nameof(link));
+    // Every project's link, counted together until the notice counts per project (feature 034, T026).
+    private readonly AdapterLinks _links = links ?? throw new ArgumentNullException(nameof(links));
     private readonly McpServer _server = server ?? throw new ArgumentNullException(nameof(server));
     private readonly ILogger<ChannelNudges> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
     private readonly SemaphoreSlim _signal = new(0, 1);
@@ -108,8 +109,8 @@ public sealed partial class ChannelNudges(BrokerLink link, McpServer server, ILo
     /// <inheritdoc/>
     public override void Dispose()
     {
-        _link.NoticeReceived -= OnNotice;
-        _link.Collected -= OnCollected;
+        _links.NoticeReceived -= OnNotice;
+        _links.Collected -= OnCollected;
         _signal.Dispose();
         base.Dispose();
     }
@@ -117,8 +118,8 @@ public sealed partial class ChannelNudges(BrokerLink link, McpServer server, ILo
     /// <inheritdoc/>
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        _link.NoticeReceived += OnNotice;
-        _link.Collected += OnCollected;
+        _links.NoticeReceived += OnNotice;
+        _links.Collected += OnCollected;
 
         var told = 0;
 
@@ -140,7 +141,7 @@ public sealed partial class ChannelNudges(BrokerLink link, McpServer server, ILo
                 continue;
             }
 
-            var waiting = _link.Waiting;
+            var waiting = _links.Waiting;
             int lowest;
 
             lock (_gate)
@@ -163,7 +164,7 @@ public sealed partial class ChannelNudges(BrokerLink link, McpServer server, ILo
             {
                 await _server.SendNotificationAsync(
                     Method,
-                    Event(_link.Agent.Value, waiting.MessagesWaiting, waiting.ClosurePollsWaiting),
+                    Event(_links.Agent.Value, waiting.MessagesWaiting, waiting.ClosurePollsWaiting),
                     cancellationToken: stoppingToken).ConfigureAwait(false);
 
                 told = remember;
@@ -198,7 +199,7 @@ public sealed partial class ChannelNudges(BrokerLink link, McpServer server, ILo
 
     private void OnNotice(object? sender, EventArgs e)
     {
-        var waiting = _link.Waiting;
+        var waiting = _links.Waiting;
 
         lock (_gate)
         {

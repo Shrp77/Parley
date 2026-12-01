@@ -182,6 +182,8 @@ public sealed class ProbeTwoTests
         // that is not an identity is reported rather than swallowed (`Unreadable`).
         // `StartableIn` is what a node announces beside the names: the identities it can start, so an agent
         // renamed since it registered is still found by what it is. `NamesIn` is what each is called in one project.
+        // `PathFrom` is where the adapter finds the file, the same answer the node and the person's tools reach, and
+        // `ProblemOf` is why one agent's entry cannot be used, which the adapter says when it takes no name.
         Assert.Equal(
             [
                 "Announceable",
@@ -192,7 +194,9 @@ public sealed class ProbeTwoTests
                 "Machine",
                 "NameOf",
                 "NamesIn",
+                "PathFrom",
                 "PathVariable",
+                "ProblemOf",
                 "ProjectsOf",
                 "ReadFrom",
                 "StartableIn",

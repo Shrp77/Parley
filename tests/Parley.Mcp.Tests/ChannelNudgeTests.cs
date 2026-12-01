@@ -33,20 +33,11 @@ public sealed class ChannelNudgeTests : IDisposable
 
     private static readonly TimeSpan Patience = TimeSpan.FromSeconds(30);
 
-    private readonly string _workspace = Directory.CreateTempSubdirectory("parley-channel-").FullName;
+    private readonly RegistryRig _rig = new();
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    public void Dispose()
-    {
-        try
-        {
-            Directory.Delete(_workspace, recursive: true);
-        }
-        catch (IOException)
-        {
-        }
-    }
+    public void Dispose() => _rig.Dispose();
 
     [Fact]
     public async Task A_request_naming_a_conversation_lands_in_it_and_a_misspelt_name_is_refused()
@@ -204,22 +195,28 @@ public sealed class ChannelNudgeTests : IDisposable
     {
         var (command, arguments) = Server();
 
+        // Enrolled on this test's machine, in one project: the fixture's broker.
+        var (folder, identity) = _rig.Checkout(agent);
+
+        _rig.Enrol(identity, agent, folder);
+        _rig.Include(identity, "test", fixture.Broker);
+
+        // Every PARLEY_ variable this process holds is cleared, so a developer's own registry is never read.
+        var environment = Environment.GetEnvironmentVariables().Keys.Cast<string>()
+            .Where(key => key.StartsWith("PARLEY_", StringComparison.Ordinal))
+            .ToDictionary(key => key, _ => (string?)null, StringComparer.Ordinal);
+
+        environment[Parley.Configuration.NodeCatalogue.PathVariable] = _rig.Registry;
+        environment[Parley.Configuration.ProjectManifest.PathVariable] = _rig.Root;
+        environment[Parley.Core.MachineName.Variable] = TestMachine.Name;
+
         var transport = new StdioClientTransport(new StdioClientTransportOptions
         {
             Name = "parley",
             Command = command,
             Arguments = arguments,
-            WorkingDirectory = _workspace,
-            EnvironmentVariables = new Dictionary<string, string?>
-            {
-                ["PARLEY_BROKER"] = fixture.Broker,
-                ["PARLEY_AGENT"] = agent,
-                ["PARLEY_WORKSPACE"] = _workspace,
-                ["PARLEY_MACHINE"] = TestMachine.Name,
-                ["PARLEY_PROJECT"] = null,
-                ["PARLEY_CONFIG"] = null,
-                ["PARLEY_OWNS"] = null,
-            },
+            WorkingDirectory = folder,
+            EnvironmentVariables = environment,
         });
 
         var options = new McpClientOptions
