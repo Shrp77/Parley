@@ -34,7 +34,10 @@ public sealed class ManifestMovesTests : IAsyncDisposable
     private readonly string _root =
         Path.Combine(Path.GetTempPath(), "parley-moves-" + Path.GetRandomFileName());
 
+    // One store per broker, as a deployment has: the two projects are two brokers, and two brokers over one connection
+    // used it from two threads at once (a Windows nightly failed closing it). LoopbackOperator refuses that now.
     private readonly SqliteConnection _connection;
+    private readonly SqliteConnection _secondConnection;
     private readonly LoopbackOperator _broker;
     private readonly LoopbackOperator _second;
 
@@ -42,14 +45,22 @@ public sealed class ManifestMovesTests : IAsyncDisposable
     {
         Directory.CreateDirectory(_root);
 
-        _connection = ParleyDatabase.OpenInMemory();
+        _connection = Seeded();
+        _secondConnection = Seeded();
 
-        new AgentRepository(_connection).UpsertAsync(
+        _broker = LoopbackOperator.Start(_connection);
+        _second = LoopbackOperator.Start(_secondConnection);
+    }
+
+    private static SqliteConnection Seeded()
+    {
+        var connection = ParleyDatabase.OpenInMemory();
+
+        new AgentRepository(connection).UpsertAsync(
             new AgentRecord(Orders, "mcp", AgentTier.Pull, null, null, null, false, AgentStatus.Active),
             TestContext.Current.CancellationToken).GetAwaiter().GetResult();
 
-        _broker = LoopbackOperator.Start(_connection);
-        _second = LoopbackOperator.Start(_connection);
+        return connection;
     }
 
     public async ValueTask DisposeAsync()
@@ -58,6 +69,7 @@ public sealed class ManifestMovesTests : IAsyncDisposable
         await _second.DisposeAsync();
 
         _connection.Dispose();
+        _secondConnection.Dispose();
 
         try
         {

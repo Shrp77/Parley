@@ -26,13 +26,19 @@ namespace Parley.Cli.Tests;
 /// </remarks>
 internal sealed class LoopbackOperator : IAsyncDisposable
 {
+    // How many brokers are live over each connection, counted under one lock so a start and a teardown on two threads
+    // cannot both read the old count. Keyed by the object itself: two connections are never the same store here.
+    private static readonly Dictionary<SqliteConnection, int> Live = new(ReferenceEqualityComparer.Instance);
+
     private readonly ParleyServer _server;
     private readonly GrpcChannel _channel;
+    private readonly SqliteConnection _connection;
 
-    private LoopbackOperator(ParleyServer server, GrpcChannel channel, BrokerRuntime runtime)
+    private LoopbackOperator(ParleyServer server, GrpcChannel channel, BrokerRuntime runtime, SqliteConnection connection)
     {
         _server = server;
         _channel = channel;
+        _connection = connection;
         Runtime = runtime;
 
         Operators = new Wire.Operators.OperatorsClient(channel);
@@ -62,22 +68,63 @@ internal sealed class LoopbackOperator : IAsyncDisposable
     /// <param name="clock">The clock, or null for the system one.</param>
     /// <returns>The running broker.</returns>
     /// <remarks>
+    /// <para>
     /// Synchronous because every test class here constructs its fixture in a constructor, and a
     /// constructor cannot await. The block is on a loopback listener starting, which is
     /// milliseconds.
+    /// </para>
+    /// <para>
+    /// <b>One live broker per connection, refused otherwise.</b> Each broker serialises its own use of its connection
+    /// with a gate of its own, so two brokers over one connection use it from two threads at once, which a SQLite
+    /// connection does not survive: a Windows nightly failed closing one that two brokers had shared. A store has one
+    /// broker in a deployment, so a test wanting two brokers wants two stores, and gets told so here rather than
+    /// failing at random later.
+    /// </para>
     /// </remarks>
+    /// <exception cref="InvalidOperationException">Another broker is still live over this connection.</exception>
     public static LoopbackOperator Start(
         SqliteConnection connection,
         RetentionPolicy? retention = null,
         TimeProvider? clock = null)
     {
-        var runtime = BrokerRuntime.Over(
-            connection, BrokerOptions.Default, clock ?? TimeProvider.System, retention);
+        ArgumentNullException.ThrowIfNull(connection);
 
-        var server = ParleyServer.StartAsync(runtime, "http://127.0.0.1:0")
-            .GetAwaiter().GetResult();
+        lock (Live)
+        {
+            if (Live.TryGetValue(connection, out var live) && live > 0)
+            {
+                throw new InvalidOperationException(
+                    "Another loopback broker is still live over this connection. Two brokers on one connection use it "
+                    + "from two threads at once; give the second broker its own connection, as a second store.");
+            }
 
-        return new LoopbackOperator(server, GrpcChannel.ForAddress(server.Addresses[0]), runtime);
+            Live[connection] = 1;
+        }
+
+        try
+        {
+            var runtime = BrokerRuntime.Over(
+                connection, BrokerOptions.Default, clock ?? TimeProvider.System, retention);
+
+            var server = ParleyServer.StartAsync(runtime, "http://127.0.0.1:0")
+                .GetAwaiter().GetResult();
+
+            return new LoopbackOperator(server, GrpcChannel.ForAddress(server.Addresses[0]), runtime, connection);
+        }
+        catch
+        {
+            Release(connection);
+
+            throw;
+        }
+    }
+
+    private static void Release(SqliteConnection connection)
+    {
+        lock (Live)
+        {
+            Live.Remove(connection);
+        }
     }
 
     /// <summary>How long a teardown waits for the channel before it stops waiting and says so.</summary>
@@ -142,8 +189,16 @@ internal sealed class LoopbackOperator : IAsyncDisposable
 
         _channel.Dispose();
 
-        // Disposes the runtime, which leaves the caller's connection open — see BrokerRuntime.Over.
-        await _server.DisposeAsync().ConfigureAwait(false);
+        // Disposes the runtime, which leaves the caller's connection open — see BrokerRuntime.Over. Released only once the
+        // runtime is gone, so another broker started over the connection never overlaps this one's last use of it.
+        try
+        {
+            await _server.DisposeAsync().ConfigureAwait(false);
+        }
+        finally
+        {
+            Release(_connection);
+        }
     }
 }
 

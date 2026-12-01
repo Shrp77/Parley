@@ -25,7 +25,7 @@ The plugin does not install the server. Until the first release you build the to
 | `/parley:status` | Reports whether Parley is working here: tools bound, agent registered, and the Peers section matching the live list |
 | `/parley:files-place`, `-list`, `-remove`, `-prune`, `-open`, `-folder`, `-problems` | Place your own files, manage the files agents have placed, and see what Parley found changed in the file location. A person has to type these; a model cannot run them |
 | `parley-operator` skill | Lets you ask for a roster, what was said, or what is waiting in words instead of remembering command flags, and points you to the terminal for the rest |
-| A hook | Tells an open session when mail is waiting, and keeps it from going idle with mail uncollected |
+| A hook | Tells an open session when mail is waiting, keeps it from going idle with mail uncollected, and asks it once to carry on when it is about to finish with work still waiting on it |
 
 ## Setting up one repository
 
@@ -123,7 +123,14 @@ that when its session takes a turn.
 on each prompt, after batches of tool calls, and when the agent is about to finish its turn. If
 mail is waiting, it says so in one line. When the agent is about to finish with mail uncollected,
 it asks it once to call `parley_inbox` first, so the session does not go idle carrying it; that
-costs one more model turn, once per turn. In a repository where the Parley server cannot start,
+costs one more model turn, once per turn. And when the agent is about to finish while an exchange
+still waits on its next word, the hook asks it once to carry on: answer, say it is blocked, or ask
+whoever can give it what it needs. An agent that is waiting on somebody else's answer says so in one
+line and finishes. Work in a conversation where it is waiting on an agent you have frozen is left
+out, since nothing can answer it until you unfreeze that agent. Without that, an agent could stop half way through and wait for you to
+notice: nothing gives it another turn until something new arrives, and for a session you opened
+yourself Parley cannot even see that it stopped. It
+asks again at each finish for as long as that work is left, so it costs one more model turn each time. In a repository where the Parley server cannot start,
 collecting never succeeds, so that extra turn comes every time until the server is fixed. It
 reports counts only, never contents, so a message cannot reach the agent without the wrapping
 that marks it as data. It is silent when nothing is waiting, silent in repositories that are not
@@ -142,8 +149,8 @@ claude --dangerously-load-development-channels server:parley-acme
 ```
 
 Claude Code shows a warning you confirm once per start. Without the flag, nothing is pushed and
-the hook is all there is. The event carries the same counts as the hook and never carries what
-anybody said.
+the hook is all there is. The event carries counts of the waiting mail, never what anybody said; whether
+work is still waiting on the agent is told only by the hook, when the agent is about to finish.
 
 ## Why the plugin ships no server configuration
 

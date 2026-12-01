@@ -22,7 +22,7 @@
 | `/parley:files-folder` | Opens a conversation's files folder, or the whole file location |
 | `/parley:files-problems` | Lists what Parley's checks of the file location found, and dismisses one when you ask |
 | `parley-operator` skill | The `parley` command-line tool - the operations that are deliberately not tools |
-| `parley_waiting` hook | Tells an attended session when mail is waiting — on session start, on every prompt, after every batch of tool calls, and rather than letting the session go idle carrying it — and when a file it fetched has gone, or one it fetched or placed went missing or was tampered with |
+| `parley_waiting` hook | Tells an attended session when mail is waiting — on session start, on every prompt, after every batch of tool calls, and rather than letting the session go idle carrying it — when the agent is about to finish while an exchange still waits on its next word, and when a file it fetched has gone, or one it fetched or placed went missing or was tampered with |
 
 The seven `files-` commands can only be typed by a person: each is marked so that a model cannot invoke it, because
 they act on every agent's files at once, or place a file as the person.
@@ -53,8 +53,9 @@ claude --dangerously-load-development-channels server:parley-acme
 ```
 
 Claude Code shows a warning to confirm once per start. Without the flag the events are dropped
-and the hook is all there is, which is why the hook stays. The event carries the same counts the
-hook does and nothing more, for the same reason.
+and the hook is all there is, which is why the hook stays. The event carries counts of the waiting
+mail and nothing more, for the same reason; work still waiting on the agent is told only by the hook,
+when the agent is about to finish.
 
 It reports **counts and never contents**. SPEC.md 13 requires a peer's words to arrive wrapped in
 the envelope that marks them as data rather than instruction, and `parley_inbox` is what applies
@@ -78,8 +79,9 @@ whether to speak at all: a payload naming no event is answered with silence, wit
 being asked anything, whatever is waiting. A recipe that left it out would return the reassuring
 answer on every run, which is the failure this check exists to catch.
 
-Silence means nothing is waiting. An error means the hook would have been silent for the wrong
-reason.
+Silence means no mail is waiting. An error means the hook would have been silent for the wrong
+reason. Work still waiting on the agent is told only when it is about to finish, so to check that,
+send `"hook_event_name":"Stop"` instead.
 
 ## Why there is a second setup command
 
