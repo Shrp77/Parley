@@ -193,7 +193,7 @@ public sealed class NothingWaitsOnAPipeTests : IDisposable
         }
 
         Assert.True(LaunchConfiguration.TryRead(workspace, out var configuration, out var problem), problem);
-        Assert.Equal("orders", Assert.Single(configuration.Memberships).Name);
+        Assert.NotEqual(LaunchConfiguration.None, configuration);
     }
 
     private static Task<T> Promptly<T>(Func<T> read) => Within(Task.Run(read, Ct));

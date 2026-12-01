@@ -80,7 +80,7 @@ public sealed class ALaunchConfigurationIsNotReadOffThisMachineTests : IDisposab
         Assert.True(LaunchConfiguration.TryRead(_workspace.FullName, out var configuration, out var problem), problem);
 
         Assert.Null(problem);
-        Assert.Equal(new LaunchMembership("acme", "orders"), Assert.Single(configuration.Memberships));
+        Assert.True(configuration.IsOld, "the linked file was not read: its project-keyed entry went unseen");
     }
 
     [Fact]

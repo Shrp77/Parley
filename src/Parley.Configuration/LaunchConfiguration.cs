@@ -3,30 +3,25 @@ using Parley.Core;
 
 namespace Parley.Configuration;
 
-/// <summary>What one project calls the agent in a repository.</summary>
-/// <param name="Project">The project, or <see langword="null"/> for an entry that names none.</param>
-/// <param name="Name">The role it answers to there — the agent half of its name.</param>
-public sealed record LaunchMembership(string? Project, string Name);
-
 /// <summary>
-/// What a repository says it is to Parley: its identity, and what each project calls it.
+/// What a repository says it is to Parley: which agent it is, and nothing else (SPEC.md §4.1.2).
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>The repository declares its own membership, and this reads it.</b> A catalogue entry says how to start
-/// a checkout and deliberately says nothing about projects: two places recording one thing is the drift that
-/// let a checkout be startable in one project and not another. So the node asks each catalogued workspace
-/// what it answers to, and the answer travels in the folder — a moved or renamed checkout needs no repair.
+/// <b>The repository says only who it is.</b> Its <c>.mcp.json</c> is checked in and shared by every machine and every
+/// person with a copy, so anything it said about projects, names or brokers would let a commit decide what a machine does.
+/// What the agent is called, which projects it is in and where they are is in this machine's Agents registry
+/// (<see cref="NodeCatalogue"/>), found by this identity.
 /// </para>
 /// <para>
-/// <b>Here rather than in <c>Parley.Setup</c>, for the reason the manifest is here.</b> Two programs read
-/// this file and cannot otherwise share one reader: the node reads it to know what to announce, and
-/// enrolment reads and writes it. Setup keeps the writing, which is the half with refusals and merges in it.
+/// <b>An old file is recognised so that it can be refused by name.</b> A file from before the registry names projects in
+/// its keys or sets an agent's name in an entry's environment. Reading it as saying nothing would attach an agent with no
+/// word why; it is read as old, and whoever reads it says to run the move.
 /// </para>
 /// <para>
-/// <b>Read-only, and forgiving in one direction only.</b> A file that cannot be read yields nothing and says
-/// why; a file that is readable but names no Parley server yields nothing and does not. A repository running
-/// other tooling's servers is the ordinary case and none of this program's business.
+/// <b>Read-only, and forgiving in one direction only.</b> A file that cannot be read yields nothing and says why; a file
+/// that is readable but names no Parley server yields nothing and does not. A repository running other tooling's servers
+/// is the ordinary case and none of this program's business.
 /// </para>
 /// </remarks>
 public sealed record LaunchConfiguration
@@ -36,26 +31,28 @@ public sealed record LaunchConfiguration
 
     /// <summary>The member carrying the repository's own identity.</summary>
     /// <remarks>
-    /// Beside <c>mcpServers</c> rather than inside one of its entries, because it belongs to the repository
-    /// and not to any one project's server — a checkout answering in two projects has one identity and two
-    /// entries.
+    /// Beside <c>mcpServers</c> rather than inside its entry, because it belongs to the repository and not to how one
+    /// client starts one server.
     /// </remarks>
     public const string IdentityMember = "parleyAgentId";
 
-    private LaunchConfiguration(AgentIdentity identity, IReadOnlyList<LaunchMembership> memberships)
+    /// <summary>The one key an entry starting Parley's adapter has.</summary>
+    public const string EntryKey = "parley";
+
+    private LaunchConfiguration(AgentIdentity identity, bool isOld)
     {
         Identity = identity;
-        Memberships = memberships;
+        IsOld = isOld;
     }
 
     /// <summary>Which agent this repository is, or the default when it says nothing.</summary>
     public AgentIdentity Identity { get; }
 
-    /// <summary>What each project calls it.</summary>
-    public IReadOnlyList<LaunchMembership> Memberships { get; }
+    /// <summary>Whether the file is from before the Agents registry, and needs the move before it is used.</summary>
+    public bool IsOld { get; }
 
     /// <summary>Nothing: a folder with no launch configuration, which is most folders.</summary>
-    public static LaunchConfiguration None { get; } = new(default, []);
+    public static LaunchConfiguration None { get; } = new(default, false);
 
     /// <summary>Reads what a workspace declares.</summary>
     /// <param name="workspace">The repository's directory.</param>
@@ -63,9 +60,9 @@ public sealed record LaunchConfiguration
     /// <param name="problem">Why it could not be read, or null.</param>
     /// <returns><see langword="true"/> when the folder could be looked at, whatever it held.</returns>
     /// <remarks>
-    /// <b>"Could not be read" and "says nothing" are different answers</b>, and a node reports the first.
-    /// A half-saved file that read as an empty one would drop every name a repository answers to, and the
-    /// symptom is an agent that cannot be addressed for a reason nothing states.
+    /// <b>"Could not be read" and "says nothing" are different answers</b>, and a node reports the first. A half-saved
+    /// file that read as an empty one would lose the agent's identity, and the symptom is an agent that cannot be found
+    /// for a reason nothing states.
     /// </remarks>
     public static bool TryRead(string? workspace, out LaunchConfiguration configuration, out string? problem)
     {
@@ -79,10 +76,9 @@ public sealed record LaunchConfiguration
 
         var path = Path.Combine(workspace, FileName);
 
-        // **Never looked up off this machine** (lens 2 run 125): the node reads every catalogued repository's file on each
-        // join and each start, and one replaced by a link to a share made it sign in to that host, as the person, every
-        // time. Opened without following any link that leads elsewhere, however the path changes while it is opened
-        // (lens 2 round 13), and refused as unreadable, which a node reports, rather than read as saying nothing.
+        // **Never looked up off this machine** (lens 2 run 125): one replaced by a link to a share would make every reader
+        // sign in to that host, as the person. Opened without following any link that leads elsewhere, however the path
+        // changes while it is opened (lens 2 round 13), and refused as unreadable rather than read as saying nothing.
         var (status, stream) = LocalOpen.File(path, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, followLink: true);
 
         using var opened = stream;
@@ -96,7 +92,7 @@ public sealed record LaunchConfiguration
 
                 return false;
             case LocalOpenStatus.NotAFile:
-                // A pipe here waited for ever, and the node reads every repository's file in turn (review, lens 2, Linux).
+                // A pipe here waited for ever (review, lens 2, Linux).
                 problem = LocalOpen.NotAFileProblem(path);
 
                 return false;
@@ -124,7 +120,7 @@ public sealed record LaunchConfiguration
                     ? read
                     : default;
 
-            configuration = new LaunchConfiguration(identity, Declared(root));
+            configuration = new LaunchConfiguration(identity, Old(root));
 
             return true;
         }
@@ -136,52 +132,95 @@ public sealed record LaunchConfiguration
         }
     }
 
-    /// <summary>Every project this repository answers in, and under what name.</summary>
-    /// <param name="root">The file.</param>
-    /// <returns>One entry per Parley server it declares.</returns>
+    /// <summary>Finds the folder whose launch configuration a process started in <paramref name="startFolder"/> belongs to.</summary>
+    /// <param name="startFolder">Where the process started.</param>
+    /// <returns>The folder holding the file, or null when there is none to belong to.</returns>
     /// <remarks>
-    /// The project is taken from the entry's environment first and its key second, because the environment
-    /// is what the server is actually launched with and the key is how this tooling finds it. Everything
-    /// that is not this tooling's is skipped rather than reported as damaged.
+    /// <para>
+    /// <b>A parent counts only inside a repository</b>, because a client may start a server in a subfolder. Outside one, a
+    /// parent's file is whatever somebody left there: a <c>.mcp.json</c> in a shared scratch folder would otherwise decide
+    /// which agent a process is. The walk stops at the first folder holding <c>.git</c> or a launch configuration.
+    /// </para>
+    /// <para>
+    /// <b>Each step is opened as itself</b> (<see cref="LocalOpen"/>), so a path leading off this machine is never looked
+    /// up and a link swapped in during the walk is never followed.
+    /// </para>
     /// </remarks>
-    private static IReadOnlyList<LaunchMembership> Declared(JsonElement root)
+    public static string? Find(string startFolder)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(startFolder);
+
+        DirectoryInfo start;
+
+        try
+        {
+            start = new DirectoryInfo(startFolder);
+        }
+        catch (Exception unusable) when (unusable is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            return null;
+        }
+
+        var inARepository = false;
+
+        for (var folder = start; folder is not null && !inARepository; folder = folder.Parent)
+        {
+            inARepository = IsARepository(folder.FullName);
+        }
+
+        for (var folder = start; folder is not null; folder = inARepository ? folder.Parent : null)
+        {
+            var file = LocalOpen.Entry(Path.Combine(folder.FullName, FileName));
+
+            if (file is LocalOpenStatus.OffThisMachine or LocalOpenStatus.Changed)
+            {
+                return null;
+            }
+
+            if (file == LocalOpenStatus.Opened)
+            {
+                return folder.FullName;
+            }
+
+            if (IsARepository(folder.FullName))
+            {
+                return null;
+            }
+        }
+
+        return null;
+    }
+
+    private static bool IsARepository(string folder) =>
+        LocalOpen.Entry(Path.Combine(folder, ".git")) == LocalOpenStatus.Opened;
+
+    /// <summary>Whether a file is from before the Agents registry.</summary>
+    /// <param name="root">The file.</param>
+    /// <returns>True when an entry is keyed for one project, or sets an agent's name or project in its environment.</returns>
+    private static bool Old(JsonElement root)
     {
         if (!root.TryGetProperty("mcpServers", out var servers) || servers.ValueKind != JsonValueKind.Object)
         {
-            return [];
+            return false;
         }
-
-        var found = new List<LaunchMembership>();
 
         foreach (var server in servers.EnumerateObject())
         {
-            if (!LaunchKey.IsOurs(server.Name) || server.Value.ValueKind != JsonValueKind.Object)
+            if (server.Name.StartsWith(EntryKey + "-", StringComparison.Ordinal))
             {
-                continue;
+                return true;
             }
 
-            var environment = server.Value.TryGetProperty("env", out var env)
+            if (string.Equals(server.Name, EntryKey, StringComparison.Ordinal)
+                && server.Value.ValueKind == JsonValueKind.Object
+                && server.Value.TryGetProperty("env", out var env)
                 && env.ValueKind == JsonValueKind.Object
-                    ? env
-                    : default;
-
-            if (Text(environment, "PARLEY_AGENT") is not { Length: > 0 } name)
+                && (env.TryGetProperty("PARLEY_AGENT", out _) || env.TryGetProperty("PARLEY_PROJECT", out _)))
             {
-                continue;
+                return true;
             }
-
-            found.Add(new LaunchMembership(
-                Text(environment, "PARLEY_PROJECT") ?? LaunchKey.ProjectOf(server.Name), name));
         }
 
-        return found;
+        return false;
     }
-
-    private static string? Text(JsonElement environment, string member) =>
-        environment.ValueKind == JsonValueKind.Object
-        && environment.TryGetProperty(member, out var value)
-        && value.ValueKind == JsonValueKind.String
-            ? value.GetString()
-            : null;
 }
-

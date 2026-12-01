@@ -162,13 +162,13 @@ public sealed class ProbeThirtyOneTests : IDisposable
 
         Assert.Equal(keyed, declared.Identity);
 
-        // And the name the repository claims is still one an agent can be called, because that is what
-        // a node resolves to this key and what the broker refuses to let anything forge.
-        var claimed = Assert.Single(declared.Memberships);
+        // And the name this machine holds for it is still one an agent can be called, because that is what a node
+        // resolves to this key and what the broker refuses to let anything forge.
+        var claimed = agents[key]!["name"]!.GetValue<string>();
 
         Assert.True(
-            EnrollmentPlan.IsWellFormedName(claimed.Name),
-            $"the repository claims '{claimed.Name}', which is not a name an agent can hold");
+            EnrollmentPlan.IsWellFormedName(claimed),
+            $"this machine calls it '{claimed}', which is not a name an agent can hold");
     }
 
     [Fact]

@@ -114,21 +114,21 @@ public sealed class EnrollingTwiceTests : IDisposable
 
         Assert.Equal([identity.ToString()], Catalogued().Keys);
 
-        await EnrolAsync(workspace, "inventory", "beta");
+        await EnrolAsync(workspace, "stock", "beta");
 
-        // One entry, unmoved: the second project changed what the repository is called there and nothing
-        // about whether this machine can start it.
+        // One entry, unmoved: the second project included the agent and changed nothing about whether this machine
+        // can start it.
         Assert.Equal([identity.ToString()], Catalogued().Keys);
         Assert.Equal(identity, IdentityOf(workspace));
 
-        // And it answers to both names, each in its own project, which is what a node announces from.
-        Assert.True(LaunchConfiguration.TryRead(workspace, out var declared, out _));
+        // And this machine's registry has it in both, under its one name, which is what a node announces from.
+        using var document = JsonDocument.Parse(File.ReadAllText(Catalogue));
+        var agent = document.RootElement.GetProperty("agents").GetProperty(identity.ToString());
 
+        Assert.Equal("stock", agent.GetProperty("name").GetString());
         Assert.Equal(
-            [("alpha", "stock"), ("beta", "inventory")],
-            declared.Memberships
-                .Select(membership => (membership.Project, membership.Name))
-                .OrderBy(pair => pair.Project, StringComparer.Ordinal));
+            ["alpha", "beta"],
+            agent.GetProperty("projects").EnumerateObject().Select(p => p.Name).Order(StringComparer.Ordinal));
     }
 
     [Fact]

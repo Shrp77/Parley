@@ -567,52 +567,6 @@ public static class Enrolment
         return catalogue.Remove(agent.ToString());
     }
 
-    /// <summary>Says which other catalogued checkouts already answer to a name in a project.</summary>
-    /// <param name="agents">The catalogue's <c>agents</c> object.</param>
-    /// <param name="identity">The checkout being enrolled, which is never its own claimant.</param>
-    /// <param name="project">The project the name is being taken in, or null.</param>
-    /// <param name="role">The name being taken.</param>
-    /// <returns>The workspaces that already claim it, in the order the catalogue holds them.</returns>
-    /// <remarks>
-    /// <para>
-    /// <b>Keyed by identity, two repositories claiming one name are separate entries, so the collision
-    /// has to be looked for.</b> An agent's name is the one thing this protocol makes unforgeable, and
-    /// two repositories claiming one means either may collect the other's mail.
-    /// </para>
-    /// <para>
-    /// <b>Said rather than refused</b>, because the node is what refuses: it leaves a contested
-    /// name out of what it announces, so neither is started under it. Refusing here would refuse the
-    /// repair as well as the mistake — renaming one of the two is an enrolment.
-    /// </para>
-    /// </remarks>
-    private static IReadOnlyList<string> Claimants(
-        JsonObject agents, AgentIdentity identity, string? project, string role)
-    {
-        var found = new List<string>();
-
-        foreach (var entry in agents)
-        {
-            if (string.Equals(entry.Key, identity.ToString(), StringComparison.Ordinal)
-                || entry.Value?["workspace"] is not JsonValue value
-                || !value.TryGetValue<string>(out var workspace)
-                || !LaunchConfiguration.TryRead(workspace, out var declared, out _))
-            {
-                continue;
-            }
-
-            if (declared.Memberships.Any(membership =>
-                string.Equals(membership.Name, role, StringComparison.Ordinal)
-                && (project is null
-                    || membership.Project is null
-                    || string.Equals(membership.Project, project, StringComparison.Ordinal))))
-            {
-                found.Add(workspace);
-            }
-        }
-
-        return found;
-    }
-
     /// <summary>Refuses an enrolment of a second checkout of a repository this machine already starts.</summary>
     /// <param name="catalogued">Where the catalogue says that identity lives, or null when it says nothing.</param>
     /// <param name="offered">Where this enrolment says it lives.</param>
@@ -826,16 +780,6 @@ public static class Enrolment
                             + $"will bring this entry up as well and {Quoting.Quoted(project)} will have "
                             + "an agent here with nobody watching");
                     }
-
-                    foreach (var claimant in Claimants(agents, identity, project, entry.Agent))
-                    {
-                        said.Add(
-                            $"{Quoting.Flat(claimant)} already answers to {Quoting.Quoted(entry.Agent)} in "
-                            + $"{Quoting.Quoted(project)}. Two repositories claiming one name means either "
-                            + "may collect the other's mail, and this machine will start neither under it "
-                            + "until one is renamed");
-                    }
-
 
                     plan = EnrollmentPlan.Describe(
                         entry,
