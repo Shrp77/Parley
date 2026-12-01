@@ -236,6 +236,28 @@ public sealed class ExchangeRepository(SqliteConnection connection)
         return rows.AsList();
     }
 
+    /// <summary>How many open exchanges wait on this participant's next word (SPEC.md §6).</summary>
+    /// <param name="agent">The participant.</param>
+    /// <param name="cancellationToken">Stops the read.</param>
+    /// <returns>The count of open exchanges whose <c>owed_by</c> is this participant.</returns>
+    /// <remarks>
+    /// <para>
+    /// <b>Owed, not held.</b> A request the participant received and has asked back about is the requester's to answer
+    /// until it answers; a request it sent that the receiver asked back about is its own to answer. <c>owed_by</c> says
+    /// which, so this counts what nobody else can move: work the participant is the only one able to carry on.
+    /// </para>
+    /// <para>
+    /// <b>For a session that is about to stop</b> (<c>parley waiting --with-owed</c>): an agent opened outside Parley
+    /// reports no turns, so its stopping with work owed is invisible to the person unless the session is told first.
+    /// </para>
+    /// </remarks>
+    public async Task<int> CountOwedAsync(AgentName agent, CancellationToken cancellationToken = default) =>
+        await _connection.ExecuteScalarAsync<int>(
+            new CommandDefinition(
+                "SELECT count(*) FROM exchanges WHERE state = 'OPEN' AND owed_by = @Agent;",
+                new { Agent = agent.Value },
+                cancellationToken: cancellationToken)).ConfigureAwait(false);
+
     /// <summary>Decides which conversation a Request goes into (§5.0).</summary>
     /// <param name="sender">The participant sending the Request.</param>
     /// <param name="named">The conversation the sender named, or <see langword="null"/>.</param>

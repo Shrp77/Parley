@@ -1,6 +1,6 @@
 ﻿# Parley Protocol Specification
 
-**Version:** 0.21
+**Version:** 0.22
 **Status:** Unstable. Breaking changes expected before 1.0.
 **License:** Apache-2.0
 
@@ -3460,7 +3460,10 @@ as a framed record and nothing more (§5.8). §10.2 is what the person running t
 Besides attaching (§4.0) and reporting a completed fetch (in `file_fetch` above), two calls on the
 agents' service are not operations an agent makes, so they have no row. An adapter
 asks how much is waiting without taking any of it, for a caller that holds no stream (an editor
-hook saying work is waiting before a turn), and marks nothing delivered. And it records that it
+hook saying work is waiting before a turn), and marks nothing delivered. The same answer counts the
+open exchanges whose `owed_by` is the agent (§6), so a session about to end its turn can be told it
+still owes the next word on some: one opened outside Parley reports no turns (§11.7), and nothing else
+would tell the person it stopped. Counts only, never which exchanges or what they say. And it records that it
 refused to send something for being over the size cap: the length only, never the payload (§8).
 
 An adapter refuses a call naming an argument its tool does not declare, or a field inside one, says
@@ -5170,7 +5173,7 @@ decided is removed and its number is not reused, so the list has gaps.
 
 ## 18. Protocol version
 
-The protocol version is **0.21** and the storage schema version is **11**.
+The protocol version is **0.22** and the storage schema version is **11**.
 
 The version is `major.minor` and has no patch level, because a protocol change is either visible
 across the boundary or is not a protocol change at all. **While the major is zero, the minor

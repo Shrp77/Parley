@@ -243,12 +243,13 @@ public sealed class WaitingHookRunTests : IAsyncDisposable
     /// <summary>Builds a store holding one undelivered Request from a peer, and serves it.</summary>
     /// <param name="ct">Cancels the seeding.</param>
     /// <param name="withFileNotice">Also leaves inventory one file gone notice waiting, and no mail.</param>
+    /// <param name="collected">Marks the Request collected, so orders owes the work with nothing waiting.</param>
     /// <remarks>
     /// A broker is started over the seeded file, because the hook asks rather than reads. That is
     /// heavier than opening a database in the test and it is the arrangement being checked: the
     /// hook's whole job is to report a count it cannot compute itself.
     /// </remarks>
-    private async Task SeedAsync(CancellationToken ct, bool withFileNotice = false)
+    private async Task SeedAsync(CancellationToken ct, bool withFileNotice = false, bool collected = false)
     {
         var connection = ParleyDatabase.OpenAndMigrate(DatabasePath);
 
@@ -273,6 +274,15 @@ public sealed class WaitingHookRunTests : IAsyncDisposable
             opened.Exchange!.Id, MessageType.Request, Billing, Orders, "test-model", payload, T0, cancellationToken: ct);
 
         Assert.True(appended.Stored, "the fixture failed to store its message");
+
+        // Collected: nothing is waiting, and the Request is still open and owed by orders, which is the state an agent
+        // stopping half way through its work leaves behind.
+        if (collected)
+        {
+            Assert.True(
+                await new MessageRepository(connection).MarkDeliveredAsync(appended.Message.Id, T0.AddMinutes(1), ct),
+                "the fixture failed to mark its message collected");
+        }
 
         if (withFileNotice)
         {
@@ -420,6 +430,41 @@ public sealed class WaitingHookRunTests : IAsyncDisposable
 
         Assert.Contains("parley_inbox", Context(output, hookEvent), StringComparison.Ordinal);
         Assert.DoesNotContain("systemMessage", output, StringComparison.Ordinal);
+    }
+
+    [Slow]
+    [Fact]
+    public async Task Stopping_with_a_request_collected_and_unanswered_is_held_once_and_says_the_ways_out()
+    {
+        // The stranding the owner found on 2026-12-01: an agent opened outside Parley reports no turns, so its stopping
+        // with work owed is invisible unless the session is told before it stops.
+        await SeedAsync(TestContext.Current.CancellationToken, collected: true);
+        WriteManifest("orders@test");
+
+        var told = Context(Run("Stop"), "Stop");
+
+        Assert.Contains("1 exchange still waits on your next word", told, StringComparison.Ordinal);
+        Assert.Contains("parley_result", told, StringComparison.Ordinal);
+        Assert.Contains("blocked", told, StringComparison.Ordinal);
+        Assert.Contains("parley_clarify", told, StringComparison.Ordinal);
+        Assert.DoesNotContain("uncollected", told, StringComparison.Ordinal);
+        Assert.DoesNotContain(PeerWords, told, StringComparison.Ordinal);
+        Assert.DoesNotContain("invoice-rounding", told, StringComparison.Ordinal);
+
+        Assert.Empty(Run("Stop", new { stop_hook_active = true }));
+    }
+
+    [Slow]
+    [Theory]
+    [InlineData("PostToolBatch")]
+    [InlineData("UserPromptSubmit")]
+    public async Task Work_owed_is_said_only_at_stop(string hookEvent)
+    {
+        // In a turn the agent may well be doing the work; only stopping strands it.
+        await SeedAsync(TestContext.Current.CancellationToken, collected: true);
+        WriteManifest("orders@test");
+
+        Assert.Empty(Run(hookEvent));
     }
 
     [Slow]

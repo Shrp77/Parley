@@ -123,7 +123,11 @@ that when its session takes a turn.
 on each prompt, after batches of tool calls, and when the agent is about to finish its turn. If
 mail is waiting, it says so in one line. When the agent is about to finish with mail uncollected,
 it asks it once to call `parley_inbox` first, so the session does not go idle carrying it; that
-costs one more model turn, once per turn. In a repository where the Parley server cannot start,
+costs one more model turn, once per turn. And when the agent is about to finish while it still owes
+an answer on a request (it collected the request and has not sent its result, said it is blocked,
+or told the person it is pausing), the hook asks it once to carry on or to say which. Without that, a
+session you opened yourself could stop half way through and nothing in Parley would show it, because
+Parley only sees turns end for agents it started. In a repository where the Parley server cannot start,
 collecting never succeeds, so that extra turn comes every time until the server is fixed. It
 reports counts only, never contents, so a message cannot reach the agent without the wrapping
 that marks it as data. It is silent when nothing is waiting, silent in repositories that are not

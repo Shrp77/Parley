@@ -236,8 +236,8 @@ def waiting(
     machine: str = "",
     root: Path | None = None,
     budget: float = TIMEOUT,
-) -> tuple[int, int, int]:
-    """Ask the broker what is waiting: uncollected messages, polls owed a vote, and file gone notices."""
+) -> tuple[int, int, int, int]:
+    """Ask the broker what is waiting: uncollected messages, polls owed a vote, file gone notices, and work owed."""
     # Asked rather than read. One process owns the store (SPEC.md section 4), it
     # may be on another machine entirely, and SQLite in WAL mode needs coherent
     # shared memory between everything touching it -- so a hook reaching for the
@@ -249,7 +249,7 @@ def waiting(
     tool = shutil.which("parley")
 
     if tool is None:
-        return 0, 0, 0
+        return 0, 0, 0, 0
 
     command = [tool]
 
@@ -266,7 +266,7 @@ def waiting(
     # safe direction -- a session that does not know it has mail is a great deal
     # better than one that cannot be worked in.
     #
-    # File gone notices are a third count, asked for with --with-files.
+    # File gone notices are a third count, asked for with --with-files, and work owed a fourth, with --with-owed.
     child = dict(os.environ)
 
     if machine:
@@ -290,19 +290,19 @@ def waiting(
         except (subprocess.TimeoutExpired, OSError):
             return None
 
-    finished = ask(command + ["--with-files"])
+    finished = ask(command + ["--with-files", "--with-owed"])
 
     if finished is None or finished.returncode != 0:
-        return 0, 0, 0
+        return 0, 0, 0, 0
 
     # Counts, or nothing at all: a tool answering something this cannot read must
     # not take the whole check down with it.
     try:
         counts = [int(count) for count in finished.stdout.split()]
 
-        return counts[0], counts[1], counts[2]
+        return counts[0], counts[1], counts[2], counts[3]
     except (IndexError, ValueError):
-        return 0, 0, 0
+        return 0, 0, 0, 0
 
 
 def tally(unread: int, owed: int, notices: int = 0) -> str:
@@ -366,6 +366,21 @@ def sentence(unread: int, owed: int, event: str, notices: int = 0) -> str:
     )
 
 
+def unfinished(work: int, alone: bool = True) -> str:
+    """Say, at Stop, that this agent still owes the next word on open exchanges."""
+    # Said only at Stop, because only stopping strands it: while the agent is in a turn it may well be doing the work.
+    # A count and never what the exchanges are about, for the reason a message's words never appear here. The three ways out are named
+    # because each one tells the person something: done, blocked, or paused and why. Going quiet tells them nothing,
+    # and a session opened outside Parley reports no turns, so its going quiet is invisible to them.
+    return (
+        f"Parley: {work} exchange{'s' if work != 1 else ''} still wait{'' if work != 1 else 's'} on your next word. "
+        "Do not finish here while you can still work on them. For each: carry on with the work and send "
+        "`parley_result` when it is done; send `parley_result` with outcome `blocked` if something stops you; or, "
+        "if you must pause, tell the requester with `parley_clarify` that you are pausing and why. Answering the "
+        "newest message is not the end of the work." + (UNAVAILABLE if alone else "")
+    )
+
+
 def render(notice: str, event: str) -> str:
     """Shape one notice for the event that asked for it."""
     if event in STRUCTURED:
@@ -418,7 +433,7 @@ def main() -> int:
     #
     # Added across entries: a repository answering in two projects has one inbox
     # in each, and mail in either is mail this session has to collect.
-    unread = owed = notices = 0
+    unread = owed = notices = work = 0
     deadline = time.monotonic() + BUDGET
 
     for agent, broker, project, machine in entries:
@@ -430,13 +445,14 @@ def main() -> int:
         if left <= 0:
             break
 
-        more_unread, more_owed, more_notices = waiting(
+        more_unread, more_owed, more_notices, more_work = waiting(
             broker, agent, project, machine, root, min(TIMEOUT, left)
         )
 
         unread += more_unread
         owed += more_owed
         notices += more_notices
+        work += more_work
 
     # A gone notice wakes nothing (SPEC.md 9.5): it is told at the next inbox
     # check and never asks for a turn. Holding a turn open at Stop is asking for
@@ -445,8 +461,17 @@ def main() -> int:
     if event == "Stop" and not (unread or owed):
         notices = 0
 
+    said = []
+
     if unread or owed or notices:
-        print(render(sentence(unread, owed, event, notices), event))
+        said.append(sentence(unread, owed, event, notices))
+
+    # Mail first, because collecting it may answer or add to the work; the work owed is told only at Stop.
+    if event == "Stop" and work:
+        said.append(unfinished(work, alone=not said))
+
+    if said:
+        print(render(" ".join(said), event))
 
     return 0
 
