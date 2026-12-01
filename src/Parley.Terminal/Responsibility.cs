@@ -61,7 +61,8 @@ internal static class Responsibility
     /// <param name="client">The operator's client for this project.</param>
     /// <param name="agent">The agent, as the registry last read it.</param>
     /// <param name="registry">The project's registry as last read, for what the other agents claim.</param>
-    /// <param name="project">The project whose launch entry carries the line.</param>
+    /// <param name="project">The project open on the surface, whose inclusion in this machine's registry carries the line.</param>
+    /// <param name="registryFile">This machine's Agents registry, where a saved line is written.</param>
     /// <param name="queue">Runs the read and what follows, so the caller can wait for them.</param>
     /// <param name="done">Told what to say when it is over.</param>
     /// <returns>When the read has been queued.</returns>
@@ -71,6 +72,7 @@ internal static class Responsibility
         AgentRecord agent,
         IReadOnlyList<AgentRecord> registry,
         string? project,
+        string? registryFile,
         Action<Func<CancellationToken, Task>> queue,
         Func<string, Task> done)
     {
@@ -96,9 +98,9 @@ internal static class Responsibility
 
             var question = read.Value!.Questions.FirstOrDefault(q => q.Agent == agent.Name);
 
-            // **Refused before the page opens, not after it is edited.** Saving writes a file on the agent's machine,
-            // and a rule met after the form closed would take the words with it. Asking is not writing a file, so it
-            // stays available either way.
+            // **Refused before the page opens, not after it is edited.** Saving writes the agent's machine's Agents
+            // registry, and a rule met after the form closed would take the words with it. Asking is not writing a file,
+            // so it stays available either way.
             var elsewhere = OwnershipLine.NotHere(agent.Name);
 
             var page = new ResponsibilityDialog(
@@ -116,7 +118,7 @@ internal static class Responsibility
                 {
                     case ResponsibilityChoice.Save:
                         queue(sending => Saving(
-                            app, client, agent, question, chosen.Text, project, sending, queue, done));
+                            client, agent, question, chosen.Text, project, registryFile, sending, done));
                         break;
 
                     case ResponsibilityChoice.Refresh:
@@ -212,7 +214,8 @@ internal static class Responsibility
                 {name}
 
                 Change the line below and choose {Save}, or choose {Refresh} to have {name} say it again. Saving records
-                the words as yours unless you left the agent's own untouched, and takes effect when the agent next starts.{cannot}
+                the words as yours unless you left the agent's own untouched, in this machine's Agents registry.
+                {Ownership.ReachesPeers}{cannot}
 
                 Peers read: {peers}{accepted}{said}{others}
                 """;
@@ -228,25 +231,23 @@ internal static class Responsibility
         asked.ToLocalTime().ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
 
     /// <summary>Records the line in the field.</summary>
-    /// <param name="app">The application the dialogs open in.</param>
     /// <param name="client">The operator's client for this project.</param>
     /// <param name="agent">Whose line it is.</param>
     /// <param name="question">Its latest question, if it was ever asked.</param>
     /// <param name="typed">What was in the field.</param>
-    /// <param name="project">The project whose launch entry carries the line.</param>
+    /// <param name="project">The project open on the surface, whose inclusion carries the line.</param>
+    /// <param name="registryFile">This machine's Agents registry.</param>
     /// <param name="cancellationToken">Cancels the write.</param>
-    /// <param name="queue">Runs what follows.</param>
     /// <param name="done">Told what to say when it is over.</param>
     /// <returns>When it has been recorded or refused.</returns>
     private static Task Saving(
-        IApplication app,
         BrokerClient client,
         AgentRecord agent,
         OwnershipQuestion? question,
         string typed,
         string? project,
+        string? registryFile,
         CancellationToken cancellationToken,
-        Action<Func<CancellationToken, Task>> queue,
         Func<string, Task> done)
     {
         var statement = (typed ?? string.Empty).Trim();
@@ -273,8 +274,7 @@ internal static class Responsibility
                 question.Conversation)
             : new OwnershipAcceptance(statement, OwnershipSource.Composed, null, null);
 
-        return Ownership.AcceptAsync(
-            app, client, agent.Name, agent.Workspace, project, acceptance, cancellationToken, queue, done);
+        return Ownership.AcceptAsync(client, agent.Name, registryFile, project, acceptance, cancellationToken, done);
     }
 
     /// <summary>Has Parley ask the agent again, unless something is already in the way.</summary>

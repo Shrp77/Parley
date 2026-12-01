@@ -4813,6 +4813,7 @@ internal sealed partial class Shell : Window
             record,
             Agents.Registry,
             project.Name.Value,
+            RegistryFile,
             Queue,
             said =>
             {
@@ -5152,7 +5153,7 @@ internal sealed partial class Shell : Window
         }
 
         return OwnershipReview.OpenAsync(
-            app, new BrokerClient(_directory.ClientFor(project)), Agents.Registry, project.Name.Value, Queue, said =>
+            app, new BrokerClient(_directory.ClientFor(project)), Agents.Registry, project.Name.Value, RegistryFile, Queue, said =>
             {
                 Said = said;
 
@@ -5183,6 +5184,7 @@ internal sealed partial class Shell : Window
             client,
             conversation,
             Agents.Registry,
+            RegistryFile,
             project.Name.Value,
             Queue,
             said =>
@@ -5995,6 +5997,13 @@ internal sealed partial class Shell : Window
             out var catalogue, out _)
             ? catalogue
             : NodeCatalogue.Empty;
+
+    /// <summary>This machine's Agents registry, where an accepted ownership line is written (SPEC.md §4.1.2).</summary>
+    /// <remarks>
+    /// The file <see cref="Catalogue"/> reads, resolved the same way, so a line is written where this machine's node and
+    /// adapters read it and never into a file only this surface looks at.
+    /// </remarks>
+    private string RegistryFile => new Catalogue(ManifestPath, CataloguePath).Proposed();
 
     /// <summary>Asks every project's broker what it speaks and what it holds, all at once.</summary>
     /// <param name="projects">The projects to ask.</param>

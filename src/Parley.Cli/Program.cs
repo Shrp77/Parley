@@ -1101,6 +1101,8 @@ if (verb == "serve" && rest.Length == 0)
             checkInstall: true,
             heartbeat: heartbeat,
             watchProcess: true,
+            // The same file the node reads, so an accepted line is written where this machine's adapters look for it.
+            registry: Path.GetFullPath(machineCatalogue),
             cancellationToken: token);
         }).ConfigureAwait(false);
     }

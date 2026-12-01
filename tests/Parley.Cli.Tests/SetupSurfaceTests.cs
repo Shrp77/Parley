@@ -58,6 +58,10 @@ public sealed class SetupSurfaceTests
                 // Public because the terminal and the web console both call it: one implementation of withdrawing an agent.
                 "AgentWithdrawal",
                 "AutostartPlan",
+
+                // Which project a broker reached by address is, from its person's seat: a window onto that broker writes
+                // an accepted line under the project's real name (feature 034, T038). Public because both surfaces ask.
+                "BrokerProject",
                 "ConsolePicker",
                 "EnrollCommand",
                 "EnrollmentEntry",
@@ -94,9 +98,9 @@ public sealed class SetupSurfaceTests
                 // One agent that was enrolled and did not register, with why. `EnrolmentOutcome` lists them.
                 "NotStarted",
                 // **The only thing that makes an accepted ownership line reach anybody.** The
-                // registry's `owns` is filled from the launch environment on attach and no operation
-                // writes it, so `record_ownership` stores a decision and this puts it where the
-                // decision takes effect. Public because both surfaces call it: accepting a
+                // broker's `owns` is filled from the attach, which carries this machine's Agents registry's
+                // line, and no operation writes it, so `record_ownership` stores a decision and this puts it
+                // where the decision takes effect. Public because both surfaces call it: accepting a
                 // line is something the terminal and the web UI both do, and the rule that no surface
                 // writes for an agent whose machine is not this one is `NotHere` here rather than twice.
                 "OwnershipLine",

@@ -20,7 +20,7 @@ namespace Parley.Terminal;
 /// discarding are operator decisions, so a person reviewing ownership holds nothing and speaks as nobody.
 /// </para>
 /// <para>
-/// <b>Accepting writes the launch configuration first</b>, through <see cref="Ownership.AcceptAsync"/>, with its
+/// <b>Accepting writes this machine's Agents registry first</b>, through <see cref="Ownership.AcceptAsync"/>, with its
 /// machine rule and its order. A person's acceptance also settles the question Parley was waiting on, which the
 /// broker does as it records the line.
 /// </para>
@@ -59,7 +59,8 @@ internal static class OwnershipReview
     /// <param name="app">The application the dialogs open in.</param>
     /// <param name="client">The operator's client for this project.</param>
     /// <param name="registry">The project's registry as last read.</param>
-    /// <param name="project">The project whose launch entry carries each line.</param>
+    /// <param name="project">The project open on the surface, whose inclusion in this machine's registry carries each line.</param>
+    /// <param name="registryFile">This machine's Agents registry, where an accepted line is written.</param>
     /// <param name="queue">Runs reads and decisions, so the caller can wait for them.</param>
     /// <param name="done">Told what to say when it is over.</param>
     /// <returns>When the read has been queued.</returns>
@@ -68,6 +69,7 @@ internal static class OwnershipReview
         BrokerClient client,
         IReadOnlyList<AgentRecord> registry,
         string project,
+        string? registryFile,
         Action<Func<CancellationToken, Task>> queue,
         Func<string, Task> done)
     {
@@ -115,7 +117,7 @@ internal static class OwnershipReview
                     return;
                 }
 
-                Decide(app, client, agents[at], QuestionOf(report, agents[at].Name), project, queue, done);
+                Decide(app, client, agents[at], QuestionOf(report, agents[at].Name), project, registryFile, queue, done);
             };
         });
 
@@ -226,6 +228,7 @@ internal static class OwnershipReview
         AgentRecord agent,
         OwnershipQuestion? question,
         string project,
+        string? registryFile,
         Action<Func<CancellationToken, Task>> queue,
         Func<string, Task> done)
     {
@@ -240,17 +243,17 @@ internal static class OwnershipReview
             {
                 case Accept when question is { Flattened: { } line, Answer: { } said }:
                     queue(t => Ownership.AcceptAsync(
-                        app, client, agent.Name, agent.Workspace, project,
+                        client, agent.Name, registryFile, project,
                         new OwnershipAcceptance(line, OwnershipSource.Proposed, said.Length, question.Conversation),
-                        t, queue, done));
+                        t, done));
                     break;
 
                 case Edit when question is { Flattened: { } line, Answer: { } said }:
-                    Editing(app, client, agent, question, line, said.Length, project, queue, done);
+                    Editing(app, client, agent, question, line, said.Length, project, registryFile, queue, done);
                     break;
 
                 case Write:
-                    _ = Ownership.OpenAsync(app, client, agent.Name, agent.Workspace, project, queue, done);
+                    _ = Ownership.OpenAsync(app, client, agent.Name, registryFile, project, queue, done);
                     break;
 
                 case Discard:
@@ -285,6 +288,7 @@ internal static class OwnershipReview
         string line,
         int answered,
         string project,
+        string? registryFile,
         Action<Func<CancellationToken, Task>> queue,
         Func<string, Task> done)
     {
@@ -312,9 +316,9 @@ internal static class OwnershipReview
             }
 
             queue(t => Ownership.AcceptAsync(
-                app, client, agent.Name, agent.Workspace, project,
+                client, agent.Name, registryFile, project,
                 new OwnershipAcceptance(statement, Ownership.Chosen(statement, line), answered, question.Conversation),
-                t, queue, done));
+                t, done));
         };
     }
 

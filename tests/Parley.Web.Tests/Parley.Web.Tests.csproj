@@ -30,6 +30,7 @@
   -->
   <ItemGroup>
     <Compile Include="$(MSBuildThisFileDirectory)..\ManifestIsolation.cs" Link="ManifestIsolation.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)..\Parley.Cli.Tests\MachineRegistry.cs" Link="MachineRegistry.cs" />
   </ItemGroup>
 
   <ItemGroup>

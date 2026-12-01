@@ -62,6 +62,10 @@ public static class ServeCommand
     /// Whether to log a crash, an unobserved exception, a signal to stop and the exit. Process-wide, so only the
     /// process <c>parley serve</c> is turns it on.
     /// </param>
+    /// <param name="registry">
+    /// This machine's Agents registry, where an ownership line Auto Accept accepts is written for an agent on this
+    /// machine, or <see langword="null"/> when there is none, which leaves every answer waiting for a person.
+    /// </param>
     /// <param name="cancellationToken">Stops every broker.</param>
     /// <returns>The exit code.</returns>
     /// <exception cref="ArgumentNullException">A required argument is null.</exception>
@@ -97,6 +101,7 @@ public static class ServeCommand
         bool checkInstall = false,
         bool heartbeat = false,
         bool watchProcess = false,
+        string? registry = null,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(projects);
@@ -277,7 +282,7 @@ public static class ServeCommand
             // The sweep and, where there is one, the node, each contained on its own so that one
             // project's node failing leaves the others hosted.
             hosted.Tasks.Add(Quietly(SweepAsync(runtime, output, hosted.Stopping.Token)));
-            hosted.Tasks.Add(Quietly(FacilitateAsync(runtime, project.Name.Value, output, hosted.Stopping.Token)));
+            hosted.Tasks.Add(Quietly(FacilitateAsync(runtime, project.Name.Value, registry, output, hosted.Stopping.Token)));
 
             if (nodeFor is not null)
             {
@@ -939,18 +944,20 @@ public static class ServeCommand
 
     /// <summary>
     /// Parley's own loop for one project (SPEC.md principle 2.11): asks every attached agent that is due what it owns,
-    /// and decides what becomes of each answer. A line accepted reaches the agent's peers when it next attaches.
+    /// and decides what becomes of each answer. A line accepted reaches the agent's peers when its adapter attaches again
+    /// carrying it, within a minute while it runs (§4.1.2).
     /// </summary>
     /// <param name="runtime">The project's broker.</param>
-    /// <param name="project">The project's name, which is the launch configuration's key.</param>
+    /// <param name="project">The project's name, which is the inclusion's key in this machine's Agents registry.</param>
+    /// <param name="registry">This machine's Agents registry, or null when there is none.</param>
     /// <param name="output">Where to report.</param>
     /// <param name="cancellationToken">Stops the loop.</param>
     /// <returns>A task that completes when it stops.</returns>
     /// <remarks>
     /// <para>
-    /// <b>Here because this is the one host that can do both halves</b>: drive the broker, and write
-    /// a repository's launch configuration through <see cref="OwnershipLine"/>. <c>Parley.Server</c> may not reach
-    /// <c>Parley.Setup</c>, and <c>Parley.Setup</c> may not reach a store.
+    /// <b>Here because this is the one host that can do both halves</b>: drive the broker, and write this machine's
+    /// Agents registry through <see cref="OwnershipLine"/>. <c>Parley.Server</c> may not reach <c>Parley.Setup</c>, and
+    /// <c>Parley.Setup</c> may not reach a store.
     /// </para>
     /// <para>
     /// On the sweep's interval and contained like it: a failing pass is reported and the next one runs, because the
@@ -961,6 +968,7 @@ public static class ServeCommand
     private static async Task FacilitateAsync(
         BrokerRuntime runtime,
         string project,
+        string? registry,
         TextWriter output,
         CancellationToken cancellationToken)
     {
@@ -972,7 +980,7 @@ public static class ServeCommand
             {
                 try
                 {
-                    await FacilitateOnceAsync(runtime, project, output, cancellationToken).ConfigureAwait(false);
+                    await FacilitateOnceAsync(runtime, project, registry, output, cancellationToken).ConfigureAwait(false);
                 }
                 catch (Exception exception) when (exception is not OperationCanceledException)
                 {
@@ -991,6 +999,7 @@ public static class ServeCommand
     /// <summary>One facilitation pass. See <see cref="FacilitateAsync"/>.</summary>
     /// <param name="runtime">The project's broker.</param>
     /// <param name="project">The project's name.</param>
+    /// <param name="registry">This machine's Agents registry, or null when there is none.</param>
     /// <param name="output">Where to report.</param>
     /// <param name="cancellationToken">Cancels the pass.</param>
     /// <returns>A task that completes when the pass is done.</returns>
@@ -1000,14 +1009,16 @@ public static class ServeCommand
     /// off stops answers still to come from becoming lines, and turning it on leaves waiting answers waiting.
     /// </para>
     /// <para>
-    /// <b>The file first, then the record.</b> A file with no record is repaired by the next
-    /// acceptance; a record with no file would claim a line the agent will never carry. A write that fails is not an
-    /// error: the answer waits, with the write's own sentence as the reason, which is what the review shows.
+    /// <b>The registry first, then the record.</b> A registry line with no record is repaired by the next acceptance; a
+    /// record with no registry line would claim a line the agent will never carry. A write that fails is not an error:
+    /// the answer waits, with the write's own sentence as the reason, which is what the review shows. An agent on
+    /// another machine waits that way, because its line is that machine's to write (plan decision 7).
     /// </para>
     /// </remarks>
     internal static async Task FacilitateOnceAsync(
         BrokerRuntime runtime,
         string project,
+        string? registry,
         TextWriter output,
         CancellationToken cancellationToken)
     {
@@ -1028,7 +1039,7 @@ public static class ServeCommand
 #pragma warning disable CA1031 // Whatever went wrong deciding one answer, it is held for a person rather than lost.
             try
             {
-                because = await WhyNotAutomaticallyAsync(runtime, project, answer, autoAccept, cancellationToken)
+                because = await WhyNotAutomaticallyAsync(project, registry, answer, autoAccept, cancellationToken)
                     .ConfigureAwait(false);
 
                 accepted = because is null
@@ -1052,36 +1063,38 @@ public static class ServeCommand
 
             if (because is null)
             {
-                // **The file was written and the record refused it**, which means a person
-                // decided this question while the pass was deciding it. Their line goes back into the file, so what the
-                // agent carries at its next start is the person's and not the answer they had already overruled.
-                await RestoreAcceptedLineAsync(runtime, project, answer.Agent, cancellationToken).ConfigureAwait(false);
+                // **The registry was written and the record refused it**, which means a person decided this question
+                // while the pass was deciding it. Their line goes back into the registry, so what the agent carries at
+                // its next attach is the person's and not the answer they had already overruled.
+                await RestoreAcceptedLineAsync(runtime, project, registry, answer.Agent, cancellationToken)
+                    .ConfigureAwait(false);
             }
 
             because ??= "the line could not be recorded, so it waits for a person.";
 
             _ = await runtime.HoldAsync(answer, because, cancellationToken).ConfigureAwait(false);
 
-            // The reason is often OwnershipLine's refusal, which names the workspace the agent reported, and a failure's
-            // message may carry anything: both reach this console and its log, so they are printed inert.
+            // The reason is often OwnershipLine's refusal, which names files and machines, and a failure's message may
+            // carry anything: both reach this console and its log, so they are printed inert.
             await output.WriteLineAsync(
                 $"{project}: {answer.Agent.Value} answered Parley; its answer waits for a person: {Inert.Line(because)}")
                 .ConfigureAwait(false);
         }
     }
 
-    /// <summary>Writes the agent's recorded line back into its launch configuration, or takes the line out if none is.</summary>
+    /// <summary>Writes the agent's recorded line back into this machine's registry, or takes the line out if none is.</summary>
     /// <param name="runtime">The broker.</param>
-    /// <param name="project">The project whose launch entry it is.</param>
+    /// <param name="project">The project the inclusion is in.</param>
+    /// <param name="registry">This machine's Agents registry.</param>
     /// <param name="agent">The agent.</param>
     /// <param name="cancellationToken">Cancels the work.</param>
-    /// <returns>When the file agrees with the record again, as far as it can be made to.</returns>
+    /// <returns>When the registry agrees with the record again, as far as it can be made to.</returns>
     /// <remarks>
-    /// Best effort and said nothing about: the same refusals as any write apply (another machine, a moved repository), and
-    /// a file left disagreeing shows as pending on every surface, which is the truth.
+    /// Best effort and said nothing about: the same refusals as any write apply (another machine, an agent no longer in
+    /// the project here), and a registry left disagreeing shows as pending on every surface, which is the truth.
     /// </remarks>
     private static async Task RestoreAcceptedLineAsync(
-        BrokerRuntime runtime, string project, AgentName agent, CancellationToken cancellationToken)
+        BrokerRuntime runtime, string project, string? registry, AgentName agent, CancellationToken cancellationToken)
     {
         var record = (await runtime.UseConnectionAsync(
                 (connection, _, ct) => new AgentRepository(connection).GetAllAsync(ct),
@@ -1093,18 +1106,18 @@ public static class ServeCommand
             return;
         }
 
-        _ = await OwnershipLine.WriteAsync(record.Workspace, project, agent, record.OwnsAccepted, cancellationToken)
+        _ = await OwnershipLine.WriteAsync(registry, project, agent, record.OwnsAccepted, cancellationToken)
             .ConfigureAwait(false);
     }
 
     /// <summary>
-    /// Why an answer cannot become the agent's line with no person involved, writing it to the launch configuration
+    /// Why an answer cannot become the agent's line with no person involved, writing it to this machine's Agents registry
     /// when it can.
     /// </summary>
-    /// <returns>Null when the file was written and the line should be recorded; otherwise the reason it waits.</returns>
+    /// <returns>Null when the registry was written and the line should be recorded; otherwise the reason it waits.</returns>
     private static async Task<string?> WhyNotAutomaticallyAsync(
-        BrokerRuntime runtime,
         string project,
+        string? registry,
         Parley.Broker.FacilitatorAnswer answer,
         bool autoAccept,
         CancellationToken cancellationToken)
@@ -1129,13 +1142,10 @@ public static class ServeCommand
             return $"it cannot be a line as written: {wrong}";
         }
 
-        var workspace = await runtime.UseConnectionAsync(
-            (connection, _, ct) => new AgentRepository(connection).WorkspaceOfAsync(answer.Agent, ct),
-            cancellationToken).ConfigureAwait(false);
-
         // OwnershipLine applies the machine rule itself — no surface writes for an agent whose machine is not this one —
-        // and names the machine in its refusal, so an agent elsewhere waits with the sentence that says where to go.
-        return await OwnershipLine.WriteAsync(workspace, project, answer.Agent, answer.Line, cancellationToken)
+        // and names the machine in its refusal, so an agent elsewhere waits with the sentence that says where to go. An
+        // agent not in this project here waits the same way, and is not added to it.
+        return await OwnershipLine.WriteAsync(registry, project, answer.Agent, answer.Line, cancellationToken)
             .ConfigureAwait(false);
     }
 

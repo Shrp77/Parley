@@ -100,7 +100,8 @@ public sealed class SayingWhatAnAgentOwnsTests
             new OwnershipRecord(Recorded: true, Problem: null, "Invoicing only.") { Pending = true });
 
         Assert.Contains("Invoicing only.", said, StringComparison.Ordinal);
-        Assert.Contains("until it next starts", said, StringComparison.Ordinal);
+        Assert.Contains("until its adapter picks the new one up", said, StringComparison.Ordinal);
+        Assert.Contains("within a minute", said, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -109,7 +110,7 @@ public sealed class SayingWhatAnAgentOwnsTests
         var said = Ownership.Said(
             new OwnershipRecord(Recorded: true, Problem: null, "Invoicing only."));
 
-        Assert.DoesNotContain("until it next starts", said, StringComparison.Ordinal);
+        Assert.DoesNotContain("until its adapter picks", said, StringComparison.Ordinal);
     }
 
     [Fact]

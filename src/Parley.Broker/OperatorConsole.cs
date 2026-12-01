@@ -190,9 +190,10 @@ public sealed class OperatorConsole
     /// <returns>Whether it was recorded, and what peers read now beside it.</returns>
     /// <remarks>
     /// <para>
-    /// <b>It does not write <c>owns</c>.</b> The registry is filled from the launch environment when
-    /// the agent attaches (§12.3), so a line takes effect on the agent's next start — and the record
-    /// carries what peers read now so a surface can say the two differ without keeping a flag.
+    /// <b>It does not write <c>owns</c>.</b> The registry is filled from the attach (§12.3), which carries
+    /// the line in the agent's machine's Agents registry; a line accepted there reaches peers when the agent's
+    /// adapter attaches again with it, within a minute while it runs (§4.1.2). The record carries what peers
+    /// read now, so a surface can say the two differ without keeping a flag.
     /// </para>
     /// <para>
     /// The statement is checked here as well as in storage, because the two answer different

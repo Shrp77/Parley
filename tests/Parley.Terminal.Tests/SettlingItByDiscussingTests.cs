@@ -1,5 +1,4 @@
 using System.Text;
-using System.Text.Json.Nodes;
 using Grpc.Net.Client;
 using Parley.Cli.Tests;
 using Parley.Client;
@@ -41,23 +40,19 @@ public sealed class SettlingItByDiscussingTests : IDisposable
     private readonly string _root =
         Path.Combine(Path.GetTempPath(), "parley-settle-" + Path.GetRandomFileName());
 
+    private readonly AgentIdentity _identity = AgentIdentity.Mint();
+
     public SettlingItByDiscussingTests()
     {
         Directory.CreateDirectory(Workspace);
 
         File.WriteAllText(
             LaunchFile,
-            """
-            {
-              "mcpServers": {
-                "parley": {
-                  "command": "parley-mcp",
-                  "env": { "PARLEY_AGENT": "orders" }
-                }
-              }
-            }
-            """,
+            $$"""{ "mcpServers": { "parley": { "command": "parley-mcp" } }, "parleyAgentId": "{{_identity}}" }""",
             new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+
+        // This machine's Agents registry includes orders in alpha, which is where an accepted line is written.
+        MachineRegistry.Enrol(Registry, _identity, "orders", Workspace, ("alpha", null));
     }
 
     public void Dispose()
@@ -76,22 +71,21 @@ public sealed class SettlingItByDiscussingTests : IDisposable
 
     private string LaunchFile => Path.Combine(Workspace, ".mcp.json");
 
+    private string Registry => Path.Combine(_root, "node.json");
+
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    /// <summary>The registry row the write resolves its repository from.</summary>
-    /// <remarks>
-    /// The workspace comes from the registry because that is where it comes from in production -- what
-    /// the agent said about itself on attach -- which is exactly why the write reads the role back out
-    /// of the file before touching it. 005's gate found that being trusted too far.
-    /// </remarks>
+    /// <summary>The project's registry row for orders, as its attach would have left it.</summary>
     private AgentRecord Registered() =>
         new(Orders, "mcp", AgentTier.Pull, Workspace, null, null, false, AgentStatus.Active);
 
+    /// <summary>The line this machine's Agents registry holds for orders in alpha, where the write lands.</summary>
     private string? Written()
     {
-        var root = JsonNode.Parse(File.ReadAllText(LaunchFile))!;
+        // The repository's file is never where a line goes (feature 034).
+        Assert.DoesNotContain("PARLEY_OWNS", File.ReadAllText(LaunchFile), StringComparison.Ordinal);
 
-        return root["mcpServers"]!["parley"]!["env"]!["PARLEY_OWNS"]?.GetValue<string>();
+        return MachineRegistry.OwnsIn(Registry, _identity, "alpha");
     }
 
     [Fact]
@@ -176,6 +170,7 @@ public sealed class SettlingItByDiscussingTests : IDisposable
             new BrokerClient(directory.ClientFor(project)),
             discussion,
             [Registered()],
+            Registry,
             project.Name.Value,
             run => work.Add(run(Ct)),
             reported =>
@@ -259,6 +254,7 @@ public sealed class SettlingItByDiscussingTests : IDisposable
             new BrokerClient(directory.ClientFor(project)),
             discussion,
             [Registered()],
+            Registry,
             project.Name.Value,
             run => abandoned.Add(run(Ct)),
             _ => Task.CompletedTask,
@@ -285,33 +281,78 @@ public sealed class SettlingItByDiscussingTests : IDisposable
     [Fact]
     public async Task A_line_overwritten_while_it_is_recorded_is_written_again_once_recorded()
     {
-        // The serve pass can write the agent's own words over the file between the terminal's write and its record and
-        // accept them; the person's record then wins in the store, so the file must be put right too, or the agent's
-        // next start carries the words the person overruled (review, lens 1 run 79). The overwrite is made by the
-        // call itself, just before the record leaves.
+        // The serve pass can write the agent's own words over the registry between the terminal's write and its record
+        // and accept them; the person's record then wins in the store, so the registry must be put right too, or the
+        // agent's next attach carries the words the person overruled (review, lens 1 run 79). The overwrite is made by
+        // the call itself, just before the record leaves.
         using var connection = ParleyDatabase.OpenInMemory();
         await new AgentRepository(connection).UpsertAsync(Registered(), Ct);
         await using var broker = LoopbackOperator.Start(connection);
         using var driving = Driving.Open();
         using var channel = GrpcChannel.ForAddress(broker.Address);
-        var overwriting = new BeforeRecording(() => Parley.Setup.OwnershipLine.WriteAsync(
-            Workspace, null, Orders, "Orders, and tax.").GetAwaiter().GetResult());
+        var overwriting = new BeforeRecording(() => Assert.Null(Parley.Setup.OwnershipLine.WriteAsync(
+            Registry, "alpha", Orders, "Orders, and tax.").GetAwaiter().GetResult()));
         var client = new BrokerClient(new Wire.Operators.OperatorsClient(
             Grpc.Core.Interceptors.CallInvokerExtensions.Intercept(channel.CreateCallInvoker(), overwriting)));
 
         await Ownership.AcceptAsync(
-            driving.App,
             client,
             Orders,
-            Workspace,
-            null,
+            Registry,
+            "alpha",
             new OwnershipAcceptance("Orders only.", OwnershipSource.Composed, null, null),
             Ct,
-            _ => { },
             _ => Task.CompletedTask);
 
         Assert.True(overwriting.Ran);
         Assert.Equal("Orders only.", Written());
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_window_onto_a_broker_writes_under_the_projects_real_name_or_not_at_all(bool seated)
+    {
+        // T038, carried from PR #103: a machine with no project of its own shows a broker reached by address as a
+        // window, and the agent's inclusion is under the project's real name, which the broker's own seat says. Without
+        // a seat nothing says which project it is, so nothing is written.
+        using var connection = ParleyDatabase.OpenInMemory();
+        await new AgentRepository(connection).UpsertAsync(Registered(), Ct);
+
+        if (seated)
+        {
+            await new AgentRepository(connection).EnsurePersonAsync(ProjectName.Create("alpha"), cancellationToken: Ct);
+        }
+
+        await using var broker = LoopbackOperator.Start(connection);
+        using var channel = GrpcChannel.ForAddress(broker.Address);
+        var said = string.Empty;
+
+        await Ownership.AcceptAsync(
+            new BrokerClient(new Wire.Operators.OperatorsClient(channel)),
+            Orders,
+            Registry,
+            Parley.Configuration.ProjectManifest.WindowName,
+            new OwnershipAcceptance("Orders only.", OwnershipSource.Composed, null, null),
+            Ct,
+            reported =>
+            {
+                said = reported;
+
+                return Task.CompletedTask;
+            });
+
+        if (seated)
+        {
+            Assert.Equal("Orders only.", Written());
+        }
+        else
+        {
+            Assert.StartsWith("Not recorded", said, StringComparison.Ordinal);
+            Assert.Null(Written());
+        }
+
+        Assert.False(MachineRegistry.Includes(Registry, _identity, Parley.Configuration.ProjectManifest.WindowName));
     }
 
     /// <summary>Runs something just before a RecordOwnership call leaves, as the serve pass could.</summary>

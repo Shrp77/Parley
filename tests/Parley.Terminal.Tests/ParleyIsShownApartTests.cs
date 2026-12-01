@@ -159,6 +159,7 @@ public sealed class ParleyIsShownApartTests
             new BrokerClient(directory.ClientFor(directory.Projects[0])),
             [Parley],
             "alpha",
+            null,
             _ => queued++,
             reported =>
             {

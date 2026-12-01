@@ -92,7 +92,8 @@ public sealed class APersonsLineOutlastsThePassTests : IAsyncDisposable
         Assert.True(await attached.ResponseStream.MoveNext(Ct));
 
         // Parley asks; the agent answers; the pass reads the answer back.
-        await ServeCommand.FacilitateOnceAsync(_runtime, Project, TextWriter.Null, Ct);
+        // No registry: this pass only asks, and the race under test is between two records, not a write.
+        await ServeCommand.FacilitateOnceAsync(_runtime, Project, null, TextWriter.Null, Ct);
         var question = Assert.Single(
             (await agents.DrainInboxAsync(new Wire.DrainInboxRequest { Agent = Orders.Value }, cancellationToken: Ct)).Messages);
         var answered = await agents.ResultAsync(

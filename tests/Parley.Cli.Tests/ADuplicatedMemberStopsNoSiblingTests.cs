@@ -89,16 +89,28 @@ public sealed class ADuplicatedMemberStopsNoSiblingTests : IDisposable
         Assert.Equal(StrictJson.DuplicateMessage, problem);
     }
 
-    [Theory]
-    [InlineData(TopLevelTwice)]
-    [InlineData(EnvKeyTwice)]
-    public async Task Accepting_an_ownership_line_refuses_it_without_the_key(string bad)
+    [Fact]
+    public async Task Accepting_an_ownership_line_refuses_a_registry_naming_a_member_twice_without_the_key()
     {
+        // The line is written into this machine's Agents registry (feature 034), so that is the file read here.
+        var registry = Path.Combine(_root, "node.json");
+
+        await File.WriteAllTextAsync(
+            registry,
+            $$"""
+              { "agents": { "{{AgentIdentity.Mint()}}": { "name": "orders", "command": "claude", "workspace": "{{_root.Replace("\\", "/", StringComparison.Ordinal)}}",
+                "projects": { "alpha": {} } } },
+                "x\u001b]0;owned\u0007": 1, "x\u001b]0;owned\u0007": 2 }
+              """,
+            Ct);
+
+        var before = await File.ReadAllBytesAsync(registry, Ct);
         var said = await OwnershipLine.WriteAsync(
-            Repo("orders", bad), "alpha", AgentName.Create($"orders@{MachineName.Current}"), "orders, nothing else", Ct);
+            registry, "alpha", AgentName.Create($"orders@{MachineName.Current}"), "orders, nothing else", Ct);
 
         Assert.NotNull(said);
         Assert.DoesNotContain(Escape, said);
+        Assert.Equal(before, await File.ReadAllBytesAsync(registry, Ct));
     }
 
     [Fact]

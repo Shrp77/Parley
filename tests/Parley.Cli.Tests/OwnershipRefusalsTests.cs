@@ -101,7 +101,8 @@ public sealed class OwnershipRefusalsTests
 
         Assert.NotNull(wrong);
         Assert.Contains("server-b", wrong, StringComparison.Ordinal);
-        Assert.Contains("a file there", wrong, StringComparison.Ordinal);
+        Assert.Contains("that machine's Agents registry", wrong, StringComparison.Ordinal);
+        Assert.Contains("Accept it from a surface running on server-b", wrong, StringComparison.Ordinal);
     }
 
     [Fact]

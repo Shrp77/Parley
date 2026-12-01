@@ -270,13 +270,12 @@ public sealed class ActModel(BrokerDirectory directory) : PageModel
                              + "not you.", false),
 
             // The agent's own words, which a person may leave as they are or edit. Not destructive: it replaces one line
-            // in one launch entry, and peers go on reading the old one until the agent next starts.
+            // in one inclusion in this machine's registry, and peers read it once the agent's adapter picks it up.
             "acceptanswer" => Proposed is null
                 ? ($"Nothing from '{Subject}' is waiting to be accepted.", false)
-                : ($"'{Subject}'s answer to Parley, below in its own words, becomes its line and is written into its "
-                   + "launch configuration on this machine. Leave it as it is and it is recorded as the agent's "
-                   + "words; change anything and it is recorded as your edit. Peers read the new line when the "
-                   + "agent next starts.", false),
+                : ($"'{Subject}'s answer to Parley, below in its own words, becomes its line in this project and is "
+                   + "written into this machine's Agents registry. Leave it as it is and it is recorded as the agent's "
+                   + "words; change anything and it is recorded as your edit. " + LineReachesPeers, false),
 
             "discardanswer" => ($"'{Subject}'s answer to Parley is discarded. Nothing is written, it keeps whatever "
                               + "line it had, and it is not asked again unless a person asks.", false),
@@ -298,11 +297,10 @@ public sealed class ActModel(BrokerDirectory directory) : PageModel
 
             // Described here as well as done below, because an action with an arm in the POST and none
             // here would reach a person as "this is not something the console does" above a button that
-            // does it anyway. Not destructive: it replaces one line in
-            // one launch entry, and the agent's peers go on reading the old one until it restarts.
+            // does it anyway. Not destructive: it replaces one line in one inclusion in this machine's
+            // registry, and the agent's peers read it once its adapter picks it up.
             "ownership" => ($"The line you write is recorded as yours and written into '{Subject}'s "
-                          + "launch configuration on this machine. Its peers go on reading whatever "
-                          + "line it started with until it next starts.", false),
+                          + "inclusion in this project, in this machine's Agents registry. " + LineReachesPeers, false),
 
             "prune" => ($"The broker for '{Project}' applies its retention policy now rather than at its next "
                       + "retention pass. Message text past the policy is deleted permanently: export a conversation "
@@ -384,7 +382,7 @@ public sealed class ActModel(BrokerDirectory directory) : PageModel
                 // in and is accepted from that conversation, carrying it -- which is why `source`
                 // exists rather than every acceptance being one thing.
                 "ownership" => AcceptOwnership(
-                    project, broker, agent,
+                    project, broker, WebCatalogue.Path(directory), agent,
                     new OwnershipAcceptance((Text ?? string.Empty).Trim(), OwnershipSource.Composed, null, null),
                     token),
 
@@ -392,7 +390,7 @@ public sealed class ActModel(BrokerDirectory directory) : PageModel
                 "askownership" => DescribeAction(broker.AskAgainAsync(agent, token),
                     $"Parley asked '{agent.Value}' what it owns. Its answer shows in the ownership review."),
 
-                "acceptanswer" => AcceptAnswer(project, broker, agent, Text ?? string.Empty, token),
+                "acceptanswer" => AcceptAnswer(project, broker, WebCatalogue.Path(directory), agent, Text ?? string.Empty, token),
 
                 "discardanswer" => DescribeAction(broker.DiscardAnswerAsync(agent, token),
                     "Discarded. Nothing was written, and it keeps whatever line it had."),
@@ -482,11 +480,9 @@ public sealed class ActModel(BrokerDirectory directory) : PageModel
         Parley.Client.Rendering.StoppingWords.Outcome(agent.Value, restart, await asked.ConfigureAwait(false));
 
     /// <summary>Writes the line where it takes effect, then records that a person accepted it.</summary>
-    /// <param name="project">
-    /// The project whose launch entry to write. Named rather than left null: enrolment writes
-    /// <c>parley-&lt;project&gt;</c>, so asking for the unnamed key would refuse every enrolled repository.
-    /// </param>
+    /// <param name="project">The project open on this page, whose inclusion in this machine's registry holds the line.</param>
     /// <param name="broker">This project's broker.</param>
+    /// <param name="registry">This machine's Agents registry (<see cref="WebCatalogue"/>).</param>
     /// <param name="agent">Whose line it is.</param>
     /// <param name="acceptance">
     /// What was agreed and how: a person's own line as composed, or an agent's answer as proposed or edited.
@@ -495,19 +491,25 @@ public sealed class ActModel(BrokerDirectory directory) : PageModel
     /// <returns>What to put in front of the person.</returns>
     /// <remarks>
     /// <para>
-    /// <b>The file first and the record second</b>, because a file with no record leaves the line live
-    /// and its provenance unrecorded — which the next acceptance repairs — while a record with no file
-    /// would claim somebody accepted a line peers will never read, and nothing repairs a wrong record.
+    /// <b>The registry first and the record second</b>, because a registry line with no record leaves the line live and
+    /// its provenance unrecorded — which the next acceptance repairs — while a record with no registry line would claim
+    /// somebody accepted a line peers will never read, and nothing repairs a wrong record.
     /// </para>
     /// <para>
-    /// <b>The workspace comes from the registry, which is what the agent said about itself</b> and may
-    /// be long out of date. That is why the write reads the name back out of the file before touching
-    /// it: a stale workspace could otherwise hit a <em>different</em> agent's launch configuration.
+    /// <b>A window onto a broker is no project's name.</b> On a machine that reaches the project by address the page shows
+    /// it as <see cref="Parley.Configuration.ProjectManifest.WindowName"/>, and the agent's inclusion is under the project's real name, so that
+    /// broker's own registry says which it is (<see cref="BrokerProject.ForWritingAsync"/>). Writing under the window's
+    /// name would find no inclusion; guessing one would write another project's.
+    /// </para>
+    /// <para>
+    /// <b>No inclusion here, no line</b> (FR-018): the write refuses and the person reads why, and another machine's agent
+    /// is refused before the form so its line stays pending until a surface on that machine accepts it.
     /// </para>
     /// </remarks>
     private static async Task<string> AcceptOwnership(
         ProjectSettings project,
         BrokerClient broker,
+        string registry,
         AgentName agent,
         OwnershipAcceptance acceptance,
         CancellationToken token)
@@ -522,17 +524,20 @@ public sealed class ActModel(BrokerDirectory directory) : PageModel
             return $"Not recorded: {elsewhere}";
         }
 
-        var registry = await broker.RegistryAsync(token).ConfigureAwait(false);
-        var known = registry.FirstOrDefault(r => r.Name == agent);
+        var registered = await broker.RegistryAsync(token).ConfigureAwait(false);
 
-        if (known is null)
+        if (!registered.Any(r => r.Name == agent))
         {
-            return $"Not recorded: nothing has registered under '{agent.Value}', so there is no " +
-                   "repository recorded for it and no line to write.";
+            return $"Not recorded: nothing has registered under '{agent.Value}' in this project, so there is no " +
+                   "agent here to give a line to.";
         }
 
+        var included = await BrokerProject
+            .ForWritingAsync(project.Name.Value, () => Task.FromResult(registered.Select(row => row.Name.Value)))
+            .ConfigureAwait(false);
+
         var wrong = await OwnershipLine
-            .WriteAsync(known.Workspace, project.Name.Value, agent, acceptance.Statement, token)
+            .WriteAsync(registry, included, agent, acceptance.Statement, token)
             .ConfigureAwait(false);
 
         if (wrong is not null)
@@ -545,7 +550,7 @@ public sealed class ActModel(BrokerDirectory directory) : PageModel
         if (record.Recorded)
         {
             _ = await OwnershipLine
-                .AfterRecordedAsync(known.Workspace, project.Name.Value, agent, acceptance.Statement, token)
+                .AfterRecordedAsync(registry, included, agent, acceptance.Statement, token)
                 .ConfigureAwait(false);
         }
 
@@ -553,8 +558,9 @@ public sealed class ActModel(BrokerDirectory directory) : PageModel
     }
 
     /// <summary>Accepts an agent's waiting answer to Parley, as it wrote it or as a person edited it.</summary>
-    /// <param name="project">The project whose launch entry to write.</param>
+    /// <param name="project">The project open on this page.</param>
     /// <param name="broker">This project's broker.</param>
+    /// <param name="registry">This machine's Agents registry.</param>
     /// <param name="agent">Whose answer.</param>
     /// <param name="typed">What the box held when the person confirmed.</param>
     /// <param name="token">Cancels the calls.</param>
@@ -572,7 +578,7 @@ public sealed class ActModel(BrokerDirectory directory) : PageModel
     /// </para>
     /// </remarks>
     private static async Task<string> AcceptAnswer(
-        ProjectSettings project, BrokerClient broker, AgentName agent, string typed, CancellationToken token)
+        ProjectSettings project, BrokerClient broker, string registry, AgentName agent, string typed, CancellationToken token)
     {
         var report = await broker.FacilitationAsync(token).ConfigureAwait(false);
 
@@ -594,7 +600,7 @@ public sealed class ActModel(BrokerDirectory directory) : PageModel
             : OwnershipSource.Edited;
 
         return await AcceptOwnership(
-            project, broker, agent,
+            project, broker, registry, agent,
             new OwnershipAcceptance(statement, source, said.Length, question.Conversation),
             token).ConfigureAwait(false);
     }
@@ -674,8 +680,8 @@ public sealed class ActModel(BrokerDirectory directory) : PageModel
     /// <returns>What to put in front of the person.</returns>
     /// <remarks>
     /// <b>It has to say that nothing an asker reads has changed yet</b>, which is the one thing a
-    /// person would otherwise assume. The registry is filled from the launch environment when the
-    /// agent attaches (§12.3), so an accepted line is a decision until the agent next starts —
+    /// person would otherwise assume. The broker's registry is filled from the attach (§12.3), so an
+    /// accepted line is a decision until the agent's adapter attaches again carrying it (§4.1.2) —
     /// reporting "Done." alone would be true about the record and false about the deployment.
     /// </remarks>
     private static async Task<string> DescribeOwnership(Task<OwnershipRecord> action)
@@ -690,9 +696,19 @@ public sealed class ActModel(BrokerDirectory directory) : PageModel
         return record.Pending
             ? "Recorded. Peers still read " +
               (record.LiveStatement is null ? "no line for this agent" : $"'{record.LiveStatement}'") +
-              " until it next starts, because the line comes from its launch configuration."
+              " until its adapter picks the new one up: within a minute while it runs, or when it next starts."
             : "Recorded, and it is what peers already read.";
     }
+
+    /// <summary>When an accepted line reaches the agent's peers, said wherever a line is accepted.</summary>
+    /// <remarks>
+    /// Within a minute and with no restart (SPEC.md §4.1.2): the adapter looks at this machine's registry every few
+    /// seconds and attaches that one project again carrying the new line. Before feature 034 a line came from the launch
+    /// configuration and took effect only at the agent's next start, and the words said so.
+    /// </remarks>
+    private const string LineReachesPeers =
+        "Peers read it once the agent's adapter picks it up: within a minute while it runs, or when it next starts. "
+        + "Nothing is restarted.";
 
     private static async Task<string> DescribePrune(Task<PruneResult> action)
     {

@@ -90,11 +90,11 @@
 
 **Independent Test**: `quickstart.md` §3, steps 1 to 4.
 
-- [ ] T036 [US2] Write failing tests in `tests/Parley.Cli.Tests/TwoMachinesOneFileTests.cs`: two machine names, two roots, one file, byte-for-byte unchanged
-- [ ] T037 [US2] Change `src/Parley.Setup/OwnershipLine.cs` to write this machine's inclusion; no inclusion means not applied and says so; never write a repository file
-- [ ] T038 [US2] Change `src/Parley.Cli/ServeCommand.cs`, `src/Parley.Web/Pages/Projects/Act.cshtml.cs`, `src/Parley.Terminal/Ownership.cs` for that result, leaving another machine's line pending; carry the window paths (`this-machine`, `ForWritingAsync`, seat reading in `src/Parley.Setup/BrokerProject.cs`)
-- [ ] T039 [US2] Test SC-006 in `tests/Parley.Cli.Tests/ACommitChangesNothingTests.cs`: a file with `PARLEY_BROKER`, `PARLEY_PROJECT`, a `parley-acme` entry and another agent's `parleyAgentId` causes no connection and no name
-- [ ] T040 [US2] Mutate and watch: web accept through a window, another machine's agent in terminal withdraw (both survived mutation in #103 round 5)
+- [x] T036 [US2] Write failing tests in `tests/Parley.Cli.Tests/TwoMachinesOneFileTests.cs`: two machine names, two roots, one file, byte-for-byte unchanged
+- [x] T037 [US2] Change `src/Parley.Setup/OwnershipLine.cs` to write this machine's inclusion; no inclusion means not applied and says so; never write a repository file
+- [x] T038 [US2] Change `src/Parley.Cli/ServeCommand.cs`, `src/Parley.Web/Pages/Projects/Act.cshtml.cs`, `src/Parley.Terminal/Ownership.cs` for that result, leaving another machine's line pending; carry the window paths (`this-machine`, `ForWritingAsync`, seat reading in `src/Parley.Setup/BrokerProject.cs`)
+- [x] T039 [US2] Test SC-006 in `tests/Parley.Cli.Tests/ACommitChangesNothingTests.cs`: a file with `PARLEY_BROKER`, `PARLEY_PROJECT`, a `parley-acme` entry and another agent's `parleyAgentId` causes no connection and no name
+- [x] T040 [US2] Mutate and watch: web accept through a window, another machine's agent in terminal withdraw (both survived mutation in #103 round 5)
 
 ## Phase 7: User Story 3, leaving a project on one machine (P1)
 

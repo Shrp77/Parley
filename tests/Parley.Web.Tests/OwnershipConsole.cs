@@ -27,14 +27,36 @@ namespace Parley.Web.Tests;
 /// since 009 is enrolled under <c>parley-&lt;project&gt;</c>.
 /// </para>
 /// <para>
-/// The registry's workspace is settable, because it is what the write is aimed at and a test has to be able
-/// to aim it at a repository it made.
+/// <b>It follows a root of its own</b>, a temporary folder holding the project and this machine's Agents registry, because
+/// an accepted line is written into that registry (feature 034) and the console finds it beside the root it reads. A
+/// console built from a list of projects has no root, and its registry would be a bare <c>node.json</c> in whatever folder
+/// the test host started in.
 /// </para>
 /// </remarks>
 public sealed class OwnershipConsole : WebApplicationFactory<Program>
 {
     /// <summary>The project this console is configured for.</summary>
     public const string Project = "alpha";
+
+    /// <summary>Creates the console's root, with its one project in it.</summary>
+    /// <param name="shown">
+    /// What the console calls its project: <see cref="Project"/>, or the window's name a machine with no project of its
+    /// own shows a broker by (<see cref="Parley.Configuration.ProjectManifest.WindowName"/>).
+    /// </param>
+    public OwnershipConsole(string shown = Project)
+    {
+        var name = ProjectName.Create(shown);
+
+        Parley.Configuration.ProjectFolder.Write(
+            Root,
+            new ProjectSettings(name, Parley.Configuration.ProjectFolder.StoreFor(Root, name), "http://127.0.0.1:5412", null));
+    }
+
+    /// <summary>The console's deployment root, under the temporary path.</summary>
+    public string Root { get; } = Path.Combine(Path.GetTempPath(), "parley-console-owns-root-" + Guid.NewGuid().ToString("N"));
+
+    /// <summary>This machine's Agents registry, as the console finds it beside its root.</summary>
+    public string Registry => Path.Combine(Root, Parley.Configuration.NodeCatalogue.DefaultFileName);
 
     /// <summary>The broker's script.</summary>
     public ScriptedOwnership Broker { get; } = new();
@@ -48,11 +70,26 @@ public sealed class OwnershipConsole : WebApplicationFactory<Program>
         {
             services.RemoveAll<BrokerDirectory>();
 
-            services.AddSingleton(_ => new BrokerDirectory(
-                [new ProjectSettings(ProjectName.Create(Project), "alpha.db", "http://127.0.0.1:5412", null)],
+            services.AddSingleton(_ => BrokerDirectory.FollowingRoot(
+                Root,
                 address => GrpcChannel.ForAddress(
                     address, new GrpcChannelOptions { HttpHandler = Broker, DisposeHttpClient = false })));
         });
+    }
+
+    /// <inheritdoc/>
+    protected override void Dispose(bool disposing)
+    {
+        base.Dispose(disposing);
+
+        try
+        {
+            Directory.Delete(Root, recursive: true);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Under the temporary path and named for a GUID.
+        }
     }
 }
 
@@ -72,6 +109,9 @@ public sealed class ScriptedOwnership : HttpMessageHandler
 
     /// <summary>What peers read for it now.</summary>
     public string Owns { get; set; } = string.Empty;
+
+    /// <summary>The person's seat the registry also holds, which says which project the broker is, or null for none.</summary>
+    public string? Seat { get; set; }
 
     /// <summary>What was recorded, in the order it arrived.</summary>
     public List<Wire.RecordOwnershipRequest> Recorded { get; } = [];
@@ -141,6 +181,21 @@ public sealed class ScriptedOwnership : HttpMessageHandler
             Owns = Owns,
             OwnsAccepted = string.Empty
         });
+
+        if (Seat is { } seat)
+        {
+            reply.Rows.Add(new Wire.RegistryRow
+            {
+                Name = seat,
+                Status = Wire.AgentStatus.Active,
+                Presence = Wire.AgentPresence.Running,
+                Tier = Wire.AgentTier.Full,
+                Adapter = PersonSeat.Adapter,
+                Workspace = string.Empty,
+                Owns = string.Empty,
+                OwnsAccepted = string.Empty
+            });
+        }
 
         return reply;
     }

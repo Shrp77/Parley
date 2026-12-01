@@ -25,10 +25,15 @@ namespace Parley.Terminal;
 /// would be asking them to remember what they had just done.
 /// </para>
 /// <para>
-/// <b>It has to say that nothing an asker reads has changed.</b> The registry is filled from the
-/// launch environment when the agent attaches (§12.3), so accepting a line is a decision until the
-/// agent next starts. A screen reporting only "recorded" would be true about the record and false
-/// about the deployment.
+/// <b>It has to say that nothing an asker reads has changed yet.</b> The broker's registry is filled from the attach
+/// (§12.3), which carries the line in the agent's machine's Agents registry, so accepting a line is a decision until the
+/// agent's adapter attaches again carrying it: within a minute while it runs (§4.1.2). A screen reporting only "recorded"
+/// would be true about the record and false about the deployment.
+/// </para>
+/// <para>
+/// <b>Nothing is offered to restart.</b> Before feature 034 a line came from the launch configuration and reached peers only
+/// at the agent's next start, so this offered one. It reaches them now with no restart, and a restart would spend what the
+/// agent's process holds (§12) to change nothing.
 /// </para>
 /// </remarks>
 internal static class Ownership
@@ -69,22 +74,10 @@ internal static class Ownership
     internal const string NobodyToAsk =
         "There is no agent in this project to ask yet.";
 
-    /// <summary>The door the restart offer passes through.</summary>
-    internal const string RestartTitle = "Make this the line peers read";
-
-    /// <summary>The choice that restarts the agent so peers read the line.</summary>
-    internal const string RestartIt = "Restart it now, so peers read it";
-
-    /// <summary>The choice that leaves the line waiting for the agent's next start.</summary>
-    internal const string LeaveIt = "Leave it until it next starts";
-
-    /// <summary>Said when the restart was asked for and the node took it.</summary>
-    internal const string Restarting =
-        "Asked its node to start it.";
-
-    /// <summary>Said when the restart was declined.</summary>
-    internal const string NotRestarted =
-        "Left as it is. Peers read the old line until the agent next starts, and the roster says so.";
+    /// <summary>When an accepted line reaches the agent's peers, said wherever a line is accepted.</summary>
+    internal const string ReachesPeers =
+        "Peers read it once the agent's adapter picks it up: within a minute while it runs, or when it next starts. "
+        + "Nothing is restarted.";
 
     /// <summary>The door accepting what an agent proposed passes through.</summary>
     internal const string AcceptTitle = "Accept what this agent proposed";
@@ -102,7 +95,7 @@ internal static class Ownership
     /// <summary>Said when the discussion does not say whose line it is about.</summary>
     /// <remarks>
     /// Reachable when two agents in one discussion share a role, which is an ordinary deployment —
-    /// and what follows an acceptance is a write to somebody's launch configuration, so being shown
+    /// and what follows an acceptance is a write to somebody's line in this machine's registry, so being shown
     /// one of the two would be the surface choosing whose file to edit.
     /// </remarks>
     internal const string NoSubject =
@@ -355,8 +348,8 @@ internal static class Ownership
     /// <param name="app">The application the dialogs open in.</param>
     /// <param name="client">The operator's client for this project.</param>
     /// <param name="agent">Whose line it is.</param>
-    /// <param name="workspace">The repository holding it, as the registry records it.</param>
-    /// <param name="project">The project whose launch entry carries the line.</param>
+    /// <param name="registryFile">This machine's Agents registry, where the line is written.</param>
+    /// <param name="project">The project open on the surface, whose inclusion carries the line.</param>
     /// <param name="queue">Runs the operation, so the caller can wait for it.</param>
     /// <param name="done">Told what to say when it is over.</param>
     /// <returns>When the first dialog is open.</returns>
@@ -364,7 +357,7 @@ internal static class Ownership
         IApplication app,
         BrokerClient client,
         AgentName agent,
-        string? workspace,
+        string? registryFile,
         string? project,
         Action<Func<CancellationToken, Task>> queue,
         Func<string, Task> done)
@@ -401,14 +394,12 @@ internal static class Ownership
             }
 
             queue(t => AcceptAsync(
-                app,
                 client,
                 agent,
-                workspace,
+                registryFile,
                 project,
                 new OwnershipAcceptance(statement, OwnershipSource.Composed, null, null),
                 t,
-                queue,
                 done));
         };
 
@@ -434,7 +425,7 @@ internal static class Ownership
          agent owns and what it does not -- the exclusion is the half that stops somebody asking the
          wrong agent.
 
-         This records your words as yours. It takes effect when the agent next starts.
+         This records your words as yours, in this machine's Agents registry. {ReachesPeers}
          """;
 
     /// <summary>Reads what the agent proposed, and offers it for acceptance.</summary>
@@ -442,11 +433,11 @@ internal static class Ownership
     /// <param name="client">The operator's client for this project.</param>
     /// <param name="conversationId">The discussion, which is recorded with the acceptance.</param>
     /// <param name="roster">
-    /// The project's registry as it was last read. It supplies three things once the discussion has said
-    /// whose line it is: the repository the write lands in, the line peers read today, and what the other
-    /// agents already claim.
+    /// The project's registry as it was last read. It supplies two things once the discussion has said
+    /// whose line it is: the line peers read today, and what the other agents already claim.
     /// </param>
-    /// <param name="project">The project whose launch entry carries the line.</param>
+    /// <param name="registryFile">This machine's Agents registry, where the line is written.</param>
+    /// <param name="project">The project open on the surface, whose inclusion carries the line.</param>
     /// <param name="queue">Runs the acceptance, so the caller can wait for it.</param>
     /// <param name="done">Told what to say when it is over.</param>
     /// <param name="cancellationToken">Cancels reading the discussion.</param>
@@ -455,19 +446,18 @@ internal static class Ownership
     /// <para>
     /// <b>The discussion is read again here rather than taken off the screen.</b> A transcript is
     /// followed every few seconds, so what was drawn is what was true a moment ago — and an agent
-    /// that revised its answer in that moment would have the sentence it retracted written to its
-    /// launch configuration. The proposal a person accepts is the latest one at the instant they
-    /// accept it.
+    /// that revised its answer in that moment would have the sentence it retracted written as its
+    /// line. The proposal a person accepts is the latest one at the instant they accept it.
     /// </para>
     /// <para>
     /// <b>Whose line it is comes out of the discussion, not off the screen.</b> One read answers both
     /// questions — who was asked, and what they last said — where taking the agent from the cursor
-    /// would let a person accept one agent's sentence into another agent's file if the selection had
+    /// would let a person accept one agent's sentence as another agent's line if the selection had
     /// moved. Two reads on one keystroke is also one wasted export and two chances to disagree.
     /// </para>
     /// <para>
-    /// <b>The machine refusal is applied before the dialog opens</b>, because this half writes a
-    /// file on the agent's machine — and after the subject is known rather than before,
+    /// <b>The machine refusal is applied before the dialog opens</b>, because this half writes the
+    /// agent's machine's registry — and after the subject is known rather than before,
     /// since until the discussion has been read there is no agent to apply it to.
     /// </para>
     /// </remarks>
@@ -476,6 +466,7 @@ internal static class Ownership
         BrokerClient client,
         string conversationId,
         IReadOnlyList<AgentRecord> roster,
+        string? registryFile,
         string? project,
         Action<Func<CancellationToken, Task>> queue,
         Func<string, Task> done,
@@ -515,9 +506,7 @@ internal static class Ownership
             return;
         }
 
-        var known = roster.FirstOrDefault(record => record.Name == agent);
-        var workspace = known?.Workspace;
-        var live = known?.Owns;
+        var live = roster.FirstOrDefault(record => record.Name == agent)?.Owns;
 
         if (OwnershipProposal.Latest(read.Value.Messages, agent) is not { } proposal)
         {
@@ -555,8 +544,7 @@ internal static class Ownership
                 proposal.Statement.Length,
                 conversationId);
 
-            queue(t => AcceptAsync(
-                app, client, agent, workspace, project, acceptance, t, queue, done));
+            queue(t => AcceptAsync(client, agent, registryFile, project, acceptance, t, done));
         };
     }
 
@@ -595,8 +583,8 @@ internal static class Ownership
                 {Safe.Lines(proposal.Statement)}
 
                 Enter accepts it as it stands. Editing it first records it as yours rather than as
-                the agent's. Either way it reaches peers when the agent next starts, because the
-                line comes from its launch configuration.
+                the agent's. Either way it is written into this machine's Agents registry.
+                {ReachesPeers}
                 {Beside(neighbours)}
                 """;
     }
@@ -671,11 +659,19 @@ internal static class Ownership
             .ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
 
     /// <summary>Writes the line where it takes effect, then records that a person accepted it.</summary>
+    /// <param name="client">The operator's client for this project.</param>
+    /// <param name="agent">Whose line it is.</param>
+    /// <param name="registryFile">This machine's Agents registry, where the line is written.</param>
+    /// <param name="project">The project open on the surface, or a window onto a broker reached by address.</param>
+    /// <param name="acceptance">What was agreed, and how.</param>
+    /// <param name="cancellationToken">Cancels the calls.</param>
+    /// <param name="done">Told what to say when it is over.</param>
+    /// <returns>When it has been said.</returns>
     /// <remarks>
     /// <para>
-    /// <b>The file first and the record second, and the order is chosen for which half is
-    /// recoverable.</b> A file written with no record leaves the line live and its provenance
-    /// unrecorded, which the next acceptance repairs; a record with no file would claim somebody
+    /// <b>The registry first and the record second, and the order is chosen for which half is
+    /// recoverable.</b> A registry line written with no record leaves the line live and its provenance
+    /// unrecorded, which the next acceptance repairs; a record with no registry line would claim somebody
     /// accepted a line that peers will never read, and nothing repairs a wrong record.
     /// </para>
     /// <para>
@@ -683,20 +679,42 @@ internal static class Ownership
     /// and a failed record after a successful write says both halves, because the line really is on
     /// its way to peers and only the provenance is missing.
     /// </para>
+    /// <para>
+    /// <b>A window onto a broker is no project's name</b>, so that broker's own registry says which project the
+    /// agent's inclusion is under (<see cref="BrokerProject.ForWritingAsync"/>); a broker that cannot be asked writes
+    /// nothing.
+    /// </para>
     /// </remarks>
     internal static async Task AcceptAsync(
-        IApplication app,
         BrokerClient client,
         AgentName agent,
-        string? workspace,
+        string? registryFile,
         string? project,
         OwnershipAcceptance acceptance,
         CancellationToken cancellationToken,
-        Action<Func<CancellationToken, Task>> queue,
         Func<string, Task> done)
     {
+        ArgumentNullException.ThrowIfNull(client);
+        ArgumentNullException.ThrowIfNull(acceptance);
+        ArgumentNullException.ThrowIfNull(done);
+
+        var included = await BrokerDirectory.ReadAsync(
+            async () => await BrokerProject.ForWritingAsync(
+                project,
+                async () => (await client.RegistryAsync(cancellationToken).ConfigureAwait(false))
+                    .Select(row => row.Name.Value)).ConfigureAwait(false))
+            .ConfigureAwait(false);
+
+        if (!included.Reachable)
+        {
+            await done($"Not recorded: which project this broker is could not be read: {Safe.Text(included.Problem!)}")
+                .ConfigureAwait(false);
+
+            return;
+        }
+
         var wrong = await OwnershipLine
-            .WriteAsync(workspace, project, agent, acceptance.Statement, cancellationToken)
+            .WriteAsync(registryFile, included.Value, agent, acceptance.Statement, cancellationToken)
             .ConfigureAwait(false);
 
         if (wrong is not null)
@@ -714,8 +732,8 @@ internal static class Ownership
         if (!outcome.Reachable)
         {
             await done(
-                $"Written to {Safe.Text(OwnershipLine.PathIn(workspace!))}, and it takes effect when "
-                + $"the agent next starts. The broker could not be told a person accepted it: "
+                $"Written to this machine's Agents registry ({Safe.Text(registryFile!)}). {ReachesPeers} "
+                + "The broker could not be told a person accepted it: "
                 + Safe.Text(outcome.Problem!)).ConfigureAwait(false);
 
             return;
@@ -724,94 +742,12 @@ internal static class Ownership
         if (outcome.Value!.Recorded)
         {
             _ = await OwnershipLine
-                .AfterRecordedAsync(workspace, project, agent, acceptance.Statement, cancellationToken)
+                .AfterRecordedAsync(registryFile, included.Value, agent, acceptance.Statement, cancellationToken)
                 .ConfigureAwait(false);
         }
 
         await done(Said(outcome.Value!)).ConfigureAwait(false);
-
-        // **Offered only when it would change something.** A line that already agrees with what peers
-        // read needs no restart, and offering one anyway would spend SPEC.md §12's cost -- the process
-        // holds everything the agent has learned -- to achieve nothing.
-        if (outcome.Value!.Recorded && outcome.Value.Pending)
-        {
-            Restart(app, client, agent, queue, done);
-        }
     }
-
-    /// <summary>Offers the restart that makes an accepted line the one peers read.</summary>
-    /// <param name="app">The application the dialog opens in.</param>
-    /// <param name="client">The operator's client for this project.</param>
-    /// <param name="agent">Whose line it is.</param>
-    /// <param name="queue">Runs the start, so the caller can wait for it.</param>
-    /// <param name="done">Told what to say when it is over.</param>
-    /// <remarks>
-    /// <para>
-    /// <b>Offered rather than done.</b> SPEC.md §12 says what stopping an agent costs: the process is
-    /// what held everything it had learned. Accepting a sentence about scope is not a reason to spend
-    /// that without asking, so the safe answer is first and leaving it is a complete outcome rather
-    /// than a failure -- the roster carries the pending mark until the agent comes back on its own.
-    /// </para>
-    /// <para>
-    /// <b>It starts rather than stops.</b> <c>Operators.Start</c> is what this surface has, and it
-    /// launches a catalogued role without a registry lookup. An agent already running
-    /// is asked for a turn instead, which is why the report says what was asked for rather than
-    /// claiming the line is now live.
-    /// </para>
-    /// </remarks>
-    private static void Restart(
-        IApplication app,
-        BrokerClient client,
-        AgentName agent,
-        Action<Func<CancellationToken, Task>> queue,
-        Func<string, Task> done)
-    {
-        var asking = Prompting.Choose(RestartTitle, Restarted(agent), [LeaveIt, RestartIt]);
-        var open = Prompting.Open(app, asking);
-
-        asking.Done += (_, chosen) =>
-        {
-            Prompting.Close(app, open);
-
-            if (!string.Equals(chosen, RestartIt, StringComparison.Ordinal))
-            {
-                _ = done(NotRestarted);
-
-                return;
-            }
-
-            // **On the surface's own work queue and never a bare Task.Run.** `Shell.Settled` is what
-            // makes every driven test deterministic. This handler runs on the main loop, so queueing from
-            // it is the ordinary route.
-            queue(async t =>
-            {
-                var read = await BrokerDirectory.ReadAsync(
-                    async () => await client
-                        .StartAsync(agent, "a person accepted what it owns", t)
-                        .ConfigureAwait(false))
-                    .ConfigureAwait(false);
-
-                await done(read.Reachable
-                    ? Restarting
-                    : $"Not restarted: {Safe.Text(read.Problem!)}").ConfigureAwait(false);
-            });
-        };
-    }
-
-    /// <summary>What the person reads before the restart.</summary>
-    /// <param name="agent">Whose line it is.</param>
-    /// <returns>The description.</returns>
-    internal static string Restarted(AgentName agent) =>
-        $"""
-         {Safe.Text(agent.Value)}
-
-         The line is recorded, and peers do not read it yet: the registry is filled from an agent's
-         launch configuration when it attaches, so it takes effect at its next start.
-
-         Starting it now makes that happen immediately. It costs whatever that session had in
-         progress -- an agent's process is what holds everything it has learned -- so leaving it is
-         an ordinary answer, and the roster marks the line as accepted until the two agree.
-         """;
 
     /// <summary>What to put on the message line.</summary>
     /// <param name="record">What came back.</param>
@@ -838,6 +774,7 @@ internal static class Ownership
             ? "no line for this agent"
             : $"'{Safe.Text(record.LiveStatement)}'";
 
-        return $"Recorded. Peers read {live} until it next starts.";
+        return $"Recorded. Peers read {live} until its adapter picks the new one up: within a minute while it runs, or "
+            + "when it next starts.";
     }
 }
