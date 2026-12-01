@@ -1096,11 +1096,10 @@ public static class EnrollCommand
         {
             listed = Enrolment.AgentsOf(node, nodePath);
         }
-        catch (InvalidDataException)
+        catch (InvalidDataException refused)
         {
-            await error.WriteLineAsync(
-                $"{nodePath} has an \"agents\" entry that is not an object. Fix or move it first:\n" +
-                "enrolling would replace it.").ConfigureAwait(false);
+            // Its own words: an `agents` that is not an object, or two keys that are one agent (Enrolment.Canonicalise).
+            await error.WriteLineAsync(refused.Message).ConfigureAwait(false);
 
             return Config;
         }

@@ -238,7 +238,9 @@ internal static partial class Move
 
             string? failed;
 
-            // Asked before anything is held, so a broker slow to answer holds no other writer up.
+            // Asked before the repository's files are held, so a broker slow to answer holds no other writer of them up. The
+            // run's gate is held throughout, which keeps another enrolment or move out while it waits. The apply records only
+            // the addresses asked here: one changed since is refused there.
             var unconfirmed = await ConfirmAddressesAsync(plan, cancellationToken).ConfigureAwait(false);
 
             if (beforeApply is not null)
@@ -268,6 +270,14 @@ internal static partial class Move
                         $"    not included in {project.Value}: {why.TrimEnd('.')}. Once that broker serves it: parley enroll "
                         + $"{Quoting.Flat(plan.Workspace)} --into {project.Value} --broker {Quoting.Flat(address)}")
                         .ConfigureAwait(false);
+
+                    // The command takes no ownership line, and the old entry that held it is gone once the file is
+                    // rewritten, so the line is printed here for the person to keep (review, lens 1, round 2, PR #122).
+                    if (plan.Inclusions.FirstOrDefault(inclusion => inclusion.Project == project)?.Owns is { } owns)
+                    {
+                        await output.WriteLineAsync($"      its ownership line there was: {Quoting.Flat(owns)}")
+                            .ConfigureAwait(false);
+                    }
                 }
 
                 // After the entries, and never a reason the move failed: an approval left under an old name only means the
@@ -974,6 +984,15 @@ internal static partial class Move
             return "its name changed since the plan. Run the plan again";
         }
 
+        // Only the addresses asked about may be recorded (FR-016). Re-planned under the hold, the file may now hold an address
+        // nobody asked, added or changed since; recording it would undo the asking (review, lens 1, round 2, PR #122).
+        if (plan.Inclusions.Any(now => now.Broker is not null
+                && !planned.Inclusions.Any(asked => asked.Project == now.Project
+                    && string.Equals(asked.Broker, now.Broker, StringComparison.Ordinal))))
+        {
+            return "its addresses changed since the plan. Run the move again";
+        }
+
         if (Holder(agents, plan.Identity, plan.Name!) is { } holder)
         {
             return $"another agent on this machine is already called {Quoting.Quoted(plan.Name)}, at {Quoting.Flat(holder)}";
@@ -1046,16 +1065,41 @@ internal static partial class Move
 
         _ = Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(lockPath))!);
 
+        // Through LocalOpen, as every other file here is opened: a link planted at the lock's name is refused, never followed
+        // to wherever it points (review, lens 2, round 2, PR #122). Opened if it is there, made if it is not.
         for (var attempt = 0; ; attempt++)
         {
-            try
+            var (status, held) = LocalOpen.File(lockPath, FileAccess.ReadWrite, FileShare.None);
+
+            switch (status)
             {
-                return new FileStream(lockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+                case LocalOpenStatus.Opened:
+                    return held!;
+                case LocalOpenStatus.Missing:
+                    try
+                    {
+                        return LocalOpen.Create(lockPath);
+                    }
+                    catch (IOException) when (attempt < 40)
+                    {
+                        // Made by another run between the look and the create: look again.
+                        break;
+                    }
+
+                case LocalOpenStatus.Changed or LocalOpenStatus.OffThisMachine:
+                    throw new IOException($"{lockPath} is a link, and Parley does not hold a lock through one");
+                case LocalOpenStatus.NotAFile:
+                    throw new IOException(LocalOpen.NotAFileProblem(lockPath));
+                default:
+                    if (attempt >= 40)
+                    {
+                        throw new IOException($"{lockPath} is held by another run.");
+                    }
+
+                    break;
             }
-            catch (IOException) when (attempt < 40)
-            {
-                await Task.Delay(50, cancellationToken).ConfigureAwait(false);
-            }
+
+            await Task.Delay(50, cancellationToken).ConfigureAwait(false);
         }
     }
 

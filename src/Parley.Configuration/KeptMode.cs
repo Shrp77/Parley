@@ -39,16 +39,34 @@ public static class KeptMode
     /// <summary>Gives a new file the mode of the file it is about to replace, by path.</summary>
     /// <param name="original">The file being replaced; nothing is done when it is not there.</param>
     /// <param name="replacement">The new file.</param>
+    /// <exception cref="IOException">The original is a link.</exception>
+    /// <remarks>
+    /// <b>A link is refused, never read through</b> (review, lens 2, round 2, PR #122). Reading a mode by path follows a
+    /// link, so the new file would take the mode of whatever the link points at, which is not the file being replaced; and
+    /// a link's own mode means nothing. The move's handle path refuses a link at the same place.
+    /// </remarks>
     public static void Copy(string original, string replacement)
     {
         ArgumentNullException.ThrowIfNull(original);
         ArgumentNullException.ThrowIfNull(replacement);
 
-        if (OperatingSystem.IsWindows() || !File.Exists(original))
+        if (OperatingSystem.IsWindows())
         {
             return;
         }
 
-        File.SetUnixFileMode(replacement, File.GetUnixFileMode(original));
+        var file = new FileInfo(original);
+
+        if (file.LinkTarget is not null)
+        {
+            throw new IOException($"{original} is a link, and Parley does not replace a file through one.");
+        }
+
+        if (!file.Exists)
+        {
+            return;
+        }
+
+        File.SetUnixFileMode(replacement, file.UnixFileMode);
     }
 }

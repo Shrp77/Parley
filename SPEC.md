@@ -517,7 +517,11 @@ ordinary agent, and no wire message names a project.** A project appears only be
 
 **The registry is a file on the machine, so it gives no more protection than the file it replaced.** An agent
 that can write there can change its name at its next start, as it could by editing its own `.mcp.json`. What
-has gone is the route from a commit in a repository to a machine's name, memberships and brokers.
+has gone is the route through the `parley` entry: a commit to `.mcp.json` no longer decides a machine's name,
+memberships or brokers, and Parley refuses a setting in that entry. What remains is every other committed file
+that already runs code or sets an environment when a client opens the repository, such as a client's committed
+settings (an `env` there reaches the adapter's environment) and its hooks. Those are the client's trust boundary, and
+Parley does not read them as anything but the environment it was started with.
 
 **Each agent tool takes an optional `project`, and each result names one.** Exchange numbers and conversation
 identifiers are per store and repeat across projects, and a recipient's name can exist in two, so none of them

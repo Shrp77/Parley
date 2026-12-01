@@ -1039,7 +1039,59 @@ public static class Enrolment
             catalogue["agents"] = agents;
         }
 
+        Canonicalise(agents, path);
+
         return agents;
+    }
+
+    /// <summary>Writes each agent's key in an identity's one spelling, where it is, so every writer finds it by that.</summary>
+    /// <param name="agents">The registry's <c>agents</c> object, changed in place.</param>
+    /// <param name="path">Where it came from, for the refusal.</param>
+    /// <exception cref="InvalidDataException">Two keys are one identity.</exception>
+    /// <remarks>
+    /// <para>
+    /// <b>The reader parses a key past case and spacing; every writer looks one up by <see cref="AgentIdentity.ToString"/>.</b>
+    /// A hand-edited upper-case key was therefore never found by a writer, which added a second, lower-case entry beside it,
+    /// and the reader then refused the whole registry as naming one agent twice (review, lens 1, PR #122). Rewriting the key
+    /// here, before any writer looks, keeps the two in agreement, and what is written back is the one spelling.
+    /// </para>
+    /// <para>
+    /// In place, so the file's order is kept. Two keys that are one identity are refused, as the reader refuses them:
+    /// choosing one would be choosing which entry is that agent.
+    /// </para>
+    /// </remarks>
+    internal static void Canonicalise(JsonObject agents, string path)
+    {
+        ArgumentNullException.ThrowIfNull(agents);
+
+        var seen = new HashSet<AgentIdentity>();
+
+        for (var at = 0; at < agents.Count; at++)
+        {
+            var key = agents.GetAt(at).Key;
+
+            if (!AgentIdentity.TryRead(key, out var identity))
+            {
+                continue;
+            }
+
+            if (!seen.Add(identity))
+            {
+                throw new InvalidDataException(
+                    $"{path} lists the agent {identity} more than once, under keys that differ only in case or spacing, "
+                    + "so Parley cannot tell which entry is that agent's. Keep one and remove the other.");
+            }
+
+            var canonical = identity.ToString();
+
+            if (!string.Equals(key, canonical, StringComparison.Ordinal))
+            {
+                var value = agents.GetAt(at).Value;
+
+                agents.RemoveAt(at);
+                agents.Insert(at, canonical, value);
+            }
+        }
     }
 
     /// <summary>Writes a catalogue back.</summary>

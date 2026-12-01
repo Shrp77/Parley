@@ -141,4 +141,32 @@ public sealed class AWrittenConfigurationFileKeepsItsShapeTests : IDisposable
         Assert.Equal(ownerOnly, File.GetUnixFileMode(project));
         Assert.Equal(ownerOnly, File.GetUnixFileMode(settings));
     }
+
+    [Fact]
+    public void A_project_file_that_is_a_link_is_refused_and_what_it_points_at_is_left_alone()
+    {
+        // Reading the mode by path followed the link, so the new file took the mode of whatever it pointed at
+        // (review, lens 2, round 2, PR #122).
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Windows keeps a file's access in its folder's rules, not a mode.");
+
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        var name = ProjectName.Create("orders");
+        var project = ProjectFolder.ConfigurationFor(_root, name);
+        var elsewhere = Path.Combine(_root, "elsewhere.json");
+
+        _ = Directory.CreateDirectory(Path.GetDirectoryName(project)!);
+        File.WriteAllText(elsewhere, "{}\n");
+        File.SetUnixFileMode(elsewhere, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead);
+        _ = File.CreateSymbolicLink(project, elsewhere);
+
+        Assert.ThrowsAny<IOException>(() =>
+            ProjectFolder.Write(_root, new ProjectSettings(name, ProjectFolder.StoreFor(_root, name), "http://127.0.0.1:19100", null)));
+
+        Assert.Equal("{}\n", File.ReadAllText(elsewhere));
+        Assert.NotNull(new FileInfo(project).LinkTarget);
+    }
 }

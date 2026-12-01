@@ -287,6 +287,7 @@ public sealed class TheMoveTests : IDisposable
         Assert.Null(registry.ProjectsOf(Id(InfraId))["acme"].Broker);
         Assert.Contains("not included in beta: ", said, StringComparison.Ordinal);
         Assert.Contains($"--into beta --broker {Remote}", said, StringComparison.Ordinal);
+        Assert.Contains("its ownership line there was: Answers questions about DNS.", said, StringComparison.Ordinal);
 
         Assert.Equal("billing", registry.NameOf(Id(BillingId)));
         Assert.Null(registry.ProjectsOf(Id(BillingId))["acme"].Owns);
@@ -473,6 +474,101 @@ public sealed class TheMoveTests : IDisposable
         Assert.Equal(after, Snapshot());
     }
 
+    [Theory]
+    [InlineData(null, "http://127.0.0.1:19241")]
+    [InlineData(Remote, "http://127.0.0.1:19241")]
+    public async Task An_address_added_or_changed_between_the_plan_and_its_apply_is_refused_and_nothing_written(
+        string? planned, string now)
+    {
+        // Only the addresses the move asked about may be recorded (FR-016): one that appears or changes after the asking
+        // was recorded unasked (review, lens 1, round 2, PR #122).
+        string Entry(string? address) => address is null
+            ? """{ "parley-beta": { "command": "parley-mcp", "env": { "PARLEY_AGENT": "orders" } } }"""
+            : $$"""{ "parley-beta": { "command": "parley-mcp", "env": { "PARLEY_AGENT": "orders", "PARLEY_BROKER": "{{address}}" } } }""";
+
+        Orders_(Entry(planned));
+        OldLines((OrdersId, Orders));
+
+        var output = new StringWriter();
+        Dictionary<string, string>? after = null;
+
+        var code = await Move.RunAsync(
+            Orders, null, apply: true, Registry, Projects, null, null, output, output, Ct,
+            beforeApply: _ =>
+            {
+                Orders_(Entry(now));
+                after = Snapshot();
+
+                return Task.CompletedTask;
+            });
+
+        Assert.True(code == 78, output.ToString());
+        Assert.Contains("its addresses changed since the plan. Run the move again", output.ToString(), StringComparison.Ordinal);
+        Assert.Equal(after, Snapshot());
+    }
+
+    // ---- a key spelled another way is the same agent to every writer (review, lens 1, round 2, PR #122) ----
+
+    private string[] Keys() =>
+        [.. StrictJson.Parse(File.ReadAllText(Registry))!["agents"]!.AsObject().Select(pair => pair.Key)];
+
+    [Fact]
+    public async Task An_upper_case_old_key_is_moved_into_one_entry_under_its_canonical_key()
+    {
+        // Every writer looked the agent up by its lower-case key, so the move added a second entry beside the hand-edited
+        // one, and the reader then refused the whole registry as naming one agent twice.
+        Orders_("""{ "parley-acme": { "command": "parley-mcp", "env": { "PARLEY_AGENT": "orders" } } }""");
+        OldLines((OrdersId.ToUpperInvariant(), Orders));
+
+        var (code, said, complained) = await MoveAsync("--apply");
+
+        Assert.True(code == 0, $"exit {code}\n{complained}\n{said}");
+        Assert.Equal([OrdersId], Keys());
+        Assert.Equal("orders", ReadRegistry().NameOf(Id(OrdersId)));
+    }
+
+    [Fact]
+    public async Task Enrolling_a_checkout_listed_under_an_upper_case_key_finds_it_and_writes_the_key_canonically()
+    {
+        Orders_("""{ "parley": { "command": "parley-mcp" } }""");
+        File.WriteAllText(Registry, $$"""
+            { "agents": { "{{OrdersId.ToUpperInvariant()}}": { "name": "orders", "command": "claude", "workspace": {{JsonValue.Create(Orders).ToJsonString()}}, "projects": {} } } }
+            """);
+
+        var output = new StringWriter();
+        var error = new StringWriter();
+
+        var code = await EnrollCommand.RunAsync(
+            [Orders], selectAll: null, new Resolved(Registry, ValueSource.Argument), output, error, Ct, Projects);
+
+        Assert.True(code == 0, $"exit {code}\n{error}\n{output}");
+        Assert.DoesNotContain("already called", error.ToString() + output, StringComparison.Ordinal);
+        Assert.Equal([OrdersId], Keys());
+        Assert.Equal("orders", ReadRegistry().NameOf(Id(OrdersId)));
+    }
+
+    [Fact]
+    public async Task Enrolling_under_another_name_a_checkout_listed_under_an_upper_case_key_is_refused_as_that_agent()
+    {
+        // Enrol's own lookup and HeldByAnother compared the key's text: with another name, nothing matched, and a second
+        // entry for the same agent was written beside the first.
+        Orders_("""{ "parley": { "command": "parley-mcp" } }""");
+        File.WriteAllText(Registry, $$"""
+            { "agents": { "{{OrdersId.ToUpperInvariant()}}": { "name": "orders", "command": "claude", "workspace": {{JsonValue.Create(Orders).ToJsonString()}}, "projects": {} } } }
+            """);
+        var before = File.ReadAllBytes(Registry);
+
+        var output = new StringWriter();
+        var error = new StringWriter();
+
+        var code = await EnrollCommand.RunAsync(
+            [Orders, "--name", "shipping"], selectAll: null, new Resolved(Registry, ValueSource.Argument), output, error, Ct, Projects);
+
+        Assert.True(code == 78, $"exit {code}\n{error}\n{output}");
+        Assert.Contains("this agent is already called 'orders'", error.ToString() + output, StringComparison.Ordinal);
+        Assert.Equal(before, File.ReadAllBytes(Registry));
+    }
+
     // ---- one move at a time, on a machine with no root too (review, lens 1, PR #122) ----
 
     [Fact]
@@ -490,6 +586,28 @@ public sealed class TheMoveTests : IDisposable
             Assert.Contains("Another enrolment or move is changing this machine's registry", complained, StringComparison.Ordinal);
         }
 
+        Assert.Equal(before, Snapshot());
+    }
+
+    [Fact]
+    public async Task A_link_planted_at_the_moves_lock_is_refused_and_not_followed()
+    {
+        // The lock was opened by plain path with OpenOrCreate, which follows a link (review, lens 2, round 2, PR #122).
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Making a link needs a privilege on Windows that a test run need not have.");
+
+        Fixture();
+
+        var victim = Path.Combine(_root, "elsewhere", "victim.txt");
+
+        Write(victim, "kept");
+        _ = File.CreateSymbolicLink(Registry + ".lock", victim);
+
+        var before = Snapshot();
+        var (code, said, complained) = await MoveAsync("--apply");
+
+        Assert.True(code == 78, $"exit {code}\n{complained}\n{said}");
+        Assert.Contains("is a link", complained, StringComparison.Ordinal);
+        Assert.Equal("kept", File.ReadAllText(victim));
         Assert.Equal(before, Snapshot());
     }
 

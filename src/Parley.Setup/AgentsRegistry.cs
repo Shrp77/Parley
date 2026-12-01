@@ -101,7 +101,7 @@ internal static class AgentsRegistry
                 + $"{Quoting.Flat(other)}. Choose another name, or rename that one first.";
         }
 
-        var key = identity.ToString();
+        var key = KeyOf(agents, identity);
 
         if (!agents.ContainsKey(key))
         {
@@ -181,7 +181,7 @@ internal static class AgentsRegistry
                 + $"{Quoting.Flat(other)}. Choose another name with --name, or rename that one first.";
         }
 
-        var key = identity.ToString();
+        var key = KeyOf(agents, identity);
 
         if (agents.ContainsKey(key) && agents[key] is not JsonObject)
         {
@@ -277,7 +277,7 @@ internal static class AgentsRegistry
     {
         ArgumentNullException.ThrowIfNull(agents);
 
-        return agents[identity.ToString()] is JsonObject agent
+        return agents[KeyOf(agents, identity)] is JsonObject agent
             && agent["projects"] is JsonObject projects
             && projects.ContainsKey(project.Value)
             && projects[project.Value] is not JsonObject
@@ -373,7 +373,7 @@ internal static class AgentsRegistry
 
         // A `projects` that is not an object may hold inclusions this cannot read; forgetting the agent would drop them
         // unseen (review, lens 1, PR #122).
-        if (agents[identity.ToString()] is JsonObject agent && agent.ContainsKey("projects") && agent["projects"] is not JsonObject)
+        if (agents[KeyOf(agents, identity)] is JsonObject agent && agent.ContainsKey("projects") && agent["projects"] is not JsonObject)
         {
             return "its projects in this machine's registry are not an object, so whether it is still in any cannot be "
                 + "told. Fix them by hand first.";
@@ -385,7 +385,7 @@ internal static class AgentsRegistry
                 + " on this machine. Take it out of each first.";
         }
 
-        agents.Remove(identity.ToString());
+        agents.Remove(KeyOf(agents, identity));
 
         return null;
     }
@@ -432,7 +432,7 @@ internal static class AgentsRegistry
 
     private static JsonObject? Entry(JsonObject agents, AgentIdentity identity, bool create)
     {
-        var key = identity.ToString();
+        var key = KeyOf(agents, identity);
 
         if (agents[key] is JsonObject agent)
         {
@@ -474,11 +474,47 @@ internal static class AgentsRegistry
         return projects;
     }
 
+    /// <summary>The key an agent's entry is under, rewritten to the identity's one spelling where it stands.</summary>
+    /// <param name="agents">The registry's <c>agents</c> object, changed in place when a key is spelled another way.</param>
+    /// <param name="identity">Which agent.</param>
+    /// <returns>The canonical key, whether or not an entry is there.</returns>
+    /// <remarks>
+    /// <b>By parsed identity, as the reader finds an entry</b>, never by the key's text: a hand-edited upper-case key was
+    /// otherwise missed and a second entry written beside it, which the reader then refused as one agent named twice
+    /// (review, lens 1 and lens 2, round 2, PR #122). <see cref="Enrolment.Canonicalise"/> does the same for a whole file
+    /// as a writer reads it; this holds when a caller hands in an object that did not come through there.
+    /// </remarks>
+    private static string KeyOf(JsonObject agents, AgentIdentity identity)
+    {
+        var canonical = identity.ToString();
+
+        if (agents.ContainsKey(canonical))
+        {
+            return canonical;
+        }
+
+        for (var at = 0; at < agents.Count; at++)
+        {
+            var (key, value) = agents.GetAt(at);
+
+            if (AgentIdentity.TryRead(key, out var spelled) && spelled == identity)
+            {
+                agents.RemoveAt(at);
+                agents.Insert(at, canonical, value);
+
+                break;
+            }
+        }
+
+        return canonical;
+    }
+
     private static string? HeldByAnother(JsonObject agents, AgentIdentity identity, string name)
     {
         foreach (var (key, value) in agents)
         {
-            if (string.Equals(key, identity.ToString(), StringComparison.Ordinal) || value is not JsonObject other)
+            // By parsed identity: the same agent under a key spelled another way is not another agent.
+            if ((AgentIdentity.TryRead(key, out var holder) && holder == identity) || value is not JsonObject other)
             {
                 continue;
             }

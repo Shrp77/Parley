@@ -223,6 +223,27 @@ public sealed partial class AgentsRegistryWritesTests : IDisposable
     }
 
     [Fact]
+    public void An_entry_under_an_upper_case_key_is_the_same_agent_to_every_writer()
+    {
+        // Handed in directly, not through Enrolment.AgentsOf: AgentsRegistry finds the entry by parsed identity itself.
+        var agents = new JsonObject
+        {
+            [Infra.ToUpperInvariant()] = JsonNode.Parse("""{ "name": "infra", "command": "claude", "workspace": "C:/src/infra", "projects": {} }"""),
+        };
+
+        Assert.Contains(
+            "this agent is already called 'infra'",
+            AgentsRegistry.EnrolRefusal(agents, Identity(Infra), "shipping", launchNamesProjects: false),
+            StringComparison.Ordinal);
+
+        Assert.Null(AgentsRegistry.Enrol(agents, Identity(Infra), "infra", "C:/src/infra", launchNamesProjects: false));
+        Assert.True(AgentsRegistry.Include(agents, Identity(Infra), Acme));
+
+        Assert.Equal([Infra], agents.Select(pair => pair.Key));
+        Assert.NotNull(agents[Infra]!["projects"]!["acme"]);
+    }
+
+    [Fact]
     public void An_inclusion_that_is_not_an_object_is_refused_as_a_hand_edit_and_kept()
     {
         var agents = new JsonObject();
