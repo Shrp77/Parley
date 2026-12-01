@@ -131,6 +131,32 @@ public sealed class WorkToCarryOnTests : IDisposable
     }
 
     [Fact]
+    public async Task A_request_to_a_role_is_one_request_however_many_it_reached()
+    {
+        // A Request to a role opens an exchange per member under one request_group (SPEC.md §5.5): it is still one request,
+        // so it excuses one owed exchange, not one per member.
+        _ = await CollectedAsync(Orders, Billing, "rounding", "is the total gross or net?");
+        _ = await CollectedAsync(Inventory, Billing, "rounding", "which rounding rule applies?");
+
+        foreach (var member in new[] { Orders, Inventory })
+        {
+            var opened = await _exchanges.TryOpenAsync(
+                Billing, member, T0, MessageIdentity.ComputeRequest(Billing, member, Work.Request("which year?")),
+                "rounding", requestGroup: "g1", cancellationToken: Token);
+
+            Assert.True(opened.Succeeded, $"the fixture's role request to {member} was refused");
+
+            var sent = await _messages.AppendAsync(
+                opened.Exchange!.Id, MessageType.Request, Billing, member, Work.Model, Work.Request("which year?"), T0,
+                cancellationToken: Token);
+
+            Assert.True(await _messages.MarkDeliveredAsync(sent.Message.Id, T0, Token));
+        }
+
+        Assert.Equal(1, await CountAsync(Billing));
+    }
+
+    [Fact]
     public async Task More_requests_of_its_own_than_owed_in_one_conversation_take_nothing_from_another()
     {
         // In "rounding" billing owes one and has asked twice: nothing to tell there, and the spare excuse must not reach

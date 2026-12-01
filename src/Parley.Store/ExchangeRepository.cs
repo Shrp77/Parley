@@ -254,7 +254,8 @@ public sealed class ExchangeRepository(SqliteConnection connection)
     /// so each of the agent's own open requests in a conversation excuses at most one owed exchange there: an agent that
     /// owes two and asked about one is still told of the other. That errs toward telling, which costs a turn, rather than
     /// toward silence, which strands the work. Matched by conversation, because the broker files what a request leads to
-    /// in the request's conversation (§5.0).
+    /// in the request's conversation (§5.0). A Request to a role opens an exchange per member under one
+    /// <c>request_group</c> (§5.5), and is still one request, so it is counted once.
     /// </para>
     /// <para>
     /// <b>Not collected yet.</b> A message waiting on the exchange is told as mail, and collecting it comes first.
@@ -273,7 +274,8 @@ public sealed class ExchangeRepository(SqliteConnection connection)
                 """
                 SELECT COALESCE(SUM(max(0, owed_here - asked_here)), 0)
                   FROM (SELECT count(*) AS owed_here,
-                               (SELECT count(*) FROM exchanges asked
+                               (SELECT count(DISTINCT coalesce(asked.request_group, 'exchange:' || asked.id))
+                                  FROM exchanges asked
                                  WHERE asked.state = 'OPEN'
                                    AND asked.conversation_id = owed.conversation_id
                                    AND asked.requester = @Agent
