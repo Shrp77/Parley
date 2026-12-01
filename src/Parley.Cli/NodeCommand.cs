@@ -591,8 +591,8 @@ public static class NodeCommand
         foreach (var unread in announceable.Unread)
         {
             await output.WriteLineAsync(
-                $"  {Inert.Line(unread.Workspace)}: its launch configuration could not be read, so nothing it answers "
-                + $"to is offered. {Inert.Line(unread.Problem)}")
+                $"  {Inert.Line(unread.Workspace ?? unread.Identity.ToString())}: its entry in this machine's Agents "
+                + $"registry cannot be used, so it is not offered. {Inert.Line(unread.Problem)}")
                 .ConfigureAwait(false);
         }
 

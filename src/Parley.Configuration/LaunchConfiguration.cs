@@ -37,7 +37,8 @@ public sealed record LaunchConfiguration
     public const string IdentityMember = "parleyAgentId";
 
     /// <summary>The one key an entry starting Parley's adapter has.</summary>
-    public const string EntryKey = "parley";
+    /// <remarks>Spelled once, in <see cref="LaunchKey"/>, until T032 retires it and the spelling moves here.</remarks>
+    public const string EntryKey = LaunchKey.Unnamed;
 
     private LaunchConfiguration(AgentIdentity identity, bool isOld)
     {
