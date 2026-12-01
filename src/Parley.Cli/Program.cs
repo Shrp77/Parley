@@ -1417,6 +1417,21 @@ if (verb == "up" && rest.Length == 0
         .ConfigureAwait(false);
 }
 
+// **Said when only the person's PARLEY_BROKER kept `up` from being the machine's one node** (review, lens 1, PR #122). A
+// variable set long ago in a shell or the account's environment, which the `--agent-only` autostart entry also inherits,
+// otherwise turned the node into one broker's loop with nothing said, and every other project's agents went unstarted.
+if (verb == "up" && rest.Length == 0
+    && string.IsNullOrWhiteSpace(projectName)
+    && string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(EnrollmentPlan.ProjectVariable))
+    && string.IsNullOrWhiteSpace(brokerAddress)
+    && Environment.GetEnvironmentVariable(BrokerEndpoint.Variable) is { Length: > 0 } diverted)
+{
+    await Console.Error.WriteLineAsync(
+        $"{BrokerEndpoint.Variable} is set to {Inert.Line(diverted)}, so this node joins only that broker, not every "
+        + $"project in this machine's Agents registry. Unset {BrokerEndpoint.Variable} to run this machine's one node.")
+        .ConfigureAwait(false);
+}
+
 // **`parley waiting` with no agent asks about the agent this repository is, in every project this machine includes it in**,
 // read from the Agents registry as the adapter reads it (`WaitingHere`). The plugin's waiting hook asks this, because a
 // repository's .mcp.json no longer names its agent or its projects. Answered before a project is chosen, as `up` is: an

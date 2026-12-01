@@ -223,6 +223,31 @@ public sealed partial class AgentsRegistryWritesTests : IDisposable
     }
 
     [Fact]
+    public void An_inclusion_that_is_not_an_object_is_refused_as_a_hand_edit_and_kept()
+    {
+        var agents = new JsonObject();
+
+        Assert.Null(AgentsRegistry.Enrol(agents, Identity(Infra), "infra", "C:/src/infra"));
+        agents[Infra]!["projects"]!["acme"] = "hand edited";
+
+        Assert.Contains("not an object", AgentsRegistry.IncludeRefusal(agents, Identity(Infra), Acme), StringComparison.Ordinal);
+        Assert.False(AgentsRegistry.Include(agents, Identity(Infra), Acme, "http://127.0.0.1:19100"));
+        Assert.Equal("hand edited", agents[Infra]!["projects"]!["acme"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public void Forgetting_an_agent_whose_projects_are_not_an_object_is_refused()
+    {
+        var agents = new JsonObject();
+
+        Assert.Null(AgentsRegistry.Enrol(agents, Identity(Infra), "infra", "C:/src/infra"));
+        agents[Infra]!["projects"] = new JsonArray("acme");
+
+        Assert.Contains("not an object", AgentsRegistry.Forget(agents, Identity(Infra)), StringComparison.Ordinal);
+        Assert.NotNull(agents[Infra]);
+    }
+
+    [Fact]
     public void An_entry_that_is_not_an_object_is_left_for_the_person_to_see()
     {
         var agents = new JsonObject { [Infra] = "hand edited" };

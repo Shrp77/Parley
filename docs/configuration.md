@@ -360,6 +360,10 @@ parley autostart install --agent-only        # or at every logon, on a machine w
 
 `autossh`, a systemd unit or a scheduled task keeps the tunnel up across a reboot.
 
+The agent's address lives in this machine's Agents registry, so the node needs nothing else. Do not
+also set `PARLEY_BROKER` for it: with that set, `parley up` joins only the broker it names instead
+of every project the registry includes, and says so when it starts.
+
 ### Watching a remote broker from a machine with no projects
 
 The terminal and the web console list the projects this machine has. A laptop that only watches a

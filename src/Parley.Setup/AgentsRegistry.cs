@@ -238,6 +238,12 @@ internal static class AgentsRegistry
     {
         ArgumentNullException.ThrowIfNull(agents);
 
+        // A hand edit is never written over: it is refused, and the caller says so (IncludeRefusal).
+        if (IncludeRefusal(agents, identity, project) is not null)
+        {
+            return false;
+        }
+
         if (Projects(agents, identity, create: true) is not { } projects)
         {
             return false;
@@ -255,6 +261,29 @@ internal static class AgentsRegistry
         }
 
         return true;
+    }
+
+    /// <summary>Why <see cref="Include"/> would refuse because of a hand edit, asked before anything else is written.</summary>
+    /// <param name="agents">The registry's <c>agents</c> object.</param>
+    /// <param name="identity">Which agent.</param>
+    /// <param name="project">The project it is being included in.</param>
+    /// <returns>Null when it can be included, or a sentence saying why not.</returns>
+    /// <remarks>
+    /// An inclusion that is there but not an object is somebody's hand edit, which the reader reports; writing a fresh
+    /// one over it would lose what they wrote and hide that it was ever there (review, lens 1, PR #122). Refused as
+    /// <see cref="EnrolRefusal"/> refuses a <c>projects</c> that is not an object.
+    /// </remarks>
+    public static string? IncludeRefusal(JsonObject agents, AgentIdentity identity, ProjectName project)
+    {
+        ArgumentNullException.ThrowIfNull(agents);
+
+        return agents[identity.ToString()] is JsonObject agent
+            && agent["projects"] is JsonObject projects
+            && projects.ContainsKey(project.Value)
+            && projects[project.Value] is not JsonObject
+                ? $"its inclusion in {Quoting.Quoted(project.Value)} in this machine's registry is not an object. Fix it "
+                  + "by hand first."
+                : null;
     }
 
     /// <summary>Records an agent's ownership line in one project.</summary>
@@ -341,6 +370,14 @@ internal static class AgentsRegistry
     public static string? Forget(JsonObject agents, AgentIdentity identity)
     {
         ArgumentNullException.ThrowIfNull(agents);
+
+        // A `projects` that is not an object may hold inclusions this cannot read; forgetting the agent would drop them
+        // unseen (review, lens 1, PR #122).
+        if (agents[identity.ToString()] is JsonObject agent && agent.ContainsKey("projects") && agent["projects"] is not JsonObject)
+        {
+            return "its projects in this machine's registry are not an object, so whether it is still in any cannot be "
+                + "told. Fix them by hand first.";
+        }
 
         if (Projects(agents, identity, create: false) is { Count: > 0 } projects)
         {

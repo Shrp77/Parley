@@ -114,6 +114,115 @@ public sealed class OneVerbEnrolmentTests : IDisposable
         Assert.Contains("Acme.Billing", written, StringComparison.OrdinalIgnoreCase);
     }
 
+    // ---- a run that stops partway records what it did (review, lens 1, PR #122) ----
+
+    /// <summary>The identity each agent in the registry has, by the folder it was enrolled from.</summary>
+    private Dictionary<string, string> Recorded()
+    {
+        var path = Path.Combine(_root, "node.json");
+
+        if (!File.Exists(path))
+        {
+            return [];
+        }
+
+        return JsonNode.Parse(File.ReadAllText(path))!["agents"]!.AsObject()
+            .ToDictionary(
+                agent => Path.GetFileName(agent.Value!["workspace"]!.GetValue<string>().TrimEnd('/', '\\')),
+                agent => agent.Key,
+                StringComparer.OrdinalIgnoreCase);
+    }
+
+    private static string? IdentityIn(string repository) =>
+        File.Exists(LaunchFile(repository))
+            ? JsonNode.Parse(File.ReadAllText(LaunchFile(repository)))?["parleyAgentId"]?.GetValue<string>()
+            : null;
+
+    [Fact]
+    public async Task A_run_stopped_by_a_bad_repository_records_the_ones_it_already_wrote()
+    {
+        // The repro: earlier rows had their files written and printed "node.json: add", then a later row's unreadable
+        // .mcp.json returned before the registry was written, so they were enrolled nowhere.
+        var bad = Path.Combine(Checkouts, "Zeta.Bad");
+
+        Repository("Zeta.Bad");
+        File.WriteAllText(LaunchFile(bad), "{ \"mcpServers\": ");
+
+        var (code, said, complained) = await RunAsync(selectAll: true, describe: false, Checkouts);
+
+        Assert.True(code == 78, $"exit {code}. stderr:\n{complained}\nstdout:\n{said}");
+
+        var recorded = Recorded();
+
+        foreach (var done in new[] { "Acme.Billing", "Acme.Orders" })
+        {
+            var identity = IdentityIn(Path.Combine(Checkouts, done));
+
+            Assert.NotNull(identity);
+            Assert.True(recorded.TryGetValue(done, out var listed), $"{done} has an identity and no line in node.json");
+            Assert.Equal(identity, listed);
+        }
+
+        Assert.DoesNotContain("Zeta.Bad", recorded.Keys);
+        Assert.Contains("Done before it, and recorded in", complained, StringComparison.Ordinal);
+        Assert.Contains("Not done: ", complained, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_rescan_stopped_by_a_name_another_agent_holds_records_the_new_repository_before_it()
+    {
+        // EnrolRefusal, asked per row as its files are decided: a name an agent elsewhere on this machine already holds
+        // (renamed to it by hand, or enrolled from a folder this scan does not reach).
+        var (first, _, firstComplaint) = await RunAsync(selectAll: true, describe: false, Checkouts);
+
+        Assert.True(first == 0, firstComplaint);
+
+        var path = Path.Combine(_root, "node.json");
+        var holder = Parley.Core.AgentIdentity.Mint();
+
+        MachineRegistry.Enrol(path, holder, "zeta-new", Path.Combine(_root, "elsewhere", "zeta"));
+        Repository("Acme.New");
+        Repository("Zeta.New");
+
+        var (code, said, complained) = await RunAsync(selectAll: true, describe: false, Checkouts);
+
+        Assert.True(code == 78, $"exit {code}. stderr:\n{complained}\nstdout:\n{said}");
+
+        var identity = IdentityIn(Path.Combine(Checkouts, "Acme.New"));
+
+        Assert.NotNull(identity);
+        Assert.Equal(identity, Recorded()["Acme.New"]);
+        Assert.Contains("Not done: zeta-new", complained, StringComparison.Ordinal);
+        Assert.Equal("zeta-new", JsonNode.Parse(File.ReadAllText(path))!["agents"]![holder.ToString()]!["name"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task Renaming_keeps_the_registrys_byte_order_mark_and_line_endings()
+    {
+        // --leave, --rename and --forget wrote the registry back with neither (review, lens 1, PR #122).
+        var (first, _, firstComplaint) = await RunAsync(selectAll: true, describe: false, Checkouts);
+
+        Assert.True(first == 0, firstComplaint);
+
+        var path = Path.Combine(_root, "node.json");
+        var crlf = File.ReadAllText(path).ReplaceLineEndings("\r\n");
+
+        File.WriteAllBytes(path, [0xEF, 0xBB, 0xBF, .. System.Text.Encoding.UTF8.GetBytes(crlf)]);
+
+        var (code, said, complained) = await RunAsync(
+            null, false, "--rename", Path.Combine(Checkouts, "Acme.Orders"), "--name", "renamed");
+
+        Assert.True(code == 0, $"exit {code}. stderr:\n{complained}\nstdout:\n{said}");
+
+        var bytes = File.ReadAllBytes(path);
+        var text = System.Text.Encoding.UTF8.GetString(bytes, 3, bytes.Length - 3);
+
+        Assert.Equal(new byte[] { 0xEF, 0xBB, 0xBF }, bytes[..3]);
+        Assert.Contains("renamed", text, StringComparison.Ordinal);
+        Assert.Contains("\r\n", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("\n", text.Replace("\r\n", string.Empty, StringComparison.Ordinal), StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task It_says_what_enrolling_costs_before_it_configures_anything()
     {

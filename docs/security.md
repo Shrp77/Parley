@@ -144,8 +144,17 @@ Use an SSH tunnel:
 ssh -N -L 19100:127.0.0.1:19100 you@the-broker-machine
 ```
 
-Then point `PARLEY_BROKER` at your end. A tunnel adds the authentication and encryption that the
-protocol lacks and leaves no listening socket on the network. A bind address adds neither.
+Then use your end of the tunnel as the broker's address. For an agent on this machine, add it to
+the project by that address: `parley enroll <folder> --into <project> --broker
+http://127.0.0.1:19100`. The address is kept in this machine's Agents registry, and Parley asks
+that broker which project it serves before it records it. For the terminal or the web console, give
+the same address with `--broker`, or set `PARLEY_BROKER` in your own shell. Do not put
+`PARLEY_BROKER` in a repository's `.mcp.json`: Parley refuses a setting there. Also, a
+`PARLEY_BROKER` left set when you start `parley up` makes the node join only that broker, and it
+says so when it starts.
+
+A tunnel adds the authentication and encryption that the protocol lacks and leaves no listening
+socket on the network. A bind address adds neither.
 
 A project keeps the loopback port it was given when it was named, and no command moves it. You
 can set a non-loopback address by hand in `project.json`, for a private network you control. The

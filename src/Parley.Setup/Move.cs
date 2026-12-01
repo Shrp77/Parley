@@ -133,7 +133,28 @@ internal static partial class Move
         }
 
         // Held for the whole run when it writes, as every enrolment holds it, so an enrolment cannot interleave with a move.
-        using var gate = apply ? await Catalogues.GateAsync(manifestPath, cancellationToken).ConfigureAwait(false) : null;
+        // A machine with no root has no gate, so a move holds one beside the registry instead: two moves at once would
+        // each plan from what the other was about to change (review, lens 1, PR #122).
+        IDisposable? gate = null;
+
+        if (apply)
+        {
+            try
+            {
+                gate = await Catalogues.GateAsync(manifestPath, cancellationToken).ConfigureAwait(false)
+                    ?? await MoveHoldAsync(registryPath, cancellationToken).ConfigureAwait(false);
+            }
+            catch (IOException held)
+            {
+                await error.WriteLineAsync(
+                    $"Another enrolment or move is changing this machine's registry ({OneSentence(held.Message)}) Wait for it "
+                    + "to finish, then run this again. Nothing was changed.").ConfigureAwait(false);
+
+                return Config;
+            }
+        }
+
+        using var gated = gate;
 
         await output.WriteLineAsync($"node catalogue: {registryPath}").ConfigureAwait(false);
 
@@ -996,6 +1017,36 @@ internal static partial class Move
         ReplaceWhole(launchHeld, launchPath, plan.LaunchText!, Enrolment.HeldHasByteOrderMark(launchHeld));
 
         return null;
+    }
+
+    /// <summary>Takes the move's own hold, for a machine with no root to take the enrolment gate in.</summary>
+    /// <param name="registryPath">This machine's Agents registry.</param>
+    /// <param name="cancellationToken">Stops the waiting.</param>
+    /// <returns>The hold, until it is disposed.</returns>
+    /// <exception cref="IOException">Another move held it throughout.</exception>
+    /// <remarks>
+    /// A lock file beside the registry rather than the registry itself: the move replaces the registry by renaming a new
+    /// file over it, which an exclusive handle on it would refuse. The file is left in place, as every lock file here is,
+    /// because deleting one on release lets a second run open a new file under the same name while the first still holds
+    /// the old.
+    /// </remarks>
+    private static async Task<IDisposable> MoveHoldAsync(string registryPath, CancellationToken cancellationToken)
+    {
+        var lockPath = registryPath + ".lock";
+
+        _ = Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(lockPath))!);
+
+        for (var attempt = 0; ; attempt++)
+        {
+            try
+            {
+                return new FileStream(lockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+            }
+            catch (IOException) when (attempt < 40)
+            {
+                await Task.Delay(50, cancellationToken).ConfigureAwait(false);
+            }
+        }
     }
 
     /// <summary>Asks each broker an old entry gave an address for whether it serves that project.</summary>

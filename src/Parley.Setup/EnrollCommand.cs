@@ -1059,11 +1059,16 @@ public static class EnrollCommand
 
         JsonObject? node;
 
+        string? nodeText = null;
+
         try
         {
-            node = nodeHeld is null
-                ? ReadNode(nodePath)
-                : ReadNodeText(await Enrolment.ReadHeldAsync(nodeHeld, cancellationToken).ConfigureAwait(false));
+            if (nodeHeld is not null)
+            {
+                nodeText = await Enrolment.ReadHeldAsync(nodeHeld, cancellationToken).ConfigureAwait(false);
+            }
+
+            node = nodeHeld is null ? ReadNode(nodePath) : ReadNodeText(nodeText!);
         }
         catch (InvalidDataException)
         {
@@ -1139,6 +1144,33 @@ public static class EnrollCommand
         // yet include: the files first, the start last.
         var enrolled = new List<string>();
 
+        // The registry, written once for every row whose files were written. Also reached when a later row stops the
+        // run: the rows before it have their files and have printed "node.json: add", and since 034 the registry is the
+        // only record of membership, so leaving it unwritten left them enrolled nowhere (review, lens 1, PR #122).
+        async Task<bool> WriteRegistryAsync()
+        {
+            if (!nodeChanged)
+            {
+                return true;
+            }
+
+            try
+            {
+                await Enrolment.OverwriteRegistryAsync(nodeHeld, nodePath, node, nodeText, cancellationToken)
+                    .ConfigureAwait(false);
+
+                await output.WriteLineAsync($"\nUpdated {nodePath}").ConfigureAwait(false);
+
+                return true;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                await error.WriteLineAsync($"Could not write {nodePath}: {ex.Message}").ConfigureAwait(false);
+
+                return false;
+            }
+        }
+
         foreach (var entry in entries)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -1169,8 +1201,10 @@ public static class EnrollCommand
 
                 // Asked here, once the repository has said which agent it is and before either file is written, so a
                 // refused name leaves the repository as it was and the run stops saying why.
-                if (AgentsRegistry.EnrolRefusal(
-                        listed, decided.Identity, entry.Agent, LaunchConfiguration.NamesProjects(launch)) is { } refused)
+                if ((AgentsRegistry.EnrolRefusal(
+                            listed, decided.Identity, entry.Agent, LaunchConfiguration.NamesProjects(launch))
+                        ?? (project is null ? null : AgentsRegistry.IncludeRefusal(listed, decided.Identity, project.Name)))
+                    is { } refused)
                 {
                     throw new InvalidDataException(refused) { Data = { [RegistryRefused] = true } };
                 }
@@ -1233,22 +1267,32 @@ public static class EnrollCommand
                         : $"{entry.Agent}: {launchPath} cannot be merged into — {OneSentence(ex.Message)}\n"
                           + "Fix or move it first; enrolling would replace what is there.").ConfigureAwait(false);
 
-                // Say where it stopped. The rows already done have printed themselves; the ones never reached are
-                // named, because silence makes them indistinguishable.
+                // The rows already done are recorded, so what they printed is true: their files are written, and the
+                // registry is the only record that they are this machine's agents.
+                if (write && !await WriteRegistryAsync().ConfigureAwait(false))
+                {
+                    return IoError;
+                }
+
+                // Say plainly which were done and which were not.
+                if (enrolled.Count > 0)
+                {
+                    await error.WriteLineAsync(
+                        $"\nDone before it, and recorded in {nodePath}: "
+                        + $"{string.Join(", ", enrolled.Select(Quoting.Flat))}.").ConfigureAwait(false);
+                }
+
                 var unreached = entries
                     .SkipWhile(row => !ReferenceEquals(row, entry))
                     .Skip(1)
                     .Select(row => row.Agent)
                     .ToArray();
 
-                if (unreached.Length > 0)
-                {
-                    await error.WriteLineAsync(
-                        $"\nNothing was written for {unreached.Length} repository(s) after it: "
-                        + $"{string.Join(", ", unreached.Select(Quoting.Flat))}. Re-run once the "
-                        + "fault is fixed; enrolling a repository twice changes nothing the second "
-                        + "time.").ConfigureAwait(false);
-                }
+                await error.WriteLineAsync(
+                    $"Not done: {Quoting.Flat(entry.Agent)}"
+                    + (unreached.Length > 0 ? $", and {string.Join(", ", unreached.Select(Quoting.Flat))} after it" : string.Empty)
+                    + ". Re-run once the fault is fixed; enrolling a repository twice changes nothing the second time.")
+                    .ConfigureAwait(false);
 
                 return Config;
             }
@@ -1331,23 +1375,9 @@ public static class EnrollCommand
             return 0;
         }
 
-        if (nodeChanged)
+        if (!await WriteRegistryAsync().ConfigureAwait(false))
         {
-            try
-            {
-                await Enrolment.OverwriteHeldAsync(
-                    nodeHeld,
-                    nodePath,
-                    node.ToJsonString(SerialisationOptions.Indented) + "\n",
-                    cancellationToken).ConfigureAwait(false);
-
-                await output.WriteLineAsync($"\nUpdated {nodePath}").ConfigureAwait(false);
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-                await error.WriteLineAsync($"Could not write {nodePath}: {ex.Message}").ConfigureAwait(false);
-                return IoError;
-            }
+            return IoError;
         }
 
         // **Let go before waiting on the node.** The hold above stops two runs losing each other's agent, and it is
@@ -1541,12 +1571,16 @@ public static class EnrollCommand
         using var held = await Enrolment.HoldAsync(nodePath, cancellationToken).ConfigureAwait(false);
 
         JsonObject? node;
+        string? original = null;
 
         try
         {
-            node = held is null
-                ? ReadNode(nodePath)
-                : ReadNodeText(await Enrolment.ReadHeldAsync(held, cancellationToken).ConfigureAwait(false));
+            if (held is not null)
+            {
+                original = await Enrolment.ReadHeldAsync(held, cancellationToken).ConfigureAwait(false);
+            }
+
+            node = held is null ? ReadNode(nodePath) : ReadNodeText(original!);
         }
         catch (InvalidDataException)
         {
@@ -1598,11 +1632,7 @@ public static class EnrollCommand
 
         try
         {
-            await Enrolment.OverwriteHeldAsync(
-                held,
-                nodePath,
-                node!.ToJsonString(SerialisationOptions.Indented) + "\n",
-                cancellationToken).ConfigureAwait(false);
+            await Enrolment.OverwriteRegistryAsync(held, nodePath, node!, original, cancellationToken).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {

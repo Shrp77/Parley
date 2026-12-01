@@ -186,9 +186,14 @@ public sealed class TheMoveTests : IDisposable
     }
 
     /// <summary>Every file the move could touch, by path, with its bytes.</summary>
+    /// <remarks>
+    /// Not the move's own lock file beside the registry: empty, holding nothing a person wrote, and left in place on
+    /// purpose (<c>Move.MoveHoldAsync</c>).
+    /// </remarks>
     private Dictionary<string, string> Snapshot() =>
         Directory.EnumerateFiles(_root, "*", SearchOption.AllDirectories)
             .Where(path => !path.EndsWith(".db", StringComparison.Ordinal)
+                           && !path.EndsWith(".lock", StringComparison.Ordinal)
                            && !path.Contains("-wal", StringComparison.Ordinal)
                            && !path.Contains("-shm", StringComparison.Ordinal))
             .ToDictionary(path => path, path => Convert.ToBase64String(File.ReadAllBytes(path)), StringComparer.Ordinal);
@@ -330,6 +335,26 @@ public sealed class TheMoveTests : IDisposable
         Assert.True(
             StrictJson.Parse(File.ReadAllText(Registry))!["agents"]![OrdersId]!["kept"]!.GetValue<bool>(),
             "the move replaced the line rather than upgrading it in place");
+    }
+
+    // ---- one move at a time, on a machine with no root too (review, lens 1, PR #122) ----
+
+    [Fact]
+    public async Task A_move_while_another_holds_the_registry_changes_nothing_and_says_so()
+    {
+        Fixture();
+        var before = Snapshot();
+
+        // What a second `--move --apply` on this machine holds for its whole run.
+        await using (new FileStream(Registry + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None))
+        {
+            var (code, said, complained) = await MoveAsync("--apply");
+
+            Assert.True(code == 78, $"exit {code}\n{complained}\n{said}");
+            Assert.Contains("Another enrolment or move is changing this machine's registry", complained, StringComparison.Ordinal);
+        }
+
+        Assert.Equal(before, Snapshot());
     }
 
     // ---- an address in an old entry is recorded only once its broker confirms the project (FR-016) ----

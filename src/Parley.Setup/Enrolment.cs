@@ -420,6 +420,34 @@ public static class Enrolment
             && first[2] == 0xBF;
     }
 
+    /// <summary>Writes this machine's Agents registry back in the shape it was read in.</summary>
+    /// <param name="held">The registry's hold, or null when there was no file.</param>
+    /// <param name="path">The registry.</param>
+    /// <param name="root">What it holds from now on.</param>
+    /// <param name="original">The text it was read from, or null when there was no file.</param>
+    /// <param name="cancellationToken">Stops the write.</param>
+    /// <remarks>
+    /// Its byte-order mark and its line endings are kept, so an edit is a diff of what changed and not of every line
+    /// (CLAUDE.md, project files). One writer for each registry edit that reads the file whole and writes it back
+    /// (review, lens 1, PR #122: <c>--leave</c>, <c>--rename</c> and <c>--forget</c> dropped both).
+    /// </remarks>
+    internal static Task OverwriteRegistryAsync(
+        FileStream? held, string path, JsonObject root, string? original, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(root);
+
+        var text = root.ToJsonString(SerialisationOptions.Indented).ReplaceLineEndings("\n") + "\n";
+
+        if (original is not null && original.Contains("\r\n", StringComparison.Ordinal))
+        {
+            text = text.ReplaceLineEndings("\r\n");
+        }
+
+        var mark = held is not null && HeldHasByteOrderMark(held);
+
+        return OverwriteHeldAsync(held, path, text, cancellationToken, mark ? Utf8WithMark : Utf8);
+    }
+
     /// <summary>Replaces what a held file holds, or writes one that was not there.</summary>
     /// <param name="stream">The handle, or null when the file did not exist.</param>
     /// <param name="path">Where it goes when it did not exist.</param>
@@ -685,8 +713,9 @@ public static class Enrolment
                     RefuseACopy(listed, entry.Workspace);
 
                     // Before any file is written, so a refused name leaves the repository as it was.
-                    if (AgentsRegistry.EnrolRefusal(
-                            agents, identity, entry.Agent, LaunchConfiguration.NamesProjects(declared)) is { } refused)
+                    if ((AgentsRegistry.EnrolRefusal(
+                                agents, identity, entry.Agent, LaunchConfiguration.NamesProjects(declared))
+                            ?? AgentsRegistry.IncludeRefusal(agents, identity, ProjectName.Create(project))) is { } refused)
                     {
                         throw new InvalidDataException($"{entry.Workspace}: {refused}");
                     }
