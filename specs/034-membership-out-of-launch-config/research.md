@@ -85,7 +85,7 @@ Dropping a column is a table rebuild on live stores to save a few text fields, s
 **Decision**: The adapter finds `.mcp.json` from its working folder, reads `parleyAgentId`, and looks it up in the registry. The entry's `workspace` must equal the folder the file was found in, or the adapter takes no name and says why.
 
 **Rationale**:
-- Principle III needs the name fixed before the agent's first turn, and read once. Inclusions can change while running (FR-012). The name cannot: a rename takes effect at the next start.
+- Principle III needs the name fixed once, and never by a call. Inclusions can change while running (FR-012). The name cannot: a rename takes effect at the next start. A session that started with no name takes the first one the registry gives it (the owner, 2026-12-01).
 - The workspace check stops a commit changing `parleyAgentId` to another agent's on this machine and taking that agent's name (SC-006).
 - #103's `LocatedLaunch.Find` already has the hardening for the search: parents only inside a repository, and the off-machine walk before any open.
 

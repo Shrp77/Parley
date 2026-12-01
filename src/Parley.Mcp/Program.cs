@@ -43,10 +43,10 @@ try
 }
 catch (InvalidOperationException ex)
 {
-    // Reported to stderr and exited, rather than surfaced through the protocol. A
-    // misconfiguration belongs to whoever wrote the launch configuration, not to the model,
-    // which can do nothing about it — and a client renders a process that exits with a message
-    // far more usefully than a server whose every tool reports the same error.
+    // Only what a start must still refuse reaches here: an entry that sets this machine's own settings, a machine name that
+    // makes no agent's name, a responder in the broker's namespace. Everything else a person must put right starts the
+    // server with no name, whose tools say what is wrong and what to run (the owner, 2026-12-01): refused here, the agent
+    // had no tools and could not say why.
     await Console.Error.WriteLineAsync(ex.Message).ConfigureAwait(false);
     return 78; // EX_CONFIG, which is what a supervisor reads to tell "wrong" from "broken".
 }
@@ -60,7 +60,8 @@ if (Parley.Configuration.LocalStorage.Problem(options.Workspace ?? Environment.C
     return 78; // EX_CONFIG.
 }
 
-// Said to the person as well as to the agent, whose tools say it in words: a checkout nobody enrolled here still starts.
+// Said to the person as well as to the agent, whose tools say it in words: a checkout nobody enrolled here, or whose setup
+// is wrong, still starts, and takes its name when the registry gives it one.
 if (options.NotEnrolled is { } notEnrolled)
 {
     await Console.Error.WriteLineAsync(notEnrolled).ConfigureAwait(false);
@@ -87,10 +88,10 @@ try
     builder.Logging.ClearProviders();
     builder.Logging.AddConsole(console => console.LogToStandardErrorThreshold = LogLevel.Trace);
 
-    builder.Services.AddSingleton(options);
-
     // A singleton the host does not own the start of: it was attached above. Every tool call chooses its link from it
-    // (ParleyTools' constructor), so a project that connects later is reached without a restart.
+    // (ParleyTools' constructor), so a project that connects later is reached without a restart, and reads who it is from
+    // it, so a session that takes its name later acts under it. The options are not registered on their own: a copy
+    // taken at the start would keep a session unnamed for good.
     builder.Services.AddSingleton(links);
 
     // No sweep here: it belongs to the process that owns the store.

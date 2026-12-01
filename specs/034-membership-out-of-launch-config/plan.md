@@ -40,6 +40,13 @@ The SPEC.md and CLAUDE.md conflicts from the rebase were resolved toward `main`'
 
   **Answered by the owner, 2026-11-30 (exchange #68):** "The freeze / unfreeze was always intended to be agent-centric. The purpose was to halt ALL agent operations so it could be updated, then resumed afterwards." So a freeze belongs to the agent, not to a project. One freeze halts it in every project it is in, and nothing from any project starts it or gives it a turn until the one unfreeze. Stop and restart act on the one process, so they also reach every project, and the surface says so before the person confirms. Today's per-project `frozen_utc` (migration 011) must become one freeze per agent. Whether that is the registry entry, which the node honours, or a freeze written to every including project's store together, is decided at T047a and recorded in `research.md`. SPEC §14 and §10.2 `freeze` are reworded with it.
 
+- **Q2. What an adapter does with a bad setup, and with a name that arrives late.**
+
+  **Decided by the owner, 2026-12-01 (exchange #68), and built:**
+  1. **A bad setup starts anyway, and every Parley tool answers with what is wrong and what to run.** A bad setup is an old-format `.mcp.json`, a registry entry enrolled from another folder, a `.mcp.json` that cannot be read, or a registry that cannot be read. Before, `ServerOptions` refused the start ("Parley cannot start"), so the agent had no tools and could not say why. Now the adapter starts with no name and no links, and each tool refuses with one sentence, for example "This repository's .mcp.json is from before the Agents registry ... Run 'parley enroll --move'." The node still stops on an unreadable registry.
+  2. **A `parley` entry that sets a `PARLEY_` setting that is the machine's to choose (`PARLEY_NODE_CONFIG`, `PARLEY_CONFIG`, `PARLEY_MACHINE`) is still refused at the start.** No change; `OneAdapterTests.An_entry_that_chooses_the_registry_or_the_machine_is_refused` holds it.
+  3. **A session started before its repository was enrolled picks up its name the first time the registry gives it one, and keeps it for the session.** Before, the name was read once at the start. Now `AdapterLinks` asks again at each look while it has no name (`ServerOptions.Again`), and the first name is kept; a rename after that still takes effect at the next start. The same holds for a bad setup a person puts right while the session runs. SPEC §4.1.2 and Principle III are reworded with it.
+
 ## Technical Context
 
 **Language/Version**: C# on .NET 10, plus Python for the plugin's hook and shell and PowerShell for install

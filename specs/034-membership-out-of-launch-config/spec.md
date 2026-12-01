@@ -132,11 +132,11 @@ A person installs this version on a machine with enrolled repositories and live 
 - **A `.mcp.json` with old entries after the move** is not obeyed. The person is told which entries are ignored and that they name projects in a checked-in file.
 - **A checkout that has no identity** cannot be enrolled until one is written, because the record is keyed by identity.
 - **Two checkouts with one identity on one machine** stay refused, as a copied repository is today.
-- **A hand-edited or unreadable machine record** stops the adapter and the node saying which file and why. It never falls back to the repository's file.
+- **A hand-edited or unreadable machine record** stops the node saying which file and why. The adapter starts with no name, and every tool says the same (the owner, 2026-12-01). Neither falls back to the repository's file.
 - **Two tools writing the record at once** lose neither write.
 - **A project removed or renamed** leaves a membership that says its project is gone, and a person withdraws it. Connecting to a project that no longer exists is reported once, not retried loudly.
 - **An agent's file operations** name a project, as its messages do, and a file placed in one project is not visible in another.
-- **A session started before enrolment** picks up a new membership without being restarted.
+- **A session started before enrolment** picks up its name the first time the registry gives it one, and keeps it for the session, and picks up a new membership, without being restarted (the owner, 2026-12-01).
 - **The client's server approvals and tool permissions** name a server, so entries such as `mcp__parley-acme__*` stop matching after the move. The move must report what a person has to re-approve.
 
 ## Requirements *(mandatory)*

@@ -53,7 +53,9 @@ facilitator may not propose or confirm one.
 ### III. Identity is fixed by the launch, never by a call
 
 An agent's name comes from its machine's Agents registry, found by the identity in the folder its
-adapter started in and read once before the agent's first turn, and from nowhere else. No operation
+adapter started in, and from nowhere else. It is taken once and kept for the session: before the
+agent's first turn, or, for a session that started with no name, the first time the registry gives it
+one. No operation
 takes a sender parameter, so no call can change who the caller is, and a tool's `project` selects a
 connection and never says who the caller is. This
 is what makes "a sender cannot forge the agent it claims to be" a structural guarantee

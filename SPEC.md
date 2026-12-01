@@ -490,15 +490,24 @@ is a tunnel. Two projects can hold different lines for one agent, and two machin
 
 **The registry is the only source of inclusions.** Nothing in a repository, and no environment variable set by
 a server entry, can add one, remove one or change where one connects. A `.mcp.json` whose entries name a project
-is not obeyed: the adapter attaches nothing and tells the person what to run. An unreadable registry stops the
-adapter and the node, saying which file and why, and never falls back to a repository. A surface writes only its
-own machine's registry, and a machine that nobody has enrolled is in no project.
+is not obeyed: the adapter attaches nothing and its tools say what a person runs. An unreadable registry stops the
+node, saying which file and why; the adapter starts with no name and its tools say the same. Neither falls back to
+a repository. A surface writes only its own machine's registry, and a machine that nobody has enrolled is in no
+project.
 
 **One adapter serves all of a checkout's projects on a machine.** It finds `.mcp.json` from the folder it was
 started in, reads the identifier and looks it up. The entry's workspace must be that folder, or the adapter takes
-no name and says why, so a commit that changes the identifier cannot take another agent's name. The name is read
-once, before the agent's first turn, and a rename takes effect at the next start. A checkout in no project
-still starts its adapter, whose tools say so in words and name what a person runs.
+no name and says why, so a commit that changes the identifier cannot take another agent's name. **The name is taken
+once and kept for the session.** It is read before the agent's first turn, and a rename takes effect at the next
+start. A session that started with no name, because its checkout was not enrolled yet or its setup was wrong, takes
+the first name the registry gives it, within a minute and with no restart.
+
+**A bad setup starts the adapter anyway.** An old `.mcp.json`, one that cannot be read, a registry that cannot be read,
+or an entry enrolled from another folder leaves the adapter running with no name and attached to nothing, and every
+tool answers with what is wrong and what a person runs. Refused at the start instead, the agent would have no tools
+and could not say why. One case is still refused at the start: a `parley` entry that sets the registry's location,
+the root or the machine's name itself, because what it set is already in the adapter's environment. A checkout in
+no project still starts its adapter, whose tools say so in words and name what a person runs.
 
 The adapter opens one connection to each included project's broker. **Each broker sees an ordinary attach by an
 ordinary agent, and no wire message names a project.** A project appears only between an adapter and its agent.

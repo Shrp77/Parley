@@ -69,37 +69,79 @@ public sealed class OneAdapterTests : IDisposable
         Assert.Equal(Infra, ServerOptions.Read(_rig.Variables, deeper).Agent);
     }
 
+    // ---- a bad setup starts with no name, and every tool says what is wrong and what to run (the owner, 2026-12-01) ----
+
     [Fact]
-    public void An_identity_enrolled_from_another_folder_takes_no_name_and_says_why()
+    public async Task An_identity_enrolled_from_another_folder_takes_no_name_and_says_why()
     {
         // R6: a commit that copies another agent's identity into this checkout finds that agent's entry naming the other
-        // folder, and this process does not become it.
+        // folder, and this process does not become it. It starts, attaches nothing, and its tools say why.
+        await using var orders = await LoopbackBroker.StartAsync();
         var (folder, _) = _rig.Checkout("infra");
         var (elsewhere, identity) = _rig.Checkout("orders");
 
         _rig.Enrol(identity, "orders", elsewhere);
+        _rig.Include(identity, "acme", orders.Address);
         File.WriteAllText(
             Path.Combine(folder, LaunchConfiguration.FileName),
             $$"""{ "mcpServers": { "parley": { "command": "parley-mcp" } }, "parleyAgentId": "{{identity}}" }""");
 
-        var refused = Assert.Throws<InvalidOperationException>(() => ServerOptions.Read(_rig.Variables, folder));
+        var options = ServerOptions.Read(_rig.Variables, folder);
 
-        Assert.Contains("another folder", refused.Message, StringComparison.Ordinal);
-        Assert.Contains("parley enroll", refused.Message, StringComparison.Ordinal);
+        Assert.Equal(default, options.Agent);
+        Assert.Contains("another folder", options.NotEnrolled, StringComparison.Ordinal);
+        Assert.Contains("parley enroll", options.NotEnrolled, StringComparison.Ordinal);
+
+        await AssertEveryToolSaysAsync(options, "another folder");
+        Assert.Equal(0, orders.Runtime.SessionsFor(AgentName.Create("orders@" + TestMachine.Name)));
     }
 
     [Theory]
     [InlineData("""{ "parley-acme": { "command": "parley-mcp", "env": { "PARLEY_AGENT": "infra" } } }""")]
     [InlineData("""{ "parley": { "command": "parley-mcp", "env": { "PARLEY_AGENT": "infra", "PARLEY_PROJECT": "acme" } } }""")]
-    public void An_old_launch_configuration_is_refused_naming_the_move(string entries)
+    public async Task An_old_launch_configuration_starts_with_no_name_and_every_tool_names_the_move(string entries)
     {
+        await using var acme = await LoopbackBroker.StartAsync();
         var (folder, identity) = _rig.Checkout("infra", entries);
 
         _rig.Enrol(identity, "infra", folder);
+        _rig.Include(identity, "acme", acme.Address);
 
-        var refused = Assert.Throws<InvalidOperationException>(() => ServerOptions.Read(_rig.Variables, folder));
+        var options = ServerOptions.Read(_rig.Variables, folder);
 
-        Assert.Contains("parley enroll --move", refused.Message, StringComparison.Ordinal);
+        Assert.Equal(default, options.Agent);
+        Assert.Contains("from before the Agents registry", options.NotEnrolled, StringComparison.Ordinal);
+
+        await AssertEveryToolSaysAsync(options, "Run 'parley enroll --move'");
+        Assert.Equal(0, acme.Runtime.SessionsFor(Infra));
+    }
+
+    [Fact]
+    public async Task An_unreadable_launch_configuration_starts_with_no_name_and_says_so()
+    {
+        var (folder, identity) = _rig.Checkout("infra");
+
+        _rig.Enrol(identity, "infra", folder);
+        File.WriteAllText(Path.Combine(folder, LaunchConfiguration.FileName), "{ \"mcpServers\": ");
+
+        var options = ServerOptions.Read(_rig.Variables, folder);
+
+        Assert.Equal(default, options.Agent);
+        await AssertEveryToolSaysAsync(options, "could not be read");
+    }
+
+    [Fact]
+    public async Task An_unreadable_registry_starts_with_no_name_and_every_tool_names_the_file()
+    {
+        // Never a fallback to the repository's file: the agent is told which file, and nothing attaches.
+        var (folder, _) = _rig.Checkout("infra");
+
+        File.WriteAllText(_rig.Registry, "{ not json");
+
+        var options = ServerOptions.Read(_rig.Variables, folder);
+
+        Assert.Equal(default, options.Agent);
+        await AssertEveryToolSaysAsync(options, _rig.Registry);
     }
 
     [Theory]
@@ -108,8 +150,9 @@ public sealed class OneAdapterTests : IDisposable
     [InlineData(MachineName.Variable)]
     public void An_entry_that_chooses_the_registry_or_the_machine_is_refused(string variable)
     {
-        // FR-004: no variable a server entry sets can decide which registry names this agent, or the machine half of its
-        // name. The person's own environment may set them; a checked-in entry may not.
+        // FR-004, and kept as a refusal to start by the owner, 2026-12-01: no variable a server entry sets can decide which
+        // registry names this agent, or the machine half of its name. The person's own environment may set them; a
+        // checked-in entry may not, and the process that entry started is not given a name at all.
         var (folder, identity) = _rig.Checkout(
             "infra", $$"""{ "parley": { "command": "parley-mcp", "env": { "{{variable}}": "elsewhere" } } }""");
 
@@ -118,18 +161,120 @@ public sealed class OneAdapterTests : IDisposable
         var refused = Assert.Throws<InvalidOperationException>(() => ServerOptions.Read(_rig.Variables, folder));
 
         Assert.Contains(variable, refused.Message, StringComparison.Ordinal);
+        Assert.StartsWith("Parley cannot start", refused.Message, StringComparison.Ordinal);
+    }
+
+    // ---- a session started before its checkout was enrolled takes its name when the registry gives it one ----
+
+    [Fact]
+    public async Task A_session_started_before_enrolment_takes_its_name_and_connects_without_a_restart()
+    {
+        // Decision 3 of 2026-12-01: the first name the registry gives is the session's.
+        await using var acme = await LoopbackBroker.StartAsync();
+        var (folder, identity) = _rig.Checkout("infra");
+
+        var options = ServerOptions.Read(_rig.Variables, folder);
+
+        Assert.NotNull(options.NotEnrolled);
+
+        await using var links = await AdapterLinks.StartAsync(options, Look, Ct);
+
+        Assert.Equal("notenrolled", links.Choose(null).Refusal);
+
+        _rig.Enrol(identity, "infra", folder);
+        _rig.Include(identity, "acme", acme.Address);
+
+        await Eventually(() => links.Projects.Any(project => project.State == LinkState.Attached));
+
+        Assert.Equal(Infra, links.Agent);
+        Assert.Null(links.Options.NotEnrolled);
+        Assert.Equal(1, acme.Runtime.SessionsFor(Infra));
+
+        // The tools act under the name it took, built after it as the server builds them for every call.
+        var listed = await new ParleyTools(links).AgentsAsync(cancellationToken: Ct);
+
+        Assert.Equal("acme", listed["project"]!.GetValue<string>());
     }
 
     [Fact]
-    public void An_unreadable_registry_stops_the_adapter_naming_the_file()
+    public async Task A_setup_put_right_while_the_session_runs_names_it()
     {
+        // The same rule for a bad setup: once the registry names this folder, the session takes the name.
+        await using var acme = await LoopbackBroker.StartAsync();
+        var (folder, identity) = _rig.Checkout("infra");
+
+        _rig.Enrol(identity, "infra", Path.Combine(_rig.Root, "checkouts", "moved-away"));
+        _rig.Include(identity, "acme", acme.Address);
+
+        var options = ServerOptions.Read(_rig.Variables, folder);
+
+        await using var links = await AdapterLinks.StartAsync(options, Look, Ct);
+
+        Assert.Contains("another folder", links.Choose(null).Why, StringComparison.Ordinal);
+
+        _rig.Enrol(identity, "infra", folder);
+        _rig.Include(identity, "acme", acme.Address);
+
+        await Eventually(() => acme.Runtime.SessionsFor(Infra) == 1);
+        Assert.Equal(Infra, links.Agent);
+    }
+
+    [Fact]
+    public async Task A_reason_for_having_no_name_is_said_afresh_at_each_look()
+    {
+        // A person who puts half of a setup right is told the half that is left, not what was wrong at the start.
         var (folder, _) = _rig.Checkout("infra");
 
         File.WriteAllText(_rig.Registry, "{ not json");
 
-        var refused = Assert.Throws<InvalidOperationException>(() => ServerOptions.Read(_rig.Variables, folder));
+        await using var links = await AdapterLinks.StartAsync(ServerOptions.Read(_rig.Variables, folder), Look, Ct);
 
-        Assert.Contains(_rig.Registry, refused.Message, StringComparison.Ordinal);
+        Assert.Contains(_rig.Registry, links.Choose(null).Why, StringComparison.Ordinal);
+
+        File.WriteAllText(_rig.Registry, """{ "agents": {} }""");
+
+        await Eventually(() => links.Choose(null).Why?.Contains("not enrolled on this machine", StringComparison.Ordinal) == true);
+        Assert.Equal(default, links.Agent);
+    }
+
+    [Fact]
+    public async Task A_name_once_taken_is_kept_for_the_session()
+    {
+        // A rename after the first name takes effect at the next start (SPEC.md §4.1.2), as before.
+        await using var acme = await LoopbackBroker.StartAsync();
+        var options = Included(("acme", acme.Address, null));
+
+        await using var links = await AdapterLinks.StartAsync(options, Look, Ct);
+
+        _rig.Rename(options.Identity, "network");
+
+        // A change to an inclusion is seen within a look, so several looks have passed once the line is.
+        _rig.Include(options.Identity, "acme", acme.Address, "Answers questions about the network.");
+        await Eventually(() => acme.OwnsOf(Infra) == "Answers questions about the network.");
+
+        Assert.Equal(Infra, links.Agent);
+        Assert.Equal(0, acme.Runtime.SessionsFor(AgentName.Create("network@" + TestMachine.Name)));
+    }
+
+    /// <summary>Starts the links for a session with no name and holds that every tool refuses in the same words.</summary>
+    private async Task AssertEveryToolSaysAsync(ServerOptions options, string words)
+    {
+        await using var links = await AdapterLinks.StartAsync(options, Look, Ct);
+        var tools = new ParleyTools(links);
+
+        Assert.Empty(links.Projects);
+
+        foreach (var said in new[]
+                 {
+                     await tools.AgentsAsync(cancellationToken: Ct),
+                     await tools.InboxAsync(cancellationToken: Ct),
+                     await tools.RequestAsync("orders", "Anything?", cancellationToken: Ct),
+                     await tools.FileListAsync(cancellationToken: Ct),
+                 })
+        {
+            Assert.Equal("notenrolled", said["refused"]!.GetValue<string>());
+            Assert.Contains(words, said["why"]!.GetValue<string>(), StringComparison.Ordinal);
+        }
     }
 
     [Fact]
@@ -199,7 +344,7 @@ public sealed class OneAdapterTests : IDisposable
 
         await using var links = await AdapterLinks.StartAsync(options, Look, Ct);
 
-        var sent = await new ParleyTools(links, options).RequestAsync("orders", "Anything?", project: "gamma", cancellationToken: Ct);
+        var sent = await new ParleyTools(links).RequestAsync("orders", "Anything?", project: "gamma", cancellationToken: Ct);
 
         Assert.Equal("notyourproject", sent["refused"]!.GetValue<string>());
         Assert.Contains("acme and beta", sent["why"]!.GetValue<string>(), StringComparison.Ordinal);
@@ -299,7 +444,7 @@ public sealed class OneAdapterTests : IDisposable
         Assert.Empty(links.Projects);
 
         // Every tool answers in words and nothing throws (the contract's "In no project").
-        var said = await new ParleyTools(links, options).InboxAsync(cancellationToken: Ct);
+        var said = await new ParleyTools(links).InboxAsync(cancellationToken: Ct);
 
         Assert.Equal("noproject", said["refused"]!.GetValue<string>());
         Assert.Contains("in no project", said["why"]!.GetValue<string>(), StringComparison.Ordinal);
@@ -318,7 +463,7 @@ public sealed class OneAdapterTests : IDisposable
         Assert.NotNull(options.NotEnrolled);
         Assert.Empty(links.Projects);
 
-        var said = await new ParleyTools(links, options).AgentsAsync(cancellationToken: Ct);
+        var said = await new ParleyTools(links).AgentsAsync(cancellationToken: Ct);
 
         Assert.Equal("notenrolled", said["refused"]!.GetValue<string>());
         Assert.Contains("not enrolled", said["why"]!.GetValue<string>(), StringComparison.Ordinal);
@@ -473,7 +618,7 @@ public sealed class OneAdapterTests : IDisposable
 
         Assert.Equal(askedInAcme["exchange_id"]!.GetValue<long>(), askedInBeta["exchange_id"]!.GetValue<long>());
 
-        var tools = new ParleyTools(links, options);
+        var tools = new ParleyTools(links);
         var exchange = askedInAcme["exchange_id"]!.GetValue<long>();
 
         var refused = await tools.ResultAsync(exchange, "answered", "10.0.0.0/8", cancellationToken: Ct);
@@ -506,7 +651,7 @@ public sealed class OneAdapterTests : IDisposable
         await new ParleyTools(ordersInAcme, OrdersOptions).RequestAsync(Infra.Value, "Which subnet?", cancellationToken: Ct);
         await new ParleyTools(ordersInBeta, OrdersOptions).RequestAsync(Infra.Value, "Which zone?", cancellationToken: Ct);
 
-        var tools = new ParleyTools(links, options);
+        var tools = new ParleyTools(links);
 
         // The roster: each project's apart, each saying its project, and the same name in both is listed in both.
         var roster = await tools.AgentsAsync(cancellationToken: Ct);
@@ -549,7 +694,7 @@ public sealed class OneAdapterTests : IDisposable
 
         await new ParleyTools(ordersInAcme, OrdersOptions).RequestAsync(Infra.Value, "Which subnet?", cancellationToken: Ct);
 
-        var tools = new ParleyTools(links, options);
+        var tools = new ParleyTools(links);
         var collected = await tools.InboxAsync(cancellationToken: Ct);
 
         Assert.Equal("acme", Assert.Single(collected["messages"]!.AsArray())!["project"]!.GetValue<string>());

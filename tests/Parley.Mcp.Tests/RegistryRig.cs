@@ -95,6 +95,15 @@ internal sealed class RegistryRig : IDisposable
         Save();
     }
 
+    /// <summary>Gives an enrolled agent a new name, keeping its inclusions.</summary>
+    /// <param name="identity">Which agent.</param>
+    /// <param name="name">Its new role.</param>
+    public void Rename(AgentIdentity identity, string name)
+    {
+        ((JsonObject)_agents[identity.ToString()]!)["name"] = name;
+        Save();
+    }
+
     /// <summary>Withdraws an agent from one project on this machine.</summary>
     /// <param name="identity">Which agent.</param>
     /// <param name="project">The project.</param>

@@ -34,13 +34,21 @@ namespace Parley.Mcp;
 /// commit that changes the identity cannot take another agent's name.
 /// </para>
 /// <para>
-/// <b>The name is read once.</b> Which projects the agent is in may change while it runs, and <see cref="AdapterLinks"/>
-/// follows them; the name does not, and a rename takes effect at the next start.
+/// <b>The name is taken once, and kept for the session.</b> Which projects the agent is in may change while it runs, and
+/// <see cref="AdapterLinks"/> follows them; the name does not, and a rename takes effect at the next start. A session that
+/// started with no name, because its checkout was not enrolled yet or its setup was wrong, takes one the first time the
+/// registry gives it one (<see cref="Again"/>), and keeps that one (the owner, 2026-12-01, exchange #68).
+/// </para>
+/// <para>
+/// <b>A bad setup starts anyway, with no name, and says what to run</b> (the owner, 2026-12-01): an old launch
+/// configuration, an unreadable one, an unreadable registry, or a registry entry enrolled from another folder. Refused at
+/// the start, the agent had no tools at all and could not say why; started with no name, every tool answers with what is
+/// wrong and what a person runs (<see cref="NotEnrolled"/>).
 /// </para>
 /// <para>
 /// <b>Nothing a server entry sets decides where this connects.</b> The variables that used to (<see cref="AgentVariable"/>,
 /// <see cref="ProjectVariable"/>, <see cref="BrokerVariable"/>, <see cref="OwnsVariable"/>, <see cref="WorkspaceVariable"/>)
-/// are not read. A file whose entries still name them is recognised as one from before the registry and refused by name.
+/// are not read. A file whose entries still name them is recognised as one from before the registry and attaches nothing.
 /// </para>
 /// </remarks>
 public sealed record ServerOptions(
@@ -99,6 +107,10 @@ public sealed record ServerOptions(
     private static readonly string[] ChosenByTheMachine =
         [NodeCatalogue.PathVariable, ProjectManifest.PathVariable, MachineName.Variable];
 
+    /// <summary>Said after every reason a session has no name, so nobody restarts one to no purpose.</summary>
+    private const string PicksItUp =
+        "This session takes its name within a minute of the registry giving it one, with no restart.";
+
     /// <summary>Where this machine's Agents registry is, which <see cref="AdapterLinks"/> watches.</summary>
     public string? Registry { get; init; }
 
@@ -107,24 +119,39 @@ public sealed record ServerOptions(
 
     /// <summary>Why this server has no name, in words for the agent, or null when it has one.</summary>
     /// <remarks>
-    /// The adapter still starts (SPEC.md §4.1.2): a checkout nobody has enrolled here is an ordinary state, and the agent
-    /// is told so and what a person runs. It attaches nothing.
+    /// The adapter still starts (SPEC.md §4.1.2): a checkout nobody has enrolled here is an ordinary state, and so is one
+    /// whose setup a person has still to put right. The agent is told what is wrong and what a person runs, and nothing is
+    /// attached.
     /// </remarks>
     public string? NotEnrolled { get; init; }
+
+    /// <summary>Reads who this server is again, from the same variables and folder, or null when nothing can.</summary>
+    /// <remarks>
+    /// <para>
+    /// For a session that started with no name: <see cref="AdapterLinks"/> asks again at each look, and the first answer
+    /// that has a name is the session's (decision 3 of 2026-12-01). Asked only while there is no name, so a name once taken
+    /// is never replaced, and no tool call reaches it (Principle III).
+    /// </para>
+    /// <para>
+    /// Null for options built by hand, as tests and the tools bound to one link build them, which have nothing to read.
+    /// </para>
+    /// </remarks>
+    public Func<ServerOptions>? Again { get; init; }
 
     /// <summary>
     /// Reads the configuration from the process environment and the folder this process started in.
     /// </summary>
     /// <returns>The options this server was launched with.</returns>
     /// <exception cref="InvalidOperationException">
-    /// Something a person must change stops the launch: an old launch configuration, an unreadable file, or a registry
-    /// entry for another folder.
+    /// The checkout's own <c>parley</c> entry sets a variable that is this machine's to choose, the machine's name and the
+    /// registry's do not make an agent's name, or the responder claims the broker's namespace.
     /// </exception>
     /// <remarks>
     /// <para>
-    /// Fails at start-up rather than on the first tool call for what only a person can fix. A server that launched
-    /// happily and then refused everything would report its misconfiguration to the model, which can do nothing about it,
-    /// instead of to the person who wrote the launch configuration.
+    /// <b>Most of what a person must put right starts the server with no name</b> (<see cref="NotEnrolled"/>), so the
+    /// agent's tools can say what is wrong and what to run (the owner, 2026-12-01). The refusals that remain stop the
+    /// start: an entry choosing the registry or the machine is a checked-in file reaching for what decides who this agent
+    /// is (kept, the owner, 2026-12-01), and the other two are this machine's settings, which no tool could report better.
     /// </para>
     /// <para>
     /// Nothing here contacts a broker. A project whose broker is down is that project's problem (<see cref="AdapterLinks"/>).
@@ -155,33 +182,51 @@ public sealed record ServerOptions(
         var token = read(Parley.Core.LaunchToken.Variable) is { Length: > 0 } issued ? issued.Trim() : null;
         var registry = NodeCatalogue.PathFrom(read);
         var root = Path.GetFullPath(ProjectManifest.Locate(null, read));
+        Func<ServerOptions> again = () => Read(read, startFolder);
 
+        // Each sentence says what is wrong and what a person runs, and that this session needs nothing else: it takes its
+        // name the first time the registry gives it one (AdapterLinks).
         ServerOptions Unnamed(string? workspace, AgentIdentity identity, string why) =>
-            new(default, responder, workspace, token, identity) { Registry = registry, Root = root, NotEnrolled = why };
+            new(default, responder, workspace, token, identity)
+            {
+                Registry = registry,
+                Root = root,
+                NotEnrolled = why + " " + PicksItUp,
+                Again = again,
+            };
 
         if (LaunchConfiguration.Find(startFolder) is not { } folder)
         {
             return Unnamed(
                 null, default,
                 $"No {LaunchConfiguration.FileName} was found for {startFolder}, so this is not a checkout enrolled with " +
-                "Parley. A person enrols it with `parley enroll <folder>` and starts a new session.");
+                "Parley. A person enrols it with 'parley enroll <folder>'.");
         }
 
         var file = Path.Combine(folder, LaunchConfiguration.FileName);
 
         if (!LaunchConfiguration.TryRead(folder, out var configuration, out var unreadable))
         {
-            throw new InvalidOperationException($"Parley cannot start: {unreadable}");
+            return Unnamed(
+                folder, default,
+                $"This repository's {LaunchConfiguration.FileName} could not be read, so Parley cannot tell which agent " +
+                $"this is: {unreadable} A person fixes or replaces it, or runs 'parley enroll {folder}' to write it again.");
         }
 
         if (configuration.IsOld)
         {
-            throw new InvalidOperationException(
-                $"Parley cannot start: {file} names projects in its entries, which this version does not obey. Run " +
-                "`parley enroll --move` to move them into this machine's Agents registry; the file then holds one " +
-                $"'{LaunchConfiguration.EntryKey}' entry and this checkout's identity.");
+            // Before the entry's variables are looked at: a file from before the registry set them in its entries, and it
+            // needs the move whatever they were.
+            return Unnamed(
+                folder, configuration.Identity,
+                $"This repository's {LaunchConfiguration.FileName} is from before the Agents registry: its entries name " +
+                "projects, which this version does not obey. Run 'parley enroll --move'. It moves them into this " +
+                $"machine's registry and leaves the file holding one '{LaunchConfiguration.EntryKey}' entry and this " +
+                "checkout's identity.");
         }
 
+        // Kept as a refusal to start (the owner, 2026-12-01): the entry is a checked-in file, and what it set is already in
+        // this process's environment, so nothing read from here on could be trusted to be this machine's.
         if (configuration.EntrySets.FirstOrDefault(set => ChosenByTheMachine.Contains(set, StringComparer.Ordinal)) is { } chosen)
         {
             throw new InvalidOperationException(
@@ -194,7 +239,7 @@ public sealed record ServerOptions(
             return Unnamed(
                 folder, default,
                 $"{file} holds no {LaunchConfiguration.IdentityMember}, so this checkout is not enrolled. A person enrols " +
-                $"it with `parley enroll {folder}` and starts a new session.");
+                $"it with 'parley enroll {folder}'.");
         }
 
         var identity = configuration.Identity;
@@ -202,8 +247,10 @@ public sealed record ServerOptions(
         if (!NodeCatalogue.TryReadFrom(registry, out var catalogue, out var problem))
         {
             // Never a fallback to the repository: that is the route from a commit to a name this registry exists to close.
-            throw new InvalidOperationException(
-                $"Parley cannot start: this machine's Agents registry, {registry}, could not be read. {problem}");
+            return Unnamed(
+                folder, identity,
+                $"This machine's Agents registry, {registry}, could not be read, so Parley cannot tell which agent this " +
+                $"is. {problem} A person fixes or moves the file; 'parley enroll {folder}' then enrols this checkout again.");
         }
 
         if (catalogue.NameOf(identity) is not { } role)
@@ -212,17 +259,18 @@ public sealed record ServerOptions(
                 folder, identity,
                 catalogue.ProblemOf(identity) is { } unusable
                     ? $"This machine's Agents registry ({registry}) cannot use its entry for this checkout: {unusable}"
-                    : $"This checkout is not enrolled on this machine. A person enrols it with `parley enroll {folder}` " +
-                      "and starts a new session.");
+                    : $"This checkout is not enrolled on this machine. A person enrols it with 'parley enroll {folder}'.");
         }
 
         // The defence against a commit that changes the identity to another agent's on this machine (research R6): that
         // agent's entry names its own folder, not this one, so this process takes no name.
         if (!WorkspacePath.SameRepository(catalogue.WorkspaceFor(identity), folder))
         {
-            throw new InvalidOperationException(
-                $"Parley cannot start: this machine's Agents registry has this checkout's identity enrolled from another " +
-                $"folder, not {folder}. Enrol this one to repoint it: `parley enroll {folder}`.");
+            return Unnamed(
+                folder, identity,
+                "This machine's Agents registry has this checkout's identity enrolled from another folder, not " +
+                $"{folder}, so this session takes no name. If this folder is the agent's now, run 'parley enroll {folder}' " +
+                "to repoint it; if this repository's identity was copied from another, give it its own first.");
         }
 
         if (!MachineName.TryNameHere(role, out var agent))

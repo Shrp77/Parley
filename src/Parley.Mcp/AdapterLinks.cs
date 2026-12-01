@@ -21,9 +21,11 @@ namespace Parley.Mcp;
 /// disconnected on the strength of a file somebody is halfway through writing.
 /// </para>
 /// <para>
-/// <b>The name is not looked at again.</b> It was read once (<see cref="ServerOptions"/>), and a rename takes effect at the
-/// next start. A checkout that had no name when it started stays without one, since what it would be called was not known
-/// before its first turn.
+/// <b>A name, once taken, is not looked at again.</b> A rename takes effect at the next start. A session that started with
+/// no name, because its checkout was not enrolled yet or a person had its setup to put right, asks again at every look
+/// (<see cref="ServerOptions.Again"/>), and takes the first name the registry gives it for the rest of the session (the
+/// owner, 2026-12-01, exchange #68). Until then each look also refreshes what its tools say is wrong, so a person who fixes
+/// half of a setup is told the half that is left.
 /// </para>
 /// <para>
 /// <b>Unreachable is tried again at every look; a refusal is not.</b> A broker that is down comes back. A retirement or a
@@ -40,7 +42,6 @@ public sealed class AdapterLinks : IAsyncDisposable
     /// </remarks>
     public static readonly TimeSpan LookEvery = TimeSpan.FromSeconds(10);
 
-    private readonly ServerOptions _options;
     private readonly TimeSpan _every;
     private readonly Lock _gate = new();
     private readonly Dictionary<string, Slot> _slots = new(StringComparer.Ordinal);
@@ -48,6 +49,10 @@ public sealed class AdapterLinks : IAsyncDisposable
     private Task _watch = Task.CompletedTask;
     private string? _collectedLastFrom;
     private int _disposed;
+
+    // Replaced only while it has no name, and only by the watch: from unnamed to named once, or from one reason for having
+    // no name to another. Read without the gate, as one reference.
+    private ServerOptions _options;
 
     private AdapterLinks(ServerOptions options, TimeSpan every)
     {
@@ -67,8 +72,15 @@ public sealed class AdapterLinks : IAsyncDisposable
         public BrokerLink? Link { get; set; }
     }
 
-    /// <summary>Gets the agent every link speaks for.</summary>
-    public Core.AgentName Agent => _options.Agent;
+    /// <summary>Gets who this adapter speaks for now: the options it started with, or the first that gave it a name.</summary>
+    /// <remarks>
+    /// Every tool reads the caller from here rather than from options of its own, so a session that takes its name after
+    /// it started acts under that name and no other. Once it has a name this never changes.
+    /// </remarks>
+    public ServerOptions Options => Volatile.Read(ref _options);
+
+    /// <summary>Gets the agent every link speaks for, or the default while the session has no name.</summary>
+    public Core.AgentName Agent => Options.Agent;
 
     /// <summary>Raised when any link's broker sends a notice; the sender is that <see cref="BrokerLink"/>.</summary>
     public event EventHandler? NoticeReceived;
@@ -134,8 +146,8 @@ public sealed class AdapterLinks : IAsyncDisposable
     /// <exception cref="ArgumentNullException"><paramref name="options"/> is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="every"/> is not positive.</exception>
     /// <remarks>
-    /// A seam for tests, which cannot wait ten seconds a look. A checkout with no name watches nothing, for the reason the
-    /// class gives.
+    /// A seam for tests, which cannot wait ten seconds a look. A session with no name and nothing to read it again from
+    /// watches nothing: it can never be named, so it can never be in a project.
     /// </remarks>
     public static async Task<AdapterLinks> StartAsync(
         ServerOptions options,
@@ -149,6 +161,11 @@ public sealed class AdapterLinks : IAsyncDisposable
 
         if (options.NotEnrolled is not null)
         {
+            if (options.Again is not null)
+            {
+                links._watch = Task.Run(links.WatchAsync, CancellationToken.None);
+            }
+
             return links;
         }
 
@@ -272,10 +289,11 @@ public sealed class AdapterLinks : IAsyncDisposable
     /// </remarks>
     public LinkChoice Choose(string? project)
     {
+        var options = Options;
         var projects = Projects;
         var names = projects.Select(each => each.Project).ToList();
 
-        if (_options.NotEnrolled is { } notEnrolled)
+        if (options.NotEnrolled is { } notEnrolled)
         {
             return new LinkChoice(null, null, "notenrolled", notEnrolled, names);
         }
@@ -285,7 +303,7 @@ public sealed class AdapterLinks : IAsyncDisposable
             return new LinkChoice(
                 null, null, "noproject",
                 "This checkout is enrolled on this machine and is in no project here. A person adds it to one with " +
-                $"`parley enroll {_options.Workspace ?? "<folder>"} --into <project>`, and this session connects within a " +
+                $"`parley enroll {options.Workspace ?? "<folder>"} --into <project>`, and this session connects within a " +
                 "minute.",
                 names);
         }
@@ -331,7 +349,7 @@ public sealed class AdapterLinks : IAsyncDisposable
     {
         var names = Projects.Select(each => each.Project).ToList();
 
-        return !string.IsNullOrWhiteSpace(project) || names.Count < 2 || _options.NotEnrolled is not null
+        return !string.IsNullOrWhiteSpace(project) || names.Count < 2 || Options.NotEnrolled is not null
             ? [Choose(project)]
             : [.. names.Select(Choose)];
     }
@@ -400,11 +418,16 @@ public sealed class AdapterLinks : IAsyncDisposable
                 return;
             }
 
+            if (!Named())
+            {
+                continue;
+            }
+
             IReadOnlyDictionary<string, LinkTarget>? targets;
 
             try
             {
-                targets = Read(_options, strict: true);
+                targets = Read(Options, strict: true);
             }
             catch (Exception unreadable) when (unreadable is IOException or UnauthorizedAccessException or InvalidOperationException)
             {
@@ -427,6 +450,55 @@ public sealed class AdapterLinks : IAsyncDisposable
                 return;
             }
         }
+    }
+
+    /// <summary>Whether this session has a name, asking again for one when it has none.</summary>
+    /// <returns>True when it has a name, now or from before.</returns>
+    /// <remarks>
+    /// <para>
+    /// <b>Asked only while there is no name, and the first name is kept</b> (decision 3, 2026-12-01): a rename after that
+    /// takes effect at the next start, as one before the first turn always did. Only this loop replaces the options, so two
+    /// answers never race.
+    /// </para>
+    /// <para>
+    /// A read that throws is a refusal a start would have made, such as an entry that now sets the registry's location. It
+    /// is said in place of the old reason and the session stays unnamed: the process's environment came from the entry as
+    /// it was when the client started it, so nothing the file says now could make this process trustworthy.
+    /// </para>
+    /// </remarks>
+    private bool Named()
+    {
+        var current = Options;
+
+        if (current.NotEnrolled is null)
+        {
+            return true;
+        }
+
+        if (current.Again is not { } again)
+        {
+            return false;
+        }
+
+        ServerOptions fresh;
+
+        try
+        {
+            fresh = again();
+        }
+        catch (InvalidOperationException refused)
+        {
+            fresh = current with { NotEnrolled = refused.Message };
+        }
+        catch (Exception unreadable) when (unreadable is IOException or UnauthorizedAccessException)
+        {
+            // A file between two writes. The next look reads it again.
+            return false;
+        }
+
+        Volatile.Write(ref _options, fresh);
+
+        return fresh.NotEnrolled is null;
     }
 
     /// <summary>Brings the links in step with what the registry says now.</summary>
@@ -505,7 +577,7 @@ public sealed class AdapterLinks : IAsyncDisposable
 
         try
         {
-            link = await BrokerLink.StartAsync(_options, target, cancellationToken).ConfigureAwait(false);
+            link = await BrokerLink.StartAsync(Options, target, cancellationToken).ConfigureAwait(false);
         }
         catch (BrokerUnreachableException)
         {

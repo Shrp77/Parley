@@ -44,8 +44,6 @@ public sealed class ParleyTools
 
     private readonly AdapterLinks _links;
 
-    private readonly ServerOptions _options;
-
     /// <summary>Binds the tools to one link somebody else attached and will close, as its one project.</summary>
     /// <param name="link">The link.</param>
     /// <param name="options">Who this server speaks for.</param>
@@ -55,18 +53,22 @@ public sealed class ParleyTools
     /// rule as the server's: a project named that is not the link's is refused.
     /// </remarks>
     public ParleyTools(BrokerLink link, ServerOptions options)
-        : this(AdapterLinks.Over(link, options), options)
+        : this(AdapterLinks.Over(link, options))
     {
     }
 
     /// <summary>Binds the tools to this adapter's connections, as the server builds them for each call.</summary>
-    /// <param name="links">This adapter's connections.</param>
-    /// <param name="options">Who this server speaks for.</param>
-    /// <exception cref="ArgumentNullException">An argument is null.</exception>
+    /// <param name="links">This adapter's connections, and who they speak for.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="links"/> is null.</exception>
     /// <remarks>
     /// <para>
     /// The constructor the server uses, and not one taking a <see cref="BrokerLink"/> from the container: the container
     /// disposes what it builds for a call when the call ends, and disposing a link tells its broker the agent has gone.
+    /// </para>
+    /// <para>
+    /// <b>Who the caller is comes from the links and from nothing else</b> (<see cref="AdapterLinks.Options"/>). A session
+    /// that takes its name after it started (SPEC.md §4.1.2) acts under that name in every call from then on; options of
+    /// the tools' own would keep the unnamed ones.
     /// </para>
     /// <para>
     /// <b>Nothing is chosen here.</b> Each tool chooses its link from its own <c>project</c> through <see cref="Choose"/> or
@@ -75,11 +77,13 @@ public sealed class ParleyTools
     /// </para>
     /// </remarks>
     [Microsoft.Extensions.DependencyInjection.ActivatorUtilitiesConstructor]
-    public ParleyTools(AdapterLinks links, ServerOptions options)
+    public ParleyTools(AdapterLinks links)
     {
         _links = links ?? throw new ArgumentNullException(nameof(links));
-        _options = options ?? throw new ArgumentNullException(nameof(options));
     }
+
+    /// <summary>Who this server speaks for now.</summary>
+    private ServerOptions Options => _links.Options;
 
     /// <summary>Chooses the one project an act goes to, from what the agent named.</summary>
     /// <param name="project">The tool's <c>project</c> argument.</param>
@@ -198,7 +202,7 @@ public sealed class ParleyTools
                 return badReceiver;
             }
 
-            if (!group && receiver == _options.Agent)
+            if (!group && receiver == Options.Agent)
             {
                 return Malformed(
                     "You cannot send a request to yourself. If the work is in your own repository, do it.");
@@ -231,7 +235,7 @@ public sealed class ParleyTools
             var reply = await link.Agents.RequestAsync(
                 new Wire.OpenRequest
                 {
-                    From = _options.Agent.Value,
+                    From = Options.Agent.Value,
                     To = to,
                     ResponderModel = Responder(responder_model),
                     PayloadJson = json,
@@ -318,7 +322,7 @@ public sealed class ParleyTools
 
             var clarify = new Wire.ClarifyRequest
             {
-                From = _options.Agent.Value,
+                From = Options.Agent.Value,
                 ExchangeId = exchange_id,
                 ResponderModel = Responder(responder_model),
                 PayloadJson = json
@@ -482,7 +486,7 @@ public sealed class ParleyTools
 
         var request = new Wire.ResultRequest
         {
-            From = _options.Agent.Value,
+            From = Options.Agent.Value,
             ExchangeId = exchangeId,
             ResponderModel = Responder(responderModel),
             PayloadJson = json
@@ -648,7 +652,7 @@ public sealed class ParleyTools
                     gathered.Left(
                         named,
                         await link.Agents.WaitingAsync(
-                            new Wire.WaitingRequest { Agent = _options.Agent.Value },
+                            new Wire.WaitingRequest { Agent = Options.Agent.Value },
                             cancellationToken: cancellationToken));
 
                     continue;
@@ -657,7 +661,7 @@ public sealed class ParleyTools
                 // Delivered at least once (SPEC.md §6): a call given up before the reply arrives takes nothing, and one whose
                 // reply arrived keeps it whatever becomes of the call, so a message may rarely come twice.
                 var inbox = await link.Agents.DrainInboxAsync(
-                    new Wire.DrainInboxRequest { Agent = _options.Agent.Value, Limit = limit ?? 0 },
+                    new Wire.DrainInboxRequest { Agent = Options.Agent.Value, Limit = limit ?? 0 },
                     cancellationToken: cancellationToken).ConfigureAwait(false);
 
                 // So a channel can tell the next arrival: the broker says nothing when a drain takes mail away.
@@ -785,7 +789,7 @@ public sealed class ParleyTools
             var reply = await link.Agents.ProposeRoadmapAsync(
                 new Wire.ProposeRoadmapRequest
                 {
-                    Agent = _options.Agent.Value,
+                    Agent = Options.Agent.Value,
                     Content = content,
                     ConversationId = conversation_id ?? string.Empty,
                     Revises = revises ?? string.Empty
@@ -877,7 +881,7 @@ public sealed class ParleyTools
             var reply = await through.Agents.DescribeBackgroundTaskAsync(
                 new Wire.DescribeBackgroundTaskRequest
                 {
-                    Agent = _options.Agent.Value,
+                    Agent = Options.Agent.Value,
                     TaskId = task_id ?? string.Empty,
                     Name = name ?? string.Empty,
                     Description = description ?? string.Empty,
@@ -974,13 +978,13 @@ public sealed class ParleyTools
         try
         {
             var agents = await link.Agents.ListAgentsAsync(
-                new Wire.ListAgentsRequest { AskingAs = _options.Agent.Value },
+                new Wire.ListAgentsRequest { AskingAs = Options.Agent.Value },
                 cancellationToken: cancellationToken);
 
             var listed = new JsonArray();
             JsonObject? person = null;
 
-            foreach (var agent in agents.Agents.Where(a => !string.Equals(a.Name, _options.Agent.Value, StringComparison.Ordinal)))
+            foreach (var agent in agents.Agents.Where(a => !string.Equals(a.Name, Options.Agent.Value, StringComparison.Ordinal)))
             {
                 // **The person, as the person rather than as an agent** (SPEC.md §10.1): no adapter, no tier and nothing
                 // owned, which describe a repository; only who they are and whether they are at a screen. Apart from the
@@ -1073,7 +1077,7 @@ public sealed class ParleyTools
         try
         {
             var reply = await link.Agents.ReadExchangeAsync(
-                new Wire.ReadExchangeRequest { AskingAs = _options.Agent.Value, ExchangeId = exchange_id, After = after },
+                new Wire.ReadExchangeRequest { AskingAs = Options.Agent.Value, ExchangeId = exchange_id, After = after },
                 cancellationToken: cancellationToken);
 
             if (reply.Found == Wire.ReadExchangeReply.Types.Found.RateLimited)
@@ -1220,7 +1224,7 @@ public sealed class ParleyTools
             var reply = await link.Agents.SearchHistoryAsync(
                 new Wire.SearchHistoryRequest
                 {
-                    AskingAs = _options.Agent.Value,
+                    AskingAs = Options.Agent.Value,
                     Words = words ?? string.Empty,
                     Agent = participant ?? string.Empty,
                     Conversation = conversation ?? string.Empty,
@@ -1341,7 +1345,7 @@ public sealed class ParleyTools
                 return badConversation;
             }
 
-            var root = RepositoryPaths.Root(_options.Workspace);
+            var root = RepositoryPaths.Root(Options.Workspace);
 
             if (RepositoryPaths.Resolve(root, path, out var source) is { } outside)
             {
@@ -1379,7 +1383,7 @@ public sealed class ParleyTools
                     reply = await call.PlaceAsync(
                         new Wire.PlaceFileHeader
                         {
-                            Agent = _options.Agent.Value,
+                            Agent = Options.Agent.Value,
                             Name = placedName,
                             ConversationId = conversation_id ?? string.Empty
                         },
@@ -1595,7 +1599,7 @@ public sealed class ParleyTools
                     SharedFileName.DescribeLookup(name));
             }
 
-            var root = RepositoryPaths.Root(_options.Workspace);
+            var root = RepositoryPaths.Root(Options.Workspace);
 
             if (RepositoryPaths.Resolve(root, to, out var target) is { } outside)
             {
@@ -1628,7 +1632,7 @@ public sealed class ParleyTools
             using var call = link.Agents.FetchFile(
                 new Wire.FetchFileRequest
                 {
-                    Agent = _options.Agent.Value,
+                    Agent = Options.Agent.Value,
                     Name = name,
                     ConversationId = conversation_id ?? string.Empty,
                     ExpectSha256 = expect_sha256 ?? string.Empty
@@ -1746,7 +1750,7 @@ public sealed class ParleyTools
             var reported = await link.Agents.FetchedFileAsync(
                 new Wire.FetchedFileRequest
                 {
-                    Agent = _options.Agent.Value,
+                    Agent = Options.Agent.Value,
                     ConversationId = header.ConversationId,
                     Name = header.Name,
                     Sha256 = header.Sha256
@@ -1844,7 +1848,7 @@ public sealed class ParleyTools
             var page = await link.Agents.ListFilesAsync(
                 new Wire.ListFilesRequest
                 {
-                    Agent = _options.Agent.Value,
+                    Agent = Options.Agent.Value,
                     ConversationId = conversation_id ?? string.Empty,
                     PageSize = page_size ?? 0,
                     PageToken = page_token ?? string.Empty
@@ -1927,7 +1931,7 @@ public sealed class ParleyTools
                 return badConversation;
             }
 
-            var request = new Wire.RemoveFilesRequest { Agent = _options.Agent.Value };
+            var request = new Wire.RemoveFilesRequest { Agent = Options.Agent.Value };
             request.Files.AddRange((names ?? []).Select(n => new Wire.FileRef { Name = n, ConversationId = conversation_id ?? string.Empty }));
 
             var reply = await link.Agents.RemoveOwnFilesAsync(request, cancellationToken: cancellationToken);
@@ -1998,7 +2002,7 @@ public sealed class ParleyTools
             var outcome = await link.Agents.ConcludeAsync(
                 new Wire.ConcludeRequest
                 {
-                    From = _options.Agent.Value,
+                    From = Options.Agent.Value,
                     ConversationId = conversation_id,
                     Vote = finished ? Wire.Vote.Done : Wire.Vote.NotDone
                 },
@@ -2057,7 +2061,7 @@ public sealed class ParleyTools
         _ = await link.Agents.RecordRefusalAsync(
             new Wire.RecordRefusalRequest
             {
-                Agent = _options.Agent.Value,
+                Agent = Options.Agent.Value,
                 Type = WireCodec.Out(type),
                 Characters = payloadJson.Length
             },
@@ -2085,7 +2089,7 @@ public sealed class ParleyTools
     /// launch environment, which the model cannot reach.
     /// </remarks>
     private string Responder(string? responderModel) =>
-        string.IsNullOrWhiteSpace(responderModel) ? _options.ResponderModel : responderModel;
+        string.IsNullOrWhiteSpace(responderModel) ? Options.ResponderModel : responderModel;
 
     /// <summary>Whether a search named any filter, so an empty answer can say the filters may be why.</summary>
     private static bool Narrowed(params string?[] filters) => filters.Any(filter => !string.IsNullOrEmpty(filter));
@@ -2170,7 +2174,7 @@ public sealed class ParleyTools
                     return Malformed($"'{source}' in sources is not an agent name. Name the agents whose Results you relied on.");
                 }
 
-                if (named == _options.Agent)
+                if (named == Options.Agent)
                 {
                     return Malformed("Leave yourself out of sources: they name the other agents whose Results you relied on.");
                 }
@@ -2199,7 +2203,7 @@ public sealed class ParleyTools
         }
 
         var known = await link.Agents.ListAgentsAsync(
-            new Wire.ListAgentsRequest { AskingAs = _options.Agent.Value },
+            new Wire.ListAgentsRequest { AskingAs = Options.Agent.Value },
             cancellationToken: cancellationToken);
 
         var registered = known.Agents.Select(a => a.Name).ToHashSet(StringComparer.Ordinal);

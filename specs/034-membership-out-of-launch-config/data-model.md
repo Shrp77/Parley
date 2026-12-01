@@ -49,7 +49,7 @@ One file per machine, never in a repository, never sent to another machine.
 | `projects.*.owns` | One line under the ownership character class, or absent. Absent means not asked yet |
 | `projects.*.broker` | Present only for a project reached by address. Passes `BrokerEndpoint.Read`. Absent means this machine's own `project.json` says where it is |
 
-**Reading**: through `StrictJson`. Refuses a duplicate member and invalid Unicode. Unknown members are kept. An unreadable file stops the adapter and the node, saying which file; it never falls back to a repository (edge case).
+**Reading**: through `StrictJson`. Refuses a duplicate member and invalid Unicode. Unknown members are kept. An unreadable file stops the node, saying which file; the adapter starts with no name and its tools say the same (the owner, 2026-12-01). Neither falls back to a repository (edge case).
 
 **Writing**: under the catalogue's existing exclusive hold, atomically by rename, keeping unknown members and refusing when a read left something out. Every path that changes an agent edits its fields in place. No path replaces a whole agent object: replacing one is what lost `withdrawn` in #103.
 
@@ -79,6 +79,7 @@ Unchanged. `owns` is filled in from the inclusion at attach. A line newly accept
 
 ## Adapter state, in memory only
 
-- `name`: read once at start. A rename needs a new start.
+- `name`: taken once and kept for the session: at the start, or, for a session that started with none, the first time the registry gives one (the owner, 2026-12-01). A rename after that needs a new start.
+- With no name (not enrolled, or a bad setup: an old or unreadable `.mcp.json`, an unreadable registry, an entry for another folder), the reason, said by every tool and refreshed at each look.
 - One link per inclusion: its project, endpoint, state (attached, unreachable, retired, gone), its token.
 - The record is polled, as the serve watcher does, through `reread`, changing nothing until a read is clean (FR-012).
