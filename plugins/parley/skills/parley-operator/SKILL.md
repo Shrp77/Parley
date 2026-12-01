@@ -112,7 +112,7 @@ parley enroll <dir> --describe        say what enrolling them would change, and 
 parley registry                       every registered agent, with its workspace
 parley open                           conversations with an exchange still open, and who is in
                                       them; what stopping the broker would interrupt
-parley waiting <agent|role> [--with-files]   how many messages and polls await an agent; --with-files adds its file notices
+parley waiting <agent|role> [--with-files] [--with-owed]   how many messages and polls await an agent; --with-files adds its file notices, --with-owed the open exchanges waiting on its next word
 parley files list [--conversation <id>] [--full]  the files placed: size, sha256, who placed each
 parley files place <path> --conversation <id> [--name <name>]  place a .md, .txt or image file from here, as the person
 parley files remove <name>... [--conversation <id>] [--yes]  remove files whoever placed them; describes them and asks

@@ -243,12 +243,13 @@ public sealed class WaitingHookRunTests : IAsyncDisposable
     /// <summary>Builds a store holding one undelivered Request from a peer, and serves it.</summary>
     /// <param name="ct">Cancels the seeding.</param>
     /// <param name="withFileNotice">Also leaves inventory one file gone notice waiting, and no mail.</param>
+    /// <param name="collected">Marks the Request collected, so orders owes the work with nothing waiting.</param>
     /// <remarks>
     /// A broker is started over the seeded file, because the hook asks rather than reads. That is
     /// heavier than opening a database in the test and it is the arrangement being checked: the
     /// hook's whole job is to report a count it cannot compute itself.
     /// </remarks>
-    private async Task SeedAsync(CancellationToken ct, bool withFileNotice = false)
+    private async Task SeedAsync(CancellationToken ct, bool withFileNotice = false, bool collected = false)
     {
         var connection = ParleyDatabase.OpenAndMigrate(DatabasePath);
 
@@ -273,6 +274,15 @@ public sealed class WaitingHookRunTests : IAsyncDisposable
             opened.Exchange!.Id, MessageType.Request, Billing, Orders, "test-model", payload, T0, cancellationToken: ct);
 
         Assert.True(appended.Stored, "the fixture failed to store its message");
+
+        // Collected: nothing is waiting, and the Request is still open and owed by orders, which is the state an agent
+        // stopping half way through its work leaves behind.
+        if (collected)
+        {
+            Assert.True(
+                await new MessageRepository(connection).MarkDeliveredAsync(appended.Message.Id, T0.AddMinutes(1), ct),
+                "the fixture failed to mark its message collected");
+        }
 
         if (withFileNotice)
         {
@@ -304,7 +314,14 @@ public sealed class WaitingHookRunTests : IAsyncDisposable
     /// <param name="payload">The fields to put on standard input beside the event name.</param>
     /// <param name="hookEvent">The event to report as <c>hook_event_name</c>.</param>
     /// <returns>Trimmed standard output, which is empty when the hook stays silent.</returns>
-    private string Run(string hookEvent, object? payload = null)
+    private string Run(string hookEvent, object? payload = null) => Run(hookEvent, payload, ToolDirectory.Value);
+
+    /// <summary>Runs the hook with the operator's tool taken from <paramref name="tools"/>.</summary>
+    /// <param name="hookEvent">The event to report as <c>hook_event_name</c>.</param>
+    /// <param name="payload">The fields to put on standard input beside the event name.</param>
+    /// <param name="tools">The directory put first on the hook's PATH, which holds the <c>parley</c> it runs.</param>
+    /// <returns>Trimmed standard output, which is empty when the hook stays silent.</returns>
+    private string Run(string hookEvent, object? payload, string tools)
     {
         var interpreter = Interpreter.Value;
 
@@ -352,7 +369,7 @@ public sealed class WaitingHookRunTests : IAsyncDisposable
         // rather than replacing PATH, because the interpreter itself needs whatever is already
         // there.
         start.Environment["PATH"] =
-            ToolDirectory.Value + Path.PathSeparator + Environment.GetEnvironmentVariable("PATH");
+            tools + Path.PathSeparator + Environment.GetEnvironmentVariable("PATH");
 
         // A test that names projects says which manifest the tool reads; every other one reads none, so the machine
         // running the suite never lends it a project.
@@ -420,6 +437,146 @@ public sealed class WaitingHookRunTests : IAsyncDisposable
 
         Assert.Contains("parley_inbox", Context(output, hookEvent), StringComparison.Ordinal);
         Assert.DoesNotContain("systemMessage", output, StringComparison.Ordinal);
+    }
+
+    [Slow]
+    [Fact]
+    public async Task Stopping_with_a_request_collected_and_unanswered_is_held_once_and_says_the_ways_out()
+    {
+        // An agent that stops with work owed gets no further turn until something new arrives, so the work waits for a
+        // person to notice unless the session is told before it stops.
+        await SeedAsync(TestContext.Current.CancellationToken, collected: true);
+        WriteManifest("orders@test");
+
+        var told = Context(Run("Stop"), "Stop");
+
+        Assert.Contains("1 exchange still waits on your next word", told, StringComparison.Ordinal);
+        Assert.Contains("parley_result", told, StringComparison.Ordinal);
+        Assert.Contains("blocked", told, StringComparison.Ordinal);
+        Assert.Contains("parley_clarify", told, StringComparison.Ordinal);
+        Assert.DoesNotContain("uncollected", told, StringComparison.Ordinal);
+        Assert.DoesNotContain(PeerWords, told, StringComparison.Ordinal);
+        Assert.DoesNotContain("invoice-rounding", told, StringComparison.Ordinal);
+
+        Assert.Empty(Run("Stop", new { stop_hook_active = true }));
+    }
+
+    /// <summary>Writes a stand-in for the operator's tool, which answers every call the way it is told to.</summary>
+    /// <param name="refusesOwed">Exits 64, as a tool older than the hook does, when asked for <c>--with-owed</c>.</param>
+    /// <param name="answer">What it prints otherwise.</param>
+    /// <param name="slowSeconds">How long it takes over every call before it answers, or refuses.</param>
+    /// <returns>The directory holding it, to put first on the hook's PATH.</returns>
+    private string FakeTool(bool refusesOwed, string answer, int slowSeconds = 0)
+    {
+        var tools = Path.Combine(_workspace, "fake-tools");
+
+        Directory.CreateDirectory(tools);
+
+        if (OperatingSystem.IsWindows())
+        {
+            File.WriteAllText(
+                Path.Combine(tools, "parley.cmd"),
+                "@echo off\r\n"
+                + (slowSeconds > 0 ? $"ping -n {slowSeconds + 1} 127.0.0.1 >nul\r\n" : string.Empty)
+                + (refusesOwed ? "echo %* | findstr /C:\"--with-owed\" >nul && exit /b 64\r\n" : string.Empty)
+                + $"echo {answer}\r\n");
+        }
+        else
+        {
+            var path = Path.Combine(tools, "parley");
+
+            File.WriteAllText(
+                path,
+                "#!/bin/sh\n"
+                + (slowSeconds > 0 ? $"sleep {slowSeconds}\n" : string.Empty)
+                + (refusesOwed ? "case \" $* \" in *\" --with-owed \"*) exit 64;; esac\n" : string.Empty)
+                + $"echo \"{answer}\"\n");
+            File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        }
+
+        return tools;
+    }
+
+    private void WriteManifestTo(string broker) =>
+        File.WriteAllText(
+            Path.Combine(_workspace, ".mcp.json"),
+            JsonSerializer.Serialize(new
+            {
+                mcpServers = new
+                {
+                    parley = new { env = new Dictionary<string, string>(StringComparer.Ordinal) { ["PARLEY_AGENT"] = "orders@test", ["PARLEY_BROKER"] = broker } },
+                },
+            }));
+
+    [Slow]
+    [Fact]
+    public void A_tool_older_than_the_hook_still_has_its_mail_told()
+    {
+        // The plugin and the tool are installed apart, so a tool that refuses --with-owed must not silence the mail too.
+        WriteManifestTo("http://127.0.0.1:1");
+
+        var told = Context(Run("PostToolBatch", null, FakeTool(refusesOwed: true, answer: "2 0 0")), "PostToolBatch");
+
+        Assert.Contains("2 uncollected messages", told, StringComparison.Ordinal);
+    }
+
+    [Slow]
+    [Fact]
+    public void A_retry_shares_the_first_ask_s_budget()
+    {
+        // The hook allows one entry five seconds. A tool that takes four over each call spends four refusing the flag,
+        // so the retry has one left and gives up: told nothing. With a fresh budget for the retry it would answer and tell
+        // the mail, and two slow asks would take the hook past the timeout Claude Code gives it. Silence is the
+        // evidence; the time is not asserted, because a stand-in script's own child outlives it on Windows and holds
+        // the pipe a moment longer, which the real tool, one process, does not.
+        WriteManifestTo("http://127.0.0.1:1");
+
+        Assert.Empty(Run("PostToolBatch", null, FakeTool(refusesOwed: true, answer: "2 0 0", slowSeconds: 4)));
+    }
+
+    [Slow]
+    [Fact]
+    public void A_count_below_none_is_read_as_none()
+    {
+        WriteManifestTo("http://127.0.0.1:1");
+
+        Assert.Empty(Run("Stop", null, FakeTool(refusesOwed: false, answer: "0 0 0 -1")));
+    }
+
+    [Slow]
+    [Fact]
+    public void Mail_and_work_owed_told_together_say_once_what_to_do_without_the_server()
+    {
+        WriteManifestTo("http://127.0.0.1:1");
+
+        var told = Context(Run("Stop", null, FakeTool(refusesOwed: false, answer: "2 0 0 1")), "Stop");
+
+        Assert.Contains("2 uncollected messages", told, StringComparison.Ordinal);
+        Assert.Contains("1 exchange still waits", told, StringComparison.Ordinal);
+        Assert.Equal(1, told.Split("is not among your tools").Length - 1);
+    }
+
+    [Slow]
+    [Fact]
+    public void An_answer_with_the_wrong_number_of_counts_is_read_as_nothing()
+    {
+        // Five numbers is a tool answering something else; reading the first four would tell counts nobody asked for.
+        WriteManifestTo("http://127.0.0.1:1");
+
+        Assert.Empty(Run("Stop", null, FakeTool(refusesOwed: false, answer: "1 1 1 1 1")));
+    }
+
+    [Slow]
+    [Theory]
+    [InlineData("PostToolBatch")]
+    [InlineData("UserPromptSubmit")]
+    public async Task Work_owed_is_said_only_at_stop(string hookEvent)
+    {
+        // In a turn the agent may well be doing the work; only stopping strands it.
+        await SeedAsync(TestContext.Current.CancellationToken, collected: true);
+        WriteManifest("orders@test");
+
+        Assert.Empty(Run(hookEvent));
     }
 
     [Slow]

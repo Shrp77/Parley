@@ -231,10 +231,18 @@ public sealed class WaitingHookTests
     }
 
     [Fact]
-    public void The_file_count_is_asked_for_and_all_three_counts_are_required()
+    public void The_file_and_owed_counts_are_asked_for_and_all_four_counts_are_required()
     {
-        Assert.Contains("--with-files", Code, StringComparison.Ordinal);
+        // A tool that refuses --with-owed is asked again without it (WaitingHookRunTests); any other answer with the
+        // wrong number of counts is a broken answer, read as nothing waiting.
+        Assert.Contains("[\"--with-files\", \"--with-owed\"]", Code, StringComparison.Ordinal);
         Assert.DoesNotContain("if len(counts) > 2 else 0", Code, StringComparison.Ordinal);
-        Assert.Contains("return counts[0], counts[1], counts[2]", Code, StringComparison.Ordinal);
+        Assert.Contains("return counts[0], counts[1], counts[2], counts[3]", Code, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Work_owed_holds_only_a_stop()
+    {
+        Assert.Contains("if event == \"Stop\" and work:", Code, StringComparison.Ordinal);
     }
 }
