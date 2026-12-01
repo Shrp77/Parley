@@ -116,6 +116,15 @@ const string Help = """
       parley enroll <dir> [--into <project>]           find the repositories under a directory and
                     [--all | --none] [--describe]      tick the ones to enrol; --describe changes
                                                        nothing
+      parley enroll --move [--apply]                   move this machine's checkouts from before the
+                                                       Agents registry: their old entries' names,
+                                                       projects, lines and addresses into it, and
+                                                       one plain entry into each .mcp.json. Shows
+                                                       the plan and changes nothing; --apply does
+                                                       it. Exits 3 when there is something to move
+      parley enroll <folder> --move [--name <role>]    the same for one checkout, which need not be
+                    [--apply]                          listed here; --name keeps that name when its
+                                                       entries named it differently
 
       parley registry                                  every registered agent, with its workspace
       parley files list [--conversation <id>]          the files placed: name, size, sha256,
@@ -294,6 +303,11 @@ var webUiOn = TakeOption("--web-ui", null);
 var noWebUi = TakeFlag("--no-web-ui");
 var keepTrying = TakeFlag("--keep-trying");
 
+// **`enroll --move` shows the plan, and `--apply` does it** (SPEC.md §4.1.2, feature 034 user story 5). Taken here with the
+// other flags, because a flag left for its command is refused below as one this tool does not have.
+var moveEntries = TakeFlag("--move");
+var applyMove = TakeFlag("--apply");
+
 // **`autostart install --agent-only` registers this machine's node alone**, for a machine with no broker of its own: one
 // entry, `parley-node`, that runs `parley up --keep-trying` and joins every project its Agents registry includes an agent in.
 var agentOnly = TakeFlag("--agent-only");
@@ -459,6 +473,15 @@ if ((webUiAt is not null || noWebUi) && verb != "serve" && verb != "autostart")
         $"--web-ui and --no-web-ui are for `parley serve` and `parley autostart install`, "
         + $"which are the commands that host a console or install one. `parley {verb}` does "
         + "neither.").ConfigureAwait(false);
+
+    return Usage;
+}
+
+if ((moveEntries || applyMove) && verb != "enroll")
+{
+    await Console.Error.WriteLineAsync(
+        $"--move and --apply are only for `parley enroll`, which moves this machine's checkouts into its Agents registry. "
+        + $"`parley {verb}` does not have them.").ConfigureAwait(false);
 
     return Usage;
 }
@@ -1356,7 +1379,10 @@ if (verb == "enroll")
         configuredProjects,
         manifestPath,
         describeOnly,
-        string.IsNullOrWhiteSpace(brokerAddress) ? null : brokerAddress).ConfigureAwait(false);
+        string.IsNullOrWhiteSpace(brokerAddress) ? null : brokerAddress,
+        moveEntries,
+        applyMove,
+        ClientSettings()).ConfigureAwait(false);
 }
 
 // **`parley up` with no project named is this machine's one node** (SPEC.md §4.1.2): a loop for every project its Agents
@@ -1722,6 +1748,20 @@ async Task<int> WithAgentHere(string name, Func<AgentName, Task<int>> run) =>
     !AgentName.TryCreate(name, out _) && MachineName.TryNameHere(name, out var here)
         ? await run(here).ConfigureAwait(false)
         : await WithAgent(name, run).ConfigureAwait(false);
+
+// The person's own Claude Code settings, which `enroll --move` reads for permission rules naming old entries and never
+// writes. Claude Code reads them from CLAUDE_CONFIG_DIR when that is set, so the move reads the same file.
+static string? ClientSettings()
+{
+    var configured = Environment.GetEnvironmentVariable("CLAUDE_CONFIG_DIR");
+    var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+
+    var folder = !string.IsNullOrWhiteSpace(configured) ? configured
+        : string.IsNullOrWhiteSpace(home) ? null
+        : Path.Combine(home, ".claude");
+
+    return folder is null ? null : Path.Combine(folder, "settings.json");
+}
 
 // Consumes an option and its value from the argument list, or returns null.
 // Flags have to be taken here, beside the options, rather than read by the command they belong

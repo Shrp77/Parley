@@ -37,6 +37,8 @@ parley enroll --rename <folder> --name <role>       Rename in the registry. Effe
 parley enroll --forget <folder>                     Remove from the registry; refused while included.
 parley enroll --move                                Show the plan for this machine. Changes nothing.
 parley enroll --move --apply                        Do it.
+parley enroll <folder> --move [--name <role>]       The same for one checkout, listed here or not;
+           [--apply]                                --name keeps that name when its entries differ.
 parley up [--keep-trying]                           Run this machine's one node with no broker.
 ```
 
@@ -45,7 +47,7 @@ install.ps1 -Migrate [-Yes]          Install, then the move in place, then resta
 install.sh --migrate [--yes]         The same. Without yes, shows the plan and asks.
 ```
 
-Both run `parley enroll --move` from the build just installed, so there is one implementation. With nobody to ask (`-Hidden`, or no terminal) and no yes, the plan is shown and nothing changes. All of the above are documented in each command's help, `README.md`, `docs/configuration.md`, `docs/operating.md`, `docs/launch-configuration.md` and the plugin's setup commands.
+Both run `parley enroll --move` from the build just installed, so there is one implementation. The plan exits 3 when something needs moving and 0 when nothing does, which is how a plain install knows to say what to run; an apply that left a repository as it was exits 78. With nobody to ask (`-Hidden`, or no terminal) and no yes, the plan is shown and nothing changes. All of the above are documented in each command's help, `README.md`, `docs/configuration.md`, `docs/operating.md`, `docs/launch-configuration.md` and the plugin's setup commands.
 
 Retire, reinstate and purge stay on the terminal, behind typed names, as `SurfaceTests` holds. They act on one project.
 

@@ -179,6 +179,50 @@ public sealed partial class AgentsRegistryWritesTests : IDisposable
     }
 
     [Fact]
+    public void The_move_upgrades_a_line_from_before_in_place_keeping_its_command_and_what_it_does_not_know()
+    {
+        var infra = Identity(Infra);
+        var agents = JsonNode.Parse($$"""
+            { "{{Infra}}": { "command": "claude --model opus", "workspace": "C:/src/infra", "kept": 1 } }
+            """)!.AsObject();
+
+        Assert.Null(AgentsRegistry.Carry(agents, infra, "infra", "C:/elsewhere"));
+
+        var agent = agents[Infra]!.AsObject();
+
+        Assert.Equal("infra", agent["name"]!.GetValue<string>());
+        Assert.Equal("claude --model opus", agent["command"]!.GetValue<string>());
+        Assert.Equal("C:/src/infra", agent["workspace"]!.GetValue<string>());
+        Assert.Equal(1, agent["kept"]!.GetValue<int>());
+        Assert.Empty(agent["projects"]!.AsObject());
+        Assert.Equal("infra", Reread(agents).NameOf(infra));
+    }
+
+    [Fact]
+    public void The_move_refuses_a_name_another_agent_holds_naming_the_holder_and_writes_nothing()
+    {
+        var agents = new JsonObject();
+
+        Assert.Null(AgentsRegistry.Enrol(agents, Identity(Orders), "orders", "C:/src/orders"));
+
+        var before = agents.ToJsonString();
+        var refused = AgentsRegistry.Carry(agents, Identity(Infra), "orders", "C:/src/infra");
+
+        Assert.Contains("C:/src/orders", refused, StringComparison.Ordinal);
+        Assert.Equal(before, agents.ToJsonString());
+    }
+
+    [Fact]
+    public void An_entry_from_before_the_move_is_enrolled_once_its_checkout_names_no_projects()
+    {
+        var agents = JsonNode.Parse($$"""{ "{{Infra}}": { "command": "claude", "workspace": "C:/src/infra" } }""")!.AsObject();
+
+        Assert.Contains("--move", AgentsRegistry.EnrolRefusal(agents, Identity(Infra), "infra"), StringComparison.Ordinal);
+        Assert.Null(AgentsRegistry.Enrol(agents, Identity(Infra), "infra", "C:/src/infra", launchNamesProjects: false));
+        Assert.Equal("infra", Reread(agents).NameOf(Identity(Infra)));
+    }
+
+    [Fact]
     public void An_entry_that_is_not_an_object_is_left_for_the_person_to_see()
     {
         var agents = new JsonObject { [Infra] = "hand edited" };

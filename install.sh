@@ -69,6 +69,17 @@
 #                                `parley autostart install --agent-only` registered it, is
 #                                stopped while the tools are replaced and started again. It
 #                                joins every project this machine's agents are in.
+#   ./install.sh --migrate       move this machine's repositories from before the Agents
+#                                registry as part of the install: after the new tools are
+#                                installed and before the broker and node start again, so
+#                                agents attach right after the restart. It runs the installed
+#                                `parley enroll --move`, shows the plan, and asks first. A
+#                                repository it cannot change is left as it was and named, and
+#                                the install still finishes. With nobody there to answer
+#                                (--hidden, or no terminal) and no --yes, the plan is shown
+#                                and nothing is changed. Without --migrate no repository is
+#                                touched; if any needs the move, the install says what to run.
+#   ./install.sh --migrate --yes the same, with the answer given in advance.
 #
 # --force ends a broker somebody started by hand and the parley-mcp adapter of every editor
 # session with Parley configured. Those sessions keep running and lose Parley until the editor
@@ -102,11 +113,15 @@ only=""
 reset=0
 repositories=""
 agent_only=0
+migrate=0
+yes=0
 
 while [ $# -gt 0 ]; do
     case "$1" in
         --uninstall) uninstall=1; shift ;;
         --agent-only) agent_only=1; shift ;;
+        --migrate) migrate=1; shift ;;
+        --yes) yes=1; shift ;;
         --surfaces) surfaces="${2:-}"; shift 2 ;;
         --only) only="${only:+$only }${2:-}"; shift 2 ;;
         --only=*) only="${only:+$only }${1#--only=}"; shift ;;
@@ -122,7 +137,7 @@ while [ $# -gt 0 ]; do
         -h|--help) awk 'NR>1 && /^#/ { sub(/^# ?/, ""); print; next } NR>1 { exit }' "${BASH_SOURCE[0]}"; exit 0 ;;
         *)
             echo "Unknown argument: $1" >&2
-            echo "Usage: ./install.sh [--surfaces terminal|web-ui|both|none] [--only <command>] [--uninstall] [--force] [--hidden] [--reset [--repositories <dir>]] [--agent-only]" >&2
+            echo "Usage: ./install.sh [--surfaces terminal|web-ui|both|none] [--only <command>] [--uninstall] [--force] [--hidden] [--reset [--repositories <dir>]] [--agent-only] [--migrate [--yes]]" >&2
             exit 64
             ;;
     esac
@@ -152,6 +167,24 @@ fi
 if [ "$agent_only" = "1" ] && [ -n "$only" ]; then
     echo "--agent-only says which tools a machine has, and --only names them outright. Use one or the other." >&2
     exit 64
+fi
+
+if [ "$yes" = "1" ] && [ "$migrate" = "0" ]; then
+    echo "--yes answers the question --migrate asks, and goes with it." >&2
+    exit 64
+fi
+
+# The move is run by the parley this installs, so a run that installs no parley has none to run it with.
+if [ "$migrate" = "1" ]; then
+    case " $only " in
+        "  "|*" parley "*) only_has_parley=1 ;;
+        *) only_has_parley=0 ;;
+    esac
+
+    if [ "$uninstall" = "1" ] || [ "$reset" = "1" ] || [ "$only_has_parley" = "0" ]; then
+        echo "--migrate moves repositories with the parley this installs: it does not go with --uninstall, with --reset (which wipes node.json), or with an --only that leaves parley out." >&2
+        exit 64
+    fi
 fi
 
 # A fourth array rather than three. `surface_of` says which of the two operator surfaces a tool
@@ -920,6 +953,69 @@ for i in "${!commands[@]}"; do
 
     printf '%s%s%s\n' "$green" "$says" "$plain"
 done
+
+# ------------------------------------------------------------------- move ----
+
+# **The move runs here: after the new tools are installed and before the broker and node start again.** A machine that
+# moves here has no time with its agents unenrolled, which is the point of doing it during the install (FR-022a). It is
+# `parley enroll --move`, the installed one, so there is one implementation: this script asks it for the plan, and for
+# `--apply` once the person said yes. The plan exits 3 (Move.PlanHasWork) when something needs moving, and changes nothing.
+#
+# A repository the move cannot change is left as it was and named by the move; the install carries on regardless, so
+# nothing here ends the script. Only the parley this run installed is asked: an older one has no `--move` to answer with.
+installing_parley=0
+
+for i in "${!commands[@]}"; do
+    if [ "${commands[$i]}" = "parley" ] && is_wanted "$i"; then
+        installing_parley=1
+    fi
+done
+
+if [ "$installing_parley" = "1" ] && [ "$migrate" = "1" ]; then
+    step "Moving this machine's repositories into its Agents registry"
+
+    planned=0
+    "$parley_command" enroll --move || planned=$?
+
+    if [ "$planned" = "3" ]; then
+        apply="$yes"
+
+        # Nobody there to answer: a hidden run, or no terminal to read from. Then only a yes given in advance applies it.
+        if [ "$apply" != "1" ] && [ "$hidden" != "1" ] && [ -t 0 ]; then
+            answer=""
+            read -r -p "Move them now? [y/N] " answer || answer=""
+
+            case "$answer" in
+                y|Y|yes|YES|Yes) apply=1 ;;
+            esac
+        fi
+
+        if [ "$apply" = "1" ]; then
+            if ! "$parley_command" enroll --move --apply; then
+                echo "warning: some repositories were left as they were, and are named above. Their agents stay" >&2
+                echo "unenrolled until they move: fix what each says and run  parley enroll --move --apply" >&2
+            fi
+        else
+            echo "warning: nothing was moved. Until it is, the agents above are not enrolled. To move them:" >&2
+            echo "  parley enroll --move --apply" >&2
+        fi
+    elif [ "$planned" != "0" ]; then
+        echo "warning: the move could not make a plan, for the reason above. Nothing was moved, and the install carries on." >&2
+    fi
+elif [ "$installing_parley" = "1" ]; then
+    # Asked quietly, for a yes or no: the plan changes nothing, and the whole of it is the person's to read when they run it.
+    planned=0
+    "$parley_command" enroll --move >/dev/null 2>&1 || planned=$?
+
+    if [ "$planned" = "3" ]; then
+        echo ""
+        echo "warning: some repositories on this machine are from before the Agents registry, and their agents" >&2
+        echo "are not enrolled until they are moved." >&2
+        echo "  To see what would change:  parley enroll --move"
+        echo "  Then to do it:             parley enroll --move --apply"
+        echo "  Or install again with:     ./install.sh --migrate"
+    fi
+fi
 
 # ---------------------------------------------------------------- broker ----
 

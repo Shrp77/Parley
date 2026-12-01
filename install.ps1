@@ -121,8 +121,25 @@
     and started again afterwards. It joins every project this machine's agents are in, each at the
     address enrolment recorded. -Surfaces still says which surface.
 
+.PARAMETER Migrate
+    Moves this machine's repositories from before the Agents registry as part of the install: after the new tools are
+    installed and before the broker and node start again, so agents attach right after the restart with no time spent
+    unenrolled. It runs the installed `parley enroll --move`, shows its plan, and asks before it changes anything.
+
+    A repository the move cannot change is left as it was and named, and the install still finishes. With nobody
+    there to answer (-Hidden, or no console to read from) and no -Yes, the plan is shown and nothing is changed.
+
+    Without -Migrate nothing in a repository is touched. If any repository needs the move, the install says so and
+    names the command to run.
+
+.PARAMETER Yes
+    With -Migrate only: the answer to the move's question, given in advance, so it applies the plan without asking.
+
 .EXAMPLE
     .\install.ps1
+
+.EXAMPLE
+    .\install.ps1 -Force -Hidden -Migrate -Yes
 
 .EXAMPLE
     .\install.ps1 -Reset -Repositories C:\DevHell\Github
@@ -150,7 +167,9 @@ param(
     [string[]] $Only,
     [switch] $Reset,
     [string] $Repositories,
-    [switch] $AgentOnly
+    [switch] $AgentOnly,
+    [switch] $Migrate,
+    [switch] $Yes
 )
 
 $ErrorActionPreference = 'Stop'
@@ -558,6 +577,15 @@ if ($AgentOnly -and $Only) {
 
 if ($AgentOnly -and $Shortcut) {
     Write-Error '-Shortcut opens a web console, and a machine that only runs agents serves none. Leave out one of them.'
+}
+
+if ($Yes -and -not $Migrate) {
+    Write-Error '-Yes answers the question -Migrate asks, and goes with it.'
+}
+
+# The move is run by the parley this installs, so a run that installs no parley has none to run it with.
+if ($Migrate -and ($Uninstall -or $Reset -or ($Only -and $Only -notcontains 'parley'))) {
+    Write-Error '-Migrate moves repositories with the parley this installs: it does not go with -Uninstall, with -Reset (which wipes node.json), or with an -Only that leaves parley out.'
 }
 
 # A routine upgrade must not quietly put a broker on a machine that only runs agents. Asked before anything is stopped.
@@ -1093,6 +1121,61 @@ Write-Host ''
 
 foreach ($says in $reported) {
     Write-Host $says -ForegroundColor Green
+}
+
+# ------------------------------------------------------------------- move ----
+
+# **The move runs here: after the new tools are installed and before the broker and node start again.** A machine that
+# moves here has no time with its agents unenrolled, which is the point of doing it during the install (FR-022a). It is
+# `parley enroll --move`, the installed one, so there is one implementation: this script asks it for the plan, and for
+# `--apply` once the person said yes. The plan exits 3 (Move.PlanHasWork) when something needs moving, and changes nothing.
+#
+# A repository the move cannot change is left as it was and named by the move; the install carries on regardless, so
+# nothing here is an error. Only the parley this run installed is asked: an older one has no `--move` to answer with.
+$installingParley = @($tools | Where-Object { $_.Command -eq 'parley' -and (Wanted $_) }).Count -gt 0
+
+if ($installingParley -and $Migrate) {
+    Write-Step 'Moving this machine''s repositories into its Agents registry'
+
+    & $parley enroll --move
+    $planned = $LASTEXITCODE
+
+    if ($planned -eq 3) {
+        # Nobody there to answer: a hidden run, or no console to read from. Then only a yes given in advance applies it.
+        $nobody = $Hidden -or [Console]::IsInputRedirected -or -not [Environment]::UserInteractive
+        $apply = [bool]$Yes
+
+        if (-not $apply -and -not $nobody) {
+            $answer = Read-Host 'Move them now? [y/N]'
+            $apply = $answer -match '^(y|yes)$'
+        }
+
+        if ($apply) {
+            & $parley enroll --move --apply
+
+            if ($LASTEXITCODE -ne 0) {
+                Write-Warning 'Some repositories were left as they were, and are named above. Their agents stay unenrolled until they move: fix what each says and run  parley enroll --move --apply'
+            }
+        }
+        else {
+            Write-Warning 'Nothing was moved. Until it is, the agents above are not enrolled. To move them:  parley enroll --move --apply'
+        }
+    }
+    elseif ($planned -ne 0) {
+        Write-Warning 'The move could not make a plan, for the reason above. Nothing was moved, and the install carries on.'
+    }
+}
+elseif ($installingParley) {
+    # Asked quietly, for a yes or no: the plan changes nothing, and the whole of it is the person's to read when they run it.
+    $null = & $parley enroll --move 2>$null
+
+    if ($LASTEXITCODE -eq 3) {
+        Write-Host ''
+        Write-Warning 'Some repositories on this machine are from before the Agents registry, and their agents are not enrolled until they are moved.'
+        Write-Host '  To see what would change:  parley enroll --move' -ForegroundColor White
+        Write-Host '  Then to do it:             parley enroll --move --apply' -ForegroundColor White
+        Write-Host '  Or install again with:     .\install.ps1 -Migrate' -ForegroundColor White
+    }
 }
 
 # ---------------------------------------------------------------- broker ----

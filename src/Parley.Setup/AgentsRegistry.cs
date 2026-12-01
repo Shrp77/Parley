@@ -29,16 +29,18 @@ internal static class AgentsRegistry
     /// <param name="identity">Which agent: the repository's <c>parleyAgentId</c>.</param>
     /// <param name="name">What this machine calls it.</param>
     /// <param name="workspace">The folder holding its <c>.mcp.json</c>.</param>
+    /// <param name="launchNamesProjects">As <see cref="EnrolRefusal"/> takes it.</param>
     /// <returns>Null when it was written, or a sentence saying why not.</returns>
     /// <remarks>
     /// <b>A name is unique on the machine, so another agent holding it is refused rather than shared.</b> Two
     /// entries answering to one name would each collect the other's mail in every project both are in.
     /// </remarks>
-    public static string? Enrol(JsonObject agents, AgentIdentity identity, string name, string workspace)
+    public static string? Enrol(
+        JsonObject agents, AgentIdentity identity, string name, string workspace, bool launchNamesProjects = true)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(workspace);
 
-        if (EnrolRefusal(agents, identity, name) is { } refused)
+        if (EnrolRefusal(agents, identity, name, launchNamesProjects) is { } refused)
         {
             return refused;
         }
@@ -65,6 +67,10 @@ internal static class AgentsRegistry
     /// <param name="agents">The registry's <c>agents</c> object.</param>
     /// <param name="identity">Which agent.</param>
     /// <param name="name">What this machine would call it.</param>
+    /// <param name="launchNamesProjects">
+    /// Whether the checkout's <c>.mcp.json</c> still names projects, or the caller has not looked. Only a caller that has
+    /// read the file and found it moved passes false.
+    /// </param>
     /// <returns>Null when it would be written, or a sentence saying why not.</returns>
     /// <remarks>
     /// <para>
@@ -72,12 +78,14 @@ internal static class AgentsRegistry
     /// leaves a launch configuration written for an agent the registry does not hold.
     /// </para>
     /// <para>
-    /// <b>An entry from before the move is refused rather than half moved.</b> It is in projects through the
-    /// repository's launch keys, which this cannot see; giving it a name and one project would read as moved and
-    /// drop the rest, and nothing would say so.
+    /// <b>An entry from before the move is refused rather than half moved</b>, while the checkout's file still names
+    /// projects. It is in projects through the repository's launch keys, which this cannot see; giving it a name and one
+    /// project would read as moved and drop the rest, and nothing would say so. Once the file names none, which is a
+    /// checkout another machine moved and this one pulled, there is nothing left to drop: enrolling it again is how this
+    /// machine rejoins as the same agent (feature 034, user story 5, scenario 5).
     /// </para>
     /// </remarks>
-    public static string? EnrolRefusal(JsonObject agents, AgentIdentity identity, string name)
+    public static string? EnrolRefusal(JsonObject agents, AgentIdentity identity, string name, bool launchNamesProjects = true)
     {
         ArgumentNullException.ThrowIfNull(agents);
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
@@ -105,7 +113,7 @@ internal static class AgentsRegistry
             return "its entry in this machine's registry is not an object. Fix or remove it by hand first.";
         }
 
-        if (!agent.ContainsKey("name") && !agent.ContainsKey("projects"))
+        if (!agent.ContainsKey("name") && !agent.ContainsKey("projects") && launchNamesProjects)
         {
             return "its entry in this machine's registry is from before this version. Run 'parley enroll --move' first.";
         }
@@ -133,6 +141,88 @@ internal static class AgentsRegistry
         {
             return $"this agent is already called {Quoting.Quoted(current)} on this machine. Include it under that "
                 + "name, or rename it first.";
+        }
+
+        return null;
+    }
+
+    /// <summary>Gives an agent the move carries into this registry its one name here, upgrading a line from before.</summary>
+    /// <param name="agents">The registry's <c>agents</c> object.</param>
+    /// <param name="identity">Which agent: the repository's <c>parleyAgentId</c>.</param>
+    /// <param name="name">What this machine calls it from now on.</param>
+    /// <param name="workspace">The folder holding its <c>.mcp.json</c>, kept only when the entry names none.</param>
+    /// <returns>Null when it was written, or a sentence saying why not.</returns>
+    /// <remarks>
+    /// <para>
+    /// <b>Its own method rather than <see cref="Enrol"/></b>, because Enrol refuses a line from before the move and
+    /// refuses a second name, and the move exists to upgrade the first and, when a person chose one with
+    /// <c>--name</c>, to settle the second. Everything else is the same: a name another agent holds is refused naming
+    /// the holder, and nothing a hand edit left is written over.
+    /// </para>
+    /// <para>
+    /// <b>The folder and the command a line already holds are kept.</b> The move found the repository through them, and
+    /// a person may have written a command of their own there.
+    /// </para>
+    /// </remarks>
+    public static string? Carry(JsonObject agents, AgentIdentity identity, string name, string workspace)
+    {
+        ArgumentNullException.ThrowIfNull(agents);
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        ArgumentException.ThrowIfNullOrWhiteSpace(workspace);
+
+        if (!AgentName.IsRole(name) || name is PersonSeat.Role or Facilitation.Role)
+        {
+            return $"{Quoting.Quoted(name)} is not a name an agent can have.";
+        }
+
+        if (HeldByAnother(agents, identity, name) is { } other)
+        {
+            return $"another agent on this machine is already called {Quoting.Quoted(name)}, at "
+                + $"{Quoting.Flat(other)}. Choose another name with --name, or rename that one first.";
+        }
+
+        var key = identity.ToString();
+
+        if (agents.ContainsKey(key) && agents[key] is not JsonObject)
+        {
+            return "its entry in this machine's registry is not an object. Fix or remove it by hand first.";
+        }
+
+        if (agents[key] is JsonObject held)
+        {
+            if (held.ContainsKey("command") && !(IsText(held["command"]) && held["command"]!.GetValue<string>().Length > 0))
+            {
+                return "its command in this machine's registry is not text. Fix it by hand first.";
+            }
+
+            if (held.ContainsKey("workspace") && !IsText(held["workspace"]))
+            {
+                return "its workspace in this machine's registry is not text. Fix it by hand first.";
+            }
+
+            if (held.ContainsKey("projects") && held["projects"] is not JsonObject)
+            {
+                return "its projects in this machine's registry are not an object. Fix them by hand first.";
+            }
+        }
+
+        var agent = Entry(agents, identity, create: true)!;
+
+        agent["name"] = name;
+
+        if (!agent.ContainsKey("workspace"))
+        {
+            agent["workspace"] = workspace;
+        }
+
+        if (!agent.ContainsKey("command"))
+        {
+            agent["command"] = Command;
+        }
+
+        if (!agent.ContainsKey("projects"))
+        {
+            agent["projects"] = new JsonObject();
         }
 
         return null;

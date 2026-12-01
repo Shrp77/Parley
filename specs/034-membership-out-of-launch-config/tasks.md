@@ -127,13 +127,13 @@
 
 **Independent Test**: `quickstart.md` §6.
 
-- [ ] T051 [US5] Write failing tests in `tests/Parley.Cli.Tests/TheMoveTests.cs` for the fixture in `quickstart.md` §6, steps 1 to 6, including a kill between the two writes and row counts unchanged
-- [ ] T052 [US5] Add `src/Parley.Setup/Move.cs`: plan, apply, registry first then file, atomic, keeps byte-order mark, line endings, other servers and unknown keys; stops on different names until `--name`; scans `.claude/settings*.json` and reports old rules, never edits them; refuse, never resolve, a clash between an old line's name and one a newer entry already took: until the move, `AgentsRegistry` cannot see an old line's name (security review, 2026-11-30)
-- [ ] T053 [US5] Wire `parley enroll --move` and `--apply` in `src/Parley.Setup/EnrollCommand.cs` and `src/Parley.Cli/Program.cs`
-- [ ] T054 [US5] Add `-Migrate -Yes` to `install.ps1` and `--migrate --yes` to `install.sh`, running the installed `parley enroll --move` after the tools install and before the restart; with nobody to ask and no yes, show the plan and change nothing; a repository that fails does not stop the install
-- [ ] T055 [US5] Make a plain install on a machine with old entries say what to run, plainly, in `install.ps1` and `install.sh`
-- [ ] T056 [US5] Add a test that reads each script and holds both to the same option names and to calling the one command; no test runs an install
-- [ ] T057 [US5] **By hand**: `--move` only, on a copy of the owner's real `node.json` and repositories, and show the owner the plan. Not `--apply` on the live machine
+- [x] T051 [US5] Write failing tests in `tests/Parley.Cli.Tests/TheMoveTests.cs` for the fixture in `quickstart.md` §6, steps 1 to 6, including a kill between the two writes and row counts unchanged
+- [x] T052 [US5] Add `src/Parley.Setup/Move.cs`: plan, apply, registry first then file, atomic, keeps byte-order mark, line endings, other servers and unknown keys; stops on different names until `--name`; scans `.claude/settings*.json` and reports old rules, never edits them; refuse, never resolve, a clash between an old line's name and one a newer entry already took: until the move, `AgentsRegistry` cannot see an old line's name (security review, 2026-11-30)
+- [x] T053 [US5] Wire `parley enroll --move` and `--apply` in `src/Parley.Setup/EnrollCommand.cs` and `src/Parley.Cli/Program.cs`
+- [x] T054 [US5] Add `-Migrate -Yes` to `install.ps1` and `--migrate --yes` to `install.sh`, running the installed `parley enroll --move` after the tools install and before the restart; with nobody to ask and no yes, show the plan and change nothing; a repository that fails does not stop the install
+- [x] T055 [US5] Make a plain install on a machine with old entries say what to run, plainly, in `install.ps1` and `install.sh`
+- [x] T056 [US5] Add a test that reads each script and holds both to the same option names and to calling the one command; no test runs an install
+- [x] T057 [US5] **By hand**: `--move` only, on a copy of the owner's real `node.json` and repositories, and show the owner the plan. Not `--apply` on the live machine
 
 ## Phase 10: Polish: plugin and documents
 

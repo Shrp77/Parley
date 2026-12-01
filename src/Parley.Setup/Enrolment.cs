@@ -685,7 +685,8 @@ public static class Enrolment
                     RefuseACopy(listed, entry.Workspace);
 
                     // Before any file is written, so a refused name leaves the repository as it was.
-                    if (AgentsRegistry.EnrolRefusal(agents, identity, entry.Agent) is { } refused)
+                    if (AgentsRegistry.EnrolRefusal(
+                            agents, identity, entry.Agent, LaunchConfiguration.NamesProjects(declared)) is { } refused)
                     {
                         throw new InvalidDataException($"{entry.Workspace}: {refused}");
                     }
@@ -748,8 +749,9 @@ public static class Enrolment
             var before = agents.ToJsonString();
 
             // Asked before the files were written, under the same hold, so this refuses only if that check and this one
-            // came to disagree.
-            if (AgentsRegistry.Enrol(agents, plan.Identity, entry.Agent, entry.Workspace) is { } late)
+            // came to disagree. The plan refused a file that names projects, so the one written names none.
+            if (AgentsRegistry.Enrol(agents, plan.Identity, entry.Agent, entry.Workspace, launchNamesProjects: false)
+                is { } late)
             {
                 throw new InvalidDataException($"{entry.Workspace}: {late}");
             }

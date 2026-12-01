@@ -139,3 +139,42 @@ does (feature 041). The node does not hold a freeze of its own, and the registry
 **Known limit**: a surface freezes the agent in the projects it can reach. A project served on a third machine, which this
 surface does not know, is not frozen by it. The agent's own node joins that project, so the agent can still be started there.
 This was true before 034 for an agent in two deployments, and is recorded rather than fixed here.
+
+## R10. The move, and its dry run on a copy of this machine (T051 to T057)
+
+**Decision**: `parley enroll --move` plans for every checkout this machine's registry lists and changes nothing; `--apply`
+does it. `parley enroll <folder> --move [--name <role>] [--apply]` does the same for one checkout, which is how a name is
+chosen for a checkout whose entries named it differently, and how a checkout this machine never listed is moved. The plan
+exits 3 when something needs moving, so the install scripts can tell without reading words. Both install scripts run that
+command, the installed one, after the version check and before anything starts again.
+
+**How it writes** (**read**, `Move.cs`): for one repository, under the root's lock, it holds the registry and then the file
+with a shared handle, which every other writer's exclusive hold is refused by on both platforms, decides again from what
+the two hold, writes the registry by writing a sibling and replacing it, and then the file the same way. A move stopped
+between the two is finished by a rerun: the file still names projects, the registry already holds them, and an inclusion
+the registry holds is kept as it is, so nothing is doubled and a line accepted in between survives
+(`TheMoveTests.A_move_killed_between_...`).
+
+**What it refuses** (**read**, each guard mutated and watched failing): a file it cannot read; entries naming different
+agents, until `--name`; an entry under a `parley-<project>` key that does not start the adapter; entries that differ in
+more than their membership; a name a newer entry holds, naming the holder; two repositories claiming one name, both
+stopped; an address for a project this machine describes at another; a client settings file that disables `parley`.
+Permission rules and server approvals naming old entries are reported and never edited.
+
+**One change outside the move**: `AgentsRegistry.EnrolRefusal` still refuses a line from before the move while the
+checkout's file names projects, and no longer once it names none. That is a checkout another machine moved and this one
+pulled (user story 5, scenario 5): nothing is left in the file to lose, and enrolling it again is how this machine rejoins.
+
+**Run by hand, 2026-12-01 (T057), `--move` only.** This machine's registry was found through parley's own resolution
+(`PARLEY_NODE_CONFIG`, which agreed with the default root) and read, never written. It, each listed checkout's `.mcp.json`
+and `.claude/settings*.json`, the root's `project.json` files and the person's own `settings.json` were copied into a
+temporary folder outside every repository, and the copied registry's workspaces were rewritten to point at the copies; a
+check found none still pointing elsewhere. The plan ran from this branch's build with every `PARLEY_` variable cleared and
+`CLAUDE_CONFIG_DIR` pointed at the copy. The copy was then deleted. The plan's output is kept outside the repository,
+because it names the owner's projects and repositories.
+
+- **measured**: 26 listed checkouts, every line from before the move. All 26 can move and none stops.
+- **measured**: 14 server approvals to redo (`enabledMcpjsonServers` naming a `parley-<project>` entry), and no permission
+  rule naming one: a plain text count of `mcp__parley-` across the 42 settings files copied found none, which agrees.
+- **measured**: no old entry names a broker address, and every project named is one this machine describes.
+- **Not run**: `--apply`, anywhere but the test fixtures. The apply on the live machine is the owner's.

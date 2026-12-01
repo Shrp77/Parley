@@ -61,7 +61,11 @@ public static class EnrollCommand
         "                                             while it is still in a project\n" +
         "parley enroll <folder of checkouts> [--into <project>] [--all|--none]\n" +
         "                                             find the repositories in it and tick the ones to enrol\n" +
-        "              [--describe]                   say what would change, and change nothing";
+        "              [--describe]                   say what would change, and change nothing\n" +
+        "parley enroll --move [--apply]               carry this machine's old launch entries into its registry:\n" +
+        "                                             the plan, and with --apply, doing it\n" +
+        "parley enroll <folder> --move [--name <role>] [--apply]\n" +
+        "                                             the same for one checkout, keeping the name given";
 
     /// <summary>
     /// Runs one enroll subcommand.
@@ -89,6 +93,15 @@ public static class EnrollCommand
     /// or null. The broker is asked which project it serves before anything is recorded (FR-016), and the address is kept in
     /// that inclusion alone.
     /// </param>
+    /// <param name="move">
+    /// <c>--move</c>: plan carrying this machine's old launch entries into its Agents registry, for every checkout it lists
+    /// or the one folder named, and change nothing unless <paramref name="apply"/> is also given.
+    /// </param>
+    /// <param name="apply"><c>--apply</c>: do the move the plan shows.</param>
+    /// <param name="userSettings">
+    /// The person's own client settings file, which the move reads for permission rules naming old entries, or null to read
+    /// none.
+    /// </param>
     /// <returns>The exit code.</returns>
     /// <exception cref="ArgumentNullException">A required argument is null.</exception>
     public static async Task<int> RunAsync(
@@ -101,7 +114,10 @@ public static class EnrollCommand
         IReadOnlyList<ProjectSettings>? projects = null,
         string? manifestPath = null,
         bool describe = false,
-        string? broker = null)
+        string? broker = null,
+        bool move = false,
+        bool apply = false,
+        string? userSettings = null)
     {
         ArgumentNullException.ThrowIfNull(arguments);
         ArgumentNullException.ThrowIfNull(nodeConfig);
@@ -120,6 +136,36 @@ public static class EnrollCommand
         options.TryGetValue(LeaveOption, out var leave);
         options.TryGetValue(RenameOption, out var rename);
         options.TryGetValue(ForgetOption, out var forget);
+
+        if (move || apply)
+        {
+            // The move is its own act: it says what it would do to every checkout this machine lists and does it only when
+            // asked again, so nothing that changes one checkout may ride along with it.
+            if (!move
+                || describe
+                || selectAll is not null
+                || broker is not null
+                || new[] { into, leave, rename, forget }.Any(act => act is not null)
+                || (name is not null && folder is null))
+            {
+                await error.WriteLineAsync(
+                    "--apply goes with --move, and --move takes only a folder, and --name for that folder.").ConfigureAwait(false);
+
+                return await UsageAsync(error).ConfigureAwait(false);
+            }
+
+            return await Move.RunAsync(
+                folder,
+                name,
+                apply,
+                ResolveNodeConfig(nodeConfig.Value),
+                projects ?? [],
+                manifestPath,
+                userSettings,
+                output,
+                error,
+                cancellationToken).ConfigureAwait(false);
+        }
 
         // One act per run. Each of these changes a different thing, and two in one line would be a run that did half of
         // what was asked whenever the second was refused.
@@ -1117,7 +1163,8 @@ public static class EnrollCommand
 
                 // Asked here, once the repository has said which agent it is and before either file is written, so a
                 // refused name leaves the repository as it was and the run stops saying why.
-                if (AgentsRegistry.EnrolRefusal(listed, decided.Identity, entry.Agent) is { } refused)
+                if (AgentsRegistry.EnrolRefusal(
+                        listed, decided.Identity, entry.Agent, LaunchConfiguration.NamesProjects(launch)) is { } refused)
                 {
                     throw new InvalidDataException(refused) { Data = { [RegistryRefused] = true } };
                 }
@@ -1243,7 +1290,9 @@ public static class EnrollCommand
             // this refuses only if the two came to disagree.
             var before = listed.ToJsonString();
 
-            if (AgentsRegistry.Enrol(listed, plan.Identity, entry.Agent, entry.Workspace) is { } late)
+            // The plan refused a file that names projects (EnrollmentPlan.Describe), so this checkout's names none.
+            if (AgentsRegistry.Enrol(listed, plan.Identity, entry.Agent, entry.Workspace, launchNamesProjects: false)
+                is { } late)
             {
                 throw new InvalidOperationException($"{entry.Agent}: {late}");
             }
