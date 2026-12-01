@@ -50,7 +50,7 @@ Read `SPEC.md` before changing protocol behaviour. Open design questions live in
 - Feature 043, named background tasks (each task an agent runs in the background shown to the person by name, with a
   description and a link the agent gives through `parley_describe_background`), is in PR #115 on top of 042:
   `specs/043-background-task-names/`. Nothing is stored: the broker holds names in memory beside the count (SPEC.md §11.6).
-Current plan: `specs/043-background-task-names/plan.md`
+Current plan: `specs/044-graph-actions/plan.md`
 <!-- SPECKIT END -->
 - A person speaks to an agent only with a Request. An agent's row menu in the terminal has one
   ownership entry, *What this agent is responsible for* (`Alt+n`).

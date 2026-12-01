@@ -1,0 +1,47 @@
+# Contract: the graph's node menus
+
+Every entry is a link to an existing page (GET), or the existing GET form naming a new conversation. P is the project, A
+the agent's name in P, C the conversation, X the exchange, M the Request's message id.
+
+## Parley (the root)
+
+| Entry | Goes to |
+|---|---|
+| Inbox | `/Inbox` |
+| Health of P (one per project served) | `/Projects/Health?project=P` |
+
+## An agent
+
+| Entry | Goes to | When |
+|---|---|---|
+| Open its page | `/Projects/Agent?project=P&agent=A` | always |
+| Send it a Request (form: Called) | `GET /Conversations/Detail?project=P&id=<name>&With=A` | always |
+| Stop after its turn | `/Projects/Act?project=P&action=stop&subject=A` | P's row is stoppable |
+| Restart after its turn | `/Projects/Act?project=P&action=restart&subject=A` | P's row is stoppable |
+| Freeze / Unfreeze (in P, one per project served) | `/Projects/Act?project=P&action=freeze|unfreeze&subject=A` | always |
+| What it is responsible for | `/Projects/Ownership?project=P#agent-A` | always |
+| Its conversations | `/Projects/Agents?project=P&participant=A` | always |
+
+P is the agent's home post (its busiest project) except where a line names its own project.
+
+## A held or queued exchange
+
+| Entry | Goes to |
+|---|---|
+| Open at this exchange | `/Conversations/Detail?project=P&id=C#mM` (no anchor when M is unknown) |
+| Move to another conversation | `/Conversations/Move?project=P&id=C&x=X` |
+| Spin off a new conversation | `/Conversations/SpinOff?project=P&id=C&from=M` (no `from` when M is unknown) |
+
+## A background task
+
+| Entry | Goes to | When |
+|---|---|---|
+| Open its link | the task's link, through `TaskLinks.Href` | the agent gave one |
+| Open the agent | the agent's page in the project that named its tasks | always |
+
+## Markup
+
+- Node: `<g class="pg-hit" role="button" tabindex="0" aria-haspopup="dialog" aria-expanded="false" aria-controls="pg-m-N"
+  aria-label="..." data-pg-node="KEY">`.
+- Menu: `<div class="pg-menu" id="pg-m-N" role="dialog" aria-labelledby="pg-m-N-h" hidden>` in `.pg-menus` inside the
+  stage, with `<h3 id="pg-m-N-h">`, a Close button and a `<ul>` of links.
