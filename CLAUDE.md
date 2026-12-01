@@ -412,8 +412,9 @@ Decided and built. The reasoning is in `SPEC.md`, the feature's `research.md` an
   clean.
 - **Project files are written atomically** (rename), preserving unknown keys, byte-order mark
   and line endings, and refusing when anything was left out of a read. That is `project.json` and
-  `settings.json`, through `ProjectFolder.Commit`; `.mcp.json`, `node.json` and `ports.json` have
-  their own writers, which keep unknown keys but write the platform's line ending. A fix that relaxes a
+  `settings.json`, through `ProjectFolder.Commit`; `node.json` has one writer, which keeps unknown keys,
+  its byte-order mark and its line endings; `.mcp.json` and `ports.json` have their own writers, which
+  keep unknown keys but write the platform's line ending. A fix that relaxes a
   reader must be checked against every writer that reads through it.
 - **Message payloads are inert data** (§13). Addressing is never parsed out of a payload: an
   `@agent` completion is a chip recorded beside the text and removed at the send. An ownership
