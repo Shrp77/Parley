@@ -212,10 +212,14 @@ internal static partial class Move
 
             string? failed;
 
+            // Asked before anything is held, so a broker slow to answer holds no other writer up.
+            var unconfirmed = await ConfirmAddressesAsync(plan, cancellationToken).ConfigureAwait(false);
+
             try
             {
                 failed = await ApplyAsync(
-                    plan, registryPath, projects, home, cancellationToken, betweenWrites).ConfigureAwait(false);
+                    plan, registryPath, projects, home, cancellationToken, betweenWrites,
+                    unconfirmed.Select(refusal => refusal.Project).ToHashSet()).ConfigureAwait(false);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or JsonException)
             {
@@ -226,6 +230,14 @@ internal static partial class Move
             {
                 moved++;
                 await output.WriteLineAsync($"{Quoting.Flat(plan.Workspace)}  moved").ConfigureAwait(false);
+
+                foreach (var (project, address, why) in unconfirmed)
+                {
+                    await output.WriteLineAsync(
+                        $"    not included in {project.Value}: {why.TrimEnd('.')}. Once that broker serves it: parley enroll "
+                        + $"{Quoting.Flat(plan.Workspace)} --into {project.Value} --broker {Quoting.Flat(address)}")
+                        .ConfigureAwait(false);
+                }
 
                 // After the entries, and never a reason the move failed: an approval left under an old name only means the
                 // person is asked once more.
@@ -607,7 +619,9 @@ internal static partial class Move
 
             if (broker is not null)
             {
-                notes.Add($"reaches {project.Value} at {Quoting.Flat(broker)}, as its file said");
+                // An address in a committed file is a claim, so it is recorded only once that broker confirms it serves the
+                // project (FR-016, SPEC.md §4.1.2), as an address a person types is.
+                notes.Add($"will ask {Quoting.Flat(broker)} whether it serves {project.Value}, and include it there only if it does");
             }
             else if (!projects.Any(described => described.Name == project))
             {
@@ -878,7 +892,8 @@ internal static partial class Move
         IReadOnlyList<ProjectSettings> projects,
         SettingsFindings? home,
         CancellationToken cancellationToken,
-        Func<string, Task>? betweenWrites)
+        Func<string, Task>? betweenWrites,
+        IReadOnlySet<ProjectName> unconfirmed)
     {
         var launchPath = Path.Combine(planned.Workspace, LaunchConfiguration.FileName);
 
@@ -949,6 +964,12 @@ internal static partial class Move
                 continue;
             }
 
+            // An address its broker did not confirm is not recorded (FR-016); the run says what to do instead.
+            if (unconfirmed.Contains(inclusion.Project))
+            {
+                continue;
+            }
+
             if (!AgentsRegistry.Include(agents, plan.Identity, inclusion.Project, inclusion.Broker))
             {
                 return $"it could not be included in {inclusion.Project.Value}";
@@ -975,6 +996,36 @@ internal static partial class Move
         ReplaceWhole(launchHeld, launchPath, plan.LaunchText!, Enrolment.HeldHasByteOrderMark(launchHeld));
 
         return null;
+    }
+
+    /// <summary>Asks each broker an old entry gave an address for whether it serves that project.</summary>
+    /// <param name="plan">One repository's move.</param>
+    /// <param name="cancellationToken">Stops the asking.</param>
+    /// <returns>Each project whose address was not confirmed, the address, and why.</returns>
+    /// <remarks>
+    /// <para>
+    /// <b>An address in a committed file is a claim, and FR-016 records an address only once that broker confirms it</b>
+    /// (SPEC.md §4.1.2). Without this a pushed old-format file could add an off-machine broker to every machine that ran a
+    /// bulk move (review, lens 2, PR #122). The broker is asked the way enrolment asks one a person typed
+    /// (<see cref="Registering.UnreachableAsync"/>): by its person's seat, within its few seconds.
+    /// </para>
+    /// <para>
+    /// The projects are asked at once, so a repository in several remote projects waits for the slowest, not their sum.
+    /// </para>
+    /// </remarks>
+    private static async Task<IReadOnlyList<(ProjectName Project, string Address, string Why)>> ConfirmAddressesAsync(
+        RepositoryMove plan, CancellationToken cancellationToken)
+    {
+        var asked = await Task.WhenAll(plan.Inclusions
+            .Where(inclusion => inclusion.Broker is not null)
+            .Select(async inclusion => (
+                inclusion.Project,
+                Address: inclusion.Broker!,
+                Why: await Registering.UnreachableAsync(
+                    inclusion.Broker!, inclusion.Project.Value, cancellationToken, confirm: true).ConfigureAwait(false))))
+            .ConfigureAwait(false);
+
+        return [.. asked.Where(each => each.Why is not null).Select(each => (each.Project, each.Address, each.Why!))];
     }
 
     /// <summary>Whether the registry already includes an agent in a project.</summary>

@@ -161,6 +161,16 @@ more than their membership; a name a newer entry holds, naming the holder; two r
 stopped; an address for a project this machine describes at another; a client settings file that disables `parley`.
 Permission rules naming old entries are reported and never edited.
 
+**An address an old entry gives is asked before it is recorded** (review, lens 2, PR #122). FR-016 records an address
+only once that broker's registry confirms it serves the project, and the move first carried an entry's `PARLEY_BROKER`
+straight into the inclusion, so a pushed old-format file could add an off-machine broker through a bulk `--move --apply`.
+The plan now says "will ask <address> whether it serves <project>". The apply asks each such broker by its person's seat
+(`Registering.UnreachableAsync`, within its five seconds, all of a repository's at once) before it holds anything, and
+records no inclusion for a project whose broker is unreachable or serves another. It says so, and gives
+`parley enroll <folder> --into <project> --broker <address>` for once that broker serves it. The rest of the repository
+still moves. The move also takes every `PARLEY_` setting but the responder out of the entry, in any case
+(`PARLEY_WORKSPACE`, which every old entry carries, included), because the adapter refuses an entry that keeps one.
+
 **Server approvals are renamed** (the owner, 2026-12-01: "yes"). Claude Code records which `.mcp.json` servers a person
 approved, by name, in `enabledMcpjsonServers` and `disabledMcpjsonServers`, in the repository's
 `.claude/settings.local.json` and in that folder's entry under `projects` in `~/.claude.json` (`CLAUDE_CONFIG_DIR`'s

@@ -240,7 +240,7 @@ public sealed class TheMoveTests : IDisposable
 
         Assert.Contains("parley-acme, parley-beta -> one entry", said, StringComparison.Ordinal);
         Assert.Contains("records: infra, in acme and beta, with their lines", said, StringComparison.Ordinal);
-        Assert.Contains($"reaches beta at {Remote}, as its file said", said, StringComparison.Ordinal);
+        Assert.Contains($"will ask {Remote} whether it serves beta, and include it there only if it does", said, StringComparison.Ordinal);
         Assert.Contains("records: inventory, in no project", said, StringComparison.Ordinal);
         Assert.Contains("has different names (split-a in acme, split-b in beta): stopped", said, StringComparison.Ordinal);
         Assert.Contains("could not read .mcp.json", said, StringComparison.Ordinal);
@@ -275,11 +275,13 @@ public sealed class TheMoveTests : IDisposable
         Assert.Equal("Takes orders.", registry.ProjectsOf(Id(OrdersId))["acme"].Owns);
 
         Assert.Equal("infra", registry.NameOf(Id(InfraId)));
-        Assert.Equal(["acme", "beta"], registry.ProjectsOf(Id(InfraId)).Keys.Order(StringComparer.Ordinal));
+        // Beta's address is in the file and nothing answers there, so it is not recorded (FR-016), and the run says what to
+        // run once that broker serves beta.
+        Assert.Equal(["acme"], registry.ProjectsOf(Id(InfraId)).Keys.Order(StringComparer.Ordinal));
         Assert.Equal("Answers questions about the network.", registry.ProjectsOf(Id(InfraId))["acme"].Owns);
         Assert.Null(registry.ProjectsOf(Id(InfraId))["acme"].Broker);
-        Assert.Equal("Answers questions about DNS.", registry.ProjectsOf(Id(InfraId))["beta"].Owns);
-        Assert.Equal(Remote, registry.ProjectsOf(Id(InfraId))["beta"].Broker);
+        Assert.Contains("not included in beta: ", said, StringComparison.Ordinal);
+        Assert.Contains($"--into beta --broker {Remote}", said, StringComparison.Ordinal);
 
         Assert.Equal("billing", registry.NameOf(Id(BillingId)));
         Assert.Null(registry.ProjectsOf(Id(BillingId))["acme"].Owns);
@@ -328,6 +330,52 @@ public sealed class TheMoveTests : IDisposable
         Assert.True(
             StrictJson.Parse(File.ReadAllText(Registry))!["agents"]![OrdersId]!["kept"]!.GetValue<bool>(),
             "the move replaced the line rather than upgrading it in place");
+    }
+
+    // ---- an address in an old entry is recorded only once its broker confirms the project (FR-016) ----
+
+    /// <summary>A checkout whose one old entry reaches a project at an address.</summary>
+    /// <remarks>A loopback test broker's seat says it serves <c>test</c>.</remarks>
+    private void Reaching(string project, string address)
+    {
+        Checkout(Infra, $$"""
+            { "mcpServers": { "parley-{{project}}": { "command": "parley-mcp", "env": { "PARLEY_AGENT": "infra", "PARLEY_BROKER": "{{address}}" } } },
+              "parleyAgentId": "{{InfraId}}" }
+            """);
+        OldLines((InfraId, Infra));
+    }
+
+    [Fact]
+    public async Task An_address_its_broker_confirms_is_recorded()
+    {
+        await using var served = ServedProject.Start("test", Path.Combine(_root, "test.db"), null);
+        var address = served.Settings.Endpoint!;
+
+        Reaching("test", address);
+
+        var (code, said, complained) = await MoveAsync(Infra, "--apply");
+
+        Assert.True(code == 0, $"exit {code}\n{complained}\n{said}");
+        Assert.Equal(address, ReadRegistry().ProjectsOf(Id(InfraId))["test"].Broker);
+        Assert.DoesNotContain("not included", said, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task An_address_whose_broker_serves_another_project_is_not_recorded()
+    {
+        // A committed file pointing beta at somebody else's broker: that broker's own seat says it serves another project.
+        await using var served = ServedProject.Start("test", Path.Combine(_root, "test.db"), null);
+        var address = served.Settings.Endpoint!;
+
+        Reaching("beta", address);
+
+        var (code, said, complained) = await MoveAsync(Infra, "--apply");
+
+        Assert.True(code == 0, $"exit {code}\n{complained}\n{said}");
+        Assert.Empty(ReadRegistry().ProjectsOf(Id(InfraId)));
+        Assert.Contains("not included in beta: ", said, StringComparison.Ordinal);
+        Assert.Contains("serves 'test', not 'beta'", said, StringComparison.Ordinal);
+        Assert.Contains($"--into beta --broker {address}", said, StringComparison.Ordinal);
     }
 
     // ---- every Parley setting comes out of the entry, in any case (review, lens 2, 2026-12-01) ----
