@@ -1,5 +1,8 @@
 using System.Reflection;
 using System.Text.RegularExpressions;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Parley.Client.Views;
 using Xunit;
 
@@ -19,6 +22,11 @@ namespace Parley.Web.Tests;
 /// and a surface reaches the rows only in the members named in <see cref="MayReadRows"/>, each with its reason. A new
 /// reader of the rows, or a new fact on a row, fails here first and has to be argued.
 /// </para>
+/// <para>
+/// <b>C# is parsed, not lexed by hand</b> (lens 3, round 7 on #120): a hand-written lexer took a URL inside an interpolated
+/// string's hole for a comment and skipped the rest of the line. Roslyn's syntax tree, with no compilation, finds every name
+/// that reads the rows and the member it is in. Razor is held strictly instead: no read of the rows at all outside a comment.
+/// </para>
 /// </remarks>
 [Unit]
 public sealed partial class OfferedActsReadOneDecisionTests
@@ -31,6 +39,9 @@ public sealed partial class OfferedActsReadOneDecisionTests
         ["GraphMenus.TaskPage(WorkingAgent agent)"] = "Finds the agent's name in the project that named its tasks; offers no act.",
         ["IndexModel.Searched(HeldUpAgent agent, string q)"] = "Matches the person's search against the agent's name in any project; offers no act.",
     };
+
+    /// <summary>The names that reach an agent's rows: the list of them, and a row by its type.</summary>
+    private static readonly HashSet<string> RowNames = new(StringComparer.Ordinal) { "Posts", "AgentPost" };
 
     [Fact]
     public void A_row_carries_nothing_an_act_could_be_decided_from_but_its_own_freeze()
@@ -66,34 +77,18 @@ public sealed partial class OfferedActsReadOneDecisionTests
     }
 
     [Fact]
-    public void No_menu_card_or_page_reads_an_agents_rows_outside_the_members_that_may()
+    public void No_member_of_the_console_reads_an_agents_rows_outside_the_members_that_may()
     {
         var root = RepositoryPath("src/Parley.Web");
         var found = new List<string>();
 
-        foreach (var path in Directory.GetFiles(root, "*.*", SearchOption.AllDirectories)
-                     .Where(p => p.EndsWith(".cs", StringComparison.Ordinal) || p.EndsWith(".cshtml", StringComparison.Ordinal))
-                     .Where(p => !p.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal)
-                                 && !p.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.Ordinal)))
+        foreach (var path in Sources(root, "*.cs"))
         {
-            var text = File.ReadAllText(path);
-            var source = path.EndsWith(".cs", StringComparison.Ordinal);
-
-            // Prose in a comment reads nothing, wherever on a line the comment sits, and code beside it is still read.
-            foreach (Match read in RowRead().Matches(source ? Blanked(text, literals: false) : BlankedMarkup(text)))
+            foreach (var (line, member) in Reads(File.ReadAllText(path)))
             {
-                var lineStart = text.LastIndexOf('\n', Math.Max(0, read.Index - 1)) + 1;
-                var member = source ? Enclosing(text, read.Index) : null;
-
                 if (member is null || !MayReadRows.ContainsKey(member))
                 {
-                    var line = text[..read.Index].Count(c => c == '\n') + 1;
-                    var lineEnd = text.IndexOf('\n', read.Index);
-                    var where = member
-                        ?? (source
-                            ? "in no member the scan can name, such as one with no access modifier: " + text[lineStart..(lineEnd < 0 ? text.Length : lineEnd)].Trim()
-                            : "markup");
-                    found.Add($"{Path.GetRelativePath(root, path)}:{line} ({where})");
+                    found.Add($"{Path.GetRelativePath(root, path)}:{line} ({member ?? "in no member: a type's own declaration"})");
                 }
             }
         }
@@ -102,37 +97,96 @@ public sealed partial class OfferedActsReadOneDecisionTests
     }
 
     [Fact]
-    public void The_scan_finds_a_row_read_in_markup_and_in_a_member_not_listed()
+    public void No_page_reads_an_agents_rows_at_all()
     {
-        // The scan's own check: what it must catch, it catches.
-        Assert.Matches(RowRead(), "var home = agent.Posts[0];");
-        Assert.Matches(RowRead(), "agent!.Posts.Any(p => p.Frozen)");
-        Assert.Matches(RowRead(), "AgentPost post");
-        Assert.DoesNotMatch(RowRead(), "agent.Offers.Stop");
+        // Razor is not parsed, so it is held strictly: a page asks GraphMenus, which reads the decision, and names no row.
+        var root = RepositoryPath("src/Parley.Web");
+        var found = new List<string>();
 
+        foreach (var path in Sources(root, "*.cshtml"))
+        {
+            var text = File.ReadAllText(path);
+
+            foreach (Match read in RowWord().Matches(BlankedMarkup(text)))
+            {
+                found.Add($"{Path.GetRelativePath(root, path)}:{text[..read.Index].Count(c => c == '\n') + 1}");
+            }
+        }
+
+        Assert.True(found.Count == 0, "A page reads an agent's rows: " + string.Join(", ", found));
+    }
+
+    [Fact]
+    public void The_scan_finds_a_read_in_a_member_not_listed()
+    {
         const string Source = """
             public static class GraphMenus
             {
                 public static IReadOnlyList<GraphEntry> Agent(WorkingAgent agent)
                 {
                     var home = agent.Posts[0];
+                    return agent.Offers.Stop is { } stop ? [] : [];
                 }
             }
             """;
 
-        Assert.Equal("GraphMenus.Agent(WorkingAgent agent)", Enclosing(Source, Source.IndexOf("Posts", StringComparison.Ordinal)));
+        Assert.Equal(new (int, string?)[] { (5, "GraphMenus.Agent(WorkingAgent agent)") }, Reads(Source));
+    }
 
-        // A Razor comment hides only itself, every line of a long one: code after it on the same line is still read.
-        const string Markup = "@* a note *@ @agent.Posts[0].Name\n@* Posts\n   Posts *@\n<p>@agent.Offers.Home.Name</p>";
-        var reads = RowRead().Matches(BlankedMarkup(Markup)).Select(m => m.Index).ToList();
+    [Fact]
+    public void The_scan_reads_a_hole_in_an_interpolated_string_as_code_whatever_strings_it_holds()
+    {
+        // A URL in one hole is a string, not a comment; the hole after it still reads the rows (lens 3, round 7 on #120).
+        const string Source = """
+            public static class GraphMenus
+            {
+                public static string Agent(WorkingAgent agent, bool external) =>
+                    $"{(external ? "https://example.test/" : "/")}x{agent.Posts[0].Frozen}"; // Posts in a comment reads nothing
+            }
+            """;
 
-        Assert.Equal([Markup.IndexOf("Posts[0]", StringComparison.Ordinal)], reads);
+        Assert.Equal(new (int, string?)[] { (4, "GraphMenus.Agent(WorkingAgent agent, bool external)") }, Reads(Source));
+    }
+
+    [Fact]
+    public void The_scan_names_the_member_a_read_is_in_and_not_the_last_method_before_it()
+    {
+        // A property or a field declared after a method is its own member, a local function counts for its method, and a
+        // name in a string or a comment reads nothing.
+        const string Source = """
+            public static class GraphMenus
+            {
+                public static IReadOnlyList<GraphEntry> TaskPage(WorkingAgent agent)
+                {
+                    var text = "}} agent.Posts {";
+                    // agent.Posts
+                    string Local() => agent.Tasks.Where(t => t.Posts is null).ToString();
+                    return Local();
+                }
+
+                public static int Count => agent.Posts.Count;
+
+                private static readonly int Field = agent.Posts.Count;
+
+                public static (List<AgentPost> Rows, int N) Pair(WorkingAgent agent) { return default; }
+            }
+            """;
+
+        Assert.Equal(
+            new (int, string?)[]
+            {
+                (7, "GraphMenus.TaskPage(WorkingAgent agent)"),
+                (11, "GraphMenus.Count"),
+                (13, "GraphMenus.Field"),
+                (15, "GraphMenus.Pair(WorkingAgent agent)"),
+            },
+            Reads(Source));
     }
 
     [Fact]
     public void An_overload_of_a_member_that_may_read_rows_is_a_member_of_its_own()
     {
-        // An overload that picks a row and hands it on would otherwise pass as the allowed member (lens 3 on #120).
+        // An overload that picks a row and hands it on would otherwise pass as the allowed member.
         const string Source = """
             public static class GraphMenus
             {
@@ -145,172 +199,79 @@ public sealed partial class OfferedActsReadOneDecisionTests
                     var first = agent.Posts[0];
                 }
             }
+
+            public sealed record Card(IReadOnlyList<AgentPost> Rows);
             """;
 
-        var allowed = Enclosing(Source, Source.IndexOf("Posts", StringComparison.Ordinal));
-        var overload = Enclosing(Source, Source.IndexOf("Posts.First", StringComparison.Ordinal));
-        var constructor = Enclosing(Source, Source.LastIndexOf("Posts", StringComparison.Ordinal));
+        var reads = Reads(Source);
 
-        Assert.Equal("GraphMenus.TaskPage(WorkingAgent agent)", allowed);
-        Assert.True(MayReadRows.ContainsKey(allowed!));
-        Assert.Equal("GraphMenus.TaskPage(WorkingAgent agent, string action)", overload);
-        Assert.False(MayReadRows.ContainsKey(overload!));
-        Assert.Equal("GraphMenus.GraphMenus(WorkingAgent agent)", constructor);
+        Assert.Equal(
+            new (int, string?)[]
+            {
+                (3, "GraphMenus.TaskPage(WorkingAgent agent)"),
+                (5, "GraphMenus.TaskPage(WorkingAgent agent, string action)"),
+                (9, "GraphMenus.GraphMenus(WorkingAgent agent)"),
+                (13, null),
+            },
+            reads);
+        Assert.True(MayReadRows.ContainsKey(reads[0].Member!));
+        Assert.False(MayReadRows.ContainsKey(reads[1].Member!));
     }
 
     [Fact]
-    public void The_scan_names_the_member_a_read_is_in_and_not_the_last_method_before_it()
+    public void A_razor_comment_hides_only_itself()
     {
-        // A property or a field declared after a method is its own member (lens 3 on #120), a lambda's braces do not end a
-        // method early, and a brace in a string or a comment counts for nothing.
-        const string Source = """
-            public static class GraphMenus
-            {
-                public static IReadOnlyList<GraphEntry> TaskPage(WorkingAgent agent)
-                {
-                    var text = "}}{";
-                    // }
-                    return agent.Tasks.Select(t => { return t; }).Where(t => t.Posts is null).ToList();
-                }
+        // Every line of a long comment is hidden; code after a comment on the same line is still read.
+        const string Markup = "@* a note *@ @agent.Posts[0].Name\n@* Posts\n   AgentPost *@\n<p>@agent.Offers.Home.Name</p>";
 
-                public static int Count => agent.Posts.Count;
-
-                private static readonly int Field = agent.Posts.Count;
-
-                public static (List<AgentPost> Rows, int N) Pair(WorkingAgent agent) { return default; }
-            }
-            """;
-        int At(string marker, int skip = 0)
-        {
-            var at = -1;
-
-            for (var i = 0; i <= skip; i++)
-            {
-                at = Source.IndexOf(marker, at + 1, StringComparison.Ordinal);
-            }
-
-            return at;
-        }
-
-        Assert.Equal("GraphMenus.TaskPage(WorkingAgent agent)", Enclosing(Source, At("Posts")));
-        Assert.Equal("GraphMenus.Count", Enclosing(Source, At("Posts", 1)));
-        Assert.Equal("GraphMenus.Field", Enclosing(Source, At("Posts", 2)));
-        Assert.Equal("GraphMenus.Pair(WorkingAgent agent)", Enclosing(Source, At("AgentPost")));
-
-        // Between members is in none, so a read there is found; a type is never taken for a member.
-        Assert.Null(Enclosing(Source, At("\n\n    public static int")));
-        Assert.DoesNotMatch(MemberDeclaration(), "public sealed record GraphEntry(string Label, string Href);");
-        Assert.DoesNotMatch(MemberDeclaration(), "public static class GraphMenus\n{");
+        Assert.Equal(
+            new[] { Markup.IndexOf("Posts[0]", StringComparison.Ordinal) },
+            RowWord().Matches(BlankedMarkup(Markup)).Select(m => m.Index));
     }
 
-    /// <summary>A read of an agent's rows: its <c>Posts</c>, or a row by its type.</summary>
+    /// <summary>A word that reads an agent's rows in markup.</summary>
     [GeneratedRegex(@"\bPosts\b|\bAgentPost\b")]
-    private static partial Regex RowRead();
+    private static partial Regex RowWord();
 
-    [GeneratedRegex(@"\b(?:class|record|struct|interface)\s+(\w+)")]
-    private static partial Regex TypeDeclaration();
-
-    /// <summary>A method, constructor, property or field: modifiers with an access modifier among them, a type (none for a
-    /// constructor), a name, then what opens its body or ends it. Local functions carry no access modifier, so a read in one
-    /// counts for its method.</summary>
-    [GeneratedRegex(
-        @"^[ \t]*(?=[^\n]*\b(?:public|private|internal|protected)\b)(?>(?:(?:public|private|internal|protected|static|readonly|async|override|sealed|virtual|abstract|new|partial|required|const|extern|volatile)\s+)+)(?!(?:class|record|struct|interface|enum|delegate)\b)(?:[\w<>\[\]?,.() ]+?\s+)?(\w+)\s*(?=\(|\{|=>|=|;)",
-        RegexOptions.Multiline)]
-    private static partial Regex MemberDeclaration();
-
-    /// <summary>The type and member a position falls in, as <c>Type.Member(parameters)</c> for a method or constructor and
-    /// <c>Type.Member</c> for a property or field, each the innermost whose extent holds it, or null where it is in no member
-    /// the scan can name (markup, or between members).</summary>
-    /// <remarks>The parameter list is part of the name, so an overload of a member that may read rows is a member of its
-    /// own and must be argued for (lens 3 on #120).</remarks>
-    private static string? Enclosing(string text, int at)
+    /// <summary>Every read of an agent's rows in C# source: the line it is on, and the member it is in as
+    /// <c>Type.Member(parameters)</c> for a method or constructor and <c>Type.Member</c> for a property or field, or null
+    /// where it is in no member.</summary>
+    /// <remarks>The parameter list is part of the name, so an overload of a member that may read rows is a member of its own
+    /// and must be argued for.</remarks>
+    private static List<(int Line, string? Member)> Reads(string text)
     {
-        var code = Blanked(text);
+        var root = CSharpSyntaxTree.ParseText(text, cancellationToken: TestContext.Current.CancellationToken)
+            .GetRoot(TestContext.Current.CancellationToken);
 
-        static (int Start, int End, string Name)? Innermost(IEnumerable<Match> declarations, string code, int at, bool parameters) =>
-            declarations
-                .Select(m => (Start: m.Index, End: Extent(code, m.Index + m.Length), Name: m.Groups[1].Value + (parameters ? Parameters(code, m.Index + m.Length) : "")))
-                .Where(d => d.Start <= at && at < d.End)
-                .OrderByDescending(d => d.Start)
-                .Cast<(int, int, string)?>()
-                .FirstOrDefault();
-
-        var type = Innermost(TypeDeclaration().Matches(code), code, at, parameters: false);
-        var member = Innermost(MemberDeclaration().Matches(code), code, at, parameters: true);
-
-        return type is null || member is null || member.Value.Start < type.Value.Start ? null : $"{type.Value.Name}.{member.Value.Name}";
+        return
+        [
+            .. root.DescendantNodes()
+                .OfType<IdentifierNameSyntax>()
+                .Where(name => RowNames.Contains(name.Identifier.ValueText))
+                .Select(name => (name.GetLocation().GetLineSpan().StartLinePosition.Line + 1, Member(name))),
+        ];
     }
 
-    /// <summary>A method's parameter list as written, its spaces made one, or empty for a property or field.</summary>
-    private static string Parameters(string code, int from)
+    /// <summary>The member a node is in, named as <see cref="Reads"/> names it, or null.</summary>
+    private static string? Member(SyntaxNode node)
     {
-        var open = from;
+        var type = node.Ancestors().OfType<BaseTypeDeclarationSyntax>().FirstOrDefault()?.Identifier.ValueText;
+        var member = node.Ancestors().OfType<MemberDeclarationSyntax>().FirstOrDefault(m => m is not BaseTypeDeclarationSyntax);
 
-        while (open < code.Length && char.IsWhiteSpace(code[open]))
+        static string Parameters(ParameterListSyntax list) =>
+            "(" + string.Join(", ", list.Parameters.Select(p => $"{p.Type} {p.Identifier.ValueText}")) + ")";
+
+        var name = member switch
         {
-            open++;
-        }
+            MethodDeclarationSyntax method => method.Identifier.ValueText + Parameters(method.ParameterList),
+            ConstructorDeclarationSyntax constructor => constructor.Identifier.ValueText + Parameters(constructor.ParameterList),
+            PropertyDeclarationSyntax property => property.Identifier.ValueText,
+            FieldDeclarationSyntax field => string.Join(", ", field.Declaration.Variables.Select(v => v.Identifier.ValueText)),
+            BaseMethodDeclarationSyntax other => other.Kind() + Parameters(other.ParameterList),
+            _ => null,
+        };
 
-        if (open >= code.Length || code[open] != '(')
-        {
-            return "";
-        }
-
-        var depth = 0;
-
-        for (var i = open; i < code.Length; i++)
-        {
-            depth += code[i] == '(' ? 1 : code[i] == ')' ? -1 : 0;
-
-            if (depth == 0)
-            {
-                return string.Join(' ', code[open..(i + 1)].Split((char[])[' ', '\t', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries))
-                    .Replace("( ", "(", StringComparison.Ordinal)
-                    .Replace(" )", ")", StringComparison.Ordinal);
-            }
-        }
-
-        return "";
-    }
-
-    /// <summary>Where a declaration ends: at the brace that closes its body, or at the semicolon that ends an expression
-    /// body, an initialiser or a positional record, counting brackets of every kind.</summary>
-    private static int Extent(string code, int from)
-    {
-        var depth = 0;
-        var expression = false;
-
-        for (var i = from; i < code.Length; i++)
-        {
-            switch (code[i])
-            {
-                case '(' or '[':
-                    depth++;
-                    break;
-                case ')' or ']':
-                    depth--;
-                    break;
-                case '{':
-                    depth++;
-                    break;
-                case '}':
-                    depth--;
-
-                    if (depth == 0 && !expression)
-                    {
-                        return i + 1;
-                    }
-
-                    break;
-                case '=' when depth == 0 && !expression:
-                    expression = true;
-                    break;
-                case ';' when depth == 0:
-                    return i + 1;
-            }
-        }
-
-        return code.Length;
+        return type is null || name is null ? null : $"{type}.{name}";
     }
 
     /// <summary>Markup with every Razor comment made spaces, however many lines it spans, and nothing else changed.</summary>
@@ -337,120 +298,12 @@ public sealed partial class OfferedActsReadOneDecisionTests
         return new string(code);
     }
 
-    /// <summary>The source with every comment, string and character literal made spaces, so its brackets can be counted.</summary>
-    /// <param name="text">The source.</param>
-    /// <param name="literals">Whether strings and characters are made spaces too; false to blank comments only, as the
-    /// scan for row reads does, since an interpolated string's holes are code.</param>
-    private static string Blanked(string text, bool literals = true)
-    {
-        var code = text.ToCharArray();
-        var i = 0;
-
-        void Blank(int from, int to)
-        {
-            for (var k = from; k < to && k < code.Length; k++)
-            {
-                if (code[k] != '\n')
-                {
-                    code[k] = ' ';
-                }
-            }
-        }
-
-        while (i < text.Length)
-        {
-            if (text.AsSpan(i).StartsWith("//"))
-            {
-                var end = text.IndexOf('\n', i);
-                end = end < 0 ? text.Length : end;
-                Blank(i, end);
-                i = end;
-            }
-            else if (text.AsSpan(i).StartsWith("/*"))
-            {
-                var end = text.IndexOf("*/", i + 2, StringComparison.Ordinal);
-                end = end < 0 ? text.Length : end + 2;
-                Blank(i, end);
-                i = end;
-            }
-            else if (text[i] == '"' || (text[i] is '$' or '@' && i + 1 < text.Length && text[i + 1] is '"' or '$' or '@'))
-            {
-                var start = i;
-                var verbatim = false;
-
-                while (i < text.Length && text[i] is '$' or '@')
-                {
-                    verbatim |= text[i] == '@';
-                    i++;
-                }
-
-                var quotes = 0;
-
-                while (i < text.Length && text[i] == '"')
-                {
-                    quotes++;
-                    i++;
-                }
-
-                if (quotes >= 3)
-                {
-                    var close = new string('"', quotes);
-                    var end = text.IndexOf(close, i, StringComparison.Ordinal);
-                    i = end < 0 ? text.Length : end + quotes;
-                }
-                else if (quotes == 2)
-                {
-                    // An empty string.
-                }
-                else
-                {
-                    while (i < text.Length)
-                    {
-                        if (!verbatim && text[i] == '\\')
-                        {
-                            i += 2;
-                        }
-                        else if (text[i] == '"' && verbatim && i + 1 < text.Length && text[i + 1] == '"')
-                        {
-                            i += 2;
-                        }
-                        else if (text[i] == '"')
-                        {
-                            i++;
-                            break;
-                        }
-                        else
-                        {
-                            i++;
-                        }
-                    }
-                }
-
-                if (literals)
-                {
-                    Blank(start, i);
-                }
-            }
-            else if (text[i] == '\'')
-            {
-                var end = text[i + 1] == '\\' ? text.IndexOf('\'', i + 3) : i + 2;
-                end = end < 0 ? text.Length : end + 1;
-
-                if (literals)
-                {
-                    Blank(i, end);
-                }
-
-                i = end;
-            }
-            else
-            {
-                i++;
-            }
-        }
-
-        return new string(code);
-    }
+    private static IEnumerable<string> Sources(string root, string pattern) =>
+        Directory.GetFiles(root, pattern, SearchOption.AllDirectories)
+            // On Windows "*.cs" also matches ".cshtml", as a three-letter extension pattern matches longer ones.
+            .Where(p => p.EndsWith(pattern[1..], StringComparison.OrdinalIgnoreCase))
+            .Where(p => !p.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal)
+                        && !p.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.Ordinal));
 
     private static string RepositoryPath(string relative)
     {

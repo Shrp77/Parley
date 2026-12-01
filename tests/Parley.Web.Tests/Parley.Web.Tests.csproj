@@ -35,6 +35,8 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
     <PackageReference Include="xunit.v3" />
+    <!-- Syntax only: the row scan in OfferedActsReadOneDecisionTests parses the console's C# sources. -->
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />
   </ItemGroup>
 
   <!-- See Directory.Packages.props: one banned symbol, and why. -->

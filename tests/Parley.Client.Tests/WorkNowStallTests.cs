@@ -579,6 +579,18 @@ public sealed class WorkNowStallTests
     }
 
     [Fact]
+    public void An_agent_at_work_is_offered_no_start_in_the_decision_itself_though_a_row_says_one_can_be_asked()
+    {
+        // A turn is reported to its broker while that broker's row reads no process connected, as a row read a moment before
+        // the adapter attached does. The agent is at work, so not stalled, and the decision offers no start; GraphMenus.Start
+        // asks the same, but the decision does not lean on it (lens 3, round 7 on #120).
+        var drawn = Only(Agent("orders@pc", Working, AgentPresence.Startable), Edge("billing@pc", "orders@pc", 5));
+
+        Assert.Null(drawn.Stalled);
+        Assert.Null(drawn.Offers.Start);
+    }
+
+    [Fact]
     public void A_process_running_under_a_node_in_one_project_is_offered_no_start_where_another_says_one_can_be_asked()
     {
         // Rows are read from two brokers at different moments: alpha says a start can be asked, beta that its process runs.

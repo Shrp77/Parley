@@ -8,17 +8,20 @@ the agent's name in P, C the conversation, X the exchange, M the Request's messa
 | Entry | Goes to |
 |---|---|
 | Inbox | `/Inbox` |
-| Health of P (one per project served) | `/Projects/Health?project=P` |
+| Health of P (one per project served; just "Health" when the console serves one project) | `/Projects/Health?project=P` |
 
 ## An agent
+
+In the order they are drawn:
 
 | Entry | Goes to | When |
 |---|---|---|
 | Open its page | `/Projects/Agent?project=P&agent=A` | always |
-| Start it | `/Projects/Act?project=P&action=start&subject=A` | `AgentOffers.Start` names P (R8) |
 | Send it a Request (form: Call the conversation) | `GET /Conversations/Detail?project=P&id=<name>&With=A` | always |
+| Start it | `/Projects/Act?project=P&action=start&subject=A` | `AgentOffers.Start` names P (R8) |
 | Stop after its turn | `/Projects/Act?project=P&action=stop&subject=A` | `AgentOffers.Stop` names P |
 | Restart after its turn | `/Projects/Act?project=P&action=restart&subject=A` | `AgentOffers.Restart` names P |
+| `<project> could not be read, so a freeze there is not known. See its page` | `/Projects/Agent?project=P&agent=A` | Start or Restart was withheld because a registry could not be read or a project could not be listed |
 | Freeze / Unfreeze (in P, one per project served) | `/Projects/Act?project=P&action=freeze|unfreeze&subject=A` | always; Unfreeze where P's row is frozen |
 | What it is responsible for | `/Projects/Ownership?project=P#agent-A` | always |
 | Its conversations | `/Projects/Agents?project=P&participant=A` | always |

@@ -204,8 +204,10 @@ each exchange with its conversation, number, ask and wait, and each link goes to
 - **FR-006**: The menu's entries MUST each be a link to a page the console already has, or the existing GET form that
   names a new conversation; no entry posts, and every act that changes the deployment keeps the confirmation its page
   already asks for.
-- **FR-007**: An agent's menu MUST offer exactly: Open its page; Send it a Request; Start it (a stalled agent only, FR-016); Stop after its turn and Restart after its
-  turn (only where its page offers them); Freeze or Unfreeze for each project it serves; What it is responsible for; Its
+- **FR-007**: An agent's menu MUST offer exactly, in this order: Open its page; Send it a Request; Start it (a stalled agent
+  only, FR-016); Stop after its turn and Restart after its turn (as FR-025 decides); one line, "*project* could not be read,
+  so a freeze there is not known. See its page" (or "A project could not be listed, ..."), linking to its page, only where
+  FR-025 withheld Start or Restart; Freeze or Unfreeze for each project it serves; What it is responsible for; Its
   conversations.
 - **FR-008**: A held or queued exchange's menu MUST offer: Open at this exchange; Move to another conversation; Spin off a
   new conversation from it.
@@ -255,9 +257,9 @@ each exchange with its conversation, number, ask and wait, and each link goes to
   not known. Which projects were read and whether one was left out come from one look at the projects, never two. Stop is
   kept. Any other part of a read that failed or was bounded (the 100-exchange and 30-conversation
   limits, a conversation that could not be found or exported) stays a note and withholds nothing. An agent that would
-  otherwise have been offered Start or Restart is told in one line in its menu, which project could not be read (or that a
-  project could not be listed), so a freeze there is not known, linking to its own page; its Held-up card, which offers no
-  Restart, says the same only where Start was withheld. An agent that would not have been offered either is told nothing. Freeze or Unfreeze is offered once
+  otherwise have been offered Start or Restart is shown FR-007's line saying so in its menu; its Held-up card, which
+  offers no Restart, shows it only where Start was withheld. An agent that would not have been offered either is shown
+  nothing. Freeze or Unfreeze is offered once
   for each project, from that project's row, as a freeze is kept. The links (its page, Send it a Request, what it is
   responsible for, its conversations) open in a project the filter leaves, chosen in this order: the one it is working in,
   then the best presence rank, then where it owes the most, then by name; they name that project where the agent serves
