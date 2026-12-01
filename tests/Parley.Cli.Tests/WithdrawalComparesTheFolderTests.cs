@@ -146,7 +146,7 @@ public sealed class WithdrawalComparesTheFolderTests : IDisposable
         Assert.True(
             outcome is null || !outcome.Notes.Any(note => note.Contains("already absent", StringComparison.Ordinal)),
             "a held file was reported absent");
-        Assert.Contains("parley-acme", await File.ReadAllTextAsync(LaunchFile, TestContext.Current.CancellationToken), StringComparison.Ordinal);
+        Assert.Contains("\"parley\"", await File.ReadAllTextAsync(LaunchFile, TestContext.Current.CancellationToken), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -170,7 +170,7 @@ public sealed class WithdrawalComparesTheFolderTests : IDisposable
         await released;
 
         Assert.Contains(LaunchFile, outcome.Written);
-        Assert.DoesNotContain("parley-acme", await File.ReadAllTextAsync(LaunchFile, TestContext.Current.CancellationToken), StringComparison.Ordinal);
+        Assert.DoesNotContain("\"parley\"", await File.ReadAllTextAsync(LaunchFile, TestContext.Current.CancellationToken), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -189,6 +189,6 @@ public sealed class WithdrawalComparesTheFolderTests : IDisposable
 
         Assert.DoesNotContain(outcome.Notes, note => note.Contains("another agent's", StringComparison.Ordinal));
         Assert.DoesNotContain(
-            "parley-acme", await File.ReadAllTextAsync(LaunchFile, TestContext.Current.CancellationToken), StringComparison.Ordinal);
+            "\"parley\"", await File.ReadAllTextAsync(LaunchFile, TestContext.Current.CancellationToken), StringComparison.Ordinal);
     }
 }

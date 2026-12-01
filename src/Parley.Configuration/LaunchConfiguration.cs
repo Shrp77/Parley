@@ -37,8 +37,78 @@ public sealed record LaunchConfiguration
     public const string IdentityMember = "parleyAgentId";
 
     /// <summary>The one key an entry starting Parley's adapter has.</summary>
-    /// <remarks>Spelled once, in <see cref="LaunchKey"/>, until T032 retires it and the spelling moves here.</remarks>
-    public const string EntryKey = LaunchKey.Unnamed;
+    /// <remarks>
+    /// <para>
+    /// <b>One key on every machine, whatever projects the agent is in.</b> The key is a component of every tool name the
+    /// agent sees and of every permission rule a person writes for them, so a key per project made a client's approvals
+    /// and an agent's vocabulary depend on which projects a machine had joined.
+    /// </para>
+    /// <para>
+    /// <b>Spelled here and nowhere else.</b> <c>KeyRuleTests</c> holds every other spelling of it in <c>src</c> to this
+    /// constant, because a second spelling is a second rule for which entry is Parley's.
+    /// </para>
+    /// </remarks>
+    public const string EntryKey = "parley";
+
+    /// <summary>What the key of an entry from before the Agents registry began with: one entry per project.</summary>
+    /// <remarks>
+    /// Read and never written. A file holding such an entry is from before the registry (<see cref="IsOld"/>), and the
+    /// project its key names is one of this machine's memberships until the move carries it into the registry.
+    /// </remarks>
+    public const string OldEntryPrefix = EntryKey + "-";
+
+    /// <summary>The variable an entry from before the Agents registry named its agent with.</summary>
+    /// <remarks>
+    /// Read and never written: a role in a committed file let a commit choose what an agent is called on every machine.
+    /// The name is in this machine's registry now, and an entry still setting this is a file to move.
+    /// </remarks>
+    public const string OldAgentVariable = "PARLEY_AGENT";
+
+    /// <summary>The variable an entry from before the Agents registry named its project with.</summary>
+    /// <remarks>Read and never written, for the reason <see cref="OldAgentVariable"/> is.</remarks>
+    public const string OldProjectVariable = "PARLEY_PROJECT";
+
+    /// <summary>The project an entry from before the Agents registry names in its key.</summary>
+    /// <param name="key">The name a server sits under.</param>
+    /// <returns>The project, or null when the key names none.</returns>
+    public static string? ProjectOfOldKey(string? key)
+    {
+        if (key is null || !key.StartsWith(OldEntryPrefix, StringComparison.Ordinal))
+        {
+            return null;
+        }
+
+        var project = key[OldEntryPrefix.Length..];
+
+        return ProjectName.IsValid(project) ? project : null;
+    }
+
+    /// <summary>Whether a launch configuration's text is from before the Agents registry.</summary>
+    /// <param name="text">The file's contents.</param>
+    /// <returns>True when it names projects or an agent's name the way an old file did; false otherwise, unreadable included.</returns>
+    /// <remarks>
+    /// <b>The rule the adapter refuses an old file by, offered to a writer.</b> Enrolment asks it before it writes, so a
+    /// file the adapter would refuse as old is never tidied into one it would accept with this machine's memberships lost.
+    /// An unreadable file answers false here because its reader refuses it in its own words.
+    /// </remarks>
+    public static bool NamesProjects(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return false;
+        }
+
+        try
+        {
+            using var document = StrictJson.Document(text);
+
+            return document.RootElement.ValueKind == JsonValueKind.Object && Old(document.RootElement);
+        }
+        catch (Exception unreadable) when (unreadable is JsonException or InvalidDataException)
+        {
+            return false;
+        }
+    }
 
     private LaunchConfiguration(AgentIdentity identity, bool isOld, IReadOnlyList<string> entrySets)
     {
@@ -240,7 +310,8 @@ public sealed record LaunchConfiguration
 
         foreach (var server in servers.EnumerateObject())
         {
-            if (server.Name.StartsWith(EntryKey + "-", StringComparison.Ordinal))
+            // A key naming a project, by the project grammar: a server somebody else called `parley-Tools` is theirs.
+            if (ProjectOfOldKey(server.Name) is not null)
             {
                 return true;
             }
@@ -249,7 +320,7 @@ public sealed record LaunchConfiguration
                 && server.Value.ValueKind == JsonValueKind.Object
                 && server.Value.TryGetProperty("env", out var env)
                 && env.ValueKind == JsonValueKind.Object
-                && (env.TryGetProperty("PARLEY_AGENT", out _) || env.TryGetProperty("PARLEY_PROJECT", out _)))
+                && (env.TryGetProperty(OldAgentVariable, out _) || env.TryGetProperty(OldProjectVariable, out _)))
             {
                 return true;
             }

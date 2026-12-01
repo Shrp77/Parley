@@ -103,13 +103,15 @@ public sealed class SetupSurfaceTests
                 "ProjectCommand",
                 "ProjectFields",
                 "ProjectResolution",
+
+                // One agent in this machine's registry as a surface offers it for a project: the terminal's and the web
+                // console's pickers include it through the command line's own enrolment (feature 034).
+                "RegisteredAgent",
                 "RepositoryPlan",
 
-                // A command's project comes from its context, and `parley` reads which projects the repository it runs
-                // in names. Here rather than in the CLI because the terminal enrols repositories through this assembly
-                // and the key rule it reads -- `parley-<project>` -- is `LaunchKey`'s, which must not be written twice.
-                // `LaunchKey` itself lives in Parley.Configuration, where a node's own reader of that file can
-                // see it; this assembly reads it from there rather than keeping a second spelling.
+                // A command's project comes from its context, and `parley` reads which projects this machine includes
+                // the repository it runs in. Here rather than in the CLI because the terminal enrols repositories through
+                // this assembly and reads the same registry.
                 "RepositoryProjects",
                 "RepositorySelection",
                 "Resolved",

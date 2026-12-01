@@ -85,10 +85,7 @@ internal sealed class Catalogued : IDisposable
                 $$"""
                 {
                   "mcpServers": {
-                    "parley-{{Project}}": {
-                      "command": "parley-mcp",
-                      "env": { "PARLEY_AGENT": {{System.Text.Json.JsonSerializer.Serialize(role)}} }
-                    }
+                    "parley": { "command": "parley-mcp" }
                   },
                   "{{LaunchConfiguration.IdentityMember}}": "{{identity}}"
                 }

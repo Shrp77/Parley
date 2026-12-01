@@ -7,9 +7,8 @@ namespace Parley.Cli.Tests;
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>The rule this enforces is the feature's only structural guarantee.</b> A repository may now hold
-/// an entry per project, and every decision about which entry to update, which to leave alone and
-/// which to delete is made from its key. Three files spelled the key before this feature and the two
+/// <b>The rule this enforces is the feature's only structural guarantee.</b> Every decision about whether an entry is
+/// Parley's, and so whether enrolling may write there, is made from its key. Three files spelled the key once and the two
 /// readers among them disagreed with the writer the moment a second spelling existed — which is how a
 /// scan comes to report an enrolled repository as enrolled nowhere.
 /// </para>
@@ -39,7 +38,7 @@ public sealed class OneKeyRuleTests
     /// <summary>Where the literal may appear, and what it is doing there.</summary>
     private static readonly Dictionary<string, string> Allowed = new(StringComparer.Ordinal)
     {
-        ["LaunchKey.cs"] = "the key itself, which is the whole point of the type",
+        ["LaunchConfiguration.cs"] = "the key itself, LaunchConfiguration.EntryKey, the one key an entry has",
         ["AutostartPlan.cs"] = "the broker's executable name, when nothing else names it",
         ["Program.cs"] = "the adapter's header comment, illustrating a launch configuration",
         ["LocalLauncher.cs"] = "the folder under this user's application data that copies of placed files go in",
@@ -58,7 +57,7 @@ public sealed class OneKeyRuleTests
         Assert.True(
             offenders.Length == 0,
             $"the literal \"parley\" appears in {string.Join(", ", offenders)}. If it is a launch "
-            + "configuration key it belongs in LaunchKey; if it is something else, say which in "
+            + "configuration key it belongs in LaunchConfiguration.EntryKey; if it is something else, say which in "
             + "OneKeyRuleTests.Allowed.");
     }
 
@@ -85,13 +84,13 @@ public sealed class OneKeyRuleTests
         var offenders = Sources()
             .Where(file => File.ReadAllText(file.FullName).Contains("\"parley-\"", StringComparison.Ordinal))
             .Select(file => file.Name)
-            .Where(name => !string.Equals(name, "LaunchKey.cs", StringComparison.Ordinal))
             .ToArray();
 
+        // Nowhere, LaunchConfiguration included: an old file's prefix is `EntryKey` and a hyphen, and nothing builds one.
         Assert.True(
             offenders.Length == 0,
-            $"the prefix \"parley-\" is built by hand in {string.Join(", ", offenders)}. "
-            + "LaunchKey.For is what builds a key.");
+            $"the prefix \"parley-\" is spelled in {string.Join(", ", offenders)}. "
+            + "Nothing writes a key per project; LaunchConfiguration.ProjectOfOldKey reads an old one.");
     }
 
     /// <summary>Every shipped source file.</summary>

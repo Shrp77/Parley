@@ -27,11 +27,12 @@ public sealed class RegistrationGuidanceTests
         File.ReadAllText(RepositoryPath("src/Parley.Web/Pages/Projects/Register.cshtml"));
 
     [Fact]
-    public void The_endpoint_comes_from_the_selected_project()
+    public void The_project_comes_from_the_selected_one_and_no_endpoint_is_written_down()
     {
-        // Rather than from a constant. A placeholder in the instructions is a working
-        // registration against the wrong broker, which fails at no point a person is watching.
-        Assert.Contains("@Model.Endpoint", Page, StringComparison.Ordinal);
+        // Since feature 034 the instructions name the project to include the agent in, and this machine's own project
+        // file says where its broker is: a placeholder or a constant would be a working registration against the wrong
+        // broker, which fails at no point a person is watching.
+        Assert.Contains("--into @Model.Project", Page, StringComparison.Ordinal);
 
         var literal = Regex.Matches(
             Page, @"https?://(?!127\.0\.0\.1|localhost)[^\s""<]+", RegexOptions.None,

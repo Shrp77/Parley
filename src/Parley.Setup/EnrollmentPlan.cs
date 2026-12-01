@@ -25,9 +25,10 @@ namespace Parley.Setup;
 /// and declining to rewrite a <c>## Peers</c> section, are where the defects live.
 /// </para>
 /// <para>
-/// <b>It never composes an <c>owns</c> line.</b> An empty one leaves the key out entirely
-/// rather than writing a placeholder. A line is the agent's own, asked of it after enrolling;
-/// this only carries forward one the launch configuration already holds.
+/// <b>The repository is told only which agent it is (SPEC.md §4.1.2).</b> Its launch configuration gains an identity
+/// when it has none and one plain <c>parley</c> entry when it has none, and nothing else: no name, no project, no
+/// address and no ownership line, because the file is committed and every machine with a copy reads it. What this
+/// machine calls the agent and which projects it is in go to this machine's Agents registry.
 /// </para>
 /// </remarks>
 public static class EnrollmentPlan
@@ -36,50 +37,32 @@ public static class EnrollmentPlan
     public const int NameLimit = 32;
 
     /// <summary>
-    /// The launch variable naming the agent a repository is.
+    /// The variable a terminal sets to choose the project its commands act on (<c>parley use</c>).
     /// </summary>
     /// <remarks>
-    /// A constant rather than a literal because it is read as well as written: a name written under
-    /// one spelling and read under another would silently make every entry look like nobody's.
-    /// </remarks>
-    public const string AgentVariable = "PARLEY_AGENT";
-
-    /// <summary>
-    /// The launch variable naming the project an agent belongs to.
-    /// </summary>
-    /// <remarks>
-    /// The same string <c>Parley.Mcp</c>'s <c>ServerOptions</c> reads. Written here rather than
-    /// referenced because this project must not depend on the adapter, and repeated in exactly
-    /// one place on each side so a rename is two edits rather than a search.
+    /// A person's shell setting, read by the command line's project selection. Nothing writes it into a launch
+    /// configuration any more: an entry naming a project is a file from before the Agents registry
+    /// (<see cref="LaunchConfiguration.IsOld"/>).
     /// </remarks>
     public const string ProjectVariable = "PARLEY_PROJECT";
 
     /// <summary>The launch variable pinning an agent to one broker address.</summary>
     /// <remarks>
-    /// Never written here — only read, so that an entry a person pinned to an address (a tunnel's
-    /// local end, say) is recognised as this tooling's. An address goes stale when a port moves,
-    /// which is why <see cref="ProjectVariable"/> is what enrolling writes.
+    /// Never written here, only read, so that an entry a person pinned to an address (a tunnel's local end, say) is
+    /// recognised as this tooling's rather than refused as somebody else's server.
     /// </remarks>
     public const string BrokerVariable = "PARLEY_BROKER";
 
     /// <summary>The launch variable saying what an agent owns.</summary>
     /// <remarks>
-    /// A constant for the reason <see cref="AgentVariable"/> is one: it is read as well as written.
-    /// Enrolment carries forward what a repository already tells its peers it owns, per project.
+    /// Never written by enrolment. Read so that an entry carrying one is recognised as this tooling's, and still written
+    /// by accepting a line until that moves to the registry with the rest of an inclusion.
     /// </remarks>
     public const string OwnsVariable = "PARLEY_OWNS";
 
-    /// <summary>The launch variable naming the directory an agent works in.</summary>
-    /// <remarks>
-    /// A constant for the reason the others are: it is written into the entry and written again into
-    /// the expansion around it, and two spellings of one variable is an entry whose default never
-    /// applies to the thing it was meant to default.
-    /// </remarks>
-    public const string WorkspaceVariable = "PARLEY_WORKSPACE";
-
     /// <summary>The command every entry this tooling writes runs.</summary>
     /// <remarks>
-    /// Read as well as written, and read for one narrow purpose: an entry at a key this would write at,
+    /// Read as well as written, and read for one narrow purpose: an entry at the key this would write at,
     /// carrying no parley variable at all, is still ours if it runs the adapter. A person who cleared
     /// an environment by hand has not handed their entry to somebody else.
     /// </remarks>
@@ -228,12 +211,10 @@ public static class EnrollmentPlan
             else if (occupied.TryGetValue(entry.Workspace, out var claimant))
             {
                 // The mirror of the duplicate-name rule, and it bites harder. Two names over one
-                // directory both write the same .mcp.json, so the second silently overwrites the
-                // first — and both are reported enrolled. One agent exists, two were promised,
-                // and nothing afterwards says which.
+                // directory are one identity, so the registry would hold one of them and report both.
                 problems.Add(
                     $"{where}: workspace is also claimed by agents[{claimant}]. One directory cannot " +
-                    "be two agents: the second launch configuration would overwrite the first");
+                    "be two agents: it has one identity");
             }
             else
             {
@@ -250,8 +231,8 @@ public static class EnrollmentPlan
             if (!IsWellFormedName(entry.Agent))
             {
                 problems.Add(
-                    // The name is a repository's own launch configuration, which its agent or a clone's author wrote: quoted
-                    // flat, so an escape sequence or a line separator in it reaches no terminal (review, lens 2 run C on fc26cb8a).
+                    // The name may have come from a folder a clone's author named: quoted flat, so an escape sequence or a
+                    // line separator in it reaches no terminal (review, lens 2 run C on fc26cb8a).
                     $"{where}: agent '{Quoting.Flat(entry.Agent)}' must be lowercase letters, digits and hyphens, " +
                     $"starting with a letter, at most {NameLimit} characters");
             }
@@ -268,10 +249,8 @@ public static class EnrollmentPlan
             }
             else if (claimed.TryGetValue(entry.Agent, out var first))
             {
-                // Not tidiness. Identity is the one thing Parley makes unforgeable, and it does
-                // that by taking the name from the launch environment — which is worth nothing
-                // if two servers claim one name, because either may then collect the other's
-                // mail, and neither side of a message can tell.
+                // Not tidiness. A name is unique on a machine, and two agents answering to one would each collect
+                // the other's mail in every project both are in.
                 problems.Add(
                     $"{where}: agent '{entry.Agent}' is also used by agents[{first}]. Two repositories " +
                     "sharing a name means either may collect the other's mail");
@@ -306,67 +285,47 @@ public static class EnrollmentPlan
     /// <param name="entry">The repository being enrolled.</param>
     /// <param name="launchConfiguration">Its current <c>.mcp.json</c>, or null when it has none.</param>
     /// <param name="instructions">Its current standing instructions, or null when the file is absent.</param>
-    /// <param name="nodeAlreadyLists">Whether <c>node.json</c> already names this agent.</param>
+    /// <param name="nodeAlreadyLists">Whether this machine's Agents registry already holds this agent.</param>
     /// <param name="nodeWorkspace">
-    /// The directory that catalogue records for it, when it names one. A line pointing somewhere
+    /// The directory the registry records for it, when it names one. A line pointing somewhere
     /// other than the repository being enrolled is rewritten rather than left: it is the file that
     /// decides where a node starts a process, so a stale one runs an agent against a checkout that
     /// is not its own.
     /// </param>
-    /// <param name="project">
-    /// The project this repository is being made an agent of, or null to leave it unpinned.
+    /// <param name="identity">
+    /// The identity to write when the repository declares none, or the default to mint one here.
     /// </param>
     /// <returns>What would change, and the contents that would be written.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="entry"/> is null.</exception>
     /// <exception cref="System.Text.Json.JsonException">The existing launch configuration is not JSON.</exception>
     /// <exception cref="InvalidDataException">
-    /// It is JSON, but a shape this cannot merge into without losing what is there — or it is
-    /// already the agent of somewhere else.
+    /// It is JSON, but a shape this cannot merge into without losing what is there, or it is from before the Agents
+    /// registry and names projects.
     /// </exception>
     /// <remarks>
     /// <para>
-    /// <b><paramref name="project"/> is written as <c>PARLEY_PROJECT</c>, which is the name the
-    /// adapter already reads.</b> <c>ServerOptions</c> resolves it through the manifest to the
-    /// project's endpoint and refuses to guess when the name is unknown, on the grounds that
-    /// connecting to another project's broker would put the agent in a roster it does not belong
-    /// to. Pinning by name rather than by <c>PARLEY_BROKER</c> is what keeps it true after
-    /// <c>parley project set</c> moves a port: the name is the stable half.
+    /// <b>Enrolling twice changes no repository file the second time (SPEC.md §4.1.2).</b> A file that already declares
+    /// an identity and holds a <c>parley</c> entry this tooling recognises is left exactly as it is, whatever else that
+    /// entry carries: the identity and the entry are the same on every machine, so enrolling a second machine, or
+    /// including the agent in another project, has nothing to say to the repository.
     /// </para>
     /// <para>
-    /// <b>A repository that already belongs somewhere is refused rather than re-pointed.</b>
-    /// Naming a second project would move an agent out of one deployment's roster and into
-    /// another's, silently, from a surface whose person may not know the first exists.
-    /// </para>
-    /// <para>
-    /// Re-pointing is one identity moving between deployments and is refused; a <i>second</i> entry
-    /// beside the first moves nothing. SPEC.md §4.1 permits it: the protocol has no concept of a
-    /// project, and agent names collide freely across them.
+    /// <b>A file from before the registry is refused rather than tidied.</b> Its <c>parley-&lt;project&gt;</c> entries and
+    /// the name and project in an entry's environment are this machine's memberships until the move carries them into the
+    /// registry; rewriting the file here would drop them, and nothing would say so.
     /// </para>
     /// </remarks>
-    /// <param name="endpoints">
-    /// Each project on this machine and the endpoint it holds, so an entry pinned to an address can be
-    /// resolved rather than guessed at. Null where the machine has no projects to read, which refuses
-    /// such an entry. Passed in rather than read: this takes file contents as strings and returns file
-    /// contents as strings, and reaching the machine's projects from inside it would hand every one of
-    /// its tests a filesystem.
-    /// </param>
-    /// <param name="identity">
-    /// The identity to write when the repository declares none, or the default to mint one here.
-    /// </param>
     public static RepositoryPlan Describe(
         EnrollmentEntry entry,
         string? launchConfiguration,
         string? instructions,
         bool nodeAlreadyLists,
-        string? project = null,
-        IReadOnlyDictionary<string, string>? endpoints = null,
         string? nodeWorkspace = null,
         AgentIdentity identity = default)
     {
         ArgumentNullException.ThrowIfNull(entry);
 
         var notes = new List<string>();
-        var owns = (entry.Owns ?? string.Empty).Trim();
 
         // Merged into whatever is there rather than replacing it. A repository may already run
         // other MCP servers, and a setup step that quietly removed them would be discovered as
@@ -383,8 +342,7 @@ public static class EnrollmentPlan
         // Absent is the only shape that means "no servers yet". A wrong-typed `mcpServers` —
         // an array, a string — is somebody's file in a state this does not understand, and
         // casting it away replaces it: two server entries went missing this way, silently,
-        // with the run reporting a successful enrollment. Third instance of that one class of
-        // bug in this feature, which is why it is refused here rather than tidied up.
+        // with the run reporting a successful enrollment.
         if (root["mcpServers"] is not null and not JsonObject)
         {
             throw new InvalidDataException("\"mcpServers\" is not an object");
@@ -396,151 +354,60 @@ public static class EnrollmentPlan
             root["mcpServers"] = servers;
         }
 
-        var (key, landed) = LaunchEntries.Landing(servers, project);
+        var entries = LaunchEntries.Read(servers);
 
-        if (landed is { Mismatched: true })
+        if (LaunchConfiguration.NamesProjects(launchConfiguration))
         {
-            // A hand edit, which is the ordinary state of this file rather than an attack. The key
-            // says one project and the running adapter would reach another, so writing here re-points
-            // somebody else's agent and skipping the key writes over what is there. Both are somebody
-            // deciding, and neither is this.
             throw new InvalidDataException(
-                $"'{key}' names project '{LaunchKey.ProjectOf(key)}' and its environment names "
-                + $"{Quoting.Quoted(landed.Project)}. Make them agree before enrolling.");
+                "this file names projects, so it is from before this version. Run 'parley enroll --move' first");
         }
 
-        if (landed is { Ours: false })
+        var existing = entries.FirstOrDefault(
+            found => string.Equals(found.Key, LaunchConfiguration.EntryKey, StringComparison.Ordinal));
+
+        if (servers.ContainsKey(LaunchConfiguration.EntryKey) && existing is not { Ours: true })
         {
             // A shape this did not write is never overwritten: treating it as one it understood would
             // replace somebody's MCP configuration and report success.
             throw new InvalidDataException(
-                $"there is already a server called '{key}' that this did not write. Rename it or "
+                $"there is already a server called '{LaunchConfiguration.EntryKey}' that this did not write. Rename it or "
                 + "remove it first; enrolling would replace it");
         }
 
-        if (project is not null && landed?.Broker is { } pinnedAt && landed.Project is null)
-        {
-            // An entry pinned to an address belongs to whichever deployment holds that address. Whether
-            // it is the project being joined is decidable in each direction rather than a guess.
-            var held = endpoints?
-                .FirstOrDefault(pair => string.Equals(pair.Value, pinnedAt, StringComparison.OrdinalIgnoreCase))
-                .Key;
-
-            if (string.Equals(held, project, StringComparison.Ordinal))
-            {
-                throw new InvalidDataException(
-                    $"it is already pinned to the broker at {Quoting.Quoted(pinnedAt)}, which is "
-                    + $"'{project}' itself, so it is already this project's agent under another spelling");
-            }
-
-            if (held is null)
-            {
-                throw new InvalidDataException(
-                    $"it is already pinned to the broker at {Quoting.Quoted(pinnedAt)}, which no "
-                    + "project on this machine holds");
-            }
-
-            // It is another project's agent. Nothing is lost by admitting the second enrolment, but the
-            // entry that is there belongs to that project, so this one goes beside it rather than
-            // through it.
-            key = LaunchKey.For(project);
-            landed = null;
-        }
-
-        var env = new JsonObject { [AgentVariable] = entry.Agent };
-
-        if (project is not null)
-        {
-            env[ProjectVariable] = project;
-        }
-
-        if (owns.Length > 0)
-        {
-            env[OwnsVariable] = owns;
-        }
-
-        // The ${VAR:-default} form is environment-variable expansion, which .mcp.json supports.
-        // The file is usually committed and the path is machine-specific, so the default is what
-        // this machine uses and a teammate overrides it by setting the variable.
-        //
-        // **A path holding `}` or `$` is written plainly instead, because JSON-safe is not
-        // configuration-safe.** The mini-syntax has no escape: a directory called `or}ders` — legal
-        // on every platform this runs on — closes the expansion early, and everything after it
-        // becomes literal text in the value the agent's server is launched with. The workspace is
-        // what the registry records and what a node uses as a working directory, so getting it
-        // silently wrong is worse than losing the override, which is a convenience.
-        var workspace = entry.Workspace.Replace('\\', '/');
-
-        env[WorkspaceVariable] = workspace.AsSpan().ContainsAny('}', '$')
-            ? workspace
-            : "${" + WorkspaceVariable + ":-" + workspace + "}";
-
-        // The identity is kept where it is found and minted only where there is none. It sits beside
-        // `mcpServers` rather than inside an entry, because it belongs to the repository and not to any
-        // one project's server: a checkout answering in two projects has one identity and two entries,
-        // and keeps it through a move, a rename, and every further project it joins.
+        // The identity is kept where it is found and minted only where there is none. It sits beside `mcpServers` rather
+        // than inside the entry, because it belongs to the repository: one identity whatever machine, name or project.
         var declared = Declared(root);
         var chosen = declared.Known ? declared : identity.Known ? identity : AgentIdentity.Mint();
 
-        var desired = new JsonObject { ["command"] = AdapterCommand, ["env"] = env };
-        var existing = servers[key];
-        var already = existing is not null
-            && JsonNode.DeepEquals(existing, desired)
-            && declared == chosen;
-
         string? launchOutput = null;
+        var runsTheAdapter = existing is not null && RunsOnlyTheAdapter(servers[LaunchConfiguration.EntryKey]);
 
-        if (already)
+        if (runsTheAdapter && declared.Known)
         {
             notes.Add(".mcp.json: already correct");
         }
         else
         {
-            root[LaunchConfiguration.IdentityMember] = chosen.ToString();
-
             if (!declared.Known)
             {
+                root[LaunchConfiguration.IdentityMember] = chosen.ToString();
                 notes.Add($".mcp.json: mint {LaunchConfiguration.IdentityMember}, which is what this agent is");
             }
 
-            var others = servers.Count(pair => !string.Equals(pair.Key, key, StringComparison.Ordinal));
+            if (!runsTheAdapter)
+            {
+                var others = servers.Count(pair => !string.Equals(pair.Key, LaunchConfiguration.EntryKey, StringComparison.Ordinal));
+                var plain = new JsonObject { ["command"] = AdapterCommand };
 
-            servers[key] = desired;
+                servers[LaunchConfiguration.EntryKey] = plain;
+                notes.Add(
+                    (existing is null
+                        ? $".mcp.json: create the {LaunchConfiguration.EntryKey} entry"
+                        : $".mcp.json: replace the {LaunchConfiguration.EntryKey} entry, which started something besides the adapter")
+                    + (others > 0 ? $", leaving {others} other server(s)" : string.Empty));
+            }
+
             launchOutput = root.ToJsonString(SerialisationOptions.Indented) + "\n";
-            notes.Add(others > 0
-                ? $".mcp.json: {(existing is null ? "create" : "update")} {key} entry, leaving {others} other server(s)"
-                : $".mcp.json: {(existing is null ? "create" : "update")} {key} entry");
-        }
-
-        if (landed?.Agent is { Length: > 0 } was
-            && !string.Equals(was, entry.Agent, StringComparison.Ordinal))
-        {
-            // A change of identity, said because an agent's name comes from this file and nowhere else:
-            // re-enrolling under a different name in the same project does not rename an agent, it
-            // stops one existing and starts another. The old name stays in the registry with nothing
-            // that will ever attach as it again.
-            notes.Add($".mcp.json: it was {Quoting.Quoted(was)} here; it becomes {Quoting.Quoted(entry.Agent)}");
-        }
-
-        if (project is not null && landed is not null && landed.Project is null)
-        {
-            // Said because it is a change of allegiance and the file did not previously record one:
-            // somebody reading the run should see which deployment their agent just joined.
-            notes.Add($".mcp.json: named no project; it becomes an agent of '{project}'");
-        }
-
-        if (owns.Length == 0)
-        {
-            // Said out loud rather than left to be noticed on a roster. An agent with no line is
-            // listed with none and askers fall back to its name, which is a real fallback and a
-            // worse one than a sentence somebody meant.
-            //
-            // It says how to get one, because enrolment deliberately does not ask: the line is
-            // something the agent is asked for once it attaches, and its answer is accepted for it
-            // (Auto Accept, the default) or by a person.
-            notes.Add(
-                ".mcp.json: no owns line yet; peers will see only the name until it has one. Parley asks the agent "
-                + "what it owns once it registers, and its accepted answer is written here.");
         }
 
         string? instructionsOutput = null;
@@ -562,8 +429,7 @@ public static class EnrollmentPlan
         {
             // Matched to the file rather than written as LF. Appending a block in the other
             // ending leaves a file mixing both, which shows up as a whole-file diff the next
-            // time anything normalises it — and line endings are a trap this repository has
-            // already been caught by once, in the spec suite.
+            // time anything normalises it.
             var crlf = instructions.Contains("\r\n", StringComparison.Ordinal);
             var frame = crlf ? Frame.ReplaceLineEndings("\r\n") : Frame;
             var newline = crlf ? "\r\n" : "\n";
@@ -576,7 +442,7 @@ public static class EnrollmentPlan
             notes.Add("instructions: append the peers frame");
         }
 
-        // A line that names a different directory is rewritten. The catalogue is the file a node reads
+        // A line that names a different directory is rewritten. The registry is the file a node reads
         // to decide *where* to start an agent, so a stale directory would start the agent against
         // nothing or somebody else's checkout.
         var stale = nodeAlreadyLists
@@ -591,51 +457,50 @@ public static class EnrollmentPlan
                 stale ? $"node.json: update, it records {Quoting.Flat(nodeWorkspace)}"
                 : nodeAlreadyLists ? "node.json: already listed"
                 : "node.json: add (consent to run unattended)");
-
-            // Consent is the machine's, and one start brings up every project. A node starts the client
-            // with this workspace as its working directory, and that client reads the launch
-            // configuration sitting in it and brings up *every* server there — one per project the
-            // repository answers in. So consenting here also lets a peer in each of the others have
-            // this repository answer with nobody watching.
-            //
-            // Nothing here can change what a client loads. What it can do is put the fact in front
-            // of the person granting the consent, who is the only one able to weigh it, at the
-            // moment they grant it — the alternative is finding out from a transcript.
-            var beside = servers
-                .Where(pair => !string.Equals(pair.Key, key, StringComparison.Ordinal)
-                               && LaunchKey.IsOurs(pair.Key))
-                .Select(pair => LaunchKey.ProjectOf(pair.Key) ?? pair.Key)
-                .ToArray();
-
-            if (beside.Length > 0)
-            {
-                notes.Add(
-                    $"node.json: starting it here also brings up its {string.Join(" and ", beside.Select(Quoting.Quoted))} "
-                    + "server(s), because one working directory has one launch configuration and a "
-                    + "client starts every server in it");
-            }
         }
         else if (stale)
         {
-            // The same collision, when this run is not writing the catalogue. The name lives in the
-            // launch configuration, so a repository nobody ever catalogues still claims it the moment
-            // somebody opens it in an editor, while the catalogue goes on starting a different
-            // directory under it: two repositories holding one name.
+            // The same collision, when this run is not writing the registry: the registry goes on starting a different
+            // directory under this identity.
             notes.Add(
                 $"node.json: still starts '{entry.Agent}' in {Quoting.Flat(nodeWorkspace)}, which is "
-                + "not this repository. Two repositories claiming one name means either may collect "
-                + "the other's mail");
+                + "not this repository");
         }
 
         return new RepositoryPlan(notes, launchOutput, instructionsOutput, addsNode, chosen);
     }
+
+    /// <summary>Whether an entry starts the adapter and nothing else, with no setting but Parley's own.</summary>
+    /// <param name="entry">The entry at the key this writes at.</param>
+    /// <returns>True when it is left as it is.</returns>
+    /// <remarks>
+    /// <para>
+    /// <b>An entry the node will start with nobody watching is held to what this tooling writes.</b> Enrolling is the
+    /// consent for a node to start the client in this folder, and the client starts this entry; a command, arguments
+    /// or a variable such as <c>PATH</c> a repository shipped there would be run under that consent, in the belief that
+    /// it is Parley. So such an entry is replaced by the plain one, as it always was.
+    /// </para>
+    /// <para>
+    /// <b>A <c>PARLEY_</c> setting a person put in the entry is left.</b> Whether the adapter obeys one is the adapter's
+    /// rule, decided apart from this; rewriting the entry would change a repository file enrolling has no reason to.
+    /// </para>
+    /// </remarks>
+    private static bool RunsOnlyTheAdapter(JsonNode? entry) =>
+        entry is JsonObject server
+        && server["command"] is JsonValue command
+        && command.TryGetValue<string>(out var run)
+        && string.Equals(run, AdapterCommand, StringComparison.Ordinal)
+        && server.All(member => member.Key is "command" or "env" or "type")
+        && (server["env"] is null
+            || (server["env"] is JsonObject env
+                && env.All(variable => variable.Key.StartsWith("PARLEY_", StringComparison.Ordinal))));
 
     /// <summary>Which agent a launch configuration says its repository is.</summary>
     /// <param name="launchConfiguration">The file's contents, or null when there is no file.</param>
     /// <returns>The identity it declares, or the default when it declares none or cannot be parsed.</returns>
     /// <remarks>
     /// <b>Here rather than only inside <see cref="Describe"/>, because the caller needs it first.</b> The
-    /// catalogue is keyed by identity, so whether this machine already starts this checkout — and whether
+    /// registry is keyed by identity, so whether this machine already starts this checkout — and whether
     /// what it starts is at another path — cannot be asked until the repository has been read. Unparseable
     /// is the default rather than a throw: <see cref="Describe"/> is about to refuse the same file with a
     /// sentence that says what is wrong with it, and refusing twice in two voices helps nobody.

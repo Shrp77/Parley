@@ -56,21 +56,20 @@ public sealed class ProbeOneTests : IDisposable
     [Fact]
     public async Task Two_enrolments_of_one_repository_at_once_do_not_lose_an_entry()
     {
-        // **The probe.** Every writer here reads the whole launch configuration, decides, and writes
-        // the whole thing back. Two of those interleaved is the classic lost update, and this feature
-        // is the first thing that gives one repository two writers with a reason to run together —
-        // two projects being set up on one machine.
+        // **The probe.** Every writer here reads the whole registry and the whole launch configuration, decides, and
+        // writes them back. Two of those interleaved is the classic lost update, and two projects being set up on one
+        // machine gives one repository two writers with a reason to run together.
         var alpha = Enrolment.AddAsync(
             Entry(Workspace, "inventory"),
             "alpha",
-            CatalogueFor("alpha"),
+            Registry,
             Path.Combine(Workspace, "CLAUDE.md"),
             TestContext.Current.CancellationToken);
 
         var beta = Enrolment.AddAsync(
-            Entry(Workspace, "stock"),
+            Entry(Workspace, "inventory"),
             "beta",
-            CatalogueFor("beta"),
+            Registry,
             Path.Combine(Workspace, "CLAUDE.md"),
             TestContext.Current.CancellationToken);
 
@@ -84,12 +83,21 @@ public sealed class ProbeOneTests : IDisposable
             return;
         }
 
-        var servers = (JsonObject)JsonNode.Parse(
-            await File.ReadAllTextAsync(LaunchFile, TestContext.Current.CancellationToken))!["mcpServers"]!;
+        Assert.Equal(["alpha", "beta"], await ProjectsAsync());
+        Assert.Single((JsonObject)JsonNode.Parse(
+            await File.ReadAllTextAsync(LaunchFile, TestContext.Current.CancellationToken))!["mcpServers"]!);
+    }
 
-        Assert.Equal(
-            ["parley-alpha", "parley-beta"],
-            servers.Select(pair => pair.Key).OrderBy(key => key, StringComparer.Ordinal));
+    /// <summary>This machine's one registry, which every project's enrolment writes.</summary>
+    private string Registry => Path.Combine(_root, "node.json");
+
+    /// <summary>The projects the registry's one agent is in.</summary>
+    private async Task<IReadOnlyList<string>> ProjectsAsync()
+    {
+        var agents = (JsonObject)JsonNode.Parse(
+            await File.ReadAllTextAsync(Registry, TestContext.Current.CancellationToken))!["agents"]!;
+
+        return [.. ((JsonObject)Assert.Single(agents).Value!["projects"]!).Select(pair => pair.Key).Order(StringComparer.Ordinal)];
     }
 
     [Fact]
@@ -104,9 +112,9 @@ public sealed class ProbeOneTests : IDisposable
             try
             {
                 await Enrolment.AddAsync(
-                    Entry(Workspace, project),
+                    Entry(Workspace, "inventory"),
                     project,
-                    CatalogueFor(project),
+                    Registry,
                     Path.Combine(Workspace, "CLAUDE.md"),
                     TestContext.Current.CancellationToken);
 
@@ -114,10 +122,10 @@ public sealed class ProbeOneTests : IDisposable
             }
             catch (InterruptedEnrolment interrupted)
             {
-                // Stopped part-way and said which files it had already changed: an entry it wrote is in the file, and it
-                // said so, which is the honest report the probe is after. Seen on macOS, where a later write failed.
+                // Stopped part-way and said which files it had already changed: an inclusion it wrote is in the registry,
+                // and it said so, which is the honest report the probe is after. Seen on macOS, where a later write failed.
                 return interrupted.Written.Any(path => string.Equals(
-                    Path.GetFullPath(path), Path.GetFullPath(LaunchFile), StringComparison.OrdinalIgnoreCase));
+                    Path.GetFullPath(path), Path.GetFullPath(Registry), StringComparison.OrdinalIgnoreCase));
             }
             catch (Exception ex) when (ex is IOException or InvalidDataException)
             {
@@ -127,10 +135,7 @@ public sealed class ProbeOneTests : IDisposable
 
         var accepted = (await Task.WhenAll(writing)).Count(ok => ok);
 
-        var servers = (JsonObject)JsonNode.Parse(
-            await File.ReadAllTextAsync(LaunchFile, TestContext.Current.CancellationToken))!["mcpServers"]!;
-
-        Assert.Equal(accepted, servers.Count);
+        Assert.Equal(accepted, (await ProjectsAsync()).Count);
     }
 
     [Fact]
@@ -215,7 +220,7 @@ public sealed class ProbeOneTests : IDisposable
 
         var (key, landed) = LaunchEntries.Landing(servers, "alpha");
 
-        Assert.Equal("parley-alpha", key);
+        Assert.Equal("parley", key);
         Assert.Null(landed);
     }
 

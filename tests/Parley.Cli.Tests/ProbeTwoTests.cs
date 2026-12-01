@@ -187,34 +187,6 @@ public sealed class ProbeTwoTests : IDisposable
     }
 
     [Fact]
-    public async Task Withdrawing_the_middle_of_three_projects_leaves_the_other_two_byte_for_byte()
-    {
-        var workspace = Workspace("inventory");
-        var launch = Path.Combine(workspace, ".mcp.json");
-
-        // One name in all three: since 034 an agent has one name on a machine, and enrolment refuses another.
-        await AddAsync(workspace, "inventory", "alpha");
-        await AddAsync(workspace, "inventory", "beta");
-        await AddAsync(workspace, "inventory", "gamma");
-
-        var before = (JsonObject)JsonNode.Parse(
-            await File.ReadAllTextAsync(launch, TestContext.Current.CancellationToken))!["mcpServers"]!;
-
-        var alphaBefore = before["parley-alpha"]!.ToJsonString();
-        var gammaBefore = before["parley-gamma"]!.ToJsonString();
-
-        await Enrolment.WithdrawAsync(
-            workspace, "inventory", "beta", CatalogueFile, TestContext.Current.CancellationToken);
-
-        var after = (JsonObject)JsonNode.Parse(
-            await File.ReadAllTextAsync(launch, TestContext.Current.CancellationToken))!["mcpServers"]!;
-
-        Assert.Equal(["parley-alpha", "parley-gamma"], after.Select(pair => pair.Key));
-        Assert.Equal(alphaBefore, after["parley-alpha"]!.ToJsonString());
-        Assert.Equal(gammaBefore, after["parley-gamma"]!.ToJsonString());
-    }
-
-    [Fact]
     public async Task A_launch_configuration_with_two_hundred_other_servers_survives_intact()
     {
         // Not a performance test. The file is read, parsed, mutated and written whole, and a probe
@@ -242,7 +214,7 @@ public sealed class ProbeTwoTests : IDisposable
 
         Assert.Equal(201, after.Count);
         Assert.Equal("c199", after["server-199"]!["command"]!.GetValue<string>());
-        Assert.NotNull(after["parley-acme"]);
+        Assert.NotNull(after["parley"]);
     }
 
     [Fact]

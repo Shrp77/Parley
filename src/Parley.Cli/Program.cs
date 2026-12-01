@@ -93,9 +93,17 @@ const string Help = """
                                                        when a question arrives; --keep-trying
                                                        waits for a broker it cannot reach
 
-      parley enroll <dir> [--all | --none]             find the repositories under a directory,
-                    [--describe]                       tick the ones to enroll, and configure and
-                                                       start them; --describe changes nothing
+      parley enroll <folder> [--name <role>]           enrol a checkout on this machine, in no
+                                                       project; --name says what it is called here
+      parley enroll <folder> --into <project>          include it in a project, enrolling it first
+                                                       if it is not, and start it once there
+      parley enroll <folder> --leave <project>         take this machine's agent out of one project
+      parley enroll --rename <folder> --name <role>    give it a new name on this machine
+      parley enroll --forget <folder>                  remove it from this machine's registry;
+                                                       refused while it is in any project
+      parley enroll <dir> [--into <project>]           find the repositories under a directory and
+                    [--all | --none] [--describe]      tick the ones to enrol; --describe changes
+                                                       nothing
 
       parley registry                                  every registered agent, with its workspace
       parley files list [--conversation <id>]          the files placed: name, size, sha256,
@@ -130,25 +138,33 @@ const string Help = """
     start the broker at logon and stop it at logout; a machine that must answer with nobody
     signed in wants a system service instead, and that does need privilege.
 
-    enroll configures several repositories at once, in one act: it finds the git repositories
-    under a directory, offers them, and configures, catalogues and starts the ones chosen, so
-    that each registers itself. --all and --none skip the picker for scripts and CI; --describe
-    reports what would be configured and changes nothing. It needs a project, because the key it
-    writes into each repository is `parley-<project>`.
+    enroll puts a checkout in this machine's Agents registry (node.json beside the manifest), with
+    one name on this machine, and names no project. Including it in a project is a separate small
+    act, --into, which asks for nothing the registry already holds and starts the agent once so it
+    registers there; --into on a checkout not yet enrolled does both. A repository's .mcp.json is
+    given only its identity and one plain `parley` entry, and only when it has none: enrolling
+    again, or on another machine, or into another project, changes no repository file. A name is
+    unique on this machine; one another checkout holds is refused and the holder named. --leave
+    takes this machine's agent out of one project and leaves its others alone; --rename takes
+    effect at the agent's next start in each project; --forget is refused while the agent is in a
+    project. Given a folder of checkouts rather than one, enroll offers the git repositories in it;
+    --all and --none skip the picker for scripts and CI. --describe reports what would change and
+    changes nothing.
 
-    Enrolling a repository is the consent to start it: a catalogued checkout can be started by a
-    peer's request with nobody watching. The command says so, and names the count, before it
-    configures anything. It never composes an owns line and never rewrites a `## Peers` section
-    it did not write. Reading the roster is still /parley:write-peers, run once per repository
-    after the last one has registered -- every agent that registers makes every block already
-    written stale.
+    Enrolling a repository is the consent to start it: an enrolled checkout can be started by a
+    peer's request in a project it is in, with nobody watching. The command says so, and names the
+    count, before it configures anything. It never composes an owns line and never rewrites a
+    `## Peers` section it did not write. Reading the roster is still /parley:write-peers, run once
+    per repository after the last one has registered -- every agent that registers makes every
+    block already written stale.
 
     project names deployments so that a machine running more than one stops being told its paths
     a flag at a time. Each project carries a store and an endpoint. What this machine can start is
     not one of them: there is one catalogue per machine, and every project starts from it.
     A command acts on the project --project names, or PARLEY_PROJECT (which `parley use <name>`
-    prints the line to set, for one terminal), or the one the repository it runs in names -- when
-    exactly one of those is a project this machine has -- or the only project there is, and refuses
+    prints the line to set, for one terminal), or the one this machine includes the repository it
+    runs in -- when exactly one of those is a project this machine has -- or the only project there
+    is, and refuses
     rather than guesses. Where several are configured it says on standard error which it acted on.
     A machine that
     names none yet is waiting for its first: the logon entry serves the manifest regardless, and
@@ -157,8 +173,8 @@ const string Help = """
     Explicit flags and environment variables still win over a project.
 
     Every command except `serve`, `autostart`, `project`, `use`, `enroll`, `terminal` and `web-ui` connects to a
-    broker, at --broker or PARLEY_BROKER, and defaults to the local one; `enroll` asks each project's own broker,
-    and only when it writes. Nothing works until a broker is
+    broker, at --broker or PARLEY_BROKER, and defaults to the local one; `enroll` asks the broker of the project
+    it includes a checkout in, and only when it writes. Nothing works until a broker is
     running: `parley autostart install` starts one at every logon, serving every project named.
 
     serve opens its projects' stores — and it is the only command that touches a file. There is no
@@ -300,7 +316,8 @@ if (Repeated() is { } repeated)
 var stray = forwarding
     ? null
     : arguments.Find(a => a.StartsWith('-')
-        && !(arguments.Count > 0 && arguments[0] == "files" && FilesCommand.OwnOptions.Contains(a)));
+        && !(arguments.Count > 0 && arguments[0] == "files" && FilesCommand.OwnOptions.Contains(a))
+        && !(arguments.Count > 0 && arguments[0] == "enroll" && EnrollCommand.OwnOptions.Contains(a)));
 
 if (stray is not null)
 {
@@ -509,7 +526,9 @@ if (verb == "use")
         projectName,
         configuredProjects,
         Environment.GetEnvironmentVariable(EnrollmentPlan.ProjectVariable),
-        RepositoryProjects.Read(Environment.CurrentDirectory),
+        RepositoryProjects.Read(
+            Environment.CurrentDirectory,
+            ProjectResolution.NodeConfig(nodeConfigPath, Environment.GetEnvironmentVariable, manifestPath).Value),
         Console.Out,
         Console.Error).ConfigureAwait(false);
 }
@@ -1173,12 +1192,68 @@ if (verb == "autostart" && rest.Length == 1)
         hidden).ConfigureAwait(false);
 }
 
+var resolvedNodeConfig = ProjectResolution.NodeConfig(
+    nodeConfigPath, Environment.GetEnvironmentVariable, manifestPath);
+
+// **`enroll` needs no project (SPEC.md §4.1.2).** Enrolling puts a checkout in this machine's Agents registry and names
+// no project; `--into` names the one it joins. So it is answered before a project is chosen, and `--project` is refused
+// for it rather than read: a command that acts on a project and one that names the project it adds an agent to are
+// different questions, and answering the second from a terminal's PARLEY_PROJECT would add agents nobody named.
+//
+// Beside `serve` and `autostart` because it is not a client either: it writes this machine's registry, and a launch
+// configuration and the placeholder peers block when a repository has none, and needs no broker to do any of it.
+if (verb == "enroll")
+{
+    if (!string.IsNullOrWhiteSpace(projectName))
+    {
+        await Console.Error.WriteLineAsync(
+            "`parley enroll` takes --into <project> to include a checkout in a project; --project does not apply.")
+            .ConfigureAwait(false);
+
+        return Usage;
+    }
+
+    if (!string.IsNullOrWhiteSpace(brokerAddress))
+    {
+        // Including a project reached only by address is not built yet, and an address accepted and ignored would read as
+        // done.
+        await Console.Error.WriteLineAsync(
+            "`parley enroll` cannot yet include a project by its broker's address; include a project this machine names.")
+            .ConfigureAwait(false);
+
+        return Usage;
+    }
+
+    if (selectAllRepositories && selectNoRepositories)
+    {
+        await Console.Error.WriteLineAsync("--all and --none say opposite things; pass one.")
+            .ConfigureAwait(false);
+
+        return Usage;
+    }
+
+    bool? selectAll = selectAllRepositories ? true : selectNoRepositories ? false : null;
+
+    // The registry is passed in resolved, and `enroll` itself says which file it wrote consent into, where the answer is
+    // known: a report of the wrong file is worse than no report, because it is believed.
+    return await EnrollCommand.RunAsync(
+        rest,
+        selectAll,
+        resolvedNodeConfig,
+        Console.Out,
+        Console.Error,
+        CancellationToken.None,
+        configuredProjects,
+        manifestPath,
+        describeOnly).ConfigureAwait(false);
+}
+
 // **The project a command acts on comes from its context**, in this order: --project; PARLEY_PROJECT, which `parley use`
-// prints the line to set for one terminal; the repository the command runs in, when its .mcp.json names exactly one
-// project this machine describes; and the only project on the machine. Otherwise it is refused and the projects listed.
-// `ProjectResolution.TrySelect` carries why this and not a saved current project.
+// prints the line to set for one terminal; the repository the command runs in, when this machine includes it in exactly
+// one project this machine describes; and the only project on the machine. Otherwise it is refused and the projects
+// listed. `ProjectResolution.TrySelect` carries why this and not a saved current project.
 var projectFromVariable = Environment.GetEnvironmentVariable(EnrollmentPlan.ProjectVariable);
-var projectFromRepository = RepositoryProjects.Read(Environment.CurrentDirectory);
+var projectFromRepository = RepositoryProjects.Read(Environment.CurrentDirectory, resolvedNodeConfig.Value);
 
 if (!ProjectResolution.TrySelect(
         projectName, projectFromVariable, projectFromRepository, configuredProjects,
@@ -1193,9 +1268,6 @@ if (!ProjectResolution.TrySelect(
     var explicitBroker = !string.IsNullOrWhiteSpace(brokerAddress)
         || !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(BrokerEndpoint.Variable));
 
-    // **`enroll` has no exemption.** One verb writes `parley-<project>` into every repository it
-    // configures, so no step can run without being told which deployment is meant: an exemption
-    // would mean enrolling a folder into a project nobody named.
     if (!(string.IsNullOrWhiteSpace(projectName) && string.IsNullOrWhiteSpace(projectFromVariable) && explicitBroker))
     {
         await Console.Error.WriteLineAsync(selectionProblem).ConfigureAwait(false);
@@ -1211,46 +1283,6 @@ if (project is not null && configuredProjects.Count > 1)
 }
 
 var resolvedEndpoint = ProjectResolution.Endpoint(brokerAddress, Environment.GetEnvironmentVariable, project);
-var resolvedNodeConfig = ProjectResolution.NodeConfig(
-    nodeConfigPath, Environment.GetEnvironmentVariable, manifestPath);
-
-// Beside `serve` and `autostart` because it is not a client either. It writes launch
-// configurations, node entries and the placeholder peers block — files on this machine, against
-// values from a manifest — and needs no broker to do any of it. Requiring one would make the
-// command that configures a deployment depend on the deployment being configured.
-if (verb == "enroll")
-{
-    if (selectAllRepositories && selectNoRepositories)
-    {
-        await Console.Error.WriteLineAsync("--all and --none say opposite things; pass one.")
-            .ConfigureAwait(false);
-
-        return Usage;
-    }
-
-    bool? selectAll = selectAllRepositories ? true : selectNoRepositories ? false : null;
-
-    // The catalogue is passed in resolved, and `enroll` itself says which file it wrote consent
-    // into, where the answer is known: a report of the wrong file is worse than no report, because
-    // it is believed.
-    // The project and the deployment travel with it. `--project` is already resolved above for
-    // every command that acts on one deployment, and enrolling is one — a repository becomes an
-    // agent *of* something. `ProjectResolution.TrySelect` already refuses to guess when several are
-    // configured and none is named, and a second place to answer the question would disagree first
-    // on the machine with more than one deployment.
-    return await EnrollCommand.RunAsync(
-        rest,
-        selectAll,
-        resolvedNodeConfig,
-        Console.Out,
-        Console.Error,
-        CancellationToken.None,
-        project,
-        manifestPath,
-        describeOnly).ConfigureAwait(false);
-}
-
-
 
 string endpoint;
 

@@ -91,7 +91,7 @@ public sealed class ALaunchConfigurationIsNotReadOffThisMachineTests : IDisposab
 
         var watch = System.Diagnostics.Stopwatch.StartNew();
 
-        Assert.Empty(RepositoryProjects.Read(_workspace.FullName));
+        Assert.Empty(RepositoryProjects.Read(_workspace.FullName, Path.Combine(_elsewhere.FullName, "node.json")));
         Assert.True(watch.Elapsed < TimeSpan.FromSeconds(10), $"the path was looked up: {watch.Elapsed}");
     }
 

@@ -170,17 +170,6 @@ public static class Enrolment
             cause,
             [.. written]);
 
-    /// <summary>Each project on this machine and the endpoint it holds.</summary>
-    /// <param name="root">The machine's root, or null when none is known.</param>
-    /// <returns>The projects by name, or null when there is no root or it cannot be read.</returns>
-    /// <remarks>
-    /// What lets an entry pinned to an address be matched to a project instead of guessed at.
-    /// </remarks>
-    private static IReadOnlyDictionary<string, string>? EndpointsOf(string? root) =>
-        root is not null && ProjectManifest.TryRead(root, out var projects, out _)
-            ? projects.ToDictionary(project => project.Name.Value, project => project.Endpoint, StringComparer.Ordinal)
-            : null;
-
     /// <summary>What a declined instructions file currently holds, for the plan's sake.</summary>
     /// <param name="declined">Why it was declined, or null when it simply is not there.</param>
     /// <param name="path">Where it lives.</param>
@@ -610,7 +599,7 @@ public static class Enrolment
     {
         ArgumentNullException.ThrowIfNull(agents);
 
-        var identity = EnrollmentPlan.IdentityIn(ReadLaunch(workspace));
+        var identity = EnrollmentPlan.IdentityIn(ReadLaunchText(workspace));
 
         if (!identity.Known)
         {
@@ -625,7 +614,7 @@ public static class Enrolment
     /// <summary>Reads a repository's launch configuration, or null when there is none to read.</summary>
     /// <param name="workspace">The repository.</param>
     /// <returns>The file's contents, or null.</returns>
-    private static string? ReadLaunch(string workspace)
+    internal static string? ReadLaunchText(string workspace)
     {
         var path = LaunchPath(workspace);
 
@@ -789,8 +778,6 @@ public static class Enrolment
                                 .ConfigureAwait(false)
                             : await ReadHeldProseAsync(notes, cancellationToken).ConfigureAwait(false),
                         agents.ContainsKey(key),
-                        project,
-                        EndpointsOf(manifestPath),
                         listed,
                         identity);
 
@@ -837,6 +824,13 @@ public static class Enrolment
             if (!AgentsRegistry.Include(agents, plan.Identity, ProjectName.Create(project)))
             {
                 throw new InvalidOperationException($"{entry.Workspace}: enrolled but not included in {project}");
+            }
+
+            // A line the person typed while adding it is theirs to give, and it is this project's alone.
+            if (entry.Owns is { Length: > 0 } owns
+                && !AgentsRegistry.SetOwns(agents, plan.Identity, ProjectName.Create(project), owns.Trim()))
+            {
+                throw new InvalidOperationException($"{entry.Workspace}: included but its line was not recorded");
             }
 
             if (!string.Equals(before, agents.ToJsonString(), StringComparison.Ordinal))

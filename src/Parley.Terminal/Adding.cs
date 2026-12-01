@@ -12,9 +12,10 @@ namespace Parley.Terminal;
 /// <remarks>
 /// <para>
 /// Three files, every one of which a person can read and revert: the repository's launch
-/// configuration, naming the project and the role; its own instructions file, which gains the
-/// section telling the agent how to use Parley; and a line in the project's catalogue so a node may
-/// start it when a question arrives. All are written by <see cref="Enrolment"/>, which is the same
+/// configuration, saying only which agent it is; its own instructions file, which gains the
+/// section telling the agent how to use Parley; and this machine's Agents registry, which holds the
+/// agent's name and the projects it is in so a node may start it when a question arrives. An agent
+/// already in the registry is picked from it, and only the registry changes. All are written by <see cref="Enrolment"/>, which is the same
 /// code <c>parley enroll apply</c> runs — FR-008 asks for one writer, and two would agree today and
 /// differ in six months.
 /// </para>
@@ -150,12 +151,13 @@ internal static class Adding
     internal static string Describe(
         string workspace, string catalogueFile, string project) =>
         $"{Safe.Text(Enrolment.LaunchPath(workspace))}{Environment.NewLine}"
-        + $"    a parley server naming this repository, and the project '{Safe.Text(project)}'"
+        + "    which agent this repository is, and Parley's server, if it does not say already; no name and no project"
         + $"{Environment.NewLine}{Safe.Text(Path.Combine(workspace, Instructions))}{Environment.NewLine}"
         + $"    a '{EnrollmentPlan.PeersHeading}' section, if it has none, telling the agent how to "
         + "use Parley"
         + $"{Environment.NewLine}{Safe.Text(catalogueFile)}{Environment.NewLine}"
-        + "    a line saying this machine may start it when a question arrives for it"
+        + $"    its name on this machine, and a line saying it is in '{Safe.Text(project)}', so this machine may start "
+        + "it when a question arrives for it there"
         + $"{Environment.NewLine}{Environment.NewLine}{Starts}";
 
     /// <summary>The file in a repository that tells its agent how to work.</summary>
@@ -231,6 +233,217 @@ internal static class Adding
         ArgumentNullException.ThrowIfNull(queue);
         ArgumentNullException.ThrowIfNull(done);
 
+        // **An agent already on this machine is picked, not named again** (SPEC.md §4.1.2). The registry holds its name
+        // and its folder, so including it in this project asks for neither; a checkout not yet enrolled is found by
+        // browsing, as before.
+        var onThisMachine = EnrollCommand.Registered(catalogue.Proposed());
+        var offered = Offered(onThisMachine, project);
+
+        if (offered.Count > 0)
+        {
+            Pick(app, project, catalogue, onThisMachine, offered, queue, done, enrolling, () => Browse(
+                app, project, catalogue, start, registered, queue, done, lastAdded, remember, startedIn, enrolling));
+
+            return Task.CompletedTask;
+        }
+
+        Browse(app, project, catalogue, start, registered, queue, done, lastAdded, remember, startedIn, enrolling);
+
+        return Task.CompletedTask;
+    }
+
+    /// <summary>What the picker offers for a checkout not yet enrolled on this machine.</summary>
+    internal const string NotYetEnrolled = "A checkout not enrolled on this machine yet...";
+
+    /// <summary>What the confirmation of including a picked agent is called.</summary>
+    internal const string IncludeTitle = "Include this agent?";
+
+    /// <summary>The choice that includes it.</summary>
+    internal const string Include = "Include it";
+
+    /// <summary>The agents on this machine a project can include: usable, and not in it already.</summary>
+    /// <param name="registered">This machine's registry, as rows.</param>
+    /// <param name="project">The project.</param>
+    /// <returns>The rows to offer, in the registry's order.</returns>
+    private static IReadOnlyList<RegisteredAgent> Offered(IReadOnlyList<RegisteredAgent> registered, ProjectSettings project) =>
+        [.. registered.Where(agent => agent.Row is not null
+                                      && !agent.Projects.Contains(project.Name.Value, StringComparer.Ordinal))];
+
+    /// <summary>How one picked agent reads in the list: its name and the folder it runs in.</summary>
+    /// <param name="agent">The agent.</param>
+    /// <returns>The row's text.</returns>
+    /// <remarks>
+    /// Neutralised: the registry is a file on this machine, and a hand edit to it can put anything in a folder.
+    /// </remarks>
+    private static string Label(RegisteredAgent agent)
+    {
+        ArgumentNullException.ThrowIfNull(agent);
+
+        return $"{Safe.Text(agent.Name)}  ({Safe.Text(agent.Row?.Workspace)})";
+    }
+
+    /// <summary>Offers the agents already on this machine, and a way to a checkout that is not.</summary>
+    private static void Pick(
+        IApplication app,
+        ProjectSettings project,
+        Catalogue catalogue,
+        IReadOnlyList<RegisteredAgent> registered,
+        IReadOnlyList<RegisteredAgent> offered,
+        Action<Func<CancellationToken, Task>> queue,
+        Func<string, Task> done,
+        Func<string?, Task>? enrolling,
+        Action browse)
+    {
+        var unusable = registered.Count(agent => agent.Problem is not null);
+
+        var picking = Prompting.Choose(
+            Title,
+            $"Pick an agent already on this machine to include in '{Safe.Text(project.Name.Value)}'. Its name and folder "
+            + "are this machine's already, so nothing is asked again and no repository file changes."
+            + (unusable > 0
+                ? $" {unusable} entr{(unusable == 1 ? "y" : "ies")} on this machine cannot be used and are listed among "
+                  + "the agents, saying why."
+                : string.Empty),
+            [NotNow, NotYetEnrolled, .. offered.Select(Label)]);
+
+        var token = Prompting.Open(app, picking);
+
+        picking.Done += (_, chosen) =>
+        {
+            Prompting.Close(app, token);
+
+            if (chosen == NotYetEnrolled)
+            {
+                browse();
+
+                return;
+            }
+
+            if (offered.FirstOrDefault(agent => string.Equals(Label(agent), chosen, StringComparison.Ordinal)) is not { } picked)
+            {
+                _ = done(string.Empty);
+
+                return;
+            }
+
+            ConfirmInclude(app, project, catalogue, picked, queue, done, enrolling);
+        };
+    }
+
+    /// <summary>What including a picked agent does, said before it is done.</summary>
+    /// <param name="agent">The agent.</param>
+    /// <param name="registryFile">This machine's registry.</param>
+    /// <param name="project">The project.</param>
+    /// <returns>The description.</returns>
+    private static string DescribeInclude(RegisteredAgent agent, string registryFile, string project)
+    {
+        ArgumentNullException.ThrowIfNull(agent);
+
+        return $"'{Safe.Text(agent.Name)}' joins '{Safe.Text(project)}' under the name it has on this machine, and runs in "
+            + $"{Safe.Text(agent.Row?.Workspace)}.{Environment.NewLine}{Environment.NewLine}"
+            + $"{Safe.Text(registryFile)}{Environment.NewLine}"
+            + $"    a line saying it is in '{Safe.Text(project)}', so this machine may start it when a question arrives "
+            + $"for it there{Environment.NewLine}{Environment.NewLine}No file in the repository changes. {Starts}";
+    }
+
+    /// <summary>Asks before including a picked agent, and includes it through the same enrolment as the command line.</summary>
+    private static void ConfirmInclude(
+        IApplication app,
+        ProjectSettings project,
+        Catalogue catalogue,
+        RegisteredAgent picked,
+        Action<Func<CancellationToken, Task>> queue,
+        Func<string, Task> done,
+        Func<string?, Task>? enrolling)
+    {
+        var asking = Prompting.Choose(
+            IncludeTitle,
+            DescribeInclude(picked, catalogue.Proposed(), project.Name.Value),
+            [NotNow, Include]);
+
+        var token = Prompting.Open(app, asking);
+
+        asking.Done += (_, chosen) =>
+        {
+            Prompting.Close(app, token);
+
+            if (chosen != Include)
+            {
+                _ = done(NothingWritten);
+
+                return;
+            }
+
+            queue(cancellationToken => IncludeAsync(project, catalogue, picked, done, enrolling, cancellationToken));
+        };
+    }
+
+    /// <summary>Includes a picked agent in the project, starts it once there, and says what came of it.</summary>
+    /// <remarks>
+    /// <b>The command line's own enrolment, handed the row the registry gave</b>, so there is one implementation of
+    /// including an agent in a project. It writes this machine's registry and no repository file.
+    /// </remarks>
+    private static async Task IncludeAsync(
+        ProjectSettings project,
+        Catalogue catalogue,
+        RegisteredAgent picked,
+        Func<string, Task> done,
+        Func<string?, Task>? enrolling,
+        CancellationToken cancellationToken)
+    {
+        var said = new StringWriter();
+        var complained = new StringWriter();
+        var outcome = new EnrolmentOutcome(
+            enrolling is null ? null : new Action<string, string>((_, doing) => enrolling(doing)));
+
+        if (enrolling is not null)
+        {
+            await enrolling($"Including '{Safe.Text(picked.Name)}' in '{Safe.Text(project.Name.Value)}'...")
+                .ConfigureAwait(false);
+        }
+
+        var code = await EnrollCommand.EnrolAsync(
+            [picked.Row!],
+            describe: false,
+            new Resolved(catalogue.Proposed(), ValueSource.Argument),
+            said,
+            complained,
+            project,
+            catalogue.ManifestPath,
+            cancellationToken,
+            outcome).ConfigureAwait(false);
+
+        if (enrolling is not null)
+        {
+            await enrolling(null).ConfigureAwait(false);
+        }
+
+        var why = complained.ToString()
+            .Split('\n', StringSplitOptions.RemoveEmptyEntries)
+            .Select(line => Safe.Text(line.TrimEnd()))
+            .Where(line => line.Length > 0)
+            .ToList();
+
+        await done(Reports.Sentences(code == 0
+            ? [$"{Added}'{Safe.Text(picked.Name)}' to '{Safe.Text(project.Name.Value)}'.",
+               .. outcome.Unregistered.Select(missed => $"{Safe.Text(missed.Role)}: {Safe.Text(missed.Why)}")]
+            : [.. why, NothingWritten])).ConfigureAwait(false);
+    }
+
+    /// <summary>Finds a checkout not yet enrolled by browsing for its folder, then asks for its name.</summary>
+    private static void Browse(
+        IApplication app,
+        ProjectSettings project,
+        Catalogue catalogue,
+        Func<ProjectSettings, AgentName, CancellationToken, Task<ProjectRead<bool>>>? start,
+        Func<ProjectSettings, AgentName, CancellationToken, Task<ProjectRead<bool>>>? registered,
+        Action<Func<CancellationToken, Task>> queue,
+        Func<string, Task> done,
+        string? lastAdded,
+        Action<string>? remember,
+        string? startedIn,
+        Func<string?, Task>? enrolling)
+    {
         var browsing = new Browsing(Browsing.Opening(lastAdded, startedIn));
         var walk = Prompting.Open(app, browsing);
 
@@ -247,8 +460,6 @@ internal static class Adding
 
             Ask(app, project, catalogue, folder, start, registered, queue, done, remember, enrolling);
         };
-
-        return Task.CompletedTask;
     }
 
     /// <summary>Asks for the name and the ownership line, with the repository already known.</summary>

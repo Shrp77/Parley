@@ -142,7 +142,7 @@ public sealed class CataloguePreservedTests : IDisposable
             "something-else",
             launch["mcpServers"]!["other"]!["command"]!.GetValue<string>());
 
-        Assert.NotNull(launch["mcpServers"]!["parley-acme"]);
+        Assert.NotNull(launch["mcpServers"]!["parley"]);
     }
 
     [Fact]

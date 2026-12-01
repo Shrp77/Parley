@@ -236,11 +236,11 @@ public sealed class OneVerbEnrolmentTests : IDisposable
     }
 
     [Fact]
-    public async Task What_a_repository_already_says_it_owns_is_carried_forward()
+    public async Task A_line_a_repository_wrote_in_the_old_shape_is_not_carried_into_a_new_file()
     {
-        // There is no manifest for a person to type this into, and the lines that exist must not be
-        // lost. They never come from a file — `Discover` reads
-        // them out of the repository's own launch configuration, which is where they were written.
+        // A file that names its agent and its line is from before the Agents registry (SPEC.md §4.1.2): its line is one of
+        // this machine's memberships until the move carries it into the registry. Enrolling refuses the file rather than
+        // tidying it, so the line is neither lost nor turned into a new one nobody accepted.
         var orders = Path.Combine(Checkouts, "Acme.Orders");
 
         var existing = new JsonObject
@@ -256,20 +256,14 @@ public sealed class OneVerbEnrolmentTests : IDisposable
                     },
                 },
             },
-        };
+        }.ToJsonString();
 
-        await File.WriteAllTextAsync(
-            LaunchFile(orders), existing.ToJsonString(), TestContext.Current.CancellationToken);
+        await File.WriteAllTextAsync(LaunchFile(orders), existing, TestContext.Current.CancellationToken);
 
-        // Asserted on the file rather than on the report, because describing does not echo the line.
-        // What is promised is that the line survives, and the file is where it either survives or
-        // does not.
-        var (code, said, complained) = await RunAsync(selectAll: true, describe: false, Checkouts);
+        var (code, _, complained) = await RunAsync(selectAll: true, describe: false, Checkouts);
 
-        Assert.True(code == 0, $"exit {code}. stderr:\n{complained}\nstdout:\n{said}");
-
-        var after = await File.ReadAllTextAsync(LaunchFile(orders), TestContext.Current.CancellationToken);
-
-        Assert.Contains("Carts, totals and the checkout API.", after, StringComparison.Ordinal);
+        Assert.NotEqual(0, code);
+        Assert.Contains("parley enroll --move", complained, StringComparison.Ordinal);
+        Assert.Equal(existing, await File.ReadAllTextAsync(LaunchFile(orders), TestContext.Current.CancellationToken));
     }
 }

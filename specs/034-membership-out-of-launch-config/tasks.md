@@ -76,13 +76,13 @@
 
 **Independent Test**: Spec's story 1a test.
 
-- [ ] T030 [US1a] Write failing tests in `tests/Parley.Cli.Tests/EnrolOnceTests.cs` for the six scenarios, and that enrolling and re-enrolling change no repository file beyond the first identity and entry
-- [ ] T031 [US1a] Rewrite `src/Parley.Setup/EnrollmentPlan.cs`, `src/Parley.Setup/EnrollCommand.cs`, `src/Parley.Setup/LaunchEntries.cs`, `src/Parley.Setup/EnrollmentEntry.cs` and `src/Parley.Setup/RepositoryProjects.cs` for `--name`, `--into`, `--leave`, `--rename` and `--forget`
-- [ ] T032 [US1a] Remove `src/Parley.Configuration/LaunchKey.cs` and every use of it, and `PARLEY_PROJECT` and `PARLEY_AGENT` from adapter launches, across `src/`
-- [ ] T033 [US1a] Change `src/Parley.Cli/Program.cs`'s usage and help for the new `enroll` grammar
-- [ ] T034 [P] [US1a] Change `src/Parley.Terminal/Adding.cs` and `src/Parley.Terminal/Onboarding.cs` to pick from the registry, with tests in `tests/Parley.Terminal.Tests`; hold screens to what is drawn; show an unusable registry entry (bad name, unmoved line, hand edit) as a row naming its identity and its problem, never drop it: `CatalogueJoinTests.A_catalogue_name_that_is_not_a_well_formed_agent_name_still_gets_a_row` and `InjectionTests.A_catalogue_name_somebody_hand_edited_cannot_repaint_it` are skipped until then (T019a)
-- [ ] T035 [P] [US1a] Change `src/Parley.Web/Pages/Projects/Enrol.cshtml.cs`, `Register.cshtml.cs` and `Agents.cshtml.cs` to pick from the registry, with tests in `tests/Parley.Web.Tests`, keeping `EveryActionHasADoorTests` and `FormBindingTests` green
-- [ ] T035a [US1a] On the web console's *All Agents* page (feature 042), offer each registered agent *Include in a project*, running the same enrolment as T031; and offer *Pick an agent already on this machine* on a project's Register panel. This is the selector the owner asked for on 2026-11-30
+- [x] T030 [US1a] Write failing tests in `tests/Parley.Cli.Tests/EnrolOnceTests.cs` for the six scenarios, and that enrolling and re-enrolling change no repository file beyond the first identity and entry
+- [x] T031 [US1a] Rewrite `src/Parley.Setup/EnrollmentPlan.cs`, `src/Parley.Setup/EnrollCommand.cs`, `src/Parley.Setup/LaunchEntries.cs`, `src/Parley.Setup/EnrollmentEntry.cs` and `src/Parley.Setup/RepositoryProjects.cs` for `--name`, `--into`, `--leave`, `--rename` and `--forget`
+- [x] T032 [US1a] Remove `src/Parley.Configuration/LaunchKey.cs` and every use of it, and `PARLEY_PROJECT` and `PARLEY_AGENT` from adapter launches, across `src/`
+- [x] T033 [US1a] Change `src/Parley.Cli/Program.cs`'s usage and help for the new `enroll` grammar
+- [x] T034 [P] [US1a] Change `src/Parley.Terminal/Adding.cs` and `src/Parley.Terminal/Onboarding.cs` to pick from the registry, with tests in `tests/Parley.Terminal.Tests`; hold screens to what is drawn; show an unusable registry entry (bad name, unmoved line, hand edit) as a row naming its identity and its problem, never drop it: `CatalogueJoinTests.A_catalogue_name_that_is_not_a_well_formed_agent_name_still_gets_a_row` and `InjectionTests.A_catalogue_name_somebody_hand_edited_cannot_repaint_it` are skipped until then (T019a)
+- [x] T035 [P] [US1a] Change `src/Parley.Web/Pages/Projects/Enrol.cshtml.cs`, `Register.cshtml.cs` and `Agents.cshtml.cs` to pick from the registry, with tests in `tests/Parley.Web.Tests`, keeping `EveryActionHasADoorTests` and `FormBindingTests` green
+- [x] T035a [US1a] On the web console's *All Agents* page (feature 042), offer each registered agent *Include in a project*, running the same enrolment as T031; and offer *Pick an agent already on this machine* on a project's Register panel. This is the selector the owner asked for on 2026-11-30
 
 ## Phase 6: User Story 2, a different job on each machine (P1)
 

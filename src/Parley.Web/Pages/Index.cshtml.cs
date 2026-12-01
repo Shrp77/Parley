@@ -231,6 +231,30 @@ public sealed class IndexModel(BrokerDirectory directory, SeatBook seats) : Page
         AsOf = DateTimeOffset.Now;
 
         ScopeToTheProjectItIsIn();
+
+        // This machine's own file, read here and nowhere else on the page: what is offered to include in a project is an
+        // agent a person enrolled on this machine, by the name it has here (SPEC.md §4.1.2). Nothing is asked of a broker.
+        if (AgentsTab)
+        {
+            OnThisMachine = EnrollCommand.Registered(WebCatalogue.Path(directory));
+        }
+    }
+
+    /// <summary>The agents in this machine's Agents registry, usable or not, for the page to offer for a project.</summary>
+    /// <remarks>
+    /// An entry that cannot be used is listed with its problem rather than left out, so a person looking for an agent is
+    /// told why it is not offered.
+    /// </remarks>
+    public IReadOnlyList<RegisteredAgent> OnThisMachine { get; private set; } = [];
+
+    /// <summary>The projects an agent on this machine is not in yet, which is where it may be included.</summary>
+    /// <param name="agent">The agent.</param>
+    /// <returns>The projects this machine names that the agent is not in.</returns>
+    public IReadOnlyList<ProjectSettings> NotYetIn(RegisteredAgent agent)
+    {
+        ArgumentNullException.ThrowIfNull(agent);
+
+        return [.. Projects.Where(project => !agent.Projects.Contains(project.Name.Value, StringComparer.Ordinal))];
     }
 
     /// <summary>Holds the agents tab to the project it was opened inside, when the address names one.</summary>

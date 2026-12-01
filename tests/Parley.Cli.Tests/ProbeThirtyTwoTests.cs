@@ -168,7 +168,7 @@ public sealed class ProbeThirtyTwoTests : IDisposable
                 $$"""
                 {
                   "mcpServers": {
-                    "parley-alpha": { "command": "parley-mcp", "env": { "PARLEY_AGENT": "orders" } }
+                    "parley": { "command": "parley-mcp" }
                   },
                   "{{LaunchConfiguration.IdentityMember}}": "{{identity}}"
                 }

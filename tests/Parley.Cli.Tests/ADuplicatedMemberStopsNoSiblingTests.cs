@@ -68,7 +68,8 @@ public sealed class ADuplicatedMemberStopsNoSiblingTests : IDisposable
         var found = EnrollCommand.Find(_root);
 
         Assert.Equal(2, found.Count);
-        Assert.Equal("billing", found.Single(e => e.Workspace.EndsWith("zzz-billing", StringComparison.Ordinal)).Agent);
+        // Named from its folder: a name comes from this machine's registry or the folder, never from the repository's file.
+        Assert.Equal("zzz-billing", found.Single(e => e.Workspace.EndsWith("zzz-billing", StringComparison.Ordinal)).Agent);
     }
 
     [Theory]
@@ -76,7 +77,7 @@ public sealed class ADuplicatedMemberStopsNoSiblingTests : IDisposable
     [InlineData(EnvKeyTwice)]
     public void A_command_run_inside_the_repository_reads_no_project_rather_than_crashing(string bad)
     {
-        Assert.Empty(RepositoryProjects.Read(Repo("orders", bad)));
+        Assert.Empty(RepositoryProjects.Read(Repo("orders", bad), Path.Combine(_root, "node.json")));
     }
 
     [Theory]

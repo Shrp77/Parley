@@ -49,6 +49,9 @@ internal sealed class AgentsRegion : FrameView
     /// <summary>An agent the registry holds that this project's catalogue does not name.</summary>
     internal const string NotCatalogued = "not in this catalogue";
 
+    /// <summary>What a row says of an entry in this machine's registry that cannot be used, before why.</summary>
+    internal const string Unusable = "this machine cannot use its entry";
+
     /// <summary>A person holding a seat rather than an agent.</summary>
     internal const string Seated = "seat";
 
@@ -207,11 +210,11 @@ internal sealed class AgentsRegion : FrameView
     /// <param name="registry">What the broker said, or null when it could not be asked.</param>
     /// <param name="catalogue">What this machine can start.</param>
     /// <param name="project">Which project is asking, which decides what each identity is called.</param>
-    /// <returns>One row per name in either, ordered by name.</returns>
+    /// <returns>One row per name in either, and one per registry entry that cannot be used, ordered by name.</returns>
     /// <remarks>
-    /// A catalogue name that is not a well-formed agent name still gets a row, saying so. Dropping
-    /// it would hide a hand-edited file's mistake in the one place somebody would look for it, and
-    /// the node will refuse to start it for the same reason.
+    /// A registry entry that cannot be used, a name that is not a well-formed role among them, still gets a row, named by
+    /// its identity and saying why. Dropping it would hide a hand-edited file's mistake in the one place somebody would
+    /// look for it, and the node will refuse to start it for the same reason.
     /// </remarks>
     internal static IReadOnlyList<AgentRow> Join(
         IReadOnlyList<AgentRecord>? registry,
@@ -284,6 +287,33 @@ internal sealed class AgentsRegion : FrameView
                 "—",
                 "not stated",
                 Safe.Text(workspace ?? "—"),
+                Seat: false));
+        }
+
+        // **An entry this machine cannot use is a row, named by its identity and saying why** (feature 034). A bad name,
+        // an entry not yet moved or a hand edit offers nothing to any project, and leaving it out would hide the mistake in
+        // the one place somebody would look for the agent. Its name is not shown: it is the part a hand edit got wrong, and
+        // the problem names the field without repeating its value.
+        foreach (var unusable in catalogue.Announceable(project).Unread)
+        {
+            rows.Add(new AgentRow(
+                unusable.Identity.ToString(),
+                $"{Unusable}: {Safe.Text(unusable.Problem ?? "it cannot be read")}",
+                "—",
+                "not stated",
+                Safe.Text(unusable.Workspace ?? "—"),
+                Seat: false));
+        }
+
+        // A key that is not an identity has nothing else to name it by, so it is shown as it is, neutralised.
+        foreach (var key in catalogue.Unreadable)
+        {
+            rows.Add(new AgentRow(
+                Safe.Text(key),
+                $"{Unusable}: its key is not an identity",
+                "—",
+                "not stated",
+                "—",
                 Seat: false));
         }
 

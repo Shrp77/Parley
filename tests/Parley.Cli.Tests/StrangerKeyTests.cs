@@ -1,3 +1,4 @@
+using Parley.Configuration;
 using Parley.Setup;
 using System.Text.Json.Nodes;
 using Xunit;
@@ -5,22 +6,20 @@ using Xunit;
 namespace Parley.Cli.Tests;
 
 /// <summary>
-/// A key this tooling would write at, held by an entry it did not write.
+/// The key this tooling writes at, held by an entry it did not write.
 /// </summary>
 /// <remarks>
 /// <para>
 /// <b>Three silent replacements of somebody's MCP configuration are recorded in this codebase's
 /// comments, and none of them was malice.</b> Each was a cast or an index that treated a shape it did
-/// not understand as a shape it could overwrite, and each reported a successful enrolment. Deriving the
-/// key from a project name creates a fourth opportunity — a repository may perfectly reasonably
-/// already run a server called <c>parley-alpha</c> — so it is closed before it is opened.
+/// not understand as a shape it could overwrite, and each reported a successful enrolment. A repository
+/// may perfectly reasonably already run a server called <c>parley</c>, so that is refused rather than
+/// replaced.
 /// </para>
 /// <para>
 /// <b>"Ours" is broader than "names an agent", and that distinction is the whole test.</b> An entry
-/// carrying <c>PARLEY_PROJECT</c> or <c>PARLEY_BROKER</c> and no <c>PARLEY_AGENT</c> is this tooling's
-/// half-written entry, not a stranger's; refusing it would refuse the ordinary re-enrolment of a
-/// repository whose name was cleared by hand. An entry carrying no parley variable at all and some
-/// other command is somebody else's.
+/// carrying a parley variable or running the adapter is this tooling's, and enrolling leaves it as it is;
+/// an entry carrying no parley variable at all and some other command is somebody else's.
 /// </para>
 /// </remarks>
 [Unit]
@@ -35,15 +34,15 @@ public sealed class StrangerKeyTests
         const string Existing = """
             {
               "mcpServers": {
-                "parley-alpha": { "command": "some-other-thing", "args": ["--serve"] }
+                "parley": { "command": "some-other-thing", "args": ["--serve"] }
               }
             }
             """;
 
         var refusal = Assert.Throws<InvalidDataException>(
-            () => EnrollmentPlan.Describe(Entry(), Existing, null, false, project: "alpha"));
+            () => EnrollmentPlan.Describe(Entry(), Existing, null, false));
 
-        Assert.Contains("parley-alpha", refusal.Message, StringComparison.Ordinal);
+        Assert.Contains($"'{LaunchConfiguration.EntryKey}'", refusal.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -52,12 +51,12 @@ public sealed class StrangerKeyTests
         // Belt and braces on the refusal: a plan that threw after mutating its copy would still have
         // reported the right message, and the caller writes what the plan hands back.
         const string Existing = """
-            { "mcpServers": { "parley-alpha": { "command": "some-other-thing" } } }
+            { "mcpServers": { "parley": { "command": "some-other-thing" } } }
             """;
 
         try
         {
-            EnrollmentPlan.Describe(Entry(), Existing, null, false, project: "alpha");
+            EnrollmentPlan.Describe(Entry(), Existing, null, false);
         }
         catch (InvalidDataException)
         {
@@ -66,37 +65,43 @@ public sealed class StrangerKeyTests
 
         var servers = (JsonObject)JsonNode.Parse(Existing)!["mcpServers"]!;
 
-        Assert.Equal("some-other-thing", servers["parley-alpha"]!["command"]!.GetValue<string>());
+        Assert.Equal("some-other-thing", servers["parley"]!["command"]!.GetValue<string>());
     }
 
     [Fact]
-    public void Our_own_half_written_entry_is_not_a_stranger()
+    public void Our_own_entry_with_a_setting_of_its_own_is_left_as_it_is()
     {
-        // Carries a parley variable and no agent — the shape a person leaves behind by clearing a
-        // name in an editor. Refusing this would refuse the repair.
+        // Carries a parley variable and no agent: a person's own override. Refusing it would refuse the repair, and
+        // rewriting it would change a repository file enrolling has no business changing.
         const string Existing = """
             {
               "mcpServers": {
-                "parley-alpha": { "command": "parley-mcp", "env": { "PARLEY_PROJECT": "alpha" } }
-              }
+                "parley": { "command": "parley-mcp", "env": { "PARLEY_OWNS": "Carts." } }
+              },
+              "parleyAgentId": "3f2b86d1-9c47-4a05-b8e3-51d0c7a29e64"
             }
             """;
 
-        var plan = EnrollmentPlan.Describe(Entry(), Existing, null, false, project: "alpha");
+        var plan = EnrollmentPlan.Describe(Entry(), Existing, null, false);
 
-        Assert.NotNull(plan.LaunchConfiguration);
+        Assert.Null(plan.LaunchConfiguration);
     }
 
     [Fact]
     public void An_entry_that_is_only_our_command_is_not_a_stranger_either()
     {
         const string Existing = """
-            { "mcpServers": { "parley-alpha": { "command": "parley-mcp" } } }
+            { "mcpServers": { "parley": { "command": "parley-mcp" } } }
             """;
 
-        var plan = EnrollmentPlan.Describe(Entry(), Existing, null, false, project: "alpha");
+        var plan = EnrollmentPlan.Describe(Entry(), Existing, null, false);
 
-        Assert.NotNull(plan.LaunchConfiguration);
+        // Only the identity is added: the entry was already the one this writes.
+        var root = JsonNode.Parse(plan.LaunchConfiguration!)!.AsObject();
+
+        Assert.True(root.ContainsKey(LaunchConfiguration.IdentityMember));
+        Assert.True(JsonNode.DeepEquals(
+            JsonNode.Parse("""{ "command": "parley-mcp" }"""), root["mcpServers"]!["parley"]));
     }
 
     [Fact]
@@ -111,7 +116,7 @@ public sealed class StrangerKeyTests
             }
             """;
 
-        var plan = EnrollmentPlan.Describe(Entry(), Existing, null, false, project: "alpha");
+        var plan = EnrollmentPlan.Describe(Entry(), Existing, null, false);
         var servers = (JsonObject)JsonNode.Parse(plan.LaunchConfiguration!)!["mcpServers"]!;
 
         Assert.Equal(3, servers.Count);

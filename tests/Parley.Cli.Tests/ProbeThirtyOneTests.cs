@@ -63,17 +63,21 @@ public sealed class ProbeThirtyOneTests : IDisposable
             Path.Combine(Workspace, "CLAUDE.md"),
             TestContext.Current.CancellationToken);
 
+    /// <summary>The name this machine's registry gives the agent, or null when nothing was enrolled.</summary>
+    /// <remarks>Read from the registry, where a name is written since feature 034, and never from the repository.</remarks>
     private async Task<string?> WrittenAgentAsync()
     {
-        if (!File.Exists(LaunchFile))
+        var registry = Path.Combine(_root, "node.json");
+
+        if (!File.Exists(registry))
         {
             return null;
         }
 
-        var servers = JsonNode.Parse(
-            await File.ReadAllTextAsync(LaunchFile, TestContext.Current.CancellationToken))!["mcpServers"];
+        var agents = JsonNode.Parse(
+            await File.ReadAllTextAsync(registry, TestContext.Current.CancellationToken))!["agents"];
 
-        return servers?.AsObject().FirstOrDefault().Value?["env"]?["PARLEY_AGENT"]?.GetValue<string>();
+        return agents?.AsObject().FirstOrDefault().Value?["name"]?.GetValue<string>();
     }
 
     [Theory]

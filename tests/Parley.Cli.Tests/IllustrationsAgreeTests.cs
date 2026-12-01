@@ -9,16 +9,13 @@ namespace Parley.Cli.Tests;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Every illustration a person is shown must carry the project-keyed shape, and there are three since the
-/// adapter's own header moved to the one-entry file. A rule
-/// satisfied by hand across several files is a rule that holds until somebody edits one.
+/// Every illustration a person is shown must carry the one-entry shape (SPEC.md §4.1.2): an identity and a plain
+/// <c>parley</c> entry, naming no agent, project or address. A rule satisfied by hand across several files is a rule
+/// that holds until somebody edits one.
 /// </para>
 /// <para>
-/// <b>The key is the easy half and was already right everywhere.</b> What differed is the variable
-/// that decides which deployment the agent joins: the console's registration page showed
-/// <c>PARLEY_BROKER</c> and nothing else, which is the address-pinned shape this feature's refusals
-/// are written against — so the console instructed a person to hand-write the one entry the tooling
-/// later declines to re-point.
+/// <b>An illustration showing a name or a project teaches the shape the tools now refuse.</b> A person who hand-wrote
+/// it would have an adapter that says the file needs the move, and an enrolment that will not write over it.
 /// </para>
 /// </remarks>
 [Integration]
@@ -28,14 +25,15 @@ public sealed class IllustrationsAgreeTests
         Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", ".."));
 
     /// <summary>The illustrations a person is shown.</summary>
+    /// <remarks>
+    /// The adapter's own header left this list with feature 034's T021, and the contract document and the console's
+    /// registration panel moved with the enrolment writer (T031, T035). <c>docs/configuration.md</c> and the plugin's
+    /// <c>commands/setup.md</c> join it when the documentation and the plugin are brought to the registry (T058, T060).
+    /// </remarks>
     public static TheoryData<string> Illustrations =>
     [
-        Path.Combine("docs", "configuration.md"),
-        Path.Combine("plugins", "parley", "commands", "setup.md"),
+        Path.Combine("docs", "launch-configuration.md"),
         Path.Combine("src", "Parley.Web", "Pages", "Projects", "Register.cshtml"),
-
-        // The adapter's own header left this list with feature 034's T021: it shows the one-entry file the adapter now
-        // reads (SPEC.md §4.1.2). The other three follow when the enrolment writer and the docs change (T031, T060).
     ];
 
     private static string Read(string relative)
@@ -49,35 +47,34 @@ public sealed class IllustrationsAgreeTests
 
     [Theory]
     [MemberData(nameof(Illustrations))]
-    public void Each_shows_the_project_keyed_shape(string relative)
+    public void Each_shows_the_one_entry_shape(string relative)
     {
         var text = Read(relative);
 
-        Assert.Contains(LaunchKey.Prefix, text, StringComparison.Ordinal);
+        Assert.Contains($"\"{LaunchConfiguration.EntryKey}\"", text, StringComparison.Ordinal);
         Assert.Contains(EnrollmentPlan.AdapterCommand, text, StringComparison.Ordinal);
+        Assert.Contains(LaunchConfiguration.IdentityMember, text, StringComparison.Ordinal);
     }
 
     [Theory]
     [MemberData(nameof(Illustrations))]
-    public void Each_names_the_project_rather_than_only_an_address(string relative)
+    public void None_shows_a_name_or_a_project_in_an_entry(string relative)
     {
-        // **The half that decides which deployment an agent joins.** An entry carrying only
-        // `PARLEY_BROKER` is what this tooling treats as pinned to an address: enrolling that
-        // repository later writes the project's entry *beside* it rather than through it, and two of
-        // Two of the three outcomes are refusals. An illustration may mention the address form — there
-        // is a real case for it, a machine whose manifest does not name the project — but it may not
-        // be the only thing it shows, or it teaches the shape the rest of the system works around.
-        var text = Read(relative);
+        // The half that decides which deployment an agent joins and what it is called. Both are this machine's to say,
+        // so an illustration that put either in the file would teach a person to write what the adapter refuses.
+        // The adapter's command shares the old prefix, and is the one quoted value here that may.
+        var text = Read(relative).Replace($"\"{EnrollmentPlan.AdapterCommand}\"", string.Empty, StringComparison.Ordinal);
 
-        Assert.Contains(EnrollmentPlan.ProjectVariable, text, StringComparison.Ordinal);
+        Assert.DoesNotContain($"\"{LaunchConfiguration.OldAgentVariable}\"", text, StringComparison.Ordinal);
+        Assert.DoesNotContain($"\"{LaunchConfiguration.OldProjectVariable}\"", text, StringComparison.Ordinal);
+        Assert.DoesNotContain($"\"{LaunchConfiguration.OldEntryPrefix}", text, StringComparison.Ordinal);
     }
 
     [Fact]
     public void The_writer_still_writes_what_they_illustrate()
     {
-        // The control, and the thing that makes the two above more than a spell-check: the variables
-        // are asserted against what `Describe` actually emits, so an illustration cannot agree with
-        // the others and all be wrong together.
+        // The control, and the thing that makes the two above more than a spell-check: the shape is asserted against
+        // what `Describe` actually emits, so an illustration cannot agree with the others and all be wrong together.
         var plan = EnrollmentPlan.Describe(
             new EnrollmentEntry("/src/orders", "orders", "Carts and totals.", Unattended: false)
             {
@@ -85,11 +82,12 @@ public sealed class IllustrationsAgreeTests
             },
             null,
             null,
-            false,
-            "acme");
+            false);
 
-        Assert.Contains(EnrollmentPlan.ProjectVariable, plan.LaunchConfiguration!, StringComparison.Ordinal);
-        Assert.Contains(LaunchKey.For("acme"), plan.LaunchConfiguration!, StringComparison.Ordinal);
+        Assert.Contains($"\"{LaunchConfiguration.EntryKey}\"", plan.LaunchConfiguration!, StringComparison.Ordinal);
+        Assert.Contains(LaunchConfiguration.IdentityMember, plan.LaunchConfiguration!, StringComparison.Ordinal);
+        Assert.DoesNotContain(LaunchConfiguration.OldAgentVariable, plan.LaunchConfiguration!, StringComparison.Ordinal);
+        Assert.DoesNotContain(LaunchConfiguration.OldProjectVariable, plan.LaunchConfiguration!, StringComparison.Ordinal);
         Assert.DoesNotContain(EnrollmentPlan.BrokerVariable, plan.LaunchConfiguration!, StringComparison.Ordinal);
     }
 }

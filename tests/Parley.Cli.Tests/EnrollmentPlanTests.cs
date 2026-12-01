@@ -87,18 +87,21 @@ public sealed class EnrollmentPlanTests
     }
 
     [Fact]
-    public void An_empty_owns_line_omits_the_key_rather_than_writing_a_placeholder()
+    public void No_owns_line_and_no_name_is_written_into_the_repository()
     {
         // The refusal this whole command is built around. SPEC.md §17 question 10 says the field
         // is worth routing by because a person meant it; a placeholder left behind by tooling is
-        // indistinguishable from a claim somebody made, from the far side of a message.
-        var plan = EnrollmentPlan.Describe(Entry(owns: ""), null, null, false);
+        // indistinguishable from a claim somebody made, from the far side of a message. And since the
+        // Agents registry (SPEC.md §4.1.2) neither the line nor the name belongs in a committed file.
+        foreach (var owns in (string[])["", "Carts and totals."])
+        {
+            var plan = EnrollmentPlan.Describe(Entry(owns: owns), null, null, false);
 
-        var env = JsonNode.Parse(plan.LaunchConfiguration!)!["mcpServers"]!["parley"]!["env"]!;
+            var entry = (JsonObject)JsonNode.Parse(plan.LaunchConfiguration!)!["mcpServers"]!["parley"]!;
 
-        Assert.Null(env["PARLEY_OWNS"]);
-        Assert.Equal("orders", env["PARLEY_AGENT"]!.GetValue<string>());
-        Assert.Contains(plan.Notes, n => n.Contains("no owns line", StringComparison.Ordinal));
+            Assert.False(entry.ContainsKey("env"), $"the entry carries an environment: {entry}");
+            Assert.DoesNotContain("orders", plan.LaunchConfiguration!, StringComparison.Ordinal);
+        }
     }
 
     [Fact]
@@ -217,16 +220,13 @@ public sealed class EnrollmentPlanTests
     }
 
     [Fact]
-    public void The_workspace_is_written_as_an_overridable_default()
+    public void The_workspace_is_this_machine_s_and_never_written_into_the_repository()
     {
-        // .mcp.json is usually committed and the path is machine-specific, so the value has to be
-        // something a teammate overrides with a variable rather than by editing a shared file.
+        // .mcp.json is usually committed and the path is machine-specific, so the path is held in this machine's
+        // registry, where no other machine's copy of the file can see it.
         var plan = EnrollmentPlan.Describe(Entry(), null, null, false);
-        var env = JsonNode.Parse(plan.LaunchConfiguration!)!["mcpServers"]!["parley"]!["env"]!;
 
-        Assert.Equal(
-            "${PARLEY_WORKSPACE:-" + Workspace + "}",
-            env["PARLEY_WORKSPACE"]!.GetValue<string>());
+        Assert.DoesNotContain(Workspace, plan.LaunchConfiguration!, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -420,109 +420,53 @@ public sealed class EnrollmentPlanTests
         Assert.Equal(EnrollmentPlan.NameLimit, suggestion.Length);
     }
 
-    [Fact]
-    public void Naming_a_project_writes_it_into_the_launch_environment()
+    [Theory]
+    [InlineData("""{ "mcpServers": { "parley-acme": { "command": "parley-mcp" } } }""")]
+    [InlineData("""{ "mcpServers": { "parley": { "command": "parley-mcp", "env": { "PARLEY_PROJECT": "acme" } } } }""")]
+    [InlineData("""{ "mcpServers": { "parley": { "command": "parley-mcp", "env": { "PARLEY_AGENT": "orders" } } } }""")]
+    public void A_file_that_names_projects_or_a_name_is_refused_for_the_move(string existing)
     {
-        // PARLEY_PROJECT rather than PARLEY_BROKER, because an address goes stale the first time
-        // `parley project set` moves a port and the name does not. The adapter already resolves
-        // this variable through the manifest and refuses to guess when it does not know the name.
-        var plan = EnrollmentPlan.Describe(Entry(), null, null, false, project: "acme");
-        var env = JsonNode.Parse(plan.LaunchConfiguration!)!["mcpServers"]!["parley-acme"]!["env"]!;
+        // A file from before the Agents registry holds this machine's memberships in its keys and its entries'
+        // environments (SPEC.md §4.1.2). Tidying it into the new shape here would drop them with nothing said; the move
+        // is what carries them into the registry.
+        var refusal = Assert.Throws<InvalidDataException>(
+            () => EnrollmentPlan.Describe(Entry(), existing, null, false));
 
-        Assert.Equal("acme", env[EnrollmentPlan.ProjectVariable]!.GetValue<string>());
+        Assert.Contains("parley enroll --move", refusal.Message, StringComparison.Ordinal);
     }
 
     [Fact]
-    public void Naming_no_project_writes_exactly_what_it_wrote_before()
+    public void An_entry_pinned_to_an_address_by_a_person_is_left_as_it_is()
     {
-        // An enrolment that names no project writes the `parley` key and no PARLEY_PROJECT.
-        var plan = EnrollmentPlan.Describe(Entry(), null, null, false);
-        var env = (JsonObject)JsonNode.Parse(plan.LaunchConfiguration!)!["mcpServers"]!["parley"]!["env"]!;
-
-        Assert.False(env.ContainsKey(EnrollmentPlan.ProjectVariable));
-    }
-
-    [Fact]
-    public void A_repository_that_is_already_another_project_s_agent_gains_a_second_entry()
-    {
-        // **This test asserted a refusal until 009, and the promise changed deliberately.** The
-        // refusal's reasoning was about *re-pointing* — one identity moving between deployments,
-        // which does lose an agent from a roster — and it caught a second entry beside the first
-        // only because one key could hold one entry. SPEC.md §4.1 has permitted the second
-        // throughout: the protocol has no concept of a project, and names collide freely across
-        // them. What is still refused is the move; what is admitted is the addition.
-        var existing = """
-            {
-              "mcpServers": {
-                "parley": { "command": "parley-mcp", "env": { "PARLEY_PROJECT": "elsewhere" } }
-              }
-            }
-            """;
-
-        var plan = EnrollmentPlan.Describe(Entry(), existing, null, false, project: "acme");
-        var servers = (JsonObject)JsonNode.Parse(plan.LaunchConfiguration!)!["mcpServers"]!;
-
-        Assert.Equal(
-            ["parley", "parley-acme"],
-            servers.Select(pair => pair.Key).OrderBy(key => key, StringComparer.Ordinal));
-
-        // The other deployment's entry is untouched, which is the half the old refusal protected
-        // and the half that still matters.
-        Assert.Equal(
-            "elsewhere",
-            servers["parley"]!["env"]![EnrollmentPlan.ProjectVariable]!.GetValue<string>());
-    }
-
-    [Fact]
-    public void A_repository_already_in_this_project_is_accepted_rather_than_refused()
-    {
-        var existing = """
-            {
-              "mcpServers": {
-                "parley": { "command": "parley-mcp", "env": { "PARLEY_PROJECT": "acme" } }
-              }
-            }
-            """;
-
-        var plan = EnrollmentPlan.Describe(Entry(), existing, null, false, project: "acme");
-
-        Assert.NotNull(plan);
-    }
-
-    [Fact]
-    public void A_repository_already_pinned_to_a_broker_address_is_refused()
-    {
-        // Refused when nothing says whether that address is the project being joined: guessing wrong
-        // in the permissive direction is the move that loses an agent from a roster.
+        // Not a file from before the registry: it names no agent and no project. Whether the adapter obeys a setting an
+        // entry makes is the adapter's rule; enrolling has no business rewriting a person's entry either way.
         var existing = """
             {
               "mcpServers": {
                 "parley": { "command": "parley-mcp", "env": { "PARLEY_BROKER": "http://127.0.0.1:7777" } }
-              }
+              },
+              "parleyAgentId": "3f2b86d1-9c47-4a05-b8e3-51d0c7a29e64"
             }
             """;
 
-        var refusal = Assert.Throws<InvalidDataException>(
-            () => EnrollmentPlan.Describe(Entry(), existing, null, false, project: "acme"));
+        var plan = EnrollmentPlan.Describe(Entry(), existing, null, false);
 
-        Assert.Contains("127.0.0.1:7777", refusal.Message, StringComparison.Ordinal);
+        Assert.Null(plan.LaunchConfiguration);
+        Assert.Contains(plan.Notes, n => n.Contains("already correct", StringComparison.Ordinal));
     }
 
     [Fact]
-    public void A_repository_naming_neither_is_re_pointed_and_said()
+    public void An_identity_already_declared_is_kept_and_a_missing_entry_added_beside_it()
     {
-        // A change of allegiance in a file that did not record one, so it is said rather than done
-        // quietly.
         var existing = """
-            {
-              "mcpServers": {
-                "parley": { "command": "parley-mcp", "env": { "PARLEY_AGENT": "orders" } }
-              }
-            }
+            { "parleyAgentId": "3f2b86d1-9c47-4a05-b8e3-51d0c7a29e64", "mcpServers": { "sqlite": { "command": "mcp-sqlite" } } }
             """;
 
-        var plan = EnrollmentPlan.Describe(Entry(), existing, null, false, project: "acme");
+        var plan = EnrollmentPlan.Describe(Entry(), existing, null, false);
+        var root = JsonNode.Parse(plan.LaunchConfiguration!)!;
 
-        Assert.Contains(plan.Notes, n => n.Contains("becomes an agent of 'acme'", StringComparison.Ordinal));
+        Assert.Equal("3f2b86d1-9c47-4a05-b8e3-51d0c7a29e64", root["parleyAgentId"]!.GetValue<string>());
+        Assert.Equal("3f2b86d1-9c47-4a05-b8e3-51d0c7a29e64", plan.Identity.ToString());
+        Assert.Equal(["parley", "sqlite"], ((JsonObject)root["mcpServers"]!).Select(pair => pair.Key).Order(StringComparer.Ordinal));
     }
 }

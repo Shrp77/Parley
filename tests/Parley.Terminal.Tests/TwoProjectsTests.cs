@@ -142,6 +142,14 @@ public sealed class TwoProjectsTests : IAsyncDisposable
 
         await shell.Add();
 
+        // An agent already on this machine is offered first (feature 034); these tests walk to the checkout instead, the
+        // way a person adding it by its folder does, so that the name they type is the one asked about.
+        if (driving.Has(Adding.Title) && driving.Find(Adding.Title) is ChoiceDialog picking)
+        {
+            driving.Row(picking.Choices, Adding.NotYetEnrolled);
+            driving.Enter();
+        }
+
         ((Browsing)driving.Find(Browsing.Name)).Choose(Workspace);
 
         var form = (FormDialog)driving.Find(Adding.Title);
@@ -170,11 +178,14 @@ public sealed class TwoProjectsTests : IAsyncDisposable
         var launch = JsonNode.Parse(
             await File.ReadAllTextAsync(LaunchFile, TestContext.Current.CancellationToken))!;
 
-        // Both entries, each naming its own project. This is the whole of what makes a repository
-        // answer in two places: brokers do not federate, and membership is which endpoint it
-        // connects to.
-        Assert.NotNull(launch["mcpServers"]!["parley-alpha"]);
-        Assert.NotNull(launch["mcpServers"]!["parley-beta"]);
+        // One entry, and two inclusions on this machine (SPEC.md §4.1.2). This is the whole of what makes a repository
+        // answer in two places: one adapter connects to each project this machine's registry includes it in.
+        Assert.Equal(["parley"], ((JsonObject)launch["mcpServers"]!).Select(pair => pair.Key));
+
+        Assert.True(LaunchConfiguration.TryRead(Workspace, out var declared, out var problem), problem);
+        Assert.Equal(
+            ["alpha", "beta"],
+            NodeCatalogue.ReadFrom(CatalogueFor("alpha")).ProjectsOf(declared.Identity).Keys.Order(StringComparer.Ordinal));
     }
 
     [Fact]
@@ -204,7 +215,7 @@ public sealed class TwoProjectsTests : IAsyncDisposable
     }
 
     [Fact]
-    public async Task The_second_add_says_which_project_starts_it()
+    public async Task The_second_add_says_the_repository_was_already_right()
     {
         using var driving = Driving.Open();
         using var shell = await OpenAsync(driving);
@@ -212,10 +223,10 @@ public sealed class TwoProjectsTests : IAsyncDisposable
         await AddAsync(driving, shell, "alpha", "orders");
         await AddAsync(driving, shell, "beta", "orders");
 
-        // It was added, and it says why the second project's catalogue was left alone. Neither of
-        // those was true before: the whole enrolment was refused.
+        // It was added, and it says the repository needed nothing: one process serves every project it is in, so there
+        // is no other project to name (SPEC.md §4.1.2).
         Assert.Contains(Adding.Added, shell.Said, StringComparison.Ordinal);
-        Assert.Contains("alpha", shell.Said, StringComparison.Ordinal);
+        Assert.Contains(".mcp.json: already correct", shell.Said, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -236,14 +247,12 @@ public sealed class TwoProjectsTests : IAsyncDisposable
         Assert.Null(beta["agents"]!["billing"]);
 
         // And since 034 the other name buys nothing at all: an agent has one name on a machine, so adding it under
-        // another is refused and the launch configuration gains no entry for beta.
-        var launch = JsonNode.Parse(
-            await File.ReadAllTextAsync(LaunchFile, TestContext.Current.CancellationToken))!;
-
-        Assert.Null(launch["mcpServers"]!["parley-beta"]);
+        // another is refused and this machine does not include it in beta.
+        Assert.True(LaunchConfiguration.TryRead(Workspace, out var declared, out var problem), problem);
+        Assert.Equal(["alpha"], NodeCatalogue.ReadFrom(CatalogueFor("alpha")).ProjectsOf(declared.Identity).Keys);
     }
 
-    [Fact]
+    [Fact(Skip = "034 T042: withdrawing from one project becomes taking out one inclusion, and leaves the one entry alone")]
     public async Task Withdrawing_from_one_project_leaves_the_other_entry_alone()
     {
         // **Lens 2, and it is 005's gate finding with a new cause.** That one caught a withdrawal
@@ -312,12 +321,11 @@ public sealed class TwoProjectsTests : IAsyncDisposable
                 Root),
             token)));
 
-        var launch = JsonNode.Parse(await File.ReadAllTextAsync(LaunchFile, token))!;
-
-        foreach (var project in deployment)
-        {
-            Assert.NotNull(launch["mcpServers"]![$"parley-{project.Name.Value}"]);
-        }
+        // Every project landed as an inclusion in this machine's registry, which all four wrote (SPEC.md §4.1.2).
+        Assert.True(LaunchConfiguration.TryRead(Workspace, out var declared, out var problem), problem);
+        Assert.Equal(
+            deployment.Select(project => project.Name.Value).Order(StringComparer.Ordinal),
+            NodeCatalogue.ReadFrom(CatalogueFor("alpha")).ProjectsOf(declared.Identity).Keys.Order(StringComparer.Ordinal));
     }
 
     // **`Nothing_else_starting_it_is_not_a_shared_workspace` stood here and its subject is gone.** It

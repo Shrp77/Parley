@@ -137,6 +137,67 @@
                 <li><span class="state-mark" aria-hidden="true">❄</span> @Parley.Client.Views.Standing.Frozen</li>
             </ul>
         </section>
+
+        @* Every agent enrolled on this machine, in any project or in none, each offering to be included in a project it is
+           not in yet (the owner's request of 2026-11-30). Picking a project leads to the Enrol page, which says what would
+           be written and writes nothing until it is confirmed; it runs the same enrolment as `parley enroll --into`. *@
+        @if (Model.InProject is null && Model.OnThisMachine.Count > 0)
+        {
+            <section class="view-card machine-agents" aria-labelledby="machine-agents-head">
+                <h2 id="machine-agents-head">On this machine</h2>
+                <p class="composer-note">Agents enrolled here. Each has one name on this machine, in every project it is in.</p>
+                <ul>
+                    @foreach (var agent in Model.OnThisMachine)
+                    {
+                        @if (agent.Row is { } row)
+                        {
+                            var open = Model.NotYetIn(agent);
+
+                            <li>
+                                <div class="machine-agent">
+                                    <strong>@agent.Name</strong>
+                                    <span class="path">@row.Workspace</span>
+                                    <span class="machine-agent-projects">
+                                        @if (agent.Projects.Count == 0)
+                                        {
+                                            <span class="chip-state">In no project</span>
+                                        }
+                                        @foreach (var inside in agent.Projects)
+                                        {
+                                            <span class="chip-state">@inside</span>
+                                        }
+                                    </span>
+                                </div>
+                                @if (open.Count > 0)
+                                {
+                                    <form method="get" action="/Projects/Enrol" class="machine-agent-include">
+                                        <input type="hidden" name="agent" value="@agent.Identity" />
+                                        <label class="visually-hidden" for="include-@agent.Identity">Project to include @agent.Name in</label>
+                                        <select id="include-@agent.Identity" name="project">
+                                            @foreach (var project in open)
+                                            {
+                                                <option value="@project.Name.Value">@project.Name.Value</option>
+                                            }
+                                        </select>
+                                        <button type="submit" class="tonal"><span class="icon" aria-hidden="true">add</span> Include in a project</button>
+                                    </form>
+                                }
+                            </li>
+                        }
+                        else
+                        {
+                            <li class="machine-agent-unusable">
+                                <div class="machine-agent">
+                                    <strong>@(agent.Identity.Known ? agent.Identity.ToString() : "An entry")</strong>
+                                    <span class="chip-state flag">Cannot be used</span>
+                                </div>
+                                <p class="composer-note">@agent.Problem</p>
+                            </li>
+                        }
+                    }
+                </ul>
+            </section>
+        }
     }
     else
     {
@@ -363,6 +424,31 @@
             <details class="rail-act rail-act-main">
                 <summary title="Register an agent in @here.Name.Value"><span class="icon" aria-hidden="true">add</span><span class="rail-label">Register an agent in @here.Name.Value</span></summary>
                 <div class="act-panel">
+                @{
+                    var pickable = Model.OnThisMachine
+                        .Where(agent => agent.Row is not null && !agent.Projects.Contains(here.Name.Value, StringComparer.Ordinal))
+                        .ToList();
+                }
+                @if (pickable.Count > 0)
+                {
+                    @* An agent already enrolled here asks for nothing: its name and folder are this machine's, so picking it
+                       goes to a page that names both and writes only this machine's registry once it is confirmed. *@
+                    <section class="pick-agent" aria-labelledby="pick-agent-head">
+                        <h3 id="pick-agent-head">Pick an agent already on this machine</h3>
+                        <ul>
+                            @foreach (var agent in pickable)
+                            {
+                                <li>
+                                    <a class="button quiet" href="/Projects/Enrol?project=@Uri.EscapeDataString(here.Name.Value)&amp;agent=@agent.Identity">
+                                        <span class="icon" aria-hidden="true">add</span> @agent.Name
+                                    </a>
+                                    <span class="path">@agent.Row!.Workspace</span>
+                                </li>
+                            }
+                        </ul>
+                        <p class="composer-note">Or enrol a repository that is not on this machine's list yet:</p>
+                    </section>
+                }
                 <form method="get" action="/Projects/Enrol">
                     <input type="hidden" name="project" value="@here.Name.Value" />
                     <div class="field wide">

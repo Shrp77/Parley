@@ -72,13 +72,30 @@ public sealed class ProjectContextCommandTests : IDisposable
         Directory.CreateDirectory(inside);
         File.WriteAllText(
             Path.Combine(repository, ".mcp.json"),
-            """{ "mcpServers": { "parley-beta": { "command": "parley-mcp", "env": { "PARLEY_AGENT": "orders", "PARLEY_PROJECT": "beta" } } } }""");
+            """{ "parleyAgentId": "3f2b86d1-9c47-4a05-b8e3-51d0c7a29e64", "mcpServers": { "parley": { "command": "parley-mcp" } } }""");
+
+        // Which project it is in is this machine's to say (SPEC.md §4.1.2): the registry beside the manifest.
+        File.WriteAllText(
+            Path.Combine(Root, "node.json"),
+            new System.Text.Json.Nodes.JsonObject
+            {
+                ["agents"] = new System.Text.Json.Nodes.JsonObject
+                {
+                    ["3f2b86d1-9c47-4a05-b8e3-51d0c7a29e64"] = new System.Text.Json.Nodes.JsonObject
+                    {
+                        ["name"] = "orders",
+                        ["command"] = "claude",
+                        ["workspace"] = repository.Replace('\\', '/'),
+                        ["projects"] = new System.Text.Json.Nodes.JsonObject { ["beta"] = new System.Text.Json.Nodes.JsonObject() },
+                    },
+                },
+            }.ToJsonString());
 
         var (code, _, error) = ToolProcess.RunFullyIn(inside, Environment(), "registry");
 
         Assert.Equal(69, code);
         Assert.Contains("127.0.0.1:3", error, StringComparison.Ordinal);
-        Assert.Contains("Project: beta (from this repository's .mcp.json).", error, StringComparison.Ordinal);
+        Assert.Contains("Project: beta (this repository's project on this machine).", error, StringComparison.Ordinal);
     }
 
     [Fact]

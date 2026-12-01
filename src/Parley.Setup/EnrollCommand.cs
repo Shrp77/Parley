@@ -6,29 +6,25 @@ using Parley.Core;
 namespace Parley.Setup;
 
 /// <summary>
-/// Configures several repositories as Parley agents in one pass.
+/// <c>parley enroll</c>: enrols checkouts in this machine's Agents registry, includes them in projects, and renames,
+/// withdraws and forgets them (SPEC.md §4.1.2).
 /// </summary>
 /// <remarks>
 /// <para>
-/// <c>/parley:setup</c> is right for one repository and stops being right somewhere around the
-/// fourth. It costs a session, a restart and somebody's attention each time — and because
-/// <c>/parley:write-peers</c> reads the live roster, every agent that registers makes every block
-/// already written stale, so the first repository's block is rewritten once per repository that
-/// follows it.
+/// <b>Enrolling and including are two acts.</b> Enrolling gives a checkout one name on this machine and puts it in the
+/// registry, naming no project. Including it in a project is a separate small act that asks for nothing the registry
+/// already holds, so a second project costs one line and no second name (the owner's request of 2026-10-31).
+/// <c>--into</c> does both in one command, so the one-project case stays one command.
 /// </para>
 /// <para>
-/// Nine tenths of setup needs no tools at all: the launch configuration, the node entry and the
-/// placeholder frame are file writes against known values. Only the roster needs a bound server.
-/// So this does that nine tenths for a list of repositories, and stops — the roster pass is
-/// <c>/parley:write-peers</c>, run once per repository <i>after</i> the last one has registered.
+/// <b>The repository is told only which agent it is.</b> Its <c>.mcp.json</c> gains an identity and one plain
+/// <c>parley</c> entry when it has none, and nothing else; everything that differs between machines or projects is in
+/// the registry. Enrolling it again, on this machine or another, changes no repository file.
 /// </para>
 /// <para>
 /// <b>It is here rather than in a script beside the plugin because .NET is the only runtime a
 /// deployment already has.</b> Nothing is a Parley agent without <c>parley-mcp</c> on PATH, and
-/// that arrives through <c>dotnet tool install</c>. A Python helper would add a second runtime to
-/// a machine that has one — and the plugin's existing Python hook is written to fail silently
-/// when its interpreter is missing, which is survivable for a mail check and not for a program
-/// that writes configuration into eleven repositories.
+/// that arrives through <c>dotnet tool install</c>.
 /// </para>
 /// </remarks>
 public static class EnrollCommand
@@ -40,34 +36,52 @@ public static class EnrollCommand
     // Marks a refusal from this machine's Agents registry, which is said apart from a file that cannot be merged into.
     private const string RegistryRefused = "parley.registry-refused";
 
+    private const string NameOption = "--name";
+    private const string IntoOption = "--into";
+    private const string LeaveOption = "--leave";
+    private const string RenameOption = "--rename";
+    private const string ForgetOption = "--forget";
+
+    /// <summary>The options only <c>enroll</c> takes, which the command line lets through to it.</summary>
+    /// <remarks>
+    /// Read here, by the command that owns them, so the entry point refuses every other option starting with a hyphen and
+    /// still lets these arrive. Each takes a value.
+    /// </remarks>
+    public static IReadOnlyCollection<string> OwnOptions { get; } =
+        [NameOption, IntoOption, LeaveOption, RenameOption, ForgetOption];
+
+    /// <summary>What <c>parley enroll</c> takes, as its usage says it.</summary>
+    public const string Grammar =
+        "parley enroll <folder> [--name <role>]       enrol a checkout on this machine, in no project\n" +
+        "parley enroll <folder> --into <project>      include it in a project, enrolling it first if need be\n" +
+        "parley enroll <folder> --leave <project>     take this machine's agent out of one project\n" +
+        "parley enroll --rename <folder> --name <role>  give it a new name here, from its next start\n" +
+        "parley enroll --forget <folder>              remove it from this machine's registry; refused\n" +
+        "                                             while it is still in a project\n" +
+        "parley enroll <folder of checkouts> [--into <project>] [--all|--none]\n" +
+        "                                             find the repositories in it and tick the ones to enrol\n" +
+        "              [--describe]                   say what would change, and change nothing";
+
     /// <summary>
     /// Runs one enroll subcommand.
     /// </summary>
-    /// <param name="arguments">The subcommand and its operands.</param>
+    /// <param name="arguments">The operands and the options in <see cref="OwnOptions"/>, in the order given.</param>
     /// <param name="selectAll">
     /// True or false to mark every repository found, skipping the picker; null to show it.
     /// </param>
     /// <param name="nodeConfig">
-    /// The node catalogue the entry point resolved, and which input decided it.
+    /// This machine's Agents registry, as the entry point resolved it, and which input decided it.
     /// </param>
     /// <param name="output">Where to report what happened.</param>
     /// <param name="error">Where to report why it could not.</param>
     /// <param name="cancellationToken">Cancels the work.</param>
-    /// <param name="project">
-    /// The project being enrolled into, or null when the deployment names none. **Taken from the
-    /// entry point's own <c>--project</c> resolution rather than from a field in the enrolment
-    /// manifest**, which the plan had asked for: <c>ProjectResolution.TrySelect</c> already refuses
-    /// to guess when several are configured and none is named, so a second place to say which
-    /// project would be a second answer to a question that is already answered — and the two would
-    /// disagree first on the machine with more than one deployment, which is the only machine where
-    /// it matters.
-    /// </param>
+    /// <param name="projects">The projects this machine names, which <c>--into</c> is resolved against.</param>
     /// <param name="manifestPath">
     /// The machine's root, whose lock is held for the length of the run so that two runs cannot
-    /// interleave their reads and writes of the catalogue.
+    /// interleave their reads and writes of the registry.
     /// </param>
     /// <param name="describe">
-    /// Report what the verb would configure and change nothing.
+    /// Report what enrolling would change and change nothing.
     /// </param>
     /// <returns>The exit code.</returns>
     /// <exception cref="ArgumentNullException">A required argument is null.</exception>
@@ -78,7 +92,7 @@ public static class EnrollCommand
         TextWriter output,
         TextWriter error,
         CancellationToken cancellationToken = default,
-        ProjectSettings? project = null,
+        IReadOnlyList<ProjectSettings>? projects = null,
         string? manifestPath = null,
         bool describe = false)
     {
@@ -87,57 +101,151 @@ public static class EnrollCommand
         ArgumentNullException.ThrowIfNull(output);
         ArgumentNullException.ThrowIfNull(error);
 
-        return arguments switch
+        if (Parse(arguments) is not { } parsed)
         {
-            // One verb, one operand: the folder holding the checkouts.
-            [var directory] => await EnrollAsync(
-                    directory, selectAll, describe, nodeConfig, output, error,
-                    project, manifestPath, cancellationToken)
-                .ConfigureAwait(false),
+            return await UsageAsync(error).ConfigureAwait(false);
+        }
 
-            _ => await UsageAsync(error).ConfigureAwait(false),
-        };
+        var (folder, options) = parsed;
+
+        options.TryGetValue(NameOption, out var name);
+        options.TryGetValue(IntoOption, out var into);
+        options.TryGetValue(LeaveOption, out var leave);
+        options.TryGetValue(RenameOption, out var rename);
+        options.TryGetValue(ForgetOption, out var forget);
+
+        // One act per run. Each of these changes a different thing, and two in one line would be a run that did half of
+        // what was asked whenever the second was refused.
+        if (new[] { into, leave, rename, forget }.Count(act => act is not null) > 1)
+        {
+            await error.WriteLineAsync(
+                "Name one of --into, --leave, --rename and --forget at a time.").ConfigureAwait(false);
+
+            return await UsageAsync(error).ConfigureAwait(false);
+        }
+
+        if ((leave ?? rename ?? forget) is not null)
+        {
+            if (describe || selectAll is not null)
+            {
+                await error.WriteLineAsync(
+                    "--describe, --all and --none go with enrolling, and change nothing about --leave, --rename or "
+                    + "--forget.").ConfigureAwait(false);
+
+                return Usage;
+            }
+
+            if (leave is not null)
+            {
+                return await LeaveAsync(folder, leave, nodeConfig, output, error, manifestPath, cancellationToken)
+                    .ConfigureAwait(false);
+            }
+
+            if (folder is not null || (rename is not null) != (name is not null) || (forget is not null && name is not null))
+            {
+                return await UsageAsync(error).ConfigureAwait(false);
+            }
+
+            return rename is not null
+                ? await RenameAsync(rename, name!, nodeConfig, output, error, manifestPath, cancellationToken)
+                    .ConfigureAwait(false)
+                : await ForgetAsync(forget!, nodeConfig, output, error, manifestPath, cancellationToken)
+                    .ConfigureAwait(false);
+        }
+
+        if (folder is null)
+        {
+            return await UsageAsync(error).ConfigureAwait(false);
+        }
+
+        ProjectSettings? project = null;
+
+        if (into is not null && !ProjectResolution.TrySelect(into, projects ?? [], out project, out var unknown))
+        {
+            await error.WriteLineAsync(unknown).ConfigureAwait(false);
+
+            return Config;
+        }
+
+        return await EnrollAsync(
+                folder, name, selectAll, describe, nodeConfig, output, error,
+                project, manifestPath, cancellationToken)
+            .ConfigureAwait(false);
+    }
+
+    /// <summary>The folder and the options a command line gives, or null when it is not one this reads.</summary>
+    /// <param name="arguments">What followed the verb.</param>
+    /// <returns>The one operand, or null, and each option's value.</returns>
+    /// <remarks>
+    /// <b>Every option takes a value and none is given twice.</b> A value missing or repeated is refused rather than
+    /// read as the next word or as the last one given, because either reading acts on something the person did not name.
+    /// </remarks>
+    private static (string? Folder, Dictionary<string, string> Options)? Parse(IReadOnlyList<string> arguments)
+    {
+        string? folder = null;
+        var options = new Dictionary<string, string>(StringComparer.Ordinal);
+
+        for (var i = 0; i < arguments.Count; i++)
+        {
+            var word = arguments[i];
+
+            if (OwnOptions.Contains(word))
+            {
+                if (i + 1 >= arguments.Count
+                    || OwnOptions.Contains(arguments[i + 1])
+                    || string.IsNullOrWhiteSpace(arguments[i + 1])
+                    || !options.TryAdd(word, arguments[i + 1]))
+                {
+                    return null;
+                }
+
+                i++;
+            }
+            else if (folder is null)
+            {
+                folder = word;
+            }
+            else
+            {
+                return null;
+            }
+        }
+
+        return (folder, options);
     }
 
     private static async Task<int> UsageAsync(TextWriter error)
     {
         await error.WriteLineAsync(
-            "parley enroll <directory>            find the repositories under it, tick the ones to\n" +
-            "                                     enroll, and configure, catalogue and start them\n" +
-            "              [--all|--none]         skip the picker; for scripts and CI\n" +
-            "              [--describe]           say what would change, and change nothing\n" +
-            "\n" +
-            "Enrolling a repository is the consent to start it: a catalogued checkout can be started\n" +
-            "by a peer's request with nobody watching. The count is named before anything is written."
+            Grammar + "\n\n" +
+            "Enrolling a checkout is the consent to start it: a peer's request in a project it is in can start\n" +
+            "it with nobody watching. The count is named before anything is written."
             ).ConfigureAwait(false);
 
         return Usage;
     }
 
     /// <summary>
-    /// Finds the repositories under a directory, offers them, and configures the ones chosen.
+    /// Enrols one checkout, or the repositories in a folder of them, and includes them in a project when one is named.
     /// </summary>
-    /// <param name="root">The directory holding the checkouts.</param>
+    /// <param name="folder">A checkout, or the directory holding several.</param>
+    /// <param name="name">The name to enrol one checkout under, or null for the one it has or one from its folder.</param>
     /// <param name="selectAll">True for all, false for none, null to offer a picker.</param>
     /// <param name="describe">Report what would be configured and change nothing.</param>
-    /// <param name="nodeConfig">The catalogue this machine reads, as the entry point resolved it.</param>
+    /// <param name="nodeConfig">This machine's registry, as the entry point resolved it.</param>
     /// <param name="output">Where to report what happened.</param>
     /// <param name="error">Where to report why it could not.</param>
-    /// <param name="project">The project being enrolled into, or null.</param>
+    /// <param name="project">The project to include them in, or null.</param>
     /// <param name="projectManifest">The machine's root, so the gate can be held across the run.</param>
     /// <param name="cancellationToken">Cancels the work.</param>
     /// <returns>The exit code.</returns>
     /// <remarks>
-    /// <para>
-    /// <b>One verb, and no file for anybody to author.</b> It finds, configures and starts.
-    /// </para>
-    /// <para>
-    /// <b>What a repository owns is asked of the agent, not typed in here.</b> What a launch
-    /// configuration already says is carried forward by <see cref="Discover"/> reading it.
-    /// </para>
+    /// <b>A folder holding <c>.git</c> is one checkout; any other folder is a folder of them.</b> The second is the bulk
+    /// enrolment the terminal and the web console also offer, and the picker chooses among what it finds.
     /// </remarks>
     private static async Task<int> EnrollAsync(
-        string root,
+        string folder,
+        string? name,
         bool? selectAll,
         bool describe,
         Resolved nodeConfig,
@@ -147,18 +255,49 @@ public static class EnrollCommand
         string? projectManifest,
         CancellationToken cancellationToken)
     {
-        if (!LocalOpen.FolderThere(root))
+        if (!LocalOpen.FolderThere(folder))
         {
-            await error.WriteLineAsync($"{root} is not a directory.").ConfigureAwait(false);
+            await error.WriteLineAsync($"{folder} is not a directory.").ConfigureAwait(false);
 
             return Usage;
         }
 
-        var entries = Discover(root);
+        var registryPath = ResolveNodeConfig(nodeConfig.Value);
+
+        if (IsACheckout(folder))
+        {
+            if (selectAll is not null)
+            {
+                await error.WriteLineAsync(
+                    $"--all and --none choose among the repositories in a folder, and {folder} is one repository.")
+                    .ConfigureAwait(false);
+
+                return Usage;
+            }
+
+            var found = Row(folder, RegistryNames(registryPath));
+
+            var one = (name is null ? found : found with { Agent = name }) with { Enroll = true };
+
+            return await ConfigureAsync(
+                [one], source: folder, write: !describe, nodeConfig, output, error,
+                project, projectManifest, cancellationToken).ConfigureAwait(false);
+        }
+
+        if (name is not null)
+        {
+            await error.WriteLineAsync(
+                $"--name names one checkout, and {folder} is not one: it holds no .git. Name the checkout itself.")
+                .ConfigureAwait(false);
+
+            return Usage;
+        }
+
+        var entries = Discover(folder, registryPath);
 
         if (entries.Count == 0)
         {
-            await error.WriteLineAsync($"No git repositories directly under {root}.").ConfigureAwait(false);
+            await error.WriteLineAsync($"No git repositories directly under {folder}.").ConfigureAwait(false);
 
             return Usage;
         }
@@ -175,14 +314,14 @@ public static class EnrollCommand
         if (chosen.All(e => !e.Enroll))
         {
             await error.WriteLineAsync(
-                $"No repositories chosen under {root}. Nothing was configured.").ConfigureAwait(false);
+                $"No repositories chosen under {folder}. Nothing was configured.").ConfigureAwait(false);
 
             return Config;
         }
 
         return await ConfigureAsync(
             chosen,
-            source: root,
+            source: folder,
             write: !describe,
             nodeConfig,
             output,
@@ -194,31 +333,35 @@ public static class EnrollCommand
 
     /// <summary>The git repositories directly under a directory, for a surface to offer.</summary>
     /// <param name="root">The directory holding the checkouts.</param>
+    /// <param name="registryPath">
+    /// This machine's Agents registry, so a checkout already enrolled is offered under the name it has; null to offer
+    /// every checkout under a name from its folder.
+    /// </param>
     /// <returns>One row per repository, in a stable order, none of them ticked.</returns>
     /// <remarks>
-    /// <b>Public so that the terminal can draw the picker and still enrol through this command.</b>
-    /// The alternative is the terminal finding repositories itself, which would be a second
+    /// <b>Public so that the terminal can draw the picker and still enrol through this command.</b> The
+    /// alternative is the terminal finding repositories itself, which would be a second
     /// implementation of the rule for what counts as one — and that rule decides which names end up
     /// on a roster no agent will ever answer to. What a surface supplies is the choosing; what is
     /// written stays this command's.
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="root"/> is null.</exception>
-    public static IReadOnlyList<EnrollmentEntry> Find(string root)
+    public static IReadOnlyList<EnrollmentEntry> Find(string root, string? registryPath = null)
     {
         ArgumentNullException.ThrowIfNull(root);
 
         // Never looked into when it, or a link along it, leads off this machine: the lookup alone would offer the
         // person's sign-in there (OffMachineLinks).
-        return LocalOpen.Folder(root) == LocalOpenStatus.Opened ? Discover(root) : [];
+        return LocalOpen.Folder(root) == LocalOpenStatus.Opened ? Discover(root, registryPath) : [];
     }
 
-    /// <summary>Configures, catalogues and starts repositories a surface has already chosen.</summary>
-    /// <param name="chosen">The rows, with <c>Enroll</c> set on the ones to configure.</param>
+    /// <summary>Enrols repositories a surface has already chosen, and includes them in a project when one is given.</summary>
+    /// <param name="chosen">The rows, with <c>Enroll</c> set on the ones to enrol.</param>
     /// <param name="describe">Report what would be configured and change nothing.</param>
-    /// <param name="nodeConfig">The catalogue this machine reads, as the caller resolved it.</param>
+    /// <param name="nodeConfig">This machine's registry, as the caller resolved it.</param>
     /// <param name="output">Where to report what happened.</param>
     /// <param name="error">Where to report why it could not.</param>
-    /// <param name="project">The project being enrolled into, or null.</param>
+    /// <param name="project">The project to include them in, or null to enrol them in none.</param>
     /// <param name="manifestPath">The machine's root, so the gate is held across the run.</param>
     /// <param name="cancellationToken">Cancels the work.</param>
     /// <param name="outcome">
@@ -227,8 +370,14 @@ public static class EnrollCommand
     /// </param>
     /// <returns>The exit code.</returns>
     /// <remarks>
-    /// The other half of <see cref="Find"/>: a surface that drew its own picker hands the rows back
-    /// and this writes them. What a repository is responsible for is asked of the agent itself.
+    /// <para>
+    /// The other half of <see cref="Find"/>: a surface that drew its own picker hands the rows back and this writes them.
+    /// </para>
+    /// <para>
+    /// <b>Picking an agent from the registry is this same act.</b> A surface that offers an enrolled agent for a project
+    /// hands back the row <see cref="Registered"/> gave it; enrolling an agent already enrolled changes nothing but its
+    /// inclusion, so there is one implementation of including, and it is this one.
+    /// </para>
     /// </remarks>
     /// <exception cref="ArgumentNullException">A required argument is null.</exception>
     public static async Task<int> EnrolAsync(
@@ -262,17 +411,81 @@ public static class EnrollCommand
             outcome).ConfigureAwait(false);
     }
 
+    /// <summary>The agents this machine's registry holds, as rows a surface can offer for a project.</summary>
+    /// <param name="registryPath">This machine's Agents registry.</param>
+    /// <returns>One row per enrolled agent, by name, and one per entry that cannot be used, saying why.</returns>
+    /// <remarks>
+    /// <para>
+    /// <b>What a surface picks from when a person includes an agent in a project.</b> Each usable row carries the name
+    /// and folder the registry holds, so nothing is asked again; handed to <see cref="EnrolAsync"/> it includes the agent
+    /// and changes no repository file.
+    /// </para>
+    /// <para>
+    /// <b>An entry that cannot be used is a row, never a gap.</b> A bad name, an entry not yet moved or a hand edit is
+    /// shown with its identity and its problem, so a person looking for an agent that is missing from the list is told
+    /// why rather than left to guess.
+    /// </para>
+    /// </remarks>
+    /// <exception cref="ArgumentException"><paramref name="registryPath"/> is blank.</exception>
+    public static IReadOnlyList<RegisteredAgent> Registered(string registryPath)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(registryPath);
+
+        if (!NodeCatalogue.TryReadFrom(registryPath, out var registry, out var problem))
+        {
+            return [new RegisteredAgent(null, default, null, [], $"{registryPath} could not be read: {problem}")];
+        }
+
+        var rows = new List<RegisteredAgent>();
+
+        foreach (var identity in registry.Identities)
+        {
+            var workspace = registry.WorkspaceFor(identity);
+
+            rows.Add(new RegisteredAgent(
+                workspace is { Length: > 0 }
+                    ? new EnrollmentEntry(workspace, registry.NameOf(identity)!, null, Unattended: true) { Enroll = true }
+                    : null,
+                identity,
+                registry.NameOf(identity),
+                [.. registry.ProjectsOf(identity).Keys.Order(StringComparer.Ordinal)],
+                workspace is { Length: > 0 } ? null : "It names no folder to start it in."));
+        }
+
+        foreach (var unusable in registry.Announceable(null).Unread)
+        {
+            rows.Add(new RegisteredAgent(null, unusable.Identity, null, [], unusable.Problem));
+        }
+
+        foreach (var key in registry.Unreadable)
+        {
+            rows.Add(new RegisteredAgent(null, default, null, [], $"Its key {Quoting.Quoted(key)} is not an identity."));
+        }
+
+        return [.. rows
+            .OrderBy(row => row.Problem is null ? 0 : 1)
+            .ThenBy(row => row.Name ?? row.Identity.ToString(), StringComparer.Ordinal)];
+    }
+
+    /// <summary>Whether a folder is one checkout rather than a folder of them.</summary>
+    /// <param name="folder">The folder.</param>
+    /// <returns>True when it holds <c>.git</c>.</returns>
+    private static bool IsACheckout(string folder) =>
+        LocalOpen.Entry(Path.Combine(folder, ".git")) == LocalOpenStatus.Opened;
+
     /// <summary>The git repositories directly under a directory, as enrolment rows.</summary>
     /// <param name="root">The directory holding the checkouts.</param>
+    /// <param name="registryPath">This machine's registry, or null.</param>
     /// <returns>One row per repository, in a stable order.</returns>
     /// <remarks>
     /// The one implementation of the rule for what counts as a repository, shared by the command
     /// line's picker and the surfaces that draw their own — and that rule is load-bearing, since
     /// anything it admits wrongly becomes a name on the roster no agent will ever answer to.
     /// </remarks>
-    private static List<EnrollmentEntry> Discover(string root)
+    private static List<EnrollmentEntry> Discover(string root, string? registryPath)
     {
         var entries = new List<EnrollmentEntry>();
+        var names = RegistryNames(registryPath);
 
         foreach (var directory in Directory.EnumerateDirectories(root).Order(StringComparer.Ordinal))
         {
@@ -286,31 +499,48 @@ public static class EnrollCommand
                 continue;
             }
 
-            var name = Path.GetFileName(directory);
-            var workspace = directory.Replace('\\', '/');
-            var (agent, owns) = ReadExisting(directory);
-
-            // Never unattended from a scan: it reads a directory of clones, content the repositories
-            // themselves wrote, so nothing it produces may carry consent. Enrolling is the consent,
-            // and enrolling happens at a door, which is where the flag is set.
-            entries.Add(new EnrollmentEntry(
-                workspace,
-                agent ?? SuggestName(name),
-                owns ?? string.Empty,
-                Unattended: false)
-            {
-                Enroll = false,
-
-                // Computed once, here, so both pickers show the same thing. It was worked out
-                // privately for this command's own picker and the terminal composed its own from
-                // `Owns` alone — so a worktree was called out on one surface and offered silently on
-                // the other, which is the one people enrol from.
-                Note = Noted(workspace, owns ?? string.Empty),
-            });
+            entries.Add(Row(directory, names));
         }
 
         return entries;
     }
+
+    /// <summary>One checkout as an enrolment row: the name this machine already gives it, or one from its folder.</summary>
+    /// <param name="directory">The checkout.</param>
+    /// <param name="names">What this machine calls each agent it has enrolled.</param>
+    /// <returns>The row, not ticked.</returns>
+    /// <remarks>
+    /// <b>The name comes from this machine's registry, never from the repository.</b> The repository says only which
+    /// agent it is, and a name read out of a committed file would let a commit choose what an agent is called here.
+    /// Never unattended from a scan: it reads a directory of clones, content the repositories themselves wrote, so
+    /// nothing it produces may carry consent. Enrolling is the consent, and enrolling happens at a door.
+    /// </remarks>
+    private static EnrollmentEntry Row(string directory, IReadOnlyDictionary<AgentIdentity, string> names)
+    {
+        var workspace = directory.Replace('\\', '/');
+        var identity = EnrollmentPlan.IdentityIn(Enrolment.ReadLaunchText(directory));
+        var known = identity.Known && names.ContainsKey(identity);
+
+        return new EnrollmentEntry(
+            workspace,
+            known ? names[identity] : SuggestName(Path.GetFileName(directory.TrimEnd('/', '\\'))),
+            string.Empty,
+            Unattended: false)
+        {
+            Enroll = false,
+
+            // Computed once, here, so both pickers show the same thing.
+            Note = Noted(workspace, known),
+        };
+    }
+
+    /// <summary>What this machine's registry calls each agent, or nothing when it cannot be read.</summary>
+    /// <param name="registryPath">The registry, or null.</param>
+    /// <returns>Each usable entry's name, by identity.</returns>
+    private static IReadOnlyDictionary<AgentIdentity, string> RegistryNames(string? registryPath) =>
+        registryPath is { Length: > 0 } && NodeCatalogue.TryReadFrom(registryPath, out var registry, out _)
+            ? registry.Identities.ToDictionary(identity => identity, identity => registry.NameOf(identity)!)
+            : new Dictionary<AgentIdentity, string>();
 
     /// <summary>
     /// Settles which repositories are to be enrolled: by picker, by flag, or not at all.
@@ -363,20 +593,17 @@ public static class EnrollCommand
     /// <summary>
     /// Says why a repository is worth a second look in the picker.
     /// </summary>
+    /// <param name="workspace">The repository.</param>
+    /// <param name="enrolled">Whether this machine's registry already holds it.</param>
+    /// <returns>The note, or empty.</returns>
     /// <remarks>
     /// Only facts read off disk. A repository that is already an agent is the one somebody most
     /// needs to recognise in a list of twenty, because leaving it unticked is how a working
     /// agent silently stops being offered.
     /// </remarks>
-    /// <remarks>
-    /// Takes the workspace and the owns line rather than an entry, because it is called while the
-    /// entry is being built — which is what puts the note on the row, where the terminal can read it
-    /// too. <see cref="EnrollmentEntry.Note"/> carries why that matters.
-    /// </remarks>
-    private static string Noted(string workspace, string owns) =>
+    private static string Noted(string workspace, bool enrolled) =>
         IsWorktree(workspace) ? "worktree of another checkout"
-        : LocalOpen.Entry(Path.Combine(workspace, ".mcp.json")) == LocalOpenStatus.Opened
-            && !string.IsNullOrEmpty(owns) ? "already an agent"
+        : enrolled ? "already an agent"
         : LocalOpen.Entry(Path.Combine(workspace, ".mcp.json")) == LocalOpenStatus.Opened ? "has an .mcp.json"
         : string.Empty;
 
@@ -391,7 +618,7 @@ public static class EnrollCommand
     /// <para>
     /// Worth telling apart because a worktree is the <i>same repository</i> at another path.
     /// Enrolling one gives a second agent to one codebase, and <c>.mcp.json</c> is a tracked
-    /// file — so the two agents' launch configurations are the same path in one repository on
+    /// file — so the two agents' identities are the same path in one repository on
     /// two branches. A folder of worktrees looks exactly like a folder of checkouts to a scan.
     /// </para>
     /// </remarks>
@@ -404,68 +631,6 @@ public static class EnrollCommand
         return LocalOpen.Folder(marker) == LocalOpenStatus.Missing && LocalOpen.Entry(marker) == LocalOpenStatus.Opened;
     }
 
-    /// <summary>Every enrolment a repository already has, or null when the file cannot be read.</summary>
-    /// <param name="workspace">The repository.</param>
-    /// <returns>The entries, empty when it is enrolled nowhere, null when nothing could be read.</returns>
-    /// <remarks>
-    /// <b>Three answers, not two.</b> Enrolled nowhere and could-not-be-read look identical to a
-    /// caller that returns an empty list for both, and they lead somewhere completely different: the
-    /// first is a repository to enrol and the second is a file to look at. The same distinction the
-    /// install scripts draw when a broker cannot be asked.
-    /// </remarks>
-    private static IReadOnlyList<LaunchEntry>? Existing(string workspace)
-    {
-        try
-        {
-            var path = Path.Combine(workspace, ".mcp.json");
-
-            // **A link is not read, on the same terms the write refuses one.** What comes back from
-            // here becomes a suggested agent name and owns line — an identity — so taking it from a
-            // file the repository merely points at is the write-anywhere defect with the arrow
-            // reversed. Unreadable rather than empty, because "enrolled nowhere" and "there is a file
-            // to look at" are the three-answers distinction this method exists for.
-            if (Enrolment.Linked(path) is not null)
-            {
-                return null;
-            }
-
-            return LocalOpen.ReadText(path, json: true).Text is { } text
-                ? LaunchEntries.Read(StrictJson.Parse(text)?["mcpServers"] as JsonObject)
-                : [];
-        }
-        catch (Exception ex) when (ex is IOException or JsonException or InvalidOperationException
-                                       or UnauthorizedAccessException or FormatException
-                                       or InvalidDataException)
-        {
-            // InvalidDataException is a file naming one server twice. It belongs with the rest: a
-            // scan gathers evidence and must never be the thing that ends the run, and "could not be
-            // read" is the honest answer for a file this cannot make sense of.
-            return null;
-        }
-    }
-
-    private static (string? Agent, string? Owns) ReadExisting(string workspace)
-    {
-        try
-        {
-            // The first entry, and only as a suggestion to fill a blank row with. Which project it
-            // belongs to does not matter here — the person is being offered a name they already used
-            // for this repository, and a repository in three projects has three of those; the scan
-            // reports all three separately, as evidence rather than as a default.
-            var entry = Existing(workspace)?.FirstOrDefault();
-
-            return (entry?.Agent, entry?.Owns);
-        }
-        catch (Exception ex) when (ex is IOException or JsonException or InvalidOperationException
-                                       or UnauthorizedAccessException or FormatException)
-        {
-            // A repository whose .mcp.json cannot be read still belongs in the manifest — as a
-            // blank row somebody fills in. Validation refuses it later with a message naming the
-            // file, which is a better place to fail than a scan that skipped it silently.
-            return (null, null);
-        }
-    }
-
     /// <summary>
     /// Turns a directory name into a candidate agent name.
     /// </summary>
@@ -474,8 +639,7 @@ public static class EnrollCommand
     /// <remarks>
     /// SPEC-wise this is the wrong source — a name should say what the repository owns, not where
     /// it sits — and it is offered anyway because a blank field is answered with a directory name
-    /// far more often than with a considered one. The manifest says so in as many words, and
-    /// whoever fills it in is looking at the list.
+    /// far more often than with a considered one.
     /// </remarks>
     public static string SuggestName(string directoryName)
     {
@@ -514,8 +678,8 @@ public static class EnrollCommand
         return name.Length == 0 ? "agent" : name;
     }
 
-    /// <summary>Starts each newly enrolled agent, so that it registers itself.</summary>
-    /// <param name="project">The project just enrolled into, or null when none was resolved.</param>
+    /// <summary>Starts each agent just included in a project, so that it registers itself there.</summary>
+    /// <param name="project">The project they were included in, or null when none was named.</param>
     /// <param name="enrolled">The roles written, in the order they were written.</param>
     /// <param name="output">Where to report.</param>
     /// <param name="recorded">Where to record who registered, or null.</param>
@@ -523,15 +687,13 @@ public static class EnrollCommand
     /// <returns>How many were seen to register.</returns>
     /// <remarks>
     /// <para>
-    /// <b>Reported per repository and never thrown.</b> The two files are already written for every
+    /// <b>Reported per repository and never thrown.</b> The registry is already written for every
     /// one of them, so an agent that could not be started is enrolled and startable later — losing
-    /// the whole run because the last step did not take would be the worse outcome, which is the
-    /// same reasoning the terminal's enrolment records.
+    /// the whole run because the last step did not take would be the worse outcome.
     /// </para>
     /// <para>
     /// Sequentially, because each start is a process launching on this machine and twenty at once
-    /// is a spike nobody asked for. It is a launch and not a turn, so it costs no model tokens —
-    /// which is what makes doing it at all affordable.
+    /// is a spike nobody asked for. It is a launch and not a turn, so it costs no model tokens.
     /// </para>
     /// </remarks>
     private static async Task<int> SettleAsync(
@@ -554,12 +716,19 @@ public static class EnrollCommand
         if (project is null || string.IsNullOrWhiteSpace(project.Endpoint))
         {
             await output.WriteLineAsync(
-                "\nNo broker was named, so nothing was started. These repositories are enrolled and "
-                + "cannot be addressed until each has run once.").ConfigureAwait(false);
+                project is null
+                    ? "\nNo project was named, so nothing was started. These are enrolled on this machine and in no "
+                      + "project; include each with --into <project>."
+                    : "\nThe project names no broker, so nothing was started. These repositories are enrolled and "
+                      + "cannot be addressed until each has run once.").ConfigureAwait(false);
 
             foreach (var role in enrolled)
             {
-                recorded?.NotRegistered(role, "nothing was started, because no broker was named");
+                recorded?.NotRegistered(
+                    role,
+                    project is null
+                        ? "nothing was started, because no project was named"
+                        : "nothing was started, because no broker was named");
             }
 
             return 0;
@@ -610,17 +779,17 @@ public static class EnrollCommand
     }
 
     /// <summary>
-    /// Configures, catalogues and starts a set of repositories that have already been chosen.
+    /// Enrols a set of repositories that have already been chosen, and includes them in a project when one is given.
     /// </summary>
     /// <param name="rows">
     /// The repositories, ticked and unticked.
     /// </param>
     /// <param name="source">What to name in a refusal — a directory, or a description of the choice.</param>
     /// <param name="write">Whether to change anything, or only describe what would change.</param>
-    /// <param name="nodeConfig">The catalogue this machine reads, as the entry point resolved it.</param>
+    /// <param name="nodeConfig">This machine's registry, as the entry point resolved it.</param>
     /// <param name="output">Where to report what happened.</param>
     /// <param name="error">Where to report why it could not.</param>
-    /// <param name="project">The project being enrolled into, or null.</param>
+    /// <param name="project">The project to include them in, or null.</param>
     /// <param name="projectManifest">The machine's root, so the gate can be held across the run.</param>
     /// <param name="cancellationToken">Cancels the work.</param>
     /// <param name="outcome">Filled in with who was enrolled and who registered, or null.</param>
@@ -650,7 +819,7 @@ public static class EnrollCommand
         // before anything is written), so a gate spanning only one of them would leave a window.
         using var gate = await Catalogues.GateAsync(projectManifest, cancellationToken).ConfigureAwait(false);
 
-        // The catalogue is the file this command records consent to run unattended in, and naming
+        // The registry is the file this command records consent to run unattended in, and naming
         // it is what stops a run writing ten repositories where nothing reads them. The provenance
         // travels with it, because "which of the inputs won" is the question the line answers.
         await output.WriteLineAsync($"node catalogue: {nodeConfig}").ConfigureAwait(false);
@@ -662,33 +831,25 @@ public static class EnrollCommand
         }
 
         // Enrolling is the consent, and this is where it is granted. Both callers arrive here — the
-        // command line after its picker, and the terminal after its door — and one place is the point:
+        // command line after its picker, and the surfaces after their door — and one place is the point:
         // two grants agree until one is edited, and what they agree about is whether a peer may start
         // somebody's checkout with nobody watching. Not where the repositories are found: a scan reads
-        // content the repositories themselves wrote, so only a person choosing can grant it, and only
-        // what they chose is touched here.
+        // content the repositories themselves wrote, so only a person choosing can grant it.
         //
         // `describe` reaches this too, deliberately: it must predict what a real run would do, and
         // it writes nothing on the way past.
         rows = [.. rows.Select(row => row.Enroll ? row with { Unattended = true } : row)];
 
-        var manifestPath = source;
-
         // Only the chosen ones, and only they are validated. A row somebody deliberately left
-        // out has no reason to be well formed, and refusing the run because an unselected
-        // repository has a blank name would make declining one repository cost an edit.
-        // A null row is a hand-edited manifest with an object's body deleted and its comma left.
-        // Kept rather than filtered so validation names it, since silently dropping a row is how
-        // a repository somebody meant to enroll goes missing with nothing said.
+        // out has no reason to be well formed. A null row is kept rather than filtered so validation
+        // names it, since silently dropping a row is how a repository somebody meant to enroll goes missing.
         var entries = rows.Where(e => e is null || e.Enroll).ToArray();
         var skipped = rows.Count - entries.Length;
 
         if (entries.Length == 0)
         {
-            // The path is printed when there is one, because `--config` can name a root and saying
-            // which one was read is the difference between a refusal and a puzzle.
             await error.WriteLineAsync(
-                manifestPath is { Length: > 0 } under
+                source is { Length: > 0 } under
                     ? $"No repositories were chosen under {under}. Nothing was configured."
                     : "No repositories were chosen. Nothing was configured.").ConfigureAwait(false);
 
@@ -702,19 +863,15 @@ public static class EnrollCommand
 
         // Before anything is written, say that each repository becomes startable by a peer with nobody
         // watching. The sentence is `EnrolmentConsent`'s, so every surface reads one wording.
-        // `--describe` prints it too and then changes nothing: it must show what a real run would put
-        // in front of somebody.
         await output.WriteLineAsync(
             EnrolmentConsent.Says(entries.Length, project?.Name)).ConfigureAwait(false);
 
         var problems = new List<string>(
             EnrollmentPlan.Validate(entries, LocalOpen.FolderThere, row: null));
 
-        // Asked here, among every other reason to refuse the whole run, because enrolment must leave
-        // each agent registered, registering is the agent attaching, and attaching needs a broker.
-        // Writing the files and discovering it afterwards would leave a half-enrolled set.
-        //
-        // Only when a project was resolved: a machine naming none has no endpoint to ask.
+        // Asked here, among every other reason to refuse the whole run, because including an agent must leave it
+        // registered, registering is the agent attaching, and attaching needs a broker. Only when a project is named:
+        // enrolling in none asks no broker anything.
         if (write
             && project is { } target
             && !string.IsNullOrWhiteSpace(target.Endpoint)
@@ -746,11 +903,9 @@ public static class EnrollCommand
 
         var nodePath = ResolveNodeConfig(nodeConfig.Value);
 
-        // **Held from the read to the write, which is the whole run.** This reads the catalogue here
-        // and writes it after the last repository, and without a hold two runs sharing one catalogue
-        // each read it, each added their own line, and the later write dropped the earlier one's --
-        // an agent told its enrolment had succeeded and missing from the file that makes it
-        // startable. The single-repository path was given this and the bulk one was not.
+        // **Held from the read to the write, which is the whole run.** Without a hold two runs sharing
+        // one registry each read it, each added their own agent, and the later write dropped the earlier
+        // one's -- an agent told its enrolment had succeeded and missing from the file that makes it startable.
         using var nodeHeld = await Enrolment.HoldAsync(nodePath, cancellationToken).ConfigureAwait(false);
 
         JsonObject? node;
@@ -770,8 +925,7 @@ public static class EnrollCommand
         if (node is null)
         {
             // Refused before any repository is touched, and refused even when nothing here would
-            // have written to it — because the person cannot tell from the output which run was
-            // the one that would have, and the file is not recoverable once overwritten.
+            // have written to it — because the file is not recoverable once overwritten.
             await error.WriteLineAsync(
                 $"{nodePath} exists but is not readable JSON. Fix or move it first: enrolling would\n" +
                 "replace it, and it is the only record of which repositories may run unattended.")
@@ -780,13 +934,8 @@ public static class EnrollCommand
             return Config;
         }
 
-        // The same destruction as above in a different shape, and it survived the first fix:
-        // `agents` can be well-formed JSON of the wrong type — an array, a string — in which
-        // case casting it away and writing an object over it loses whatever it held just as
-        // completely as an unparseable file did. Absent is the only shape that means "empty".
-        //
-        // The check now lives in Enrolment, which is the one writer of this file, so the surface
-        // cannot make the same mistake by writing its own copy.
+        // `agents` can be well-formed JSON of the wrong type — an array, a string — in which case
+        // writing an object over it loses whatever it held. Absent is the only shape that means "empty".
         JsonObject listed;
 
         try
@@ -802,10 +951,9 @@ public static class EnrollCommand
             return Config;
         }
 
-        // The copied-repository refusal, asked of every row before any of them is written. It needs the
-        // catalogue, which is read here and not in the validation phase above. Asked in this loop rather
-        // than in the writing one because a refusal raised while writing leaves the repositories before
-        // it on disk. `Enrolment.AddAsync` applies the same rule for the single-repository path.
+        // The copied-repository refusal, asked of every row before any of them is written. Asked in this loop rather
+        // than in the writing one because a refusal raised while writing leaves the repositories before it on disk.
+        // `Enrolment.AddAsync` applies the same rule for the single-repository path.
         var copies = new List<string>();
 
         foreach (var entry in entries)
@@ -837,10 +985,9 @@ public static class EnrollCommand
         var nodeChanged = false;
         var written = 0;
 
-        // Collected so each can be started once the catalogue has been written. **Not started
-        // inside the loop**, because a start asks the broker to launch a role its catalogue does not
-        // yet name -- the same ordering the terminal's enrolment already keeps, and the same one its
-        // tests state: the files first, the start last.
+        // Collected so each can be started once the registry has been written. **Not started
+        // inside the loop**, because a start asks the broker to launch a role the registry does not
+        // yet include: the files first, the start last.
         var enrolled = new List<string>();
 
         foreach (var entry in entries)
@@ -859,13 +1006,17 @@ public static class EnrollCommand
             // decision receives what was read under the hold that writes it.
             RepositoryPlan Decide(string? launch, string? instructions)
             {
+                var identity = EnrollmentPlan.IdentityIn(launch);
+                var held = identity.Known ? listed[identity.ToString()] as JsonObject : null;
+
                 var decided = EnrollmentPlan.Describe(
                     entry,
                     launch,
                     instructions,
-                    listed.ContainsKey(entry.Agent),
-                    project?.Name.Value,
-                    nodeWorkspace: listed[entry.Agent]?["workspace"]?.GetValue<string>());
+                    held is not null,
+                    nodeWorkspace: held?["workspace"] is JsonValue where && where.TryGetValue<string>(out var path)
+                        ? path
+                        : null);
 
                 // Asked here, once the repository has said which agent it is and before either file is written, so a
                 // refused name leaves the repository as it was and the run stops saying why.
@@ -890,9 +1041,8 @@ public static class EnrollCommand
                 }
                 else
                 {
-                    // `plan` writes nothing, so both files are read plainly here. Holding them would
-                    // be a lock taken to describe a file and released before anything acted on it. Walked
-                    // first, as every read of a repository's files is (lens 2 run 126).
+                    // `plan` writes nothing, so both files are read plainly here. Walked first, as every read of a
+                    // repository's files is (lens 2 run 126).
                     var (launchRead, launchText) = LocalOpen.ReadText(launchPath, json: true);
 
                     if (launchRead is LocalOpenStatus.OffThisMachine or LocalOpenStatus.Changed)
@@ -902,8 +1052,7 @@ public static class EnrollCommand
                     }
 
                     // The instructions file is decided as the write decides it: a link is left alone with the
-                    // write's note and the plan carries on, read only as far as the write reads a declined one. It
-                    // refused the whole plan, a preview saying something other than what happens.
+                    // write's note and the plan carries on.
                     var declined = Enrolment.InstructionsDeclined(instructionsPath);
 
                     plan = Decide(
@@ -925,10 +1074,6 @@ public static class EnrollCommand
                 // Refused rather than merged into. Everything this cannot merge is somebody's
                 // own file in a shape it does not understand, and the failure of the alternative
                 // is silent: the entries it could not read are simply not in what gets written.
-                // Only the launch configuration refuses for its shape: the instructions file is declined with a note, in
-                // both modes. Either file held by another program, or one this account may not read, stops the run too,
-                // said in its own words, which name the file, rather than as a trace (review, lens 1 round 13, lens 3
-                // round 12).
                 await error.WriteLineAsync(
                     ex is IOException
                         ? $"{entry.Agent}: stopped — {OneSentence(ex.Message)}\n"
@@ -938,10 +1083,8 @@ public static class EnrollCommand
                         : $"{entry.Agent}: {launchPath} cannot be merged into — {OneSentence(ex.Message)}\n"
                           + "Fix or move it first; enrolling would replace what is there.").ConfigureAwait(false);
 
-                // Say where it stopped. Validation is hoisted ahead of every write so that a set is never
-                // half applied, but this refusal cannot be hoisted: knowing it means reading each
-                // repository's own launch configuration. The rows already done have printed themselves;
-                // the ones never reached are named, because silence makes them indistinguishable.
+                // Say where it stopped. The rows already done have printed themselves; the ones never reached are
+                // named, because silence makes them indistinguishable.
                 var unreached = entries
                     .SkipWhile(row => !ReferenceEquals(row, entry))
                     .Skip(1)
@@ -964,11 +1107,9 @@ public static class EnrollCommand
 
             if (LocalOpen.Entry(Path.Combine(entry.Workspace, ".git")) != LocalOpenStatus.Opened)
             {
-                // Said rather than refused, on the same terms as the worktree note below: `scan`
-                // only ever offers git repositories, so a directory without one arrived through a
-                // hand-edited manifest, and the person who typed the path may have a reading of it
-                // nobody here thought of. What must not happen is that it passes unremarked -- the
-                // file lands either way, and nothing afterwards makes that visible.
+                // Said rather than refused: a scan only ever offers git repositories, so a directory without one
+                // arrived through a surface naming a folder, and the person may have a reading of it nobody here
+                // thought of. What must not happen is that it passes unremarked.
                 await output.WriteLineAsync(
                     "  ! this is not a git repository. It will still be written into.")
                     .ConfigureAwait(false);
@@ -977,9 +1118,7 @@ public static class EnrollCommand
             if (IsWorktree(entry.Workspace))
             {
                 // Said rather than refused: a worktree is the same repository at another path, so
-                // this is almost certainly a mistake — but it is the person's directory and there
-                // may be a reading of it I have not thought of. What must not happen is that it
-                // passes unremarked, because nothing afterwards makes it visible.
+                // this is almost certainly a mistake — but it is the person's directory.
                 await output.WriteLineAsync(
                     "  ! this is a git worktree, not a repository of its own. Its .mcp.json is a\n" +
                     "    tracked file shared with the checkout it belongs to.").ConfigureAwait(false);
@@ -990,16 +1129,21 @@ public static class EnrollCommand
                 await output.WriteLineAsync($"  {note}").ConfigureAwait(false);
             }
 
+            if (project is not null)
+            {
+                await output.WriteLineAsync(
+                    $"  node.json: {(InProject(listed, plan.Identity, project.Name) ? "already in" : "include in")} "
+                    + $"{Quoting.Quoted(project.Name.Value)}").ConfigureAwait(false);
+            }
+
             if (!write)
             {
                 continue;
             }
 
-            // Through Enrolment, the one writer of these two files. This loop wrote them itself
-            // until the terminal needed to write them too, and two copies of a file write are how a
-            // surface and a command come to disagree about what makes a repository an agent.
-            // Keyed by the identity the plan decided, which is the one the repository now carries. Decide asked the same
-            // question before anything was written, so this refuses only if the two came to disagree.
+            // Through AgentsRegistry, the one writer of an agent's fields. Keyed by the identity the plan decided, which
+            // is the one the repository now carries. Decide asked the same question before anything was written, so
+            // this refuses only if the two came to disagree.
             var before = listed.ToJsonString();
 
             if (AgentsRegistry.Enrol(listed, plan.Identity, entry.Agent, entry.Workspace) is { } late)
@@ -1014,6 +1158,13 @@ public static class EnrollCommand
             if (project is not null && !AgentsRegistry.Include(listed, plan.Identity, project.Name))
             {
                 throw new InvalidOperationException($"{entry.Agent}: enrolled but not included in {project.Name}");
+            }
+
+            // A line a person typed while including it is theirs to give: recorded for that project only.
+            if (project is not null && entry.Owns is { Length: > 0 } owns
+                && !AgentsRegistry.SetOwns(listed, plan.Identity, project.Name, owns.Trim()))
+            {
+                throw new InvalidOperationException($"{entry.Agent}: included but its line was not recorded");
             }
 
             nodeChanged |= !string.Equals(before, listed.ToJsonString(), StringComparison.Ordinal);
@@ -1047,52 +1198,31 @@ public static class EnrollCommand
             }
         }
 
-        // **Let go before waiting on the node.** The hold above stops two runs losing each other's line, and it is over
-        // now the catalogue is written. Kept through the starts, it left the node reading "used by another process",
-        // holding the roles it had, and every start timing out as "its node did not start it" -- the node learns a new
-        // role by reading this very file.
+        // **Let go before waiting on the node.** The hold above stops two runs losing each other's agent, and it is
+        // over now the registry is written. Kept through the starts, it left the node reading "used by another process",
+        // and every start timing out -- the node learns a new inclusion by reading this very file.
         nodeHeld?.Dispose();
 
-        // **Enrolment is not finished until each agent has registered**, and it cannot register
-        // itself without running once: §12.3 makes registration the adapter's own act on attach, so
-        // the only honest way to leave one registered is to start it and let it do so. Until then
-        // §14 counts the name unroutable and every message type is refused, a Request as surely as
-        // any other, so a repository enrolled and never opened is not a quiet agent but one nothing
-        // can address.
-        //
-        // Last, after both files and the catalogue: a start asks the broker to launch a role, and
-        // the node cannot launch what its catalogue does not yet name.
+        // **Including is not finished until each agent has registered**, and it cannot register itself without
+        // running once: §12.3 makes registration the adapter's own act on attach. Last, after the registry: a start
+        // asks the broker to launch a role, and the node cannot launch what its registry does not include.
         var registered = await SettleAsync(
             project, enrolled, output, outcome, cancellationToken).ConfigureAwait(false);
 
-        // Step 1 names the node as well as the broker, and only when this run recorded consent
-        // for one. A run that wrote `unattended` into the catalogue and then said "start a
-        // broker" has described half a deployment: the repositories it just recorded as
-        // startable are startable by a process it never mentioned, so they sit there reading as
-        // available while work sent to them waits, never collected. The catalogue is named
-        // because a supervisor starts a process with no shell environment, and this is the one
-        // moment somebody has both facts in front of them.
-        //
-        // A machine is deployed as projects, and the logon entry `parley autostart install` writes serves
-        // every one, hosting each project's node from the catalogue its entry names -- or, on a machine with
-        // one project, from PARLEY_NODE_CONFIG when that is set, as `parley up` would. The entry is named as
-        // something to install only when `autostart status` does not already show it, because installing it
-        // again restarts the broker and ends every agent it started.
         var named = project?.Name.Value;
 
         const string Serve =
             "     Served at every logon by `parley autostart install`; a machine whose entry already serves the\n" +
             "     manifest (`parley autostart status` says) picks this up within seconds and needs nothing.\n";
 
-        // There is one catalogue per machine, so no step points a project at one.
+        // There is one registry per machine, so no step points a project at one.
         var start = named is null
-            ? "  1. Name the project these repositories answer in, on the first screen of:\n" +
-              "       parley\n" +
-              Serve
+            ? "  1. Include each in a project, by picking it in the terminal or the web console, or with:\n" +
+              "       parley enroll <folder> --into <project>\n"
             : $"  1. A broker{(nodeChanged ? " and this machine's node" : string.Empty)} for {named}.\n" + Serve;
 
-        // Enrolment starts each agent, so the only step for the person is chasing whichever did not come up.
-        var unsettled = enrolled.Count - registered;
+        // Including starts each agent, so the only step for the person is chasing whichever did not come up.
+        var unsettled = named is null ? 0 : enrolled.Count - registered;
 
         var chase = unsettled > 0
             ? $"  2. {unsettled} of {enrolled.Count} did not register above. Open those repositories,\n"
@@ -1114,8 +1244,228 @@ public static class EnrollCommand
         return 0;
     }
 
+    /// <summary>Whether the registry already includes an agent in a project.</summary>
+    private static bool InProject(JsonObject agents, AgentIdentity identity, ProjectName project) =>
+        identity.Known
+        && agents[identity.ToString()] is JsonObject agent
+        && agent["projects"] is JsonObject projects
+        && projects.ContainsKey(project.Value);
+
+    /// <summary>Takes this machine's agent out of one project, and changes nothing else.</summary>
+    /// <param name="folder">The checkout.</param>
+    /// <param name="project">The project it leaves, which need no longer be one this machine names.</param>
+    /// <param name="nodeConfig">This machine's registry.</param>
+    /// <param name="output">Where to report.</param>
+    /// <param name="error">Where to say why not.</param>
+    /// <param name="manifestPath">The machine's root, for the gate.</param>
+    /// <param name="cancellationToken">Stops the work.</param>
+    /// <returns>The exit code.</returns>
+    /// <remarks>
+    /// <b>A project that is gone can still be left.</b> A membership outlives the project it names when the project is
+    /// removed or renamed, and leaving is how a person tidies it, so the name is read as a name and not looked up.
+    /// </remarks>
+    private static async Task<int> LeaveAsync(
+        string? folder,
+        string project,
+        Resolved nodeConfig,
+        TextWriter output,
+        TextWriter error,
+        string? manifestPath,
+        CancellationToken cancellationToken)
+    {
+        if (folder is null || !ProjectName.TryCreate(project, out var name))
+        {
+            return await UsageAsync(error).ConfigureAwait(false);
+        }
+
+        return await EditRegistryAsync(
+            folder,
+            nodeConfig,
+            output,
+            error,
+            manifestPath,
+            (agents, identity) => AgentsRegistry.Exclude(agents, identity, name)
+                ? null
+                : $"it is not in {Quoting.Quoted(name.Value)} on this machine. Nothing was changed.",
+            $"Left {Quoting.Quoted(name.Value)} on this machine. Its other projects, its name and the repository are as they were.",
+            cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Gives an enrolled agent a new name on this machine.</summary>
+    private static Task<int> RenameAsync(
+        string folder,
+        string name,
+        Resolved nodeConfig,
+        TextWriter output,
+        TextWriter error,
+        string? manifestPath,
+        CancellationToken cancellationToken) =>
+        EditRegistryAsync(
+            folder,
+            nodeConfig,
+            output,
+            error,
+            manifestPath,
+            (agents, identity) => AgentsRegistry.Rename(agents, identity, name),
+            $"Renamed it {Quoting.Quoted(name)} on this machine. Every project it is in sees the new name from its "
+            + "next start, with nothing it said or was asked lost.",
+            cancellationToken);
+
+    /// <summary>Removes an agent from this machine's registry; refused while it is in a project.</summary>
+    private static Task<int> ForgetAsync(
+        string folder,
+        Resolved nodeConfig,
+        TextWriter output,
+        TextWriter error,
+        string? manifestPath,
+        CancellationToken cancellationToken) =>
+        EditRegistryAsync(
+            folder,
+            nodeConfig,
+            output,
+            error,
+            manifestPath,
+            AgentsRegistry.Forget,
+            "Removed it from this machine's registry. The repository is as it was.",
+            cancellationToken);
+
+    /// <summary>One change to one enrolled agent in this machine's registry, found by the identity its checkout declares.</summary>
+    /// <param name="folder">The checkout.</param>
+    /// <param name="nodeConfig">This machine's registry.</param>
+    /// <param name="output">Where to report.</param>
+    /// <param name="error">Where to say why not.</param>
+    /// <param name="manifestPath">The machine's root, for the gate.</param>
+    /// <param name="act">The change, which says why not or returns null when it was made.</param>
+    /// <param name="done">What to say once it is written.</param>
+    /// <param name="cancellationToken">Stops the work.</param>
+    /// <returns>The exit code.</returns>
+    /// <remarks>
+    /// <para>
+    /// <b>The repository is read and never written.</b> Leaving, renaming and forgetting are this machine's business,
+    /// and the repository's file is shared by every machine with a copy.
+    /// </para>
+    /// <para>
+    /// <b>An agent enrolled from another folder is refused rather than changed.</b> Its entry names that folder, and
+    /// a change asked of this one would be a change to an agent the person was not looking at.
+    /// </para>
+    /// </remarks>
+    private static async Task<int> EditRegistryAsync(
+        string folder,
+        Resolved nodeConfig,
+        TextWriter output,
+        TextWriter error,
+        string? manifestPath,
+        Func<JsonObject, AgentIdentity, string?> act,
+        string done,
+        CancellationToken cancellationToken)
+    {
+        if (!LocalOpen.FolderThere(folder))
+        {
+            await error.WriteLineAsync($"{folder} is not a directory.").ConfigureAwait(false);
+
+            return Usage;
+        }
+
+        if (!LaunchConfiguration.TryRead(folder, out var declared, out var unreadable))
+        {
+            await error.WriteLineAsync($"{unreadable} Nothing was changed.").ConfigureAwait(false);
+
+            return Config;
+        }
+
+        if (!declared.Identity.Known)
+        {
+            await error.WriteLineAsync(
+                $"{folder} declares no {LaunchConfiguration.IdentityMember}, so it is not enrolled. Nothing was changed.")
+                .ConfigureAwait(false);
+
+            return Config;
+        }
+
+        using var gate = await Catalogues.GateAsync(manifestPath, cancellationToken).ConfigureAwait(false);
+
+        var nodePath = ResolveNodeConfig(nodeConfig.Value);
+
+        using var held = await Enrolment.HoldAsync(nodePath, cancellationToken).ConfigureAwait(false);
+
+        JsonObject? node;
+
+        try
+        {
+            node = held is null
+                ? ReadNode(nodePath)
+                : ReadNodeText(await Enrolment.ReadHeldAsync(held, cancellationToken).ConfigureAwait(false));
+        }
+        catch (InvalidDataException)
+        {
+            node = null;
+        }
+
+        JsonObject agents;
+
+        try
+        {
+            agents = node is null
+                ? throw new InvalidDataException("not readable JSON")
+                : Enrolment.AgentsOf(node, nodePath);
+        }
+        catch (InvalidDataException)
+        {
+            await error.WriteLineAsync(
+                $"{nodePath} cannot be read as this machine's registry. Fix or move it first. Nothing was changed.")
+                .ConfigureAwait(false);
+
+            return Config;
+        }
+
+        if (agents[declared.Identity.ToString()] is not JsonObject entry)
+        {
+            await error.WriteLineAsync($"{folder} is not enrolled on this machine. Nothing was changed.")
+                .ConfigureAwait(false);
+
+            return Config;
+        }
+
+        if (entry["workspace"] is JsonValue listedAt
+            && listedAt.TryGetValue<string>(out var elsewhere)
+            && !WorkspacePath.SameRepository(elsewhere, folder))
+        {
+            await error.WriteLineAsync(
+                $"this agent is enrolled from {Quoting.Flat(elsewhere)}, not {Quoting.Flat(folder)}. Enrol this folder "
+                + "to repoint it. Nothing was changed.").ConfigureAwait(false);
+
+            return Config;
+        }
+
+        if (act(agents, declared.Identity) is { } refused)
+        {
+            await error.WriteLineAsync($"{Quoting.Flat(folder)}: {refused}").ConfigureAwait(false);
+
+            return Config;
+        }
+
+        try
+        {
+            await Enrolment.OverwriteHeldAsync(
+                held,
+                nodePath,
+                node!.ToJsonString(SerialisationOptions.Indented) + "\n",
+                cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            await error.WriteLineAsync($"Could not write {nodePath}: {ex.Message}").ConfigureAwait(false);
+
+            return IoError;
+        }
+
+        await output.WriteLineAsync(done).ConfigureAwait(false);
+
+        return 0;
+    }
+
     /// <summary>
-    /// Finds the node catalogue this machine actually reads.
+    /// Finds this machine's Agents registry.
     /// </summary>
     /// <remarks>
     /// Writing consent into a file the node does not read would leave a repository listed,
@@ -1124,10 +1474,8 @@ public static class EnrollCommand
     /// </remarks>
     private static string ResolveNodeConfig(string? resolved)
     {
-        // Already resolved by the entry point, which applied the whole precedence chain including
-        // the selected project. Reading the environment again here would be a second resolution of
-        // one setting, and two of those disagree eventually — silently, and about which file
-        // consent is written into.
+        // Already resolved by the entry point, which applied the whole precedence chain. Reading the environment again
+        // here would be a second resolution of one setting, and two of those disagree eventually.
         if (!string.IsNullOrWhiteSpace(resolved))
         {
             return resolved;
@@ -1138,9 +1486,9 @@ public static class EnrollCommand
         return string.IsNullOrWhiteSpace(configured) ? NodeCatalogue.DefaultFileName : configured;
     }
 
-    /// <summary>The catalogue a held handle holds, or null when it cannot be read.</summary>
+    /// <summary>The registry a held handle holds, or null when it cannot be read.</summary>
     /// <param name="text">What the file holds.</param>
-    /// <returns>The catalogue, an empty one for an empty file, or null when it is not readable.</returns>
+    /// <returns>The registry, an empty one for an empty file, or null when it is not readable.</returns>
     /// <remarks>
     /// Split from <see cref="ReadNode"/> so that a read through an exclusive handle answers exactly
     /// what a read by path answers. Two parsers agree until one of them is edited.
@@ -1163,12 +1511,12 @@ public static class EnrollCommand
     }
 
     /// <summary>
-    /// Reads the node catalogue, refusing rather than starting from blank.
+    /// Reads the registry, refusing rather than starting from blank.
     /// </summary>
-    /// <param name="path">The catalogue file.</param>
-    /// <returns>The catalogue, or null when the file is there and cannot be read.</returns>
+    /// <param name="path">The registry file.</param>
+    /// <returns>The registry, or null when the file is there and cannot be read.</returns>
     /// <remarks>
-    /// An unreadable file is not an empty one, and treating it as one destroys it: the catalogue is the
+    /// An unreadable file is not an empty one, and treating it as one destroys it: the registry is the
     /// operator's only record of which repositories may be started with nobody watching.
     /// <see cref="NodeCatalogue"/> returns empty on a parse failure because it only reads; this writes.
     /// </remarks>
@@ -1220,3 +1568,16 @@ public static class EnrollCommand
     // one printed two after half of them.
     private static string OneSentence(string reason) => reason.TrimEnd().TrimEnd('.') + ".";
 }
+
+/// <summary>One agent in this machine's Agents registry, as a surface offers it for a project.</summary>
+/// <param name="Row">The row to hand <see cref="EnrollCommand.EnrolAsync"/> to include it, or null when it cannot be.</param>
+/// <param name="Identity">Which agent, or the default when the entry's key is not an identity.</param>
+/// <param name="Name">What this machine calls it, or null when the entry cannot be used.</param>
+/// <param name="Projects">The projects it is already in on this machine.</param>
+/// <param name="Problem">Why it cannot be included, or null.</param>
+public sealed record RegisteredAgent(
+    EnrollmentEntry? Row,
+    AgentIdentity Identity,
+    string? Name,
+    IReadOnlyList<string> Projects,
+    string? Problem);

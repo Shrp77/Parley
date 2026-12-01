@@ -106,7 +106,7 @@ public sealed class ProbeThreeTests : IAsyncDisposable
                 $$"""
                 {
                   "mcpServers": {
-                    "parley-alpha": { "command": "parley-mcp", "env": { "PARLEY_AGENT": "stock" } }
+                    "parley": { "command": "parley-mcp" }
                   },
                   "{{LaunchConfiguration.IdentityMember}}": "{{identity}}"
                 }
@@ -189,7 +189,7 @@ public sealed class ProbeThreeTests : IAsyncDisposable
         var servers = (JsonObject)JsonNode.Parse(
             await File.ReadAllTextAsync(launch, TestContext.Current.CancellationToken))!["mcpServers"]!;
 
-        Assert.NotNull(servers["parley-acme"]);
+        Assert.NotNull(servers["parley"]);
     }
 
     [Fact]

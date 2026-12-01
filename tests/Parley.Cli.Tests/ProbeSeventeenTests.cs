@@ -5,19 +5,14 @@ using Xunit;
 namespace Parley.Cli.Tests;
 
 /// <summary>
-/// Which agent an entry is for, when a repository is several.
+/// Which agent a repository is, when it answers in several projects.
 /// </summary>
 /// <remarks>
 /// <para>
-/// Identity is the single thing this protocol makes unforgeable — it comes from the launch environment
-/// and from nowhere else, so the file this feature writes <i>is</i> the identity. Multiplying the
-/// entries multiplies the ways one can be attributed to the wrong agent, and the two that matter are
-/// a withdrawal taking the wrong one and a re-enrolment renaming one without saying so.
-/// </para>
-/// <para>
-/// The hard case is deliberate and legitimate: two projects may use the <i>same</i> name for one
-/// repository, because names collide freely across projects. So "the names match" cannot be what
-/// decides which entry a withdrawal takes.
+/// Identity is the single thing this protocol makes unforgeable. Since the Agents registry (SPEC.md §4.1.2) an agent has
+/// one name on a machine, held in that machine's registry, and every project it is in sees that name; the repository's
+/// file says only which agent it is. So the ways one can be attributed to the wrong agent are a second name slipped in
+/// while including it somewhere, and a name read out of a file somebody else wrote.
 /// </para>
 /// </remarks>
 [Integration]
@@ -47,6 +42,8 @@ public sealed class ProbeSeventeenTests : IDisposable
 
     private string LaunchFile => Path.Combine(Workspace, ".mcp.json");
 
+    private string Registry => Path.Combine(_root, "node.json");
+
     private Task<Enrolment.Outcome> EnrolAsync(string project, string agent) =>
         Enrolment.AddAsync(
             new EnrollmentEntry(Workspace, agent, "Carts and totals.", Unattended: false)
@@ -54,47 +51,23 @@ public sealed class ProbeSeventeenTests : IDisposable
                 Enroll = true,
             },
             project,
-            Path.Combine(_root, $"{project}-node.json"),
+            Registry,
             Path.Combine(Workspace, "CLAUDE.md"),
             TestContext.Current.CancellationToken);
 
-    private async Task<JsonObject> ServersAsync() =>
-        (JsonObject)JsonNode.Parse(
-            await File.ReadAllTextAsync(LaunchFile, TestContext.Current.CancellationToken))!["mcpServers"]!;
-
     [Fact]
-    public async Task Two_projects_may_use_one_name_for_one_repository()
+    public async Task Two_projects_see_one_name_for_one_repository()
     {
-        // Legitimate and load-bearing: SPEC.md §4.1 says names collide freely across projects,
-        // because they are different files. A refusal here would be this tooling inventing a global
-        // naming rule the protocol spent its design avoiding.
+        // The registry holds one name per agent, so including it in a second project gives it no second name.
         await EnrolAsync("alpha", "orders");
         await EnrolAsync("beta", "orders");
 
-        var servers = await ServersAsync();
+        var agents = (JsonObject)JsonNode.Parse(
+            await File.ReadAllTextAsync(Registry, TestContext.Current.CancellationToken))!["agents"]!;
+        var agent = Assert.Single(agents).Value!;
 
-        Assert.Equal(
-            ["parley-alpha", "parley-beta"],
-            servers.Select(pair => pair.Key).OrderBy(key => key, StringComparer.Ordinal));
-
-        Assert.Equal("orders", servers["parley-alpha"]!["env"]!["PARLEY_AGENT"]!.GetValue<string>());
-        Assert.Equal("orders", servers["parley-beta"]!["env"]!["PARLEY_AGENT"]!.GetValue<string>());
-    }
-
-    [Fact]
-    public async Task Withdrawing_when_both_names_match_still_takes_only_the_named_project()
-    {
-        // **The case the name-matching guard cannot decide.** That guard exists because a withdrawal
-        // once removed a different agent's entry and reported success — and here both entries name
-        // the same agent, so it agrees with either. Only the project can tell them apart.
-        await EnrolAsync("alpha", "orders");
-        await EnrolAsync("beta", "orders");
-
-        await Enrolment.WithdrawAsync(
-            Workspace, "orders", "beta", Path.Combine(_root, "beta-node.json"),
-            TestContext.Current.CancellationToken);
-
-        Assert.Equal(["parley-alpha"], (await ServersAsync()).Select(pair => pair.Key));
+        Assert.Equal("orders", agent["name"]!.GetValue<string>());
+        Assert.Equal(["alpha", "beta"], ((JsonObject)agent["projects"]!).Select(pair => pair.Key).Order(StringComparer.Ordinal));
     }
 
     [Fact]
@@ -107,32 +80,27 @@ public sealed class ProbeSeventeenTests : IDisposable
 
         var before = await File.ReadAllTextAsync(LaunchFile, TestContext.Current.CancellationToken);
 
-        var refused = await Assert.ThrowsAsync<InvalidDataException>(() => EnrolAsync("alpha", "sales"));
+        var refused = await Assert.ThrowsAsync<InvalidDataException>(() => EnrolAsync("beta", "sales"));
 
         Assert.Contains("'orders'", refused.Message, StringComparison.Ordinal);
         Assert.Equal(before, await File.ReadAllTextAsync(LaunchFile, TestContext.Current.CancellationToken));
     }
 
     [Fact]
-    public async Task The_name_written_is_the_one_asked_for_and_never_the_one_already_in_the_file()
+    public async Task A_name_in_a_file_somebody_else_wrote_is_never_taken()
     {
-        // The merge reads the existing entry to decide where to write. If any of it leaked into what
-        // gets written, a repository could keep an identity somebody had just changed — and identity
-        // is the one thing this protocol refuses to let anything but the launch decide.
+        // The merge reads the existing file to decide what to write. A name in it is a file from before the registry, and
+        // taking it would let whoever wrote the file choose what this agent is called on this machine.
         await File.WriteAllTextAsync(
             LaunchFile,
             """
-            { "mcpServers": { "parley-alpha": { "command": "parley-mcp", "env": {
-                "PARLEY_AGENT": "somebody-else", "PARLEY_PROJECT": "alpha",
-                "PARLEY_OWNS": "Something else entirely." } } } }
+            { "mcpServers": { "parley": { "command": "parley-mcp", "env": {
+                "PARLEY_AGENT": "somebody-else", "PARLEY_OWNS": "Something else entirely." } } } }
             """,
             TestContext.Current.CancellationToken);
 
-        await EnrolAsync("alpha", "orders");
+        await Assert.ThrowsAsync<InvalidDataException>(() => EnrolAsync("alpha", "orders"));
 
-        var env = (await ServersAsync())["parley-alpha"]!["env"]!;
-
-        Assert.Equal("orders", env["PARLEY_AGENT"]!.GetValue<string>());
-        Assert.Equal("Carts and totals.", env["PARLEY_OWNS"]!.GetValue<string>());
+        Assert.False(File.Exists(Registry), "a refused enrolment wrote the registry");
     }
 }

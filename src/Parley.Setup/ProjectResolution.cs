@@ -201,7 +201,7 @@ public static class ProjectResolution
         if (present.Count == 1)
         {
             project = present[0];
-            source = "from this repository's .mcp.json";
+            source = "this repository's project on this machine";
             problem = null;
 
             return true;

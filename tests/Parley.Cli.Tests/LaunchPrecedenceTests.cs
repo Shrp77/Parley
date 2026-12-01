@@ -24,11 +24,12 @@ public sealed class LaunchPrecedenceTests
         (JsonObject)JsonNode.Parse(json)!["mcpServers"]!;
 
     [Fact]
-    public void A_repository_in_no_project_at_all_gets_the_derived_key()
+    public void A_repository_with_no_entry_lands_on_the_plain_key()
     {
+        // Nothing writes a key per project any more (SPEC.md §4.1.2): the one entry sits under the plain key.
         var (key, existing) = LaunchEntries.Landing(null, "alpha");
 
-        Assert.Equal("parley-alpha", key);
+        Assert.Equal("parley", key);
         Assert.Null(existing);
     }
 
@@ -63,18 +64,17 @@ public sealed class LaunchPrecedenceTests
     }
 
     [Fact]
-    public void A_legacy_entry_pinned_elsewhere_is_left_alone_and_a_new_entry_is_added()
+    public void A_legacy_entry_pinned_elsewhere_is_not_the_entry_for_another_project()
     {
-        // A repository answering in alpha, being enrolled in beta. The alpha entry is not the
-        // landing site: it is somebody's working configuration for a different roster.
-        var (key, existing) = LaunchEntries.Landing(
+        // An old file answering in alpha, asked about beta. The alpha entry is not beta's: it is somebody's working
+        // configuration for a different roster, and nothing may be written there on beta's behalf.
+        var (_, existing) = LaunchEntries.Landing(
             Servers("""
                 { "mcpServers": { "parley": { "command": "parley-mcp", "env": {
                     "PARLEY_AGENT": "orders", "PARLEY_PROJECT": "alpha" } } } }
                 """),
             "beta");
 
-        Assert.Equal("parley-beta", key);
         Assert.Null(existing);
     }
 
@@ -165,7 +165,7 @@ public sealed class LaunchPrecedenceTests
             Servers("""{ "mcpServers": { "some-other-server": { "command": "whatever" } } }"""),
             "alpha");
 
-        Assert.Equal("parley-alpha", key);
+        Assert.Equal("parley", key);
         Assert.Null(existing);
     }
 }

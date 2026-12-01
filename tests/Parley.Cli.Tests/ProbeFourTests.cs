@@ -127,18 +127,15 @@ public sealed class ProbeFourTests : IDisposable
     }
 
     [Fact]
-    public void A_project_name_at_its_full_length_survives_the_round_trip()
+    public void A_project_name_at_its_full_length_is_read_back_out_of_an_old_key()
     {
-        // 32 characters is the grammar's ceiling, so the key is 39. Nothing here truncates, but the
-        // check is cheap and the failure would be a repository whose entry nobody can find again.
+        // 32 characters is the grammar's ceiling, so an old file's key is 39. Nothing here truncates, but the
+        // check is cheap and the failure would be a membership the move cannot find again.
         var longest = "a" + new string('b', 31);
 
         Assert.True(ProjectName.IsValid(longest));
 
-        var key = LaunchKey.For(longest);
-
-        Assert.Equal(longest, LaunchKey.ProjectOf(key));
-        Assert.True(LaunchKey.IsOurs(key));
+        Assert.Equal(longest, LaunchConfiguration.ProjectOfOldKey(LaunchConfiguration.OldEntryPrefix + longest));
     }
 
     [Fact]

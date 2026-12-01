@@ -62,6 +62,10 @@ public sealed class EnrolmentTests : IDisposable
     private static EnrollmentEntry Entry(string agent, string workspace) =>
         new(workspace, agent, null, Unattended: true) { Enroll = true };
 
+    private async Task<bool> HasEntryAsync() =>
+        ((JsonObject)JsonNode.Parse(await File.ReadAllTextAsync(LaunchFile, TestContext.Current.CancellationToken))!
+            ["mcpServers"]!).ContainsKey(LaunchConfiguration.EntryKey);
+
     [Fact]
     public async Task Adding_writes_the_launch_configuration_and_the_catalogue_entry()
     {
@@ -73,21 +77,21 @@ public sealed class EnrolmentTests : IDisposable
             TestContext.Current.CancellationToken);
 
         var launch = JsonNode.Parse(await File.ReadAllTextAsync(LaunchFile, TestContext.Current.CancellationToken))!;
-        var env = launch["mcpServers"]!["parley-acme"]!["env"]!;
 
-        Assert.Equal("orders", env["PARLEY_AGENT"]!.GetValue<string>());
-        Assert.Equal("acme", env["PARLEY_PROJECT"]!.GetValue<string>());
+        // The one plain entry, naming nothing (SPEC.md §4.1.2).
+        Assert.True(JsonNode.DeepEquals(
+            new JsonObject { ["command"] = EnrollmentPlan.AdapterCommand }, launch["mcpServers"]![LaunchConfiguration.EntryKey]));
 
-        // **The catalogue is keyed by the identity the enrolment minted, not by the role**. A role
-        // is what one project calls this checkout, and the catalogue has no projects in it; the identity
-        // is written into the repository, which is where the node reads it back from.
+        // **The registry is keyed by the identity the enrolment minted, not by the role**, and holds the name, the
+        // folder and the project; the identity is written into the repository, which is where the adapter reads it.
         var identity = AgentIdentity.Read(launch[LaunchConfiguration.IdentityMember]!.GetValue<string>());
 
         var catalogue = JsonNode.Parse(await File.ReadAllTextAsync(CatalogueFile, TestContext.Current.CancellationToken))!;
+        var agent = catalogue["agents"]![identity.ToString()]!;
 
-        Assert.Equal(
-            Workspace,
-            catalogue["agents"]![identity.ToString()]!["workspace"]!.GetValue<string>());
+        Assert.Equal(Workspace, agent["workspace"]!.GetValue<string>());
+        Assert.Equal("orders", agent["name"]!.GetValue<string>());
+        Assert.NotNull(agent["projects"]!["acme"]);
 
         Assert.Contains(LaunchFile, outcome.Written);
         Assert.Contains(CatalogueFile, outcome.Written);
@@ -166,14 +170,14 @@ public sealed class EnrolmentTests : IDisposable
             Workspace, "orders@test", "acme", CatalogueFile, AgentIdentity.Mint(), TestContext.Current.CancellationToken);
 
         Assert.Contains(refused.Notes, note => note.Contains("another agent's repository", StringComparison.Ordinal));
-        Assert.Contains("parley-acme", await File.ReadAllTextAsync(LaunchFile, TestContext.Current.CancellationToken), StringComparison.Ordinal);
+        Assert.True(await HasEntryAsync(), "another identity's withdrawal took this repository's entry");
         Assert.Contains(own.ToString(), await File.ReadAllTextAsync(CatalogueFile, TestContext.Current.CancellationToken), StringComparison.Ordinal);
 
         // The agent the registry knows by this repository's own identity is withdrawn as before.
         await Enrolment.WithdrawAsync(
             Workspace, "orders@test", "acme", CatalogueFile, own, TestContext.Current.CancellationToken);
 
-        Assert.DoesNotContain("parley-acme", await File.ReadAllTextAsync(LaunchFile, TestContext.Current.CancellationToken), StringComparison.Ordinal);
+        Assert.False(await HasEntryAsync(), "its own withdrawal left the entry");
         Assert.DoesNotContain(own.ToString(), await File.ReadAllTextAsync(CatalogueFile, TestContext.Current.CancellationToken), StringComparison.Ordinal);
     }
 
@@ -188,7 +192,7 @@ public sealed class EnrolmentTests : IDisposable
         var launch = JsonNode.Parse(await File.ReadAllTextAsync(LaunchFile, TestContext.Current.CancellationToken))!;
         var own = launch[LaunchConfiguration.IdentityMember]!.GetValue<string>();
 
-        Assert.True(launch["mcpServers"]!.AsObject().Remove("parley-acme"));
+        Assert.True(launch["mcpServers"]!.AsObject().Remove(LaunchConfiguration.EntryKey));
         await File.WriteAllTextAsync(LaunchFile, launch.ToJsonString(), TestContext.Current.CancellationToken);
 
         var refused = await Enrolment.WithdrawAsync(
@@ -367,34 +371,31 @@ public sealed class EnrolmentTests : IDisposable
     }
 
     [Fact]
-    public async Task Adding_a_repository_that_belongs_to_another_project_leaves_that_entry_alone()
+    public async Task Adding_a_repository_to_a_second_project_changes_no_repository_file()
     {
-        // **A refusal until 009, changed deliberately.** A repository several product lines depend
-        // on had to pick one set of peers, because brokers do not federate and the project it
-        // joined was the only roster it could answer in. What the old refusal was really about --
-        // one identity moved out of a deployment silently -- is still refused; a second entry
-        // beside the first moves nothing, and this asserts exactly that.
+        // A repository several product lines depend on answers in each of their projects. Since the Agents registry
+        // (SPEC.md §4.1.2) the second project is one more inclusion on this machine, and the repository, which every
+        // machine shares, is not told.
         await Enrolment.AddAsync(
             Entry("orders", Workspace), "acme", CatalogueFile, InstructionsFile,
             TestContext.Current.CancellationToken);
 
-        var before = (JsonObject)JsonNode.Parse(
-            await File.ReadAllTextAsync(LaunchFile, TestContext.Current.CancellationToken))!["mcpServers"]!;
+        var launch = await File.ReadAllBytesAsync(LaunchFile, TestContext.Current.CancellationToken);
+        var instructions = await File.ReadAllBytesAsync(InstructionsFile, TestContext.Current.CancellationToken);
 
-        await Enrolment.AddAsync(
-            Entry("orders", Workspace), "other", Path.Combine(_root, "other-node.json"), InstructionsFile,
+        var outcome = await Enrolment.AddAsync(
+            Entry("orders", Workspace), "other", CatalogueFile, InstructionsFile,
             TestContext.Current.CancellationToken);
 
-        var after = (JsonObject)JsonNode.Parse(
-            await File.ReadAllTextAsync(LaunchFile, TestContext.Current.CancellationToken))!["mcpServers"]!;
+        Assert.Equal(launch, await File.ReadAllBytesAsync(LaunchFile, TestContext.Current.CancellationToken));
+        Assert.Equal(instructions, await File.ReadAllBytesAsync(InstructionsFile, TestContext.Current.CancellationToken));
+        Assert.Equal([CatalogueFile], outcome.Written);
 
-        Assert.Equal(
-            ["parley-acme", "parley-other"],
-            after.Select(pair => pair.Key).OrderBy(key => key, StringComparer.Ordinal));
+        var agents = (JsonObject)JsonNode.Parse(
+            await File.ReadAllTextAsync(CatalogueFile, TestContext.Current.CancellationToken))!["agents"]!;
+        var projects = (JsonObject)Assert.Single(agents).Value!["projects"]!;
 
-        Assert.True(
-            JsonNode.DeepEquals(before["parley-acme"], after["parley-acme"]),
-            "the first project's entry changed when the second was added");
+        Assert.Equal(["acme", "other"], projects.Select(pair => pair.Key).Order(StringComparer.Ordinal));
     }
 
     [Fact]

@@ -8,54 +8,56 @@
 
 
 <p class="lede">
-    Prefer to point at a folder? <a href="/?tab=agents&amp;project=@Model.Project">Register from the agents page</a> instead.
-    This page is for writing the file yourself. An agent's name comes from its launch configuration and nowhere else.
-    No call can supply it, so a sender cannot forge the agent it claims to be. This page can only tell you what to write.
+    Prefer to point at a folder, or to pick an agent already on this machine?
+    <a href="/?tab=agents&amp;project=@Model.Project">Register from the agents page</a> instead.
+    This page is for doing it by hand. An agent's name is this machine's to give, in its Agents registry, and nowhere else.
+    No call can supply it, so a sender cannot forge the agent it claims to be.
 </p>
 
 @* Three steps, each its own card, so the page reads as a list of things to do rather than a run of paragraphs. *@
 <section class="card-section register-step" aria-labelledby="step-name">
-    <h2 id="step-name">1. Name the agent in the repository</h2>
+    <h2 id="step-name">1. Say which agent the repository is</h2>
 
     <p>Put this in <code>.mcp.json</code> at the root of the repository that will act as the agent:</p>
 
 <pre><code>{
+  "parleyAgentId": "&lt;a new identity, written once&gt;",
   "mcpServers": {
-    "parley-@Model.Project": {
-      "command": "parley-mcp",
-      "env": {
-        "PARLEY_AGENT": "&lt;a short name, lower case&gt;",
-        "PARLEY_PROJECT": "@Model.Project"
-      }
+    "parley": {
+      "command": "parley-mcp"
     }
   }
 }</code></pre>
 
     <ul class="register-notes">
         <li>
-            A repository in several projects holds one entry for each, each under its own key. Leave an existing
-            <code>parley</code> entry as it is.
+            The file names no project and no name, and it is the same on every machine. Leave every other server in it as
+            it is.
         </li>
         <li>
-            If this machine does not name the project, use <code>"PARLEY_BROKER": "@Model.Endpoint"</code> in place of
-            <code>PARLEY_PROJECT</code>.
+            The identity is written once and kept: it is what makes the repository the same agent after a move.
+            <code>parley enroll &lt;folder&gt;</code> writes it for you when the file has none.
         </li>
         <li>
             What the repository owns is not written by hand. The agent reports it once it has registered, and you can
             review and change it under <a href="/Projects/Ownership?project=@Model.Project">Review ownership</a>.
         </li>
         <li>
-            That file is usually tracked, so <strong>which branch is checked out decides whether the agent exists</strong>.
-            On a branch without the entry the agent is absent, and nothing reports it. Put the entry on the
+            That file is usually tracked, so <strong>which branch is checked out decides whether the agent's tools load</strong>.
+            On a branch without the entry the session has no Parley tools, and nothing reports it. Put the entry on the
             branch everything else is cut from.
         </li>
     </ul>
 </section>
 
 <section class="card-section register-step" aria-labelledby="step-open">
-    <h2 id="step-open">2. Open the repository</h2>
+    <h2 id="step-open">2. Enrol it on this machine, in this project</h2>
 
-    <p>Start a session in that repository. Attaching registers the agent.</p>
+    <p>On the machine the repository is checked out on, run:</p>
+
+<pre><code>parley enroll &lt;folder&gt; --name &lt;a short name, lower case&gt; --into @Model.Project</code></pre>
+
+    <p>That records the name and the project in this machine's registry, and starts the agent once so that it registers.</p>
 </section>
 
 <section class="card-section register-step" aria-labelledby="step-confirm">
@@ -64,7 +66,7 @@
     <p>
         Go to <a href="/?tab=agents&amp;project=@Model.Project">this project's agents</a>.
         The new name appears there once its session has attached. If it does not, the session's own output says why.
-        A repository already open when the file was written needs reopening.
+        A repository already open before it was enrolled needs reopening.
     </p>
 </section>
 

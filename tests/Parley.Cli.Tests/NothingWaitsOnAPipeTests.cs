@@ -89,7 +89,7 @@ public sealed class NothingWaitsOnAPipeTests : IDisposable
         var workspace = Workspace("orders", linked ? Linked : Piped);
         _ = Directory.CreateDirectory(Path.Combine(workspace, ".git"));
 
-        Assert.Empty(await Promptly(() => RepositoryProjects.Read(workspace)));
+        Assert.Empty(await Promptly(() => RepositoryProjects.Read(workspace, Path.Combine(_root.FullName, "node.json"))));
     }
 
     [Theory]

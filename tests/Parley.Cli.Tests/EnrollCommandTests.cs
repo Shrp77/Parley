@@ -249,7 +249,13 @@ public sealed class EnrollCommandTests : IDisposable
         var launch = await File.ReadAllTextAsync(
             Path.Combine(Checkouts, "Acme.Orders", ".mcp.json"), TestContext.Current.CancellationToken);
 
-        Assert.Contains("\"PARLEY_AGENT\": \"acme-orders\"", launch, StringComparison.Ordinal);
+        // The one plain entry, and the name in this machine's registry rather than in the repository (SPEC.md §4.1.2).
+        Assert.Contains("\"parley\": {", launch, StringComparison.Ordinal);
+        Assert.DoesNotContain("acme-orders", launch, StringComparison.Ordinal);
+        Assert.Contains(
+            "\"name\": \"acme-orders\"",
+            await File.ReadAllTextAsync(NodePath, TestContext.Current.CancellationToken),
+            StringComparison.Ordinal);
         Assert.Contains(
             "The roster has not been read yet",
             await File.ReadAllTextAsync(
