@@ -131,6 +131,19 @@ public sealed class WorkToCarryOnTests : IDisposable
     }
 
     [Fact]
+    public async Task More_requests_of_its_own_than_owed_in_one_conversation_take_nothing_from_another()
+    {
+        // In "rounding" billing owes one and has asked twice: nothing to tell there, and the spare excuse must not reach
+        // "stock-levels", where it owes one and has asked nothing.
+        _ = await CollectedAsync(Orders, Billing, "rounding", "is the total gross or net?");
+        _ = await CollectedAsync(Billing, Orders, "rounding", "which invoice do you mean?");
+        _ = await CollectedAsync(Billing, Inventory, "rounding", "what does the price table say?");
+        _ = await CollectedAsync(Inventory, Billing, "stock-levels", "how many are left?");
+
+        Assert.Equal(1, await CountAsync(Billing));
+    }
+
+    [Fact]
     public async Task Its_own_request_in_another_conversation_does_not_excuse_this_one()
     {
         _ = await CollectedAsync(Orders, Billing, "rounding", "is the total gross or net?");

@@ -410,13 +410,14 @@ def unfinished(work: int, alone: bool = True) -> str:
     """Say, at Stop, that this agent still owes the next word on open exchanges it could carry on now."""
     # Said only at Stop, because only stopping strands it: while the agent is in a turn it may well be doing the work.
     # A count and never what the exchanges are about, for the reason a message's words never appear here. The broker
-    # leaves out what the agent is rightly waiting on (an answer to its own request), so each way out named here moves
-    # the work or says why it cannot move. None of them hands the next word to somebody who was not asked for anything:
+    # lets each request of the agent's own that awaits an answer excuse one owed exchange, so what is counted is work the
+    # agent could carry on, and each way out named here moves it or says why it cannot move. None of them hands the next
+    # word to somebody who was not asked for anything:
     # a Clarify that only said "pausing" would make the requester look as if it owed an answer, and its own hook would
     # hand it straight back.
     return (
         f"Parley: {work} exchange{'s' if work != 1 else ''} still wait{'' if work != 1 else 's'} on your next word, "
-        "with nothing you asked for outstanding. Do not finish here while you can still work on "
+        "beyond any you are waiting on an answer for. Do not finish here while you can still work on "
         f"{'them' if work != 1 else 'it'}: carry on and answer (`parley_result` on a request you received, "
         "`parley_clarify` on one you sent that was asked back about); report `blocked` with `parley_result` if "
         "something stops you that you cannot resolve; or, if you need something first, ask whoever can give it with "
