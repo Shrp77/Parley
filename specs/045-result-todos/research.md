@@ -36,7 +36,7 @@
 - **Sent again**: the exchange closed with the first Result, so a second is refused `exchange_not_open` (SPEC.md §13.1)
   and no to-do opens twice.
 - **A line admission refuses** (lens 1, owner 2026-12-01): the Result is kept and the line is named with a plain word
-  (`too_many_open`, `you_are_retired`, `conversation_closed`, `refused`). Losing the answer is worse than losing a to-do.
+  (`you_are_retired`, `conversation_closed`, `too_many_open`, `refused`). Losing the answer is worse than losing a to-do.
 - **A Request from Parley** (its ownership question): a Result to it carries no to-dos (lens 2); its conversation would
   otherwise wait on the person for a step that belongs with the work.
 

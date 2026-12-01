@@ -26,7 +26,7 @@ asked is left blocking. Otherwise nothing is written.
 ## The reply's to-do entries
 
 Each line comes back as `TodoOpened`: the exchange, the line, `already_open`, and `not_opened`, empty when the to-do is
-waiting on the person and otherwise why admission refused it (`too_many_open`, `you_are_retired`, `conversation_closed`,
+waiting on the person and otherwise why admission refused it (`you_are_retired`, `conversation_closed`, `too_many_open`,
 `refused`), with exchange 0. The Result is stored either way.
 
 ## Validation (broker)

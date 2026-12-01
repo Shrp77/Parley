@@ -103,6 +103,7 @@ public sealed class MarkingATodoDoneOnTheTerminalTests
         await AssertMarkedDoneAsync(seated, todo);
         Assert.Empty(seated.Shell.TodosWaiting);
     }
+
     [Fact]
     public async Task The_room_and_the_list_its_row_opens_say_which_is_a_todo()
     {

@@ -78,6 +78,7 @@ public sealed class TodosReadAsTodosTests
         Assert.True(new Delivered(export.Messages[1]) { TodoFrom = 7 }.CanMarkDone);
         Assert.False(new Delivered(export.Messages[0]).CanMarkDone);
     }
+
     [Fact]
     public void A_todo_already_closed_is_still_one_and_offers_no_mark_done()
     {
@@ -95,6 +96,7 @@ public sealed class TodosReadAsTodosTests
         Assert.Equal(7L, row.TodoFrom);
         Assert.False(row.CanMarkDone);
     }
+
     [Fact]
     public void A_todo_is_picked_to_move_alone_and_a_request_to_a_role_whole()
     {
@@ -103,5 +105,15 @@ public sealed class TodosReadAsTodosTests
 
         Assert.Equal([10L], MovePicking.Whole(todos, [10]));
         Assert.Equal([10L, 11L], MovePicking.Whole(role, [10]));
+    }
+
+    [Fact]
+    public void A_group_starting_todo_that_names_no_result_is_neither_a_todo_nor_a_request_to_a_role()
+    {
+        // Built by hand: the broker never writes such a group, and RequestGroups.IsRole is what keeps it out of the role line.
+        var export = Export((10, "todo-x"), (11, "todo-x"));
+
+        Assert.All(export.Messages, message => Assert.Null(Reading.RoleRequest(message, export)));
+        Assert.DoesNotContain(Reading.Lines(export), line => line.Text.Contains("answered", StringComparison.Ordinal));
     }
 }

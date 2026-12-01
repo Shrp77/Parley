@@ -387,6 +387,7 @@ public sealed class ResultTodoTests : IDisposable
         Assert.Equal("CLOSING", StateOf(elsewhere));
         Assert.Equal("OPEN", StateOf(Conversation));
     }
+
     [Fact]
     public async Task A_request_of_the_persons_still_open_there_keeps_the_last_todo_from_voting()
     {
@@ -477,6 +478,7 @@ public sealed class ResultTodoTests : IDisposable
         Assert.Null(OutcomeOf(asked.Exchange!.Id));
         Assert.Empty(Todos());
     }
+
     [Fact]
     public async Task One_todo_moves_alone_because_a_results_todos_are_no_request_to_a_role()
     {

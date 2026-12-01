@@ -103,6 +103,7 @@ public sealed class TodosToolTests
 
         Assert.True((bool)again["ok"]!, again.ToJsonString());
     }
+
     [Fact]
     public async Task A_todo_that_cannot_be_opened_is_named_with_why_and_the_result_is_still_sent()
     {
