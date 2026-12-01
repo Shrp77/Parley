@@ -213,6 +213,45 @@ public sealed class ServerInstructionsTests : IDisposable
             Assert.DoesNotContain(forbidden, ParleyInstructions.Text, StringComparison.OrdinalIgnoreCase);
         }
     }
+
+    /// <summary>The most of a server's instructions Claude Code shows a model; the rest is cut.</summary>
+    private const int ShownByClaudeCode = 4096;
+
+    public static TheoryData<string> MustBeSeen => new()
+    {
+        "Call parley_inbox when you start work",
+        "When another participant sends you a request",
+        "Every message is answered",
+        "Do not end your turn while an exchange waits on your next word",
+        "You often run with nobody at the keyboard",
+    };
+
+    [Theory]
+    [MemberData(nameof(MustBeSeen))]
+    public void The_bullets_an_agent_most_needs_end_inside_what_claude_code_shows(string opening)
+    {
+        // Claude Code shows only the first 4096 characters of a server's instructions (lens 3 confirmed the cut against the
+        // installed client). A bullet pushed past it is never read, and the inbox bullet once was by a new one above it.
+        // Measured with CRLF, the longer of the two line endings, so it holds whichever way the source was checked out.
+        var text = ParleyInstructions.Text.ReplaceLineEndings("\r\n");
+        var start = text.IndexOf("- " + opening, StringComparison.Ordinal);
+
+        Assert.True(start >= 0, $"no bullet opens with '{opening}'");
+
+        var next = text.IndexOf("\r\n- ", start + 2, StringComparison.Ordinal);
+        var paragraph = text.IndexOf("\r\n\r\n", start, StringComparison.Ordinal);
+        var end = new[] { next, paragraph, text.Length }.Where(at => at >= 0).Min();
+
+        Assert.True(end <= ShownByClaudeCode, $"'{opening}' ends at {end}, past the {ShownByClaudeCode} Claude Code shows");
+    }
+
+    [Fact]
+    public void The_inbox_bullet_still_says_a_channel_event_carries_only_counts()
+    {
+        var said = string.Join(' ', ParleyInstructions.Text.Split((char[])[' ', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries));
+
+        Assert.Contains("it carries only counts, never what anyone said", said, StringComparison.Ordinal);
+    }
 }
 
 /// <summary>Disposes an async resource from a synchronous scope.</summary>

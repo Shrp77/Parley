@@ -236,6 +236,37 @@ internal sealed class Seated : IAsyncDisposable
         return sent.Exchange!.Id;
     }
 
+    /// <summary>Beta's person seat, as beta's broker holds it.</summary>
+    /// <param name="cancellationToken">Stops the read.</param>
+    /// <returns>The seat's name.</returns>
+    internal async Task<AgentName> BetaPersonAsync(CancellationToken cancellationToken) =>
+        (await new AgentRepository(_beta!.Value.Connection).PersonAsync(cancellationToken: cancellationToken).ConfigureAwait(false))
+        ?? throw new InvalidOperationException("beta's broker holds no person seat");
+
+    /// <summary>Sends a request straight to beta's broker, as an agent there.</summary>
+    /// <param name="from">Who asks.</param>
+    /// <param name="to">Who is asked.</param>
+    /// <param name="ask">What is asked.</param>
+    /// <param name="conversation">Where.</param>
+    /// <param name="cancellationToken">Stops the write.</param>
+    /// <returns>The exchange the request opened in beta.</returns>
+    /// <remarks>Exchange numbers are unique only within a project, which is what a test of crossing projects needs to use.</remarks>
+    internal async Task<long> BetaAsksAsync(
+        AgentName from, AgentName to, string ask, string conversation, CancellationToken cancellationToken)
+    {
+        var speaking = new Broker.Broker(_beta!.Value.Connection, Parley.Broker.BrokerOptions.Default);
+
+        await speaking.StartAsync(from, DateTimeOffset.UtcNow, cancellationToken).ConfigureAwait(false);
+
+        var sent = await speaking.RequestAsync(
+            from, to, "model-a", System.Text.Json.JsonSerializer.Serialize(new { ask }), DateTimeOffset.UtcNow, conversation,
+            cancellationToken).ConfigureAwait(false);
+
+        Assert.True(sent.Exchange is not null, $"the request was refused: {sent.Admission.Rejection}");
+
+        return sent.Exchange!.Id;
+    }
+
     /// <summary>Has an agent answer a request with a Result that hands the person things to do (SPEC.md §5.3).</summary>
     /// <param name="from">The agent answering.</param>
     /// <param name="exchange">The request it answers.</param>

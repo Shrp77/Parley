@@ -125,4 +125,21 @@ public sealed partial class MarkingATodoDoneFromTheInboxTests
         Assert.Empty(console.Broker.Resulted);
         Assert.Contains("not a to-do", await response.Content.ReadAsStringAsync(Ct), StringComparison.Ordinal);
     }
+
+    [Fact]
+    public async Task The_conversation_pages_waiting_panel_tags_a_todo_and_not_a_question()
+    {
+        // ResultTodos.Tag's word on every list of what waits on the person, the conversation page's panel included (lens 3).
+        foreach (var (group, tagged) in new[] { (ResultTodos.GroupFor(RaisedBy), true), ((string?)null, false) })
+        {
+            using var console = Waiting(group);
+            using var client = console.CreateClient();
+
+            var page = await client.GetStringAsync(
+                new Uri($"/Conversations/Detail?project={RoadmapConsole.Project}&id=shared", UriKind.Relative), Ct);
+            var panel = page[page.IndexOf("id=\"waiting-where\"", StringComparison.Ordinal)..];
+
+            Assert.Equal(tagged, panel.Contains($"<span class=\"tag todo\">{ResultTodos.Tag}</span>", StringComparison.Ordinal));
+        }
+    }
 }

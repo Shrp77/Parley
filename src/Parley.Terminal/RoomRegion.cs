@@ -204,6 +204,19 @@ internal sealed class RoomRegion : FrameView
     /// <summary>Every agent with questions the column last showed as waiting on this person.</summary>
     internal IReadOnlyList<OutstandingItem> Outstanding => _outstanding;
 
+    /// <summary>The participants as last shown.</summary>
+    internal IReadOnlyList<PairState> Pairs => _pairs;
+
+    /// <summary>The project <see cref="Outstanding"/> was read from, or null when it holds nothing read from one.</summary>
+    /// <remarks>
+    /// The list is drawn from a read that can land after the person has moved on, so whatever acts on it checks the project
+    /// it was read in against the one in view, as <see cref="TranscriptRegion.OpenIn"/> is checked for the transcript.
+    /// </remarks>
+    internal string? OutstandingIn { get; private set; }
+
+    /// <summary>The conversation <see cref="Outstanding"/> was read from, or null when it holds nothing read from one.</summary>
+    internal string? OutstandingFor { get; private set; }
+
     /// <summary>The questions of one agent the column last showed as waiting on this person.</summary>
     /// <param name="peer">The agent.</param>
     /// <returns>Its questions, or null when it has none waiting.</returns>
@@ -276,6 +289,8 @@ internal sealed class RoomRegion : FrameView
     /// <param name="activity">What each participant is doing, or null when it could not be read.</param>
     /// <param name="now">The time to measure how long somebody has been working against.</param>
     /// <param name="others">The project's agents that are not in this conversation, or null for none.</param>
+    /// <param name="project">The project <paramref name="outstanding"/> was read from, or null when it is empty or read from none.</param>
+    /// <param name="conversation">The conversation <paramref name="outstanding"/> was read from, or null likewise.</param>
     /// <remarks>
     /// Headings are rows rather than decoration, for the reason the agents list groups by state: a row does not
     /// wrap, and a heading said once is shorter than a qualifier repeated on every row.
@@ -288,10 +303,15 @@ internal sealed class RoomRegion : FrameView
         IReadOnlyList<AgentName>? addressed = null,
         IReadOnlyDictionary<AgentName, Activity>? activity = null,
         DateTimeOffset? now = null,
-        IReadOnlyList<AgentName>? others = null)
+        IReadOnlyList<AgentName>? others = null,
+        string? project = null,
+        string? conversation = null)
     {
         ArgumentNullException.ThrowIfNull(pairs);
         ArgumentNullException.ThrowIfNull(outstanding);
+
+        OutstandingIn = project;
+        OutstandingFor = conversation;
 
         _activity = activity ?? new Dictionary<AgentName, Activity>();
         _now = now ?? DateTimeOffset.UtcNow;

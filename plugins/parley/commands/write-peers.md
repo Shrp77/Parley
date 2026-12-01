@@ -106,8 +106,8 @@ Result closes its exchange, so the step reads as finished.
   whether an order can be fulfilled.
 
 **Do not guess at what these repositories do, and do not edit them.** When you need work done
-in one, or something it knows, send its agent a `parley_request` saying why and what done looks
-like. Do the work other agents request of this repository.
+in one, or something it knows, send its agent a `parley_request` saying why and what done
+looks like. Do the work other agents request of this repository.
 ```
 
 Keep it to a line per peer. This block is in context for every turn of every session, so it is

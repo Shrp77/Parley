@@ -12,14 +12,13 @@ namespace Parley.Terminal.Tests;
 /// a question, not a to-do.
 /// </remarks>
 [Integration]
-[Slow]
 public sealed class MarkingATodoDoneOnTheTerminalTests
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private static async Task<(Seated Seated, long Todo)> HandedATodoAsync()
+    private static async Task<(Seated Seated, long Todo)> HandedATodoAsync(int width = 140)
     {
-        var seated = await Seated.OpenAsync(Ct);
+        var seated = await Seated.OpenAsync(Ct, width: width);
         var asked = await seated.AsksAsync(seated.Person, Seated.Orders, "fix the rounding", Seated.Conversation, Ct);
         var todo = Assert.Single(await seated.ResultsWithTodosAsync(Seated.Orders, asked, ["Merge orders PR #9"], Ct));
 
@@ -87,7 +86,7 @@ public sealed class MarkingATodoDoneOnTheTerminalTests
 
         // Alt+d sends at once, so the drawn dialog says beforehand that on the last to-do it also votes yes (SPEC.md §5.0).
         var drawn = System.Text.RegularExpressions.Regex.Replace(seated.Session.Text(), @"[\s┃│]+", " ");
-        Assert.Contains(ResultTodos.AgreesToClose, drawn, StringComparison.Ordinal);
+        Assert.Contains(ResultTodos.AgreesToCloseShort, drawn, StringComparison.Ordinal);
         Assert.Contains(ResultTodos.DoneWords, drawn, StringComparison.Ordinal);
 
         // The fixture's question is a row too, and offers no mark done.
@@ -128,5 +127,144 @@ public sealed class MarkingATodoDoneOnTheTerminalTests
 
         var drawn = System.Text.RegularExpressions.Regex.Replace(seated.Session.Text(), @"[\s┃│]+", " ");
         Assert.Contains($"Merge orders PR #9 ({ResultTodos.Tag})", drawn, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task The_inbox_hint_keeps_its_vote_words_at_sixty_columns()
+    {
+        // Three rows under the list: at 199 characters the vote was cut below 80 columns (lens 3).
+        var (seated, _) = await HandedATodoAsync(width: 60);
+        await using var _ = seated;
+
+        seated.Focus<RoomRegion>();
+        await seated.Session.PressThenSettleAsync(new Key(Shell.InboxKey).WithAlt, () => seated.Shell.Settled);
+
+        var drawn = System.Text.RegularExpressions.Regex.Replace(seated.Session.Text(), @"[\s┃│]+", " ");
+
+        Assert.Contains(ResultTodos.AgreesToCloseShort, drawn, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_room_list_from_another_project_marks_nothing_done()
+    {
+        // The list of what waits is drawn from a read, and only the work queue's order kept it with the project in view
+        // (lens 1). Forced apart here, the key must refuse rather than send a Result into the wrong project.
+        var (seated, todo) = await HandedATodoAsync();
+        await using var _ = seated;
+
+        var room = seated.Shell.Room;
+        room.Show(room.Pairs, room.Outstanding, seated: true, project: "elsewhere");
+
+        seated.Focus<TranscriptRegion>();
+        await seated.Session.PressThenSettleAsync(new Key(Shell.MarkDoneKey).WithAlt, () => seated.Shell.Settled);
+
+        Assert.False(seated.Session.Has(Shell.MarkDoneTitle));
+        Assert.Contains("another project", seated.Shell.Said ?? string.Empty, StringComparison.Ordinal);
+
+        var export = await seated.Operators.ExportAsync(Seated.Conversation, Ct);
+        Assert.DoesNotContain(export.Messages, m => m.ExchangeId == todo && m.Type == MessageType.Result);
+    }
+
+    /// <summary>
+    /// Alpha's to-do waiting in the room, beta holding a question to the person under the same number, and the person moved to
+    /// beta while alpha's reads are held, so the room still shows alpha's list (lens 2 reproduced it 1 run in 6).
+    /// </summary>
+    private static async Task<(long Same, TaskCompletionSource Gate)> MovedToBetaWithAlphasListAsync(Seated seated, string ask)
+    {
+        var asked = await seated.AsksAsync(seated.Person, Seated.Orders, "fix the rounding", Seated.Conversation, Ct);
+        var todo = Assert.Single(await seated.ResultsWithTodosAsync(Seated.Orders, asked, [ask], Ct));
+
+        var betaPerson = await seated.BetaPersonAsync(Ct);
+        long same = 0;
+
+        for (var n = 1; same < todo; n++)
+        {
+            same = await seated.BetaAsksAsync(Seated.Orders, betaPerson, $"beta question {n}", "beta-talk", Ct);
+        }
+
+        Assert.Equal(todo, same);
+
+        await Walking.GoAsync(seated.Shell, Viewing.Conversation, Seated.Conversation);
+        await seated.Shell.Settled;
+        Assert.Single(seated.Shell.TodosWaiting);
+
+        var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        seated.Shell.Queued(_ => gate.Task);
+        await seated.Shell.GoAsync(ViewPlace.Into(Seated.Beta));
+
+        return (same, gate);
+    }
+
+    [Fact]
+    public async Task Mark_done_from_a_list_read_in_another_project_sends_nothing_there()
+    {
+        await using var seated = await Seated.OpenAsync(Ct, withBeta: true);
+        var (same, gate) = await MovedToBetaWithAlphasListAsync(seated, "Merge orders PR #9");
+
+        await seated.Shell.MarkTodoDone();
+
+        var listed = seated.Session.Has(Shell.MarkDoneTitle);
+
+        if (listed)
+        {
+            var list = (ChoiceDialog)seated.Session.Find(Shell.MarkDoneTitle);
+            list.Choices.InvokeCommand(Command.Accept);
+        }
+
+        gate.SetResult();
+        await seated.Shell.Settled;
+
+        Assert.False(listed, "alpha's to-dos were offered while beta was open");
+        Assert.Equal(Shell.RoomFromElsewhere, seated.Shell.Said);
+
+        var beta = await seated.BetaOperators.ExportAsync("beta-talk", Ct);
+        Assert.DoesNotContain(beta.Messages, m => m.ExchangeId == same && m.Type == MessageType.Result);
+    }
+
+    [Fact]
+    public async Task Closing_from_a_list_read_in_another_project_closes_nothing_there()
+    {
+        // CloseRequest drew on the room's list the same way, and is older than to-dos (lens 2).
+        await using var seated = await Seated.OpenAsync(Ct, withBeta: true);
+        var (same, gate) = await MovedToBetaWithAlphasListAsync(seated, "Merge orders PR #10");
+
+        await seated.Shell.CloseRequest();
+
+        var listed = seated.Session.Has(ClosingARequest.Title);
+
+        gate.SetResult();
+        await seated.Shell.Settled;
+
+        Assert.False(listed, "alpha's waiting list was offered to close while beta was open");
+        Assert.Equal(Shell.RoomFromElsewhere, seated.Shell.Said);
+
+        var beta = await seated.BetaOperators.ExportAsync("beta-talk", Ct);
+        Assert.Equal(ExchangeState.Open, beta.Exchanges.Single(e => e.ExchangeId == same).State);
+    }
+
+    [Fact]
+    public async Task A_todo_closed_elsewhere_while_the_list_was_open_is_not_marked_done()
+    {
+        // What the person owes is read again before "Done." goes out under their name, as the web does (lens 2).
+        var (seated, todo) = await HandedATodoAsync();
+        await using var _ = seated;
+
+        seated.Focus<TranscriptRegion>();
+        await seated.Session.PressThenSettleAsync(new Key(Shell.MarkDoneKey).WithAlt, () => seated.Shell.Settled);
+        var list = (ChoiceDialog)seated.Session.Find(Shell.MarkDoneTitle);
+
+        Assert.True(await seated.Operators.CloseRequestAsync(todo, "dealt with on a call", Ct));
+
+        seated.Session.Row(list.Choices, "Merge orders PR #9");
+        list.Choices.InvokeCommand(Command.Accept);
+        await seated.Shell.Settled;
+
+        Assert.Equal("That is not a to-do still waiting on you, so nothing was sent.", seated.Shell.Said);
+
+        var export = await seated.Operators.ExportAsync(Seated.Conversation, Ct);
+        // Closing it wrote the broker's closed Result; what must be absent is the person's "Done.".
+        Assert.DoesNotContain(
+            export.Messages,
+            m => m.ExchangeId == todo && m.Type == MessageType.Result && m.PayloadJson.Contains(ResultTodos.DoneWords, StringComparison.Ordinal));
     }
 }

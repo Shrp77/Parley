@@ -72,10 +72,11 @@ internal sealed class InboxWindow : TableDialog<InboxWindow>, IKeyTable<InboxWin
         };
 
         // Alt+d sends at once, with no list to describe it, so what it sends and what it agrees to are said here, before the
-        // press: on the last to-do in a conversation it is the person's yes to a vote to close (SPEC.md §5.0).
+        // press: on the last thing the person owes there it is their yes to a vote to close (SPEC.md §5.0). The vote comes
+        // first and the whole fits three rows at sixty columns, so a narrow terminal cuts nothing a person must read.
         var hint = new Plain
         {
-            Text = $"{Table.Label(MarkDoneTitle)} on a to-do row. {ResultTodos.AgreesToClose}",
+            Text = $"{ResultTodos.AgreesToCloseShort} {Table.Label(MarkDoneTitle)}",
             X = 0,
             Y = Pos.AnchorEnd(HintRows),
             Width = Dim.Fill(),

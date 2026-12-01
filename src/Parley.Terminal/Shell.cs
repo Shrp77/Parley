@@ -5308,8 +5308,15 @@ internal sealed partial class Shell : Window
     /// </remarks>
     internal Task Clarify()
     {
-        if (App is not { } app || Held is not { } hold || Voice() is null)
+        if (App is not { } app || Held is not { } hold || Voice() is null || Current is not { } project)
         {
+            return Task.CompletedTask;
+        }
+
+        if (Room.Outstanding.Count > 0 && !RoomReadFor(project))
+        {
+            Said = RoomFromElsewhere;
+
             return Task.CompletedTask;
         }
 
@@ -5603,6 +5610,18 @@ internal sealed partial class Shell : Window
         return Task.CompletedTask;
     }
 
+    /// <summary>What waits on the person in one project, read from that project's broker now.</summary>
+    /// <param name="project">The project.</param>
+    /// <param name="me">The person's seat there.</param>
+    /// <param name="cancellationToken">Stops the read.</param>
+    /// <returns>The read, or why it could not be made.</returns>
+    /// <remarks>Here because only the shell builds an operator client: a partial elsewhere asks for this read instead.</remarks>
+    private Task<ProjectRead<IReadOnlyList<Delivered>>> OwedNowAsync(
+        ProjectSettings project, AgentName me, CancellationToken cancellationToken) =>
+        BrokerDirectory.ReadAsync(async () =>
+            await WaitingOnThePerson.ReadAsync(new BrokerClient(_directory.ClientFor(project)), me, cancellationToken)
+                .ConfigureAwait(false));
+
     /// <summary>Closes a Request waiting on the person, without answering it.</summary>
     /// <returns>When the dialog has been opened.</returns>
     /// <remarks>
@@ -5613,6 +5632,15 @@ internal sealed partial class Shell : Window
     {
         if (App is not { } app || Held is not { } hold || Current is not { } project)
         {
+            return Task.CompletedTask;
+        }
+
+        // The room's list is drawn from a read that can land after the person moved on, and closing from it closed another
+        // project's exchange of the same number (lens 2): act on it only when it was read for what is open now.
+        if (Room.Outstanding.Count > 0 && !RoomReadFor(project))
+        {
+            Said = RoomFromElsewhere;
+
             return Task.CompletedTask;
         }
 
@@ -5862,7 +5890,9 @@ internal sealed partial class Shell : Window
             Drafting.Recipients,
             activity,
             now: null,
-            others: RoomRoster.NotInIt(registry.Value, pairs.Select(pair => pair.Peer), hold.Seat.Name));
+            others: RoomRoster.NotInIt(registry.Value, pairs.Select(pair => pair.Peer), hold.Seat.Name),
+            project: project.Name.Value,
+            conversation: conversationId);
         Line.Show(Drafting, seated: true, Near());
     }
 

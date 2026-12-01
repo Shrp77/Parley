@@ -123,6 +123,10 @@ public static class EnrollmentPlan
         request; fetch a file you are sent with `parley_file_fetch`. Only `.md`, `.txt` and image files can be
         placed, so code travels as `Name.cs.txt`.
 
+        When the person must do something - merge a pull request, approve a deployment - list each step in
+        `parley_result`'s `todos`, or send them a `parley_request`. Never leave it only in a Result's text: a
+        Result closes its exchange, so the step reads as finished.
+
         - The roster has not been read yet. Run `/parley:write-peers` to fill this in.
 
         **Do not guess at what these repositories do, and do not edit them.** When you need work done

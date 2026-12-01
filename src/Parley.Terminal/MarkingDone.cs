@@ -34,6 +34,24 @@ internal sealed partial class Shell
     private static string Waiting(WaitingQuestion question) =>
         question.TodoFrom is null ? "waiting" : $"waiting, {ResultTodos.Tag}";
 
+    /// <summary>What every act from the room's list says when that list was not read for what is open now.</summary>
+    internal const string RoomFromElsewhere =
+        "The list of what waits on you was read for another project or conversation, so nothing was done. Open the conversation again, then try once more.";
+
+    /// <summary>Whether the room's list of what waits on the person was read for this project and the conversation open in it.</summary>
+    /// <param name="project">The project an act would go to.</param>
+    /// <returns>True when the transcript open is in that project and the room's list was read from it and from that conversation.</returns>
+    /// <remarks>
+    /// Exchange numbers are unique only within a project, so an act taken from a list read in another would land on
+    /// whatever has that number there (lens 2 reproduced a "Done." on another project's question). The transcript is
+    /// held to the same check (<see cref="StillReading"/>, <see cref="TranscriptRegion.OpenIn"/>).
+    /// </remarks>
+    private bool RoomReadFor(ProjectSettings project) =>
+        Transcript.Open is { } conversation
+        && StillReading(project, conversation)
+        && string.Equals(Room.OutstandingIn, project.Name.Value, StringComparison.Ordinal)
+        && string.Equals(Room.OutstandingFor, conversation, StringComparison.Ordinal);
+
     /// <summary>The to-dos waiting on the person in the conversation on screen, oldest first within each agent.</summary>
     internal IReadOnlyList<(AgentName Peer, WaitingQuestion Todo)> TodosWaiting =>
         [.. Room.Outstanding.SelectMany(item => item.Questions.Where(q => q.TodoFrom is not null).Select(q => (item.Peer, q)))];
@@ -44,6 +62,15 @@ internal sealed partial class Shell
     {
         if (App is not { } app || Current is not { } project)
         {
+            return Task.CompletedTask;
+        }
+
+        // The list is drawn from a read, and a read can land after the person moved on: act only on one read for the project
+        // and conversation open, as the transcript is checked (CLAUDE.md), or a done Result would go into the wrong project.
+        if (TodosWaiting.Count > 0 && !RoomReadFor(project))
+        {
+            Said = RoomFromElsewhere;
+
             return Task.CompletedTask;
         }
 
@@ -135,12 +162,33 @@ internal sealed partial class Shell
     /// <param name="exchange">The to-do's exchange.</param>
     /// <param name="cancellationToken">Cancels the send.</param>
     /// <returns>What happened, in a sentence.</returns>
-    /// <remarks>The seat is asked for when this runs, not when the key was pressed: a list stays open as long as a person takes.</remarks>
+    /// <remarks>
+    /// <para>
+    /// The seat is asked for when this runs, not when the key was pressed: a list stays open as long as a person takes.
+    /// </para>
+    /// <para>
+    /// <b>What the person owes is read again from this project's broker first</b>, as the web's Mark done does, and nothing
+    /// is sent unless the exchange is still a to-do waiting on them. "Done." goes under the person's name, so a list that
+    /// went stale, or a number that means something else by now, must never put it on a question they did not choose.
+    /// </para>
+    /// </remarks>
     private async Task<string> MarkDoneAsync(ProjectSettings project, long exchange, CancellationToken cancellationToken)
     {
         if (Seats?.Held(project.Name.Value) is not { } projectHeld)
         {
             return "Marking it done answers as you, and you are not seated in this project.";
+        }
+
+        var owed = await OwedNowAsync(project, projectHeld.Seat.Name, cancellationToken).ConfigureAwait(false);
+
+        if (owed.Problem is { } problem)
+        {
+            return $"Nothing was marked done. {problem}";
+        }
+
+        if (owed.Value?.Any(item => item.Message.ExchangeId == exchange && item.CanMarkDone) != true)
+        {
+            return "That is not a to-do still waiting on you, so nothing was sent.";
         }
 
         var sent = await new SeatVoice(_directory.AgentsFor(project), projectHeld.Seat)
