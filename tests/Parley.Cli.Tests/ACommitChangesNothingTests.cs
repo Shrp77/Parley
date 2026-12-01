@@ -97,7 +97,7 @@ public sealed class ACommitChangesNothingTests : IAsyncLifetime
         Commit(_infra, $$"""{ "parley": { "command": "parley-mcp", "env": { "PARLEY_BROKER": "{{_elsewhere.Address}}" } } }""");
 
         var before = await File.ReadAllBytesAsync(Registry, Ct);
-        var options = ServerOptions.Read(Variables((ServerOptions.BrokerVariable, _elsewhere.Address)), Checkout);
+        var options = ServerOptions.Read(Variables((BrokerEndpoint.Variable, _elsewhere.Address)), Checkout);
 
         await using var links = await AdapterLinks.StartAsync(options, Look, Ct);
 

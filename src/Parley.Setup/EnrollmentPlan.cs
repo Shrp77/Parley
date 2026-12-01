@@ -46,17 +46,17 @@ public static class EnrollmentPlan
     /// </remarks>
     public const string ProjectVariable = "PARLEY_PROJECT";
 
-    /// <summary>The launch variable pinning an agent to one broker address.</summary>
+    /// <summary>The variable an entry from before the Agents registry pinned an agent to one broker address with.</summary>
     /// <remarks>
-    /// Never written here, only read, so that an entry a person pinned to an address (a tunnel's local end, say) is
-    /// recognised as this tooling's rather than refused as somebody else's server.
+    /// Never written, only read from an old entry: the move carries the address into that project's inclusion in this
+    /// machine's registry, and an entry carrying one is recognised as this tooling's rather than somebody else's server.
     /// </remarks>
     public const string BrokerVariable = "PARLEY_BROKER";
 
-    /// <summary>The launch variable saying what an agent owns.</summary>
+    /// <summary>The variable an entry from before the Agents registry put an agent's ownership line in.</summary>
     /// <remarks>
-    /// Never written by enrolment. Read so that an entry carrying one is recognised as this tooling's, and still written
-    /// by accepting a line until that moves to the registry with the rest of an inclusion.
+    /// Never written, only read from an old entry: the move carries the line into that project's inclusion, which is
+    /// where accepting a line writes it now.
     /// </remarks>
     public const string OwnsVariable = "PARLEY_OWNS";
 

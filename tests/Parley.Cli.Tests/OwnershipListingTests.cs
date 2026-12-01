@@ -77,9 +77,10 @@ public sealed class OwnershipListingTests : IAsyncDisposable
 
         Assert.Contains("unset", printed, StringComparison.Ordinal);
 
-        // It names the variable, because the person reading this is about to go and set it and
-        // should not have to find out what it is called from somewhere else.
-        Assert.Contains(DeploymentEnvironment.OwnsVariable, printed, StringComparison.Ordinal);
+        // It says where a line comes from, because the person reading this may be about to go and set it. A line is the
+        // registry's, one per project, so naming a launch variable would send them to a file that no longer holds one.
+        Assert.Contains(OperatorCommands.UnsetLine, printed, StringComparison.Ordinal);
+        Assert.DoesNotContain("PARLEY_OWNS", printed, StringComparison.Ordinal);
     }
 
     [Fact]

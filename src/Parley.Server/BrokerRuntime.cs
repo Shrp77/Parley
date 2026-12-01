@@ -2079,14 +2079,14 @@ public sealed class BrokerRuntime : IAsyncDisposable
     /// </returns>
     /// <remarks>
     /// <para>
-    /// <b>A name the identity holds is trusted wherever the report comes from.</b> A checkout moved and enrolled again
-    /// in one project keeps its old folder in the others' launch keys, so the folder its agent attaches from there and
-    /// the one its node reports differ, and comparing them left it open outside Parley in every project but one (lens 2
-    /// run 114). Until enrolment is one registry for every project, the identity is the better witness.
+    /// <b>A name the identity holds is trusted wherever the report comes from.</b> The folder an agent attaches from and
+    /// the one its node reports can differ for a checkout that moved, and comparing them left it open outside Parley in
+    /// every project but one (lens 2 run 114). The identity is the better witness: it is what the machine's Agents
+    /// registry is keyed by.
     /// </para>
     /// <para>
     /// <b>A name it does not hold is compared by folder</b>, the comparison an attach makes (§4.1.1): a second checkout
-    /// whose launch key claims another agent's name would otherwise take its token (lens 2 run 111).
+    /// that claims another agent's name would otherwise take its token (lens 2 run 111).
     /// </para>
     /// </remarks>
     internal async Task<AgentName?> NameOfAsync(

@@ -104,15 +104,29 @@ parley project list                   what this machine is configured for
                                       and removing one are in the terminal)
 parley use [<name>] [--shell <name>]  the project this terminal's commands act on (--clear to stop)
 
-parley enroll <dir>                   find the repositories under a directory, tick the ones
-                                      to enroll, and configure, catalogue and start them
-parley enroll <dir> --all             tick every one found, for scripts with no terminal
-parley enroll <dir> --describe        say what enrolling them would change, and change nothing
+parley enroll <folder> [--name <role>]           enrol one repository on this machine, in no project
+parley enroll <folder> --into <project>          add it to a project (enrolling it first if need be),
+              [--broker <address>]               and start it once there; --broker for a project this
+                                                 machine reaches only by address
+parley enroll <folder> --leave <project>         take this machine's agent out of one project
+parley enroll --rename <folder> --name <role>    give it a new name here, from its next start
+parley enroll --forget <folder>                  remove it from this machine's registry; refused while
+                                                 it is in a project
+parley enroll <dir> [--into <project>]           find the repositories under a directory and tick the
+              [--all | --none] [--describe]      ones to enrol; --describe changes nothing
+parley enroll --move [--apply]                   move repositories set up before the Agents registry:
+                                                 the plan, and with --apply, doing it
+parley enroll <folder> --move [--name <role>] [--apply]   the same for one repository
+
+parley up [--keep-trying]             this machine's node: with no project named, one process that
+                                      joins every project this machine's agents are in
+parley autostart install --agent-only  on a machine with agents and no broker: start that node at logon
 
 parley registry                       every registered agent, with its workspace
 parley open                           conversations with an exchange still open, and who is in
                                       them; what stopping the broker would interrupt
 parley waiting <agent|role> [--with-files] [--with-owed]   how many messages and polls await an agent; --with-files adds its file notices, --with-owed the open exchanges waiting on its next word
+parley waiting [--with-files] [--with-owed]   the same for the agent this repository is, added across every project it is in here; --project asks one
 parley files list [--conversation <id>] [--full]  the files placed: size, sha256, who placed each
 parley files place <path> --conversation <id> [--name <name>]  place a .md, .txt or image file from here, as the person
 parley files remove <name>... [--conversation <id>] [--yes]  remove files whoever placed them; describes them and asks
@@ -165,10 +179,10 @@ parley
 parley --project orders registry
 ```
 
-A command acts on the project `--project` names. Failing that, on `PARLEY_PROJECT`, which `parley
-use <name>` prints the line to set for one terminal. Failing that, on the one the repository it
-runs in names in `.mcp.json`, when exactly one of those is a project this machine has. Failing
-that, on the only project. With several and nothing choosing, **every command refuses and lists
+A command acts on the project `--project` names. Failing that, on the terminal's choice, which
+`parley use <name>` prints the line to set. Failing that, on the project this machine includes the
+repository it runs in in, when there is exactly one. That comes from this machine's Agents
+registry: a repository's `.mcp.json` names no project. Failing that, on the only project. With several and nothing choosing, **every command refuses and lists
 them**, because picking silently would act on a deployment nobody asked for. On such a machine,
 each command says on standard error which project it acted on, and why.
 
@@ -176,21 +190,38 @@ each command says on standard error which project it acted on, and why.
 terminal, never on the command line.**
 `parley project list` stays, because it reads and changes nothing.
 
-Removing a project **deletes nothing**: not the store, not any repository's launch configuration.
+Removing a project **deletes nothing**: not the store, not any machine's Agents registry.
 Destroying is a separate act. It waits for the broker to stop, deletes the store, and lists the
 repositories that were agents in it. It takes the project's own name typed back.
 
 ## Enrolling
 
-`enroll` configures several repositories at once. It is a person's command, not an agent's, because
-it writes the launch configuration that decides what an agent *is*. It finds the git repositories
-under a folder, offers them, and configures, catalogues and starts the ones chosen, so that each
-registers itself. The terminal does the same from inside a project, as *Enroll agents from folders*
-(Alt+f in the agents list), and Alt+a adds one repository.
+`enroll` is a person's command, not an agent's, because it decides what an agent *is* on this
+machine. It works in two steps:
 
-**Enrolling a repository is the consent to start it.** A catalogued checkout can be started by a
-peer's request with nobody watching, which spends whatever that agent costs to run. The command
-says so and names the count before it configures anything.
+- **Enrolling** puts a repository in this machine's Agents registry (`node.json`) under one name.
+  It names no project. The repository's `.mcp.json` gets only its identity (`parleyAgentId`) and
+  one plain `parley` entry, and only when it has none.
+- **Including** adds an enrolled repository to a project, with `--into <project>`. It asks for
+  nothing the registry already holds, and starts the agent once so that it registers there.
+  `--leave <project>` takes it out of one project and leaves the others alone.
+
+Given a folder of repositories instead of one, it offers them in a picker. The terminal does the
+same from inside a project, as *Enroll agents from folders* (Alt+f in the agents list), and Alt+a
+adds one repository from the registry. The name is unique on this machine; `--rename` changes it
+from the agent's next start. Nothing about a name, a project, a broker or an ownership line is
+ever written into a repository, so enrolling the same repository on another machine or into
+another project changes no file in it.
+
+**A repository set up before the Agents registry** has `.mcp.json` entries named
+`parley-<project>`. Its Parley server attaches nothing until it is moved: `parley enroll --move`
+shows the plan, `--apply` does it, keeping each agent's name, projects and lines. The move lists the
+Claude Code settings the person must change (tool permissions become `mcp__parley__*`, and
+`enabledMcpjsonServers` must name `parley`), and never edits them.
+
+**Enrolling a repository into a project is the consent to start it.** It can then be started by a
+peer's request in that project with nobody watching, which spends whatever that agent costs to run.
+The command says so and names the count before it configures anything.
 
 **It never writes an `owns` line, and never rewrites a `## Peers` section it did not write.** The
 agent is asked what it owns once it is running. Reading the roster is still `/parley:write-peers`,
@@ -213,6 +244,10 @@ does need privilege.
 this machine's node in each of them. It starts a project named later within seconds. `parley
 autostart status` says what is installed. `--project` narrows it to one project, for testing.
 
+**A machine with agents and no broker of its own** uses `parley autostart install --agent-only`. It
+starts this machine's node at logon, as `parley up --keep-trying`, joining every project its agents
+are in. `parley autostart remove --agent-only` takes that entry away.
+
 ## serve and up
 
 `serve` and `up` are the two commands that do not return.
@@ -221,9 +256,11 @@ autostart status` says what is installed. `--project` narrows it to one project,
 in that project. Nothing else opens a store, and **no option anywhere names one**: a project's store
 is `parley.db` inside its own folder.
 
-`up` is this machine's node. It tells the broker the machine is here, which makes the agents on it
+`up` is this machine's node. It tells each broker the machine is here, which makes the agents on it
 startable, and starts one when a request arrives for it. What it can start comes from `node.json`.
-There is **one per machine**, in the same folder as the projects, and every project starts from it.
+There is **one per machine**, in the same folder as the projects. With no project named, `up` joins
+every project this machine's agents are in, each at its own broker, as one process; a repository in
+two projects is still one agent process. `--keep-trying` waits for a broker it cannot reach yet.
 `PARLEY_NODE_CONFIG` or `--node-config` names a different file. Enrolling writes its entries, so a
 person rarely edits it. Ctrl+C stops the node and every agent it started.
 

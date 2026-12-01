@@ -84,20 +84,21 @@ folder that holds your repositories, tick the ones that should take part, and co
 the project, go to its Agents page, and choose **Register an agent**. Give it one repository and a
 role, or a folder that holds several repositories and tick the ones you want.
 
-**From the command line,** `parley enroll <folder>` does the same.
+**From the command line,** `parley enroll <folder> --into <project>` does the same.
 
 The terminal and the web console show everything they are about to do and write nothing until you
 confirm. On the command line, `parley enroll <folder> --describe` shows the same and writes
 nothing; without it, pressing Enter in the list enrols the repositories you ticked. For each
 repository, enrolling:
 
-- writes a launch configuration (see below),
+- gives the repository's `.mcp.json` one plain `parley` entry and an identity, if it has none
+  (the file names no project and no agent name, so you can commit it),
 - adds a **Peers** section to the repository's `CLAUDE.md`, which tells the agent that other agents
   exist and how to reach them,
-- lists the repository in this machine's catalogue of agents it may start,
+- records the agent in this machine's Agents registry, under one name, in the project you chose,
 - and starts the agent once so that it registers itself.
 
-Listing a repository in the catalogue means a peer's request can start it with nobody watching.
+Adding a repository to a project means a peer's request there can start it with nobody watching.
 That costs whatever the agent costs to run, which is why nothing starts out ticked.
 
 If you already have a Claude Code session open in one of those repositories, restart it. A session

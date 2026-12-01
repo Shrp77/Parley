@@ -10,8 +10,8 @@
 
 | Component | What it is for |
 |---|---|
-| `/parley:setup` | Configures this repository as a Parley agent: checks the tools are installed, enrolls this repository with `parley enroll`, and sends you to restart - which is when the tools appear, and therefore before `/parley:write-peers` can read anything |
-| `/parley:setup-many` | Configures several repositories in one pass: finds the git repositories under a directory, offers them to tick, then configures, catalogues and starts the ones chosen. Leaves the roster to `/parley:write-peers` |
+| `/parley:setup` | Configures this repository as a Parley agent: checks the tools are installed, enrolls this repository and adds it to a project with `parley enroll <folder> --into <project>`, moves a repository set up before the Agents registry with `parley enroll --move`, and sends you to restart - which is when the tools appear, and therefore before `/parley:write-peers` can read anything |
+| `/parley:setup-many` | Configures several repositories in one pass: finds the git repositories under a directory, offers them to tick, then enrols the ones chosen, adds them to a project and starts them. Leaves the roster to `/parley:write-peers` |
 | `/parley:status` | Reports whether Parley is working here: the server bound, this agent registered, and the Peers section matching the live roster |
 | `/parley:write-peers` | Writes or refreshes the `## Peers` block in this repository's standing instructions, from the live roster |
 | `/parley:files-list` | Shows the files placed in the project: sizes, hashes, and who placed each |
@@ -46,10 +46,11 @@ failure where an agent is deaf because nobody reminded it.
 **A session can also be pushed, through a channel.** `parley-mcp` declares itself a Claude Code
 channel and sends an event the moment work arrives, so an open session collects its mail without
 anybody typing. Channels are a research preview and Parley is not on Anthropic's channel
-allowlist, so a session opts in by how it is started, naming the server's key in `.mcp.json`:
+allowlist, so a session opts in by how it is started, naming the server's key in `.mcp.json`,
+which is always `parley`:
 
 ```
-claude --dangerously-load-development-channels server:parley-acme
+claude --dangerously-load-development-channels server:parley
 ```
 
 Claude Code shows a warning to confirm once per start. Without the flag the events are dropped
@@ -62,13 +63,28 @@ the envelope that marks them as data rather than instruction, and `parley_inbox`
 that wrapping; text injected by a hook arrives with no envelope, in a channel the model has every
 reason to trust. A number cannot carry an instruction. The agent still has to go and collect.
 
-It is silent when nothing is waiting, and silent in repositories that are not Parley agents.
+**It finds the agent by asking `parley`, never by reading a membership itself.** A repository's
+`.mcp.json` says only which agent it is (`parleyAgentId`). Its name and its projects are in this
+machine's Agents registry. So the hook runs `parley waiting` from the repository, and the tool finds
+the agent the way the Parley server does, asks every project it is in, and adds the counts. A
+project whose broker is slow is dropped after a few seconds and the others are still told.
+
+It is silent when nothing is waiting, and silent in repositories that are not Parley agents: a
+repository whose `.mcp.json` has no `parleyAgentId` is not asked about at all. A repository set up
+before the Agents registry is silent too until it is moved (`parley enroll --move`), because its
+server attaches nothing and could not collect the mail anyway.
 
 It is also silent on every error, including a missing Python interpreter - a session you cannot
 work in because its mail-check threw is worse than one that does not know it has mail. The cost
 of that is real and worth stating: **a hook that fails safe also fails invisibly**, so there is
-no way to tell "nothing is waiting" from "this never ran". To check, run it by hand from a
-repository that is a Parley agent:
+no way to tell "nothing is waiting" from "this never ran". To check, ask the tool first, from a
+repository that is a Parley agent. It prints the counts, or says on standard error why it cannot:
+
+```
+parley waiting --with-files --with-owed
+```
+
+Then run the hook by hand from the same repository:
 
 ```
 python ~/.claude/plugins/cache/parley/parley/*/hooks/parley_waiting.py <<< '{"hook_event_name":"UserPromptSubmit","cwd":"."}'
@@ -94,13 +110,13 @@ roster passes - the first repository's block is rewritten *n* times, and each re
 session, a restart and somebody's attention. Registering everything first and reading the roster
 once at the end costs *n*, and the blocks that come out are the only ones that were ever true.
 
-Nine tenths of setup does not need the tools at all: the launch configuration, the node entry and
-the placeholder frame are file writes against known values. Only the roster needs a bound server.
-So `/parley:setup-many` does that nine tenths for a list of repositories and refuses the rest -
-it never writes an `owns` line, never replaces an existing `## Peers` section and never replaces
-an `.mcp.json`.
+Nine tenths of setup does not need the tools at all: the machine's Agents registry, each
+repository's plain `parley` entry and identity, and the placeholder frame are file writes against
+known values. Only the roster needs a bound server. So `/parley:setup-many` does that nine tenths
+for a list of repositories and refuses the rest - it never writes an `owns` line, never replaces an
+existing `## Peers` section and never replaces an `.mcp.json`.
 
-Before anything is written, the count is named along with what being catalogued costs - a peer's
+Before anything is written, the count is named along with what being in a project costs - a peer's
 request may start each repository with nobody watching. `parley enroll --describe` reports the
 same thing and changes nothing.
 
@@ -112,8 +128,9 @@ hook is Python and is deliberately written to fail silently when its interpreter
 is survivable for a mail check, and not for a program writing configuration into eleven
 repositories at once.
 
-Enrolment never writes an `owns` line. It carries forward whatever a repository already says it
-owns. The line comes from asking the agent what it is responsible for; with Auto Accept on (the default)
+Enrolment never writes an `owns` line, and nothing writes one into a repository. Each project
+keeps its own line for an agent, in this machine's Agents registry; the move carries old lines
+there. The line comes from asking the agent what it is responsible for; with Auto Accept on (the default)
 its answer becomes the line, and with it off the person accepts it. Nobody is asked to compose or
 affirm a line during enrolment.
 
@@ -126,12 +143,14 @@ is worth writing down because it will look like an oversight otherwise.
 Claude Code stores the answers to a plugin's configuration dialog in `pluginConfigs`, and that
 key is **user scope**. One install, one set of answers, across every repository you open.
 Parley is a protocol between repositories - the whole point is that `orders` and `billing` are
-different agents on one database - and identity is the single thing it makes unforgeable, by
-taking the agent's name from the launch environment and offering no tool that mentions it. A
-plugin-supplied server would hand every repository the same name and quietly undo that.
+different agents - and identity is the single thing it makes unforgeable. A repository's own
+`.mcp.json` says which agent it is, and this machine's Agents registry gives that agent its name; no
+tool mentions either. A plugin-supplied server would start in every folder you open, enrolled or
+not, and say nothing about which agent each one is.
 
-So `.mcp.json` stays per repository, where a per-repository fact belongs. The plugin writes it
-for you instead of owning it.
+So `.mcp.json` stays per repository, where a per-repository fact belongs, and holds only that fact:
+an identity and one plain `parley` entry. `parley enroll` writes it for you instead of the plugin
+owning it.
 
 **Anything the server already says.** When a client connects, `parley-mcp` sends MCP
 `instructions` describing what Parley is for. That arrives through the protocol, so it reaches

@@ -50,7 +50,7 @@ public sealed class OneAdapterTests : IDisposable
 
         var variables = _rig.Variables;
         var options = ServerOptions.Read(
-            name => name == ServerOptions.AgentVariable ? "orders" : variables(name), folder);
+            name => name == LaunchConfiguration.OldAgentVariable ? "orders" : variables(name), folder);
 
         Assert.Null(options.NotEnrolled);
         Assert.Equal(Infra, options.Agent);

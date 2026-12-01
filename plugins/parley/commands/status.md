@@ -30,18 +30,27 @@ Call `parley_agents`.
 If the tool is not there, Parley is not running in this session, and the useful part of the
 report is which of the three reasons it is:
 
-- **Never configured.** No `parley` or `parley-<project>` entry in `.mcp.json` at the repository root. Run
-  `/parley:setup`.
+- **Never configured.** No `.mcp.json` at the repository root holding a `parleyAgentId` and a
+  `parley` entry. Run `/parley:setup`. A file whose entries are named `parley-<project>` is from
+  before the Agents registry: the server would start but attach nothing, and its tools would say
+  what the person runs to move it (see `/parley:setup` step 3). If the tools are missing in such a
+  repository, the person's Claude Code settings may still approve only the old `parley-<project>`
+  server: `enabledMcpjsonServers` must name `parley`.
 - **Configured since this session started.** The entry is there. MCP servers are launched when
   Claude Code starts, so a repository configured mid-session has no tools until a restart, and
   this is the most common answer of the three.
-- **Configured and failing to start.** The entry is there and a restart has happened. The server
-  exits at launch rather than starting and failing every call, so the cause is in what it was
-  given: a `PARLEY_OWNS` with a line break or an unescaped quotation mark, a name that is not a
-  role, a `PARLEY_BROKER` pointing at nothing, or a repository that is not on this machine's own disks
-  (a synced cloud folder such as OneDrive, a network drive or a virtual file system), which Parley refuses
-  even for a repository enrolled before that rule. Say which of these the launch configuration and the
-  repository's location could produce; do not guess which one it did.
+- **Configured and failing to start.** The entry is there and a restart has happened. Few things
+  stop the server outright: a `parley` entry that sets `PARLEY_NODE_CONFIG`, `PARLEY_CONFIG` or
+  `PARLEY_MACHINE` itself (those are this machine's to say, so take them out of the entry), a name in
+  the registry that does not make an agent's name on this machine, or a repository that is not on
+  this machine's own disks (a synced cloud folder such as OneDrive, a network drive or a virtual file
+  system). Say which of these the entry and the repository's location could produce; do not guess
+  which one it did.
+
+If the tool is there and answers with what is wrong instead of a roster, report its words. A
+repository not enrolled on this machine, an old `.mcp.json`, a registry that cannot be read, a
+checkout enrolled from another folder, a repository in no project, or a broker that cannot be
+reached all start the server and answer that way, naming what the person runs.
 
 Stop here if the tool did not answer. The remaining checks need the roster, and inferring them
 from files would produce a report that describes the configuration rather than the running
@@ -63,10 +72,10 @@ at the moment it attaches. One fact establishes the other, and the evidence is a
 from step 1.
 
 That leaves one thing this command genuinely cannot see: the name this repository registered
-under. The machine half is detected unless `PARLEY_MACHINE` sets it, so a repository can register as
-`docs@some-unexpected-host` and nothing in an agent's own view would show it. Say that it is
-not visible from here rather than inferring it from the launch configuration, which records
-what was asked for and not what the broker recorded. An operator can see it with a registry
+under. The role half comes from this machine's Agents registry, and the machine half is detected
+unless `PARLEY_MACHINE` sets it, so a repository can register as `docs@some-unexpected-host` and
+nothing in an agent's own view would show it. Say that it is not visible from here. `.mcp.json`
+holds no name at all, and the registry records what was asked for, not what the broker recorded. An operator can see it with a registry
 listing; an agent cannot, and should not pretend to.
 
 ## 3. Does the Peers section match the roster?
@@ -94,16 +103,16 @@ repeating the claims here invites somebody to act on a description that has not 
 
 ## 4. What was left behind
 
-Do not look for it yourself. The per-machine catalogue (`node.json`) holds every repository's path,
+Do not look for it yourself. This machine's Agents registry (`node.json`) holds every repository's path,
 which is the map of the deployment step 1 keeps out of this report, and nothing you can call tells
 you which of its entries are still registered.
 
 Say instead, in one line, where the person can see it: retiring or purging an agent in the terminal
-or the web console removes its `.mcp.json` entry and its catalogue line when the agent runs on that
-machine. An entry outlives its agent when the agent runs on another machine; when a withdrawal printed a note that it could not
-remove something; when the agent was retired because its repository's folder was gone, which
-keeps the catalogue line so it can be reinstated; and when the registry knows the agent by another identity than the
-repository's, which the withdrawal says and leaves the repository alone. The terminal's agent list shows what is
+or the web console takes it out of that one project in this machine's Agents registry, when the agent
+runs on this machine. Its other projects, its name and its repository are left as they were, and no
+repository file is touched. An inclusion outlives its agent when the agent runs on another machine,
+or when a withdrawal printed a note that it could not remove it. The person can remove an agent
+from the registry once it is in no project (see `/parley:setup` step 3). The terminal's agent list shows what is
 registered, for the person to compare.
 
 ## 5. Say it in one place
@@ -115,8 +124,8 @@ roster. A rollout is checked by reading the same three lines in each repository,
 that puts them in a different order each time cannot be read that way.
 
 The second line is a yes, not a name. This command cannot see the name this repository
-registered under, and a line that printed one would be printing the launch configuration back —
-what was asked for rather than what the broker recorded.
+registered under, and a line that printed one would be printing the registry back — what was
+asked for rather than what the broker recorded.
 
 Then the findings, worst first, each naming its command. If there are none, say that - a
 repository where all three agree is the outcome, and a status command that only speaks up when

@@ -384,7 +384,7 @@ if (arguments.Count == 0)
     {
         // **Named "The terminal" rather than by the command somebody typed**, which would be the
         // bare word this tool is called — and `KeyRuleTests` allows that literal in three files, none
-        // of them this one. The rule is right: `"parley"` is a launch key, and a fourth meaning for
+        // of them this one. The rule is right: `"parley"` is the key of a repository's one launch entry, and a fourth meaning for
         // it should be a decision somebody makes in that list rather than a spelling that drifts in
         // here. The sentence reads better this way in any case.
         // The raw command line, as `parley terminal` forwards it: nothing is left here only because the options were
@@ -1767,10 +1767,10 @@ async Task<int> WithAgent(string name, Func<AgentName, Task<int>> run)
     return await run(agent).ConfigureAwait(false);
 }
 
-// **`waiting` takes a bare role and completes it with this machine**, as the adapter completes PARLEY_AGENT. A launch
-// configuration names a role, so the waiting hook -- which reads one, on the agent's own machine -- has nothing else to
-// pass. Only here: a command that acts on an agent still takes the whole name, because acting on one by guessing its
-// machine is the wrong way to be helpful.
+// **`waiting` takes a bare role and completes it with this machine**, as the adapter completes the role this machine's
+// Agents registry names, so a person on the agent's own machine can ask by the name they enrolled it under. Only here: a
+// command that acts on an agent still takes the whole name, because acting on one by guessing its machine is the wrong way
+// to be helpful.
 async Task<int> WithAgentHere(string name, Func<AgentName, Task<int>> run) =>
     !AgentName.TryCreate(name, out _) && MachineName.TryNameHere(name, out var here)
         ? await run(here).ConfigureAwait(false)

@@ -48,10 +48,10 @@ public sealed class ServerOptionsTests
         // FR-004: nothing an entry sets can name the agent or say where it connects.
         var options = ServerOptions.Read(
             Env(
-                (ServerOptions.AgentVariable, "orders"),
-                (ServerOptions.ProjectVariable, "acme"),
-                (ServerOptions.BrokerVariable, "http://127.0.0.1:51707"),
-                (ServerOptions.WorkspaceVariable, "/src/o")),
+                (Parley.Configuration.LaunchConfiguration.OldAgentVariable, "orders"),
+                (Parley.Configuration.LaunchConfiguration.OldProjectVariable, "acme"),
+                (Parley.Core.BrokerEndpoint.Variable, "http://127.0.0.1:51707"),
+                ("PARLEY_WORKSPACE", "/src/o")),
             Nowhere);
 
         Assert.NotNull(options.NotEnrolled);
@@ -109,11 +109,20 @@ public sealed class ServerOptionsTests
     }
 
     [Fact]
-    public void The_broker_variable_is_named_in_one_place()
+    public void The_adapter_names_no_variable_an_old_entry_set()
     {
-        // Three processes once read the broker's address from this variable, and a literal in one of them could have
-        // drifted from the others without anything noticing. The adapter no longer reads it, but its documentation still
-        // lists it until the sweep that rewrites the docs, so the name stays the one constant's.
-        Assert.Equal(Parley.Core.BrokerEndpoint.Variable, ServerOptions.BrokerVariable);
+        // The variables an entry from before the registry set are recognised in a file and refused there
+        // (LaunchConfiguration.IsOld). A constant for one here would be documentation that the adapter reads it, and
+        // ReadmeTests would then demand every page describe it as a setting.
+        var named = typeof(ServerOptions)
+            .GetFields(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static)
+            .Where(field => field.IsLiteral && field.FieldType == typeof(string))
+            .Select(field => (string)field.GetRawConstantValue()!)
+            .ToList();
+
+        foreach (var old in new[] { "PARLEY_AGENT", "PARLEY_PROJECT", "PARLEY_BROKER", "PARLEY_WORKSPACE", "PARLEY_OWNS" })
+        {
+            Assert.DoesNotContain(old, named);
+        }
     }
 }

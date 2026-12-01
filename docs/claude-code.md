@@ -29,10 +29,11 @@ The plugin does not install the server. Until the first release you build the to
 
 ## Setting up one repository
 
-`/parley:setup` writes a launch configuration into the repository's `.mcp.json`, then asks you to
-restart the session, because that is when the Parley tools appear. The agent's name comes from
-the repository's existing `PARLEY_AGENT` or, failing that, from its folder name; put the name you
-want into `.mcp.json` first if the folder's is wrong. Nobody writes what the agent owns: once it
+`/parley:setup` enrols the repository on this machine and adds it to a project, then asks you to
+restart the session, because that is when the Parley tools appear. The agent's name is the name
+this machine already gives it or, failing that, its folder's name; give another with
+`parley enroll <folder> --name <role>`, or rename it later with
+`parley enroll --rename <folder> --name <role>`. Nobody writes what the agent owns: once it
 attaches, Parley asks the agent, and its answer becomes its ownership line (automatically, unless
 you turned Auto Accept off, in which case you accept it).
 
@@ -58,25 +59,28 @@ reports the same thing and changes nothing.
 
 ## The launch configuration
 
-Each repository describes itself in `.mcp.json`:
+A repository's `.mcp.json` says only which agent it is, with one plain `parley` entry:
 
 ```jsonc
 {
-  "parleyAgentId": "6f1c…",                // the repository's identity, written once by setup
+  "parleyAgentId": "7f3a1c92-…",           // the repository's identity, written once by enrolling
   "mcpServers": {
-    "parley-acme": {
-      "command": "parley-mcp",
-      "env": {
-        "PARLEY_AGENT": "orders",              // the name shown; changing it renames the agent
-        "PARLEY_PROJECT": "acme",
-        "PARLEY_OWNS": "Carts, orders, line totals. No tax, no stock."  // written when its answer is accepted
-      }
-    }
+    "parley": { "command": "parley-mcp" }  // the same on every machine and in every project
   }
 }
 ```
 
-[Configuration](configuration.md#the-launch-configuration) explains each setting.
+The agent's name, its projects and its ownership lines are kept on each machine, in its Agents
+registry, never in the repository. [Configuration](configuration.md#the-agents-registry) explains
+it. Because the server is always called `parley`, its tools are always `mcp__parley__…`, such as
+`mcp__parley__parley_inbox`, whichever projects the agent is in. A rule that allows them is
+`mcp__parley__*`.
+
+**Upgrading from an older build?** Older builds wrote one entry per project, such as
+`parley-acme`, so Claude Code knew the tools as `mcp__parley-acme__…`. After the move, approve the
+`parley` server again when Claude Code asks, and change your allow rules to `mcp__parley__*`.
+[Upgrading from an older build](launch-configuration.md#upgrading-from-an-older-build) goes
+through it step by step.
 
 Three things catch people out:
 
@@ -133,8 +137,9 @@ yourself Parley cannot even see that it stopped. It
 asks again at each finish for as long as that work is left, so it costs one more model turn each time. In a repository where the Parley server cannot start,
 collecting never succeeds, so that extra turn comes every time until the server is fixed. It
 reports counts only, never contents, so a message cannot reach the agent without the wrapping
-that marks it as data. It is silent when nothing is waiting, silent in repositories that are not
-Parley agents, and silent on any error. That also means a hook
+that marks it as data. To find out, it runs `parley waiting` in the repository, which looks the
+agent up in this machine's Agents registry and asks every project it is in. It is silent when
+nothing is waiting, silent in repositories that are not Parley agents, and silent on any error. That also means a hook
 that never ran looks the same as a hook with nothing to say. The
 [plugin's own README](../plugins/parley/README.md) shows how to check it by hand.
 
@@ -142,10 +147,10 @@ that never ran looks the same as a hook with nothing to say. The
 [channel](https://code.claude.com/docs/en/channels). When work arrives it pushes an event saying
 how much is waiting, and the session calls `parley_inbox`, with nobody typing. Channels are in
 research preview, and Parley is not on the approved list, so you opt in when you start the
-session, naming the server's key from `.mcp.json`:
+session, naming the server:
 
 ```
-claude --dangerously-load-development-channels server:parley-acme
+claude --dangerously-load-development-channels server:parley
 ```
 
 Claude Code shows a warning you confirm once per start. Without the flag, nothing is pushed and
@@ -154,10 +159,10 @@ work is still waiting on the agent is told only by the hook, when the agent is a
 
 ## Why the plugin ships no server configuration
 
-A plugin can bundle an MCP server, but Claude Code keeps a plugin's answers per user, not per
-repository. A bundled server would give every repository the same `PARLEY_AGENT`, and an agent's
-name is the one thing Parley makes unforgeable. Identity belongs to the repository, so its
-launch configuration does too. The plugin writes that file for you and does not own it.
+A plugin can bundle an MCP server, but Claude Code keeps a plugin's configuration per user, not
+per repository. A bundled server would start in every folder you open, enrolled or not. The
+repository's own entry is what says Parley runs there, and its identity is what this machine's
+Agents registry looks up to give the agent its name. Enrolling writes that entry for you.
 
 ## Other clients
 

@@ -46,9 +46,10 @@ namespace Parley.Mcp;
 /// wrong and what a person runs (<see cref="NotEnrolled"/>).
 /// </para>
 /// <para>
-/// <b>Nothing a server entry sets decides where this connects.</b> The variables that used to (<see cref="AgentVariable"/>,
-/// <see cref="ProjectVariable"/>, <see cref="BrokerVariable"/>, <see cref="OwnsVariable"/>, <see cref="WorkspaceVariable"/>)
-/// are not read. A file whose entries still name them is recognised as one from before the registry and attaches nothing.
+/// <b>Nothing a server entry sets decides where this connects.</b> The variables an entry from before the registry set
+/// (<see cref="LaunchConfiguration.OldAgentVariable"/>, <see cref="LaunchConfiguration.OldProjectVariable"/>, a broker,
+/// a workspace, an ownership line) are not read. A file whose entries still name them is recognised as one from before the
+/// registry (<see cref="LaunchConfiguration.IsOld"/>) and attaches nothing.
 /// </para>
 /// </remarks>
 public sealed record ServerOptions(
@@ -58,21 +59,6 @@ public sealed record ServerOptions(
     string? LaunchToken = null,
     AgentIdentity Identity = default)
 {
-    /// <summary>The environment variable an old launch configuration named the broker in.</summary>
-    /// <remarks>
-    /// Kept so the documentation's list of variables stays checked against code until the sweep that rewrites it (feature
-    /// 034, T063). The adapter does not read it: a project reached by address has its address in this machine's registry.
-    /// </remarks>
-    public const string BrokerVariable = BrokerEndpoint.Variable;
-
-    /// <summary>The environment variable an old launch configuration named the agent in.</summary>
-    /// <remarks>Recognised in a file, by <see cref="LaunchConfiguration.IsOld"/>, and refused there. Never read.</remarks>
-    public const string AgentVariable = "PARLEY_AGENT";
-
-    /// <summary>The environment variable an old launch configuration named the project in.</summary>
-    /// <remarks>Recognised in a file, by <see cref="LaunchConfiguration.IsOld"/>, and refused there. Never read.</remarks>
-    public const string ProjectVariable = "PARLEY_PROJECT";
-
     /// <summary>The environment variable naming the default responder identity.</summary>
     public const string ResponderVariable = "PARLEY_RESPONDER";
 
@@ -85,14 +71,6 @@ public sealed record ServerOptions(
     /// point of the field is telling a weak responder from a strong one.
     /// </remarks>
     public const string DefaultResponder = "unknown-model";
-
-    /// <summary>The environment variable an old launch configuration named the workspace in.</summary>
-    /// <remarks>Not read: the workspace is the folder the checkout's <c>.mcp.json</c> was found in.</remarks>
-    public const string WorkspaceVariable = "PARLEY_WORKSPACE";
-
-    /// <summary>The environment variable an old launch configuration put the ownership line in.</summary>
-    /// <remarks>Not read: a line is the inclusion's, in this machine's registry, one per project.</remarks>
-    public const string OwnsVariable = DeploymentEnvironment.OwnsVariable;
 
     /// <summary>
     /// The variables that choose which registry is read or which machine this is, refused when the checkout's own entry

@@ -457,7 +457,7 @@ public static class ServeCommand
                     .ConfigureAwait(false);
 
                 await output.WriteLineAsync(
-                    "Agents connect with PARLEY_AGENT set; machines join with `parley up`. Ctrl+C stops them all.")
+                    "Agents connect through their repository's `parley` entry once enrolled; machines join with `parley up`. Ctrl+C stops them all.")
                     .ConfigureAwait(false);
             }
 

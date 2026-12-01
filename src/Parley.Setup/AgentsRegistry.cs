@@ -79,7 +79,7 @@ internal static class AgentsRegistry
     /// </para>
     /// <para>
     /// <b>An entry from before the move is refused rather than half moved</b>, while the checkout's file still names
-    /// projects. It is in projects through the repository's launch keys, which this cannot see; giving it a name and one
+    /// projects. It is in projects through the repository's old launch entries, which this cannot see; giving it a name and one
     /// project would read as moved and drop the rest, and nothing would say so. Once the file names none, which is a
     /// checkout another machine moved and this one pulled, there is nothing left to drop: enrolling it again is how this
     /// machine rejoins as the same agent (feature 034, user story 5, scenario 5).

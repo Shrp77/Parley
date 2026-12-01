@@ -38,14 +38,149 @@ to: `parley enroll --rename <folder> --name <role>` changes the name in this mac
 each project sees the new name the next time the agent starts. The identity is a label. It is not a
 credential and it lets nobody attach who could not already.
 
-## A file from before the registry
+## Upgrading from an older build
 
-An older file holds an entry per project, `parley-<project>`, or a `parley` entry whose `env` sets
-`PARLEY_AGENT` or `PARLEY_PROJECT`. Those entries held this machine's memberships. Nothing obeys
-them now: an adapter started from such a file says it needs the move and attaches nothing, and
-enrolling refuses it with `this file names projects, so it is from before this version. Run
-'parley enroll --move' first`. The move carries the memberships into the registry and leaves the
-file with one `parley` entry.
+Older builds of Parley kept an agent's name and its projects inside the repository's `.mcp.json`,
+in one entry per project. The entries looked like `parley-acme` and `parley-beta`, and each one
+set the agent's name and project in its `env`. This version keeps all of that in the machine's
+Agents registry instead, and it does not obey the old entries.
+
+So until a repository is moved, its agent is not enrolled. Its Parley tools start, but they attach
+to nothing and say that the repository needs the move. Nothing in your conversations is lost:
+the move only changes where the machine keeps the name and the projects.
+
+There are four steps. The first two do the move. The last two put back the approvals Claude Code
+had for the old entries.
+
+### Step 1: See what the move would do
+
+On the machine whose repositories you want to move, run:
+
+```text
+parley enroll --move
+```
+
+This reads every repository this machine knows about and prints a plan. **It changes nothing.**
+It ends with exit code 3 when something needs moving, and 0 when nothing does.
+
+A plan looks like this:
+
+```text
+C:/src/infra   parley-acme, parley-beta -> one entry
+    records: infra, in acme and beta, with their lines
+    will edit: .mcp.json (uncommitted until you commit it)
+    you must: re-allow mcp__parley-acme__* in .claude/settings.json as mcp__parley__*
+C:/src/orders  has different names (orders in acme, orders-eu in beta): stopped, choose one with 'parley enroll <folder> --move --name <role>'
+C:/src/docs    could not read .mcp.json (...): left as it is
+
+1 of 3 can move. Agents here stay unenrolled until they do.
+Nothing was changed. Run 'parley enroll --move --apply' to do it.
+```
+
+What each line means:
+
+- **`parley-acme, parley-beta -> one entry`**: the old entries this repository has, which become
+  the one plain `parley` entry.
+- **`records:`**: what goes into this machine's registry. Here the agent is called `infra`, it is
+  in the projects `acme` and `beta`, and it keeps the ownership line it had in each.
+- **`will edit: .mcp.json`**: the move rewrites the repository's file. The change is not
+  committed; you commit it yourself, like any other change.
+- **`you must:`**: something only you can do, such as approving a server again or re-allowing a
+  tool. See steps 3 and 4.
+- **`stopped`** or **`left as it is`**: the move will not touch this repository, and says why.
+  Fix what it says and run the plan again.
+
+A repository whose old entries gave the agent a different name in each project is stopped,
+because an agent now has one name on a machine. Choose the name with `--name`:
+
+```text
+parley enroll C:/src/orders --move --name orders
+```
+
+The same form, without `--name`, moves one checkout on its own, even one this machine has never
+listed.
+
+### Step 2: Do the move
+
+When the plan looks right, run it again with `--apply`:
+
+```text
+parley enroll --move --apply
+```
+
+or, for one checkout, `parley enroll <folder> --move --apply`.
+
+For each repository the move writes this machine's registry first, and then the repository's
+`.mcp.json`. If something stops it half way, for example a file another program had open, just
+run the same command again. It picks up where it stopped, and nothing is done twice. A
+repository it could not change is named, with the reason, and left exactly as it was.
+
+The agents attach within a minute. You do not need to restart anything for that.
+
+**You can do steps 1 and 2 as part of an install instead.** On Windows:
+
+```text
+.\install.ps1 -Migrate
+```
+
+On Linux and macOS:
+
+```text
+./install.sh --migrate
+```
+
+This installs the new tools, then runs the same move with the version it has just installed, and
+then starts the broker and the node again. It shows the plan and asks before it changes
+anything. Add `-Yes` (or `--yes`) to answer yes in advance, for example
+`.\install.ps1 -Force -Hidden -Migrate -Yes`. When there is nobody to answer, because you used
+`-Hidden` or there is no terminal, and you did not add `-Yes`, it shows the plan and changes
+nothing. An install without `-Migrate` never touches a repository; if one needs moving, it tells
+you the commands to run.
+
+### Step 3: Approve the `parley` server again
+
+Claude Code asks before it starts a server from a repository's `.mcp.json`, and remembers your
+answer by the server's name. The old names were `parley-acme` and the like; the new one is
+`parley`. So the first time you open a moved repository, Claude Code may ask you to approve the
+`parley` server. Say yes.
+
+If a settings file approves servers by name, in `enabledMcpjsonServers`, it must list `parley`
+instead of `parley-acme`. The plan tells you which file, with a line like `approve the parley
+server in .claude/settings.json, which lists parley-acme in enabledMcpjsonServers`. A file that
+lists `parley` in `disabledMcpjsonServers` stops the move for that repository, because the new
+entry would never start; take it out first.
+
+### Step 4: Allow the tools again
+
+Tool names include the server's name, so `mcp__parley-acme__parley_inbox` is now
+`mcp__parley__parley_inbox`. A rule you wrote to allow, ask about or deny the old tools no longer
+matches. Change each one:
+
+| Before | After |
+|---|---|
+| `mcp__parley-acme__*` | `mcp__parley__*` |
+| `mcp__parley-acme__parley_inbox` | `mcp__parley__parley_inbox` |
+
+The rules live in the repository's `.claude/settings.json` or `.claude/settings.local.json`, or in
+your own settings for every repository (`settings.json` in your Claude Code folder). The plan
+lists each rule it finds, with the file and the new spelling. **The move never edits these
+files.** They are yours, so you make the change.
+
+### Several machines, one repository
+
+The registry is per machine, so **each machine runs the move for itself**. Run it on every
+machine before that machine pulls the moved `.mcp.json`: the move reads the old entries to learn
+the name and the projects.
+
+A machine that pulled the moved file first has nothing left to read. Its plan says `its .mcp.json
+was already moved, on another machine`, and its agent stays out of every project until you
+enrol it again there:
+
+```text
+parley enroll <folder> --into acme --name infra
+```
+
+Run that once for each project the agent should be in on that machine.
 
 ## How a repository is enrolled
 
@@ -57,7 +192,15 @@ parley enroll --rename <folder> --name <role>    give it a new name on this mach
 parley enroll --forget <folder>                  remove it from this machine's registry
 parley enroll <dir> [--into <project>] [--all | --none] [--describe]
                                                  offer the repositories in a folder of checkouts
+parley enroll <folder> --into <project> --broker <address>
+                                                 include it in a project this machine reaches by address
+parley enroll --move [--apply]                   move repositories from an older build (below)
 ```
+
+Enrolling starts nothing by itself. This machine's node starts the agents it holds: `parley up`, with
+no project named, joins every project this machine's agents are in, each at its own broker, as one
+process. On a machine that only runs agents, `parley autostart install --agent-only` starts that node
+at every logon.
 
 The terminal's Add an agent and Enroll agents from folders, and the web console's Register an
 agent, Pick an agent already on this machine and Include in a project, run the same enrolment.

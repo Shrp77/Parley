@@ -10,7 +10,7 @@ Read `SPEC.md` before changing protocol behaviour. Open design questions live in
 
 ## State
 
-- Version 0.66.0, protocol 0.23, schema 11. Nothing has been released, but **live stores hold work
+- Version 0.67.0, protocol 0.23, schema 11. Nothing has been released, but **live stores hold work
   in flight and are kept**: schema 1 is fixed (`SchemaOneIsFrozenTests` pins what
   `001_initial.sql` creates), and every schema change is a new migration, `002_…` onwards, that
   upgrades a store in place and keeps its rows. A new build is installed with `install.ps1 -Force
@@ -51,8 +51,9 @@ Read `SPEC.md` before changing protocol behaviour. Open design questions live in
   description and a link the agent gives through `parley_describe_background`), is in PR #115 on top of 042:
   `specs/043-background-task-names/`. Nothing is stored: the broker holds names in memory beside the count (SPEC.md §11.6).
 - Feature 034, project membership leaving `.mcp.json` for one Agents registry per machine that projects include agents from,
-  is in progress on its own branch: read `specs/034-membership-out-of-launch-config/`. Until it merges, that branch's `SPEC.md`
-  and this file state the rule it is building towards, ahead of its code. It changes `node.json` and no store schema.
+  is built on its own branch up to its review (`specs/034-membership-out-of-launch-config/`, phases 3 to 10). It changes
+  `node.json` and no store schema. A repository from before it is moved with `parley enroll --move`, then `--apply`, or by
+  `install.ps1 -Migrate -Yes`; the plugin's hook finds the agent through `parley waiting` with no agent.
 Current plan: `specs/034-membership-out-of-launch-config/plan.md`
 <!-- SPECKIT END -->
 - A person speaks to an agent only with a Request. An agent's row menu in the terminal has one
@@ -151,7 +152,8 @@ The command line keeps `serve`, `up`, `autostart`,
 
 - Destructive acts need a description plus a deliberate act, usually a typed name. Retiring,
   reinstating and purging an agent are one implementation, `AgentWithdrawal` in Parley.Setup (the words, the
-  typed name, what it owes, the broker's act, then this project's launch entry and catalogue line), and the
+  typed name, what it owes, the broker's act, then this machine's inclusion of it in that one project in the Agents
+  registry, touching no repository file), and the
   terminal and the web console both call it; neither calls the broker's operation itself
   (`WithdrawingIsOneImplementationTests`). In the terminal `Retire`, `Reinstate` and `Purge` appear in exactly
   one file, which contains the typed-name prompt;

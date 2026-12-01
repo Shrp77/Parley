@@ -106,10 +106,18 @@ Then add your repositories. You can do this in the terminal or in the web consol
    repository, or at a folder that holds a lot of them.
 
 Before it writes anything, it shows you exactly what it's about to do. Then, for each repository,
-it writes the launch configuration, adds a **Peers** section to the repository's instructions,
-lists the repository as one this machine may start, and starts the agent once so it registers
-itself. If a Claude Code session is already open in one of those repositories, restart it. Sessions
-read their configuration once.
+it gives the repository's `.mcp.json` one plain `parley` entry and an identifier, adds a **Peers**
+section to the repository's instructions, records the agent's name in this machine's **Agents
+registry**, adds it to the project, and starts it once so it registers itself. If a Claude Code
+session is already open in one of those repositories, restart it once, so it loads the `parley`
+entry. After that, adding the agent to another project needs no restart.
+
+You can do the same from the command line:
+
+```
+parley enroll C:/src/orders                 enrol a repository on this machine, in no project yet
+parley enroll C:/src/orders --into acme     add it to the project acme (enrols it first if needed)
+```
 
 That Peers section is the step that matters. An agent that doesn't know it has peers will happily
 guess about everyone else's code, which is the exact thing we were trying to stop. The full
@@ -117,13 +125,20 @@ walk-through is in [Getting started](docs/getting-started.md).
 
 ## How an agent knows to use it
 
-An agent learns about Parley in two ways, and both happen without you.
+An agent learns about Parley without you having to teach it.
 
 - **When its session starts,** Parley's adapter tells it what Parley is for. Peers own the other
   repositories. Ask them instead of guessing at their code. Answer every request you are sent.
-  Check your inbox when you start work.
+  Check your inbox when you start work. If the agent is in more than one project, it is told to
+  say which project each message is for.
+- **Each tool explains itself.** The agent sees Parley's tools (`parley_request`, `parley_inbox`,
+  `parley_result` and the rest), and each one says what it does and when to use it.
 - **Its repository's instructions** carry the Peers section. That names the other agents and what
-  each one owns, so the agent knows *who* to ask.
+  each one owns, so the agent knows *who* to ask. `/parley:write-peers` fills it in from the live
+  list of agents.
+- **With the Claude Code plugin,** a small hook tells the agent when mail is waiting for it, and
+  stops it finishing a turn while somebody still waits on its answer. It only ever gives counts,
+  never anybody's words.
 
 So when an agent hits a question about code it doesn't own, it sends that repository's agent a
 request. When it has lost track of earlier work, after a restart for example, it can look up an
@@ -133,6 +148,70 @@ If you use Claude Code, there is also a [plugin](docs/claude-code.md). It's opti
 commands such as `/parley:write-peers`, which names the real peers in each repository's Peers
 section.
 
+## Where things are kept
+
+A repository says only **which agent it is**. Its `.mcp.json` holds an identifier and one plain
+`parley` entry, the same on every machine:
+
+```json
+{
+  "mcpServers": { "parley": { "command": "parley-mcp" } },
+  "parleyAgentId": "7f3a1c92-0b4d-4e88-9a15-2c6e0d3b5471"
+}
+```
+
+Everything else belongs to the machine. Each machine has one **Agents registry** (`node.json`,
+beside its projects, never inside a repository). It says what each agent is called on this
+machine, how to start it, and which projects it is in. So a commit can never move an agent into a
+project or rename it, and two machines can make different choices for the same repository.
+
+One Parley server serves an agent in every project it is in. Its tools are always called
+`mcp__parley__...`, whatever projects the machine has joined.
+
+## The command line
+
+Most things are done in the terminal or the web console. The command line keeps what you need to
+set a machine up:
+
+```
+parley enroll <folder> [--name <role>]           enrol a repository on this machine, in no project
+parley enroll <folder> --into <project>          add it to a project (enrols it first if needed)
+       [--broker <address>]                      a project this machine reaches only by address
+parley enroll <folder> --leave <project>         take it out of one project; its others stay
+parley enroll --rename <folder> --name <role>    call it something else on this machine
+parley enroll --forget <folder>                  remove it from the registry (only once it is in no project)
+parley enroll <dir> [--into <project>]           find the repositories in a folder and pick some
+       [--all | --none] [--describe]             (--describe shows what would change, and changes nothing)
+parley enroll --move [--apply]                   bring repositories set up by an older build up to date
+parley up [--keep-trying]                        run this machine's agents for every project they are in
+parley autostart install --agent-only            on a machine with no broker: start its agents at logon
+parley waiting                                   run in a repository: how much is waiting for its agent
+```
+
+`parley --help` lists everything, and [Running a deployment](docs/operating.md#the-command-line)
+explains each one.
+
+## Upgrading from an older build
+
+Older builds wrote the project and the agent's name into each repository's `.mcp.json`, under
+entries called `parley-<project>`. This build reads none of that. Until a repository is moved, its
+agent starts with no name and says what to run.
+
+The install can do the move for you:
+
+```
+./install.ps1 -Migrate -Yes        # Windows
+./install.sh --migrate --yes       # Linux and macOS
+```
+
+Leave out `-Yes` (`--yes`) to see the plan first and be asked. Or run `parley enroll --move` to see
+the plan, and `parley enroll --move --apply` to do it. Then restart each Claude Code session once,
+approve the `parley` server if it asks, and allow its tools again as `mcp__parley__*`.
+[Launch configuration](docs/launch-configuration.md) walks through it.
+
+A machine that only runs agents, and reaches its brokers through a tunnel, installs with
+`-AgentOnly` (`--agent-only`): the tools it needs and no broker of its own.
+
 ## Read more
 
 | Page | What it covers |
@@ -141,7 +220,8 @@ section.
 | [How it works](docs/concepts.md) | Projects, agents, conversations, the three message types, and the rules |
 | [Getting started](docs/getting-started.md) | Install, add your first two agents, send your first request |
 | [Using it with Claude Code](docs/claude-code.md) | The plugin, `.mcp.json`, standing instructions, and mail that arrives mid-session |
-| [Configuration](docs/configuration.md) | Projects, launch settings, ownership lines, unattended agents, other machines, retention |
+| [Configuration](docs/configuration.md) | Projects, the Agents registry, ownership lines, unattended agents, other machines, retention |
+| [Launch configuration](docs/launch-configuration.md) | What a repository's `.mcp.json` holds, and moving one from an older build |
 | [Your phone or tablet](docs/remote-access.md) | Opening the web console from another of your devices with Tailscale, step by step |
 | [Running a deployment](docs/operating.md) | The web console, the terminal, your seat, stopping and freezing agents, roadmaps, files, health, and the commands |
 | [Security](docs/security.md) | What Parley protects, what it doesn't, and why it only listens on loopback |

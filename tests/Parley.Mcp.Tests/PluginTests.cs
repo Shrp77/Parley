@@ -29,6 +29,10 @@ public sealed class PluginTests
     private const string Manifest = "plugins/parley/.claude-plugin/plugin.json";
     private const string Setup = "plugins/parley/commands/setup.md";
     private const string WritePeers = "plugins/parley/commands/write-peers.md";
+
+    /// <summary>The variable an entry from before the Agents registry carried an ownership line in.</summary>
+    /// <remarks>Spelled here because nothing this project may reference still defines it: no process reads it now.</remarks>
+    private const string OldOwnsVariable = "PARLEY_OWNS";
     private const string Status = "plugins/parley/commands/status.md";
     private const string Skill = "plugins/parley/skills/parley-operator/SKILL.md";
 
@@ -128,9 +132,9 @@ public sealed class PluginTests
     [Fact]
     public void The_setup_command_names_only_variables_a_server_reads()
     {
-        // The check that matters most, because its failure is silent. Setup writes a launch
-        // configuration from the names in this file; a stale or mistyped one produces JSON that
-        // parses, a server that starts, and an agent that is not the one anybody meant.
+        // Its failure is silent: a stale or mistyped variable a person sets produces a server that starts and reads
+        // nothing. Enrolment writes the launch entry with no settings at all now, so the setup may name none; any it does
+        // name must be one a process really reads. The set is guarded against being empty by DeploymentVariables itself.
         var known = DeploymentVariables.All().ToHashSet(StringComparer.Ordinal);
 
         var used = Regex.Matches(RepositoryFile.Read(Setup), @"PARLEY_[A-Z_]+")
@@ -140,7 +144,6 @@ public sealed class PluginTests
 
         var unknown = used.Where(v => !known.Contains(v)).ToArray();
 
-        Assert.NotEmpty(used);
         Assert.Empty(unknown);
     }
 
@@ -151,13 +154,14 @@ public sealed class PluginTests
         // configuration shown to copy would be a second implementation of the one LaunchEntries
         // holds, and the first copy that drifted would start a server under an identity nobody meant.
         //
-        // The variable a server cannot start without is still named, because the setup tells a
-        // person how to choose the agent's name before enrolling, and it does that through it.
+        // The agent's name is chosen when enrolling, and kept in this machine's Agents registry: a repository's file no
+        // longer names it, so the setup must not send a person to write one there.
         var setup = RepositoryFile.Read(Setup);
 
         Assert.DoesNotContain("\"mcpServers\"", setup, StringComparison.Ordinal);
         Assert.Contains("parley enroll", setup, StringComparison.Ordinal);
-        Assert.Contains(ServerOptions.AgentVariable, setup, StringComparison.Ordinal);
+        Assert.Contains("--name", setup, StringComparison.Ordinal);
+        Assert.DoesNotContain(Parley.Configuration.LaunchConfiguration.OldAgentVariable, setup, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -169,7 +173,7 @@ public sealed class PluginTests
         var setup = RepositoryFile.Read(Setup);
 
         Assert.Contains("The `owns` line is not written by enrolling", setup, StringComparison.Ordinal);
-        Assert.DoesNotContain(DeploymentEnvironment.OwnsVariable, setup, StringComparison.Ordinal);
+        Assert.DoesNotContain(OldOwnsVariable, setup, StringComparison.Ordinal);
 
         // There is no bound on the value, so the number to assert would be the sentinel
         // -- and printing that in front of a person must never happen, because it names a limit
@@ -197,7 +201,7 @@ public sealed class PluginTests
 
         // Ownership is one statement the agent proposes and the person may override, so the command
         // never tells anyone to write the variable by hand.
-        Assert.DoesNotContain(DeploymentEnvironment.OwnsVariable, peers, StringComparison.Ordinal);
+        Assert.DoesNotContain(OldOwnsVariable, peers, StringComparison.Ordinal);
     }
 
     [Fact]

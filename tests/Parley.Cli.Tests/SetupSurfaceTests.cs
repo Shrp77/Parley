@@ -111,6 +111,11 @@ public sealed class SetupSurfaceTests
                 // One agent in this machine's registry as a surface offers it for a project: the terminal's and the web
                 // console's pickers include it through the command line's own enrolment (feature 034).
                 "RegisteredAgent",
+
+                // The agent the repository a command runs in is, and the projects it is in, read as the adapter reads
+                // them: `parley waiting` with no agent asks it for the plugin's hook, which never reads the registry.
+                "RepositoryAgent",
+                "RepositoryInclusion",
                 "RepositoryPlan",
 
                 // A command's project comes from its context, and `parley` reads which projects this machine includes

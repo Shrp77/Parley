@@ -93,14 +93,13 @@ public static class MachineName
     /// <summary>
     /// Builds this machine's name for a role.
     /// </summary>
-    /// <param name="role">The role a launch configuration supplied.</param>
+    /// <param name="role">The role this machine's Agents registry names.</param>
     /// <param name="name">The full name, when this returns <see langword="true"/>.</param>
     /// <returns><see langword="true"/> if the role is well formed.</returns>
     /// <remarks>
-    /// The reason a launch configuration still names only a role: an operator writes
-    /// <c>PARLEY_AGENT: "docs"</c> and gets <c>docs@theirmachine</c>, and the same file works on
-    /// every machine it is checked out on. Requiring the whole name in configuration would make
-    /// the one part that must not be configurable the one part everybody types.
+    /// The reason the registry still names only a role: a person enrols a checkout as <c>docs</c> and gets
+    /// <c>docs@theirmachine</c>. Requiring the whole name where a person types it would make the one part that must not
+    /// be configurable the one part everybody types.
     /// </remarks>
     public static bool TryNameHere(string? role, out AgentName name) =>
         AgentName.TryJoin(role, Current, out name);

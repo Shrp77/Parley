@@ -121,9 +121,21 @@ broker: [step 5 of the Tailscale guide](remote-access.md#5-tell-parley-the-name-
 
 ## Can two projects share a repository?
 
-Yes. A repository can take part in as many projects as you like, with one entry per project in its
-`.mcp.json`. Either project can start it unattended, and two asking at once still start one
-process, so there are never two models editing one checkout.
+Yes. Enrol the repository once on a machine, then add it to as many projects as you like:
+`parley enroll <folder> --into acme`, then `--into beta`. Its `.mcp.json` does not change: which
+projects it is in is kept on the machine, in its Agents registry. Either project can start it
+unattended, and two asking at once still start one process, so there are never two models editing
+one checkout. Its tools take a `project` to say which one an action is for.
+
+## I upgraded and my agents are not enrolled any more. What do I do?
+
+Older builds kept the projects in each repository's `.mcp.json`, in entries such as `parley-acme`.
+This build keeps them in the machine's Agents registry and does not read the old entries. Run
+`parley enroll --move` to see what would change, then `parley enroll --move --apply` to do it, or
+install with `.\install.ps1 -Migrate` (`./install.sh --migrate` on Linux and macOS). Then approve
+the `parley` server again in Claude Code, and change allow rules from `mcp__parley-acme__*` to
+`mcp__parley__*`. [Upgrading from an older build](launch-configuration.md#upgrading-from-an-older-build)
+goes through each step.
 
 ## How long are messages kept?
 
@@ -139,7 +151,8 @@ the path. Each project has a `parley.db` and a `project.json`, and, once agents 
 `parley.db.files-quarantine` folder beside that, which is yours to empty. While a new build upgrades a store, a copy of it sits beside it
 too, until the upgraded store is served. Opening a placed file on a machine other than the broker's keeps a checked copy
 in `parley/copies` under your own application-data folder, one folder per file's hash; delete it whenever you like.
-Beside the `projects` folder sit `node.json`, which lists the repositories this machine may start, and `settings.json`,
+Beside the `projects` folder sit `node.json`, this machine's Agents registry, which lists the repositories this machine
+may start, what each is called and which projects each is in, and `settings.json`,
 which holds settings for every project, such as how many days the Inbox's *Closed* view covers.
 
 ## How do I remove it?

@@ -61,7 +61,7 @@ public sealed class NodesService : Wire.Nodes.NodesBase
             // restart left the renamed process open outside Parley.
             //
             // **And never under a name another checkout holds** (lens 2 run 111): one claiming another's name in this
-            // project, by an edited or copied launch key, would otherwise leave the agent the name belongs to open
+            // project, by an edited or copied launch configuration, would otherwise leave the agent the name belongs to open
             // outside Parley.
             var named = AgentIdentity.TryRead(request.Identity, out var identity)
                 ? await _runtime.NameOfAsync(identity, machine, agent, request.Workspace, context.CancellationToken)
