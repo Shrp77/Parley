@@ -10,7 +10,8 @@
     string Plural(int n, string one, string many) => n == 1 ? $"1 {one}" : $"{n} {many}";
     var alarmed = Model.Alarmed;
     var waiting = Model.Waiting;
-    var exchanges = alarmed.Sum(a => a.Lines.Count);
+    // What is owed, as each card says it, not only the lines listed: a card may say "owes 3" with fewer read or searched in.
+    var exchanges = alarmed.Sum(a => a.Agent.Stalled?.Owes ?? 0);
     var a = 0;
 }
 @foreach (var problem in Model.Problems)

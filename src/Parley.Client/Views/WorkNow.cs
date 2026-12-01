@@ -15,6 +15,8 @@ namespace Parley.Client.Views;
 /// opened at, and what a spin-off starts from.</param>
 /// <param name="From">Who sent the exchange's Request, or null when it was not read: who asked, which is half of judging
 /// whether held-up work still matters.</param>
+/// <param name="AskedBy">Whose word waits for the agent's answer, or null when it was not read: who sent the Request, except
+/// where the agent sent it itself and the other side asked a question back, when it is that other side.</param>
 public sealed record OwedWork(
     long Exchange,
     AgentName Owner,
@@ -24,7 +26,8 @@ public sealed record OwedWork(
     bool Collected,
     bool AnswerWaits = false,
     long? Request = null,
-    AgentName? From = null);
+    AgentName? From = null,
+    AgentName? AskedBy = null);
 
 /// <summary>What one project's broker returned, for the picture of work under way.</summary>
 /// <param name="Project">The project.</param>
@@ -50,6 +53,7 @@ public sealed record WorkInput(
 /// <param name="AnswerWaits">Whether an answer to the agent's own question on it is what waits.</param>
 /// <param name="Request">The message id of its Request, or null when it was not read.</param>
 /// <param name="From">Who sent its Request, or null when it was not read.</param>
+/// <param name="AskedBy">Whose word waits for the agent's answer, or null when it was not read (<see cref="OwedWork.AskedBy"/>).</param>
 public sealed record WorkItem(
     string Project,
     string Conversation,
@@ -59,8 +63,12 @@ public sealed record WorkItem(
     DateTimeOffset Sent,
     bool AnswerWaits,
     long? Request = null,
-    AgentName? From = null)
+    AgentName? From = null,
+    AgentName? AskedBy = null)
 {
+    /// <summary>Whether the agent sent the exchange's Request itself and owes an answer to a question asked back on it.</summary>
+    public bool QuestionBack => AskedBy is { } by && From is { } from && by != from;
+
     /// <summary>The conversation's name as it is drawn: each control character neutralised one for one.</summary>
     /// <remarks>A broker's text is somebody else's, so a name that carried a direction override could reorder the line it is
     /// drawn in (lens 2 on #120). <see cref="Conversation"/> stays as sent, for the links that open it.</remarks>
@@ -843,7 +851,7 @@ public static class WorkNow
     }
 
     private static WorkItem Item(string project, OwedWork owed) =>
-        new(project, owed.Conversation, owed.Exchange, AskLine(owed.Ask), Whole(owed.Ask), owed.Sent, owed.AnswerWaits, owed.Request, owed.From);
+        new(project, owed.Conversation, owed.Exchange, AskLine(owed.Ask), Whole(owed.Ask), owed.Sent, owed.AnswerWaits, owed.Request, owed.From, owed.AskedBy ?? owed.From);
 
     /// <summary>What was asked, for the tooltip and the list: neutralised, and cut where a message is long, since every
     /// refresh of every open panel draws it.</summary>

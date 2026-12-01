@@ -344,10 +344,12 @@
             var heldAsOf = document.querySelector('.as-of');
             var heldLast = null;
 
-            // Held up counts only the stalls; work that is waiting is said apart, so the switch never inflates the count.
+            // Held up counts only the stalls; work that is waiting is said apart, so the switch never inflates the count. What
+            // is owed is counted as each card says it, not the lines listed, so the tally never says fewer than a card.
             var heldCount = function () {
-                var agents = grid.querySelectorAll('.held-alarm[data-held-agent]').length;
-                var lines = grid.querySelectorAll('.held-alarm [data-held-exchange]').length;
+                var stalls = grid.querySelectorAll('.held-alarm[data-held-agent]');
+                var agents = stalls.length;
+                var lines = Array.prototype.reduce.call(stalls, function (sum, card) { return sum + (parseInt(card.getAttribute('data-held-owes'), 10) || 0); }, 0);
                 var calmAgents = grid.querySelectorAll('.held-calm[data-held-agent]').length;
                 var said = agents === 0 ? '' : agents + (agents === 1 ? ' agent, ' : ' agents, ') + lines + (lines === 1 ? ' exchange' : ' exchanges');
                 if (calmAgents > 0) { said += (said ? ' · ' : '') + calmAgents + ' waiting'; }
@@ -361,7 +363,7 @@
             try { calm.checked = localStorage.getItem(calmKey) === 'on'; } catch (e) { calm.checked = false; }
             calm.addEventListener('change', function () {
                 try { if (calm.checked) { localStorage.setItem(calmKey, 'on'); } else { localStorage.removeItem(calmKey); } } catch (e) { }
-                heldRefresh();
+                heldRefresh(true);
             });
 
             // Close without answering on the person's own Request submits the Inbox's form for it, which sits outside the
@@ -377,15 +379,22 @@
             });
 
             // Each read is numbered, as the graph's are, so an older answer that lands after a newer one (the switch flipped
-            // twice in quick succession) is dropped rather than drawn last.
+            // twice in quick succession) is dropped rather than drawn last. The timer never starts a read while one is under
+            // way: one project's broker that never answers makes a read longer than two ticks, and a newer read every tick
+            // would drop every answer and pile reads up on the server (lens 1 on PR 120). Only something the person changed
+            // replaces a read under way, and cancels it, so the server stops reading too.
             var heldAsked = 0;
-            var heldRefresh = function () {
+            var heldInFlight = null;
+            var heldRefresh = function (replace) {
+                if (heldInFlight) { if (!replace) { return; } heldInFlight.abort(); }
                 var mine = ++heldAsked;
+                var stop = new AbortController();
+                heldInFlight = stop;
                 var q = new URLSearchParams(location.search);
                 q.set('handler', 'HeldUp');
                 if (calm.checked) { q.set('calm', 'true'); } else { q.delete('calm'); }
 
-                fetch(location.pathname + '?' + q.toString(), { cache: 'no-store', credentials: 'same-origin' })
+                fetch(location.pathname + '?' + q.toString(), { cache: 'no-store', credentials: 'same-origin', signal: stop.signal })
                     .then(function (r) { if (!r.ok) { throw new Error(r.status); } return r.text(); })
                     .then(function (text) {
                         if (mine !== heldAsked) { return; }
@@ -417,11 +426,12 @@
                             p.textContent = 'What is held up could not be read. This page tries again in a few seconds.';
                             view.replaceChildren(p);
                         }
-                    });
+                    })
+                    .then(function () { if (heldInFlight === stop) { heldInFlight = null; } });
             };
 
-            heldRefresh();
-            setInterval(heldRefresh, 15000);
+            heldRefresh(true);
+            setInterval(function () { heldRefresh(false); }, 15000);
         } else {
             var holder = grid.querySelector('[data-agent-table]');
             var asOf = document.querySelector('.as-of');
@@ -486,7 +496,11 @@
             var heldSlot = document.querySelector('[data-held-link]');
             if (heldSlot) {
                 var heldSaid = null;
+                // Read as Held-up work is, so never twice at once: a broker that never answers would otherwise pile reads up.
+                var heldLinkInFlight = false;
                 var heldLink = function () {
+                    if (heldLinkInFlight) { return; }
+                    heldLinkInFlight = true;
                     var q = new URLSearchParams(location.search);
                     q.set('handler', 'HeldCount');
                     fetch(location.pathname + '?' + q.toString(), { cache: 'no-store', credentials: 'same-origin' })
@@ -499,7 +513,8 @@
                             var link = heldSlot.querySelector('a');
                             if (had && link) { link.focus({ preventScroll: true }); }
                         })
-                        .catch(function () { });
+                        .catch(function () { })
+                        .then(function () { heldLinkInFlight = false; });
                 };
                 heldLink();
                 setInterval(heldLink, 15000);

@@ -215,6 +215,60 @@ public sealed class HeldUpWorkTests
     }
 
     [Fact]
+    public async Task The_timer_starts_no_read_while_one_is_under_way_and_a_change_the_person_makes_cancels_it()
+    {
+        // One project's broker that never answers makes a read longer than two ticks; a newer read every tick dropped every
+        // answer and piled reads up on the server (lens 1 on #120). The page's script is held as the repository holds others:
+        // by what it says.
+        using var console = new TwoProjectConsole();
+        using var client = console.CreateClient();
+
+        var page = await client.GetStringAsync(new Uri("/?tab=agents&by=held", UriKind.Relative), Ct);
+
+        // The view: the timer skips while a read is under way; the switch replaces it and cancels it with the request.
+        Assert.Contains("if (heldInFlight) { if (!replace) { return; } heldInFlight.abort(); }", page, StringComparison.Ordinal);
+        Assert.Contains("credentials: 'same-origin', signal: stop.signal })", page, StringComparison.Ordinal);
+        Assert.Contains(".then(function () { if (heldInFlight === stop) { heldInFlight = null; } });", page, StringComparison.Ordinal);
+        Assert.Contains("setInterval(function () { heldRefresh(false); }, 15000);", page, StringComparison.Ordinal);
+        Assert.DoesNotContain("setInterval(heldRefresh, 15000);", page, StringComparison.Ordinal);
+        Assert.Matches(@"localStorage\.removeItem\(calmKey\); \} \} catch \(e\) \{ \}\s*heldRefresh\(true\);", page);
+
+        // The graph panel, on every page: the same rule for its timer, and a panel closed cancels its read.
+        Assert.Contains("if (inFlight) { if (tick === true) { return; } inFlight.abort(); }", page, StringComparison.Ordinal);
+        Assert.Contains("setInterval(function () { read(true); }, 15000);", page, StringComparison.Ordinal);
+        Assert.DoesNotContain("setInterval(read, 15000);", page, StringComparison.Ordinal);
+        Assert.Contains("if (!state.open && inFlight) { inFlight.abort(); inFlight = null; }", page, StringComparison.Ordinal);
+        Assert.Contains("\"Accept\": \"text/html\" }, signal: stop.signal })", page, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task By_state_reads_how_many_are_held_up_once_at_a_time()
+    {
+        using var console = new TwoProjectConsole();
+        using var client = console.CreateClient();
+
+        var page = await client.GetStringAsync(new Uri("/?tab=agents", UriKind.Relative), Ct);
+
+        Assert.Contains("if (heldLinkInFlight) { return; }", page, StringComparison.Ordinal);
+        Assert.Contains(".then(function () { heldLinkInFlight = false; });", page, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task The_headline_counts_what_each_card_says_is_owed_not_only_the_lines_a_search_leaves()
+    {
+        // orders owes exchanges 5 and 6; a search for "basket" leaves one line on its card, which still says it owes 2.
+        using var console = new TwoProjectConsole();
+        Script(console);
+
+        var fragment = WebUtility.HtmlDecode(await HeldUpAsync(console, "&q=basket"));
+
+        Assert.Contains("owes 2 exchanges", fragment, StringComparison.Ordinal);
+        Assert.Single(System.Text.RegularExpressions.Regex.Matches(fragment, "data-held-exchange="));
+        Assert.Contains("1 agent is holding up 2 exchanges that nothing is", fragment, StringComparison.Ordinal);
+        Assert.Contains("data-held-owes=\"2\"", fragment, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task What_an_agent_asked_is_drawn_as_text_with_its_control_characters_neutralised()
     {
         using var console = new TwoProjectConsole();

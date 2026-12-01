@@ -228,11 +228,16 @@ each exchange with its conversation, number, ask and wait, and each link goes to
   the one rule in Parley.Client, across every project the console serves, grouped by agent; the calm stalls follow only
   as FR-023 allows.
 - **FR-018**: Each line MUST name its project, conversation, exchange #N, who asked, what was asked (neutralised and cut
-  short), how long it has waited, and whether the agent has collected it.
+  short), how long it has waited, and whether the agent has collected it. Where the agent sent the Request itself and owes
+  an answer to a question asked back on it, the line says so and names who asked the question. The view's headline counts
+  what each listed agent owes, as its card says it, not only the lines a search or a bound left listed.
 - **FR-019**: Each line MUST offer Open at this exchange, Move to another conversation, and Close its conversation (the
   force-conclude page); each agent MUST offer Start it where FR-016 allows and Unfreeze where it is frozen. All are links,
   except FR-022's button; the view has no form of its own and posts to no handler of its own.
-- **FR-020**: Reading the view MUST change nothing, as the graph's reading does, and it refreshes in place.
+- **FR-020**: Reading the view MUST change nothing, as the graph's reading does, and it refreshes in place. Its timer, and
+  the graph panel's, MUST start no read while one is under way, so a project whose broker never answers cannot keep every
+  answer from being drawn; a change the person makes replaces the read under way and cancels it, and the server stops
+  reading when the request is cancelled.
 - **FR-021**: The conversations list MUST lay out by its own width, so a name is never squeezed to one letter a line.
 - **FR-022**: A line whose Request the person sent MUST also offer Close without answering, which submits the Inbox's
   existing Close form (`close_request`, SPEC.md §10.2) with that line's project and exchange and asks nothing more than

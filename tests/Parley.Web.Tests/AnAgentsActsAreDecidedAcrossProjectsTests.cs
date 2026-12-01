@@ -305,6 +305,88 @@ public sealed class AnAgentsActsAreDecidedAcrossProjectsTests
     }
 
     [Fact]
+    public async Task A_read_the_browser_gave_up_on_stops_before_it_asks_the_next_broker()
+    {
+        // shop's broker accepts and never answers, as a stalled tunnel does. The request is cancelled; the read ends with it
+        // rather than going on to warehouse for a page nobody will draw (lens 1 on #120).
+        var asked = 0;
+        using var hangs = new Hangs();
+        using var warehouse = new Counting(new ScriptedExport(), () => Interlocked.Increment(ref asked));
+        ProjectSettings[] both =
+        [
+            new ProjectSettings(ProjectName.Create("shop"), "shop.db", "http://127.0.0.1:5405", null),
+            new ProjectSettings(ProjectName.Create("warehouse"), "warehouse.db", "http://127.0.0.1:5406", null),
+        ];
+        using var directory = new BrokerDirectory(
+            both,
+            address => GrpcChannel.ForAddress(
+                address,
+                new GrpcChannelOptions { HttpHandler = address.Contains("5406", StringComparison.Ordinal) ? warehouse : hangs, DisposeHttpClient = false }));
+        using var gaveUp = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+        gaveUp.CancelAfter(TimeSpan.FromMilliseconds(300));
+
+        var reading = Parley.Web.Pages.WorkReading.ReadAsync(directory, DateTimeOffset.UtcNow, gaveUp.Token);
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => reading.WaitAsync(TimeSpan.FromSeconds(20), Ct));
+        Assert.Equal(0, asked);
+    }
+
+    [Fact]
+    public async Task Held_up_work_names_who_asked_a_question_back_when_the_agent_owes_an_answer_on_its_own_request()
+    {
+        // orders asked billing (exchange 9); billing asked a question back, so orders owes the next word. "Asked by orders"
+        // would name the agent itself; the question waiting is billing's.
+        using var console = new TwoProjectConsole();
+        var now = DateTimeOffset.UtcNow;
+        console.Shop.Registry.Add(new Wire.RegistryRow
+        {
+            Name = "orders@pc", Adapter = "claude-code", Tier = Wire.AgentTier.Full, Status = Wire.AgentStatus.Active,
+            Presence = Wire.AgentPresence.Startable, TurnsReported = true, LastTurnEndedUtc = Utc(now.AddHours(-2)),
+        });
+        console.Shop.Messages.Add(new Wire.Message
+        {
+            Id = 90, ExchangeId = 9, Type = Wire.MessageType.Request, From = "orders@pc", To = "billing@pc",
+            PayloadJson = """{"ask":"Refund the order"}""", ConversationId = "returns", CreatedUtc = Utc(now.AddMinutes(-60)),
+            DeliveredUtc = Utc(now.AddMinutes(-59)),
+        });
+        console.Shop.Messages.Add(new Wire.Message
+        {
+            Id = 91, ExchangeId = 9, Type = Wire.MessageType.Clarify, From = "billing@pc", To = "orders@pc",
+            PayloadJson = """{"question":"Which order?"}""", ConversationId = "returns", CreatedUtc = Utc(now.AddMinutes(-50)),
+            DeliveredUtc = Utc(now.AddMinutes(-49)),
+        });
+        console.Shop.Edges.Add(new Wire.WaitingEdge { Waiter = "billing@pc", WaitedOn = "orders@pc", ExchangeId = 9 });
+
+        var card = WebUtility.HtmlDecode(await CardAsync(console, ""));
+
+        Assert.Contains("Its own Request; a question back from billing", card, StringComparison.Ordinal);
+        Assert.Contains("the question waits for its answer", card, StringComparison.Ordinal);
+        Assert.DoesNotContain("Asked by orders", card, StringComparison.Ordinal);
+    }
+
+    /// <summary>A broker that accepts every call and never answers, until the call is cancelled.</summary>
+    private sealed class Hangs : HttpMessageHandler
+    {
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            await Task.Delay(Timeout.Infinite, cancellationToken);
+
+            throw new InvalidOperationException("Never answers.");
+        }
+    }
+
+    /// <summary>Counts every call to a broker, then hands it on.</summary>
+    private sealed class Counting(HttpMessageHandler inner, Action count) : DelegatingHandler(inner)
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            count();
+
+            return base.SendAsync(request, cancellationToken);
+        }
+    }
+
+    [Fact]
     public async Task An_agent_owing_more_exchanges_than_are_read_is_still_offered_its_start()
     {
         // The 100-exchange bound is a note about the picture, not a registry that could not be read (lens 1, round 5 on #120).

@@ -1342,6 +1342,8 @@
 
                 var drawn = null;
                 var asked = 0;
+                // The read under way, cancelled when something the person changed asks again or the panel closes.
+                var inFlight = null;
                 // Where the picture is moved to and how far it is zoomed; null until the person moves it, so it fits until then.
                 var view = null;
                 var tall = 0;
@@ -1604,12 +1606,19 @@
                 // the person had done to the panel is put back: the sections they opened stay open, the control they were on
                 // keeps the focus, the picture stays where they moved it and the panel where it was scrolled. The list is the
                 // picture's equal, so it must be readable for longer than one refresh.
-                function read() {
+                // The timer never starts a read while one is under way: one project's broker that never answers makes a read
+                // longer than two ticks, and a newer read every tick would drop every answer and pile reads up on the server
+                // (lens 1 on PR 120). Anything the person changed replaces a read under way, and cancels it, so the server stops
+                // reading too.
+                function read(tick) {
                     // An open menu is not swapped out from under the person: the read waits until it closes.
                     if (opened) { held = true; return; }
+                    if (inFlight) { if (tick === true) { return; } inFlight.abort(); }
                     var mine = ++asked;
+                    var stop = new AbortController();
+                    inFlight = stop;
 
-                    fetch(address(), { credentials: "same-origin", cache: "no-store", headers: { "Accept": "text/html" } })
+                    fetch(address(), { credentials: "same-origin", cache: "no-store", headers: { "Accept": "text/html" }, signal: stop.signal })
                         .then(function (r) { if (!r.ok) { throw new Error(String(r.status)); } return r.text(); })
                         .then(function (html) {
                             // An older answer that lands after a newer one is dropped.
@@ -1661,7 +1670,8 @@
 
                             // A graph already drawn stays: it is tried again on the timer, and one failed read is not worth losing it.
                             if (drawn === null) { body.textContent = "The graph could not be read. It is tried again every fifteen seconds while the panel is open."; }
-                        });
+                        })
+                        .then(function () { if (inFlight === stop) { inFlight = null; } });
                 }
 
                 // Pinned beside the page only in a large window (1200px and up). Below it the panel lays over the page, so a pin
@@ -1688,10 +1698,13 @@
 
                     if (timer) { clearInterval(timer); timer = null; }
 
+                    // A panel closed reads nothing, so a read under way is cancelled.
+                    if (!state.open && inFlight) { inFlight.abort(); inFlight = null; }
+
                     if (state.open) {
                         read();
                         // Only while it is open, and no faster than a person can take it in.
-                        timer = setInterval(read, 15000);
+                        timer = setInterval(function () { read(true); }, 15000);
                     }
                 }
 

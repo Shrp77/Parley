@@ -57,6 +57,11 @@ public static class WorkReading
 
         foreach (var served in look.Projects)
         {
+            // A read the browser gave up on stops here, before it asks the next broker: a read of a project whose broker
+            // never answers is cancelled with the request, and is caught below as that project's problem, so without this
+            // every project after it would still be asked for a page nobody will draw (lens 1 on #120).
+            token.ThrowIfCancellationRequested();
+
             var broker = new BrokerClient(directory.ClientFor(served));
 
             var roster = await BrokerDirectory.ReadAsync(async () =>
@@ -79,6 +84,8 @@ public static class WorkReading
 
         foreach (var (name, broker, roster, waiting, problem1) in read)
         {
+            token.ThrowIfCancellationRequested();
+
             var owed = new List<OwedWork>();
             var problem = problem1;
 
@@ -117,6 +124,8 @@ public static class WorkReading
 
         foreach (var exchange in exchanges.Take(MostExchanges))
         {
+            token.ThrowIfCancellationRequested();
+
             var located = await BrokerDirectory.ReadAsync(async () =>
                 await broker.LocateExchangeAsync(exchange.ExchangeId, token).ConfigureAwait(false)).ConfigureAwait(false);
 
@@ -145,6 +154,8 @@ public static class WorkReading
 
         foreach (var (conversation, list) in byConversation)
         {
+            token.ThrowIfCancellationRequested();
+
             var export = await BrokerDirectory.ReadAsync(async () =>
                 await broker.ExportAsync(conversation, token).ConfigureAwait(false)).ConfigureAwait(false);
 
@@ -172,9 +183,13 @@ public static class WorkReading
                 // Request (an answer to its own question, say), it took the work before and a reply is what waits.
                 var reply = request is not null && last.Id != request.Id;
 
+                // Where the agent sent the Request itself, the other side asked a question back and that is whose word waits;
+                // "asked by" itself would name nobody to judge the work by.
+                var askedBy = request?.From == owner ? last.From : request?.From;
+
                 owed.Add(new OwedWork(
                     exchangeId, owner, conversation, ask, request?.CreatedUtc ?? last.CreatedUtc, last.DeliveredUtc is not null, reply,
-                    request?.Id, request?.From));
+                    request?.Id, request?.From, askedBy));
             }
         }
 

@@ -14,6 +14,7 @@ Nothing is stored. These are the in-memory shapes the graph is drawn from.
 |---|---|
 | `Request` | The message id of the exchange's Request, or null when it was not read. New. The menu's Open anchors on it and Spin off starts from it. |
 | `From` | Who sent the Request, or null when it was not read. New. Held-up work says who asked, so the person can judge whether it still matters. |
+| `AskedBy` | Whose word waits for the agent's answer: `From`, except where the agent sent the Request itself and the other side asked a question back, when it is that other side. New; carried on `WorkItem`, whose `QuestionBack` says which case it is. |
 
 ## AgentStall (new)
 
