@@ -1,94 +1,63 @@
 @model Parley.Web.Pages.HeldUpView
-@using Parley.Client.Views
-@using Parley.Core
-@using Parley.Web.Pages.Shared
+@using Parley.Web.Pages
 @* All Agents' Held-up work (feature 044, the owner in exchange #71): every agent the graph draws as stalled, across every
    project, and each exchange it owes, with enough to judge whether it was overtaken by events: where it is, who asked, what
-   they asked and how long it has waited. Everything here is a link to a page that already does the act and asks first;
-   nothing posts. What an agent wrote is drawn as text, already neutralised and cut short. *@
+   they asked and how long it has waited. Each card is _HeldUpCard.
+
+   With the person's switch on, the calm cases follow under their own heading: work owed by an agent waiting on somebody
+   else, or one Parley cannot tell is working. They are drawn as calm, never as stalled, and never counted as held up. *@
 @{
     string Plural(int n, string one, string many) => n == 1 ? $"1 {one}" : $"{n} {many}";
-    var exchanges = Model.Agents.Sum(a => a.Lines.Count);
+    var alarmed = Model.Alarmed;
+    var waiting = Model.Waiting;
+    var exchanges = alarmed.Sum(a => a.Lines.Count);
+    var a = 0;
 }
 @foreach (var problem in Model.Problems)
 {
     <p class="held-problem" data-unread="@problem.Project" role="alert"><span class="alarm">@problem.Project:</span>
         @(problem.Unreachable ? "its agents could not be read." : "not everything it owes could be read.") @problem.Problem</p>
 }
-@if (Model.Agents.Count == 0)
+@if (alarmed.Count == 0)
 {
     <p class="held-none" role="status" data-held-none>@(Model.Filtered
         ? "No held-up work matches these filters."
-        : "Nothing is held up. Every exchange an agent owes is being worked on.")</p>
+        : "Nothing is held up. Every exchange an agent owes is being worked on, or waits on something that can move it.")</p>
 }
 else
 {
     <p class="held-intro">
-        @Plural(Model.Agents.Count, "agent is", "agents are") holding up @Plural(exchanges, "exchange", "exchanges") that nothing is
-        working on. Some may have been overtaken by events: open one to judge it, then move it, close its conversation or start
-        its agent. Each asks first.
+        @Plural(alarmed.Count, "agent is", "agents are") holding up @Plural(exchanges, "exchange", "exchanges") that nothing is
+        working on. Some may have been overtaken by events: open one to judge it, then move it, close it or its conversation,
+        or start its agent. Each asks first or says what it did.
     </p>
     <p class="held-intro held-note">
-        Closing a conversation closes every open exchange in it. To close one alone, move it to a new conversation first.
+        Closing a conversation closes every open exchange in it. To close one alone, move it to a new conversation first. A
+        request you sent can be closed on its own, without an answer.
     </p>
-    var a = 0;
-    foreach (var held in Model.Agents)
+    foreach (var held in alarmed)
     {
-        var agent = held.Agent;
-        var stall = agent.Stalled!;
-        var head = $"held-a{a++}";
-        <section class="view-card held-agent @(stall.Alarm ? "held-alarm" : "held-calm")" aria-labelledby="@head" data-held-agent="@agent.Name">
-            <div class="held-head">
-                <span class="state-mark @AgentStateMark.Tint(stall.Mark)" aria-hidden="true">@stall.Mark</span>
-                <div class="held-who">
-                    <h3 id="@head"><a href="@GraphMenus.AgentPage(agent)">@agent.Name</a></h3>
-                    <p class="held-why">@stall.Reason — @stall.OwesWords@(stall.Alarm ? ", not being worked on" : "")</p>
-                </div>
-                <div class="held-agent-acts">
-                    @if (GraphMenus.Start(agent) is { } start)
-                    {
-                        <a class="button" href="@start.Href"><span class="icon" aria-hidden="true">@start.Icon</span>@start.Label<span class="visually-hidden">: @agent.Name</span></a>
-                    }
-                    @foreach (var post in agent.Posts.Where(p => p.Frozen))
-                    {
-                        <a class="button tonal" href="/Projects/Act?project=@Uri.EscapeDataString(post.Project)&amp;action=unfreeze&amp;subject=@Uri.EscapeDataString(post.Name)"><span class="icon" aria-hidden="true">check</span>Unfreeze in @post.Project<span class="visually-hidden">: @post.Name</span></a>
-                    }
-                </div>
-            </div>
-            @if (held.Lines.Count > 0)
-            {
-                <ul class="held-list">
-                    @foreach (var line in held.Lines)
-                    {
-                        var item = line.Item;
-                        var where = $"{item.Conversation}, exchange #{item.Exchange}";
-                        var asker = item.From is not { } from ? "somebody" : PersonSeat.Is(from) ? "you" : from.Role;
-                        var gist = WorkNow.Gist(item.Whole);
-                        var sent = TimeZoneInfo.ConvertTime(item.Sent, TimeZoneInfo.Local);
-                        <li class="held-item" data-held-exchange="@item.Project:@item.Exchange">
-                            <div class="held-facts">
-                                <p class="held-where"><span class="held-project">@item.Project</span> <strong class="held-conversation">@item.Conversation</strong> <span class="held-x">exchange #@item.Exchange</span></p>
-                                <p class="held-ask">@(gist.Length > 0 ? gist : "What was asked could not be read.")</p>
-                                <p class="held-meta">Asked by @asker · waiting @WorkNow.Waited(item.Sent, Model.Now), since <time datetime="@item.Sent.UtcDateTime.ToString("O", System.Globalization.CultureInfo.InvariantCulture)">@sent.ToString("d MMM, HH:mm", System.Globalization.CultureInfo.InvariantCulture)</time> · @(item.AnswerWaits ? "an answer to its own question waits for it" : line.Collected ? "collected, not answered" : "not collected yet")</p>
-                            </div>
-                            <div class="held-acts" role="group" aria-label="@where">
-                                @{ var n = 0; }
-                                @foreach (var entry in GraphMenus.HeldUp(item))
-                                {
-                                    var style = n++ switch { 0 => "button tonal", 1 => "button text", _ => "button danger" };
-                                    <a class="@style" href="@entry.Href"><span class="icon" aria-hidden="true">@entry.Icon</span>@entry.Label<span class="visually-hidden">: @where</span></a>
-                                }
-                            </div>
-                        </li>
-                    }
-                </ul>
-            }
-            @if (held.NotListed > 0)
-            {
-                var home = agent.Posts[0];
-                <p class="held-more">@Plural(held.NotListed, "more exchange it owes is", "more exchanges it owes are") not listed here.
-                    <a href="/Projects/Agents?project=@Uri.EscapeDataString(home.Project)&amp;participant=@Uri.EscapeDataString(home.Name)">Its conversations</a></p>
-            }
-        </section>
+        <partial name="_HeldUpCard" model="@(new HeldUpCard(held, $"held-a{a++}", Model.Now))" />
     }
+}
+@if (Model.Calm)
+{
+    <section class="held-waiting" aria-labelledby="held-waiting-head" data-held-waiting>
+        <h3 id="held-waiting-head" class="held-waiting-head"><span class="icon" aria-hidden="true">info</span>Waiting, not stalled</h3>
+        @if (waiting.Count == 0)
+        {
+            <p class="held-intro held-note" data-held-waiting-none>No agent owes work while it waits on somebody else, or while Parley cannot tell whether it is working.</p>
+        }
+        else
+        {
+            <p class="held-intro held-note">
+                @Plural(waiting.Count, "agent owes", "agents owe") work that is not stalled: each is waiting on somebody else,
+                or Parley cannot tell whether it is working. Something other than you may still move it.
+            </p>
+            foreach (var held in waiting)
+            {
+                <partial name="_HeldUpCard" model="@(new HeldUpCard(held, $"held-a{a++}", Model.Now))" />
+            }
+        }
+    </section>
 }

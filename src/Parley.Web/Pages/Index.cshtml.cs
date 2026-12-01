@@ -107,11 +107,35 @@ public sealed record HeldUpAgent(WorkingAgent Agent, IReadOnlyList<HeldUpLine> L
 }
 
 /// <summary>All Agents' Held-up work: every agent holding up work, and the projects that could not be read.</summary>
-/// <param name="Agents">The stalled agents the filters leave in, alarmed first.</param>
+/// <param name="Agents">The stalled agents the filters leave in, alarmed first, and the calm ones after them when
+/// <paramref name="Calm"/> is on.</param>
 /// <param name="Problems">Each project that could not be read, or not in full.</param>
 /// <param name="Now">When it was read, for how long each exchange has waited.</param>
 /// <param name="Filtered">Whether a filter is on, so an empty view says no match rather than nothing held up.</param>
-public sealed record HeldUpView(IReadOnlyList<HeldUpAgent> Agents, IReadOnlyList<ProjectProblem> Problems, DateTimeOffset Now, bool Filtered);
+/// <param name="Calm">Whether the person asked for the calm cases too: work owed by an agent waiting on somebody else, or
+/// one Parley cannot tell is working (the owner, exchange #71).</param>
+public sealed record HeldUpView(IReadOnlyList<HeldUpAgent> Agents, IReadOnlyList<ProjectProblem> Problems, DateTimeOffset Now, bool Filtered, bool Calm = false)
+{
+    /// <summary>The agents holding up work: nothing will move it on its own.</summary>
+    public IReadOnlyList<HeldUpAgent> Alarmed => [.. Agents.Where(a => a.Agent.Stalled is { Alarm: true })];
+
+    /// <summary>The agents that owe work and are waiting, or are not known to be working: listed only when
+    /// <see cref="Calm"/> is on, and never called stalled.</summary>
+    public IReadOnlyList<HeldUpAgent> Waiting => [.. Agents.Where(a => a.Agent.Stalled is { Alarm: false })];
+}
+
+/// <summary>One agent's card on Held-up work.</summary>
+/// <param name="Held">The agent and the exchanges it owes.</param>
+/// <param name="Head">The id of its heading, which names the card to a screen reader.</param>
+/// <param name="Now">When it was read, for how long each exchange has waited.</param>
+/// <remarks>Its own partial so the alarmed cards and the calm ones are drawn by one piece of markup, and cannot come to offer
+/// different things for the same exchange.</remarks>
+public sealed record HeldUpCard(HeldUpAgent Held, string Head, DateTimeOffset Now);
+
+/// <summary>How many agents are holding up work, for the link to Held-up work on All Agents' By state view.</summary>
+/// <param name="Agents">How many agents the filters leave in whose work nothing will move on its own.</param>
+/// <param name="Href">The Held-up work view, with the same project and search.</param>
+public sealed record HeldUpCount(int Agents, string Href);
 
 /// <summary>
 /// The projects this machine is configured for.
@@ -520,11 +544,66 @@ public sealed class IndexModel(BrokerDirectory directory, SeatBook seats) : Page
     /// owes in another, so the project filter narrows what is listed, never who counts as stalled.
     /// </para>
     /// <para>
-    /// <b>Reading changes nothing</b>, as the graph's does, and the view offers only links: every act keeps the confirmation
-    /// of the page it leads to (the owner, exchange #71).
+    /// <b>Reading changes nothing</b>, as the graph's does, and the view offers only links and one button: every act keeps
+    /// the confirmation of the page it leads to (the owner, exchange #71). The button is Close without answering, on the
+    /// person's own Request, which submits the Inbox's own form for it (SPEC.md §10.2's <c>close_request</c>).
+    /// </para>
+    /// <para>
+    /// <b>The calm cases only when asked for</b> (the owner, exchange #71): an agent waiting on somebody else, open outside
+    /// Parley, left running by a node that is gone, or whose turns nobody reports, owes work that something may yet move, so it
+    /// is listed only with <paramref name="calm"/> on, the switch the person's browser remembers, and drawn as calm.
     /// </para>
     /// </remarks>
-    public async Task<IActionResult> OnGetHeldUpAsync()
+    /// <param name="calm">Whether to list the calm cases too.</param>
+    public async Task<IActionResult> OnGetHeldUpAsync([FromQuery] bool calm = false)
+    {
+        var (agents, problems, now) = await HeldUpAsync(calm).ConfigureAwait(false);
+
+        return Partial("_HeldUp", new HeldUpView(agents, problems, now, !string.IsNullOrEmpty(Scope) || !string.IsNullOrWhiteSpace(Q), calm));
+    }
+
+    /// <summary>How many agents are holding up work, for the By state view's link to Held-up work.</summary>
+    /// <returns>The link, as a fragment the page puts in place; empty when nothing is held up.</returns>
+    /// <remarks>
+    /// <b>Held up is the view's own count</b> (the owner, exchange #71): the agents Held-up work lists with its switch off,
+    /// under the same project and search, so the link never promises more or less than the view it opens. Nothing at all is
+    /// drawn when nothing is held up, so a calm deployment has nothing to read past.
+    /// </remarks>
+    public async Task<IActionResult> OnGetHeldCountAsync()
+    {
+        var (agents, _, _) = await HeldUpAsync(calm: false).ConfigureAwait(false);
+
+        if (agents.Count == 0)
+        {
+            return Content(string.Empty, "text/html");
+        }
+
+        var query = new List<KeyValuePair<string, string?>> { new("tab", "agents") };
+
+        if (InProject is { } inside)
+        {
+            query.Add(new("project", inside.Name.Value));
+        }
+
+        query.Add(new("by", "held"));
+
+        if (InProject is null && !string.IsNullOrEmpty(Scope))
+        {
+            query.Add(new("scope", Scope));
+        }
+
+        if (!string.IsNullOrWhiteSpace(Q))
+        {
+            query.Add(new("q", Q));
+        }
+
+        return Partial("_HeldLink", new HeldUpCount(agents.Count, "/" + QueryString.Create(query)));
+    }
+
+    /// <summary>Reads every project and decides, by the graph's rule, who is holding up work, as the filters leave them.</summary>
+    /// <param name="calm">Whether the calm cases are kept as well as the alarmed ones.</param>
+    /// <returns>The agents, the projects not read in full, and when.</returns>
+    private async Task<(List<HeldUpAgent> Agents, List<ProjectProblem> Problems, DateTimeOffset Now)> HeldUpAsync(bool calm)
     {
         ScopeToTheProjectItIsIn();
 
@@ -533,6 +612,7 @@ public sealed class IndexModel(BrokerDirectory directory, SeatBook seats) : Page
         var q = Q?.Trim() ?? string.Empty;
 
         var agents = WorkNow.Stalled(inputs, now)
+            .Where(agent => calm || agent.Stalled is { Alarm: true })
             .Select(HeldUpAgent.Of)
             .Select(agent => Narrowed(agent, Scope, q))
             .OfType<HeldUpAgent>()
@@ -543,7 +623,7 @@ public sealed class IndexModel(BrokerDirectory directory, SeatBook seats) : Page
             .Select(i => new ProjectProblem(i.Project, i.Problem!, i.Agents is null))
             .ToList();
 
-        return Partial("_HeldUp", new HeldUpView(agents, problems, now, !string.IsNullOrEmpty(Scope) || q.Length > 0));
+        return (agents, problems, now);
     }
 
     /// <summary>An agent's card as the filters leave it, or null when they leave nothing of it.</summary>

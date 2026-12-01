@@ -247,6 +247,175 @@ public sealed class HeldUpWorkTests
         Assert.Contains("href=\"/?tab=agents&amp;by=held\" aria-current=\"page\"", held, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task The_persons_own_request_offers_close_without_answering_and_an_agents_does_not()
+    {
+        using var console = new TwoProjectConsole();
+        Script(console);
+
+        var fragment = await HeldUpAsync(console);
+        var orders = CardOf(fragment, "orders@pc");
+
+        // Exchange 5 is the person's: it offers the Inbox's Close, named for its exchange. Exchange 6 is billing's, which
+        // close_request refuses (SPEC.md §10.2), so it is not offered there.
+        var mine = LineOf(orders, "shop:5");
+        Assert.Contains("data-held-close data-project=\"shop\" data-exchange=\"5\"", mine, StringComparison.Ordinal);
+        Assert.Contains("Close without answering<span class=\"visually-hidden\">: returns, exchange #5</span>", mine, StringComparison.Ordinal);
+        Assert.DoesNotContain("data-held-close", LineOf(orders, "shop:6"), StringComparison.Ordinal);
+
+        // A button that submits the page's form: the refreshed region still holds no form and no token.
+        Assert.Contains("<button type=\"button\"", mine, StringComparison.Ordinal);
+        Assert.DoesNotContain("<form", fragment, StringComparison.Ordinal);
+        Assert.DoesNotContain("__RequestVerificationToken", fragment, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Close_without_answering_submits_the_inboxs_own_close_form()
+    {
+        using var console = new TwoProjectConsole();
+        using var client = console.CreateClient();
+
+        var page = await client.GetStringAsync(new Uri("/?tab=agents&by=held", UriKind.Relative), Ct);
+        var form = System.Text.RegularExpressions.Regex.Match(
+            page, "<form[^>]*id=\"held-close\"[^>]*>.*?</form>", System.Text.RegularExpressions.RegexOptions.Singleline, TimeSpan.FromSeconds(2)).Value;
+
+        Assert.NotEmpty(form);
+        Assert.Contains("action=\"/Inbox?view=closed&amp;handler=Close\"", form, StringComparison.Ordinal);
+        Assert.Contains("method=\"post\"", form, StringComparison.Ordinal);
+        Assert.Contains("name=\"__RequestVerificationToken\"", form, StringComparison.Ordinal);
+        Assert.Contains("name=\"For\"", form, StringComparison.Ordinal);
+        Assert.Contains("name=\"Exchange\"", form, StringComparison.Ordinal);
+
+        // The fields are the ones the Inbox's Close reads from the form, so nothing new acts here.
+        var inbox = typeof(Parley.Web.Pages.InboxModel);
+        Assert.NotNull(inbox.GetMethod("OnPostCloseAsync"));
+
+        foreach (var field in new[] { "For", "Exchange" })
+        {
+            var property = inbox.GetProperty(field);
+            Assert.NotNull(property);
+            Assert.NotNull(property.GetCustomAttributes(typeof(Microsoft.AspNetCore.Mvc.FromFormAttribute), inherit: true).SingleOrDefault());
+        }
+    }
+
+    /// <summary>The calm case: inventory is open outside Parley and owes exchange 9, the person's.</summary>
+    private static void ScriptCalm(TwoProjectConsole console)
+    {
+        var now = DateTimeOffset.UtcNow;
+        var outside = Row("inventory@pc", Wire.AgentPresence.Running, now);
+        outside.OpenOutside = true;
+        outside.TurnsReported = false;
+        console.Shop.Registry.Add(outside);
+        Owes(console.Shop, 91, 9, "human-user@shop", "inventory@pc", "stock-count", "Count the returns shelf", now.AddHours(-1), delivered: true);
+    }
+
+    [Fact]
+    public async Task Work_that_is_waiting_is_listed_only_with_the_switch_on_and_drawn_as_calm()
+    {
+        using var console = new TwoProjectConsole();
+        Script(console);
+        ScriptCalm(console);
+
+        var off = await HeldUpAsync(console);
+        Assert.DoesNotContain("data-held-agent=\"inventory@pc\"", off, StringComparison.Ordinal);
+        Assert.DoesNotContain("data-held-waiting", off, StringComparison.Ordinal);
+
+        var on = await HeldUpAsync(console, "&calm=true");
+        var said = WebUtility.HtmlDecode(on);
+
+        // Listed under its own heading, after every stall, edged calm, and never called stalled or counted as held up.
+        var waiting = on.IndexOf("data-held-waiting", StringComparison.Ordinal);
+        Assert.True(waiting > on.IndexOf("data-held-agent=\"stock@pc\"", StringComparison.Ordinal));
+        Assert.True(on.IndexOf("data-held-agent=\"inventory@pc\"", StringComparison.Ordinal) > waiting);
+        Assert.Contains("Waiting, not stalled", said, StringComparison.Ordinal);
+        Assert.Contains("class=\"view-card held-agent held-calm\" aria-labelledby=\"held-a2\" data-held-agent=\"inventory@pc\"", on, StringComparison.Ordinal);
+
+        var calm = WebUtility.HtmlDecode(CardOf(on, "inventory@pc"));
+        Assert.Contains("open outside Parley, Parley cannot tell whether it is working — owes 1 exchange", calm, StringComparison.Ordinal);
+        Assert.DoesNotContain("not being worked on", calm, StringComparison.Ordinal);
+        Assert.DoesNotContain("stopped", calm, StringComparison.Ordinal);
+        Assert.Contains("2 agents are holding up 3 exchanges", said, StringComparison.Ordinal);
+
+        // Its lines offer what any line offers, and the person's own Request its Close.
+        Assert.Contains("data-held-close data-project=\"shop\" data-exchange=\"9\"", calm, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task The_switch_on_with_nothing_waiting_says_so_and_nothing_held_up_still_says_so()
+    {
+        using var console = new TwoProjectConsole();
+        console.Shop.Registry.Add(Row("orders@pc", Wire.AgentPresence.Startable, DateTimeOffset.UtcNow));
+
+        var on = await HeldUpAsync(console, "&calm=true");
+
+        Assert.Contains("Nothing is held up.", on, StringComparison.Ordinal);
+        Assert.Contains("data-held-waiting-none", on, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task The_held_up_view_draws_its_switch_off_and_the_page_remembers_it_in_this_browser()
+    {
+        using var console = new TwoProjectConsole();
+        using var client = console.CreateClient();
+
+        var page = await client.GetStringAsync(new Uri("/?tab=agents&by=held", UriKind.Relative), Ct);
+
+        // Off as drawn, a labelled switch the note describes; the page's script turns it on from storage.
+        Assert.Contains("<input type=\"checkbox\" role=\"switch\" id=\"held-calm\" data-held-calm aria-describedby=\"held-calm-note\" />", page, StringComparison.Ordinal);
+        Assert.Contains("<label class=\"switch\" for=\"held-calm\">", page, StringComparison.Ordinal);
+        Assert.Contains("id=\"held-calm-note\"", page, StringComparison.Ordinal);
+        Assert.Contains("localStorage.getItem(calmKey) === 'on'", page, StringComparison.Ordinal);
+        Assert.Contains("if (calm.checked) { q.set('calm', 'true'); }", page, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task By_state_links_to_held_up_work_with_how_many_agents_are_holding_it_up()
+    {
+        using var console = new TwoProjectConsole();
+        Script(console);
+        ScriptCalm(console);
+        using var client = console.CreateClient();
+
+        var link = await client.GetStringAsync(new Uri("/?tab=agents&handler=HeldCount", UriKind.Relative), Ct);
+
+        // orders and stock; inventory is waiting, which is not held up.
+        Assert.Contains("<a class=\"held-link\" href=\"/?tab=agents&amp;by=held\" data-held-count=\"2\">", link, StringComparison.Ordinal);
+        Assert.Contains("2 held up<span class=\"visually-hidden\">: 2 agents are holding up work. Open Held-up work.</span>", link, StringComparison.Ordinal);
+
+        // The same project and search as the view it opens.
+        var scoped = await client.GetStringAsync(new Uri("/?tab=agents&scope=warehouse&q=stock&handler=HeldCount", UriKind.Relative), Ct);
+        Assert.Contains("href=\"/?tab=agents&amp;by=held&amp;scope=warehouse&amp;q=stock\" data-held-count=\"1\"", scoped, StringComparison.Ordinal);
+
+        // The slot is on By state only.
+        const string Slot = "<span class=\"held-link-slot\" data-held-link></span>";
+        Assert.Contains(Slot, await client.GetStringAsync(new Uri("/?tab=agents", UriKind.Relative), Ct), StringComparison.Ordinal);
+        Assert.DoesNotContain(Slot, await client.GetStringAsync(new Uri("/?tab=agents&by=name", UriKind.Relative), Ct), StringComparison.Ordinal);
+        Assert.DoesNotContain(Slot, await client.GetStringAsync(new Uri("/?tab=agents&by=held", UriKind.Relative), Ct), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task By_state_draws_nothing_when_nothing_is_held_up()
+    {
+        using var console = new TwoProjectConsole();
+        console.Shop.Registry.Add(Row("orders@pc", Wire.AgentPresence.Startable, DateTimeOffset.UtcNow));
+        ScriptCalm(console);
+        using var client = console.CreateClient();
+
+        var link = await client.GetStringAsync(new Uri("/?tab=agents&handler=HeldCount", UriKind.Relative), Ct);
+
+        Assert.Empty(link);
+    }
+
+    /// <summary>One line of a card, from its opening tag to the next line or the end.</summary>
+    private static string LineOf(string card, string exchange)
+    {
+        var at = card.IndexOf($"data-held-exchange=\"{exchange}\"", StringComparison.Ordinal);
+        Assert.True(at >= 0, $"No line for {exchange}.");
+        var next = card.IndexOf("data-held-exchange=", at + 20, StringComparison.Ordinal);
+
+        return card[at..(next < 0 ? card.Length : next)];
+    }
+
     private sealed class TwoProjectConsole : WebApplicationFactory<Program>
     {
         public ScriptedExport Shop { get; } = new();

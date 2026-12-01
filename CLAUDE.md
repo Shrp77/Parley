@@ -52,8 +52,10 @@ Read `SPEC.md` before changing protocol behaviour. Open design questions live in
   `specs/043-background-task-names/`. Nothing is stored: the broker holds names in memory beside the count (SPEC.md §11.6).
 - Feature 044, graph actions and stalled work (a menu of links on every node of the graph, a bottom sheet on a phone, and
   the graph drawing an agent that owes work nothing is doing, first and in the error colours; Start it on a stalled agent;
-  and All Agents' Held-up work, every stalled agent and what it owes, by `WorkNow.Stalled`, the graph's one rule), is on
-  branch `044-graph-actions`: `specs/044-graph-actions/`. Nothing new posts; every entry is a page that already asks.
+  and All Agents' Held-up work, every stalled agent and what it owes, by `WorkNow.Stalled`, the graph's one rule, with
+  Close without answering on the person's own Request, a remembered switch for the calm cases and a "N held up" link on
+  By state), is on branch `044-graph-actions`: `specs/044-graph-actions/`. Nothing new posts: every entry is a page that
+  already asks, and Close without answering submits the Inbox's own Close form.
 Current plan: `specs/044-graph-actions/plan.md`
 <!-- SPECKIT END -->
 - A person speaks to an agent only with a Request. An agent's row menu in the terminal has one

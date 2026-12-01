@@ -24,7 +24,16 @@ From [research.md](research.md):
    the graph's own rule; the reads are one class, `WorkReading`, that both pages call. Nothing closes a single exchange
    between agents, and nothing is added for it (R11).
 5. **The conversations list lays out by its own width** (R12), so the pinned graph no longer squeezes its names.
-6. **Version 0.66.1** (R7).
+6. **The owner's three answers about Held-up work** (exchange #71, 2026-12-01; R11, R13, R14):
+   - **Close without answering** on a line whose Request the person sent (`GraphMenus.ClosesWithoutAnswering`): a button
+     that submits the Inbox's existing Close form (`/Inbox?view=closed&handler=Close`, SPEC.md §10.2's `close_request`),
+     held by the page outside the refreshed region, as the conversation page holds its own. Nothing new on the broker.
+   - **A switch, off by default,** "Also list work that is waiting": with it on, `OnGetHeldUpAsync(calm: true)` keeps the
+     calm stalls, drawn after the alarmed ones under "Waiting, not stalled" (`_HeldUpCard`, one card for both). Kept in
+     local storage as `parley.held.calm`, as `parley.graph` and `parley.nav` are.
+   - **"N held up" on By state**: `OnGetHeldCountAsync` counts what the view lists with its switch off, under the same
+     project and search, and draws `_HeldLink`, or nothing at all.
+7. **Version 0.66.1** (R7).
 
 ## Technical Context
 
@@ -36,7 +45,8 @@ and script guards read from the layout as code)
 **Target Platform**: the web console on desktop, tablet and phone browsers
 **Project Type**: web console, a client of the broker
 **Performance Goals**: one extra operator read (the wait-for graph) per project per refresh while the panel is open; the
-Held-up work view costs the graph's reads, every 15 seconds, only while it is the view shown
+Held-up work view costs the graph's reads, every 15 seconds, only while it is the view shown; By state's "N held up" link
+costs the same reads, every 15 seconds, only while By state is shown
 **Constraints**: nothing new posts; reading changes nothing; agent words drawn as text; the person seat, the facilitator
 and retired agents are never drawn
 **Scale/Scope**: the existing bounds (100 exchanges, 30 conversations per project; 3 held, 5 queued drawn per agent)
@@ -49,7 +59,8 @@ and retired agents are never drawn
 | No agent has authority over another | Untouched: every entry is the person's, through pages that already ask. |
 | Destructive acts need a description and a deliberate act | Retire, purge and kill are not in the menu. Stop, Restart, Freeze and Unfreeze go to `Projects/Act`, which describes the act and asks. |
 | `EveryActionHasADoorTests` | Only `action=` values `Act` already performs are linked: `start`, `unfreeze` and `forceconclude` are. |
-| `FormBindingTests` | No page model gains a bound property. The Request form is a GET to the conversation page, as the Agents page's New conversation is. |
+| `FormBindingTests` | No page model gains a bound property. The Request form is a GET to the conversation page, as the Agents page's New conversation is. The switch reaches `OnGetHeldUpAsync` as a `[FromQuery]` parameter. Close without answering posts the Inbox's own form, whose `For` and `Exchange` are already `[FromForm]`. |
+| Nothing new acts | Close without answering is the Inbox's existing Close (`close_request`), with what that path already asks; nothing is added on the broker or to any handler (the owner, exchange #71). |
 | One composer, one message view | The menu holds no message box; naming a conversation is not one. |
 | Framing and DNS rebinding | Unchanged. The panel is not drawn in an embedded page, as before. |
 | Reading changes nothing | The wait-for graph and the record (whole, never latest-only) are operator reads that take no delivery. |
@@ -68,7 +79,10 @@ src/Parley.Web/Pages/WorkReading.cs       the reads both pages draw from: regist
 src/Parley.Web/Pages/Graph.cshtml.cs      reads through WorkReading
 src/Parley.Web/Pages/GraphMenus.cs        the entries of each node's menu, as links (new); Start and a held-up exchange's links
 src/Parley.Web/Pages/Index.cshtml(.cs)    the Held-up work view: the by=held toggle, the HeldUp handler, its refresh
-src/Parley.Web/Pages/Shared/_HeldUp.cshtml  the view's cards (new)
+                                          the calm switch, the Inbox's Close form, the HeldCount handler and By state's slot
+src/Parley.Web/Pages/Shared/_HeldUp.cshtml  the view: its sentences, the alarmed cards, the calm ones under their heading (new)
+src/Parley.Web/Pages/Shared/_HeldUpCard.cshtml  one agent's card, alarmed or calm, with Close without answering (new)
+src/Parley.Web/Pages/Shared/_HeldLink.cshtml  By state's "N held up" link (new)
 src/Parley.Web/Pages/Graph.cshtml         nodes as buttons; stalled styling; hidden menus; the list gains the entries
 src/Parley.Web/Pages/Shared/_Layout.cshtml  the graph script: open, place, sheet, keys, focus, hold the refresh
 src/Parley.Web/Brand/components.css       stalled node, node focus, menu and sheet; the Held-up work cards; .grid as a container

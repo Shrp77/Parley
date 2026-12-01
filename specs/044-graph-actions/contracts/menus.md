@@ -44,9 +44,20 @@ The agents `WorkNow.Stalled` returns, each a card; under each, every exchange it
 | the agent | Unfreeze in P | `/Projects/Act?project=P&action=unfreeze&subject=A` | P's row is frozen |
 | an exchange | Open at this exchange | as on the menu | always |
 | an exchange | Move to another conversation | as on the menu | always |
+| an exchange | Close without answering | a button that submits the page's copy of the Inbox's Close form, `POST /Inbox?view=closed&handler=Close` with `For=P` and `Exchange=X` | the person sent its Request (the owner, exchange #71) |
 | an exchange | Close its conversation | `/Projects/Act?project=P&action=forceconclude&subject=C` | always |
 
-The fragment is `/?handler=HeldUp`, with the page's `scope` and `q`; it holds links only, never a form.
+The fragment is `/?handler=HeldUp`, with the page's `scope` and `q`, and `calm=true` when the person's switch is on; it holds
+links and that one button, never a form. With `calm=true` the calm stalls follow the alarmed ones under "Waiting, not
+stalled", with the same entries.
+
+## By state's link (All Agents, `/?tab=agents`)
+
+| Entry | Goes to | When |
+|---|---|---|
+| N held up | `/?tab=agents&by=held`, with the page's `project`, `scope` and `q` | N, the agents Held-up work lists with its switch off, is more than zero |
+
+The fragment is `/?handler=HeldCount`; it is empty when N is zero.
 
 ## A background task
 

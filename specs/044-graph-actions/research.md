@@ -121,7 +121,14 @@ exchange, so a screen reader's list of links is not "Open, Open, Open".
 person is the one waited on, so a Request the person sent and an agent holds has no door on the web, although the broker
 would take it. Between agents, a Request is closed by its receiver or with its conversation. Not built, by the owner's
 instruction: the view offers closing the conversation, and says that moving the exchange alone to a new conversation and
-closing that one closes just it. A door for the person's own held-up Request is a question for the owner.
+closing that one closes just it.
+
+**Decision (the owner, exchange #71, 2026-12-01)**: a line whose Request the person sent also offers **Close without
+answering**. It is a button that fills and submits the Inbox's existing Close form (`/Inbox?view=closed&handler=Close`,
+`For` and `Exchange`), which the page holds outside the region it refreshes, as the conversation page holds its own: a form
+inside the region would carry an antiforgery token that differs at every render, so the region would be swapped on every
+refresh. It asks what the Inbox's path asks, which is nothing beyond pressing it, and lands on the Inbox's Closed view,
+which says "Closed, and they have been told." and lists the exchange. The broker and every handler are unchanged.
 
 ## R12. The conversations list beside the pinned graph
 
@@ -130,8 +137,29 @@ the name gets any, so the name was one letter a line. The same rules and the sam
 neither), so it happens there too. **Decision**: `.grid` is a size container and its narrow layout is a container query at
 40rem rather than a viewport query, as `.dgrid` already does, so the list lays out by the room it has.
 
+## R13. The calm cases, behind a switch
+
+**Decision (the owner, exchange #71, 2026-12-01: "As an option that can be enabled? Perhaps?")**: Held-up work lists the
+alarmed stalls only, unless the person turns on **Also list work that is waiting**. Then the calm stalls the graph draws
+quietly (waiting on somebody else, open outside Parley, left running by a node that is gone, turns nobody reports) follow
+under **Waiting, not stalled**, each card edged in the outline colour on a lower surface, its words in the ordinary ink,
+with no "not being worked on". The intro sentence and the tally count the stalls; the tally adds "N waiting". The switch is
+a checkbox with `role="switch"` styled as Material 3's, its label the whole target, its note tied by `aria-describedby`.
+The browser keeps it in local storage as `parley.held.calm`, as the graph's panel (`parley.graph`) and the menu
+(`parley.nav`) are kept, and the page asks the fragment with `calm=true`.
+
+**Rationale**: a switch rather than a fourth view, because the calm cases are context for the held-up ones. Never counted
+as held up, so turning it on cannot make the By state link's number disagree with the view.
+
+## R14. "N held up" on By state
+
+**Decision (the owner, exchange #71, 2026-12-01)**: By state draws an empty slot beside the view toggle, and the page fills
+it from `?handler=HeldCount` every 15 seconds, as Held-up work refreshes. The handler counts the agents the view lists with
+its switch off under the same project and search, and draws a link in the error container colours, a warning glyph and "N held up", whose
+accessible name adds "N agents are holding up work. Open Held-up work." Nothing at all is drawn when N is zero, so a calm
+deployment has nothing to read past. A to Z and Held-up work itself draw no slot.
+
 ## Open for the owner
 
 - The approved list names "its full page `/Graph`". `/Graph` is the panel's fragment and has no page of its own; the menu
   is in the fragment, so it is in the panel wherever the panel is drawn.
-- A door for `close_request` on a held-up Request the person sent (R11).

@@ -6,7 +6,9 @@
 **Input**: The owner's approval in exchange #71 (2026-12-01): a menu on each node of the web console's graph, and the
 graph drawing an agent that owes work nobody is doing. The owner's decisions later the same day, in exchange #71: Reply
 stays off the graph; Start on a stalled agent's menu; and a view on All Agents of every agent holding up work, with what
-that work is and a way to act on it, since "it's possible some of the work has been OBE (Overcome By Events)".
+that work is and a way to act on it, since "it's possible some of the work has been OBE (Overcome By Events)". The owner's
+three answers about that view, also in exchange #71 the same day: Close without answering on the person's own held-up
+Request; a switch, off by default, that also lists the calm cases; and a "N held up" link on the By state view.
 
 ## Background
 
@@ -146,6 +148,17 @@ each exchange with its conversation, number, ask and wait, and each link goes to
 6. **Given** a phone, a tablet or a desktop, **When** the view is drawn, **Then** each line's facts come first and its links
    wrap below them on a phone and sit beside them where there is room; every link is at least 48 pixels tall on a phone,
    reachable by keyboard, and named for its exchange to a screen reader.
+7. **Given** a held-up exchange whose Request the person sent, **When** its line is read, **Then** it also offers Close
+   without answering, which submits the Inbox's own Close form for that exchange (SPEC.md §10.2's `close_request`) and
+   lands on the Inbox's Closed view saying what was done. A Request between two agents is never offered it.
+8. **Given** the switch "Also list work that is waiting" is off, as it is until the person turns it on, **When** the view
+   is drawn, **Then** only the alarmed stalls are listed. **Given** it is on, **Then** an agent waiting on somebody else,
+   one open outside Parley, one left running by a node that is gone and one whose turns nobody reports are listed after
+   them, under "Waiting, not stalled", edged in the outline colour and never called stalled or counted as held up. The
+   browser remembers the switch, as it remembers the graph's choices.
+9. **Given** the By state view and an agent holding up work, **When** it is drawn, **Then** a "N held up" link beside the
+   view toggle opens Held-up work with the same project and search. **Given** nothing is held up, **Then** nothing is
+   drawn there.
 
 ### Edge Cases
 
@@ -158,9 +171,9 @@ each exchange with its conversation, number, ask and wait, and each link goes to
   are drawn as text, never as markup.
 - **Closing one exchange that was overtaken by events.** The console has no page that closes a single exchange between two
   agents, and the broker has no such operation: SPEC.md §10.2's `close_request` closes only a Request the person is a
-  party to, and the web offers it only where the person is the one waited on. The view offers what exists: close the whole
-  conversation (`force_conclude`), or move the exchange alone to a new conversation and close that one. No broker
-  operation is added.
+  party to. The view offers what exists: close the whole conversation (`force_conclude`), or move the exchange alone to a
+  new conversation and close that one. On a Request the person sent, it also offers `close_request` itself, through the
+  Inbox's existing Close form (the owner, exchange #71). No broker operation is added.
 - The conversations list beside the pinned graph (1440 pixels wide) drew each name one letter a line, on main as well: its
   fixed columns needed more room than the panel leaves. It lays out by the list's own width now, as the data grids do.
 
@@ -200,15 +213,27 @@ each exchange with its conversation, number, ask and wait, and each link goes to
   an agent at work.
 - **FR-016**: A stalled agent's menu MUST offer Start it where it is not running, its machine's node can start it, and it is
   neither frozen nor open outside Parley nor retired; the entry goes to `Projects/Act`'s Start, which asks first.
-- **FR-017**: All Agents MUST offer a Held-up work view listing every agent the graph draws as stalled, decided by the one
-  rule in Parley.Client, across every project the console serves, grouped by agent, alarmed stalls first.
+- **FR-017**: All Agents MUST offer a Held-up work view listing every agent the graph draws as an alarmed stall, decided by
+  the one rule in Parley.Client, across every project the console serves, grouped by agent; the calm stalls follow only
+  as FR-023 allows.
 - **FR-018**: Each line MUST name its project, conversation, exchange #N, who asked, what was asked (neutralised and cut
   short), how long it has waited, and whether the agent has collected it.
 - **FR-019**: Each line MUST offer Open at this exchange, Move to another conversation, and Close its conversation (the
-  force-conclude page); each agent MUST offer Start it where FR-016 allows and Unfreeze where it is frozen. All are links;
-  the view posts nothing.
+  force-conclude page); each agent MUST offer Start it where FR-016 allows and Unfreeze where it is frozen. All are links,
+  except FR-022's button; the view has no form of its own and posts to no handler of its own.
 - **FR-020**: Reading the view MUST change nothing, as the graph's reading does, and it refreshes in place.
 - **FR-021**: The conversations list MUST lay out by its own width, so a name is never squeezed to one letter a line.
+- **FR-022**: A line whose Request the person sent MUST also offer Close without answering, which submits the Inbox's
+  existing Close form (`close_request`, SPEC.md §10.2) with that line's project and exchange and asks nothing more than
+  that path already asks. It is never offered on a Request between agents, or where who asked was not read. (Decided by
+  the owner, exchange #71, 2026-12-01.)
+- **FR-023**: The view MUST offer a switch, off by default, that also lists the calm stalls (waiting on somebody else, open
+  outside Parley, left running by a node that is gone, turns nobody reports) after the alarmed ones, under their own
+  heading, drawn as calm and never counted as held up. The browser remembers it in local storage, as it remembers the
+  graph's choices. (Decided by the owner, exchange #71, 2026-12-01: "As an option that can be enabled? Perhaps?")
+- **FR-024**: The By state view MUST show a "N held up" link to Held-up work, N being the agents that view lists with its
+  switch off under the same project and search, and nothing when N is zero. (Decided by the owner, exchange #71,
+  2026-12-01.)
 
 ### Key Entities
 
@@ -243,3 +268,10 @@ each exchange with its conversation, number, ask and wait, and each link goes to
 - **Start it is on a stalled agent's menu only (decided by the owner, exchange #71, 2026-12-01).** It goes to the existing
   Start page and its confirmation; nothing starts from the menu.
 - A stalled agent's menu is the same as any agent's, as the owner asked.
+- **Close without answering on the person's own held-up Request (decided by the owner, exchange #71, 2026-12-01).** Through
+  the broker's existing `close_request` and the Inbox's existing form, with whatever that path already asks; nothing is
+  added on the broker. The view holds a button, and the page holds the form outside the region it refreshes, as the
+  conversation page does for its own Close without answering.
+- **A switch for the calm cases, off by default (decided by the owner, exchange #71, 2026-12-01).** Remembered by the
+  browser in local storage (`parley.held.calm`), as the graph (`parley.graph`) and the menu (`parley.nav`) are.
+- **A "N held up" link on By state (decided by the owner, exchange #71, 2026-12-01),** and nothing when nothing is held up.

@@ -20,3 +20,8 @@ Run against a test console only: `parley-screens` builds a broker and console of
    conversation on each; Start it on the one not running and Unfreeze on the frozen one. Nothing acts until its page is
    confirmed.
 9. Pin the graph at 1440 wide on Conversations: every name is whole.
+10. On Held-up work, a line whose Request you sent offers Close without answering; one an agent sent does not. Press it:
+    the Inbox's Closed view opens, says "Closed, and they have been told." and lists the exchange.
+11. Turn on "Also list work that is waiting": an agent open outside Parley that owes work is listed after the stalls,
+    under "Waiting, not stalled", calm, and the tally adds "1 waiting". Reload: the switch is still on. Turn it off.
+12. Choose By state: "2 held up" sits beside the toggle and opens Held-up work. With nothing held up, nothing is drawn there.

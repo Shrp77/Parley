@@ -1,0 +1,8 @@
+@model Parley.Web.Pages.HeldUpCount
+@* All Agents' By state view says how many agents are holding up work, as a link to Held-up work (feature 044, the owner in
+   exchange #71). Drawn only when something is held up: the handler sends nothing at all otherwise. The count is the view's
+   own, with its switch off, so the link never promises a different list from the one it opens. *@
+@{
+    var agents = Model.Agents == 1 ? "1 agent is" : $"{Model.Agents} agents are";
+}
+<a class="held-link" href="@Model.Href" data-held-count="@Model.Agents"><span class="icon" aria-hidden="true">warning</span>@Model.Agents held up<span class="visually-hidden">: @agents holding up work. Open Held-up work.</span></a>

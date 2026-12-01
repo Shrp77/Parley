@@ -41,9 +41,17 @@ Nothing is stored. These are the in-memory shapes the graph is drawn from.
 
 | Field | Meaning |
 |---|---|
-| `Agents` | The stalled agents the filters leave in, alarmed first, each with its exchanges oldest first. |
+| `Agents` | The stalled agents the filters leave in, alarmed first, each with its exchanges oldest first; the calm ones only when `Calm` is on. |
 | `Problems` | Each project that could not be read, or not in full. |
 | `Now` | When it was read, for how long each exchange has waited. |
+| `Calm` | Whether the person's switch is on (the owner, exchange #71). `Alarmed` and `Waiting` split `Agents` by the stall's alarm. |
+
+## Held-up count (web)
+
+| Field | Meaning |
+|---|---|
+| `Agents` | How many agents Held-up work lists with its switch off, under the same project and search. |
+| `Href` | The Held-up work view, with the same `project`, `scope` and `q`. |
 
 ## Node menu entry (web)
 

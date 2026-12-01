@@ -57,6 +57,23 @@
 - [x] T027 Screenshot steps for the Held-up work view (desktop, tablet, phone) and the stalled agent's menu with Start it, in tools/Parley.Screens/rounds/044-graph-actions/
 - [x] T028 Mutate each new guard and watch its test fail; unit and smoke runs; hygiene check
 
+## Phase 9: The owner's answers about Held-up work (exchange #71, 2026-12-01)
+
+The owner decided: (1) yes, the person's own held-up Request gets Close without answering, through the existing
+`close_request` and its existing form, nothing new on the broker; (2) "As an option that can be enabled? Perhaps?": a switch,
+off by default, that also lists the calm cases, drawn as calm and remembered by the browser; (3) yes, By state shows a
+"N held up" link when anything is held up, and nothing when nothing is.
+
+- [x] T029 Record the three decisions in spec.md (US6 scenarios 7 to 9, FR-017, FR-019, FR-022 to FR-024, Assumptions), plan.md, research.md (R11, R13, R14), data-model.md, contracts/menus.md and quickstart.md
+- [x] T030 `GraphMenus.ClosesWithoutAnswering` (the person's own Request only) in src/Parley.Web/Pages/GraphMenus.cs
+- [x] T031 One card for alarmed and calm agents, with Close without answering as a button, in src/Parley.Web/Pages/Shared/_HeldUpCard.cshtml; the view's sentences and the calm heading in src/Parley.Web/Pages/Shared/_HeldUp.cshtml
+- [x] T032 `OnGetHeldUpAsync(calm)`, `OnGetHeldCountAsync`, `HeldUpView.Alarmed` and `Waiting`, `HeldUpCard`, `HeldUpCount` in src/Parley.Web/Pages/Index.cshtml.cs; `_HeldLink.cshtml`
+- [x] T033 The switch, the Inbox's Close form outside the refreshed region, its script, the remembered setting (`parley.held.calm`), the tally that counts stalls apart from waiting work, and By state's slot and its refresh, in src/Parley.Web/Pages/Index.cshtml
+- [x] T034 The switch (Material 3), the calm card, the link, a fourth line link's layout and 48px phone targets in src/Parley.Web/Brand/components.css
+- [x] T035 [P] Tests in tests/Parley.Web.Tests/HeldUpWorkTests.cs: Close offered on the person's own Request and not an agent's, the form is the Inbox's, the calm cases only with the switch and drawn calm, the link's count, address and absence
+- [x] T036 Screenshot steps (website open outside Parley; Close without answering; the switch on desktop, tablet and phone; By state's link on all three; the Inbox after a close) in tools/Parley.Screens/rounds/044-graph-actions/
+- [x] T037 Mutate each new guard and watch its test fail; unit and smoke runs; hygiene check
+
 ## Dependencies
 
 T001 to T003 first. US1 (T004 to T008) before US2 (T010 builds on T006's markup). T014 and T015 after T010. T017 after

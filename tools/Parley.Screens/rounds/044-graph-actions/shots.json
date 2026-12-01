@@ -112,6 +112,101 @@
       "shows": "Held-up work on a phone, scrolled to inventory's card.",
       "graph": false,
       "actions": [ { "pause": 1500 }, { "scroll": "[data-held-agent='inventory@devbox']" }, { "pause": 300 } ]
+    },
+    {
+      "file": "held-close-desktop.png",
+      "width": 1440,
+      "height": 1000,
+      "path": "/?tab=agents&by=held",
+      "shows": "The person's own requests (returns, price-feed) offer Close without answering beside Close its conversation; orders' basket-tax request to billing does not.",
+      "graph": false,
+      "actions": [ { "pause": 1500 }, { "scroll": "[data-held-close] >> nth=0" }, { "pause": 300 } ]
+    },
+    {
+      "file": "held-calm-desktop.png",
+      "width": 1440,
+      "height": 1000,
+      "path": "/?tab=agents&by=held",
+      "shows": "The switch on, remembered by this browser: website, open outside Parley, listed after the stalls under Waiting, not stalled, edged in the outline colour.",
+      "graph": false,
+      "storage": { "parley.held.calm": "on" },
+      "actions": [ { "pause": 1500 }, { "scroll": "[data-held-waiting]" }, { "pause": 300 } ]
+    },
+    {
+      "file": "held-calm-tablet.png",
+      "width": 820,
+      "height": 1180,
+      "path": "/?tab=agents&by=held",
+      "shows": "The switch and the calm card on a tablet.",
+      "graph": false,
+      "storage": { "parley.held.calm": "on" },
+      "actions": [ { "pause": 1500 }, { "scroll": "[data-held-waiting]" }, { "pause": 300 } ]
+    },
+    {
+      "file": "held-calm-phone.png",
+      "width": 390,
+      "height": 844,
+      "path": "/?tab=agents&by=held",
+      "shows": "The switch on a phone, 48px tall, then the calm card.",
+      "graph": false,
+      "storage": { "parley.held.calm": "on" },
+      "actions": [ { "pause": 1500 }, { "scroll": "[data-held-waiting]" }, { "pause": 300 } ]
+    },
+    {
+      "file": "held-switch-phone.png",
+      "width": 390,
+      "height": 844,
+      "path": "/?tab=agents&by=held",
+      "shows": "The top of Held-up work on a phone with the switch off: the switch and what it adds.",
+      "graph": false,
+      "actions": [ { "pause": 1500 } ]
+    },
+    {
+      "file": "by-state-held-link-desktop.png",
+      "width": 1440,
+      "height": 1000,
+      "path": "/?tab=agents",
+      "shows": "By state with the 2 held up link beside the view toggle; website, which is waiting, is not counted.",
+      "graph": false,
+      "actions": [ { "wait": "a.held-link" }, { "pause": 300 } ]
+    },
+    {
+      "file": "by-state-held-link-tablet.png",
+      "width": 820,
+      "height": 1180,
+      "path": "/?tab=agents",
+      "shows": "By state on a tablet with the held up link.",
+      "graph": false,
+      "actions": [ { "wait": "a.held-link" }, { "pause": 300 } ]
+    },
+    {
+      "file": "by-state-held-link-phone.png",
+      "width": 390,
+      "height": 844,
+      "path": "/?tab=agents",
+      "shows": "By state on a phone: the held up link wraps under the toggle, 48px tall.",
+      "graph": false,
+      "actions": [ { "wait": "a.held-link" }, { "pause": 300 } ]
+    },
+    {
+      "file": "held-switch-on-phone.png",
+      "width": 390,
+      "height": 844,
+      "path": "/?tab=agents&by=held",
+      "shows": "The top of Held-up work on a phone with the switch on, as this browser remembered it; the tally adds 1 waiting.",
+      "graph": false,
+      "storage": { "parley.held.calm": "on" },
+      "actions": [ { "pause": 1500 } ]
+    },
+    {
+      "file": "held-closed-inbox-desktop.png",
+      "width": 1440,
+      "height": 1000,
+      "path": "/?tab=agents&by=held",
+      "shows": "Close without answering pressed on website's holiday-banner request: the Inbox's Close did it and its Closed view shows it. Last, because it changes the deployment.",
+      "graph": false,
+      "storage": { "parley.held.calm": "on" },
+      "actions": [ { "pause": 1500 }, { "click": "[data-held-agent='website@devbox'] [data-held-close]" }, { "wait": "p[role='status']:has-text('Closed, and they have been told')" }, { "pause": 300 } ]
     }
   ]
 }

@@ -128,7 +128,9 @@ public static class GraphMenus
     /// <remarks>
     /// <b>What the console has for work overtaken by events</b>, as the owner asked: nothing closes one exchange between two
     /// agents (SPEC.md §10.2's <c>close_request</c> is for a Request the person is a party to), so the third entry closes the
-    /// conversation, through the force-conclude page that says what closing does and asks for a reason first.
+    /// conversation, through the force-conclude page that says what closing does and asks for a reason first. A Request the
+    /// person sent is offered <c>close_request</c> as well, beside these, as a button rather than a link
+    /// (<see cref="ClosesWithoutAnswering"/>), since the Inbox's Close it submits is a POST.
     /// </remarks>
     public static IReadOnlyList<GraphEntry> HeldUp(WorkItem item)
     {
@@ -145,6 +147,23 @@ public static class GraphMenus
                 $"/Projects/Act?project={Enc(item.Project)}&action=forceconclude&subject={Enc(item.Conversation)}",
                 "close"),
         ];
+    }
+
+    /// <summary>Whether Held-up work offers Close without answering on an exchange: the person's own Request, still
+    /// unanswered.</summary>
+    /// <param name="item">The exchange.</param>
+    /// <returns>True when the person sent its Request.</returns>
+    /// <remarks>
+    /// <b>The person's own Request only</b> (the owner, exchange #71, 2026-12-01). SPEC.md §10.2's <c>close_request</c>
+    /// closes a Request the person is a party to and refuses any other, so a Request between two agents is never offered it:
+    /// that one is closed by its receiver, or with its conversation. Where who asked was not read, nothing is offered, since
+    /// the broker's refusal would be the person's first sight of the rule.
+    /// </remarks>
+    public static bool ClosesWithoutAnswering(WorkItem item)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+
+        return item.From is { } from && PersonSeat.Is(from);
     }
 
     /// <summary>A held or queued exchange's entries.</summary>
