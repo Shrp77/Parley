@@ -32,6 +32,14 @@ public static class ResultTodos
     /// <summary>What a person pressing Mark done says, under their own name.</summary>
     public const string DoneWords = "Done.";
 
+    /// <summary>What every Mark done says beside the words it sends, before the person presses it.</summary>
+    /// <remarks>
+    /// The last to-do in a conversation marked done is the person's yes to a vote to close it that is waiting on them
+    /// (SPEC.md §5.0, owner 2026-12-01), so pressing it can close the conversation. One sentence, so the surfaces say the same.
+    /// </remarks>
+    public const string AgreesToClose =
+        "If it is the last to-do in its conversation and a vote to close the conversation is waiting on you, it also votes yes.";
+
     /// <summary>The group of the to-dos one Result handed over.</summary>
     /// <param name="resultExchange">The exchange the Result closed.</param>
     /// <returns>The group.</returns>

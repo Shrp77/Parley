@@ -233,4 +233,152 @@ public sealed class ResultTodoTests : IDisposable
 
         Assert.Single(Todos());
     }
+    private Task<SayOutcome> MarkDoneAsync(long todo, int minute, string outcome = "done") =>
+        _broker.ResultAsync(todo, Person, Requests.Model, Requests.Result((PayloadShape.WholeRequest, outcome)), T0.AddMinutes(minute), Ct);
+
+    private string StateOf(string conversation) =>
+        _connection.ExecuteScalar<string>("SELECT state FROM conversations WHERE id = @C;", new { C = conversation })!;
+
+    private string? ClosedBy(string conversation) =>
+        _connection.ExecuteScalar<string?>("SELECT closed_by FROM conversations WHERE id = @C;", new { C = conversation });
+
+    private string? VoteOf(AgentName agent, string conversation) => _connection.ExecuteScalar<string?>(
+        "SELECT vote FROM conversation_participants WHERE conversation_id = @C AND agent = @A;",
+        new { C = conversation, A = agent.Value });
+
+    private bool Polled(AgentName agent, string conversation) => _connection.ExecuteScalar<long>(
+        "SELECT count(*) FROM conversation_participants WHERE conversation_id = @C AND agent = @A AND polled_utc IS NOT NULL;",
+        new { C = conversation, A = agent.Value }) > 0;
+
+    /// <summary>The person's Request, its Result handing over the lines, and the agent saying it is finished, which polls the person.</summary>
+    private async Task<IReadOnlyList<long>> PolledWhileTodosWaitAsync(params string[] lines)
+    {
+        var asked = await AskAsync(Person, Billing, "fix the invoice rounding", 1);
+        var todos = (await ResultAsync(asked, Billing, 2, lines)).Todos.Select(t => t.ExchangeId).ToList();
+
+        var concluded = await _broker.ConcludeAsync(Conversation, Billing, finished: true, T0.AddMinutes(3), Ct);
+
+        Assert.True(concluded.Succeeded);
+        Assert.False(concluded.Concluded);
+        Assert.Equal("CLOSING", StateOf(Conversation));
+        Assert.True(Polled(Person, Conversation));
+        Assert.Null(VoteOf(Person, Conversation));
+
+        return todos;
+    }
+
+    [Fact]
+    public async Task Marking_the_last_todo_done_is_the_persons_yes_and_closes_a_poll_waiting_on_them()
+    {
+        var todo = Assert.Single(await PolledWhileTodosWaitAsync("Merge billing PR #152"));
+
+        var done = await MarkDoneAsync(todo, 4);
+
+        Assert.True(done.Succeeded, $"refused: {done.Error}");
+        Assert.Equal("CLOSED", StateOf(Conversation));
+        Assert.Equal("consensus", ClosedBy(Conversation));
+    }
+
+    [Fact]
+    public async Task Marking_the_last_todo_done_records_the_persons_yes_when_another_has_still_to_answer()
+    {
+        var asked = await AskAsync(Person, Billing, "fix the invoice rounding", 1);
+        var todo = Assert.Single((await ResultAsync(asked, Billing, 2, "Merge billing PR #152")).Todos).ExchangeId;
+        _ = await AskAsync(Billing, Orders, "does the rounding reach orders?", 3);
+
+        _ = await _broker.ConcludeAsync(Conversation, Billing, finished: true, T0.AddMinutes(4), Ct);
+        Assert.True(Polled(Orders, Conversation));
+
+        Assert.True((await MarkDoneAsync(todo, 5)).Succeeded);
+
+        Assert.Equal("done", VoteOf(Person, Conversation));
+        Assert.Null(VoteOf(Orders, Conversation));
+        Assert.Equal("CLOSING", StateOf(Conversation));
+    }
+
+    [Fact]
+    public async Task Marking_a_todo_done_while_another_waits_votes_nothing_and_the_last_one_does()
+    {
+        var todos = await PolledWhileTodosWaitAsync("Merge billing PR #152", "Approve the deploy of billing 4.2");
+
+        Assert.True((await MarkDoneAsync(todos[0], 4)).Succeeded);
+
+        Assert.Null(VoteOf(Person, Conversation));
+        Assert.Equal("CLOSING", StateOf(Conversation));
+
+        Assert.True((await MarkDoneAsync(todos[1], 5)).Succeeded);
+
+        Assert.Equal("CLOSED", StateOf(Conversation));
+    }
+
+    [Fact]
+    public async Task Marking_the_last_todo_done_with_no_poll_votes_nothing_and_closes_nothing()
+    {
+        var asked = await AskAsync(Person, Billing, "fix the invoice rounding", 1);
+        var todo = Assert.Single((await ResultAsync(asked, Billing, 2, "Merge billing PR #152")).Todos).ExchangeId;
+
+        Assert.True((await MarkDoneAsync(todo, 3)).Succeeded);
+
+        Assert.Equal("OPEN", StateOf(Conversation));
+        Assert.Null(VoteOf(Person, Conversation));
+        Assert.False(Polled(Person, Conversation));
+    }
+
+    [Fact]
+    public async Task A_last_todo_answered_with_anything_but_done_votes_nothing()
+    {
+        var todo = Assert.Single(await PolledWhileTodosWaitAsync("Merge billing PR #152"));
+
+        Assert.True((await MarkDoneAsync(todo, 4, outcome: "blocked:missing_information")).Succeeded);
+
+        Assert.Null(VoteOf(Person, Conversation));
+        Assert.Equal("CLOSING", StateOf(Conversation));
+    }
+
+    [Fact]
+    public async Task A_question_to_the_person_answered_done_is_no_todo_and_votes_nothing()
+    {
+        var question = await AskAsync(Billing, Person, "which rounding mode?", 1);
+        _ = await _broker.ConcludeAsync(Conversation, Billing, finished: true, T0.AddMinutes(2), Ct);
+        Assert.True(Polled(Person, Conversation));
+
+        Assert.True((await MarkDoneAsync(question, 3)).Succeeded);
+
+        Assert.Null(VoteOf(Person, Conversation));
+        Assert.Equal("CLOSING", StateOf(Conversation));
+    }
+
+    [Fact]
+    public async Task A_poll_the_person_already_answered_is_not_touched()
+    {
+        var todo = Assert.Single(await PolledWhileTodosWaitAsync("Merge billing PR #152"));
+        Assert.True((await _broker.ConcludeAsync(Conversation, Person, finished: false, T0.AddMinutes(4), Ct)).Succeeded);
+        Assert.Equal("not_done", VoteOf(Person, Conversation));
+
+        Assert.True((await MarkDoneAsync(todo, 5)).Succeeded);
+
+        Assert.Equal("not_done", VoteOf(Person, Conversation));
+        Assert.Equal("CLOSING", StateOf(Conversation));
+    }
+
+    [Fact]
+    public async Task A_poll_waiting_on_the_person_in_another_conversation_is_not_touched()
+    {
+        const string elsewhere = "credit-notes";
+
+        var asked = await AskAsync(Person, Billing, "fix the invoice rounding", 1);
+        var todo = Assert.Single((await ResultAsync(asked, Billing, 2, "Merge billing PR #152")).Todos).ExchangeId;
+
+        var question = await _broker.RequestAsync(
+            Billing, Person, Requests.Model, Requests.Request("which credit note format?"), T0.AddMinutes(3), elsewhere, Ct);
+        Assert.NotNull(question.Exchange);
+        _ = await _broker.ConcludeAsync(elsewhere, Billing, finished: true, T0.AddMinutes(4), Ct);
+        Assert.True(Polled(Person, elsewhere));
+
+        Assert.True((await MarkDoneAsync(todo, 5)).Succeeded);
+
+        Assert.Null(VoteOf(Person, elsewhere));
+        Assert.Equal("CLOSING", StateOf(elsewhere));
+        Assert.Equal("OPEN", StateOf(Conversation));
+    }
 }

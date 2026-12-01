@@ -293,6 +293,41 @@ public sealed class ConversationRepository(SqliteConnection connection)
         scope.Complete();
     }
 
+    /// <summary>Says whether a poll in progress is waiting on one participant's vote.</summary>
+    /// <param name="conversationId">The conversation.</param>
+    /// <param name="agent">The participant.</param>
+    /// <param name="transaction">A transaction to read within, or <see langword="null"/>.</param>
+    /// <param name="cancellationToken">Cancels the read.</param>
+    /// <returns><see langword="true"/> when the conversation is polling, the participant was asked, and it has not answered.</returns>
+    /// <remarks>
+    /// The person's last to-do done answers only a poll still waiting on them (SPEC.md §5.0): an answer already given stands,
+    /// because <see cref="RecordVoteAsync"/> would overwrite it.
+    /// </remarks>
+    public async Task<bool> IsWaitingOnAsync(
+        string conversationId,
+        AgentName agent,
+        SqliteTransaction? transaction = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(conversationId);
+
+        return await _connection.ExecuteScalarAsync<long>(
+            new CommandDefinition(
+                """
+                SELECT count(*)
+                  FROM conversation_participants p
+                  JOIN conversations c ON c.id = p.conversation_id
+                 WHERE c.id = @Conversation
+                   AND c.state = 'CLOSING'
+                   AND p.agent = @Agent
+                   AND p.polled_utc IS NOT NULL
+                   AND p.vote IS NULL;
+                """,
+                new { Conversation = conversationId, Agent = agent.Value },
+                transaction,
+                cancellationToken: cancellationToken)).ConfigureAwait(false) > 0;
+    }
+
     /// <summary>Records a participant's answer to a poll it was asked.</summary>
     /// <param name="conversationId">The conversation.</param>
     /// <param name="agent">The participant answering.</param>

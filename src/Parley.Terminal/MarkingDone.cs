@@ -26,7 +26,7 @@ internal sealed partial class Shell
 
     /// <summary>What the list of to-dos says before the person picks one.</summary>
     private static readonly string MarkDoneSays =
-        $"Which one did you do? It sends “{ResultTodos.DoneWords}” to its agent under your name, and closes it.";
+        $"Which one did you do? It sends “{ResultTodos.DoneWords}” to its agent under your name, and closes it. {ResultTodos.AgreesToClose}";
 
     /// <summary>The to-dos waiting on the person in the conversation on screen, oldest first within each agent.</summary>
     internal IReadOnlyList<(AgentName Peer, WaitingQuestion Todo)> TodosWaiting =>

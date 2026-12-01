@@ -54,6 +54,9 @@ Result from the person, and the agent collects that Result.
    **Then** the ordinary Result, reply and close-without-answering forms are still offered on the row.
 3. **Given** an open to-do, **When** the person later writes the agent a Request saying it is done, **Then** the agent may
    settle the to-do as its own question to the person (SPEC.md §5.6).
+4. **Given** a conversation whose agents have proposed closing it, with the poll waiting on the person because a to-do is
+   open, **When** the person marks the last open to-do there done, **Then** that is the person's yes to the poll, and the
+   conversation closes if everybody else asked has agreed. With another to-do still open, nothing is voted.
 
 ---
 
@@ -83,7 +86,10 @@ Result's words.
 - **A Request to a role**: each member's Result carries its own to-dos; the role's count of who answered is unchanged
   and to-dos are never counted in it.
 - **A retried Result** (the same Result inside the deduplication window): reported as sent, and no to-do is opened twice.
-- **A conversation being polled to close**: opening a to-do is new activity and voids the poll, as any Request does.
+- **A conversation being polled to close**: opening a to-do is new activity and voids the poll, as any Request does. A poll
+  begun while a to-do is open asks the person; marking the last open to-do in the conversation done is the person's yes
+  to it (owner, 2026-12-01, option b). A to-do answered any other way (in words with another outcome, blocked, settled or
+  closed) votes nothing; an answer the person already gave stands; a poll in another conversation is not touched.
 - **Moving**: the to-dos one Result handed over move together, as a Request to a role does.
 - **Retention**: pruning a to-do's words leaves the exchange and its state.
 
@@ -109,8 +115,12 @@ Result's words.
 - **FR-009**: The agent MUST learn a to-do was done as it learns any Result: delivered at its next collection with the
   to-do attached, waking it as every message does.
 - **FR-010**: A conversation with an open to-do MUST NOT read as closed and MUST NOT close by consensus. (It holds an open
-  exchange waiting on the person, so it shows as waiting on the person; the person is asked in any poll and never votes,
-  so only the person closes it.)
+  exchange waiting on the person, so it shows as waiting on the person, and the person is asked in any poll.)
+- **FR-010a**: When the person marks the last open to-do in a conversation done (their Result on it, every outcome
+  `done`), the broker MUST record the person's yes to a poll in that conversation that is waiting on them, through the
+  ordinary poll answer and in the same transaction as the Result; if that completes agreement the conversation closes by
+  consensus. With another to-do open there, with no poll, or with the person's answer already given, nothing is voted.
+  The Mark done button on both surfaces MUST say so before it is pressed.
 - **FR-011**: The transcript, on both surfaces and in the conversation page, MUST say beneath a to-do's Request that it is
   a to-do for the person and which exchange's Result handed it over.
 - **FR-012**: A to-do's group MUST NOT be read as a Request to a role anywhere: not in the role count delivered with a
@@ -138,6 +148,7 @@ Result's words.
 
 - "Done." is what a person pressing Mark done says; it goes under their name, and the button says so.
 - The agent is woken by the person's Result, as by any message; a to-do that needed nothing more costs the agent one turn.
-- The poll rule is unchanged: the person is asked when holding an open exchange and never votes, so a poll begun while a
-  to-do is open waits for the person to close the conversation, even after the to-do is done. Recorded as a follow-up.
+- The person is asked in a poll when holding an open exchange and has no way to vote. Marking the last to-do done is
+  their yes (FR-010a), so a poll begun while a to-do is open closes once the to-dos are done and everybody else agreed.
+  An ordinary question to the person still leaves such a poll waiting on them (SPEC.md §17 question 18).
 - Feature 034 moves the protocol on its own branch; whichever merges second renumbers.

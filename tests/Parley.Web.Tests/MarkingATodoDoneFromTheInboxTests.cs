@@ -82,6 +82,9 @@ public sealed partial class MarkingATodoDoneFromTheInboxTests
         Assert.Contains($"exchange #{RaisedBy}", page, StringComparison.Ordinal);
         Assert.Contains("?handler=Done", page, StringComparison.Ordinal);
         Assert.Contains("Mark done", page, StringComparison.Ordinal);
+
+        // Marking the last one done can close the conversation (SPEC.md §5.0), so the button says so before it is pressed.
+        Assert.Contains(System.Net.WebUtility.HtmlEncode(ResultTodos.AgreesToClose), page, StringComparison.Ordinal);
     }
 
     [Fact]

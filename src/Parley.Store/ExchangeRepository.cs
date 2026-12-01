@@ -121,6 +121,37 @@ public sealed class ExchangeRepository(SqliteConnection connection)
         return [.. rows.Select(r => r.ToDomain())];
     }
 
+    /// <summary>
+    /// The conversation a to-do closed in, when it was the last to-do open there (SPEC.md §5.0, §5.3); null otherwise.
+    /// </summary>
+    /// <param name="exchangeId">The exchange a Result has just closed.</param>
+    /// <param name="transaction">The Result's transaction, so the read sees its own close.</param>
+    /// <param name="cancellationToken">Cancels the read.</param>
+    /// <returns>The conversation, or null when the exchange is no to-do or another to-do is still open beside it.</returns>
+    /// <remarks>
+    /// Read from the groups the broker writes and never from a payload (§13). Every to-do in the conversation counts, whoever
+    /// handed it over: the person agrees to close only once nothing they were handed there is left.
+    /// </remarks>
+    public async Task<string?> ConversationOfLastTodoAsync(
+        long exchangeId,
+        SqliteTransaction transaction,
+        CancellationToken cancellationToken = default) =>
+        await _connection.ExecuteScalarAsync<string?>(
+            new CommandDefinition(
+                """
+                SELECT this.conversation_id
+                  FROM exchanges AS this
+                 WHERE this.id = @Exchange
+                   AND substr(this.request_group, 1, length(@Todo)) = @Todo
+                   AND NOT EXISTS (SELECT 1 FROM exchanges AS other
+                                    WHERE other.conversation_id = this.conversation_id
+                                      AND other.state = 'OPEN'
+                                      AND substr(other.request_group, 1, length(@Todo)) = @Todo);
+                """,
+                new { Exchange = exchangeId, Todo = ResultTodos.GroupPrefix },
+                transaction,
+                cancellationToken: cancellationToken)).ConfigureAwait(false);
+
     /// <summary>Loads the open exchanges a participant owes the next move on.</summary>
     /// <param name="agent">The participant.</param>
     /// <param name="cancellationToken">Cancels the read.</param>

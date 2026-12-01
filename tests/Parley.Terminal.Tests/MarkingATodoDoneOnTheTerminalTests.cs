@@ -56,6 +56,7 @@ public sealed class MarkingATodoDoneOnTheTerminalTests
         var offered = list.Choices.Source!.ToList().Cast<object?>().Select(choice => choice?.ToString() ?? string.Empty).ToList();
 
         Assert.Contains(ResultTodos.DoneWords, list.Described, StringComparison.Ordinal);
+        Assert.Contains(ResultTodos.AgreesToClose, list.Described, StringComparison.Ordinal);
         var only = Assert.Single(offered);
         Assert.Contains("Merge orders PR #9", only, StringComparison.Ordinal);
 

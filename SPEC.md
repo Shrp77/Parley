@@ -654,6 +654,12 @@ others.
 - **New activity voids a poll.** A Request opened in a conversation discards any poll in
   progress and every answer cast in it, because a participant that was finished may not be
   once somebody reopens the subject.
+- **The person's last to-do done is their yes.** No surface lets a person vote, and a poll begun while a to-do waits on
+  them (§5.3) asks them. So when the person marks done the last to-do open in a conversation (their Result on it, outcome
+  `done`), that counts as their agreeing to close it, if a poll there is waiting on them: recorded as their answer, in the
+  same act as the Result, and the conversation closes by consensus if that completes it. With another to-do still open
+  there nothing is voted. An answer they already gave stands, a conversation not being polled is not polled, and a poll
+  elsewhere is not touched.
 - **A retired participant's decline lapses** (§14). A judgement is only worth honouring while
   the agent that made it can act on it.
 - **The poll leaks nothing.** A participant learns whether the conversation is open or closed.
@@ -805,10 +811,12 @@ exchange the Result closes and in the same transaction: an ordinary Request, owe
   one identical to a Request this agent already has open with the person (§7.1) is not opened again, and the reply names
   the exchange carrying it. The person's own Result hands nobody anything, and the facilitator sends no Result.
 - **It waits on the person like any Request to them.** Every count and list of what waits on the person shows it (§5.6),
-  and the conversation is open with work in it. A poll in progress is voided when one opens (§5.0), and a poll that asks
-  the person, who never votes, does not close by agreement: only the person closes it.
+  and the conversation is open with work in it. A poll in progress is voided when one opens (§5.0), and a poll begun while
+  one is open asks the person. It does not close by agreement while a to-do is open: marking the last one done is the
+  person's yes to it (§5.0), so the conversation then closes as it would had they voted.
 - **The person marks it done with a Result of their own**: outcome `done`, the words `Done.`, one act on every surface,
-  which says what it sends before the person sends it. The person may answer in words instead, ask back, or close it
+  which says what it sends before the person sends it, and that on the last one it also agrees to close a conversation
+  whose poll waits on them (§5.0). The person may answer in words instead, ask back, or close it
   without an answer, as for any Request to them, and the agent may settle it as its own question to the person (§5.6).
 - **The agent learns of it as of any Result**: at its next collection, with the to-do attached as the Request it answers.
 - **Every agent is told to use it.** When the person must act, the step goes in `todos` or in a Request to the person,
@@ -5204,11 +5212,11 @@ decided is removed and its number is not reused, so the list has gaps.
     change to principle 2.11 if it ever is. A second thing waits on the same evidence: the sizes recorded
     with every proposal (§16), from which a bound might one day be chosen.
 18. **Should the person be asked in a poll?** The person is a participant, so a poll begun while they hold an
-    open exchange asks them (§5.0), and no surface lets a person vote. A conversation polled while a to-do
-    waited on the person (§5.3) therefore waits for the person to close it even after the to-do is done,
-    where without the to-do it would have closed by agreement. Leaving the person out of polls, and
-    holding closure while anything waits on them instead, would fix that, and is a change to §5.0's
-    consensus rule. Not decided.
+    open exchange asks them (§5.0), and no surface lets a person vote. For a to-do this is settled: marking the
+    last one in a conversation done is the person's yes (§5.0, owner 2026-12-01). It is not settled for an
+    ordinary question to the person: a conversation polled while one waited on them still waits for the person
+    to close it after they answer. Leaving the person out of polls, and holding closure while anything waits on
+    them instead, would fix that, and is a change to §5.0's consensus rule. Not decided.
 
 ## 18. Protocol version
 

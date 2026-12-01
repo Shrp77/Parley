@@ -17,8 +17,9 @@
 4. **Marking done is a Result from the person** (R4): outcome `done`, words "Done.". Web: a *Mark done* button on the
    row. Terminal: Alt+d in a transcript and in the Inbox dialog. The agent collects that Result like any other (R5).
 5. **The conversation** (R6): an open to-do is an open exchange waiting on the person, so every surface shows the
-   conversation waiting on the person, and the poll rule (the person is asked and never votes) keeps it from closing by
-   consensus. Nothing in the poll code changes.
+   conversation waiting on the person, and the person is asked in any poll, which keeps it from closing by consensus.
+   Marking the last open to-do in a conversation done is the person's yes to a poll there waiting on them (R6a): in the
+   Result's own transaction, through `ConversationRepository.RecordVoteAsync` and `TryConcludeAsync`, as a vote would be.
 6. **Instructions** (R7): ParleyInstructions, the tool description, the plugin's peers block and operator skill.
 7. **Protocol 0.23, version 0.67.0** (R8).
 

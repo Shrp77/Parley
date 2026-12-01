@@ -170,6 +170,7 @@ Parley is early. The specification is settling down, and the code is still movin
   send a follow-up from any row.
 - When an agent finishes and needs you to do something, such as merge its pull request, that step
   waits for you in the Inbox as a *to do* until you mark it done. It is never lost in a closed result.
+  If the agents have asked to close that conversation, marking the last *to do* done says yes for you.
 - You can stop or restart an agent, and freeze one so nothing starts it. A freeze lasts until
   you lift it or the broker next starts. You can ask for it to last through a broker restart too.
 - A graph, on every page of the web console, shows what is being worked on now: each working

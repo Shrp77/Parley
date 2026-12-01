@@ -164,6 +164,8 @@ The Inbox has three views. Every row opens its conversation.
   you has a box for your reply and the same button. A *to do* is something an agent's result
   handed you to do, such as "Merge billing PR #152". It stays here until you deal with it: press
   **Mark done** once you have done it (the agent is sent "Done." from you), or answer it in words.
+  If the agents have asked to close the conversation while it waited on you, marking the last
+  *to do* there done also says yes for you, so the conversation can close without you closing it.
 - **In flight** is what you answered, or asked an agent, that it has not replied to yet. A chip
   says where the agent stands: working, background work, idle, running (its turns are not
   reported), not running, cannot be started now, open outside Parley, left running, or unknown.

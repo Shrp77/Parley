@@ -45,6 +45,13 @@
 - [x] T019 Screenshot round tools/Parley.Screens/rounds/result-todos and look at the shots
 - [x] T020 Mutate each new guard, run `pwsh scripts/test.ps1` and the smoke run, hygiene grep, commit, push
 
+## Phase 7: Marking the last to-do done answers the closure poll (owner, 2026-12-01, option b)
+
+- [x] T021 Tests first, seen to fail: tests/Parley.Broker.Tests/ResultTodoTests.cs (last closes or records yes, not the last, no poll, other outcome, a question, an answer given, another conversation) and tests/Parley.Server.Tests/MarkingTheLastTodoDoneAgreesToCloseTests.cs (over the wire)
+- [x] T022 `Broker.AgreeOnTheLastTodoAsync` in the Result's transaction; `ExchangeRepository.ConversationOfLastTodoAsync`, `ConversationRepository.IsWaitingOnAsync`
+- [x] T023 Mark done says it (`ResultTodos.AgreesToClose`) in src/Parley.Web/Pages/Inbox.cshtml and src/Parley.Terminal/MarkingDone.cs
+- [x] T024 SPEC.md §5.0, §5.3, §17 Q18; this feature's spec, plan, research, data model and quickstart; docs
+
 ## Dependencies
 
 T001–T004 before everything; US1 before US2 (Mark done needs a to-do to show); US3 independent.

@@ -53,7 +53,8 @@ Read `SPEC.md` before changing protocol behaviour. Open design questions live in
 - Feature 045, a Result handing the person things to do (`todos` on `parley_result`, each opened as an exchange from the
   agent to the person in group `todo-<N>`, shown as *to do* under Waiting on you and marked done by the person's own done
   Result: *Mark done* on the web, Alt+d in the terminal), is on branch `045-result-todos`: `specs/045-result-todos/`. No
-  migration (SPEC.md §5.3).
+  migration (SPEC.md §5.3). Marking the last open to-do in a conversation done is the person's yes to a closure poll there
+  waiting on them, in the Result's transaction (SPEC.md §5.0).
 Current plan: `specs/045-result-todos/plan.md`
 <!-- SPECKIT END -->
 - A person speaks to an agent only with a Request. An agent's row menu in the terminal has one

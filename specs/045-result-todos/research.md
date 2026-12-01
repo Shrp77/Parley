@@ -55,8 +55,20 @@
 - **Decision**: no change to the poll. An open to-do is an open exchange, so the conversation is open, shown waiting on
   the person, and in the Inbox under Waiting on you. Opening a to-do voids a poll in progress (new activity, §5.0). A poll
   begun while one is open asks the person, who never votes, so only the person closes it.
-- **Follow-up recorded, not built**: that poll still waits on the person once the to-do is done; excluding the person
-  from polls is a §5.0 design change.
+- **Superseded by R6a** for the case the follow-up named.
+
+## R6a. Marking the last to-do done answers the poll
+
+- **Decision** (owner, 2026-12-01, option b): when the person marks the last open to-do in a conversation done, that is
+  their yes to a poll there that is waiting on them. With other to-dos open, nothing is voted. A poll not waiting on them
+  is not touched.
+- **How**: `Broker.SayAsync`, after the Result is stored and in its transaction, when every outcome is `done`.
+  `ExchangeRepository.ConversationOfLastTodoAsync` names the conversation when the closed exchange is a to-do and no other
+  to-do is open there; `ConversationRepository.IsWaitingOnAsync` says the poll is waiting on the person (polling, asked,
+  no answer). Then the ordinary `RecordVoteAsync` and `TryConcludeAsync`. Read from groups and outcomes, never words.
+- **Why `done` and not the words**: the broker never reads a payload (§13). Mark done sends outcome `done`; a person who
+  answers the last to-do in words with outcome `done` has also said it is done.
+- **Not covered**: an ordinary question to the person still leaves a poll waiting on them after they answer (§17 Q18).
 
 ## R7. Instructions
 
