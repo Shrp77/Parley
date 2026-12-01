@@ -117,7 +117,7 @@ else if (Model.AgentMode && Model.Picked is { Row: { } row } picked)
             <dt>Repository</dt>
             <dd><span class="path">@row.Workspace</span><span class="why">No file in it changes.</span></dd>
             <dt>This machine</dt>
-            <dd><span class="path">@Model.Catalogue</span><span class="why">Gains a line saying it is in @Model.Project, so this machine may start it when a question arrives there.</span></dd>
+            <dd><span class="path">@Model.CatalogueShown</span><span class="why">Gains a line saying it is in @Model.Project, so this machine may start it when a question arrives there.</span></dd>
             @if (picked.Projects.Count > 0)
             {
                 <dt>Already in</dt>
@@ -196,7 +196,7 @@ else if (Model.FolderMode)
             })();
         </script>
 
-        <p>Enrolling writes into each repository you tick and adds a line for it to <code>@Model.Catalogue</code>, so a peer's request can start it with nobody watching. That spends what the agent costs to run. Each is started once to register, so expect one process each.</p>
+        <p>Enrolling writes into each repository you tick and adds a line for it to <code>@Model.CatalogueShown</code>, so a peer's request can start it with nobody watching. That spends what the agent costs to run. Each is started once to register, so expect one process each.</p>
         <p class="actions">
             <button type="submit">Enrol the ticked repositories</button>
             <a class="button quiet" href="/?tab=agents&amp;project=@Model.Project">Not now</a>
@@ -218,7 +218,7 @@ else
             <dt>Instructions</dt>
             <dd><span class="path">@EnrollCommand.InstructionsFile(Model.Workspace!.Trim())</span><span class="why">A <code>@EnrollmentPlan.PeersHeading</code> section, if it has none.</span></dd>
             <dt>This machine</dt>
-            <dd><span class="path">@Model.Catalogue</span><span class="why">Records it as <code>@Model.Role</code>, in @Model.Project, so this machine may start it when a question arrives there.</span></dd>
+            <dd><span class="path">@Model.CatalogueShown</span><span class="why">Records it as <code>@Model.Role</code>, in @Model.Project, so this machine may start it when a question arrives there.</span></dd>
         </dl>
 
         <p>It is then started once to register. That runs the repository's own server on this machine and may take up to a minute.</p>

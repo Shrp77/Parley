@@ -64,10 +64,10 @@ public sealed class BrokersWordsTests
     }
 
     [Fact]
-    public void Reinstating_says_that_no_file_came_back()
+    public void Reinstating_says_that_nothing_was_added_back_on_this_machine()
     {
-        Assert.Contains("No file was recreated", Withdrawing.Reinstated, StringComparison.Ordinal);
-        Assert.Contains("add it again", Withdrawing.Reinstated, StringComparison.Ordinal);
+        Assert.Contains("Nothing was added back to this machine's Agents registry", Withdrawing.Reinstated, StringComparison.Ordinal);
+        Assert.Contains("add it to the project again", Withdrawing.Reinstated, StringComparison.Ordinal);
     }
 
     [Fact]

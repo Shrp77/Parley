@@ -154,39 +154,6 @@ public sealed class ProbeTwoTests : IDisposable
     }
 
     [Fact]
-    public async Task Other_servers_keep_their_order_and_their_content_through_both_halves()
-    {
-        var workspace = Workspace("orders");
-        var launch = Path.Combine(workspace, ".mcp.json");
-
-        await File.WriteAllTextAsync(
-            launch,
-            """
-            {
-              "mcpServers": {
-                "zebra": { "command": "z" },
-                "alpha": { "command": "a", "env": { "KEEP": "yes" } },
-                "middle": { "command": "m" }
-              }
-            }
-            """,
-            TestContext.Current.CancellationToken);
-
-        await AddAsync(workspace, "orders");
-
-        await Enrolment.WithdrawAsync(
-            workspace, "orders", "acme", CatalogueFile, TestContext.Current.CancellationToken);
-
-        var servers = (JsonObject)JsonNode.Parse(
-            await File.ReadAllTextAsync(launch, TestContext.Current.CancellationToken))!["mcpServers"]!;
-
-        // Order preserved, which is not decoration: a reordered file is a diff somebody has to read
-        // to discover that nothing changed.
-        Assert.Equal(["zebra", "alpha", "middle"], servers.Select(pair => pair.Key));
-        Assert.Equal("yes", servers["alpha"]!["env"]!["KEEP"]!.GetValue<string>());
-    }
-
-    [Fact]
     public async Task A_launch_configuration_with_two_hundred_other_servers_survives_intact()
     {
         // Not a performance test. The file is read, parsed, mutated and written whole, and a probe

@@ -169,8 +169,8 @@ public sealed class ProbeOneTests : IDisposable
     public async Task A_repeated_member_is_reported_by_the_paths_a_person_actually_runs()
     {
         // The reader refusing is only half the fix: what matters is that each caller turns the
-        // refusal into a sentence rather than a stack trace. Enrolling, withdrawing and scanning all
-        // read this file and none of the three may crash on it.
+        // refusal into a sentence rather than a stack trace. Enrolling and scanning read this file and
+        // neither may crash on it; withdrawing reads no repository file at all.
         await File.WriteAllTextAsync(
             LaunchFile,
             """
@@ -184,12 +184,6 @@ public sealed class ProbeOneTests : IDisposable
             TestContext.Current.CancellationToken);
 
         var before = await File.ReadAllTextAsync(LaunchFile, TestContext.Current.CancellationToken);
-
-        var withdrawal = await Enrolment.WithdrawAsync(
-            Workspace, "first", "alpha", CatalogueFor("alpha"), TestContext.Current.CancellationToken);
-
-        Assert.Contains(withdrawal.Notes, note => note.Contains("left alone", StringComparison.Ordinal));
-        Assert.Empty(withdrawal.Written);
 
         // Refused at the parse since duplicates are refused there (lens 2 run 137), with the fixed sentence the
         // terminal's enrolment says in its own words; it catches JsonException beside InvalidDataException.
@@ -222,46 +216,6 @@ public sealed class ProbeOneTests : IDisposable
 
         Assert.Equal("parley", key);
         Assert.Null(landed);
-    }
-
-    [Fact]
-    public async Task Withdrawing_while_another_project_is_being_added_leaves_a_coherent_file()
-    {
-        // The other pairing: one writer adding and one removing, over the same file. Whichever wins,
-        // the file must still parse and must still name every server that was not the subject.
-        await Enrolment.AddAsync(
-            Entry(Workspace, "inventory"),
-            "alpha",
-            CatalogueFor("alpha"),
-            Path.Combine(Workspace, "CLAUDE.md"),
-            TestContext.Current.CancellationToken);
-
-        var adding = Enrolment.AddAsync(
-            Entry(Workspace, "stock"),
-            "beta",
-            CatalogueFor("beta"),
-            Path.Combine(Workspace, "CLAUDE.md"),
-            TestContext.Current.CancellationToken);
-
-        var removing = Enrolment.WithdrawAsync(
-            Workspace,
-            "inventory",
-            "alpha",
-            CatalogueFor("alpha"),
-            TestContext.Current.CancellationToken);
-
-        try
-        {
-            await Task.WhenAll(adding, removing);
-        }
-        catch (IOException)
-        {
-            // Acceptable. What is not is a file left unreadable.
-        }
-
-        var text = await File.ReadAllTextAsync(LaunchFile, TestContext.Current.CancellationToken);
-
-        Assert.NotNull(JsonNode.Parse(text));
     }
 
     [Fact]

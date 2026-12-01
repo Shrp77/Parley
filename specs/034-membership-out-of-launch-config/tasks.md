@@ -102,11 +102,11 @@
 
 **Independent Test**: `quickstart.md` §4, every step.
 
-- [ ] T041 [US3] Write failing tests in `tests/Parley.Cli.Tests/WithdrawalHoldsTests.cs`, one per scenario in `quickstart.md` §4 and each round 5 finding in `REVIEW-LEDGER.md`
-- [ ] T042 [US3] Change `src/Parley.Setup/Enrolment.cs` `WithdrawAsync` to remove one inclusion; remove `keptForAnother`, `remaining` and every shared-file inference; §4.1.1's purge and retire remain per project and untouched; replace `Unlist` with `AgentsRegistry.Exclude`, and refuse a forget while included (`AgentsRegistry.Forget`)
-- [ ] T043 [US3] Change `src/Parley.Terminal/Withdrawing.cs` and `src/Parley.Web/Pages/Projects/Act.cshtml.cs`, and test them, keeping `SurfaceTests`' one-file rules
-- [ ] T044 [US3] Confirm through a test that owed work stays open and flagged after a withdrawal (nothing times out); no new code expected
-- [ ] T045 [US3] Mutate each guard and watch; restore
+- [x] T041 [US3] Write failing tests in `tests/Parley.Cli.Tests/WithdrawalHoldsTests.cs`, one per scenario in `quickstart.md` §4 and each round 5 finding in `REVIEW-LEDGER.md`
+- [x] T042 [US3] Change `src/Parley.Setup/Enrolment.cs` `WithdrawAsync` to remove one inclusion; remove `keptForAnother`, `remaining` and every shared-file inference; §4.1.1's purge and retire remain per project and untouched; replace `Unlist` with `AgentsRegistry.Exclude`, and refuse a forget while included (`AgentsRegistry.Forget`)
+- [x] T043 [US3] Change `src/Parley.Terminal/Withdrawing.cs` and `src/Parley.Web/Pages/Projects/Act.cshtml.cs`, and test them, keeping `SurfaceTests`' one-file rules
+- [x] T044 [US3] Confirm through a test that owed work stays open and flagged after a withdrawal (nothing times out); no new code expected
+- [x] T045 [US3] Mutate each guard and watch; restore
 
 ## Phase 8: User Story 4, tunnel-only machine (P2)
 

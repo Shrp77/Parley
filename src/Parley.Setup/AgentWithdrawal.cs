@@ -4,23 +4,24 @@ namespace Parley.Setup;
 
 /// <summary>
 /// Retiring, reinstating and purging an agent, as every surface does it: what is said before, the name typed back,
-/// the broker's operation, then this project's files.
+/// the broker's operation, then this machine's inclusion of it in the project.
 /// </summary>
 /// <remarks>
 /// <para>
 /// <b>One implementation, because the terminal and the web console must do exactly the same thing.</b> They had
-/// drifted: the terminal withdrew the launch entry and the catalogue line and asked for the name, and the web console
-/// did neither, so the same click left a repository still announcing itself on one surface and not the other. Each
-/// surface now keeps only its own way of asking; what is asked, what is checked and what is done live here.
+/// drifted: the terminal withdrew the agent and asked for the name, and the web console did neither, so the same click
+/// left an agent startable on one surface and not the other. Each surface now keeps only its own way of asking; what
+/// is asked, what is checked and what is done live here.
 /// </para>
 /// <para>
-/// <b>The files are withdrawn after the broker has answered, never before.</b> A refused or failed operation leaves
-/// the repository exactly as it was, so somebody who sees "not registered" has changed nothing, and an agent whose
-/// launch configuration went while its registry row stayed would be reachable, unstartable and invisible.
+/// <b>The inclusion is taken out after the broker has answered, never before.</b> A refused or failed operation leaves
+/// this machine's Agents registry exactly as it was, so somebody who sees "not registered" has changed nothing, and an
+/// agent no node offered while its row stayed active would be reachable, unstartable and invisible.
 /// </para>
 /// <para>
-/// <b>Everything here acts on one project.</b> Each project is its own store (SPEC.md §4.1), so the same repository
-/// in another project is another agent, and neither its row nor its launch entry for that project is touched.
+/// <b>Everything here acts on one project, and never on a repository file</b> (SPEC.md §4.1.2). Retiring and purging are
+/// facts in that project's store; the withdrawal that follows is one inclusion in this machine's registry. The agent's
+/// other projects, its name and its checkout are left as they were.
 /// </para>
 /// </remarks>
 public static class AgentWithdrawal
@@ -37,17 +38,23 @@ public static class AgentWithdrawal
         + "participants who did nothing wrong, and each one's folder of files, with anything copied into it by hand. "
         + "It cannot be undone.";
 
-    /// <summary>What retiring and purging do to files, said before either is chosen.</summary>
+    /// <summary>What retiring and purging do on this machine, said before either is chosen.</summary>
+    /// <remarks>
+    /// Said as what is left as well as what goes, because a person reads "remove" as "remove from Parley", and the
+    /// agent's other projects and its repository are exactly what a withdrawal must not reach.
+    /// </remarks>
     public const string TheFiles =
-        "For an agent on this machine, either then takes its entry for this project out of its repository's .mcp.json, "
-        + "and its line out of this machine's catalogue, so it no longer starts for this project; an agent on another "
-        + "machine keeps those files there. Reinstating does not put them back.";
+        "For an agent on this machine, either then takes it out of this project in this machine's Agents registry, so "
+        + "it is no longer started or reached here for this project; its other projects, its name and its repository "
+        + "are left as they were. An agent on another machine stays in that machine's registry. Reinstating does not "
+        + "add it back.";
 
     /// <summary>What is said when a seat is reached by some route that should not have offered it.</summary>
     public const string NotAnAgent = "That is a seat, not an agent. A person leaves a seat; they are not retired.";
 
-    /// <summary>What is said after reinstating, because reinstating writes no file back.</summary>
-    public const string Reinstated = "No file was recreated: add it again for it to be startable.";
+    /// <summary>What is said after reinstating, because reinstating adds nothing back to this machine's registry.</summary>
+    public const string Reinstated =
+        "Nothing was added back to this machine's Agents registry: add it to the project again for it to be startable.";
 
     /// <summary>What is said when nothing was done.</summary>
     public const string Kept = "Kept.";
@@ -111,57 +118,53 @@ public static class AgentWithdrawal
                 owed.Select(edge => $"{edge.Waiter.Value} is waiting, and will find the exchange gone rather than still open."));
     }
 
-    /// <summary>Retires, then withdraws this project's files.</summary>
+    /// <summary>Retires, then takes it out of this project in this machine's Agents registry.</summary>
     /// <param name="broker">This project's broker.</param>
     /// <param name="agent">The agent.</param>
-    /// <param name="workspace">Its repository, as the registry holds it, or null when none is recorded.</param>
-    /// <param name="project">The project, whose launch entry is the one taken.</param>
-    /// <param name="catalogueFile">This machine's catalogue, or null when there is none.</param>
-    /// <param name="cancellationToken">Stops the call and the file work.</param>
+    /// <param name="project">The project as the surface shows it, a window's name included.</param>
+    /// <param name="registry">This machine's Agents registry, or null when it could not be found.</param>
+    /// <param name="cancellationToken">Stops the call and the registry work.</param>
     /// <returns>What happened, as sentences.</returns>
     public static async Task<string> RetireAsync(
         IParleyBrokerClient broker,
         AgentName agent,
-        string? workspace,
         string? project,
-        string? catalogueFile,
+        string? registry,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(broker);
 
-        var identity = await IdentityOfAsync(broker, agent, cancellationToken).ConfigureAwait(false);
+        // Asked before the act, while the broker's seat is certainly there to say which project a window is.
+        var leaving = await ProjectOfAsync(broker, project, cancellationToken).ConfigureAwait(false);
         var changed = await broker.RetireAsync(agent, cancellationToken).ConfigureAwait(false);
 
         var said = new List<string> { changed ? $"Retired '{agent.Value}'." : $"'{agent.Value}' was not registered." };
 
         if (changed)
         {
-            await WithdrawAsync(agent, workspace, project, catalogueFile, identity, said, cancellationToken).ConfigureAwait(false);
+            await WithdrawAsync(agent, leaving, registry, said, cancellationToken).ConfigureAwait(false);
         }
 
         return Sentences(said);
     }
 
-    /// <summary>Purges, then withdraws this project's files.</summary>
+    /// <summary>Purges, then takes it out of this project in this machine's Agents registry.</summary>
     /// <param name="broker">This project's broker.</param>
     /// <param name="agent">The agent.</param>
-    /// <param name="workspace">Its repository, as the registry holds it, or null when none is recorded.</param>
-    /// <param name="project">The project, whose launch entry is the one taken.</param>
-    /// <param name="catalogueFile">This machine's catalogue, or null when there is none.</param>
-    /// <param name="cancellationToken">Stops the call and the file work.</param>
+    /// <param name="project">The project as the surface shows it, a window's name included.</param>
+    /// <param name="registry">This machine's Agents registry, or null when it could not be found.</param>
+    /// <param name="cancellationToken">Stops the call and the registry work.</param>
     /// <returns>What happened, the broker's toll per table included, as sentences.</returns>
     public static async Task<string> PurgeAsync(
         IParleyBrokerClient broker,
         AgentName agent,
-        string? workspace,
         string? project,
-        string? catalogueFile,
+        string? registry,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(broker);
 
-        // Read before the purge, which takes the registry row and the identity with it.
-        var identity = await IdentityOfAsync(broker, agent, cancellationToken).ConfigureAwait(false);
+        var leaving = await ProjectOfAsync(broker, project, cancellationToken).ConfigureAwait(false);
         var outcome = await broker.PurgeAsync(agent, cancellationToken).ConfigureAwait(false);
         var gone = outcome.Verdict == PurgeVerdict.Gone;
 
@@ -173,7 +176,7 @@ public static class AgentWithdrawal
 
         if (gone)
         {
-            await WithdrawAsync(agent, workspace, project, catalogueFile, identity, said, cancellationToken).ConfigureAwait(false);
+            await WithdrawAsync(agent, leaving, registry, said, cancellationToken).ConfigureAwait(false);
         }
 
         return Sentences(said);
@@ -208,68 +211,44 @@ public static class AgentWithdrawal
                 .Select(part => part[^1] is '.' or '!' or '?' or ':' ? part : part + "."));
     }
 
-    /// <summary>The identity the registry holds for the agent, or none when it holds none or cannot be read.</summary>
+    /// <summary>The project a withdrawal takes the agent out of: its own name, even when a surface shows a window.</summary>
     /// <param name="broker">The project's broker.</param>
-    /// <param name="agent">The agent.</param>
+    /// <param name="shown">What the surface calls the project.</param>
     /// <param name="cancellationToken">Stops the read.</param>
-    /// <returns>The identity, or the unknown one.</returns>
+    /// <returns>The project's name, or what was shown when the broker cannot say.</returns>
     /// <remarks>
-    /// Unknown leaves the identity check out rather than refusing: an agent registered before identities were recorded
-    /// has none, and the machine check still stands.
+    /// <b>A window onto a broker is no project's name</b> (<see cref="BrokerProject.ForWritingAsync"/>). The agent's
+    /// inclusion is under the project's real name, which that broker's own seat says; taking out an inclusion under the
+    /// window's name would find none, and the agent would stay in the project it was withdrawn from. A broker that cannot
+    /// be read keeps the window's name, which no inclusion holds, so nothing is taken and the person is told.
     /// </remarks>
-    private static async Task<AgentIdentity> IdentityOfAsync(
-        IParleyBrokerClient broker, AgentName agent, CancellationToken cancellationToken)
+    private static async Task<string?> ProjectOfAsync(
+        IParleyBrokerClient broker, string? shown, CancellationToken cancellationToken)
     {
         try
         {
-            var registry = await broker.RegistryAsync(cancellationToken).ConfigureAwait(false);
-
-            return registry.FirstOrDefault(row => row.Name == agent)?.Identity ?? default;
+            return await BrokerProject.ForWritingAsync(
+                shown,
+                async () => (await broker.RegistryAsync(cancellationToken).ConfigureAwait(false)).Select(row => row.Name.Value))
+                .ConfigureAwait(false);
         }
         catch (Exception unread) when (unread is not OperationCanceledException)
         {
-            return default;
+            return shown;
         }
     }
 
-    /// <summary>Takes this project's launch entry and the catalogue line away, and lists what went.</summary>
+    /// <summary>Takes the agent out of the project in this machine's Agents registry, and lists what was done.</summary>
     private static async Task WithdrawAsync(
         AgentName agent,
-        string? workspace,
         string? project,
-        string? catalogueFile,
-        AgentIdentity identity,
+        string? registry,
         List<string> said,
         CancellationToken cancellationToken)
     {
-        if (workspace is not { Length: > 0 } || workspace == "—")
-        {
-            said.Add("No workspace is recorded for it, so there was no launch configuration to remove.");
-
-            return;
-        }
-
-        // **Only this machine's own agent's files.** Its launch entry and catalogue line are files on the machine it runs
-        // on; the same repository checked out here, at the same path, holds this machine's agent of the same role, and an
-        // entry names only the role. Withdrawing another machine's agent from here took this machine's entry, identity and
-        // catalogue line (CLAUDE.md: no surface writes a launch configuration for an agent whose machine is not this one).
-        var here = MachineName.Current;
-
-        if (string.IsNullOrEmpty(here) || !string.Equals(agent.Machine, here, StringComparison.Ordinal))
-        {
-            said.Add(string.IsNullOrEmpty(here)
-                ? "This machine's name could not be read, so its files were left alone."
-                : $"'{agent.Value}' runs on {agent.Machine}, so its launch entry and catalogue line are files there and were "
-                  + $"left alone. On {agent.Machine}, remove its entry from that repository's .mcp.json by hand.");
-
-            return;
-        }
-
         try
         {
-            var outcome = await Enrolment
-                .WithdrawAsync(workspace, agent.Value, project, catalogueFile, identity, cancellationToken)
-                .ConfigureAwait(false);
+            var outcome = await Enrolment.WithdrawAsync(registry, project, agent, cancellationToken).ConfigureAwait(false);
 
             said.AddRange(outcome.Notes);
         }
@@ -277,7 +256,7 @@ public static class AgentWithdrawal
         {
             // Said rather than thrown, and after the operation rather than instead of it. The broker has already
             // changed; a surface that reported a failure here would leave somebody believing it had not happened.
-            said.Add($"The files could not be withdrawn: {failure.Message}");
+            said.Add($"It could not be taken out of the project in this machine's Agents registry: {failure.Message}");
         }
     }
 }

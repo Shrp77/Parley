@@ -147,8 +147,8 @@ internal static class LaunchEntries
     /// <para>
     /// <b>Only an old file has an entry per project, and this reads one.</b> Enrolment writes the plain
     /// <see cref="LaunchConfiguration.EntryKey"/> and nothing else; an entry naming a project in its key or its
-    /// environment is a file from before the Agents registry, which accepting a line and withdrawing still edit until
-    /// they too move to the registry.
+    /// environment is a file from before the Agents registry, which no membership is read from: accepting a line and
+    /// withdrawing write only this machine's registry (SPEC.md §4.1.2).
     /// </para>
     /// <list type="number">
     /// <item>An entry whose key or environment names the project. When the key and the environment disagree the entry

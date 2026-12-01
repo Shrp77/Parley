@@ -155,25 +155,6 @@ public sealed class ProbeTenTests : IAsyncDisposable
     }
 
     [Fact]
-    public async Task Withdrawing_from_one_leaves_the_other_answering()
-    {
-        // User Story 3 at the end of User Story 1, which is the sequence a person actually performs:
-        // enrol in two, decide one was wrong, take it out.
-        await ApplyAsync("alpha", Chosen("inventory", "Stock levels. Not pricing."));
-        await ApplyAsync("beta", Chosen("stock", "What is on hand."));
-
-        var outcome = await Enrolment.WithdrawAsync(
-            Workspace, "stock", "beta", CatalogueFor("beta"), TestContext.Current.CancellationToken);
-
-        Assert.Contains(LaunchFile, outcome.Written);
-
-        var servers = await ServersAsync();
-
-        Assert.Equal(["parley-alpha"], servers.Select(pair => pair.Key));
-        Assert.Equal("inventory", servers["parley-alpha"]!["env"]!["PARLEY_AGENT"]!.GetValue<string>());
-    }
-
-    [Fact]
     public async Task Enrolling_into_the_same_project_twice_reports_no_change()
     {
         // Through the surface: the run must not claim a change it did not make.

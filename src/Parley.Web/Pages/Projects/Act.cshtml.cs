@@ -482,7 +482,7 @@ public sealed class ActModel(BrokerDirectory directory) : PageModel
     /// <summary>Writes the line where it takes effect, then records that a person accepted it.</summary>
     /// <param name="project">The project open on this page, whose inclusion in this machine's registry holds the line.</param>
     /// <param name="broker">This project's broker.</param>
-    /// <param name="registry">This machine's Agents registry (<see cref="WebCatalogue"/>).</param>
+    /// <param name="registry">This machine's Agents registry (<see cref="WebCatalogue"/>), or null when this console has none.</param>
     /// <param name="agent">Whose line it is.</param>
     /// <param name="acceptance">
     /// What was agreed and how: a person's own line as composed, or an agent's answer as proposed or edited.
@@ -509,7 +509,7 @@ public sealed class ActModel(BrokerDirectory directory) : PageModel
     private static async Task<string> AcceptOwnership(
         ProjectSettings project,
         BrokerClient broker,
-        string registry,
+        string? registry,
         AgentName agent,
         OwnershipAcceptance acceptance,
         CancellationToken token)
@@ -560,7 +560,7 @@ public sealed class ActModel(BrokerDirectory directory) : PageModel
     /// <summary>Accepts an agent's waiting answer to Parley, as it wrote it or as a person edited it.</summary>
     /// <param name="project">The project open on this page.</param>
     /// <param name="broker">This project's broker.</param>
-    /// <param name="registry">This machine's Agents registry.</param>
+    /// <param name="registry">This machine's Agents registry, or null when this console has none.</param>
     /// <param name="agent">Whose answer.</param>
     /// <param name="typed">What the box held when the person confirmed.</param>
     /// <param name="token">Cancels the calls.</param>
@@ -578,7 +578,7 @@ public sealed class ActModel(BrokerDirectory directory) : PageModel
     /// </para>
     /// </remarks>
     private static async Task<string> AcceptAnswer(
-        ProjectSettings project, BrokerClient broker, string registry, AgentName agent, string typed, CancellationToken token)
+        ProjectSettings project, BrokerClient broker, string? registry, AgentName agent, string typed, CancellationToken token)
     {
         var report = await broker.FacilitationAsync(token).ConfigureAwait(false);
 
@@ -727,10 +727,10 @@ public sealed class ActModel(BrokerDirectory directory) : PageModel
     }
 
     /// <summary>Retires, reinstates or purges, exactly as the terminal does: the name typed back, then the shared act.</summary>
-    /// <param name="project">The project, whose launch entry is the one withdrawn.</param>
+    /// <param name="project">The project, whose inclusion in this machine's Agents registry is the one taken out.</param>
     /// <param name="broker">This project's broker.</param>
     /// <param name="agent">The agent.</param>
-    /// <param name="token">Cancels the calls and the file work.</param>
+    /// <param name="token">Cancels the calls and the registry work.</param>
     /// <returns>What to put in front of the person.</returns>
     /// <remarks>
     /// <para>
@@ -739,9 +739,8 @@ public sealed class ActModel(BrokerDirectory directory) : PageModel
     /// <em>now</em>: work may have arrived since the page was drawn.
     /// </para>
     /// <para>
-    /// <b>The workspace comes from the registry</b>, which is what the agent said about itself.
-    /// <see cref="Enrolment.WithdrawAsync(string, string, string?, string?, AgentIdentity, CancellationToken)"/> reads the name back out of the entry before removing it, so a stale
-    /// workspace leaves a different agent's entry alone and says so.
+    /// <b>The project's name is the one the page shows, a window's included</b>: <see cref="AgentWithdrawal"/> asks the
+    /// broker which project a window is, as accepting a line does, so both surfaces resolve it in one place.
     /// </para>
     /// </remarks>
     private async Task<string> Withdraw(
@@ -777,13 +776,11 @@ public sealed class ActModel(BrokerDirectory directory) : PageModel
             }
         }
 
-        var registry = await broker.RegistryAsync(token).ConfigureAwait(false);
-        var workspace = registry.FirstOrDefault(r => r.Name == agent)?.Workspace;
-        var catalogue = WebCatalogue.Path(directory);
+        var registry = WebCatalogue.Path(directory);
 
         return action == "purge"
-            ? await AgentWithdrawal.PurgeAsync(broker, agent, workspace, project.Name.Value, catalogue, token).ConfigureAwait(false)
-            : await AgentWithdrawal.RetireAsync(broker, agent, workspace, project.Name.Value, catalogue, token).ConfigureAwait(false);
+            ? await AgentWithdrawal.PurgeAsync(broker, agent, project.Name.Value, registry, token).ConfigureAwait(false)
+            : await AgentWithdrawal.RetireAsync(broker, agent, project.Name.Value, registry, token).ConfigureAwait(false);
     }
 
     /// <summary>Every exchange the agent is waited on in, or null when the broker could not be read.</summary>

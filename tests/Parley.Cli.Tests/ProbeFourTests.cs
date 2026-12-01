@@ -59,38 +59,6 @@ public sealed class ProbeFourTests : IDisposable
     // pointing one identity at two working directories is asked in `EnrollingTwiceTests`, where a
     // copied repository is the one way left to do it.
 
-    [Fact]
-    public async Task Withdrawing_twice_says_so_and_changes_nothing_the_second_time()
-    {
-        var workspace = Workspace("orders");
-
-        await Enrolment.AddAsync(
-            new EnrollmentEntry(workspace, "orders", "Carts.", Unattended: true)
-            {
-                Enroll = true,
-            },
-            "acme",
-            CatalogueFor("acme"),
-            Path.Combine(workspace, "CLAUDE.md"),
-            TestContext.Current.CancellationToken);
-
-        await Enrolment.WithdrawAsync(
-            workspace, "orders", "acme", CatalogueFor("acme"), TestContext.Current.CancellationToken);
-
-        var launch = Path.Combine(workspace, ".mcp.json");
-        var after = await File.ReadAllBytesAsync(launch, TestContext.Current.CancellationToken);
-        var catalogue = await File.ReadAllBytesAsync(CatalogueFor("acme"), TestContext.Current.CancellationToken);
-
-        var second = await Enrolment.WithdrawAsync(
-            workspace, "orders", "acme", CatalogueFor("acme"), TestContext.Current.CancellationToken);
-
-        Assert.Empty(second.Written);
-        Assert.Equal(after, await File.ReadAllBytesAsync(launch, TestContext.Current.CancellationToken));
-        Assert.Equal(
-            catalogue,
-            await File.ReadAllBytesAsync(CatalogueFor("acme"), TestContext.Current.CancellationToken));
-    }
-
     [Theory]
     [InlineData("""{ "mcpServers": { "parley-alpha": { "command": "parley-mcp", "env": "not an object" } } }""")]
     [InlineData("""{ "mcpServers": { "parley-alpha": { "command": "parley-mcp", "env": [] } } }""")]

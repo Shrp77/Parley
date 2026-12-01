@@ -191,23 +191,6 @@ public sealed class ProbeSixteenTests : IDisposable
     }
 
     [Fact]
-    public async Task A_withdrawal_takes_one_line_out_of_the_catalogue_and_no_other()
-    {
-        var billing = AgentIdentity.Mint();
-
-        var orders = await SeedAsync(
-            Workspace("orders"), "claude", Workspace("orders"), (billing, "/srv/billing"));
-
-        await Enrolment.WithdrawAsync(
-            Workspace("orders"), "orders", "alpha", Catalogue, TestContext.Current.CancellationToken);
-
-        var agents = await AgentsAsync();
-
-        Assert.False(agents.ContainsKey(orders.ToString()));
-        Assert.Equal("/srv/billing", agents[billing.ToString()]!["workspace"]!.GetValue<string>());
-    }
-
-    [Fact]
     public async Task The_workspace_recorded_is_the_one_enrolled_and_not_one_read_from_elsewhere()
     {
         // The node starts the command *in this directory*. A path that came from anywhere but the

@@ -173,7 +173,7 @@ public static class OwnershipLine
                        "Nothing has been written.";
             }
 
-            if (Enrolled(agents, agent) is not { } identity)
+            if (AgentsRegistry.Named(agents, agent.Role) is not { } identity)
             {
                 return $"'{agent.Value}' is not enrolled on this machine under that name, so the line was not applied " +
                        "here. Nothing has been written.";
@@ -237,40 +237,5 @@ public static class OwnershipLine
             : $"'{agent.Value}' runs on {agent.Machine}, and its line is kept in that machine's Agents registry. This " +
               $"machine is {here} and cannot write it, so the line stays pending. Accept it from a surface running on " +
               $"{agent.Machine}.";
-    }
-
-    /// <summary>The identity this machine's registry enrols under an agent's role, or null when there is not exactly one.</summary>
-    /// <param name="agents">The registry's <c>agents</c> object.</param>
-    /// <param name="agent">The agent, whose machine half was settled by <see cref="NotHere(AgentName)"/>.</param>
-    /// <returns>The identity, or null.</returns>
-    /// <remarks>
-    /// <b>By name, because a name is unique on a machine</b> and is what the agent attaches under: the broker's
-    /// <c>role@machine</c> is this registry's role on this machine. The identity the broker holds is what the agent said
-    /// about itself, a label and never authority (§4.1.1). Two entries holding one name is a hand edit, and choosing one of
-    /// them would be choosing whose line to change.
-    /// </remarks>
-    private static AgentIdentity? Enrolled(JsonObject agents, AgentName agent)
-    {
-        AgentIdentity? found = null;
-
-        foreach (var (key, value) in agents)
-        {
-            if (value is not JsonObject entry
-                || entry["name"] is not JsonValue held
-                || !held.TryGetValue<string>(out var role)
-                || !string.Equals(role, agent.Role, StringComparison.Ordinal))
-            {
-                continue;
-            }
-
-            if (found is not null || !AgentIdentity.TryRead(key, out var identity))
-            {
-                return null;
-            }
-
-            found = identity;
-        }
-
-        return found;
     }
 }

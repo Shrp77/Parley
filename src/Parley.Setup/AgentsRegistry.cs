@@ -263,6 +263,44 @@ internal static class AgentsRegistry
         return null;
     }
 
+    /// <summary>The identity this registry enrols under a name, or null when there is not exactly one.</summary>
+    /// <param name="agents">The registry's <c>agents</c> object.</param>
+    /// <param name="role">The name, as this machine calls the agent: the role half of <c>role@machine</c>.</param>
+    /// <returns>The identity, or null.</returns>
+    /// <remarks>
+    /// <b>By name, because a name is unique on a machine</b> and is what the agent attaches under: a broker's
+    /// <c>role@machine</c> is this registry's name on this machine. The identity a broker holds is what the agent said
+    /// about itself, a label and never authority (SPEC.md §4.1.1), so a surface acting on a broker's row finds the entry
+    /// here by the name. Two entries holding one name is a hand edit, and choosing one of them would be choosing which
+    /// agent to change.
+    /// </remarks>
+    public static AgentIdentity? Named(JsonObject agents, string role)
+    {
+        ArgumentNullException.ThrowIfNull(agents);
+
+        AgentIdentity? found = null;
+
+        foreach (var (key, value) in agents)
+        {
+            if (value is not JsonObject entry
+                || entry["name"] is not JsonValue held
+                || !held.TryGetValue<string>(out var name)
+                || !string.Equals(name, role, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            if (found is not null || !AgentIdentity.TryRead(key, out var identity))
+            {
+                return null;
+            }
+
+            found = identity;
+        }
+
+        return found;
+    }
+
     private static bool IsText(JsonNode? node) => node is JsonValue value && value.TryGetValue<string>(out _);
 
     private static JsonObject? Entry(JsonObject agents, AgentIdentity identity, bool create)

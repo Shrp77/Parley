@@ -214,29 +214,4 @@ public sealed class ProbeThreeTests : IAsyncDisposable
             $"a directory in the way threw {failure.GetType().Name}, which no caller handles");
     }
 
-    [Fact]
-    public async Task A_withdrawal_from_a_project_with_no_catalogue_still_takes_the_launch_entry()
-    {
-        // The catalogue hold is acquired first and is null when the project names no catalogue. A
-        // guard that assumed it was there would skip the launch half entirely, leaving a repository
-        // announcing itself as an agent of somewhere it was removed from.
-        var workspace = Workspace("orders");
-
-        await Enrolment.AddAsync(
-            Entry(workspace, "orders", unattended: false),
-            "acme",
-            CatalogueFor("acme"),
-            Path.Combine(workspace, "CLAUDE.md"),
-            TestContext.Current.CancellationToken);
-
-        var outcome = await Enrolment.WithdrawAsync(
-            workspace, "orders", "acme", null, TestContext.Current.CancellationToken);
-
-        var servers = (JsonObject)JsonNode.Parse(
-            await File.ReadAllTextAsync(
-                Path.Combine(workspace, ".mcp.json"), TestContext.Current.CancellationToken))!["mcpServers"]!;
-
-        Assert.Empty(servers);
-        Assert.Contains(outcome.Notes, note => note.Contains("this project has none", StringComparison.Ordinal));
-    }
 }

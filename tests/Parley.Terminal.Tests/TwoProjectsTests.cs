@@ -252,15 +252,14 @@ public sealed class TwoProjectsTests : IAsyncDisposable
         Assert.Equal(["alpha"], NodeCatalogue.ReadFrom(CatalogueFor("alpha")).ProjectsOf(declared.Identity).Keys);
     }
 
-    [Fact(Skip = "034 T042: withdrawing from one project becomes taking out one inclusion, and leaves the one entry alone")]
+    [Fact]
     public async Task Withdrawing_from_one_project_leaves_the_other_entry_alone()
     {
         // **Lens 2, and it is 005's gate finding with a new cause.** That one caught a withdrawal
         // deleting a launch entry belonging to a different agent, because two rows pointed at one
-        // workspace. This branch makes the same shape reachable from the screen for the first
-        // time: one repository, two projects, two entries in one file. Removing one must leave the
-        // other exactly as it was, and the damage in 005 was not the deletion — it was that the
-        // surface reported success.
+        // workspace. Since 034 one checkout is one entry in this machine's Agents registry, in
+        // two projects: taking it out of one must leave the other inclusion, the entry and every
+        // file in the repository exactly as they were.
         using var driving = Driving.Open();
         using var shell = await OpenAsync(driving);
 
@@ -268,21 +267,17 @@ public sealed class TwoProjectsTests : IAsyncDisposable
         await AddAsync(driving, shell, "beta", "orders");
 
         var token = TestContext.Current.CancellationToken;
+        var before = await File.ReadAllTextAsync(LaunchFile, token);
 
-        await Enrolment.WithdrawAsync(Workspace, "orders", "beta", CatalogueFor("beta"), token);
+        var outcome = await Enrolment.WithdrawAsync(
+            CatalogueFor("beta"), "beta", AgentName.Create("orders@" + MachineName.Current), token);
 
-        var launch = JsonNode.Parse(await File.ReadAllTextAsync(LaunchFile, token))!;
+        Assert.Equal([CatalogueFor("beta")], outcome.Written);
+        Assert.Equal(before, await File.ReadAllTextAsync(LaunchFile, token));
 
-        Assert.Null(launch["mcpServers"]!["parley-beta"]);
-        Assert.NotNull(launch["mcpServers"]!["parley-alpha"]);
-
-        // And this machine can still start it, because alpha still answers from this checkout. The
-        // entry is shared, so a withdrawal that took it would have stopped alpha being startable —
-        // which is the reach `WithdrawalReachTests` bounds, one file along.
-        var catalogue = JsonNode.Parse(await File.ReadAllTextAsync(CatalogueFor("alpha"), token))!;
-
+        // And this machine can still start it for alpha: the one entry stays, in alpha only.
         Assert.True(LaunchConfiguration.TryRead(Workspace, out var declared, out var problem), problem);
-        Assert.NotNull(catalogue["agents"]![declared.Identity.ToString()]);
+        Assert.Equal(["alpha"], NodeCatalogue.ReadFrom(CatalogueFor("alpha")).ProjectsOf(declared.Identity).Keys);
     }
 
     [Fact]

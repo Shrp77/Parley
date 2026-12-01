@@ -139,31 +139,6 @@ public sealed class ProbeFourteenTests : IDisposable
     }
 
     [Fact]
-    public async Task A_withdrawal_does_not_write_through_a_link_either()
-    {
-        // Withdrawal edits the same two files and is the path that removes rather than adds. A link
-        // followed here would truncate whatever it points at down to an empty server list.
-        var workspace = Workspace("orders");
-        var outside = Path.Combine(_root, "outside.json");
-
-        await File.WriteAllTextAsync(outside, "not ours", TestContext.Current.CancellationToken);
-
-        if (!Link(Path.Combine(workspace, ".mcp.json"), outside))
-        {
-            return;
-        }
-
-        var outcome = await Enrolment.WithdrawAsync(
-            workspace, "orders", "alpha", null, TestContext.Current.CancellationToken);
-
-        Assert.Equal(
-            "not ours",
-            await File.ReadAllTextAsync(outside, TestContext.Current.CancellationToken));
-
-        Assert.DoesNotContain(Path.Combine(workspace, ".mcp.json"), outcome.Written);
-    }
-
-    [Fact]
     public async Task A_link_is_named_in_the_refusal_so_somebody_can_act_on_it()
     {
         // A refusal nobody can act on is a wall. The person needs to know which file, and that it is

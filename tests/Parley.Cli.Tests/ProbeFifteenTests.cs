@@ -69,41 +69,6 @@ public sealed class ProbeFifteenTests : IDisposable
     }
 
     [Fact]
-    public async Task A_withdrawal_counts_what_is_left_exactly()
-    {
-        // The person decides whether the repository is finished with from this line. Counting the
-        // removed entry, or counting another tool's server as one of ours, both send somebody to look
-        // at the wrong thing.
-        var workspace = Workspace("orders");
-
-        await File.WriteAllTextAsync(
-            Path.Combine(workspace, ".mcp.json"),
-            """
-            {
-              "mcpServers": {
-                "parley-alpha": { "command": "parley-mcp", "env": {
-                    "PARLEY_AGENT": "orders", "PARLEY_PROJECT": "alpha" } },
-                "parley-beta": { "command": "parley-mcp", "env": {
-                    "PARLEY_AGENT": "orders", "PARLEY_PROJECT": "beta" } },
-                "parley-gamma": { "command": "parley-mcp", "env": {
-                    "PARLEY_AGENT": "orders", "PARLEY_PROJECT": "gamma" } },
-                "other-one": { "command": "x" },
-                "other-two": { "command": "y" }
-              }
-            }
-            """,
-            TestContext.Current.CancellationToken);
-
-        var outcome = await Enrolment.WithdrawAsync(
-            workspace, "orders", "beta", null, TestContext.Current.CancellationToken);
-
-        Assert.Contains(
-            outcome.Notes,
-            note => note.Contains("2 parley", StringComparison.Ordinal)
-                    && note.Contains("2 other server", StringComparison.Ordinal));
-    }
-
-    [Fact]
     public void A_plan_for_a_repository_already_enrolled_does_not_claim_it_will_change_it()
     {
         // The note a person reads before deciding whether the run is safe. A repository that already declares its

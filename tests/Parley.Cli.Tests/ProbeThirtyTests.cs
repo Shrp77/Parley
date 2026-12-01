@@ -1,5 +1,4 @@
 using Parley.Setup;
-using System.Text.Json.Nodes;
 using Xunit;
 
 namespace Parley.Cli.Tests;
@@ -60,34 +59,6 @@ public sealed class ProbeThirtyTests : IDisposable
             TestContext.Current.CancellationToken);
 
     [Fact]
-    public async Task A_withdrawal_that_cannot_reach_the_catalogue_has_not_touched_the_launch_entry()
-    {
-        // **The claim under test is `The files could not be withdrawn`**, which asserts that none of
-        // them were. It holds because of the acquisition order rather than by luck: the catalogue is
-        // taken before the launch configuration is read, so the one failure a person can actually
-        // produce — a catalogue somebody else is holding — happens before anything is written.
-        await EnrolAsync();
-
-        var before = await File.ReadAllTextAsync(LaunchFile, TestContext.Current.CancellationToken);
-
-        using (new FileStream(CataloguePath, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
-        {
-            var failure = await Record.ExceptionAsync(() => Enrolment.WithdrawAsync(
-                Workspace, "orders", "alpha", CataloguePath, TestContext.Current.CancellationToken));
-
-            Assert.NotNull(failure);
-
-            // Nothing carried, because nothing was written: an InterruptedEnrolment here would mean
-            // the sentence the surface prints is false.
-            Assert.IsNotType<InterruptedEnrolment>(failure);
-        }
-
-        Assert.Equal(
-            before,
-            await File.ReadAllTextAsync(LaunchFile, TestContext.Current.CancellationToken));
-    }
-
-    [Fact]
     public async Task An_enrolment_that_cannot_reach_the_catalogue_has_not_touched_anything_either()
     {
         // The mirror, and the reason the order is written down in both halves. A held catalogue must
@@ -125,27 +96,4 @@ public sealed class ProbeThirtyTests : IDisposable
         Assert.True(File.Exists(LaunchFile));
     }
 
-    [Fact]
-    public async Task A_withdrawal_finds_the_same_directory_absent_rather_than_failing_over_it()
-    {
-        // The asymmetry that makes the withdrawal's claim safe, stated rather than assumed. The same
-        // directory that gets past the enrolment's hold reads as an absent catalogue here, so the
-        // withdrawal reports it and finishes instead of stopping half way.
-        await EnrolAsync();
-
-        File.Delete(CataloguePath);
-        Directory.CreateDirectory(CataloguePath);
-
-        var outcome = await Enrolment.WithdrawAsync(
-            Workspace, "orders", "alpha", CataloguePath, TestContext.Current.CancellationToken);
-
-        Assert.Contains(
-            outcome.Notes,
-            note => note.Contains("already absent", StringComparison.Ordinal));
-
-        var servers = (JsonObject)JsonNode.Parse(
-            await File.ReadAllTextAsync(LaunchFile, TestContext.Current.CancellationToken))!["mcpServers"]!;
-
-        Assert.Empty(servers);
-    }
 }

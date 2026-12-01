@@ -1,7 +1,7 @@
 namespace Parley.Setup;
 
 /// <summary>
-/// An enrolment or withdrawal that stopped after it had already changed files.
+/// An enrolment that stopped after it had already changed files.
 /// </summary>
 /// <remarks>
 /// <para>

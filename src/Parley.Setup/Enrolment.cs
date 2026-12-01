@@ -17,19 +17,18 @@ namespace Parley.Setup;
 /// a second writer. So the writing lives here and both callers use it.
 /// </para>
 /// <para>
-/// <b><see cref="WithdrawAsync(string, string, string?, string?, AgentIdentity, CancellationToken)"/> is written beside <see cref="AddAsync"/> so the two cannot drift.</b>
-/// A withdrawal that leaves a launch configuration behind produces a repository that still
-/// announces itself as an agent of a project it was removed from, which is worse than either
-/// state on its own. Keeping the inverse next to the original is the cheapest way to notice when
-/// one of them grows a step.
+/// <b><see cref="WithdrawAsync(string?, string?, AgentName, CancellationToken)"/> is written beside <see cref="AddAsync"/>,
+/// and is not its inverse.</b> Adding enrols the checkout and includes it in a project; withdrawing takes out that one
+/// inclusion and nothing else (SPEC.md §4.1.2). Undoing everything adding did would take the checkout out of its other
+/// projects, which nobody asked for, and would have to infer from shared files what the other projects still need.
 /// </para>
 /// <para>
 /// <b>The instructions file is never rewritten, and withdrawing never touches it at all.</b>
 /// Adding appends the peers frame when the file has no <c>## Peers</c> section, and does nothing
 /// to it when it has one — the frame belongs to the project, the roster block inside it is written
 /// by <c>/parley:write-peers</c>, and nothing here can tell a line the project added from a line a
-/// tool did, so a section that exists is left exactly as it is. Withdrawing declines even the
-/// append, and says so rather than leaving somebody to wonder.
+/// tool did, so a section that exists is left exactly as it is. Withdrawing reads and writes no
+/// repository file, and says the repository is as it was rather than leaving somebody to wonder.
 /// </para>
 /// </remarks>
 public static class Enrolment
@@ -300,18 +299,6 @@ public static class Enrolment
         }
     }
 
-    /// <summary>Whether a file at a path an agent reported is there, or something stands there that is not followed.</summary>
-    /// <param name="path">The file.</param>
-    /// <returns><see langword="false"/> only when nothing is there.</returns>
-    internal static bool LocallyThere(string path)
-    {
-        var (status, stream) = LocalOpen.File(path, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-
-        stream?.Dispose();
-
-        return status != LocalOpenStatus.Missing;
-    }
-
     /// <summary>Reads a held JSON file from the start; <see cref="ReadHeldProseAsync"/> reads an instructions file.</summary>
     /// <param name="stream">The handle.</param>
     /// <param name="cancellationToken">Stops the read.</param>
@@ -504,58 +491,6 @@ public static class Enrolment
         return Task.CompletedTask;
     }
 
-    /// <summary>How a note names the project it is talking about.</summary>
-    /// <param name="project">The project, or null when none was named.</param>
-    /// <returns>Words for it.</returns>
-    /// <remarks>
-    /// "this repository" rather than "no project", because a withdrawal that names none is asking
-    /// about the repository rather than about a deployment, and a note reading <c>no entry for no
-    /// project to remove</c> reads as a fault in the tool.
-    /// </remarks>
-    private static string Where(string? project) =>
-        project is null ? "this repository" : $"{Quoting.Quoted(project)}";
-
-    /// <summary>Whether two paths name the same folder, as this machine compares them.</summary>
-    /// <param name="one">A path.</param>
-    /// <param name="other">Another.</param>
-    /// <returns>True when they are the same folder.</returns>
-    private static bool SameFolder(string one, string other)
-    {
-        // Where each really is, walked by the opener (LocalOpen.Reach), so a short spelling, a junction or a subst letter
-        // compares as the folder it names (review, lens 2 rounds 10 and 15), and a `~` or a link to a share is never
-        // looked up to find out: one that leads off this machine compares as its text alone.
-        static string Full(string path) => Path.TrimEndingDirectorySeparator(
-            LocalOpen.Reach(path, out var reached) == LocalOpenStatus.OffThisMachine ? OffMachineLinks.FullPath(path) : reached);
-
-        try
-        {
-            return string.Equals(
-                Full(one),
-                Full(other),
-                OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
-        }
-        catch (Exception unreadable) when (unreadable is ArgumentException or NotSupportedException or PathTooLongException)
-        {
-            return false;
-        }
-    }
-
-    /// <summary>Takes an agent out of a catalogue.</summary>
-    /// <param name="catalogue">The catalogue's <c>agents</c> object.</param>
-    /// <param name="agent">Which agent to remove.</param>
-    /// <returns>Whether it was there to remove.</returns>
-    /// <remarks>
-    /// Keyed by identity, as <see cref="AgentsRegistry"/> is. The identity comes from the repository being withdrawn,
-    /// so a withdrawal removes the entry for the checkout it was pointed at and never one that happens to
-    /// answer to the same name.
-    /// </remarks>
-    public static bool Unlist(JsonObject catalogue, AgentIdentity agent)
-    {
-        ArgumentNullException.ThrowIfNull(catalogue);
-
-        return catalogue.Remove(agent.ToString());
-    }
-
     /// <summary>Refuses an enrolment of a second checkout of a repository this machine already starts.</summary>
     /// <param name="catalogued">Where the catalogue says that identity lives, or null when it says nothing.</param>
     /// <param name="offered">Where this enrolment says it lives.</param>
@@ -690,11 +625,10 @@ public static class Enrolment
         // different files and no hold on either covers the other.
         using var gate = await Catalogues.GateAsync(manifestPath, cancellationToken).ConfigureAwait(false);
 
-        // The catalogue is held first, and both halves acquire in this order. It has the same
-        // read-modify-write shape as the launch configuration and a commoner collision: six
+        // The catalogue is held first, and every writer that holds both acquires in this order. It has the
+        // same read-modify-write shape as the launch configuration and a commoner collision: six
         // repositories joining one project is what setting a deployment up looks like. Catalogue before
-        // launch in AddAsync and in WithdrawAsync, so two runs cannot each hold the half the other
-        // is waiting for.
+        // launch, so two runs cannot each hold the half the other is waiting for.
         using var catalogueHeld = await HoldAsync(catalogueFile, cancellationToken).ConfigureAwait(false);
 
         var catalogue = catalogueHeld is null
@@ -849,375 +783,153 @@ public static class Enrolment
         return new Outcome([.. plan.Notes, .. said], written);
     }
 
-    /// <summary>Whether a launch entry's <c>PARLEY_AGENT</c> names the agent being withdrawn.</summary>
-    /// <param name="named">What the entry holds: the role, as every enrolment writes it.</param>
-    /// <param name="agent">The role, or the whole name (<c>orders@alpha</c>) a surface holds from the registry.</param>
-    /// <returns>True when they are the same agent.</returns>
-    /// <remarks>
-    /// <b>Enrolment writes the role; the registry names the whole agent.</b> Compared as written, the whole name never
-    /// matched the role, and every withdrawal left the entry and the catalogue line in place while telling the person it
-    /// took them, so the next session in that repository attached again under the name just freed.
-    /// </remarks>
-    internal static bool IsNamed(string named, string agent)
-    {
-        ArgumentNullException.ThrowIfNull(named);
-        ArgumentNullException.ThrowIfNull(agent);
-
-        var at = agent.IndexOf('@', StringComparison.Ordinal);
-
-        return string.Equals(named, agent, StringComparison.Ordinal)
-            || (at > 0 && string.Equals(named, agent[..at], StringComparison.Ordinal));
-    }
-
-    /// <summary>
-    /// Unmakes it: the launch configuration's parley entry and the catalogue line, and nothing else.
-    /// </summary>
-    /// <param name="workspace">The repository directory.</param>
-    /// <param name="agent">The agent being withdrawn: its role, or its whole name, whose role is what an entry holds.</param>
-    /// <param name="project">The project being withdrawn from, or null when none is named.</param>
-    /// <param name="catalogueFile">The project's catalogue, or null when the project has none.</param>
-    /// <param name="cancellationToken">Stops the reads and writes.</param>
-    /// <returns>What was removed, and what was already gone.</returns>
+    /// <summary>Takes one agent out of one project on this machine, and changes nothing else.</summary>
+    /// <param name="registry">This machine's Agents registry, or null when it could not be found.</param>
+    /// <param name="project">The project it leaves, by its own name, never a window's.</param>
+    /// <param name="agent">The agent, as the project's broker names it.</param>
+    /// <param name="cancellationToken">Stops the read and the write.</param>
+    /// <returns>What was done, and the registry when it was written.</returns>
     /// <remarks>
     /// <para>
-    /// <b>The launch configuration is edited rather than deleted.</b> A repository may run other
-    /// MCP servers, and a withdrawal that removed the file would take them with it. A file left
-    /// holding an empty <c>mcpServers</c> is also the smaller diff and is what a person reverting
-    /// this by hand would produce.
+    /// <b>One inclusion, and only in this machine's registry</b> (SPEC.md §4.1.2, FR-017). The agent's other projects, its
+    /// name, other machines and every file in its repository are left as they were. Nothing here reads a repository, so
+    /// nothing in one can make a withdrawal keep or take anything: a withdrawal made by editing shared files was undone by
+    /// the next enrolment, move or pull (#103, review round 5).
     /// </para>
     /// <para>
-    /// Everything it cannot parse it leaves alone and reports. A withdrawal is somebody deciding
-    /// an agent should stop being reachable; rewriting a file it does not understand in the
-    /// course of that is a second, unasked-for change.
+    /// <b>Held until a person adds it again.</b> Enrolling into another project, moving the checkout and enrolling it from
+    /// the new folder, accepting a line and starting a session each write or read other inclusions and never make this
+    /// one, so nothing but adding it to this project brings it back.
     /// </para>
     /// <para>
-    /// <b>A repository may answer in several projects, so a withdrawal that named none would have
-    /// to pick.</b> It does not: one entry is taken when there is exactly one, and several are refused
-    /// with every project named. Guessing here removes a working agent from a roster nobody was
-    /// talking about, and the person finds out when a peer stops being answered.
+    /// <b>Found by name, never by an identity a broker reports.</b> That identity is what the agent said about itself, so
+    /// trusting it would let one agent have another taken out of a project (<see cref="AgentsRegistry.Named"/>).
+    /// </para>
+    /// <para>
+    /// Returns what happened rather than throwing for anything a person can read and act on: an agent of another machine,
+    /// a registry that is missing or unreadable, an agent not in that project. The broker has already acted when a surface
+    /// calls this, and a throw would read as though it had not.
     /// </para>
     /// </remarks>
     public static Task<Outcome> WithdrawAsync(
-        string workspace,
-        string agent,
+        string? registry,
         string? project,
-        string? catalogueFile,
+        AgentName agent,
         CancellationToken cancellationToken) =>
-        WithdrawAsync(workspace, agent, project, catalogueFile, default, cancellationToken);
+        WithdrawAsync(registry, project, agent, MachineName.Current, cancellationToken);
 
-    /// <summary>Unmakes it, only when the repository is the agent the registry knows by this identity.</summary>
-    /// <param name="workspace">The repository directory.</param>
-    /// <param name="agent">The agent being withdrawn: its role, or its whole name.</param>
-    /// <param name="project">The project being withdrawn from, or null when none is named.</param>
-    /// <param name="catalogueFile">The project's catalogue, or null when the project has none.</param>
-    /// <param name="expected">The identity the registry holds for the agent, or none when it holds none.</param>
-    /// <param name="cancellationToken">Stops the reads and writes.</param>
-    /// <returns>What was removed, and what was already gone.</returns>
+    /// <summary>As <see cref="WithdrawAsync(string?, string?, AgentName, CancellationToken)"/>, as a named machine.</summary>
+    /// <param name="registry">That machine's Agents registry, or null.</param>
+    /// <param name="project">The project it leaves.</param>
+    /// <param name="agent">The agent.</param>
+    /// <param name="here">The machine this is.</param>
+    /// <param name="cancellationToken">Stops the read and the write.</param>
+    /// <returns>What was done, and the registry when it was written.</returns>
     /// <remarks>
-    /// <b>The identity decides whose files these are.</b> An entry names only a role, so a registry row whose workspace
-    /// is this repository but whose identity is another's (an agent attached under a name it does not own, or one that
-    /// wrote another's identity into its own file) would otherwise have this repository's entry and catalogue line taken
-    /// for it. Both are left alone when the two identities are known and differ.
+    /// A seam for tests of an agent on another machine, because <see cref="MachineName.Current"/> is fixed once per
+    /// process.
     /// </remarks>
-    public static async Task<Outcome> WithdrawAsync(
-        string workspace,
-        string agent,
+    internal static async Task<Outcome> WithdrawAsync(
+        string? registry,
         string? project,
-        string? catalogueFile,
-        AgentIdentity expected,
+        AgentName agent,
+        string here,
         CancellationToken cancellationToken)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(workspace);
-        ArgumentException.ThrowIfNullOrWhiteSpace(agent);
-
-        var notes = new List<string>();
-        var written = new List<string>();
-        var launchPath = LaunchPath(workspace);
-
-        // **Never looked up off this machine.** The workspace is what the agent's adapter reported on attach, and an agent
-        // can turn that folder into a link to a share after: looking for its .mcp.json would offer the person's sign-in to
-        // that host. Checked before anything else touches the disk, and the file is then opened the same way
-        // (HoldAsync), so a link that appears between the two is never followed either (lens 2 round 13).
-        if (LocalOpen.Folder(workspace) == LocalOpenStatus.OffThisMachine)
+        // **Only this machine's agent.** Its inclusions are in the registry on the machine it runs on, and this machine's
+        // registry may hold an agent of the same name, which is a different agent (CLAUDE.md: no surface writes for an agent
+        // whose machine is not this one).
+        if (string.IsNullOrEmpty(here))
         {
-            notes.Add($"{workspace}: left alone, it is not a folder on this machine");
-
-            return new Outcome(notes, written);
+            return Said("This machine's name could not be read, so its Agents registry was left as it was.");
         }
 
-        // **Which agent this repository is, and whether it is still one when this is done.** The catalogue
-        // is keyed by identity and one entry serves every project the checkout answers in, so withdrawing
-        // from one of two projects must leave it there: taking it would stop the other project being able
-        // to start the repository, which nobody asked for. Both are filled in from the file below.
-        var withdrawn = default(AgentIdentity);
-        var stillAnAgent = false;
-        var another = false;
+        if (!string.Equals(agent.Machine, here, StringComparison.Ordinal))
+        {
+            return Said(
+                $"'{agent.Value}' runs on {agent.Machine}, so which projects it is in is kept in that machine's Agents "
+                + $"registry, and this machine's was left as it was. On {agent.Machine}, take it out of the project there.");
+        }
 
-        // Catalogue before launch, the same order AddAsync takes them in. Two runs acquiring in
-        // opposite orders is how each comes to hold the half the other is waiting for.
-        using var catalogueHeld = catalogueFile is null
-            ? null
-            : await HoldAsync(catalogueFile, cancellationToken).ConfigureAwait(false);
+        if (!ProjectName.TryCreate(project, out var leaving))
+        {
+            return Said("No project was named, so it was not taken out of one.");
+        }
+
+        if (string.IsNullOrWhiteSpace(registry))
+        {
+            return Said("This machine's Agents registry could not be found, so it was not taken out of the project here.");
+        }
+
+        FileStream? held;
 
         try
         {
-            if (!LocallyThere(launchPath))
-            {
-                notes.Add($"{launchPath}: already absent");
-            }
-            else
-            {
-                // Held for the whole read-modify-write, for the reason AddAsync is: a repository may
-                // have several writers, and this is the one that deletes.
-                //
-                // **A link is a note here rather than an exception**, unlike the adding half. Everything
-                // this cannot act on it leaves alone and reports — an unreadable file, servers of the
-                // wrong shape, an entry belonging to another agent — and a withdrawal that threw for one
-                // of those and reported the rest would be one rule with two spellings. The target is
-                // untouched either way; what changes is whether the person gets a sentence or a trace.
-                FileStream? held;
-
-                try
-                {
-                    held = await HoldAsync(launchPath, cancellationToken).ConfigureAwait(false)
-                        ?? throw new InvalidDataException("it went while it was being read");
-                }
-                catch (InvalidDataException linked)
-                {
-                    notes.Add($"{launchPath}: left alone, {linked.Message}");
-
-                    return new Outcome(notes, written);
-                }
-
-                using var holding = held;
-
-                var text = await ReadHeldAsync(held, cancellationToken).ConfigureAwait(false);
-
-                JsonNode? parsed;
-
-                try
-                {
-                    parsed = StrictJson.Parse(text);
-                }
-                catch (System.Text.Json.JsonException)
-                {
-                    parsed = null;
-                    notes.Add($"{launchPath}: left alone, it is not readable JSON");
-                }
-
-                if (parsed is JsonObject root)
-                {
-                    withdrawn = EnrollmentPlan.IdentityIn(text);
-
-                    another = expected.Known && withdrawn.Known && withdrawn != expected;
-
-                    if (root["mcpServers"] is JsonObject servers)
-                    {
-                        IReadOnlyList<LaunchEntry> entries;
-
-                        try
-                        {
-                            entries = LaunchEntries.Read(servers);
-                        }
-                        catch (InvalidDataException duplicated)
-                        {
-                            // A file naming one server twice. Reported and left exactly as it is, like
-                            // every other shape this does not understand -- a withdrawal is somebody
-                            // deciding an agent should stop being reachable, and rewriting a file it
-                            // cannot read in the course of that is a second, unasked-for change.
-                            notes.Add($"{launchPath}: left alone, {duplicated.Message}");
-
-                            return new Outcome(notes, written);
-                        }
-
-                        // The same precedence enrolling uses, run backwards: a withdrawal removes what
-                        // an enrolment into this project would have written at, and nothing else. Two
-                        // rules would drift, and the direction they drift in leaves a repository still
-                        // announcing itself as an agent of somewhere it was removed from.
-                        var candidates = project is null
-                            ? entries
-                            : LaunchEntries.Landing(servers, project).Existing is { } landed
-                                ? (IReadOnlyList<LaunchEntry>)[landed]
-                                : [];
-
-                        var named = candidates.Count == 1 ? candidates[0].Agent : null;
-
-                        if (candidates.Count > 1)
-                        {
-                            // Never a guess: taking either would remove a working agent from a
-                            // roster nobody was talking about, and the person finds out when a peer
-                            // stops being answered.
-                            notes.Add(
-                                $"{launchPath}: left alone, it answers in "
-                                + $"{string.Join(", ", candidates.Select(found => $"{Quoting.Quoted(found.Project ?? found.Key)}"))}"
-                                + " — name which one to withdraw from");
-                        }
-                        else if (candidates.Count == 0)
-                        {
-                            notes.Add($"{launchPath}: no entry for {Where(project)} to remove");
-                        }
-                        else if (candidates[0] is { Broker: not null, Pinned: null } addressed
-                                 && project is not null)
-                        {
-                            // Pinned to an address and naming no project. Enrolling resolves that
-                            // through the manifest; this does not have one, and removing an entry that
-                            // may be another project's agent is the more expensive way to be wrong.
-                            notes.Add(
-                                $"{launchPath}: left alone, its {Quoting.Quoted(addressed.Key)} entry is "
-                                + $"pinned to the broker at {Quoting.Quoted(addressed.Broker)}, which this "
-                                + $"cannot match to {Where(project)}");
-                        }
-                        else if (candidates[0] is { Ours: false } stranger)
-                        {
-                            // A key derived from a project name is one somebody may reasonably have used
-                            // first, so an entry naming nobody is not necessarily ours.
-                            notes.Add(
-                                $"{launchPath}: left alone, {Quoting.Quoted(stranger.Key)} is not an entry this wrote");
-                        }
-                        else if (another)
-                        {
-                            notes.Add(
-                                $"{launchPath}: left alone, it is another agent's repository: its identity is not the one "
-                                + $"{Quoting.Quoted(agent)} registered with");
-                        }
-                        else if (named is not null && !IsNamed(named, agent))
-                        {
-                            // Somebody else's. The workspace comes from the registry, which is what the
-                            // agent said about itself and may be some time old, so a repository
-                            // re-enrolled under a second name has two rows pointing at one file. Taking
-                            // this one would unhook an agent nobody named, and would report success.
-                            notes.Add(
-                                $"{launchPath}: left alone, its {Quoting.Quoted(candidates[0].Key)} entry is "
-                                + $"{Quoting.Quoted(named)} rather than {Quoting.Quoted(agent)}");
-                        }
-                        else if (servers.Remove(candidates[0].Key))
-                        {
-                            var left = LaunchEntries.Read(servers).Count;
-
-                            // **The identity goes with the last entry and not before it.** It belongs to
-                            // the repository rather than to any one project, so a withdrawal from one of
-                            // two must leave it — that is what lets the other project go on addressing
-                            // this checkout as the same agent. Once nothing answers from here the
-                            // repository is an agent nowhere, and a key this program wrote into somebody
-                            // else's file has to come back out: withdrawing undoes exactly what adding
-                            // did, which is the property this half exists to keep.
-                            if (left == 0)
-                            {
-                                _ = root.Remove(LaunchConfiguration.IdentityMember);
-                            }
-
-                            await OverwriteHeldAsync(
-                                held,
-                                launchPath,
-                                root.ToJsonString(SerialisationOptions.Indented) + "\n",
-                                cancellationToken).ConfigureAwait(false);
-
-
-                            written.Add(launchPath);
-                            notes.Add(
-                                $"{launchPath}: {Quoting.Flat(candidates[0].Key)} entry removed, {left} parley "
-                                + $"entry(s) and {servers.Count - left} other server(s) left");
-                        }
-                        else
-                        {
-                            notes.Add($"{launchPath}: no entry for {Where(project)} to remove");
-                        }
-
-                        // Asked of the file as it stands, on every path through the block above. Three of
-                        // those paths leave the repository answering somewhere — the entry was removed and
-                        // others remain, the entry belongs to another agent and was left, the file was left
-                        // alone for a reason — and all three must keep the catalogue line.
-                        stillAnAgent = LaunchEntries.Read(servers).Count > 0;
-                    }
-                    else
-                    {
-                        notes.Add($"{launchPath}: left alone, it names no servers this understands");
-                    }
-                }
-                else if (parsed is not null)
-                {
-                    notes.Add($"{launchPath}: left alone, it is not a JSON object");
-                }
-            }
-
-            if (catalogueFile is null)
-            {
-                notes.Add("no catalogue: this project has none");
-            }
-            else if (!File.Exists(catalogueFile))
-            {
-                notes.Add($"{catalogueFile}: already absent");
-            }
-            else
-            {
-                var catalogue = catalogueHeld is null
-                    ? await ReadCatalogueAsync(catalogueFile, cancellationToken).ConfigureAwait(false)
-                    : ParseCatalogue(
-                        await ReadHeldAsync(catalogueHeld, cancellationToken).ConfigureAwait(false), catalogueFile);
-
-                if (catalogue["agents"] is JsonObject agents)
-                {
-                    // Left where the repository still answers somewhere. One entry says this machine may
-                    // start this checkout, and every project it answers in is started through that one
-                    // entry — so removing it because one project let it go would take the others' ability
-                    // to start it.
-                    if (another)
-                    {
-                        notes.Add($"{catalogueFile}: left alone, the repository is another agent's");
-                    }
-                    else if (stillAnAgent)
-                    {
-                        notes.Add(
-                            $"{catalogueFile}: entry kept, the repository still answers in another project");
-                    }
-                    else if (!withdrawn.Known)
-                    {
-                        // A launch file that declares no identity, or one this could not read. The entry
-                        // cannot be found by name, and guessing which one is meant is how a withdrawal
-                        // comes to remove somebody else's.
-                        notes.Add(
-                            $"{catalogueFile}: left alone, {launchPath} says which agent this is and it "
-                            + "does not — re-enrol it, or remove the entry by hand");
-                    }
-                    else if (agents[withdrawn.ToString()] is JsonObject line
-                             && line["workspace"] is JsonValue listed
-                             && listed.TryGetValue<string>(out var where)
-                             && !SameFolder(where, workspace))
-                    {
-                        // The line this identity keys is another repository's: an agent that copied another
-                        // checkout's identity into its own file would otherwise have that checkout's line taken.
-                        notes.Add($"{catalogueFile}: left alone, its line for this identity is another repository's");
-                    }
-                    else if (Unlist(agents, withdrawn))
-                    {
-                        await SaveHeldCatalogueAsync(catalogueHeld, catalogueFile, catalogue, cancellationToken)
-                            .ConfigureAwait(false);
-
-                        written.Add(catalogueFile);
-                        notes.Add($"{catalogueFile}: entry for '{agent}' removed");
-                    }
-                    else
-                    {
-                        notes.Add($"{catalogueFile}: no entry for '{agent}'");
-                    }
-                }
-                else
-                {
-                    notes.Add($"{catalogueFile}: left alone, its agents are not an object");
-                }
-            }
-
-            // Named rather than silently skipped. Somebody withdrawing an agent is entitled to know
-            // that the file describing it to its peers keeps whatever it says about them, because
-            // that is the one thing here that outlives the withdrawal.
-            notes.Add("standing instructions: left untouched");
+            held = await HoldAsync(registry, cancellationToken).ConfigureAwait(false);
         }
-        catch (Exception ex) when (written.Count > 0 && ex is not OperationCanceledException)
+        catch (IOException busy)
         {
-            throw Interrupted(ex, written);
+            return Said($"{registry} could not be taken: {busy.Message} It was not taken out of the project here.");
+        }
+        catch (InvalidDataException refused)
+        {
+            // A link, or a path off this machine, which HoldAsync will not write through.
+            return Said($"{refused.Message}. It was not taken out of the project here.");
         }
 
-        return new Outcome(notes, written);
+        using (held)
+        {
+            if (held is null)
+            {
+                return Said(
+                    $"This machine has no Agents registry at {registry}, so '{agent.Value}' is in no project here.");
+            }
+
+            var mark = HeldHasByteOrderMark(held);
+            JsonObject root;
+            JsonObject agents;
+
+            try
+            {
+                root = StrictJson.Parse(await ReadHeldAsync(held, cancellationToken).ConfigureAwait(false)) as JsonObject
+                       ?? throw new InvalidDataException("the file is not a JSON object.");
+                agents = AgentsOf(root, registry);
+            }
+            catch (Exception unreadable) when (unreadable is System.Text.Json.JsonException or InvalidDataException)
+            {
+                return Said(
+                    $"{registry} is not readable as this machine's Agents registry ({unreadable.Message}), so it was left "
+                    + "as it was and the agent was not taken out of the project here.");
+            }
+
+            if (AgentsRegistry.Named(agents, agent.Role) is not { } identity)
+            {
+                return Said(
+                    $"'{agent.Role}' is not enrolled on this machine under that name, so this machine's Agents registry was "
+                    + "left as it was.");
+            }
+
+            if (!AgentsRegistry.Exclude(agents, identity, leaving))
+            {
+                return Said($"'{agent.Value}' was not in {Quoting.Quoted(leaving.Value)} on this machine.");
+            }
+
+            await OverwriteHeldAsync(
+                held,
+                registry,
+                root.ToJsonString(SerialisationOptions.Indented) + "\n",
+                cancellationToken,
+                mark ? Utf8WithMark : Utf8).ConfigureAwait(false);
+
+            return new Outcome(
+                [
+                    $"Took '{agent.Value}' out of {Quoting.Quoted(leaving.Value)} on this machine. Its other projects, its "
+                    + "name and its repository are as they were, and it stays out until a person adds it again."
+                ],
+                [registry]);
+        }
+
+        static Outcome Said(string note) => new([note], []);
     }
 
     /// <summary>Reads a catalogue, refusing shapes that writing over would destroy.</summary>

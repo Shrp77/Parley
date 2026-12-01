@@ -4189,8 +4189,8 @@ internal sealed partial class Shell : Window
                 .Where(edge => edge.WaitedOn.Value == row.Name)
                 .ToList();
 
-            // **The machine's catalogue, resolved the way every other caller here resolves it**; passing null
-            // would leave a withdrawn agent catalogued and startable by a peer's request.
+            // **This machine's Agents registry, resolved the way every other caller here resolves it**; passing null
+            // would leave a withdrawn agent in the project and startable by a peer's request.
             await Withdrawing.OpenAsync(
                 app, client, row, agent, owed, project.Name.Value,
                 new Catalogue(ManifestPath, CataloguePath).Proposed(), Queue,

@@ -73,8 +73,11 @@ public sealed class EnrolModel(BrokerDirectory directory, EnrolmentRuns runs) : 
     /// <summary>The repositories a folder holds.</summary>
     public IReadOnlyList<EnrollmentEntry> Entries { get; private set; } = [];
 
-    /// <summary>The file this machine starts its agents from.</summary>
+    /// <summary>The file this machine starts its agents from, or empty when this console follows no deployment root.</summary>
     public string Catalogue { get; private set; } = string.Empty;
+
+    /// <summary>The registry as the page names it: its path, or why this console has none.</summary>
+    public string CatalogueShown => Catalogue.Length > 0 ? Catalogue : WebCatalogue.NoRoot;
 
     /// <summary>What came of enrolling, once it has been done.</summary>
     public IReadOnlyList<string> Said { get; private set; } = [];
@@ -206,6 +209,15 @@ public sealed class EnrolModel(BrokerDirectory directory, EnrolmentRuns runs) : 
                     Enroll = true,
                 }
             ];
+        }
+
+        // Refused here, once what was asked for has been checked, so the person hears about the folder first and then
+        // that this console has nowhere to record it.
+        if (Catalogue.Length == 0)
+        {
+            Problems = [WebCatalogue.NoRoot];
+
+            return Page();
         }
 
         var manifest = directory.ManifestPath;
@@ -352,8 +364,9 @@ public sealed class EnrolModel(BrokerDirectory directory, EnrolmentRuns runs) : 
             return false;
         }
 
-        // The same resolution retiring and purging withdraw from.
-        Catalogue = WebCatalogue.Path(directory);
+        // The same resolution retiring and purging withdraw from; empty when this console follows no deployment root, and
+        // then nothing is offered or written (WebCatalogue.NoRoot).
+        Catalogue = WebCatalogue.Path(directory) ?? string.Empty;
 
         Role = string.IsNullOrWhiteSpace(Role) ? Role : EnrollmentPlan.CorrectName(Role);
 
@@ -400,6 +413,11 @@ public sealed class EnrolModel(BrokerDirectory directory, EnrolmentRuns runs) : 
     /// </remarks>
     private List<string> PickedProblems()
     {
+        if (Catalogue.Length == 0)
+        {
+            return [WebCatalogue.NoRoot];
+        }
+
         Picked = EnrollCommand.Registered(Catalogue)
             .FirstOrDefault(agent => string.Equals(agent.Identity.ToString(), Agent?.Trim(), StringComparison.Ordinal));
 

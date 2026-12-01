@@ -236,7 +236,8 @@ public sealed class IndexModel(BrokerDirectory directory, SeatBook seats) : Page
         // agent a person enrolled on this machine, by the name it has here (SPEC.md §4.1.2). Nothing is asked of a broker.
         if (AgentsTab)
         {
-            OnThisMachine = EnrollCommand.Registered(WebCatalogue.Path(directory));
+            // A console with no deployment root has no registry, so nothing is offered; the Enrol page says why.
+            OnThisMachine = WebCatalogue.Path(directory) is { } registry ? EnrollCommand.Registered(registry) : [];
         }
     }
 

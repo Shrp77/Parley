@@ -1,3 +1,4 @@
+using Parley.Core;
 using Parley.Setup;
 using System.Text.Json.Nodes;
 using Xunit;
@@ -114,24 +115,23 @@ public sealed class DocumentedClaimsTests : IDisposable
     [Fact]
     public async Task Withdrawing_never_touches_the_standing_instructions()
     {
-        // `Enrolment`'s class doc: "withdrawing never touches it at all ... and says so rather than
-        // leaving somebody to wonder". Both halves — the file byte for byte, and the sentence.
+        // `Enrolment`'s class doc: "withdrawing never touches it at all ... and says the repository is as it was". Both
+        // halves: the files byte for byte, and the sentence.
         await EnrolAsync("alpha");
 
         var before = await File.ReadAllTextAsync(Instructions, TestContext.Current.CancellationToken);
+        var launch = await File.ReadAllTextAsync(LaunchFile, TestContext.Current.CancellationToken);
 
         var outcome = await Enrolment.WithdrawAsync(
-            Workspace, "orders", "alpha", Path.Combine(_root, "node.json"),
+            Path.Combine(_root, "node.json"), "alpha", AgentName.Create("orders@" + MachineName.Current),
             TestContext.Current.CancellationToken);
 
-        Assert.Equal(
-            before,
-            await ReadInstructionsAsync());
+        Assert.Equal(before, await ReadInstructionsAsync());
+        Assert.Equal(launch, await File.ReadAllTextAsync(LaunchFile, TestContext.Current.CancellationToken));
 
         Assert.Contains(
             outcome.Notes,
-            note => note.Contains("instructions", StringComparison.OrdinalIgnoreCase)
-                    && note.Contains("untouched", StringComparison.OrdinalIgnoreCase));
+            note => note.Contains("its repository are as they were", StringComparison.Ordinal));
     }
 
     [Fact]

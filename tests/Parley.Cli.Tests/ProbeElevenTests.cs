@@ -215,23 +215,4 @@ public sealed class ProbeElevenTests : IAsyncDisposable
             Path.Combine(Workspace("byTerminal"), ".mcp.json"), TestContext.Current.CancellationToken));
     }
 
-    [Fact]
-    public async Task What_the_command_wrote_the_terminal_can_withdraw()
-    {
-        // The inverse, and the one with teeth: withdrawal is the path that deletes. A surface that
-        // could not find the other's entry would report success and leave the repository announcing
-        // itself as an agent of a project it had been removed from.
-        Assert.Equal(0, await CommandAsync("byCommand", "orders"));
-
-        var outcome = await Enrolment.WithdrawAsync(
-            Workspace("byCommand"), "orders", "alpha", Catalogue, TestContext.Current.CancellationToken);
-
-        Assert.Contains(Path.Combine(Workspace("byCommand"), ".mcp.json"), outcome.Written);
-
-        var servers = (JsonObject)JsonNode.Parse(await File.ReadAllTextAsync(
-            Path.Combine(Workspace("byCommand"), ".mcp.json"), TestContext.Current.CancellationToken))!
-            ["mcpServers"]!;
-
-        Assert.Empty(servers);
-    }
 }
