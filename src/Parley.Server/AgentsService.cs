@@ -609,7 +609,9 @@ public sealed class AgentsService : Wire.Agents.AgentsBase
                 FileNoticesWaiting = await new FileNoticeRepository(connection)
                     .CountWaitingAsync(agent, cancellationToken: ct).ConfigureAwait(false),
                 RoadmapNoticesWaiting = await new RoadmapRepository(connection)
-                    .CountNoticesAsync(agent, cancellationToken: ct).ConfigureAwait(false)
+                    .CountNoticesAsync(agent, cancellationToken: ct).ConfigureAwait(false),
+                ExchangesOwed = await new ExchangeRepository(connection)
+                    .CountWorkToCarryOnAsync(agent, _runtime.FrozenNames(), ct).ConfigureAwait(false),
             },
             context.CancellationToken).ConfigureAwait(false);
     }

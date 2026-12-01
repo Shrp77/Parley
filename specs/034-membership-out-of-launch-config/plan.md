@@ -34,6 +34,19 @@ Phases 1 and 2 merged as #104 and #105. Features 035 to 043 merged after the pla
 
 The SPEC.md and CLAUDE.md conflicts from the rebase were resolved toward `main`'s text, with 034's registry wording applied over it.
 
+**Merged with `main` at 0.66.0 (2026-12-01, #118 and #119).** Git merged every file without a conflict. Three things were
+decided by hand:
+
+- **Protocol 0.23.** `main` took 0.22 for `exchanges_owed` on the waiting answer (#119), and this branch had taken 0.22 for
+  removing the refresh (T028a). Two different wires cannot share one number, so the merge moves to 0.23 in
+  `ProtocolVersion.cs`, SPEC's header and §18, and CLAUDE.md's State line. `VersionPrefix` stays at `main`'s 0.66.0 until T064.
+- **Both wire changes are kept.** `proto/parley.proto` has `main`'s `exchanges_owed = 5` and no `RefreshAgent`.
+  `CountWorkToCarryOnAsync` and `BrokerRuntime.FrozenNames` come from `main`; this branch's removal of `CountOwedByAsync` stands.
+- **The plugin's hook does not find the agent in a new `.mcp.json`.** `parley_waiting.py` reads `PARLEY_AGENT` from each
+  `parley` or `parley-<project>` entry. A moved file has a plain `parley` entry and `parleyAgentId`, so the hook finds no
+  agent and says nothing: no mail notice and no work-owed notice at `Stop`. `parley waiting --with-owed` itself works. This is
+  T058's to fix, by asking `parley waiting` by identity.
+
 ### Open questions for the owner
 
 - **Q1. One process, several projects, one freeze.** A person stops, restarts or freezes an agent in one project. The agent's one process serves every project it is in. Does the act end it everywhere, and may another project's work start it again while it is frozen in this one?
@@ -139,7 +152,7 @@ Each is a separately reviewable step. 0 and 1 are separate PRs; the rest land to
 
 ## Version
 
-Protocol 0.21 today, 0.22 once the refresh leaves the wire (T028a); schema 11, unchanged; and a minor version bump because it breaks how repositories are configured. Bumped in the commit that changes shipped behaviour.
+Protocol 0.23 since the merge with `main` (0.22 there for `exchanges_owed`, and again here for the refresh leaving the wire, T028a); schema 11, unchanged; and a minor version bump because it breaks how repositories are configured. Bumped in the commit that changes shipped behaviour.
 
 ## Complexity Tracking
 

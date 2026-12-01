@@ -2401,6 +2401,14 @@ public sealed class BrokerRuntime : IAsyncDisposable
     /// <returns><see langword="true"/> while frozen.</returns>
     public bool IsFrozen(AgentName agent) => _frozen.ContainsKey(agent.Value);
 
+    /// <summary>Every agent a person has frozen, as the broker honours it now (SPEC.md §14).</summary>
+    /// <returns>Their names.</returns>
+    /// <remarks>
+    /// A freeze that lapsed at this start stays stored on the agent's row until the start it owes has been asked, and is not
+    /// a freeze meanwhile, so a reader that needs to know who is frozen asks here rather than the row.
+    /// </remarks>
+    public IReadOnlyCollection<string> FrozenNames() => [.. _frozen.Keys];
+
     /// <summary>Records in memory that a freeze was written to, or cleared from, the store.</summary>
     /// <param name="agent">The agent.</param>
     /// <param name="frozen">Whether it is frozen now.</param>

@@ -647,7 +647,7 @@ parley project list                 the projects this machine names, and who is 
 parley enroll <folder>              find repositories, choose some, configure and start them
 parley registry                     every agent, what it owns, and its workspace
 parley open                         every conversation with an exchange still open
-parley waiting <agent|role>         how many messages and polls await an agent
+parley waiting <agent|role>         how many messages and polls await an agent (--with-files: and file notices; --with-owed: and exchanges waiting on it)
 parley files place|list|remove|prune|open|folder|problems|dismiss
 parley web-ui [<url>]               the web console
 parley web-ui --open [<url>]        open the console a broker is already serving, in your browser

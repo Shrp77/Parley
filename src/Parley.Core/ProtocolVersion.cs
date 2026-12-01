@@ -30,6 +30,8 @@ namespace Parley.Core;
 /// agent's own kind. A node lists each background task by its runner's id and label, and an agent may give a task of its
 /// own a name, a description and a link, which only the person sees. The broker never asks a node to restart an agent
 /// for its ownership line: a line accepted reaches peers when the agent's adapter next attaches.
+/// The answer to how much is waiting also counts the open exchanges whose next word is the agent's, so a session
+/// about to end its turn can be told it still owes one.
 /// </para>
 /// <para>
 /// Kept here rather than read from the document at run time, so an implementation that ships without
@@ -39,5 +41,5 @@ namespace Parley.Core;
 public static class ProtocolVersion
 {
     /// <summary>The protocol version, as SPEC.md declares it.</summary>
-    public const string Current = "0.22";
+    public const string Current = "0.23";
 }

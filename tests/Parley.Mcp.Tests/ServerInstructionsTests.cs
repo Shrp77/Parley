@@ -145,6 +145,19 @@ public sealed class ServerInstructionsTests : IDisposable
     }
 
     [Fact]
+    public void The_instructions_say_not_to_end_a_turn_with_work_left_and_how_to_say_it_is_waiting()
+    {
+        // Owner, 2026-12-01: an agent that answered the newest message and stopped left the rest of its work unworked, and
+        // nothing gave it another turn. The plugin's Stop hook says this at the moment it matters; this is what an agent
+        // without the plugin is told.
+        var said = string.Join(' ', ParleyInstructions.Text.Split((char[])[' ', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries));
+
+        Assert.Contains("Do not end your turn while an exchange waits on your next word", said, StringComparison.Ordinal);
+        Assert.Contains("Answering the newest message is not the end of the work", said, StringComparison.Ordinal);
+        Assert.Contains("say so in one line before you finish", said, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void The_instructions_give_the_one_form_a_numbered_exchange_is_written_in()
     {
         // Owner, 2026-11-06: a reference opens the exchange where it is mentioned only in this form, so agents are told it.

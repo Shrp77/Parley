@@ -221,6 +221,56 @@ public sealed class ExchangeRepository(SqliteConnection connection)
         return rows.AsList();
     }
 
+    /// <summary>How many open exchanges wait on this participant's next word (SPEC.md §6).</summary>
+    /// <param name="agent">The participant.</param>
+    /// <param name="frozen">The agents a person has frozen, as the broker honours it now.</param>
+    /// <param name="cancellationToken">Stops the read.</param>
+    /// <returns>The count of work it owes, for a session about to stop.</returns>
+    /// <remarks>
+    /// <para>
+    /// <b>Every exchange it owes, with no excuse for waiting.</b> This is for a session about to stop
+    /// (<c>parley waiting --with-owed</c>): nothing gives an agent another turn until something new arrives, and a person
+    /// may not notice it stopped, so the session is told first. An agent rightly waiting on somebody else's answer is
+    /// told too, and says so in one line and finishes: which owed exchange a request of its own is for is recorded
+    /// nowhere, and every rule that tried to tell waiting from stranded went quiet on real work in some case (the owner
+    /// chose this, 2026-12-01). The cost is one held turn per stop while it waits.
+    /// </para>
+    /// <para>
+    /// <b>One excuse: waiting on a frozen agent.</b> An exchange in a conversation where the agent has a request of its
+    /// own open to an agent a person has frozen is left out, because nothing can answer it until that person unfreezes
+    /// it (§14), and the person who froze it knows. Who is frozen is the broker's own set as it honours it now, passed in,
+    /// not the agent's row: a freeze that lapsed at a start stays on the row until the start it owes is asked, which may
+    /// be days, and is no freeze meanwhile.
+    /// </para>
+    /// <para>
+    /// <b>Also left out:</b> an exchange whose message the agent has not collected (that is mail, told first), the
+    /// facilitator's question (principle 2.11: it is not work), and closed exchanges.
+    /// </para>
+    /// </remarks>
+    public async Task<int> CountWorkToCarryOnAsync(
+        AgentName agent, IReadOnlyCollection<string> frozen, CancellationToken cancellationToken = default) =>
+        await _connection.ExecuteScalarAsync<int>(
+            new CommandDefinition(
+                """
+                SELECT count(*)
+                  FROM exchanges owed
+                 WHERE owed.state = 'OPEN' AND owed.owed_by = @Agent
+                   AND owed.requester NOT IN (SELECT name FROM agents WHERE adapter = @Facilitator)
+                   AND NOT EXISTS (
+                       SELECT 1 FROM messages waiting
+                        WHERE waiting.exchange_id = owed.id
+                          AND waiting.to_agent = @Agent
+                          AND waiting.delivered_utc IS NULL)
+                   AND NOT EXISTS (
+                       SELECT 1 FROM exchanges asked
+                        WHERE asked.state = 'OPEN'
+                          AND asked.conversation_id = owed.conversation_id
+                          AND asked.requester = @Agent
+                          AND asked.owed_by IN @Frozen);
+                """,
+                new { Agent = agent.Value, Facilitator = Facilitation.Adapter, Frozen = frozen },
+                cancellationToken: cancellationToken)).ConfigureAwait(false);
+
     /// <summary>Decides which conversation a Request goes into (§5.0).</summary>
     /// <param name="sender">The participant sending the Request.</param>
     /// <param name="named">The conversation the sender named, or <see langword="null"/>.</param>

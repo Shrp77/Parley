@@ -176,6 +176,7 @@ message Notice {
   int32 closure_polls_waiting = 2;  // every poll outstanding, listed or not
   int32 file_notices_waiting = 3;     // section 9.5: counted like the rest, and never waking anything
   int32 roadmap_notices_waiting = 4;  // section 5.7: what became of the agent's own proposals; wakes nothing
+  int32 exchanges_owed = 5;           // section 6: open exchanges whose next word is this agent's; wakes nothing
 }
 
 message OpenRequest {

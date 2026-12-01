@@ -43,4 +43,24 @@ public sealed class WaitingWithFilesTests : IAsyncDisposable
         Assert.Equal(64, code);
         Assert.Contains("--with-files is only for `parley waiting`", error, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void The_owed_count_comes_last_after_the_file_count()
+    {
+        // The hook asks for both and reads four numbers in this order.
+        var (code, output, error) = ToolProcess.Reading(
+            "--broker", _files.Broker.Address, "waiting", FileLocationFixture.Billing, "--with-files", "--with-owed");
+
+        Assert.True(code == 0, error);
+        Assert.Equal("0 0 0 0", output.Trim());
+    }
+
+    [Fact]
+    public void The_owed_flag_is_refused_on_a_command_with_no_count_to_add_it_to()
+    {
+        var (code, _, error) = ToolProcess.Reading("--broker", _files.Broker.Address, "open", "--with-owed");
+
+        Assert.Equal(64, code);
+        Assert.Contains("--with-owed is only for `parley waiting`", error, StringComparison.Ordinal);
+    }
 }

@@ -126,9 +126,11 @@ const string Help = """
                                                        still open, and who is in it. What a
                                                        broker restart would interrupt
 
-      parley waiting <agent|role> [--with-files]       how many messages, polls and file notices
-                                                       await it; a bare role means that role on
-                                                       this machine
+      parley waiting <agent|role> [--with-files] [--with-owed]
+                                                       how many messages, polls and file notices
+                                                       await it, and with --with-owed how many open
+                                                       exchanges wait on its next word; a bare role
+                                                       means that role on this machine
 
 
       parley --version                                 this build, and the protocol it speaks
@@ -280,6 +282,7 @@ var webUiOn = TakeOption("--web-ui", null);
 var noWebUi = TakeFlag("--no-web-ui");
 var keepTrying = TakeFlag("--keep-trying");
 var withFiles = TakeFlag("--with-files");
+var withOwed = TakeFlag("--with-owed");
 var shellName = TakeOption("--shell", null);
 var clearProject = TakeFlag("--clear");
 
@@ -403,6 +406,15 @@ if (hostWebUi && verb != "serve")
         + $"web UI. `parley {verb}` accepts it no more than any other command it does not "
         + "have — and `autostart install` needs no flag to register one, only --web-ui to move "
         + "it or --no-web-ui to leave it out.").ConfigureAwait(false);
+
+    return Usage;
+}
+
+if (withOwed && verb != "waiting")
+{
+    await Console.Error.WriteLineAsync(
+        $"--with-owed is only for `parley waiting`, where it adds the open exchanges waiting on the agent's next word "
+        + $"as the last count. `parley {verb}` has no count to add it to.").ConfigureAwait(false);
 
     return Usage;
 }
@@ -1347,14 +1359,22 @@ try
                     var counts = await new Wire.Agents.AgentsClient(channel).WaitingAsync(
                         new Wire.WaitingRequest { Agent = a.Value }).ConfigureAwait(false);
 
-                    await Console.Out.WriteLineAsync(withFiles
-                        ? string.Create(
-                            CultureInfo.InvariantCulture,
-                            $"{counts.MessagesWaiting} {counts.ClosurePollsWaiting} {counts.FileNoticesWaiting}")
-                        : string.Create(
-                            CultureInfo.InvariantCulture,
-                            $"{counts.MessagesWaiting} {counts.ClosurePollsWaiting}"))
-                        .ConfigureAwait(false);
+                    // Counts in a fixed order, each flag adding one at the end, so a reader asking for fewer still
+                    // reads the ones it knows.
+                    var line = string.Create(
+                        CultureInfo.InvariantCulture, $"{counts.MessagesWaiting} {counts.ClosurePollsWaiting}");
+
+                    if (withFiles)
+                    {
+                        line += string.Create(CultureInfo.InvariantCulture, $" {counts.FileNoticesWaiting}");
+                    }
+
+                    if (withOwed)
+                    {
+                        line += string.Create(CultureInfo.InvariantCulture, $" {counts.ExchangesOwed}");
+                    }
+
+                    await Console.Out.WriteLineAsync(line).ConfigureAwait(false);
 
                     return 0;
                 }).ConfigureAwait(false);

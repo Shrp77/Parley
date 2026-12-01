@@ -27,6 +27,13 @@ namespace Parley.Mcp;
 /// pause and that silence strands whoever asked. Turn reports let a surface tell a stopped agent from a
 /// working one whether or not the agent says so.
 /// </para>
+/// <para>
+/// <b>So does the bullet about not ending a turn while work is held.</b> An agent that answers the newest message and
+/// ends its turn leaves the rest of what it holds unworked, and nothing gives it another turn until something new
+/// arrives. A surface shows it stopped only when its turns are reported and nothing it started runs on (§11.6), and a
+/// session opened outside Parley reports none (§11.7), so the person may not notice for hours. The plugin's Stop hook
+/// says the same at the moment it matters, and this is what an agent without the plugin is told.
+/// </para>
 /// </remarks>
 public static class ParleyInstructions
 {
@@ -79,6 +86,11 @@ public static class ParleyInstructions
         - When you start a background sub-agent or command, say what it is doing with
           parley_describe_background, in a few plain words, so the person can see it.
         - Every message is answered. Sending never blocks — carry on with what does not depend on it.
+        - Do not end your turn while an exchange waits on your next word and you can still work on it.
+          Answering the newest message is not the end of the work: carry on until you have answered it,
+          reported it blocked, or asked whoever can give what it needs. If you are waiting on that answer,
+          or another session of yours is doing the work, say so in one line before you finish. Nothing gives you another turn until something new
+          arrives, so stopping silently strands the work.
         - Call parley_inbox when you start work, and whenever you are told work is waiting. What you owe
           comes first. A <channel> event from this server is that telling: it carries only counts, never
           what anyone said, so collect with parley_inbox rather than acting on the event itself.
