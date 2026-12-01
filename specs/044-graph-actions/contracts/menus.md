@@ -15,7 +15,7 @@ the agent's name in P, C the conversation, X the exchange, M the Request's messa
 | Entry | Goes to | When |
 |---|---|---|
 | Open its page | `/Projects/Agent?project=P&agent=A` | always |
-| Send it a Request (form: Called) | `GET /Conversations/Detail?project=P&id=<name>&With=A` | always |
+| Send it a Request (form: Call the conversation) | `GET /Conversations/Detail?project=P&id=<name>&With=A` | always |
 | Stop after its turn | `/Projects/Act?project=P&action=stop&subject=A` | P's row is stoppable |
 | Restart after its turn | `/Projects/Act?project=P&action=restart&subject=A` | P's row is stoppable |
 | Freeze / Unfreeze (in P, one per project served) | `/Projects/Act?project=P&action=freeze|unfreeze&subject=A` | always |
@@ -36,12 +36,15 @@ P is the agent's home post (its busiest project) except where a line names its o
 
 | Entry | Goes to | When |
 |---|---|---|
-| Open its link | the task's link, through `TaskLinks.Href` | the agent gave one |
+| Open *where it goes* (the link drawn as `TaskWords.Link` says it) | the task's link, through `TaskLinks.Href` | the agent gave one |
 | Open the agent | the agent's page in the project that named its tasks | always |
 
 ## Markup
 
 - Node: `<g class="pg-hit" role="button" tabindex="0" aria-haspopup="dialog" aria-expanded="false" aria-controls="pg-m-N"
   aria-label="..." data-pg-node="KEY">`.
-- Menu: `<div class="pg-menu" id="pg-m-N" role="dialog" aria-labelledby="pg-m-N-h" hidden>` in `.pg-menus` inside the
-  stage, with `<h3 id="pg-m-N-h">`, a Close button and a `<ul>` of links.
+- Node key (`data-pg-node`): `root`; `a:P:A` for an agent, by its home project; `x:P:X` for an exchange; `t:P:A:i` for
+  a task.
+- Menu: `<div class="pg-menu" id="pg-m-N" role="dialog" aria-labelledby="pg-m-N-h" tabindex="-1" data-pg-menu hidden>`
+  in `.pg-menus` inside the stage, with `<h3 id="pg-m-N-h">`, a Close button (`data-pg-close`) and a `<ul>` of links.
+  As a bottom sheet it carries `aria-modal="true"` and a scrim (`data-pg-scrim`) behind it.

@@ -1,0 +1,189 @@
+using Parley.Client.Views;
+using Parley.Core;
+using Xunit;
+
+namespace Parley.Client.Tests;
+
+/// <summary>The picture draws an agent that owes work nothing is doing, first and plainly (feature 044).</summary>
+/// <remarks>
+/// <para>
+/// The owner opened the graph on a stall and saw it empty: only agents in a turn or with background work were drawn, so an
+/// agent owing three exchanges and not running was counted as hidden.
+/// </para>
+/// <para>
+/// <b>It says why in words that claim nothing unknown</b> (SPEC.md §11.6): one open outside Parley is never called stopped,
+/// and one waiting on somebody else, or whose turns nobody reports, is drawn without the alarm.
+/// </para>
+/// </remarks>
+[Unit]
+public sealed class WorkNowStallTests
+{
+    private static readonly DateTimeOffset Now = new(2026, 12, 1, 12, 0, 0, TimeSpan.Zero);
+
+    private static TurnStanding Working => new(true, Now.AddMinutes(-4), null, true, 0);
+
+    private static TurnStanding Idle => new(true, null, Now.AddMinutes(-30), true, 0);
+
+    private static AgentRecord Agent(
+        string name,
+        TurnStanding? turns = null,
+        AgentPresence presence = AgentPresence.Running,
+        DateTimeOffset? frozen = null,
+        bool outside = false,
+        bool unsupervised = false,
+        AgentStatus status = AgentStatus.Active) =>
+        new(AgentName.Create(name), "claude-code", AgentTier.Full, null, null, null, true, status,
+            Presence: presence, Turns: turns, FrozenUtc: frozen, OpenOutside: outside || unsupervised, Unsupervised: unsupervised);
+
+    private static WaitingEdge Edge(string waiter, string waitedOn, long exchange) =>
+        new(AgentName.Create(waiter), AgentName.Create(waitedOn), exchange);
+
+    private static OwedWork Owed(long exchange, string owner, bool collected, long request) =>
+        new(exchange, AgentName.Create(owner), "returns", "Refund the order", Now.AddMinutes(-exchange), collected, Request: request);
+
+    private static WorkingAgent Only(AgentRecord agent, params WaitingEdge[] edges) =>
+        Assert.Single(WorkNow.Build([new WorkInput("shop", [agent], [], null, edges)], Now).Working);
+
+    [Fact]
+    public void An_agent_that_owes_work_and_is_not_running_is_drawn_first_with_what_it_owes()
+    {
+        var picture = WorkNow.Build(
+            [new WorkInput(
+                "shop",
+                [Agent("billing@pc", Working), Agent("orders@pc", Idle, AgentPresence.Startable), Agent("stock@pc", Idle)],
+                [Owed(5, "orders@pc", collected: true, request: 50), Owed(6, "orders@pc", collected: false, request: 60)],
+                null,
+                [Edge("billing@pc", "orders@pc", 5), Edge("billing@pc", "orders@pc", 6)])],
+            Now);
+
+        Assert.Equal(["orders@pc", "billing@pc"], picture.Working.Select(a => a.Name));
+        Assert.Equal(1, picture.Hidden);
+
+        var stalled = picture.Working[0];
+        Assert.NotNull(stalled.Stalled);
+        Assert.True(stalled.Stalled!.Alarm);
+        Assert.Equal(2, stalled.Stalled.Owes);
+        Assert.Equal("not running", stalled.Stalled.Reason);
+        Assert.Equal("OWES 2 · NOT BEING WORKED ON", stalled.Stalled.Tag);
+        Assert.Equal("■ not running — owes 2 exchanges, not being worked on", stalled.Now.Words);
+        Assert.Equal(50, Assert.Single(stalled.Current).Request);
+        Assert.Equal(60, Assert.Single(stalled.Queued).Request);
+
+        // Its box is taller, for the line that says what it owes, and it draws no "nothing it holds" box.
+        Assert.Equal(78, picture.Boxes.Single(b => b.Kind == WorkBoxKind.Agent && b.Agent == 0).Height);
+        Assert.Single(picture.Boxes, b => b.Kind == WorkBoxKind.Now && b.Agent == 0);
+        Assert.Null(picture.Working[1].Stalled);
+    }
+
+    [Fact]
+    public void A_stalled_agent_with_nothing_collected_draws_no_empty_box_for_what_it_holds()
+    {
+        var picture = WorkNow.Build(
+            [new WorkInput("shop", [Agent("orders@pc", Idle, AgentPresence.Startable)], [Owed(6, "orders@pc", false, 60)], null,
+                [Edge("billing@pc", "orders@pc", 6)])],
+            Now);
+
+        Assert.DoesNotContain(picture.Boxes, b => b.Kind == WorkBoxKind.Now);
+        Assert.Single(picture.Boxes, b => b.Kind == WorkBoxKind.Queued);
+    }
+
+    [Fact]
+    public void An_agent_that_owes_nothing_and_is_not_at_work_is_still_hidden()
+    {
+        var picture = WorkNow.Build(
+            [new WorkInput("shop", [Agent("orders@pc", Idle)], [], null, [Edge("orders@pc", "billing@pc", 5)])],
+            Now);
+
+        Assert.Empty(picture.Working);
+        Assert.Equal(1, picture.Hidden);
+    }
+
+    [Fact]
+    public void Each_reason_is_said_in_the_consoles_words_and_only_the_known_stalls_raise_the_alarm()
+    {
+        var owed = Edge("billing@pc", "orders@pc", 5);
+
+        Assert.Equal(("frozen", true), Reason(Only(Agent("orders@pc", Idle, frozen: Now), owed)));
+        Assert.Equal(("idle", true), Reason(Only(Agent("orders@pc", Idle), owed)));
+        Assert.Equal(("not running", true), Reason(Only(Agent("orders@pc", Idle, AgentPresence.Startable), owed)));
+        Assert.Equal(("stranded, its machine's node is gone", true), Reason(Only(Agent("orders@pc", null, AgentPresence.Stranded), owed)));
+        Assert.Equal(("stopped, 2 permissions refused", true), Reason(Only(Agent("orders@pc", Idle with { LastPermissionDenials = 2 }), owed)));
+
+        // No node gives these a turn, so whether they are working is not known: said so, and never a stall (SPEC.md §11.6).
+        Assert.Equal(("open outside Parley, Parley cannot tell whether it is working", false), Reason(Only(Agent("orders@pc", null, outside: true), owed)));
+        Assert.Equal(("left running by a node that is gone, Parley cannot tell whether it is working", false), Reason(Only(Agent("orders@pc", null, unsupervised: true), owed)));
+
+        // Turns nobody reports: running is all that is known, never stopped and never a stall.
+        Assert.Equal(("running, whether it is working is not known", false), Reason(Only(Agent("orders@pc", TurnStanding.Unreported), owed)));
+
+        // Waiting on somebody else is doing what it should.
+        Assert.Equal(("waiting on stock", false), Reason(Only(Agent("orders@pc", Idle), owed, Edge("orders@pc", "stock@pc", 7))));
+        Assert.Equal(("waiting on you", false), Reason(Only(Agent("orders@pc", Idle), owed, Edge("orders@pc", "human-user@shop", 8))));
+    }
+
+    [Fact]
+    public void Waiting_on_somebody_does_not_explain_work_left_uncollected()
+    {
+        var picture = WorkNow.Build(
+            [new WorkInput("shop", [Agent("orders@pc", Idle)], [Owed(9, "orders@pc", collected: false, request: 90)], null,
+                [Edge("billing@pc", "orders@pc", 9), Edge("orders@pc", "stock@pc", 3)])],
+            Now);
+
+        Assert.Equal(("idle", true), Reason(Assert.Single(picture.Working)));
+    }
+
+    [Fact]
+    public void No_words_for_an_agent_whose_turns_nobody_reports_call_it_stopped()
+    {
+        var owed = Edge("billing@pc", "orders@pc", 5);
+
+        foreach (var agent in new[] { Agent("orders@pc", null, outside: true), Agent("orders@pc", null, unsupervised: true), Agent("orders@pc", TurnStanding.Unreported) })
+        {
+            Assert.DoesNotContain("stopped", Only(agent, owed).Now.Words, StringComparison.OrdinalIgnoreCase);
+        }
+    }
+
+    [Fact]
+    public void The_alarmed_stalls_come_first_then_work_under_way_then_work_owed_while_waiting()
+    {
+        var picture = WorkNow.Build(
+            [new WorkInput(
+                "shop",
+                [Agent("a-waits@pc", Idle), Agent("b-works@pc", Working), Agent("c-stalls@pc", Idle)],
+                [],
+                null,
+                [Edge("x@pc", "a-waits@pc", 1), Edge("a-waits@pc", "x@pc", 2), Edge("x@pc", "c-stalls@pc", 3)])],
+            Now);
+
+        Assert.Equal(["c-stalls@pc", "b-works@pc", "a-waits@pc"], picture.Working.Select(a => a.Name));
+    }
+
+    [Fact]
+    public void An_agent_owing_work_in_one_project_is_read_in_every_project_that_serves_it()
+    {
+        var identity = AgentIdentity.Mint();
+        var here = Agent("orders@pc", Idle) with { Identity = identity };
+        var there = Agent("sales@pc", Idle) with { Identity = identity };
+
+        var drawn = WorkNow.DrawnByProject(
+            [("shop", [here, Agent("stock@pc", Idle)], [Edge("billing@pc", "orders@pc", 5)]), ("store", [there], [])],
+            Now);
+
+        Assert.Equal(["orders@pc"], drawn["shop"]);
+        Assert.Equal(["sales@pc"], drawn["store"]);
+    }
+
+    [Fact]
+    public void A_frozen_agent_is_not_offered_stop_and_one_parley_started_is()
+    {
+        var owed = Edge("billing@pc", "orders@pc", 5);
+
+        Assert.False(Only(Agent("orders@pc", Idle, frozen: Now), owed).Posts[0].Stoppable);
+        Assert.False(Only(Agent("orders@pc", null, outside: true), owed).Posts[0].Stoppable);
+        Assert.False(Only(Agent("orders@pc", null, unsupervised: true), owed).Posts[0].Stoppable);
+        Assert.False(Only(Agent("orders@pc", Idle, AgentPresence.Startable), owed).Posts[0].Stoppable);
+        Assert.True(Only(Agent("orders@pc", Idle), owed).Posts[0].Stoppable);
+    }
+
+    private static (string Reason, bool Alarm) Reason(WorkingAgent agent) => (agent.Stalled!.Reason, agent.Stalled.Alarm);
+}

@@ -10,7 +10,7 @@ Read `SPEC.md` before changing protocol behaviour. Open design questions live in
 
 ## State
 
-- Version 0.65.13, protocol 0.21, schema 11. Nothing has been released, but **live stores hold work
+- Version 0.65.14, protocol 0.21, schema 11. Nothing has been released, but **live stores hold work
   in flight and are kept**: schema 1 is fixed (`SchemaOneIsFrozenTests` pins what
   `001_initial.sql` creates), and every schema change is a new migration, `002_…` onwards, that
   upgrades a store in place and keeps its rows. A new build is installed with `install.ps1 -Force
@@ -50,6 +50,9 @@ Read `SPEC.md` before changing protocol behaviour. Open design questions live in
 - Feature 043, named background tasks (each task an agent runs in the background shown to the person by name, with a
   description and a link the agent gives through `parley_describe_background`), is in PR #115 on top of 042:
   `specs/043-background-task-names/`. Nothing is stored: the broker holds names in memory beside the count (SPEC.md §11.6).
+- Feature 044, graph actions and stalled work (a menu of links on every node of the graph, a bottom sheet on a phone, and
+  the graph drawing an agent that owes work nothing is doing, first and in the error colours), is on branch
+  `044-graph-actions`: `specs/044-graph-actions/`. Nothing new posts; every entry is a page that already asks.
 Current plan: `specs/044-graph-actions/plan.md`
 <!-- SPECKIT END -->
 - A person speaks to an agent only with a Request. An agent's row menu in the terminal has one

@@ -16,8 +16,10 @@ namespace Parley.Web.Pages;
 /// collapsed panel asks for nothing; the console's script fetches this only while it is open.
 /// </para>
 /// <para>
-/// <b>Only working agents cost a read.</b> What an agent owes is read only for an agent at work, and no more than
-/// <see cref="MostConversations"/> conversations a project, so a deployment of idle agents costs one registry read a project.
+/// <b>Only drawn agents cost a read of their conversations.</b> Each project's registry and wait-for graph are read; what an
+/// agent owes is read only for an agent the picture draws (at work, or owing work nothing is doing, feature 044), and no
+/// more than <see cref="MostConversations"/> conversations a project, so a deployment of idle agents owing nothing costs two
+/// small reads a project.
 /// </para>
 /// <para>
 /// A fragment with no layout, fetched by the console's own script and put in place. The filter's choices are sent back as
@@ -63,7 +65,7 @@ public sealed class GraphModel(BrokerDirectory directory) : PageModel
         // Held to the name grammar, so a chip never draws a character that could reorder or hide its text.
         ChosenAgents = [.. (agent ?? []).Where(a => AgentName.TryCreate(a, out _)).Distinct(StringComparer.Ordinal).Take(200)];
 
-        var read = new List<(string Name, BrokerClient Broker, IReadOnlyList<AgentRecord>? Agents, string? Problem)>();
+        var read = new List<(string Name, BrokerClient Broker, IReadOnlyList<AgentRecord>? Agents, IReadOnlyList<WaitingEdge>? Waiting, string? Problem)>();
 
         foreach (var served1 in directory.Projects)
         {
@@ -72,29 +74,36 @@ public sealed class GraphModel(BrokerDirectory directory) : PageModel
             var roster = await BrokerDirectory.ReadAsync(async () =>
                 await broker.RegistryAsync(token).ConfigureAwait(false)).ConfigureAwait(false);
 
-            read.Add((served1.Name.Value, broker, roster.Value, roster.Problem));
+            // The wait-for graph is read for every project whose registry answered, not only where an agent is at work: an
+            // agent owing work that nothing is doing is found only here (feature 044).
+            var waiting = roster.Value is null
+                ? null
+                : await BrokerDirectory.ReadAsync(async () =>
+                    await broker.WaitingAsync(token).ConfigureAwait(false)).ConfigureAwait(false);
+
+            read.Add((served1.Name.Value, broker, roster.Value, waiting?.Value, roster.Problem ?? waiting?.Problem));
         }
 
-        // Who is at work is decided across every project, as the picture groups an agent: what it owes in a project where
-        // its row reads idle is still read when it works in another.
-        var atWork = WorkNow.AtWorkByProject([.. read.Select(r => (r.Name, r.Agents))], now);
+        // Who is drawn is decided across every project, as the picture groups an agent: what it owes in a project where
+        // its row reads idle is still read when it works, or owes, in another.
+        var drawn = WorkNow.DrawnByProject([.. read.Select(r => (r.Name, r.Agents, r.Waiting))], now);
         var inputs = new List<WorkInput>();
 
-        foreach (var (name, broker, agents, problem1) in read)
+        foreach (var (name, broker, agents, waiting, problem1) in read)
         {
             var owed = new List<OwedWork>();
             var problem = problem1;
 
-            var busy = atWork[name]
+            var shown = drawn[name]
                 .Where(a => ChosenAgents.Count == 0 || ChosenAgents.Contains(a))
                 .ToHashSet(StringComparer.Ordinal);
 
-            if (busy.Count > 0 && (ChosenProjects.Count == 0 || ChosenProjects.Contains(name)))
+            if (waiting is not null && shown.Count > 0 && (ChosenProjects.Count == 0 || ChosenProjects.Contains(name)))
             {
-                problem ??= await ReadOwedAsync(broker, busy, owed, token).ConfigureAwait(false);
+                problem ??= await ReadOwedAsync(broker, waiting, shown, owed, token).ConfigureAwait(false);
             }
 
-            inputs.Add(new WorkInput(name, agents, owed, problem));
+            inputs.Add(new WorkInput(name, agents, owed, problem, waiting));
         }
 
         // Held to the name grammar and bounded, as the filter's agents are: only a name that could be drawn is looked up.
@@ -106,20 +115,13 @@ public sealed class GraphModel(BrokerDirectory directory) : PageModel
         return Page();
     }
 
-    /// <summary>Reads what the busy agents owe in one project: the exchanges waiting on them, and for each, whether they
+    /// <summary>Reads what the drawn agents owe in one project: the exchanges waiting on them, and for each, whether they
     /// have collected the message they owe an answer to.</summary>
     /// <returns>Why it could not be read in full, or null.</returns>
-    private static async Task<string?> ReadOwedAsync(BrokerClient broker, HashSet<string> busy, List<OwedWork> owed, CancellationToken token)
+    private static async Task<string?> ReadOwedAsync(
+        BrokerClient broker, IReadOnlyList<WaitingEdge> waiting, HashSet<string> busy, List<OwedWork> owed, CancellationToken token)
     {
-        var waiting = await BrokerDirectory.ReadAsync(async () =>
-            await broker.WaitingAsync(token).ConfigureAwait(false)).ConfigureAwait(false);
-
-        if (waiting.Value is null)
-        {
-            return waiting.Problem;
-        }
-
-        var exchanges = waiting.Value
+        var exchanges = waiting
             .Where(e => busy.Contains(e.WaitedOn.Value))
             .Select(e => (e.ExchangeId, Owner: e.WaitedOn))
             .Distinct()
@@ -191,7 +193,8 @@ public sealed class GraphModel(BrokerDirectory directory) : PageModel
                 var reply = request is not null && last.Id != request.Id;
 
                 owed.Add(new OwedWork(
-                    exchangeId, owner, conversation, ask, request?.CreatedUtc ?? last.CreatedUtc, last.DeliveredUtc is not null, reply));
+                    exchangeId, owner, conversation, ask, request?.CreatedUtc ?? last.CreatedUtc, last.DeliveredUtc is not null, reply,
+                    request?.Id));
             }
         }
 

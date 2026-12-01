@@ -11,15 +11,31 @@ namespace Parley.Client.Views;
 /// <param name="Collected">Whether the agent has collected the latest message on it addressed to it.</param>
 /// <param name="AnswerWaits">Whether that latest message answers a question the agent asked, so the work was collected
 /// before and an answer to its question is what waits.</param>
+/// <param name="Request">The message id of the exchange's Request, or null when it was not read: where the conversation is
+/// opened at, and what a spin-off starts from.</param>
 public sealed record OwedWork(
-    long Exchange, AgentName Owner, string Conversation, string Ask, DateTimeOffset Sent, bool Collected, bool AnswerWaits = false);
+    long Exchange,
+    AgentName Owner,
+    string Conversation,
+    string Ask,
+    DateTimeOffset Sent,
+    bool Collected,
+    bool AnswerWaits = false,
+    long? Request = null);
 
 /// <summary>What one project's broker returned, for the picture of work under way.</summary>
 /// <param name="Project">The project.</param>
 /// <param name="Agents">Its registry, or null when it could not be read.</param>
-/// <param name="Owed">What its working agents owe.</param>
+/// <param name="Owed">What the agents it draws owe.</param>
 /// <param name="Problem">Why something could not be read, or null.</param>
-public sealed record WorkInput(string Project, IReadOnlyList<AgentRecord>? Agents, IReadOnlyList<OwedWork> Owed, string? Problem);
+/// <param name="Waiting">Its wait-for graph, or null when it was not read: how many exchanges each agent owes, and whom an
+/// agent is itself waiting on (feature 044).</param>
+public sealed record WorkInput(
+    string Project,
+    IReadOnlyList<AgentRecord>? Agents,
+    IReadOnlyList<OwedWork> Owed,
+    string? Problem,
+    IReadOnlyList<WaitingEdge>? Waiting = null);
 
 /// <summary>One piece of work in the picture.</summary>
 /// <param name="Project">The project it is in.</param>
@@ -29,13 +45,35 @@ public sealed record WorkInput(string Project, IReadOnlyList<AgentRecord>? Agent
 /// <param name="Whole">What was asked, for the tooltip and the list.</param>
 /// <param name="Sent">When it arrived.</param>
 /// <param name="AnswerWaits">Whether an answer to the agent's own question on it is what waits.</param>
-public sealed record WorkItem(string Project, string Conversation, long Exchange, string Ask, string Whole, DateTimeOffset Sent, bool AnswerWaits);
+/// <param name="Request">The message id of its Request, or null when it was not read.</param>
+public sealed record WorkItem(
+    string Project, string Conversation, long Exchange, string Ask, string Whole, DateTimeOffset Sent, bool AnswerWaits, long? Request = null);
 
 /// <summary>Where one agent serves, for its Freeze and its page.</summary>
 /// <param name="Project">The project.</param>
 /// <param name="Name">Its name in that project, which may differ from its name in another.</param>
 /// <param name="Frozen">Whether a person froze it there.</param>
-public sealed record AgentPost(string Project, string Name, bool Frozen);
+/// <param name="Stoppable">Whether its page in that project offers Stop and Restart: it runs as a process Parley started and
+/// a node holds, and it is not frozen (a frozen agent is stopped at its turn's end already, and a restart is refused).</param>
+public sealed record AgentPost(string Project, string Name, bool Frozen, bool Stoppable = false);
+
+/// <summary>Why an agent that owes work is drawn though nothing runs for it (feature 044).</summary>
+/// <param name="Owes">How many open exchanges wait on it, across the projects drawn.</param>
+/// <param name="Reason">Why nothing is doing them, as the console says it: <c>frozen</c>, <c>not running</c>, <c>idle</c>.</param>
+/// <param name="Mark">The console's mark for that state.</param>
+/// <param name="Alarm">Whether nothing will move the work on its own, so it is drawn as a stall and first. False for an agent
+/// waiting on somebody else, which is doing what it should, and for one whose turns nobody reports, which is not known.</param>
+public sealed record AgentStall(int Owes, string Reason, string Mark, bool Alarm)
+{
+    /// <summary>How much it owes, in words: <c>owes 3 exchanges</c>.</summary>
+    public string OwesWords => Owes == 1 ? "owes 1 exchange" : $"owes {Owes.ToString(System.Globalization.CultureInfo.InvariantCulture)} exchanges";
+
+    /// <summary>The line a stalled agent's box draws under its state: <c>OWES 3 · NOT BEING WORKED ON</c>.</summary>
+    public string Tag => $"OWES {Owes.ToString(System.Globalization.CultureInfo.InvariantCulture)}" + (Alarm ? " · NOT BEING WORKED ON" : "");
+
+    /// <summary>The whole sentence, for the tooltip and the list.</summary>
+    public string Words => $"{Mark} {Reason} — {OwesWords}{(Alarm ? ", not being worked on" : "")}";
+}
 
 /// <summary>An agent at work, with what it holds, what waits for it and what it runs in the background.</summary>
 /// <param name="Name">The agent's name where it is busiest.</param>
@@ -49,6 +87,7 @@ public sealed record AgentPost(string Project, string Name, bool Frozen);
 /// them, else the runner's. Fewer than <paramref name="Background"/> when the node named fewer.</param>
 /// <param name="TasksProject">The project whose broker named them, so a task's link to a conversation or a file is
 /// opened there; a conversation's name is unique only within its project.</param>
+/// <param name="Stalled">Why it is drawn though nothing runs for it, or null for an agent at work.</param>
 public sealed record WorkingAgent(
     string Name,
     AgentNow Now,
@@ -58,7 +97,8 @@ public sealed record WorkingAgent(
     IReadOnlyList<AgentPost> Posts,
     bool Folded = false,
     IReadOnlyList<BackgroundTask>? Tasks = null,
-    string TasksProject = "")
+    string TasksProject = "",
+    AgentStall? Stalled = null)
 {
     /// <summary>The task drawn as the background box at <paramref name="index"/>, or null when the node did not name one
     /// there and a surface draws a plain stand-in.</summary>
@@ -118,8 +158,9 @@ public sealed record WorkEdge(string Kind, string Path);
 public sealed record ProjectProblem(string Project, string Problem, bool Unreachable);
 
 /// <summary>The picture of what is being worked on now.</summary>
-/// <param name="Working">The agents at work.</param>
-/// <param name="Hidden">How many agents are not at work, and are left out.</param>
+/// <param name="Working">The agents drawn: stalled ones first, then those at work, then those that owe work and are waiting
+/// on somebody or not known to be working.</param>
+/// <param name="Hidden">How many agents are neither at work nor owe anything, and are left out.</param>
 /// <param name="Projects">Every project the console serves, for the filter.</param>
 /// <param name="Agents">Every agent name that could be at work, for the filter.</param>
 /// <param name="Problems">Each project that could not be read, or not in full.</param>
@@ -141,9 +182,15 @@ public sealed record WorkPicture(
 /// <summary>Builds the picture of what is being worked on now from each project's registry and what its agents owe.</summary>
 /// <remarks>
 /// <para>
-/// <b>Only work under way is shown.</b> The picture is for what Parley is doing now; which agents are in which project is
-/// read better on the agents' pages. An agent is in it while a turn runs or its node says it has background work running;
-/// every other agent is counted as hidden.
+/// <b>Work under way, and work owed that nothing is doing.</b> The picture is for what Parley is doing now; which agents
+/// are in which project is read better on the agents' pages. An agent is in it while a turn runs or its node says it has
+/// background work running, and also while an open exchange waits on it and neither runs (feature 044): a stall left the
+/// picture empty, the one case the person most needed to see. Every other agent is counted as hidden.
+/// </para>
+/// <para>
+/// <b>A stall says why in the console's own words, and never claims what is not known</b> (SPEC.md §11.6): an agent open
+/// outside Parley is not called stopped, and one waiting on another participant, or whose turns nobody reports, is drawn
+/// without the stall's alarm.
 /// </para>
 /// <para>
 /// <b>What it holds is a reading, not a report.</b> A turn does not say which conversation it is for (SPEC.md §11.6), so
@@ -233,14 +280,18 @@ public static class WorkNow
         foreach (var group in rows)
         {
             var standings = group.Select(r => (r.Input, r.Agent, Now: Activities.Now(r.Agent, now))).ToList();
+            var atWork = standings.Any(s => AtWork(s.Now));
+            var owes = standings.Sum(s => Owes(s.Input.Waiting, s.Agent.Name));
 
-            if (!standings.Any(s => AtWork(s.Now)))
+            if (!atWork && owes == 0)
             {
                 hidden++;
 
                 continue;
             }
 
+            var uncollected = standings.Any(s => s.Input.Owed.Any(o => o.Owner == s.Agent.Name && !o.Collected));
+            var stall = atWork ? null : Stall([.. standings.Select(s => (s.Agent, s.Input.Waiting ?? []))], owes, uncollected);
             var best = standings.OrderBy(s => s.Now.Working ? 0 : 1).ThenBy(s => s.Now.Rank).First();
             var owed = standings
                 .SelectMany(s => s.Input.Owed.Where(o => o.Owner == s.Agent.Name).Select(o => (s.Input.Project, Owed: o)))
@@ -256,22 +307,25 @@ public static class WorkNow
 
             working.Add(new WorkingAgent(
                 best.Agent.Name.Value,
-                best.Now,
+                stall is null ? best.Now : new AgentNow(stall.Words, stall.Alarm ? 1 : 2, Mark: stall.Mark),
                 [.. owed.Where(o => o.Owed.Collected).OrderBy(o => o.Owed.Sent).Select(o => Item(o.Project, o.Owed))],
                 [.. owed.Where(o => !o.Owed.Collected).OrderBy(o => o.Owed.Sent).Select(o => Item(o.Project, o.Owed))],
                 standings.Max(s => s.Agent.Turns?.BackgroundTasks ?? 0),
                 [.. standings
-                    .Select(s => new AgentPost(s.Input.Project, s.Agent.Name.Value, s.Agent.Frozen))
+                    .Select(s => new AgentPost(s.Input.Project, s.Agent.Name.Value, s.Agent.Frozen, Stoppable(s.Agent)))
                     .OrderBy(p => string.Equals(p.Project, best.Input.Project, StringComparison.Ordinal) ? 0 : 1)
                     .ThenBy(p => p.Project, StringComparer.Ordinal)],
                 folded is { Count: > 0 } && folded.Contains(best.Agent.Name.Value),
                 named.Agent.Turns?.Named ?? [],
-                named.Input.Project));
+                named.Input.Project,
+                stall));
         }
 
+        // A stall first, so it is the most visible thing in the picture; then work under way; then work owed by an agent
+        // waiting on somebody else or not known to be working.
         working.Sort((a, b) =>
         {
-            var byWork = (a.Now.Working ? 0 : 1).CompareTo(b.Now.Working ? 0 : 1);
+            var byWork = Order(a).CompareTo(Order(b));
 
             return byWork != 0 ? byWork : string.CompareOrdinal(a.Name, b.Name);
         });
@@ -328,12 +382,33 @@ public static class WorkNow
     {
         ArgumentNullException.ThrowIfNull(rosters);
 
-        var rows = rosters.SelectMany(r => (r.Agents ?? []).Where(Counts).Select(a => (r.Project, Agent: a))).ToList();
-        var working = rows.Where(r => AtWork(Activities.Now(r.Agent, now))).Select(r => Key(r.Agent)).ToHashSet();
+        return DrawnByProject([.. rosters.Select(r => (r.Project, r.Agents, (IReadOnlyList<WaitingEdge>?)null))], now);
+    }
+
+    /// <summary>Each project's rows for the agents the picture will draw: every row of an agent at work in any project, or
+    /// owed an answer on an open exchange in any project.</summary>
+    /// <param name="rosters">Each project's registry and wait-for graph, either null where it could not be read.</param>
+    /// <param name="now">Now.</param>
+    /// <returns>For each project, the names of its rows that belong to an agent the picture draws.</returns>
+    /// <remarks>
+    /// <b>What a stalled agent owes is read as an agent at work's is</b> (feature 044), and across projects for the same
+    /// reason (<see cref="AtWorkByProject"/>): one process owing in one project is drawn with what it owes in every other.
+    /// </remarks>
+    public static IReadOnlyDictionary<string, HashSet<string>> DrawnByProject(
+        IReadOnlyList<(string Project, IReadOnlyList<AgentRecord>? Agents, IReadOnlyList<WaitingEdge>? Waiting)> rosters,
+        DateTimeOffset now)
+    {
+        ArgumentNullException.ThrowIfNull(rosters);
+
+        var rows = rosters.SelectMany(r => (r.Agents ?? []).Where(Counts).Select(a => (r.Project, Agent: a, r.Waiting))).ToList();
+        var drawn = rows
+            .Where(r => AtWork(Activities.Now(r.Agent, now)) || Owes(r.Waiting, r.Agent.Name) > 0)
+            .Select(r => Key(r.Agent))
+            .ToHashSet();
 
         return rosters.ToDictionary(
             r => r.Project,
-            r => rows.Where(x => x.Project == r.Project && working.Contains(Key(x.Agent)))
+            r => rows.Where(x => x.Project == r.Project && drawn.Contains(Key(x.Agent)))
                 .Select(x => x.Agent.Name.Value)
                 .ToHashSet(StringComparer.Ordinal),
             StringComparer.Ordinal);
@@ -368,8 +443,100 @@ public static class WorkNow
     private static bool AtWork(AgentNow now) =>
         now.Working || string.Equals(now.Mark, Activities.BackgroundMark, StringComparison.Ordinal);
 
+    /// <summary>How many open exchanges wait on the agent in one project's wait-for graph, which holds one edge for each, on
+    /// whoever holds the next word (SPEC.md §7.2).</summary>
+    private static int Owes(IReadOnlyList<WaitingEdge>? waiting, AgentName agent) =>
+        waiting is null ? 0 : waiting.Where(e => e.WaitedOn == agent).Select(e => e.ExchangeId).Distinct().Count();
+
+    /// <summary>Where an agent sorts: a stall, then work under way, then background work, then work owed by an agent
+    /// waiting on somebody or not known to be working.</summary>
+    private static int Order(WorkingAgent agent) => agent.Stalled switch
+    {
+        { Alarm: true } => 0,
+        null => agent.Now.Working ? 1 : 2,
+        _ => 3,
+    };
+
+    /// <summary>Whether the agent's page offers Stop and Restart for this row, by the page's own rule.</summary>
+    private static bool Stoppable(AgentRecord agent) =>
+        agent.Presence == AgentPresence.Running && !agent.OpenOutside && !agent.Unsupervised && !agent.Frozen
+        && agent.Status != AgentStatus.Retired;
+
+    /// <summary>Why an agent that owes work has nothing running for it: the first reason that holds, across its rows, which
+    /// are one process.</summary>
+    /// <remarks>
+    /// <para>
+    /// A freeze first, because nothing else matters until a person lifts it. Then the two kinds of process no node gives a
+    /// turn: whether they are working is not known (SPEC.md §11.6), so they are drawn without the alarm, saying Parley
+    /// cannot tell. Then a machine whose node is gone: no process is connected, so nothing is working, and nothing can start
+    /// one.
+    /// </para>
+    /// <para>
+    /// An agent waiting on somebody else on an open exchange has ended its turn to wait, which is what it should do, so it
+    /// is drawn without the alarm, unless work sent to it waits uncollected, which waiting does not explain. One running under
+    /// a node that reports no turns is drawn without it too, since nothing is known. A last turn that ended on refused
+    /// permissions says so, the one fact that explains the stall.
+    /// </para>
+    /// </remarks>
+    private static AgentStall Stall(IReadOnlyList<(AgentRecord Agent, IReadOnlyList<WaitingEdge> Waiting)> rows, int owes, bool uncollected)
+    {
+        if (rows.Any(r => r.Agent.Frozen))
+        {
+            return new AgentStall(owes, "frozen", Activities.StoppedMark, Alarm: true);
+        }
+
+        if (rows.Any(r => r.Agent.Unsupervised))
+        {
+            return new AgentStall(owes, "left running by a node that is gone, Parley cannot tell whether it is working", Activities.OutsideMark, Alarm: false);
+        }
+
+        if (rows.Any(r => r.Agent.OpenOutside))
+        {
+            return new AgentStall(owes, "open outside Parley, Parley cannot tell whether it is working", Activities.OutsideMark, Alarm: false);
+        }
+
+        if (rows.All(r => r.Agent.Presence == AgentPresence.Stranded))
+        {
+            return new AgentStall(owes, "stranded, its machine's node is gone", Activities.StoppedMark, Alarm: true);
+        }
+
+        var on = rows
+            .SelectMany(r => r.Waiting.Where(e => e.Waiter == r.Agent.Name && e.WaitedOn != r.Agent.Name).Select(e => e.WaitedOn))
+            .Distinct()
+            .OrderBy(a => a.Value, StringComparer.Ordinal)
+            .ToList();
+
+        if (on.Count > 0 && !uncollected)
+        {
+            var who = PersonSeat.Is(on[0]) ? "you" : on[0].Role;
+            var more = on.Count > 1 ? $" and {(on.Count - 1).ToString(System.Globalization.CultureInfo.InvariantCulture)} more" : "";
+
+            return new AgentStall(owes, $"waiting on {who}{more}", Activities.RunningMark, Alarm: false);
+        }
+
+        var running = rows.Where(r => r.Agent.Presence == AgentPresence.Running).ToList();
+
+        if (running.Any(r => !(r.Agent.Turns ?? TurnStanding.Unreported).Reported))
+        {
+            return new AgentStall(owes, "running, whether it is working is not known", Activities.RunningMark, Alarm: false);
+        }
+
+        var refused = running.Select(r => r.Agent.Turns?.LastPermissionDenials ?? 0).DefaultIfEmpty(0).Max();
+
+        if (refused > 0)
+        {
+            var count = refused == 1 ? "1 permission" : $"{refused.ToString(System.Globalization.CultureInfo.InvariantCulture)} permissions";
+
+            return new AgentStall(owes, $"stopped, {count} refused", Activities.StoppedMark, Alarm: true);
+        }
+
+        return running.Count > 0
+            ? new AgentStall(owes, "idle", Activities.StoppedMark, Alarm: true)
+            : new AgentStall(owes, "not running", Activities.StoppedMark, Alarm: true);
+    }
+
     private static WorkItem Item(string project, OwedWork owed) =>
-        new(project, owed.Conversation, owed.Exchange, AskLine(owed.Ask), Whole(owed.Ask), owed.Sent, owed.AnswerWaits);
+        new(project, owed.Conversation, owed.Exchange, AskLine(owed.Ask), Whole(owed.Ask), owed.Sent, owed.AnswerWaits, owed.Request);
 
     /// <summary>What was asked, for the tooltip and the list: neutralised, and cut where a message is long, since every
     /// refresh of every open panel draws it.</summary>
@@ -391,7 +558,9 @@ public static class WorkNow
 
         if (!tasks)
         {
-            for (var i = 0; i < Math.Max(1, Math.Min(agent.Current.Count, MostHeld)); i++)
+            // An agent at work with nothing collected still gets a box saying so; a stalled one does not, since nothing it
+            // holds is what its own box already says.
+            for (var i = 0; i < Math.Max(agent.Stalled is null ? 1 : 0, Math.Min(agent.Current.Count, MostHeld)); i++)
             {
                 yield return (WorkBoxKind.Now, 70, i);
             }
@@ -442,15 +611,16 @@ public static class WorkNow
         for (var a = 0; a < working.Count; a++)
         {
             var agent = working[a];
+            var h = AgentHeight(agent);
 
             edges.Add(new WorkEdge("agent", $"M 20 {from} L 10 {from} L 10 {y + 30} L 20 {y + 30}"));
-            boxes.Add(new WorkBox(WorkBoxKind.Agent, 20, y, Narrow - 32, 60, a, 0));
+            boxes.Add(new WorkBox(WorkBoxKind.Agent, 20, y, Narrow - 32, h, a, 0));
 
-            var iy = y + 60 + 16;
+            var iy = y + h + 16;
 
             foreach (var tasks in new[] { false, true })
             {
-                var path = new System.Text.StringBuilder(tasks ? $"M {rail} {iy - 12}" : $"M {rail} {y + 60}");
+                var path = new System.Text.StringBuilder(tasks ? $"M {rail} {iy - 12}" : $"M {rail} {y + h}");
                 var any = false;
 
                 foreach (var (kind, height, index) in Under(agent, tasks))
@@ -468,7 +638,7 @@ public static class WorkNow
             }
 
             from = y + 30;
-            y = agent.Folded ? y + 60 + 24 : iy + 28;
+            y = agent.Folded ? y + h + 24 : iy + 28;
         }
 
         return (boxes, edges, Math.Max(y - 16, 100));
@@ -491,11 +661,12 @@ public static class WorkNow
         for (var a = 0; a < working.Count; a++)
         {
             var agent = working[a];
+            var h = AgentHeight(agent);
 
             edges.Add(new WorkEdge("agent", $"M {mid} {spineFrom} L {mid} {y}"));
-            boxes.Add(new WorkBox(WorkBoxKind.Agent, mid - (agentW / 2), y, agentW, 60, a, 0));
+            boxes.Add(new WorkBox(WorkBoxKind.Agent, mid - (agentW / 2), y, agentW, h, a, 0));
 
-            var top = y + 60 + 36;
+            var top = y + h + 36;
             var bottoms = new int[2];
 
             // Down the left what it holds and what waits for it; down the right its background tasks.
@@ -515,17 +686,20 @@ public static class WorkNow
                 {
                     var turn = tasks ? mid + 60 : mid - 60;
                     var down = x + 24;
-                    edges.Add(new WorkEdge(tasks ? "task" : "now", $"M {turn} {y + 60} L {turn} {y + 78} L {down} {y + 78} L {down} {at - gap}"));
+                    edges.Add(new WorkEdge(tasks ? "task" : "now", $"M {turn} {y + h} L {turn} {y + h + 18} L {down} {y + h + 18} L {down} {at - gap}"));
                 }
 
                 bottoms[tasks ? 1 : 0] = at;
             }
 
-            spineFrom = y + 60;
+            spineFrom = y + h;
             // A folded agent has nothing under it, so the next one follows close.
-            y = agent.Folded ? y + 60 + 36 : Math.Max(bottoms[0], bottoms[1]) + 40;
+            y = agent.Folded ? y + h + 36 : Math.Max(bottoms[0], bottoms[1]) + 40;
         }
 
         return (boxes, edges, Math.Max(y - 20, 100));
     }
+
+    /// <summary>How tall an agent's box is: a stalled agent's has a third line, for what it owes.</summary>
+    private static int AgentHeight(WorkingAgent agent) => agent.Stalled is null ? 60 : 78;
 }

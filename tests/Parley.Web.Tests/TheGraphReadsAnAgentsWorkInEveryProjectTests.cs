@@ -94,7 +94,8 @@ public sealed class TheGraphReadsAnAgentsWorkInEveryProjectTests
         var fragment = await GraphAsync(console);
 
         Assert.Contains(">Task 1</text>", fragment, StringComparison.Ordinal);
-        Assert.Contains("<a href=\"/Projects/Agent?project=shop&amp;agent=billing%40pc\"><text", fragment, StringComparison.Ordinal);
+        // The agent's page is its menu's first entry (feature 044), in the project it is busiest in.
+        Assert.Contains("<a class=\"pg-menu-item\" href=\"/Projects/Agent?project=shop&amp;agent=billing%40pc\">", fragment, StringComparison.Ordinal);
 
         const string There = "href=\"/Projects/Agent?project=warehouse&amp;agent=billing%40pc#background-work\"";
 

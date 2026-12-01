@@ -1,0 +1,62 @@
+// Feature 044: stalled agents drawn first, and the menu each node opens, on a desktop and a phone.
+{
+  "theme": "light",
+  "scale": 1,
+  "maximumBytes": 0,
+  "shots": [
+    {
+      "file": "graph-stalled-desktop.png",
+      "width": 1440,
+      "height": 1000,
+      "path": "/Projects/Agents?project={project}",
+      "shows": "The graph pinned open: billing (idle) and inventory (frozen) owe work nothing is doing, drawn first in the error colours.",
+      "graph": true,
+      "actions": [ { "pause": 1200 } ]
+    },
+    {
+      "file": "graph-agent-menu-desktop.png",
+      "width": 1440,
+      "height": 1000,
+      "path": "/Projects/Agents?project={project}",
+      "shows": "billing's menu open beside it: its page, a Request, Stop and Restart after its turn, Freeze, ownership, conversations.",
+      "graph": true,
+      "actions": [ { "pause": 1200 }, { "click": "[data-pg-node='a:shop:billing@devbox']" }, { "pause": 300 } ]
+    },
+    {
+      "file": "graph-work-menu-desktop.png",
+      "width": 1440,
+      "height": 1000,
+      "path": "/Projects/Agents?project={project}",
+      "shows": "A queued exchange's menu: open it at the exchange, move it, spin off from it.",
+      "graph": true,
+      "actions": [ { "pause": 1200 }, { "click": "[data-pg-node^='x:shop:'] >> nth=0" }, { "pause": 300 } ]
+    },
+    {
+      "file": "graph-request-desktop.png",
+      "width": 1440,
+      "height": 1000,
+      "path": "/Projects/Agents?project={project}",
+      "shows": "Send it a Request opened in billing's menu: name the conversation, then Start opens it with billing ticked.",
+      "graph": true,
+      "actions": [ { "pause": 1200 }, { "click": "[data-pg-node='a:shop:billing@devbox']" }, { "click": ".pg-menu:not([hidden]) .pg-ask > summary" }, { "pause": 300 } ]
+    },
+    {
+      "file": "graph-stalled-phone.png",
+      "width": 390,
+      "height": 844,
+      "path": "/Projects/Agents?project={project}",
+      "shows": "The graph on a phone: the stalled agents first.",
+      "graph": false,
+      "actions": [ { "click": ".rail-more > summary" }, { "click": "[data-pg-open]" }, { "pause": 1200 } ]
+    },
+    {
+      "file": "graph-agent-sheet-phone.png",
+      "width": 390,
+      "height": 844,
+      "path": "/Projects/Agents?project={project}",
+      "shows": "inventory tapped on a phone: its menu as a bottom sheet, Unfreeze and no Stop.",
+      "graph": false,
+      "actions": [ { "click": ".rail-more > summary" }, { "click": "[data-pg-open]" }, { "pause": 1200 }, { "click": "[data-pg-node='a:shop:inventory@devbox']" }, { "pause": 300 } ]
+    }
+  ]
+}

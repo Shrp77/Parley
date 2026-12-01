@@ -5,27 +5,62 @@
 @{
     Layout = null;
     var picture = Model.Picture;
-    static string Enc(string value) => Uri.EscapeDataString(value);
     static string Plural(int n, string one, string many) => n == 1 ? $"1 {one}" : $"{n} {many}";
-    // The agent's page in the project that named its tasks, where every one of them is listed.
-    static string TaskPage(WorkingAgent agent)
-    {
-        var post = agent.Posts.FirstOrDefault(p => p.Project == agent.TasksProject) ?? agent.Posts[0];
-        return $"/Projects/Agent?project={Uri.EscapeDataString(post.Project)}&agent={Uri.EscapeDataString(post.Name)}";
-    }
-    // One task's place on that page: its page of twenty, and its row.
+    // One task's place on the agent's page: its page of twenty, and its row.
     static string AtTask(WorkingAgent agent, int index, string id) =>
-        $"{TaskPage(agent)}&tasks={(index / TaskWords.MostListed) + 1}#task-{Uri.EscapeDataString(id)}";
+        $"{GraphMenus.TaskPage(agent)}&tasks={(index / TaskWords.MostListed) + 1}#task-{Uri.EscapeDataString(id)}";
+    static string Conversation(WorkItem item) => $"/Conversations/Detail?project={Uri.EscapeDataString(item.Project)}&id={Uri.EscapeDataString(item.Conversation)}";
     var hiddenWords = picture.Hidden == 0 ? null : $"{Plural(picture.Hidden, "agent", "agents")} not working {(picture.Hidden == 1 ? "is" : "are")} hidden";
-    var workingWords = Plural(picture.Working.Count, "agent", "agents") + " working";
+    var stalls = picture.Working.Count(a => a.Stalled is { Alarm: true });
+    var owing = picture.Working.Count(a => a.Stalled is { Alarm: false });
+    var atWork = picture.Working.Count(a => a.Stalled is null);
+    // The root's line: what nothing is doing first, as the picture draws it.
+    var rootWords = string.Join(" · ", new[]
+    {
+        stalls > 0 ? $"{stalls} stalled" : null,
+        atWork > 0 || stalls + owing == 0 ? Plural(atWork, "agent", "agents") + " working" : null,
+        owing > 0 ? $"{owing} waiting" : null,
+        picture.Hidden > 0 ? $"{picture.Hidden} hidden" : null,
+    }.Where(w => w is not null));
     var filtered = Model.ChosenProjects.Count + Model.ChosenAgents.Count > 0;
     // The list is redrawn on every refresh, so its queue is bounded too; the rest is counted.
     const int ListedQueued = 20;
+    // A box the person can select, and so has a menu: what each box stands for, or null for one that only counts.
+    WorkItem? ItemOf(WorkBox box, WorkingAgent? agent) => box.Kind switch
+    {
+        WorkBoxKind.Now when agent is not null && box.Index < agent.Current.Count => agent.Current[box.Index],
+        WorkBoxKind.Queued when agent is not null => agent.Queued[box.Index],
+        _ => null,
+    };
+    bool HasMenu(WorkBox box, WorkingAgent? agent) =>
+        box.Kind is WorkBoxKind.Root or WorkBoxKind.Agent or WorkBoxKind.Task || ItemOf(box, agent) is not null;
+    // What a screen reader is told a node is; its menu then says what can be done with it.
+    string NodeLabel(WorkBox box, WorkingAgent? agent)
+    {
+        var item = ItemOf(box, agent);
+        return box.Kind switch
+        {
+            WorkBoxKind.Root => $"Parley, now: {rootWords}",
+            WorkBoxKind.Agent => $"{agent!.Name}: {agent.Now.Words}",
+            WorkBoxKind.Task => $"Background task of {agent!.Name}: {TaskWords.Name(agent.TaskAt(box.Index))}",
+            _ when item is not null => $"{(box.Kind == WorkBoxKind.Queued ? (item.AnswerWaits ? $"Reply waits {box.Index + 1}" : $"Queued {box.Index + 1}") : agent!.Stalled is null ? "Held now" : "Held")}, {item.Project}, {item.Conversation}, exchange #{item.Exchange}{(item.Ask.Length > 0 ? ": " + item.Ask : "")}",
+            _ => "",
+        };
+    }
+    // Found again after a refresh by what it stands for, so the focus stays on it.
+    string NodeKey(WorkBox box, WorkingAgent? agent) => box.Kind switch
+    {
+        WorkBoxKind.Root => "root",
+        // By the project it is busiest in and its name there: two repositories may share a name in two projects.
+        WorkBoxKind.Agent => $"a:{agent!.Posts[0].Project}:{agent.Name}",
+        WorkBoxKind.Task => $"t:{agent!.Posts[0].Project}:{agent.Name}:{box.Index}",
+        _ => $"x:{ItemOf(box, agent)!.Project}:{ItemOf(box, agent)!.Exchange}",
+    };
 }
-@* What is being worked on now (spec 041, reworked by feature 042 from the person's feedback). A fragment: the console's script
-   puts it in the panel, sends the filter's choices back and moves and zooms the picture. Every fact in the picture is also in
-   the list after it, so nothing depends on seeing a colour, a line or the picture at all. Freezing every agent in a project is
-   on the project's Agents page. *@
+@* What is being worked on now, and what is owed that nothing is doing (spec 041, reworked by features 042 and 044). A
+   fragment: the console's script puts it in the panel, sends the filter's choices back, moves and zooms the picture and
+   opens each node's menu. Every fact in the picture is also in the list after it, so nothing depends on seeing a colour, a
+   line or the picture at all. Freezing every agent in a project is on the project's Agents page. *@
 <div class="pg" data-asof="@Model.AsOf.ToString("O")">
     <div class="pg-filters">
         <details class="pg-filter" data-pg-keep="filter">
@@ -73,48 +108,67 @@
 
     @if (picture.Working.Count == 0)
     {
-        <p class="pg-empty">Nothing is being worked on right now@(filtered ? " in what is chosen" : "").@(hiddenWords is null ? "" : $" {hiddenWords}.")</p>
+        <p class="pg-empty">Nothing is being worked on right now@(filtered ? " in what is chosen" : ""), and no agent@(filtered ? " there" : "") owes work.@(hiddenWords is null ? "" : $" {hiddenWords}.")</p>
     }
     else
     {
         <div class="pg-stage">
         <div class="pg-canvas" tabindex="0" data-w="@picture.Width" data-h="@picture.Height"
              aria-label="The picture of what is being worked on. Drag or use the arrow keys to move it; plus and minus zoom.">
-            <svg class="pg-svg" viewBox="0 0 @picture.Width @picture.Height" role="img" preserveAspectRatio="xMinYMin meet"
-                 aria-label="Each working agent, what it holds, what waits for it and its background tasks. The same facts follow as a list.">
+            @* A group, not an image, so each node is a button a screen reader can reach; each says what it is. *@
+            <svg class="pg-svg" viewBox="0 0 @picture.Width @picture.Height" role="group" preserveAspectRatio="xMinYMin meet"
+                 aria-label="Each agent drawn, what it holds, what waits for it and its background tasks. Select one for what you can do with it. The same facts follow as a list.">
                 @foreach (var edge in picture.Edges)
                 {
                     <path class="pg-edge pg-edge-@edge.Kind" d="@edge.Path" />
                 }
-                @foreach (var box in picture.Boxes)
+                @for (var n = 0; n < picture.Boxes.Count; n++)
                 {
+                    var box = picture.Boxes[n];
                     var agent = box.Agent is { } a ? picture.Working[a] : null;
                     var x = box.X;
                     var y = box.Y;
+                    var menu = HasMenu(box, agent);
 
                     @switch (box.Kind)
                     {
                         case WorkBoxKind.Root:
                             <g class="pg-node pg-root">
-                                <rect x="@x" y="@y" width="@box.Width" height="@box.Height" rx="14" />
-                                <text x="@(x + (box.Width / 2))" y="@(y + 23)" text-anchor="middle" class="pg-title">Parley, now</text>
-                                <text x="@(x + (box.Width / 2))" y="@(y + 41)" text-anchor="middle" class="pg-sub">@workingWords@(picture.Hidden > 0 ? $" · {picture.Hidden} hidden" : "")</text>
+                                <g class="pg-hit" role="button" tabindex="0" aria-haspopup="dialog" aria-expanded="false" aria-controls="pg-m-@n" aria-label="@NodeLabel(box, agent)" data-pg-node="@NodeKey(box, agent)">
+                                    <rect x="@x" y="@y" width="@box.Width" height="@box.Height" rx="14" />
+                                    <text x="@(x + (box.Width / 2))" y="@(y + 23)" text-anchor="middle" class="pg-title">Parley, now</text>
+                                    <text x="@(x + (box.Width / 2))" y="@(y + 41)" text-anchor="middle" class="pg-sub">@rootWords</text>
+                                </g>
                             </g>
                             break;
                         case WorkBoxKind.Agent:
-                            var home = agent!.Posts[0];
-                            var frozen = agent.Posts.Any(p => p.Frozen);
+                            var frozen = agent!.Posts.Any(p => p.Frozen);
                             var under = agent.Current.Count + agent.Queued.Count + agent.Background;
                             var fx = x + box.Width - 40;
                             var fy = y + 14;
-                            <g class="pg-node pg-agent@(frozen ? " pg-frozen" : "")">
-                                <title>@agent.Name: @agent.Now.Words</title>
-                                <rect x="@x" y="@y" width="@box.Width" height="@box.Height" rx="14" />
-                                <a href="/Projects/Agent?project=@Enc(home.Project)&amp;agent=@Enc(home.Name)"><text x="@(x + 16)" y="@(y + 25)" class="pg-title">@WorkNow.NameLine(agent.Name)</text></a>
-                                <text x="@(x + 16)" y="@(y + 45)" class="pg-sub">@agent.Now.Words@(agent.Posts.Count > 1 ? $" · {agent.Posts.Count} projects" : "")@(agent.Folded ? $" · {Plural(under, "item", "items")} folded" : "")</text>
-                                @* Folds what is under the agent, or opens it again; the name is the link to the agent's page.
-                                   Folding changes only the picture, which a screen reader reads as one image; the list holds
-                                   everything either way. *@
+                            var stall = agent.Stalled;
+                            <g class="pg-node pg-agent@(frozen ? " pg-frozen" : "")@(stall is { Alarm: true } ? " pg-stalled" : stall is not null ? " pg-owing" : "")">
+                                <g class="pg-hit" role="button" tabindex="0" aria-haspopup="dialog" aria-expanded="false" aria-controls="pg-m-@n" aria-label="@NodeLabel(box, agent)" data-pg-node="@NodeKey(box, agent)">
+                                    <title>@agent.Name: @agent.Now.Words</title>
+                                    <rect x="@x" y="@y" width="@box.Width" height="@box.Height" rx="14" />
+                                    <text x="@(x + 16)" y="@(y + 25)" class="pg-title">@WorkNow.NameLine(agent.Name)</text>
+                                    @* In a group of its own: Razor takes a bare text element in a branch as its own tag. *@
+                                    @if (stall is null)
+                                    {
+                                        <g><text x="@(x + 16)" y="@(y + 45)" class="pg-sub">@agent.Now.Words@(agent.Posts.Count > 1 ? $" · {agent.Posts.Count} projects" : "")@(agent.Folded ? $" · {Plural(under, "item", "items")} folded" : "")</text></g>
+                                    }
+                                    else
+                                    {
+                                        @* Why nothing is doing it, then what it owes, in capitals like every tag, so the stall reads
+                                           at a glance; the whole sentence is in the tooltip and the list. *@
+                                        <g>
+                                            <text x="@(x + 16)" y="@(y + 45)" class="pg-sub">@stall.Mark @WorkNow.NameLine(stall.Reason)@(agent.Posts.Count > 1 ? $" · {agent.Posts.Count} projects" : "")</text>
+                                            <text x="@(x + 16)" y="@(y + 64)" class="pg-stall-tag">@stall.Tag@(agent.Folded ? $" · {Plural(under, "item", "items")} folded".ToUpperInvariant() : "")</text>
+                                        </g>
+                                    }
+                                </g>
+                                @* Folds what is under the agent, or opens it again; a button of its own beside the node's, never
+                                   inside it. Folding changes only the picture; the list holds everything either way. *@
                                 <g class="pg-fold" role="button" tabindex="0" data-pg-fold="@agent.Name" aria-expanded="@(agent.Folded ? "false" : "true")"
                                    aria-label="@(agent.Folded ? "Show" : "Hide") what is under @agent.Name">
                                     <title>@(agent.Folded ? "Show" : "Hide") what is under it</title>
@@ -124,7 +178,7 @@
                             </g>
                             break;
                         case WorkBoxKind.Now:
-                            var held = box.Index < agent!.Current.Count ? agent.Current[box.Index] : null;
+                            var held = ItemOf(box, agent);
                             @if (held is null)
                             {
                                 <g class="pg-node pg-now">
@@ -137,51 +191,49 @@
                             }
                             else
                             {
-                                <g class="pg-node pg-now">
-                                    <title>@held.Project, @held.Conversation, exchange #@held.Exchange: @held.Whole</title>
-                                    <rect x="@x" y="@y" width="@box.Width" height="@box.Height" rx="12" />
-                                    <text x="@(x + 14)" y="@(y + 22)" class="pg-tag">NOW · @held.Project</text>
-                                    <a href="/Conversations/Detail?project=@Enc(held.Project)&amp;id=@Enc(held.Conversation)"><text x="@(x + 14)" y="@(y + 42)" class="pg-title">@WorkNow.NameLine(held.Conversation) <tspan class="pg-sub">#@held.Exchange</tspan></text></a>
-                                    <text x="@(x + 14)" y="@(y + 59)" class="pg-sub">@(held.Ask.Length > 0 ? held.Ask : "What was asked could not be read")</text>
+                                <g class="pg-node pg-now@(agent!.Stalled is null ? "" : " pg-held")">
+                                    <g class="pg-hit" role="button" tabindex="0" aria-haspopup="dialog" aria-expanded="false" aria-controls="pg-m-@n" aria-label="@NodeLabel(box, agent)" data-pg-node="@NodeKey(box, agent)">
+                                        <title>@held.Project, @held.Conversation, exchange #@held.Exchange: @held.Whole</title>
+                                        <rect x="@x" y="@y" width="@box.Width" height="@box.Height" rx="12" />
+                                        <text x="@(x + 14)" y="@(y + 22)" class="pg-tag">@(agent.Stalled is null ? "NOW" : "HELD") · @held.Project</text>
+                                        <text x="@(x + 14)" y="@(y + 42)" class="pg-title">@WorkNow.NameLine(held.Conversation) <tspan class="pg-sub">#@held.Exchange</tspan></text>
+                                        <text x="@(x + 14)" y="@(y + 59)" class="pg-sub">@(held.Ask.Length > 0 ? held.Ask : "What was asked could not be read")</text>
+                                    </g>
                                 </g>
                             }
                             break;
                         case WorkBoxKind.Queued:
-                            var waits = agent!.Queued[box.Index];
+                            var waits = ItemOf(box, agent)!;
                             <g class="pg-node pg-queued">
-                                <title>@waits.Project, @waits.Conversation, exchange #@waits.Exchange, @(waits.AnswerWaits ? "a reply waits, not collected yet" : "not collected yet"): @waits.Whole</title>
-                                <rect x="@x" y="@y" width="@box.Width" height="@box.Height" rx="12" />
-                                <text x="@(x + 14)" y="@(y + 21)" class="pg-tag">@(waits.AnswerWaits ? "REPLY WAITS" : "QUEUED") @(box.Index + 1) · @waits.Project</text>
-                                <a href="/Conversations/Detail?project=@Enc(waits.Project)&amp;id=@Enc(waits.Conversation)"><text x="@(x + 14)" y="@(y + 40)" class="pg-title">@WorkNow.NameLine(waits.Conversation) <tspan class="pg-sub">#@waits.Exchange</tspan></text></a>
-                                <text x="@(x + 14)" y="@(y + 56)" class="pg-sub">@(waits.Ask.Length > 0 ? waits.Ask : "What was asked could not be read")</text>
+                                <g class="pg-hit" role="button" tabindex="0" aria-haspopup="dialog" aria-expanded="false" aria-controls="pg-m-@n" aria-label="@NodeLabel(box, agent)" data-pg-node="@NodeKey(box, agent)">
+                                    <title>@waits.Project, @waits.Conversation, exchange #@waits.Exchange, @(waits.AnswerWaits ? "a reply waits, not collected yet" : "not collected yet"): @waits.Whole</title>
+                                    <rect x="@x" y="@y" width="@box.Width" height="@box.Height" rx="12" />
+                                    <text x="@(x + 14)" y="@(y + 21)" class="pg-tag">@(waits.AnswerWaits ? "REPLY WAITS" : "QUEUED") @(box.Index + 1) · @waits.Project</text>
+                                    <text x="@(x + 14)" y="@(y + 40)" class="pg-title">@WorkNow.NameLine(waits.Conversation) <tspan class="pg-sub">#@waits.Exchange</tspan></text>
+                                    <text x="@(x + 14)" y="@(y + 56)" class="pg-sub">@(waits.Ask.Length > 0 ? waits.Ask : "What was asked could not be read")</text>
+                                </g>
                             </g>
                             break;
                         case WorkBoxKind.Task:
                             @* Named by the agent where it said, else by the runner; its words are plain text, drawn encoded and
-                               never as markup. What is followed is the link, drawn as where it goes (a web address by its host),
-                               never the name the agent chose. *@
+                               never as markup. What is followed is the link, in the menu, drawn as where it goes (a web address
+                               by its host), never the name the agent chose. *@
                             var task = agent!.TaskAt(box.Index);
                             var taskName = TaskWords.Name(task);
-                            var taskLink = task?.Link is { } l ? TaskLinks.Href(l, agent.TasksProject, AtTask(agent, box.Index, task.Id)) : default;
                             <g class="pg-node pg-task">
-                                <title>@taskName@(task?.Description is { Length: > 0 } said ? ": " + said : "")@(task?.Link is { } shown ? $" ({TaskWords.Link(shown)})" : "")</title>
-                                <rect x="@x" y="@y" width="@box.Width" height="@box.Height" rx="12" />
-                                @if (taskLink.Href is { } href)
-                                {
-                                    <a href="@href" target="@(taskLink.External ? "_blank" : null)" rel="@(taskLink.External ? "noopener noreferrer" : null)"><text x="@(x + 14)" y="@(y + 18)" class="pg-tag">BACKGROUND · @WorkNow.NameLine(TaskWords.Where(task!.Link!))</text></a>
-                                }
-                                else
-                                {
-                                    <g><text x="@(x + 14)" y="@(y + 18)" class="pg-tag">BACKGROUND</text></g>
-                                }
-                                <text x="@(x + 14)" y="@(y + 35)" class="pg-title">@WorkNow.NameLine(taskName)</text>
+                                <g class="pg-hit" role="button" tabindex="0" aria-haspopup="dialog" aria-expanded="false" aria-controls="pg-m-@n" aria-label="@NodeLabel(box, agent)" data-pg-node="@NodeKey(box, agent)">
+                                    <title>@taskName@(task?.Description is { Length: > 0 } said ? ": " + said : "")@(task?.Link is { } shown ? $" ({TaskWords.Link(shown)})" : "")</title>
+                                    <rect x="@x" y="@y" width="@box.Width" height="@box.Height" rx="12" />
+                                    <text x="@(x + 14)" y="@(y + 18)" class="pg-tag">BACKGROUND@(task?.Link is { } at ? " · " + WorkNow.NameLine(TaskWords.Where(at)) : "")</text>
+                                    <text x="@(x + 14)" y="@(y + 35)" class="pg-title">@WorkNow.NameLine(taskName)</text>
+                                </g>
                             </g>
                             break;
                         case WorkBoxKind.MoreTasks:
                             <g class="pg-node pg-more">
                                 <title>Every background task, on its page</title>
                                 <rect x="@x" y="@y" width="@box.Width" height="@box.Height" rx="10" />
-                                <a href="@TaskPage(agent!)#background-work"><text x="@(x + 14)" y="@(y + 20)" class="pg-sub">@Plural(box.Index, "more background task", "more background tasks"): see all</text></a>
+                                <a href="@GraphMenus.TaskPage(agent!)#background-work"><text x="@(x + 14)" y="@(y + 20)" class="pg-sub">@Plural(box.Index, "more background task", "more background tasks"): see all</text></a>
                             </g>
                             break;
                         default:
@@ -216,6 +268,83 @@
                 <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 12h14" /></svg>
             </button>
         </div>
+        @* Each node's menu (feature 044), drawn hidden; the script opens one beside its node, or as a sheet from the bottom
+           on a phone. Every entry is a link to a page that already does the thing and asks there first; the one form names
+           a conversation and goes to it with a GET, so nothing here changes anything by itself. *@
+        <div class="pg-menus">
+            <div class="pg-scrim" data-pg-scrim hidden></div>
+            @for (var n = 0; n < picture.Boxes.Count; n++)
+            {
+                var box = picture.Boxes[n];
+                var agent = box.Agent is { } a ? picture.Working[a] : null;
+
+                if (!HasMenu(box, agent))
+                {
+                    continue;
+                }
+
+                var item = ItemOf(box, agent);
+                var heading = box.Kind switch
+                {
+                    WorkBoxKind.Root => "Parley",
+                    WorkBoxKind.Agent => agent!.Name,
+                    WorkBoxKind.Task => TaskWords.Name(agent!.TaskAt(box.Index)),
+                    _ => $"{item!.Conversation} #{item.Exchange}",
+                };
+                var sub = box.Kind switch
+                {
+                    WorkBoxKind.Root => rootWords,
+                    WorkBoxKind.Agent => agent!.Now.Words,
+                    WorkBoxKind.Task => $"Background work of {agent!.Name}",
+                    _ => $"{(box.Kind == WorkBoxKind.Queued ? "Queued for" : "Held by")} {agent!.Name}, in {item!.Project}",
+                };
+                var entries = box.Kind switch
+                {
+                    WorkBoxKind.Root => GraphMenus.Root(picture.Projects),
+                    WorkBoxKind.Agent => GraphMenus.Agent(agent!),
+                    WorkBoxKind.Task => GraphMenus.Task(agent!, agent!.TaskAt(box.Index), agent.TaskAt(box.Index) is { } t ? AtTask(agent, box.Index, t.Id) : GraphMenus.TaskPage(agent)),
+                    _ => GraphMenus.Work(item!),
+                };
+                @* Focusable itself, so a press on a blank part of it keeps the focus inside, where Escape closes it. *@
+                <div class="pg-menu" id="pg-m-@n" role="dialog" aria-labelledby="pg-m-@n-h" tabindex="-1" data-pg-menu hidden>
+                    <div class="pg-menu-head">
+                        <h3 id="pg-m-@n-h">@WorkNow.NameLine(heading)</h3>
+                        <button type="button" class="pg-menu-close" data-pg-close aria-label="Close this menu" title="Close">
+                            <span class="icon" aria-hidden="true">close</span>
+                        </button>
+                    </div>
+                    <p class="pg-menu-sub">@sub</p>
+                    <ul class="pg-menu-list">
+                        @if (box.Kind == WorkBoxKind.Agent)
+                        {
+                            var home = agent!.Posts[0];
+                            <li><a class="pg-menu-item" href="@GraphMenus.AgentPage(agent)"><span class="icon" aria-hidden="true">description</span><span>Open its page</span></a></li>
+                            <li>
+                                <details class="pg-ask">
+                                    <summary class="pg-menu-item"><span class="icon" aria-hidden="true">add</span><span>Send it a Request</span></summary>
+                                    @* The form every New conversation uses, with this agent ticked: the conversation page opens
+                                       with nothing sent, and the person writes and sends from there. *@
+                                    <form method="get" action="/Conversations/Detail" class="pg-ask-form">
+                                        <input type="hidden" name="project" value="@home.Project" />
+                                        <input type="hidden" name="With" value="@home.Name" />
+                                        <label for="pg-ask-@n">Call the conversation</label>
+                                        <input id="pg-ask-@n" name="id" placeholder="what-it-is-about" required
+                                               maxlength="@Parley.Client.ConversationName.Longest" pattern="@Parley.Client.ConversationName.Pattern"
+                                               autocomplete="off" spellcheck="false" aria-describedby="pg-ask-@n-rule" />
+                                        <button type="submit">Start</button>
+                                        <p id="pg-ask-@n-rule" class="composer-note">@Parley.Client.ConversationName.Rule</p>
+                                    </form>
+                                </details>
+                            </li>
+                        }
+                        @foreach (var entry in entries)
+                        {
+                            <li><a class="pg-menu-item" href="@entry.Href" target="@(entry.External ? "_blank" : null)" rel="@(entry.External ? "noopener noreferrer" : null)"><span class="icon" aria-hidden="true">@entry.Icon</span><span>@entry.Label</span></a></li>
+                        }
+                    </ul>
+                </div>
+            }
+        </div>
         </div>
         @if (hiddenWords is not null)
         {
@@ -223,13 +352,14 @@
         }
     }
 
-    @* The picture's facts as words, for a screen reader and the keyboard (spec 041 FR-003). The person asked that it not be
-       shown (feature 042), so it is drawn only while the focus is in it; tabbing past the picture reaches it. *@
+    @* The picture's facts as words, for a screen reader and the keyboard (spec 041 FR-003), with what each node's menu offers
+       as links. The person asked that it not be shown (feature 042), so it is drawn only while the focus is in it; tabbing
+       past the picture reaches it. *@
     <section class="pg-list" aria-label="What is being worked on, as a list">
         <h2 class="pg-list-head">What is being worked on, as a list</h2>
         @if (picture.Working.Count == 0)
         {
-            <p>No agent is working.</p>
+            <p>No agent is working, and none owes work.</p>
         }
         @foreach (var agent in picture.Working)
         {
@@ -242,7 +372,7 @@
                 }
                 @foreach (var held in agent.Current.Take(ListedQueued))
                 {
-                    <li>Holds: <a href="/Conversations/Detail?project=@Enc(held.Project)&amp;id=@Enc(held.Conversation)">@held.Project, @held.Conversation</a>, exchange #@held.Exchange@(held.Whole.Length > 0 ? ": " + held.Whole : "")</li>
+                    <li>Holds: <a href="@Conversation(held)">@held.Project, @held.Conversation</a>, exchange #@held.Exchange@(held.Whole.Length > 0 ? ": " + held.Whole : "") <span class="pg-acts-inline">@foreach (var entry in GraphMenus.Work(held)) {<a href="@entry.Href">@entry.Label</a> }</span></li>
                 }
                 @if (agent.Current.Count > ListedQueued)
                 {
@@ -251,7 +381,7 @@
                 @for (var n = 0; n < Math.Min(agent.Queued.Count, ListedQueued); n++)
                 {
                     var waits = agent.Queued[n];
-                    <li>Queued @(n + 1), @(waits.AnswerWaits ? "a reply waits, not collected yet" : "not collected yet"): <a href="/Conversations/Detail?project=@Enc(waits.Project)&amp;id=@Enc(waits.Conversation)">@waits.Project, @waits.Conversation</a>, exchange #@waits.Exchange@(waits.Whole.Length > 0 ? ": " + waits.Whole : "")</li>
+                    <li>Queued @(n + 1), @(waits.AnswerWaits ? "a reply waits, not collected yet" : "not collected yet"): <a href="@Conversation(waits)">@waits.Project, @waits.Conversation</a>, exchange #@waits.Exchange@(waits.Whole.Length > 0 ? ": " + waits.Whole : "") <span class="pg-acts-inline">@foreach (var entry in GraphMenus.Work(waits)) {<a href="@entry.Href">@entry.Label</a> }</span></li>
                 }
                 @if (agent.Queued.Count > ListedQueued)
                 {
@@ -278,14 +408,14 @@
                 }
                 @if (agent.Background > TaskWords.MostListed)
                 {
-                    <li><a href="@TaskPage(agent)#background-work">Every background task, on its page.</a></li>
+                    <li><a href="@GraphMenus.TaskPage(agent)#background-work">Every background task, on its page.</a></li>
                 }
             </ul>
             <p class="pg-acts">
-                @foreach (var post in agent.Posts)
+                <a href="@GraphMenus.AgentPage(agent)">Open its page</a>
+                @foreach (var entry in GraphMenus.Agent(agent))
                 {
-                    var project = Enc(post.Project);
-                    <a href="/Projects/Act?project=@project&amp;action=@(post.Frozen ? "unfreeze" : "freeze")&amp;subject=@Enc(post.Name)">@(post.Frozen ? "Unfreeze" : "Freeze") @(post.Name == agent.Name ? "" : post.Name + " ")in @post.Project</a>
+                    <a href="@entry.Href">@entry.Label</a>
                 }
             </p>
         }

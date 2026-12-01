@@ -1300,6 +1300,55 @@ body.pg-docked { padding-right: min(46rem, 100vw); }
 .pg-list:not(:focus-within) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .pg-list-head { font-size: 1rem; margin: 1rem 0 0.2rem; }
 .pg-list h3 { font-size: 0.95rem; margin: 0.8rem 0 0.2rem; }
+.pg-acts-inline a { margin-left: 0.5rem; }
+
+/* Feature 044. A node is a button that opens its menu. A stalled agent, which owes work nothing is doing, is the loudest
+   thing in the picture: error colours and a third line saying what it owes. One that owes work while it waits on
+   somebody, or whose turns nobody reports, is drawn quietly, outlined, never as a stall. */
+.pg-hit { cursor: pointer; outline: none; }
+.pg-agent.pg-stalled > .pg-hit rect { fill: var(--md-sys-color-error-container); stroke: var(--md-sys-color-error); stroke-width: 2.5; }
+.pg-agent.pg-stalled .pg-title, .pg-agent.pg-stalled .pg-sub, .pg-agent.pg-stalled .pg-stall-tag { fill: var(--md-sys-color-on-error-container); }
+.pg-agent.pg-stalled .pg-fold path { stroke: var(--md-sys-color-on-error-container); }
+.pg-agent.pg-owing > .pg-hit rect { fill: var(--md-sys-color-surface-container-high); stroke: var(--md-sys-color-outline); stroke-width: 1.4; stroke-dasharray: 6 3; }
+.pg-agent.pg-owing .pg-title, .pg-agent.pg-owing .pg-sub { fill: var(--md-sys-color-on-surface); }
+.pg-agent.pg-owing .pg-fold path { stroke: var(--md-sys-color-on-surface-variant); }
+.pg-stall-tag { font-size: 10.5px; font-weight: 800; letter-spacing: 0.06em; fill: var(--md-sys-color-on-surface-variant); }
+.pg-held rect { stroke: var(--md-sys-color-error); }
+.pg-held .pg-tag { fill: var(--md-sys-color-error); }
+.pg-node > .pg-hit:hover rect { stroke: var(--md-sys-color-primary); }
+.pg-node > .pg-hit:focus-visible rect, .pg-node > .pg-hit[aria-expanded="true"] rect { stroke: var(--md-sys-color-primary); stroke-width: 3; stroke-dasharray: none; }
+
+/* The menu: beside its node in the panel (Material 3's menu), or a bottom sheet over a scrim on a phone, where every entry
+   is at least 48px tall. */
+.pg-menu { position: absolute; z-index: 5; width: min(19rem, calc(100% - 1rem)); padding: 0.4rem 0 0.5rem; border-radius: var(--md-sys-shape-corner-medium); background: var(--md-sys-color-surface-container); box-shadow: var(--md-sys-elevation-2); color: var(--md-sys-color-on-surface); }
+.pg-menu[hidden] { display: none; }
+.pg-menu-head { display: flex; align-items: center; gap: 0.5rem; padding: 0 0.4rem 0 1rem; }
+.pg-menu-head h3 { flex: 1 1 auto; margin: 0; font: var(--md-sys-typescale-title-small); overflow-wrap: anywhere; }
+.pg-menu-close { display: grid; place-items: center; flex: none; width: 2.5rem; height: 2.5rem; min-height: 0; padding: 0; border: 0; border-radius: var(--md-sys-shape-corner-full); background: transparent; color: var(--md-sys-color-on-surface-variant); box-shadow: none; cursor: pointer; }
+.pg-menu-close:hover { background: var(--md-sys-color-surface-container-highest); }
+.pg-menu-close:focus-visible { outline: 2px solid var(--md-sys-color-primary); outline-offset: 1px; }
+.pg-menu-sub { margin: 0 1rem 0.35rem; font-size: 0.8rem; color: var(--md-sys-color-on-surface-variant); overflow-wrap: anywhere; }
+.pg-menu-list { list-style: none; margin: 0; padding: 0; }
+.pg-menu-item { display: flex; align-items: center; gap: 0.75rem; min-height: 2.75rem; padding: 0 1rem; color: inherit; text-decoration: none; cursor: pointer; font: var(--md-sys-typescale-label-large); }
+.pg-menu-item:hover { background: color-mix(in srgb, var(--md-sys-color-on-surface) 8%, transparent); }
+.pg-menu-item:focus-visible { outline: 2px solid var(--md-sys-color-primary); outline-offset: -2px; background: color-mix(in srgb, var(--md-sys-color-on-surface) 10%, transparent); }
+.pg-menu-item .icon { font-size: 1.25rem; color: var(--md-sys-color-on-surface-variant); }
+.pg-ask > summary { list-style: none; }
+.pg-ask > summary::-webkit-details-marker { display: none; }
+.pg-ask[open] > summary { background: color-mix(in srgb, var(--md-sys-color-on-surface) 6%, transparent); }
+.pg-ask-form { display: grid; grid-template-columns: 1fr auto; gap: 0.35rem 0.5rem; align-items: center; margin: 0; padding: 0.4rem 1rem 0.6rem 3rem; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
+.pg-ask-form label { grid-column: 1 / -1; font-size: 0.8rem; }
+.pg-ask-form input { min-width: 0; }
+.pg-ask-form .composer-note { grid-column: 1 / -1; margin: 0; font-size: 0.75rem; }
+.pg-menu.pg-sheet { position: fixed; left: 0; right: 0; top: auto; bottom: 0; z-index: 61; width: auto; max-height: 85vh; overflow: auto; border-radius: var(--md-sys-shape-corner-extra-large) var(--md-sys-shape-corner-extra-large) 0 0; padding-bottom: calc(0.75rem + env(safe-area-inset-bottom)); background: var(--md-sys-color-surface-container-low); box-shadow: var(--md-sys-elevation-3); }
+.pg-menu.pg-sheet::before { content: ""; display: block; width: 2rem; height: 4px; margin: 0.4rem auto 0.6rem; border-radius: 2px; background: var(--md-sys-color-on-surface-variant); opacity: 0.4; }
+.pg-menu.pg-sheet .pg-menu-item { min-height: 3rem; }
+.pg-menu.pg-sheet .pg-menu-close { width: 3rem; height: 3rem; }
+.pg-menu:focus { outline: none; }
+/* High contrast draws no stroke colour of ours, so a focused node keeps a system outline there. */
+@media (forced-colors: active) { .pg-node > .pg-hit:focus-visible { outline: 2px solid Highlight; } }
+.pg-scrim { position: fixed; inset: 0; z-index: 60; background: color-mix(in srgb, var(--md-sys-color-scrim) 32%, transparent); }
+.pg-scrim[hidden] { display: none; }
 .select-grid .row-act, .dgrid-line .row-act { margin: 0; padding: 0; border: 0; background: none; box-shadow: none; }
 .select-grid input[type=checkbox] { margin: 0; align-self: center; }
 .bulk-bar { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: center; margin: 0.5rem 0; }

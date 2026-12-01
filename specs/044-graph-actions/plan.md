@@ -59,8 +59,8 @@ src/Parley.Web/Pages/GraphMenus.cs        the entries of each node's menu, as li
 src/Parley.Web/Pages/Graph.cshtml         nodes as buttons; stalled styling; hidden menus; the list gains the entries
 src/Parley.Web/Pages/Shared/_Layout.cshtml  the graph script: open, place, sheet, keys, focus, hold the refresh
 src/Parley.Web/Brand/components.css       stalled node, node focus, menu and sheet
-tests/Parley.Client.Tests/WorkNowTests.cs
-tests/Parley.Web.Tests/TheGraphShowsStalledWorkTests.cs (new)
+tests/Parley.Client.Tests/WorkNowStallTests.cs (new)
+tests/Parley.Web.Tests/TheGraphsMenusOpenAndCloseTests.cs (new)
 tests/Parley.Web.Tests/TheGraphsMenusTests.cs (new)
 tools/Parley.Screens/rounds/044-graph-actions/ (scenario and shots)
 Directory.Build.props                     0.65.14

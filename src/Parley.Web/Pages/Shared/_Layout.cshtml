@@ -1415,8 +1415,63 @@
                 }
                 function pan(dx, dy) { var c = canvas(); if (!c) { return; } var v = view || fit(c); view = { x: v.x - (dx / v.s), y: v.y - (dy / v.s), s: v.s }; place(); }
 
+                // Each node's menu (feature 044): which is open, by its node's key and the menu's id, and whether a refresh
+                // was held back while it was. Below a phone's width it is a sheet from the bottom of the screen.
+                var opened = null;
+                var held = false;
+                var sheet = window.matchMedia("(max-width: 37.5rem)");
+                function nodeOf(k) { return body.querySelector("[data-pg-node='" + CSS.escape(k) + "']"); }
+                function shut(back) {
+                    if (!opened) { return; }
+                    var m = document.getElementById(opened.menu); var n = nodeOf(opened.node); var s = body.querySelector("[data-pg-scrim]");
+                    if (m) { m.hidden = true; m.classList.remove("pg-sheet"); m.removeAttribute("aria-modal"); }
+                    if (s) { s.hidden = true; }
+                    if (n) { n.setAttribute("aria-expanded", "false"); }
+                    opened = null;
+                    if (back && n) { n.focus({ preventScroll: true }); }
+                    // What the timer asked for while the menu was open is read now, so the picture catches up.
+                    if (held) { held = false; read(); }
+                }
+                // Beside its node: to the right where it fits, else to the left, else under it; inside the stage.
+                function beside(n, m) {
+                    var st = n.closest(".pg-stage"); if (!st) { return; }
+                    var sr = st.getBoundingClientRect(), r = n.getBoundingClientRect(), w = m.offsetWidth, h = m.offsetHeight, gap = 8;
+                    var left = r.right - sr.left + gap, top = r.top - sr.top;
+                    if (left + w > sr.width) { left = r.left - sr.left - w - gap; }
+                    if (left < 0) { left = Math.min(Math.max(0, r.left - sr.left), Math.max(0, sr.width - w)); top = r.bottom - sr.top + gap; }
+                    else { top = Math.min(top, Math.max(0, sr.height - h)); }
+                    m.style.left = Math.round(left) + "px"; m.style.top = Math.round(Math.max(0, top)) + "px";
+                }
+                function show(n) {
+                    var key = n.getAttribute("data-pg-node");
+                    // The open node pressed again closes its menu.
+                    if (opened && opened.node === key) { shut(true); return; }
+                    shut(false);
+                    var m = document.getElementById(n.getAttribute("aria-controls")); if (!m || !body.contains(m)) { return; }
+                    opened = { node: key, menu: m.id };
+                    n.setAttribute("aria-expanded", "true");
+                    m.hidden = false;
+                    if (sheet.matches) {
+                        // Over a scrim, so it is modal while it is a sheet.
+                        m.classList.add("pg-sheet"); m.setAttribute("aria-modal", "true"); m.style.left = ""; m.style.top = "";
+                        var s = body.querySelector("[data-pg-scrim]"); if (s) { s.hidden = false; }
+                    } else { beside(n, m); }
+                    var first = m.querySelector(".pg-menu-item"); if (first) { first.focus({ preventScroll: true }); }
+                }
+                // Up and down move through a menu's entries, as in any menu; Home and End go to its ends.
+                function step(m, from, key) {
+                    var items = Array.prototype.filter.call(m.querySelectorAll(".pg-menu-item"), function (i) { return i.offsetParent !== null; });
+                    if (!items.length) { return; }
+                    var at = items.indexOf(from.closest(".pg-menu-item"));
+                    var to = key === "Home" ? 0 : key === "End" ? items.length - 1
+                        : key === "ArrowDown" ? (at + 1) % items.length : (at <= 0 ? items.length - 1 : at - 1);
+                    items[to].focus();
+                }
+
                 var pointers = {};
                 var spread = 0;
+                // Whether the press that ends in this click moved the picture: a drag is not a click on a node.
+                var dragged = false;
                 // The zoom buttons' handle, dragged: the pointer it follows and where it was last.
                 var grip = null;
                 body.addEventListener("pointerdown", function (e) {
@@ -1424,11 +1479,19 @@
                     if (e.target.closest("[data-pg-grip]")) { e.preventDefault(); grip = { id: e.pointerId, x: e.clientX, y: e.clientY }; return; }
                     // A link or a fold button is pressed, not dragged.
                     var c = canvas(); if (!c || !c.contains(e.target) || e.target.closest("a, [data-pg-fold]")) { return; }
-                    pointers[e.pointerId] = { x: e.clientX, y: e.clientY };
-                    try { c.setPointerCapture(e.pointerId); } catch (x) { }
+                    dragged = false;
+                    // The pointer is taken only once it has moved, so a press that stays put is a click on the node under it:
+                    // taken at once, the click would go to the canvas.
+                    pointers[e.pointerId] = { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, taken: false };
                 });
                 body.addEventListener("pointermove", function (e) {
                     var p = pointers[e.pointerId]; if (!p) { return; }
+                    if (!p.taken) {
+                        if (Math.hypot(e.clientX - p.x0, e.clientY - p.y0) < 4 && Object.keys(pointers).length < 2) { return; }
+                        // Moving the picture leaves a menu beside where its node was, so it closes.
+                        p.taken = true; dragged = true; shut(false);
+                        try { canvas().setPointerCapture(e.pointerId); } catch (x) { }
+                    }
                     var ids = Object.keys(pointers);
                     if (ids.length === 2) {
                         var o = pointers[ids[0] == e.pointerId ? ids[1] : ids[0]];
@@ -1453,10 +1516,25 @@
                 body.addEventListener("wheel", function (e) {
                     var c = canvas(); if (!c || !c.contains(e.target)) { return; }
                     e.preventDefault();
+                    shut(false);
                     var r = c.getBoundingClientRect();
                     zoom(e.deltaY < 0 ? 1.15 : 1 / 1.15, e.clientX - r.left, e.clientY - r.top);
                 }, { passive: false });
                 body.addEventListener("keydown", function (e) {
+                    // A node opens its menu with Enter or Space, or the keys that open a context menu.
+                    var hit = e.target.closest && e.target.closest("[data-pg-node]");
+                    if (hit && (e.key === "Enter" || e.key === " " || e.key === "ContextMenu" || (e.key === "F10" && e.shiftKey))) {
+                        e.preventDefault(); if (!e.repeat) { show(hit); } return;
+                    }
+                    var inMenu = e.target.closest && e.target.closest("[data-pg-menu]");
+                    if (inMenu) {
+                        // Escape closes the menu, not the panel, and gives the focus back to its node.
+                        if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); shut(true); return; }
+                        if (!e.target.matches("input") && (e.key === "ArrowDown" || e.key === "ArrowUp" || e.key === "Home" || e.key === "End")) {
+                            e.preventDefault(); step(inMenu, e.target, e.key);
+                        }
+                        return;
+                    }
                     var f = e.target.closest && e.target.closest("[data-pg-fold]");
                     // A key held down folds once, not once for each repeat.
                     if (f && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); if (!e.repeat) { fold(f.getAttribute("data-pg-fold")); } return; }
@@ -1474,6 +1552,10 @@
                     if (done) { e.preventDefault(); }
                 });
                 body.addEventListener("click", function (e) {
+                    if (e.target.closest("[data-pg-close]")) { shut(true); return; }
+                    if (e.target.closest("[data-pg-scrim]")) { shut(false); return; }
+                    var hit = e.target.closest("[data-pg-node]");
+                    if (hit) { if (!dragged) { show(hit); } dragged = false; return; }
                     var z = e.target.closest("[data-pg-zoom]");
                     // Fit shows the whole picture, centred; until the person moves it, the picture fits the panel's width.
                     if (z) { var how = z.getAttribute("data-pg-zoom"); if (how === "fit") { whole(); } else { zoom(how === "in" ? 1.2 : 1 / 1.2); } return; }
@@ -1486,6 +1568,28 @@
                         save(); read();
                     }
                 });
+                // A press anywhere but the open menu or a node closes the menu, and so does the focus leaving it for
+                // somewhere else; a node pressed opens its own (or closes it, when it is the open one).
+                document.addEventListener("pointerdown", function (e) {
+                    if (!opened) { return; }
+                    var m = document.getElementById(opened.menu);
+                    if ((m && m.contains(e.target)) || (e.target.closest && e.target.closest("[data-pg-node], [data-pg-scrim]"))) { return; }
+                    shut(false);
+                });
+                body.addEventListener("focusout", function (e) {
+                    if (!opened || !e.relatedTarget) { return; }
+                    var m = document.getElementById(opened.menu);
+                    if ((m && m.contains(e.relatedTarget)) || e.relatedTarget === nodeOf(opened.node)) { return; }
+                    shut(false);
+                });
+
+                // Send it a Request opened: the focus goes to the name it asks for.
+                body.addEventListener("toggle", function (e) {
+                    if (e.target.matches && e.target.matches(".pg-ask") && e.target.open) {
+                        var name = e.target.querySelector("input[name=id]"); if (name) { name.focus({ preventScroll: true }); }
+                    }
+                }, true);
+
                 // The filter's boxes are read whole on each change, so what is ticked is what is asked for.
                 body.addEventListener("change", function (e) {
                     var box = e.target; if (!box.matches || !box.matches(".pg-filter input[type=checkbox]")) { return; }
@@ -1501,6 +1605,8 @@
                 // keeps the focus, the picture stays where they moved it and the panel where it was scrolled. The list is the
                 // picture's equal, so it must be readable for longer than one refresh.
                 function read() {
+                    // An open menu is not swapped out from under the person: the read waits until it closes.
+                    if (opened) { held = true; return; }
                     var mine = ++asked;
 
                     fetch(address(), { credentials: "same-origin", cache: "no-store", headers: { "Accept": "text/html" } })
@@ -1508,6 +1614,8 @@
                         .then(function (html) {
                             // An older answer that lands after a newer one is dropped.
                             if (mine !== asked) { return; }
+                            // A menu opened while this was being read is not swapped out from under the person either.
+                            if (opened) { held = true; return; }
 
                             var same = html.replace(/data-asof="[^"]*"/, "");
 
@@ -1524,6 +1632,7 @@
                                     : on.name ? "input[name='" + CSS.escape(on.name) + "'][value='" + CSS.escape(on.value) + "']"
                                     : on.getAttribute("data-pg-zoom") ? "[data-pg-zoom='" + on.getAttribute("data-pg-zoom") + "']"
                                     : on.getAttribute("data-pg-fold") !== null ? "[data-pg-fold='" + CSS.escape(on.getAttribute("data-pg-fold")) + "']"
+                                    : on.getAttribute("data-pg-node") !== null ? "[data-pg-node='" + CSS.escape(on.getAttribute("data-pg-node")) + "']"
                                     : on.hasAttribute("data-pg-grip") ? "[data-pg-grip]"
                                     : on.classList.contains("pg-canvas") ? ".pg-canvas"
                                     : on.tagName === "SUMMARY" && on.parentElement.getAttribute("data-pg-keep") ? "details[data-pg-keep='" + on.parentElement.getAttribute("data-pg-keep") + "'] > summary"
@@ -1562,6 +1671,8 @@
                 function docked() { return state.pinned && wide.matches; }
 
                 function draw() {
+                    // A panel closed closes its menu, which would otherwise hold every read once it opens again.
+                    if (!state.open) { held = false; shut(false); }
                     panel.hidden = !state.open;
                     // The tab stays on the panel's edge, laid over the page or pinned beside it, and closes it from there (the
                     // person's feedback on feature 042): one control opens and closes it. Only where the panel fills the window

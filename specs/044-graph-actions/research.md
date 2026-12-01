@@ -20,11 +20,12 @@ agents' flags from Health (that is a different, slower signal, raised after a ti
 | Reason | Mark | Words | Alarm |
 |---|---|---|---|
 | frozen in any project | ■ | frozen | yes |
-| left running by a node that is gone | ◇ | left running by a node that is gone | yes |
-| open outside Parley | ◇ | open outside Parley | yes |
-| not running, node gone (stranded) | ■ | not running, its machine's node is gone | yes |
-| waiting on another participant on an open exchange | ● | waiting on *who* | no |
+| left running by a node that is gone | ◇ | left running by a node that is gone, Parley cannot tell whether it is working | no |
+| open outside Parley | ◇ | open outside Parley, Parley cannot tell whether it is working | no |
+| stranded (its machine's node is gone) | ■ | stranded, its machine's node is gone | yes |
+| waiting on another participant, nothing sent to it left uncollected | ● | waiting on *who* | no |
 | running, turns not reported | ● | running, whether it is working is not known | no |
+| running, last turn ended on refused permissions | ■ | stopped, N permissions refused | yes |
 | running and idle | ■ | idle | yes |
 | not running | ■ | not running | yes |
 
