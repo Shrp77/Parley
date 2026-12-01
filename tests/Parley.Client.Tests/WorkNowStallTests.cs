@@ -183,6 +183,9 @@ public sealed class WorkNowStallTests
         Assert.Equal("idle", stall.Reason);
         Assert.Equal("owes 2 exchanges, not all read", stall.OwesWords);
         Assert.Equal("■ idle — owes 2 exchanges, not all read, not being worked on", stall.Words);
+        Assert.Equal("OWES 2, NOT ALL READ · NOT BEING WORKED ON", stall.Tag);
+        Assert.True(Assert.Single(read.Working).PartlyRead);
+        Assert.Contains(read.Boxes, b => b.Kind == WorkBoxKind.NotRead);
 
         // Every one read, the same agent waits calmly.
         var whole = AllRead(Agent("orders@pc", Idle), Edge("billing@pc", "orders@pc", 5), Edge("billing@pc", "orders@pc", 6), Edge("orders@pc", "stock@pc", 7));
@@ -753,7 +756,7 @@ public sealed class WorkNowStallTests
     }
 
     [Theory]
-    [InlineData("Only 100 of the 101 exchanges its agents owe are shown: a few from every agent first, and those of agents whose state depends on them before the rest.")]
+    [InlineData("Only 100 of the 101 exchanges its agents owe are shown: those of agents whose state depends on them first, then other agents not at work, then agents at work, so some agents may show none of their work.")]
     [InlineData("the broker did not answer")]
     public void A_read_of_work_that_was_bounded_or_failed_withholds_nothing(string problem)
     {

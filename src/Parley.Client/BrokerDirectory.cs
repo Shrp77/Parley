@@ -489,6 +489,14 @@ public sealed class BrokerDirectory : IDisposable
             // person to correct an address that is fine.
             return ProjectRead<T>.Unreachable($"This project could not be read: {failure.Message}");
         }
+        catch (Exception failure) when (failure is ArgumentException or FormatException)
+        {
+            // A broker that answered with a value the mapping cannot take: an agent name outside the grammar, a time that
+            // does not parse. That project's problem, never every project's page (lens 2 on PR 120). What the broker sent is
+            // somebody else's text, so it is neutralised before anything draws it.
+            return ProjectRead<T>.Unreachable(
+                $"This project's broker sent something that could not be read: {HistoryText.Neutralised(failure.Message)}");
+        }
     }
 
     /// <summary>Closes every channel this directory opened.</summary>

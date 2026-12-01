@@ -144,7 +144,7 @@ public static class WorkReading
         // No more than a bounded number: a peer can send an agent any number of requests, and each refresh of every open view
         // would otherwise read them all.
         string? problem = exchanges.Count > MostExchanges
-            ? $"Only {MostExchanges} of the {exchanges.Count} exchanges its agents owe are shown: a few from every agent first, and those of agents whose state depends on them before the rest."
+            ? $"Only {MostExchanges} of the {exchanges.Count} exchanges its agents owe are shown: those of agents whose state depends on them first, then other agents not at work, then agents at work, so some agents may show none of their work."
             : null;
         var byConversation = new Dictionary<string, List<(long ExchangeId, AgentName Owner)>>(StringComparer.Ordinal);
 

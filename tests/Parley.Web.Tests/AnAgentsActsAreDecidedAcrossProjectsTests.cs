@@ -500,6 +500,93 @@ public sealed class AnAgentsActsAreDecidedAcrossProjectsTests
         Assert.Equal(99, inputs[0].Owed.Count(o => o.Owner.Value == "orders@pc"));
     }
 
+    [Theory]
+    [InlineData(120, 0)]
+    [InlineData(98, 2)]
+    public async Task An_agent_at_work_whose_owed_work_was_not_all_read_is_never_drawn_holding_nothing(int frozenOwes, int billingRead)
+    {
+        // stock is frozen and owes an older backlog; billing is at work and has collected 3 exchanges it has not answered. The
+        // bound goes to stock first, so billing's are read only in part, or not at all: the graph must not say billing holds
+        // nothing or has answered everything, and says that more was not read (lens 1 on PR 120).
+        using var console = new TwoProjectConsole();
+        var now = DateTimeOffset.UtcNow;
+        var stock = Row("stock@pc", now, Wire.AgentPresence.Running);
+        stock.FrozenUtc = Utc(now.AddMinutes(-30));
+        console.Shop.Registry.Add(stock);
+        console.Shop.Registry.Add(Row("billing@pc", now, Wire.AgentPresence.Running, working: true));
+
+        for (var n = 1; n <= frozenOwes; n++)
+        {
+            Owe(console.Shop, n, "inventory@pc", "stock@pc", "backlog", now.AddMinutes(-500 + n));
+        }
+
+        for (var n = 1; n <= 3; n++)
+        {
+            Owe(console.Shop, 1000 + n, "orders@pc", "billing@pc", "refunds", now.AddMinutes(-20 + n));
+        }
+
+        var fragment = WebUtility.HtmlDecode(await GraphAsync(console, ""));
+        var billing = fragment[fragment.IndexOf("<h3>billing@pc</h3>", StringComparison.Ordinal)..];
+        billing = billing[..billing.IndexOf("<p class=\"pg-acts\">", StringComparison.Ordinal)];
+
+        Assert.DoesNotContain("Nothing it holds", fragment, StringComparison.Ordinal);
+        Assert.DoesNotContain("It has answered everything it collected", fragment, StringComparison.Ordinal);
+        Assert.DoesNotContain("Holds nothing it has not answered.", billing, StringComparison.Ordinal);
+
+        if (billingRead == 0)
+        {
+            Assert.Contains("class=\"pg-title\">What it holds</text>", fragment, StringComparison.Ordinal);
+            Assert.Contains("could not all be read", fragment, StringComparison.Ordinal);
+            Assert.Contains("<li>What it holds could not all be read.</li>", billing, StringComparison.Ordinal);
+        }
+        else
+        {
+            Assert.Equal(billingRead, System.Text.RegularExpressions.Regex.Count(billing, "<li>Holds: "));
+            Assert.Contains("class=\"pg-sub\">and more not read</text>", fragment, StringComparison.Ordinal);
+            Assert.Contains("<li>And more not read: not all it owes could be read.</li>", billing, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public async Task A_broker_that_sends_a_name_outside_the_grammar_is_its_projects_problem_and_every_other_project_still_draws()
+    {
+        // shop's wait-for graph names a waiter that is not an agent's name; warehouse is honest, and stock there is frozen and
+        // owes exchange 7. Every page that reads every project still draws warehouse's stall, and says what shop sent,
+        // neutralised (lens 2 on PR 120).
+        using var console = new TwoProjectConsole();
+        var now = DateTimeOffset.UtcNow;
+        console.Shop.Registry.Add(Row("orders@pc", now, Wire.AgentPresence.Running));
+        console.Shop.Edges.Add(new Wire.WaitingEdge { Waiter = "NOT A NAME" + (char)0x202E, WaitedOn = "orders@pc", ExchangeId = 3 });
+
+        var stock = Row("stock@pc", now, Wire.AgentPresence.Running);
+        stock.FrozenUtc = Utc(now.AddMinutes(-30));
+        console.Warehouse.Registry.Add(stock);
+        Owe(console.Warehouse, 7, "billing@pc", "stock@pc", "restock", now.AddMinutes(-20));
+
+        using var client = console.CreateClient();
+        var graph = await client.GetAsync(new Uri("/Graph", UriKind.Relative), Ct);
+        var held = await client.GetAsync(new Uri("/?tab=agents&by=held&handler=HeldUp", UriKind.Relative), Ct);
+        var count = await client.GetAsync(new Uri("/?tab=agents&handler=HeldCount", UriKind.Relative), Ct);
+
+        Assert.Equal(HttpStatusCode.OK, graph.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, held.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, count.StatusCode);
+
+        var graphText = await graph.Content.ReadAsStringAsync(Ct);
+        var heldText = await held.Content.ReadAsStringAsync(Ct);
+
+        Assert.Contains("data-pg-node=\"a:stock@pc\"", graphText, StringComparison.Ordinal);
+        Assert.Contains("data-held-agent=\"stock@pc\"", heldText, StringComparison.Ordinal);
+        Assert.Contains("1 held up", WebUtility.HtmlDecode(await count.Content.ReadAsStringAsync(Ct)), StringComparison.Ordinal);
+
+        foreach (var drawn in new[] { graphText, heldText })
+        {
+            Assert.Contains("broker sent something that could not be read", WebUtility.HtmlDecode(drawn), StringComparison.Ordinal);
+            Assert.DoesNotContain((char)0x202E, drawn);
+            Assert.DoesNotContain("&#x202E;", drawn, StringComparison.OrdinalIgnoreCase);
+        }
+    }
+
     private static Wire.RegistryRow Row(string name, DateTimeOffset now, Wire.AgentPresence presence, bool working = false) => new()
     {
         Name = name, Adapter = "claude-code", Tier = Wire.AgentTier.Full, Status = Wire.AgentStatus.Active,

@@ -179,7 +179,18 @@
                             break;
                         case WorkBoxKind.Now:
                             var held = ItemOf(box, agent);
-                            @if (held is null)
+                            @if (held is null && agent!.PartlyRead)
+                            {
+                                @* Not all it owes was read, so that it holds nothing is not known, and is never said. *@
+                                <g class="pg-node pg-now">
+                                    <title>A turn does not say what it is for, and not all it owes could be read, so what it holds is not known.</title>
+                                    <rect x="@x" y="@y" width="@box.Width" height="@box.Height" rx="12" />
+                                    <text x="@(x + 14)" y="@(y + 22)" class="pg-tag">NOW</text>
+                                    <text x="@(x + 14)" y="@(y + 42)" class="pg-title">What it holds</text>
+                                    <text x="@(x + 14)" y="@(y + 59)" class="pg-sub">could not all be read</text>
+                                </g>
+                            }
+                            else if (held is null)
                             {
                                 <g class="pg-node pg-now">
                                     <title>A turn does not say what it is for, and it holds nothing it has not answered.</title>
@@ -234,6 +245,13 @@
                                 <title>Every background task, on its page</title>
                                 <rect x="@x" y="@y" width="@box.Width" height="@box.Height" rx="10" />
                                 <a href="@GraphMenus.TaskPage(agent!)#background-work"><text x="@(x + 14)" y="@(y + 20)" class="pg-sub">@Plural(box.Index, "more background task", "more background tasks"): see all</text></a>
+                            </g>
+                            break;
+                        case WorkBoxKind.NotRead:
+                            <g class="pg-node pg-more">
+                                <title>Not all it owes could be read, so what is drawn above is not all it holds or owes.</title>
+                                <rect x="@x" y="@y" width="@box.Width" height="@box.Height" rx="10" />
+                                <text x="@(x + 14)" y="@(y + 20)" class="pg-sub">and more not read</text>
                             </g>
                             break;
                         default:
@@ -369,7 +387,7 @@
             <ul>
                 @if (agent.Current.Count == 0)
                 {
-                    <li>Holds nothing it has not answered.</li>
+                    <li>@(agent.PartlyRead ? "What it holds could not all be read." : "Holds nothing it has not answered.")</li>
                 }
                 @foreach (var held in agent.Current.Take(ListedQueued))
                 {
@@ -387,6 +405,10 @@
                 @if (agent.Queued.Count > ListedQueued)
                 {
                     <li>@(agent.Queued.Count - ListedQueued) more queued, not listed.</li>
+                }
+                @if (agent.PartlyRead && agent.Current.Count + agent.Queued.Count > 0)
+                {
+                    <li>And more not read: not all it owes could be read.</li>
                 }
                 @* Each task as the picture names it, a stand-in where the node named none, as many as one page of the agent's
                    page holds; past that, the agent's page lists them all. *@

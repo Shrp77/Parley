@@ -37,6 +37,23 @@ public sealed class BrokerDirectoryTests
         Assert.Equal(4, looks);
     }
 
+    [Theory]
+    [InlineData("name")]
+    [InlineData("time")]
+    public async Task A_value_the_mapping_cannot_take_is_that_projects_problem_said_neutralised(string kind)
+    {
+        // A broker that answers with an agent name outside the grammar, or a time that does not parse: the read fails as that
+        // project's problem, never as every project's page, and what it sent is drawn with its control characters made plain.
+        var said = "bad" + (char)0x202E + "value";
+        var outcome = await BrokerDirectory.ReadAsync<int>(() => kind == "name"
+            ? throw new ArgumentException(said)
+            : throw new FormatException(said));
+
+        Assert.False(outcome.Reachable);
+        Assert.Contains("bad value", outcome.Problem, StringComparison.Ordinal);
+        Assert.DoesNotContain((char)0x202E, outcome.Problem!);
+    }
+
     [Fact]
     public async Task An_unreachable_broker_does_not_fail_the_read()
     {

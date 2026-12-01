@@ -108,7 +108,7 @@ public sealed class TheGraphSaysWhatItCouldNotDrawTests
 
         var fragment = await GraphAsync(console);
 
-        Assert.Contains("Only 100 of the 101 exchanges its agents owe are shown: a few from every agent first, and those of agents whose state depends on them before the rest.", fragment, StringComparison.Ordinal);
+        Assert.Contains("Only 100 of the 101 exchanges its agents owe are shown: those of agents whose state depends on them first, then other agents not at work, then agents at work, so some agents may show none of their work.", fragment, StringComparison.Ordinal);
         Assert.Contains("could not be read in full.", fragment, StringComparison.Ordinal);
     }
 

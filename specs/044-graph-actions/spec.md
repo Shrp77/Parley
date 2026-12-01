@@ -209,7 +209,10 @@ each exchange with its conversation, number, ask and wait, and each link goes to
   oldest, then the next from each, and so on; conversations are read in the same order.
 - **FR-003**: The root's line MUST count stalled agents beside working ones.
 - **FR-004**: The exchanges a stalled agent owes MUST be drawn under it as held (collected) or queued (not collected), as
-  for an agent at work, but a stalled agent with nothing collected draws no "nothing it holds" box.
+  for an agent at work, but a stalled agent with nothing collected draws no "nothing it holds" box. Where not all an agent
+  owes was read (FR-002's rule, for every agent, at work or not), nothing drawn may say it holds nothing or has answered
+  everything: an agent at work with none read says what it holds could not all be read, and under what was read the
+  picture and the list say "and more not read". A stalled agent's box says NOT ALL READ beside what it owes.
 - **FR-005**: Every node in the picture (Parley, an agent, a held or queued exchange, a background task) MUST open a menu
   when clicked, tapped, or focused and Enter or Space is pressed. Folding an agent stays its own button.
 - **FR-006**: The menu's entries MUST each be a link to a page the console already has, or the existing GET form that
@@ -248,7 +251,9 @@ each exchange with its conversation, number, ask and wait, and each link goes to
 - **FR-020**: Reading the view MUST change nothing, as the graph's reading does, and it refreshes in place. Its timer, and
   the graph panel's, MUST start no read while one is under way, so a project whose broker never answers cannot keep every
   answer from being drawn; a change the person makes replaces the read under way and cancels it, and the server stops
-  reading when the request is cancelled.
+  reading when the request is cancelled. A broker that answers with a value the console cannot take (an agent name
+  outside the grammar, a time that does not parse) is that project's problem, said neutralised, and every other project
+  is still drawn.
 - **FR-021**: The conversations list MUST lay out by its own width, so a name is never squeezed to one letter a line.
 - **FR-022**: A line whose Request the person sent MUST also offer Close without answering, which submits the Inbox's
   existing Close form (`close_request`, SPEC.md §10.2) with that line's project and exchange and asks nothing more than

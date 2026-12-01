@@ -189,8 +189,10 @@ public sealed record AgentStall(int Owes, string Reason, string Mark, bool Alarm
         (Owes == 1 ? "owes 1 exchange" : $"owes {Owes.ToString(System.Globalization.CultureInfo.InvariantCulture)} exchanges")
         + (Partial ? ", not all read" : "");
 
-    /// <summary>The line a stalled agent's box draws under its state: <c>OWES 3 · NOT BEING WORKED ON</c>.</summary>
-    public string Tag => $"OWES {Owes.ToString(System.Globalization.CultureInfo.InvariantCulture)}" + (Alarm ? " · NOT BEING WORKED ON" : "");
+    /// <summary>The line a stalled agent's box draws under its state: <c>OWES 3 · NOT BEING WORKED ON</c>, or
+    /// <c>OWES 3, NOT ALL READ · NOT BEING WORKED ON</c> where not all it owes was read.</summary>
+    public string Tag =>
+        $"OWES {Owes.ToString(System.Globalization.CultureInfo.InvariantCulture)}" + (Partial ? ", NOT ALL READ" : "") + (Alarm ? " · NOT BEING WORKED ON" : "");
 
     /// <summary>The whole sentence, for the tooltip and the list.</summary>
     public string Words => $"{Mark} {Reason} — {OwesWords}{(Alarm ? ", not being worked on" : "")}";
@@ -213,6 +215,8 @@ public sealed record AgentStall(int Owes, string Reason, string Mark, bool Alarm
 /// <param name="TasksProject">The project whose broker named them, so a task's link to a conversation or a file is
 /// opened there; a conversation's name is unique only within its project.</param>
 /// <param name="Stalled">Why it is drawn though nothing runs for it, or null for an agent at work.</param>
+/// <param name="PartlyRead">Whether fewer of what it owes were read than it owes, so what it holds and what waits for it are
+/// shown only in part: a surface never says it holds nothing on what was read.</param>
 public sealed record WorkingAgent(
     string Name,
     AgentNow Now,
@@ -225,7 +229,8 @@ public sealed record WorkingAgent(
     bool Folded = false,
     IReadOnlyList<BackgroundTask>? Tasks = null,
     string TasksProject = "",
-    AgentStall? Stalled = null)
+    AgentStall? Stalled = null,
+    bool PartlyRead = false)
 {
     /// <summary>The task drawn as the background box at <paramref name="index"/>, or null when the node did not name one
     /// there and a surface draws a plain stand-in.</summary>
@@ -259,7 +264,10 @@ public enum WorkBoxKind
     MoreQueued,
 
     /// <summary>Background tasks there was no room to draw, counted.</summary>
-    MoreTasks
+    MoreTasks,
+
+    /// <summary>Work it owes that was not read, so what is drawn above is not all of it (<see cref="WorkingAgent.PartlyRead"/>).</summary>
+    NotRead
 }
 
 /// <summary>A box in the drawn picture.</summary>
@@ -443,12 +451,7 @@ public static class WorkNow
 
             var uncollected = all.Any(s => s.Input.Owed.Any(o => o.Owner == s.Agent.Name && !o.Collected));
 
-            // Fewer of what it owes were read than it owes, the read bounded at 100 locates and 30 exports or failed: work
-            // sent to it may wait uncollected unseen, so "nothing uncollected" is not known (lens 1 on PR 120).
-            // A project whose registry answered and whose wait-for graph did not leaves what it owes there unknown, never zero.
-            var partial = all.Any(s =>
-                (s.Input.Waiting is null && s.Input.Problem is not null)
-                || Owes(s.Input.Waiting, s.Agent.Name) > s.Input.Owed.Count(o => o.Owner == s.Agent.Name));
+            var partial = NotAllRead([.. all.Select(s => (s.Input, s.Agent))]);
             var stall = atWork ? null : Stall([.. all.Select(s => (s.Agent, s.Input.Waiting ?? []))], owes, uncollected, partial);
             // Its home, where its links open: a project the filter left, at work there first, then by its standing's rank, then
             // where it owes the most, so its conversations open where its work is.
@@ -488,7 +491,8 @@ public static class WorkNow
                 folded is { Count: > 0 } && folded.Contains(key),
                 named.Agent.Turns?.Named ?? [],
                 named.Input.Project,
-                stall));
+                stall,
+                partial));
         }
 
         // A stall first, so it is the most visible thing in the picture; then work under way; then work owed by an agent
@@ -895,6 +899,18 @@ public static class WorkNow
             : new AgentStall(owes, "not running", Activities.StoppedMark, Alarm: true, partial);
     }
 
+    /// <summary>Whether fewer of what an agent owes were read than it owes, in any project that serves it: the read bounded at
+    /// 100 exchanges and 30 conversations, or failed, or a project whose registry answered and whose wait-for graph did not,
+    /// which leaves what it owes there unknown, never zero.</summary>
+    /// <remarks>
+    /// <b>One answer for the agent, at work or not</b> (lens 1 on PR 120): a stalled agent's wait cannot be judged calm on it,
+    /// and an agent at work cannot be drawn holding nothing on it. Both read this, so they cannot come to disagree.
+    /// </remarks>
+    private static bool NotAllRead(IReadOnlyList<(WorkInput Input, AgentRecord Agent)> rows) =>
+        rows.Any(s =>
+            (s.Input.Waiting is null && s.Input.Problem is not null)
+            || Owes(s.Input.Waiting, s.Agent.Name) > s.Input.Owed.Count(o => o.Owner == s.Agent.Name));
+
     /// <summary>Whom an agent waits on, across its rows: everyone holding the next word on an exchange it is waiting on.</summary>
     private static List<AgentName> WaitsOn(IReadOnlyList<(AgentRecord Agent, IReadOnlyList<WaitingEdge> Waiting)> rows) =>
         [
@@ -993,6 +1009,12 @@ public static class WorkNow
             if (agent.Queued.Count > MostQueued)
             {
                 yield return (WorkBoxKind.MoreQueued, 30, agent.Queued.Count - MostQueued);
+            }
+
+            // What was read is drawn; that more was not is said, so nothing drawn claims to be all it holds or owes.
+            if (agent.PartlyRead && agent.Current.Count + agent.Queued.Count > 0)
+            {
+                yield return (WorkBoxKind.NotRead, 30, 0);
             }
 
             yield break;
