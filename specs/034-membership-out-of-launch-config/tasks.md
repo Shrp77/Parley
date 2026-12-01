@@ -60,7 +60,7 @@
 - [X] T021 [US1] Change `src/Parley.Mcp/ServerOptions.cs` to find identity, then read name and inclusions from the registry, once; check the workspace (R6); refuse an old file with the move's command
 - [X] T022 [US1] Add `src/Parley.Mcp/AdapterLinks.cs`, holding a `BrokerLink` per inclusion and polling the record through `reread`
 - [X] T023 [US1] Change `src/Parley.Mcp/BrokerLink.cs` and `src/Parley.Mcp/Program.cs` so a retired agent stops one link rather than ending the process
-- [ ] T024 [US1] **By hand, stop-the-line**: with T021 to T023 and one tool, run a real client from a one-entry `.mcp.json`, interactive and node-started in stream-json mode, per `quickstart.md` §2. Record approvals, prompts and tool names in `research.md` R1. If a node-started agent has no tools, stop and tell the owner
+- [X] T024 [US1] **By hand, stop-the-line**: with T021 to T023 and one tool, run a real client from a one-entry `.mcp.json`, interactive and node-started in stream-json mode, per `quickstart.md` §2. Record approvals, prompts and tool names in `research.md` R1. If a node-started agent has no tools, stop and tell the owner
 - [ ] T025 [US1] Add `project` and one link-choosing function to every tool in `src/Parley.Mcp/ParleyTools.cs`; every result and collected item names its project; add a source scan in `tests/Parley.Mcp.Tests` that every tool goes through that function
 - [ ] T025a [US1] Give `parley_read_exchange`, `parley_search_history`, `parley_describe_background` and `parley_propose_roadmap` (features 040, 043 and the roadmap) `project` through the same link-choosing function
 - [ ] T026 [P] [US1] Change counts to per project in `src/Parley.Mcp/ChannelNudges.cs`, and describe several projects in `src/Parley.Mcp/ParleyInstructions.cs`

@@ -16,6 +16,14 @@ Evidence labels: **measured** was run or counted, **read** comes from this repos
 
 **Alternatives**: rewriting permission rules in the move (rejected, it changes what an agent may do); launching resident agents with `--mcp-config` to avoid approval (rejected for now: the docs do not say it skips approval, and it would be a second way to configure the adapter).
 
+**Run by hand, 2026-12-01 (T024), with Claude Code 2.1.333.** It used a throwaway git repository outside every checkout. Its `.mcp.json` held one `parley` entry with no `env`, plus `parleyAgentId`. The registry was a temporary `node.json` naming the agent `infra` in `acme`, behind a broker address on a dead port. `PARLEY_NODE_CONFIG` and `PARLEY_CONFIG` were set in the client's environment, not the entry's, and every other `PARLEY_` variable was cleared. Nothing reached the live deployment.
+
+- **As the node starts an agent** (`claude -p --input-format stream-json --output-format stream-json --verbose`, with the turn written about ten seconds later): the init event reported `parley` as `connected` with all 14 tools under `mcp__parley__parley_*`, and the model listed all 14.
+- **A tool call** (`parley_agents`, allowed with `--allowedTools`) came back as the adapter's own sentence: `Parley cannot act in acme: acme's broker cannot be reached at http://127.0.0.1:1; Parley tries again every 10 seconds.` No approval prompt was needed for the project's server in print mode.
+- **With the prompt given on the command line** (`claude -p "..."`), the init event listed the tools, but the model answered that the server was still connecting and it had no Parley tools. The first model call came before the server had connected. Today's `parley-<project>` entries have the same timing, so this is not new, but it matters if the node writes a turn the moment a process starts. Check, at T047, how soon after a launch the node writes the first turn.
+
+The design stands: a node-started agent loads its tools from one plain entry.
+
 ## R2. How the tools name a project
 
 **Decision**: Every tool that acts in a project takes an optional `project` argument. Every result names `project`. With one inclusion it may be left out; with several it is required, except on `parley_inbox` and `parley_agents`, which read every project when it is left out.
