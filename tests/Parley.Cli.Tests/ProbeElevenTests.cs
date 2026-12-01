@@ -125,19 +125,21 @@ public sealed class ProbeElevenTests : IAsyncDisposable
         // The claim `Enrolment` was created to make, checked rather than trusted — and checked after
         // a feature that gave the bulk path its own hold, its own decision function and its own
         // catalogue handling.
+        // Two names, because since 034 one machine holds one agent under a name and these are two repositories.
         await TerminalAsync("byTerminal", "orders");
 
-        Assert.Equal(0, await CommandAsync("byCommand", "orders"));
+        Assert.Equal(0, await CommandAsync("byCommand", "billing"));
 
-        // Normalised on the one thing that legitimately differs: they are two repositories, so their
-        // workspaces differ and must. Comparing them raw would
+        // Normalised on the things that legitimately differ: they are two repositories, so their
+        // workspaces and names differ and must. Comparing them raw would
         // report that as drift — a probe that has not said what it expects to differ cannot tell drift
         // from its own fixture.
         var terminal = (await EntryAsync("byTerminal")).ToJsonString()
             .Replace("byTerminal", "X", StringComparison.Ordinal);
 
         var command = (await EntryAsync("byCommand")).ToJsonString()
-            .Replace("byCommand", "X", StringComparison.Ordinal);
+            .Replace("byCommand", "X", StringComparison.Ordinal)
+            .Replace("billing", "orders", StringComparison.Ordinal);
 
         Assert.Equal(terminal, command);
     }
@@ -147,9 +149,10 @@ public sealed class ProbeElevenTests : IAsyncDisposable
     {
         // Formatting counts. This file is usually committed, so two writers that differ in
         // whitespace produce a diff every time a machine is configured by the other surface.
+        // Two names, because since 034 one machine holds one agent under a name and these are two repositories.
         await TerminalAsync("byTerminal", "orders");
 
-        Assert.Equal(0, await CommandAsync("byCommand", "orders"));
+        Assert.Equal(0, await CommandAsync("byCommand", "billing"));
 
         var terminal = await File.ReadAllTextAsync(
             Path.Combine(Workspace("byTerminal"), ".mcp.json"), TestContext.Current.CancellationToken);
@@ -163,7 +166,8 @@ public sealed class ProbeElevenTests : IAsyncDisposable
         // including where the member sits and how it is spelled, since those are what a diff shows.
         Assert.Equal(
             Standardised(terminal).Replace("byTerminal", "X", StringComparison.Ordinal),
-            Standardised(command).Replace("byCommand", "X", StringComparison.Ordinal));
+            Standardised(command).Replace("byCommand", "X", StringComparison.Ordinal)
+                .Replace("billing", "orders", StringComparison.Ordinal));
     }
 
     /// <summary>One launch configuration with its minted identity replaced by a fixed one.</summary>

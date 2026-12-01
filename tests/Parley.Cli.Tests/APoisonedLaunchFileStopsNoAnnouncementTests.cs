@@ -42,7 +42,7 @@ public sealed class APoisonedLaunchFileStopsNoAnnouncementTests : IDisposable
 
     public void Dispose() => _root.Delete(recursive: true);
 
-    [Theory]
+    [Theory(Skip = "034 T031: the node no longer reads a repository's launch file, so a poisoned one cannot reach an announcement")]
     [MemberData(nameof(Poisoned))]
     public void The_clean_repository_is_announced_and_the_poisoned_one_reported(string poisoned)
     {

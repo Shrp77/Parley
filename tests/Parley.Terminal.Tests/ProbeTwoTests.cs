@@ -175,14 +175,13 @@ public sealed class ProbeTwoTests
             .OrderBy(name => name, StringComparer.Ordinal)
             .ToArray();
 
-        // **Written out rather than counted, which is what makes it a decision.** 018 replaced `Roles`
-        // with five members, and every one of them is a choice about what a catalogue is for: it is keyed
-        // by identity (`Identities`), it says nothing about what anything is called, so the names come
-        // back out of the repositories (`Workspaces`, `TryResolve`, `Announceable`), and a key that is
-        // not an identity is reported rather than swallowed (`Unreadable`).
-        // `StartableIn` is what a node announces beside the names: the identities it can start, so an agent whose
-        // repository was renamed is still found by what it is. `NamesIn` is what each of them is called in one
-        // project, because one checkout is one process in every project that enrols it and each reports it under its own.
+        // **Written out rather than counted, which is what makes it a decision.** Every member is a choice
+        // about what a catalogue is for: it is keyed by identity (`Identities`), and since 034 it is the
+        // Agents registry and says what each agent is called and which projects it is in, so the names come
+        // out of this file and no repository (`NameOf`, `ProjectsOf`, `TryResolve`, `Announceable`), and a key
+        // that is not an identity is reported rather than swallowed (`Unreadable`).
+        // `StartableIn` is what a node announces beside the names: the identities it can start, so an agent
+        // renamed since it registered is still found by what it is. `NamesIn` is what each is called in one project.
         Assert.Equal(
             [
                 "Announceable",
@@ -191,8 +190,10 @@ public sealed class ProbeTwoTests
                 "Empty",
                 "Identities",
                 "Machine",
+                "NameOf",
                 "NamesIn",
                 "PathVariable",
+                "ProjectsOf",
                 "ReadFrom",
                 "StartableIn",
                 "ToString",
@@ -200,7 +201,6 @@ public sealed class ProbeTwoTests
                 "TryResolve",
                 "Unreadable",
                 "WorkspaceFor",
-                "Workspaces",
             ],
             surface);
 

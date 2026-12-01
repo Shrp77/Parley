@@ -159,10 +159,11 @@ public sealed class BackgroundWorkOutlastsARejoinTests : IAsyncDisposable
 
     private static string Catalogue(AgentIdentity identity, string command, string workspace, AgentIdentity? other)
     {
-        var entry = "{ \"command\": " + System.Text.Json.JsonSerializer.Serialize(command) + ", \"workspace\": "
-            + System.Text.Json.JsonSerializer.Serialize(workspace) + " }";
+        var entry = "{ \"name\": \"billing\", \"command\": " + System.Text.Json.JsonSerializer.Serialize(command) + ", \"workspace\": "
+            + System.Text.Json.JsonSerializer.Serialize(workspace) + ", \"projects\": { \"alpha\": {} } }";
         var second = other is { } o
-            ? ", \"" + o + "\": { \"command\": \"never\", \"workspace\": " + System.Text.Json.JsonSerializer.Serialize(workspace + "-other") + " }"
+            ? ", \"" + o + "\": { \"name\": \"inventory\", \"command\": \"never\", \"workspace\": "
+              + System.Text.Json.JsonSerializer.Serialize(workspace + "-other") + ", \"projects\": { \"alpha\": {} } }"
             : string.Empty;
 
         return "{ \"agents\": { \"" + identity + "\": " + entry + second + " } }";

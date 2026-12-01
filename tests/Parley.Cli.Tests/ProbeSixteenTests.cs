@@ -108,7 +108,7 @@ public sealed class ProbeSixteenTests : IDisposable
             TestContext.Current.CancellationToken);
 
         var others = beside is { } other
-            ? $$""",{{"\n"}}    "{{other.Agent}}": { "command": "claude", "workspace": "{{other.At}}" }"""
+            ? $$""",{{"\n"}}    "{{other.Agent}}": { "name": "billing", "command": "claude", "workspace": "{{other.At}}", "projects": { "alpha": {} } }"""
             : string.Empty;
 
         await File.WriteAllTextAsync(
@@ -116,7 +116,7 @@ public sealed class ProbeSixteenTests : IDisposable
             $$"""
             {
               "agents": {
-                "{{identity}}": { "command": {{System.Text.Json.JsonSerializer.Serialize(command)}}, "workspace": {{System.Text.Json.JsonSerializer.Serialize(at)}} }{{others}}
+                "{{identity}}": { "name": "orders", "command": {{System.Text.Json.JsonSerializer.Serialize(command)}}, "workspace": {{System.Text.Json.JsonSerializer.Serialize(at)}}, "projects": { "alpha": {} } }{{others}}
               }
             }
             """,
@@ -154,7 +154,7 @@ public sealed class ProbeSixteenTests : IDisposable
             $$"""
             {
               "agents": {
-                "{{billing}}": { "command": "claude --some-flag", "workspace": "/srv/billing" }
+                "{{billing}}": { "name": "billing", "command": "claude --some-flag", "workspace": "/srv/billing", "projects": { "alpha": {} } }
               }
             }
             """,

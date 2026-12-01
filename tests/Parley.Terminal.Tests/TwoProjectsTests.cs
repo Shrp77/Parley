@@ -235,13 +235,12 @@ public sealed class TwoProjectsTests : IAsyncDisposable
 
         Assert.Null(beta["agents"]!["billing"]);
 
-        // And it is still in the launch configuration under the name it was given here.
+        // And since 034 the other name buys nothing at all: an agent has one name on a machine, so adding it under
+        // another is refused and the launch configuration gains no entry for beta.
         var launch = JsonNode.Parse(
             await File.ReadAllTextAsync(LaunchFile, TestContext.Current.CancellationToken))!;
 
-        Assert.Equal(
-            "billing",
-            launch["mcpServers"]!["parley-beta"]!["env"]!["PARLEY_AGENT"]!.GetValue<string>());
+        Assert.Null(launch["mcpServers"]!["parley-beta"]);
     }
 
     [Fact]

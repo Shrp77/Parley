@@ -16,8 +16,9 @@ namespace Parley.Terminal.Tests;
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>Review, lens 1 run C on fc26cb8a.</b> A repository enrolled in two projects has two launch entries in its
-/// <c>.mcp.json</c>, <c>parley-alpha</c> and <c>parley-beta</c>, each naming the same role. The terminal drew its agents
+/// <b>Review, lens 1 run C on fc26cb8a.</b> A repository enrolled in two projects had two launch entries in its
+/// <c>.mcp.json</c>, <c>parley-alpha</c> and <c>parley-beta</c>, each naming the same role (since 034, one registry entry
+/// with both projects). The terminal drew its agents
 /// list without saying which project it was drawing, so the catalogue counted that role once per project, called it
 /// contested, and left it out of what this machine can start: the row read "only runs when somebody opens it" and its
 /// menu had no Start, while the web console, the command line and the broker all said it could be started.
@@ -48,10 +49,11 @@ public sealed class AnAgentInTwoProjectsCanBeStartedTests : IDisposable
     {
         var catalogue = Catalogue(Workspace());
 
-        // Non-vacuity: the catalogue really does name the role twice when no project is said, which is what the shell
-        // asked before, and once when this project is.
+        // Since 034 the registry holds the agent once, with both projects, so it is never contested, whether or not a
+        // project is said; the shell must still name the project it draws.
         var read = NodeCatalogue.ReadFrom(catalogue);
-        Assert.Contains(Role, read.Announceable(project: null).Contested);
+        Assert.Empty(read.Announceable(project: null).Contested);
+        Assert.Contains(Role, read.Announceable(project: null).Names);
         Assert.Contains(Role, read.Announceable(Walking.Alpha.Value).Names);
 
         using var connection = ParleyDatabase.OpenInMemory();
@@ -143,7 +145,7 @@ public sealed class AnAgentInTwoProjectsCanBeStartedTests : IDisposable
         Assert.Contains("Start " + Orders.Value, offered);
     }
 
-    /// <summary>A checkout enrolled in alpha and beta under the same role, as two enrolments leave its launch file.</summary>
+    /// <summary>A checkout, whose launch file says only which agent it is.</summary>
     private string Workspace()
     {
         var workspace = _root.CreateSubdirectory("orders").FullName;
@@ -151,11 +153,7 @@ public sealed class AnAgentInTwoProjectsCanBeStartedTests : IDisposable
         var launch = new Dictionary<string, object>
         {
             [LaunchConfiguration.IdentityMember] = Identity.ToString(),
-            ["mcpServers"] = new Dictionary<string, object>
-            {
-                [LaunchKey.For(Walking.Alpha.Value)] = new { command = "parley-mcp", env = new { PARLEY_AGENT = Role } },
-                [LaunchKey.For("beta")] = new { command = "parley-mcp", env = new { PARLEY_AGENT = Role } },
-            },
+            ["mcpServers"] = new Dictionary<string, object> { ["parley"] = new { command = "parley-mcp" } },
         };
 
         File.WriteAllText(Path.Combine(workspace, LaunchConfiguration.FileName), JsonSerializer.Serialize(launch));
@@ -163,15 +161,15 @@ public sealed class AnAgentInTwoProjectsCanBeStartedTests : IDisposable
         return workspace;
     }
 
-    /// <summary>This machine's catalogue, listing the one checkout.</summary>
+    /// <summary>This machine's Agents registry, holding the one checkout in alpha and beta under one name.</summary>
     private string Catalogue(string workspace)
     {
         var path = Path.Combine(_root.FullName, NodeCatalogue.DefaultFileName);
 
         File.WriteAllText(
             path,
-            "{ \"agents\": { \"" + Identity + "\": { \"command\": \"claude\", \"workspace\": "
-            + JsonSerializer.Serialize(workspace) + " } } }");
+            "{ \"agents\": { \"" + Identity + "\": { \"name\": \"" + Role + "\", \"command\": \"claude\", \"workspace\": "
+            + JsonSerializer.Serialize(workspace) + ", \"projects\": { \"" + Walking.Alpha.Value + "\": {}, \"beta\": {} } } } }");
 
         return path;
     }

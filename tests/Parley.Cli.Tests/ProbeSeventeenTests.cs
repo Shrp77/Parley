@@ -98,24 +98,19 @@ public sealed class ProbeSeventeenTests : IDisposable
     }
 
     [Fact]
-    public async Task Re_enrolling_under_a_different_name_says_the_name_changed()
+    public async Task Re_enrolling_under_a_different_name_is_refused_and_names_the_name_it_has()
     {
-        // An agent's name *is* its identity, and re-enrolling a repository under a different one in
-        // the same project retires one identity and creates another — from the registry's point of
-        // view, an agent stops existing. A run that did that without saying so would leave a person
-        // wondering why the old name still appears in a roster nothing will answer for.
+        // An agent's name *is* its identity. Re-enrolling once renamed it quietly; since 034 an agent has one name on a
+        // machine and a rename is its own act, so enrolling it under another is refused before anything is written, and
+        // the refusal says what it is called.
         await EnrolAsync("alpha", "orders");
 
-        var outcome = await EnrolAsync("alpha", "sales");
+        var before = await File.ReadAllTextAsync(LaunchFile, TestContext.Current.CancellationToken);
 
-        var servers = await ServersAsync();
+        var refused = await Assert.ThrowsAsync<InvalidDataException>(() => EnrolAsync("alpha", "sales"));
 
-        Assert.Equal("sales", servers["parley-alpha"]!["env"]!["PARLEY_AGENT"]!.GetValue<string>());
-
-        Assert.Contains(
-            outcome.Notes,
-            note => note.Contains("orders", StringComparison.Ordinal)
-                    && note.Contains("sales", StringComparison.Ordinal));
+        Assert.Contains("'orders'", refused.Message, StringComparison.Ordinal);
+        Assert.Equal(before, await File.ReadAllTextAsync(LaunchFile, TestContext.Current.CancellationToken));
     }
 
     [Fact]

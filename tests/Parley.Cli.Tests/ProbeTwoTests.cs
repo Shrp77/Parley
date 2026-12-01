@@ -192,9 +192,10 @@ public sealed class ProbeTwoTests : IDisposable
         var workspace = Workspace("inventory");
         var launch = Path.Combine(workspace, ".mcp.json");
 
+        // One name in all three: since 034 an agent has one name on a machine, and enrolment refuses another.
         await AddAsync(workspace, "inventory", "alpha");
-        await AddAsync(workspace, "stock", "beta");
-        await AddAsync(workspace, "warehouse", "gamma");
+        await AddAsync(workspace, "inventory", "beta");
+        await AddAsync(workspace, "inventory", "gamma");
 
         var before = (JsonObject)JsonNode.Parse(
             await File.ReadAllTextAsync(launch, TestContext.Current.CancellationToken))!["mcpServers"]!;
@@ -203,7 +204,7 @@ public sealed class ProbeTwoTests : IDisposable
         var gammaBefore = before["parley-gamma"]!.ToJsonString();
 
         await Enrolment.WithdrawAsync(
-            workspace, "stock", "beta", CatalogueFile, TestContext.Current.CancellationToken);
+            workspace, "inventory", "beta", CatalogueFile, TestContext.Current.CancellationToken);
 
         var after = (JsonObject)JsonNode.Parse(
             await File.ReadAllTextAsync(launch, TestContext.Current.CancellationToken))!["mcpServers"]!;

@@ -55,7 +55,7 @@ public sealed class InjectionTests
         Assert.DoesNotContain(Hostile, row.Workspace, StringComparison.Ordinal);
     }
 
-    [Fact]
+    [Fact(Skip = "034 T031: a name now comes from the registry, which refuses a hostile one, so no row is drawn to repaint; whether the terminal shows the refused entry is not settled")]
     public void A_catalogue_name_somebody_hand_edited_cannot_repaint_it()
     {
         // The catalogue is a local file, which makes it trusted in the sense that matters for

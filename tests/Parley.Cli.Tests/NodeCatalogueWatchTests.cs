@@ -218,7 +218,7 @@ public sealed class NodeCatalogueWatchTests : IDisposable
     /// <summary>Which agent each role belongs to, fixed for the length of one test.</summary>
     /// <remarks>
     /// **A role keeps its identity across rewrites, because a checkout does**. The catalogue is
-    /// keyed by the identity and the name comes back out of the checkout, so minting a new one per write
+    /// keyed by the identity and holds the name beside it, so minting a new one per write
     /// would make every rewrite look like a different agent arriving — which is the opposite of what
     /// these tests are about, and would make the "same roles, no rejoin" case rejoin every time.
     /// </remarks>
@@ -256,8 +256,8 @@ public sealed class NodeCatalogueWatchTests : IDisposable
                 """);
 
             entries.Add(
-                $"    \"{identity}\": {{ \"command\": \"claude\", "
-                + $"\"workspace\": \"{Escaped(role, workspaceSuffix)}\" }}");
+                $"    \"{identity}\": {{ \"name\": \"{role}\", \"command\": \"claude\", "
+                + $"\"workspace\": \"{Escaped(role, workspaceSuffix)}\", \"projects\": {{ \"acme\": {{}} }} }}");
         }
 
         File.WriteAllText(

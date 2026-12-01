@@ -12,7 +12,7 @@ namespace Parley.Cli.Tests;
 /// (SPEC.md §4.1.1).
 /// </summary>
 /// <remarks>
-/// A repository renamed in its launch configuration answers to a new role while the broker holds the old name until the
+/// An agent renamed in this machine's Agents registry answers to a new role while the broker holds the old name until the
 /// agent attaches. The name no longer resolves; the identifier still does, and an identifier this machine does not hold
 /// falls back to the name rather than failing.
 /// </remarks>
@@ -35,7 +35,7 @@ public sealed class StartByIdentityTests : IDisposable
         }
     }
 
-    /// <summary>A catalogue with one checkout, whose repository now calls the agent <c>payments</c>.</summary>
+    /// <summary>A catalogue with one checkout, which the registry now calls <c>payments</c>.</summary>
     private async Task<(NodeCatalogue Catalogue, AgentIdentity Identity)> RenamedCheckoutAsync()
     {
         var ct = TestContext.Current.CancellationToken;
@@ -63,8 +63,10 @@ public sealed class StartByIdentityTests : IDisposable
             {
               "agents": {
                 "{{identity}}": {
+                  "name": "payments",
                   "command": {{System.Text.Json.JsonSerializer.Serialize(StandingAgent.Recording(Path.Combine(_root, "launched.txt"), 1))}},
-                  "workspace": {{System.Text.Json.JsonSerializer.Serialize(workspace)}}
+                  "workspace": {{System.Text.Json.JsonSerializer.Serialize(workspace)}},
+                  "projects": { "alpha": {} }
                 }
               }
             }

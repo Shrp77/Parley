@@ -34,7 +34,7 @@ public sealed class ARefreshedAgentIsGivenATurnTests : IDisposable
         }
     }
 
-    [Fact]
+    [Fact(Skip = "034 T028a: the refresh is removed")]
     public async Task A_turn_asked_for_while_a_refresh_stops_the_agent_reaches_the_agent_it_restarted()
     {
         var turns = Path.Combine(_workspace, "turns.txt");
@@ -79,7 +79,7 @@ public sealed class ARefreshedAgentIsGivenATurnTests : IDisposable
         Assert.NotEmpty(lines);
     }
 
-    [Theory]
+    [Theory(Skip = "034 T028a: the refresh is removed")]
     [InlineData(false)]
     [InlineData(true)]
     public async Task An_agent_whose_folder_became_a_link_to_a_share_is_not_restarted_there(bool denied)

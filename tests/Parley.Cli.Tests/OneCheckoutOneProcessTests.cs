@@ -81,15 +81,14 @@ public sealed class OneCheckoutOneProcessTests : IDisposable
         var cataloguePath = Path.Combine(_root, NodeCatalogue.DefaultFileName);
         var reports = new List<string>();
 
-        // The repository declares the name each project calls it, which is how a name resolves to an
-        // identity. Two projects, two names, one checkout.
+        // The registry holds the agent's one name and both projects it is in, which is how a name resolves to an
+        // identity. Two projects, one checkout. The repository says only which agent it is.
         await File.WriteAllTextAsync(
             Path.Combine(workspace, ".mcp.json"),
             $$"""
             {
               "mcpServers": {
-                "parley-alpha": { "command": "parley-mcp", "env": { "PARLEY_AGENT": "orders", "PARLEY_PROJECT": "alpha" } },
-                "parley-beta":  { "command": "parley-mcp", "env": { "PARLEY_AGENT": "billing", "PARLEY_PROJECT": "beta" } }
+                "parley": { "command": "parley-mcp" }
               },
               "{{LaunchConfiguration.IdentityMember}}": "{{identity}}"
             }
@@ -109,8 +108,10 @@ public sealed class OneCheckoutOneProcessTests : IDisposable
                 {
                   "agents": {
                     "{{identity}}": {
+                      "name": "orders",
                       "command": {{System.Text.Json.JsonSerializer.Serialize(Marking(attempt))}},
-                      "workspace": {{System.Text.Json.JsonSerializer.Serialize(workspace)}}
+                      "workspace": {{System.Text.Json.JsonSerializer.Serialize(workspace)}},
+                      "projects": { "alpha": {}, "beta": {} }
                     }
                   }
                 }
@@ -196,7 +197,7 @@ public sealed class OneCheckoutOneProcessTests : IDisposable
                 ct),
             Task.Run(
                 async () => await NodeCommand.StartAsync(
-                    new Wire.StartAgent { Agent = "billing@" + NodeCatalogue.Machine, Because = "beta asked" },
+                    new Wire.StartAgent { Agent = "orders@" + NodeCatalogue.Machine, Because = "beta asked" },
                     catalogue, "beta", residents, report, ct),
                 ct));
 

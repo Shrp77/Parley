@@ -34,7 +34,7 @@ public sealed class NodeRefreshTests : IDisposable
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    [Fact]
+    [Fact(Skip = "034 T028a: the refresh is removed")]
     public async Task An_agent_this_node_did_not_start_is_not_refreshed_and_it_says_so()
     {
         var catalogue = Catalogued("docs");
@@ -54,7 +54,7 @@ public sealed class NodeRefreshTests : IDisposable
         Assert.Contains("docs@alpha", reported.ToString(), StringComparison.Ordinal);
     }
 
-    [Fact]
+    [Fact(Skip = "034 T028a: the refresh is removed")]
     public async Task An_unusable_name_is_ignored_rather_than_throwing()
     {
         // The wire carries a string, and a node that threw on one would take a machine off the air.

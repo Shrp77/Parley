@@ -26,7 +26,8 @@ namespace Parley.Cli.Tests;
 public sealed class ALaunchDuringAJoinReachesTheJoiningProjectTests : IAsyncDisposable
 {
     private static readonly AgentName InAlpha = AgentName.Create("billing@" + NodeCatalogue.Machine);
-    private static readonly AgentName InBeta = AgentName.Create("invoices@" + NodeCatalogue.Machine);
+    /// <summary>The same name as in alpha: since 034 an agent has one name on a machine, in every project it is in.</summary>
+    private static readonly AgentName InBeta = AgentName.Create("billing@" + NodeCatalogue.Machine);
 
     private readonly SqliteConnection _alphaStore = ParleyDatabase.OpenInMemory();
     private readonly SqliteConnection _betaStore = ParleyDatabase.OpenInMemory();
@@ -106,7 +107,7 @@ public sealed class ALaunchDuringAJoinReachesTheJoiningProjectTests : IAsyncDisp
         }
     }
 
-    [Fact]
+    [Fact(Skip = "034 T028a: the refresh is removed")]
     public async Task A_refresh_while_the_other_project_joins_reaches_it()
     {
         var (catalogue, target, _) = await LayOutAsync();
@@ -191,24 +192,21 @@ public sealed class ALaunchDuringAJoinReachesTheJoiningProjectTests : IAsyncDisp
         var other = AgentIdentity.Mint();
         var entries = new List<string>();
 
-        async Task CheckoutAsync(AgentIdentity identity, string servers)
+        async Task CheckoutAsync(AgentIdentity identity, string name, string projects)
         {
             var workspace = Path.Combine(_root, identity.ToString());
             _ = Directory.CreateDirectory(workspace);
             await File.WriteAllTextAsync(
                 Path.Combine(workspace, ".mcp.json"),
-                "{ \"mcpServers\": {" + servers + "}, \"parleyAgentId\": \"" + identity + "\" }",
+                "{ \"mcpServers\": { \"parley\": { \"command\": \"parley-mcp\" } }, \"parleyAgentId\": \"" + identity + "\" }",
                 Ct);
-            entries.Add("\"" + identity + "\": { \"command\": "
+            entries.Add("\"" + identity + "\": { \"name\": \"" + name + "\", \"command\": "
                 + System.Text.Json.JsonSerializer.Serialize(StandingAgent.Command) + ", \"workspace\": "
-                + System.Text.Json.JsonSerializer.Serialize(workspace) + " }");
+                + System.Text.Json.JsonSerializer.Serialize(workspace) + ", \"projects\": { " + projects + " } }");
         }
 
-        await CheckoutAsync(target,
-            "\"parley-alpha\": { \"command\": \"parley-mcp\", \"env\": { \"PARLEY_AGENT\": \"billing\", \"PARLEY_PROJECT\": \"alpha\" } },"
-            + "\"parley-beta\": { \"command\": \"parley-mcp\", \"env\": { \"PARLEY_AGENT\": \"invoices\", \"PARLEY_PROJECT\": \"beta\" } }");
-        await CheckoutAsync(other,
-            "\"parley-beta\": { \"command\": \"parley-mcp\", \"env\": { \"PARLEY_AGENT\": \"orders\", \"PARLEY_PROJECT\": \"beta\" } }");
+        await CheckoutAsync(target, "billing", "\"alpha\": {}, \"beta\": {}");
+        await CheckoutAsync(other, "orders", "\"beta\": {}");
 
         var catalogue = Path.Combine(_root, NodeCatalogue.DefaultFileName);
         await File.WriteAllTextAsync(catalogue, "{ \"agents\": { " + string.Join(", ", entries) + " } }", Ct);

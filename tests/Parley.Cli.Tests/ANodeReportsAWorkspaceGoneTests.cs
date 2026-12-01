@@ -70,8 +70,10 @@ public sealed class ANodeReportsAWorkspaceGoneTests : IDisposable
             {
               "agents": {
                 "{{identity}}": {
+                  "name": "billing",
                   "command": {{System.Text.Json.JsonSerializer.Serialize(StandingAgent.Recording(Evidence, 1))}},
-                  "workspace": {{System.Text.Json.JsonSerializer.Serialize(workspace)}}
+                  "workspace": {{System.Text.Json.JsonSerializer.Serialize(workspace)}},
+                  "projects": { "alpha": {} }
                 }
               }
             }

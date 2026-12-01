@@ -476,8 +476,8 @@ public sealed class WithdrawingTests : IAsyncDisposable
 
         await File.WriteAllTextAsync(
             CataloguePath,
-            "{\n  \"agents\": {\n    \"" + identity + "\": { \"command\": \"claude\", \"workspace\": \""
-            + Workspace.Replace("\\", "\\\\", StringComparison.Ordinal) + "\" }\n  }\n}\n",
+            "{\n  \"agents\": {\n    \"" + identity + "\": { \"name\": \"orders\", \"command\": \"claude\", \"workspace\": \""
+            + Workspace.Replace("\\", "\\\\", StringComparison.Ordinal) + "\", \"projects\": { \"acme\": {} } }\n  }\n}\n",
             ct);
 
         await File.WriteAllTextAsync(

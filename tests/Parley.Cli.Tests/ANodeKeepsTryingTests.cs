@@ -45,7 +45,13 @@ public sealed class ANodeKeepsTryingTests : IAsyncDisposable
             {
                 ["agents"] = new JsonObject
                 {
-                    [Id] = new JsonObject { ["command"] = StandingAgent.Command, ["workspace"] = Checkout },
+                    [Id] = new JsonObject
+                    {
+                        ["name"] = "orders",
+                        ["command"] = StandingAgent.Command,
+                        ["workspace"] = Checkout,
+                        ["projects"] = new JsonObject { ["alpha"] = new JsonObject() },
+                    },
                 },
             }.ToJsonString());
     }

@@ -62,8 +62,10 @@ public sealed class TheSweepOutlivesItsConsoleTests : IDisposable
             entries.Add(
                 $$"""
                 "{{identity}}": {
+                  "name": "{{role}}",
                   "command": {{System.Text.Json.JsonSerializer.Serialize(StandingAgent.Command)}},
-                  "workspace": {{System.Text.Json.JsonSerializer.Serialize(workspace)}}
+                  "workspace": {{System.Text.Json.JsonSerializer.Serialize(workspace)}},
+                  "projects": { "alpha": {} }
                 }
                 """);
         }

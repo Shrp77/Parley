@@ -65,7 +65,7 @@ public sealed class ATerminalIsNeverTakenOnTests : IAsyncDisposable
         }
     }
 
-    [Fact]
+    [Fact(Skip = "034 T031: the node no longer opens a repository's .mcp.json, so it never says it refused one")]
     public async Task A_launch_configuration_linked_to_a_terminal_leaves_the_broker_without_one()
     {
         Assert.SkipUnless(OperatingSystem.IsLinux(), "Only Linux hands a session leader a terminal it merely opens.");

@@ -68,10 +68,10 @@ public sealed class StartRacingStopTests : IDisposable
             var identity = AgentIdentity.Mint();
             var cataloguePath = Path.Combine(_root, $"node-{attempt}.json");
 
-            // **The checkout declares what each project calls it, and without this nothing starts.** A name
-            // resolves to an identity by reading it back out of the repository, so a workspace
-            // with no launch configuration resolves to nothing and `StartAsync` returns having done
-            // nothing at all — which would report forty clean attempts.
+            // **The registry names the agent and the project it is in, and without that nothing starts.** A
+            // name resolves to an identity through the registry, so an entry with no name or project resolves
+            // to nothing and `StartAsync` returns having done nothing at all — which would report forty clean
+            // attempts.
             await File.WriteAllTextAsync(
                 Path.Combine(workspace, ".mcp.json"),
                 $$"""
@@ -93,8 +93,10 @@ public sealed class StartRacingStopTests : IDisposable
                 {
                   "agents": {
                     "{{identity}}": {
+                      "name": "orders",
                       "command": {{System.Text.Json.JsonSerializer.Serialize(StandingAgent.Command)}},
-                      "workspace": {{System.Text.Json.JsonSerializer.Serialize(workspace)}}
+                      "workspace": {{System.Text.Json.JsonSerializer.Serialize(workspace)}},
+                      "projects": { "alpha": {} }
                     }
                   }
                 }

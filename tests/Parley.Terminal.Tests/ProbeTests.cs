@@ -41,8 +41,8 @@ public sealed class ProbeTests
                 $$"""
                 {
                   "agents": {
-                    "{{orders}}":  { "command": "claude", "workspace": "C:/repo/orders" },
-                    "{{billing}}": { "command": "claude", "workspace": "C:/repo/billing" },
+                    "{{orders}}":  { "name": "orders", "command": "claude", "workspace": "C:/repo/orders", "projects": { "alpha": {} } },
+                    "{{billing}}": { "name": "billing", "command": "claude", "workspace": "C:/repo/billing", "projects": { "alpha": {} } },
                     "Not-A-Name":  { "command": "claude", "workspace": "C:/repo/x" }
                   }
                 }
@@ -134,8 +134,8 @@ public sealed class ProbeTests
             // gets to it. This file parses, and carries the escape in the value.
             File.WriteAllText(
                 path,
-                "{\"agents\":{\"" + orders + "\":{\"command\":\"claude\\u001b[2J\","
-                + "\"workspace\":\"C:/repo\\u001b[31m\"}}}");
+                "{\"agents\":{\"" + orders + "\":{\"name\":\"orders\",\"command\":\"claude\\u001b[2J\","
+                + "\"workspace\":\"C:/repo\\u001b[31m\",\"projects\":{\"alpha\":{}}}}}");
 
             Assert.True(NodeCatalogue.TryReadFrom(path, out var catalogue, out _));
 
