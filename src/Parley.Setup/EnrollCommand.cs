@@ -234,7 +234,8 @@ public static class EnrollCommand
 
         if (into is not null && !ProjectResolution.TrySelect(into, projects ?? [], out project, out var unknown))
         {
-            await error.WriteLineAsync(unknown).ConfigureAwait(false);
+            // This command takes an address for it, so it says so, with projects of this machine's own or none.
+            await error.WriteLineAsync($"{unknown} {ProjectResolution.ByAddress}").ConfigureAwait(false);
 
             return Config;
         }

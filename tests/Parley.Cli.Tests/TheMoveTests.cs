@@ -405,6 +405,16 @@ public sealed class TheMoveTests : IDisposable
     }
 
     [Fact]
+    public async Task An_entry_spelling_one_variable_twice_in_different_case_stops_it()
+    {
+        // Which spelling a process sees depends on the platform, so the move does not choose (LaunchEntries.Text).
+        Orders_("""{ "parley-acme": { "command": "parley-mcp", "env": { "PARLEY_AGENT": "orders", "parley_agent": "billing" } } }""");
+        OldLines((OrdersId, Orders));
+
+        await AssertStoppedAsync("sets PARLEY_AGENT more than once, in different case");
+    }
+
+    [Fact]
     public async Task An_entry_choosing_the_registry_stops_it()
     {
         Orders_("""{ "parley-acme": { "command": "parley-mcp", "env": { "PARLEY_AGENT": "orders", "PARLEY_NODE_CONFIG": "x" } } }""");
@@ -543,7 +553,9 @@ public sealed class TheMoveTests : IDisposable
 
         Assert.True(code == 0, $"exit {code}\n{error}\n{output}");
         Assert.DoesNotContain("already called", error.ToString() + output, StringComparison.Ordinal);
-        Assert.Equal([OrdersId], Keys());
+
+        // One entry, the same agent's: written canonically when anything was written, left as it was when nothing was.
+        Assert.Equal(Id(OrdersId), Id(Assert.Single(Keys())));
         Assert.Equal("orders", ReadRegistry().NameOf(Id(OrdersId)));
     }
 

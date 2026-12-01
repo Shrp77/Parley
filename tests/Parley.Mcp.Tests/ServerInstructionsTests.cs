@@ -188,6 +188,24 @@ public sealed class ServerInstructionsTests : IDisposable
             $"{Parley.Core.MessageLimits.MaxPayloadCharacters} a message is allowed");
     }
 
+    [Theory]
+    [InlineData("and send a parley_result")]
+    [InlineData("Call parley_inbox when you start work")]
+    [InlineData("it carries only counts")]
+    [InlineData("so stopping silently strands the work.")]
+    public void What_an_agent_most_needs_is_within_what_claude_code_shows(string phrase)
+    {
+        // Claude Code shows only the first 4096 characters of a server's instructions. 034's multi-project bullet, put
+        // first, pushed the inbox and the "do not end your turn" bullets past that, cutting the second mid-sentence
+        // (review, lens 3, round 2, PR #122). Measured with CRLF, the longest the text is on any machine.
+        const int Shown = 4096;
+        var text = ParleyInstructions.Text.ReplaceLineEndings("\r\n");
+        var at = text.IndexOf(phrase, StringComparison.Ordinal);
+
+        Assert.True(at >= 0, $"the instructions no longer say '{phrase}'");
+        Assert.True(at + phrase.Length <= Shown, $"'{phrase}' ends at character {at + phrase.Length}, past the {Shown} Claude Code shows");
+    }
+
     [Fact]
     public void The_instructions_name_no_peer_and_no_path()
     {

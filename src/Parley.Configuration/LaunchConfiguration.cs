@@ -168,7 +168,7 @@ public sealed record LaunchConfiguration
     /// (review, lens 2, 2026-12-01). Every reader of an entry's settings decides by this and <see cref="SameVariable"/>.
     /// </remarks>
     public static bool IsParleyVariable(string name) =>
-        name is not null && name.StartsWith(VariablePrefix, StringComparison.OrdinalIgnoreCase);
+        name.StartsWith(VariablePrefix, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Whether two variable names are one variable on some platform Parley runs on.</summary>
     /// <param name="left">One name.</param>

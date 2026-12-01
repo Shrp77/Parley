@@ -36,12 +36,14 @@ public sealed class ProjectResolutionTests
     // ---- selection -------------------------------------------------------------------------
 
     [Fact]
-    public void A_project_named_on_a_machine_with_none_of_its_own_is_told_to_add_its_address_first()
+    public void A_project_named_on_a_machine_with_none_of_its_own_is_not_sent_to_a_flag_its_command_may_refuse()
     {
-        // Such a machine most often reaches its projects through a tunnel: `--into acme` there needs `--broker`.
+        // Every command asks this, and only some take --broker: those add ProjectResolution.ByAddress themselves
+        // (review, lens 3, round 2, PR #122; TheWayOnFitsTheCommandTests).
         Assert.False(ProjectResolution.TrySelect("acme", [], out var project, out var problem));
         Assert.Null(project);
-        Assert.Contains("add --broker <address>", problem, StringComparison.Ordinal);
+        Assert.DoesNotContain("--broker", problem, StringComparison.Ordinal);
+        Assert.Contains("name it in `parley`", problem, StringComparison.Ordinal);
     }
 
     [Fact]

@@ -62,6 +62,14 @@ public sealed record Resolved(string? Value, ValueSource Source, string? Detail 
 /// </remarks>
 public static class ProjectResolution
 {
+    /// <summary>What a command that can join a project by address adds when the project named is not this machine's.</summary>
+    /// <remarks>
+    /// Said only by a command that takes <c>--broker</c> for it, <c>parley enroll --into</c> and <c>parley up</c>: a
+    /// machine reaching its projects through a tunnel describes none of them, so the address is the way on there.
+    /// </remarks>
+    public const string ByAddress =
+        "To join a project another machine's broker serves, add --broker <address>.";
+
     /// <summary>
     /// Chooses the project a command should act on.
     /// </summary>
@@ -92,11 +100,10 @@ public static class ProjectResolution
                 return true;
             }
 
-            // A machine with no project of its own is most often one that reaches its projects through a tunnel, so the
-            // way on it is told first is the address (review, lens 3, PR #122).
+            // Neutral, because every command asks this and only some take an address: a command that can use --broker says
+            // so itself (ByAddress), and one that cannot is not sent to a flag it refuses (review, lens 3, round 2, PR #122).
             problem = projects.Count == 0
-                ? $"No project named '{requested}': this machine has none of its own. To join a project another "
-                  + "machine's broker serves, add --broker <address>. To make one here, name it in `parley`."
+                ? $"No project named '{requested}': this machine has none of its own. To make one here, name it in `parley`."
                 : $"No project named '{requested}'. Configured: {Names(projects)}.";
 
             return false;

@@ -436,16 +436,22 @@ public static class Enrolment
     {
         ArgumentNullException.ThrowIfNull(root);
 
-        var text = root.ToJsonString(SerialisationOptions.Indented).ReplaceLineEndings("\n") + "\n";
-
-        if (original is not null && original.Contains("\r\n", StringComparison.Ordinal))
-        {
-            text = text.ReplaceLineEndings("\r\n");
-        }
-
         var mark = held is not null && HeldHasByteOrderMark(held);
 
-        return OverwriteHeldAsync(held, path, text, cancellationToken, mark ? Utf8WithMark : Utf8);
+        return OverwriteHeldAsync(held, path, RegistryText(root, original), cancellationToken, mark ? Utf8WithMark : Utf8);
+    }
+
+    /// <summary>A registry's text, in the line endings the text it was read from had.</summary>
+    /// <param name="root">What it holds.</param>
+    /// <param name="original">The text it was read from, or null when there was none.</param>
+    /// <returns>The text, ending in a line break.</returns>
+    private static string RegistryText(JsonObject root, string? original)
+    {
+        var text = root.ToJsonString(SerialisationOptions.Indented).ReplaceLineEndings("\n") + "\n";
+
+        return original is not null && original.Contains("\r\n", StringComparison.Ordinal)
+            ? text.ReplaceLineEndings("\r\n")
+            : text;
     }
 
     /// <summary>Replaces what a held file holds, or writes one that was not there.</summary>
@@ -659,10 +665,13 @@ public static class Enrolment
         // launch, so two runs cannot each hold the half the other is waiting for.
         using var catalogueHeld = await HoldAsync(catalogueFile, cancellationToken).ConfigureAwait(false);
 
-        var catalogue = catalogueHeld is null
+        var catalogueText = catalogueHeld is null
+            ? null
+            : await ReadHeldAsync(catalogueHeld, cancellationToken).ConfigureAwait(false);
+
+        var catalogue = catalogueText is null
             ? await ReadCatalogueAsync(catalogueFile, cancellationToken).ConfigureAwait(false)
-            : ParseCatalogue(
-                await ReadHeldAsync(catalogueHeld, cancellationToken).ConfigureAwait(false), catalogueFile);
+            : ParseCatalogue(catalogueText, catalogueFile);
 
         var agents = AgentsOf(catalogue, catalogueFile);
         var launchPath = LaunchPath(entry.Workspace);
@@ -800,7 +809,7 @@ public static class Enrolment
 
             if (!string.Equals(before, agents.ToJsonString(), StringComparison.Ordinal))
             {
-                await SaveHeldCatalogueAsync(catalogueHeld, catalogueFile, catalogue, cancellationToken)
+                await SaveHeldCatalogueAsync(catalogueHeld, catalogueFile, catalogue, catalogueText, cancellationToken)
                     .ConfigureAwait(false);
 
                 written.Add(catalogueFile);
@@ -916,13 +925,14 @@ public static class Enrolment
                     $"This machine has no Agents registry at {registry}, so '{agent.Value}' is in no project here.");
             }
 
-            var mark = HeldHasByteOrderMark(held);
             JsonObject root;
             JsonObject agents;
+            string text;
 
             try
             {
-                root = StrictJson.Parse(await ReadHeldAsync(held, cancellationToken).ConfigureAwait(false)) as JsonObject
+                text = await ReadHeldAsync(held, cancellationToken).ConfigureAwait(false);
+                root = StrictJson.Parse(text) as JsonObject
                        ?? throw new InvalidDataException("the file is not a JSON object.");
                 agents = AgentsOf(root, registry);
             }
@@ -945,12 +955,7 @@ public static class Enrolment
                 return Said($"'{agent.Value}' was not in {Quoting.Quoted(leaving.Value)} on this machine.");
             }
 
-            await OverwriteHeldAsync(
-                held,
-                registry,
-                root.ToJsonString(SerialisationOptions.Indented) + "\n",
-                cancellationToken,
-                mark ? Utf8WithMark : Utf8).ConfigureAwait(false);
+            await OverwriteRegistryAsync(held, registry, root, text, cancellationToken).ConfigureAwait(false);
 
             return new Outcome(
                 [
@@ -1113,9 +1118,15 @@ public static class Enrolment
             Directory.CreateDirectory(directory);
         }
 
+        // Kept in the shape of a file already there, as every other registry writer keeps it (OverwriteRegistryAsync).
+        var existing = File.Exists(path) ? await File.ReadAllBytesAsync(path, cancellationToken).ConfigureAwait(false) : null;
+        var mark = existing is { Length: >= 3 } && existing[0] == 0xEF && existing[1] == 0xBB && existing[2] == 0xBF;
+        var original = existing is null ? null : Utf8.GetString(existing);
+
         await File.WriteAllTextAsync(
             path,
-            catalogue.ToJsonString(SerialisationOptions.Indented) + "\n",
+            RegistryText(catalogue, original),
+            mark ? Utf8WithMark : Utf8,
             cancellationToken).ConfigureAwait(false);
     }
 
@@ -1123,6 +1134,7 @@ public static class Enrolment
     /// <param name="held">The handle, or null when the file did not exist.</param>
     /// <param name="path">The catalogue file.</param>
     /// <param name="catalogue">What it should hold.</param>
+    /// <param name="original">The text it was read from, whose byte-order mark and line endings are kept, or null.</param>
     /// <param name="cancellationToken">Stops the write.</param>
     /// <returns>The write.</returns>
     /// <remarks>
@@ -1134,6 +1146,7 @@ public static class Enrolment
         FileStream? held,
         string path,
         JsonObject catalogue,
+        string? original,
         CancellationToken cancellationToken)
     {
         var directory = Path.GetDirectoryName(path);
@@ -1143,11 +1156,7 @@ public static class Enrolment
             Directory.CreateDirectory(directory);
         }
 
-        await OverwriteHeldAsync(
-            held,
-            path,
-            catalogue.ToJsonString(SerialisationOptions.Indented) + "\n",
-            cancellationToken).ConfigureAwait(false);
+        await OverwriteRegistryAsync(held, path, catalogue, original, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>What an add or a withdrawal decided, and what it wrote.</summary>

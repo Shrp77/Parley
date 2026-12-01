@@ -482,6 +482,30 @@ public sealed class EnrollmentPlanTests
     }
 
     [Fact]
+    public void A_lowercase_responder_is_the_responder_and_keeps_its_spelling()
+    {
+        // Windows reads it as PARLEY_RESPONDER, so it is the one setting an entry may make in any case; and it is kept as
+        // the file spelled it, so the move changes nothing a Linux machine reads differently.
+        const string Identity = "3f2b86d1-9c47-4a05-b8e3-51d0c7a29e64";
+        var alone = $$"""
+            { "mcpServers": { "parley": { "command": "parley-mcp", "env": { "parley_responder": "a-model" } } },
+              "parleyAgentId": "{{Identity}}" }
+            """;
+
+        Assert.Null(EnrollmentPlan.Describe(Entry(), alone, null, false).LaunchConfiguration);
+
+        var beside = $$"""
+            { "mcpServers": { "parley": { "command": "parley-mcp",
+                "env": { "PARLEY_BROKER": "http://127.0.0.1:7777", "parley_responder": "a-model" } } },
+              "parleyAgentId": "{{Identity}}" }
+            """;
+
+        var entry = JsonNode.Parse(EnrollmentPlan.Describe(Entry(), beside, null, false).LaunchConfiguration!)!["mcpServers"]!["parley"]!;
+
+        Assert.Equal("""{"command":"parley-mcp","env":{"parley_responder":"a-model"}}""", entry.ToJsonString());
+    }
+
+    [Fact]
     public void An_entry_that_says_which_model_answers_is_correct_and_keeps_it_when_another_setting_goes()
     {
         // The one setting an entry may make. Left alone on its own, and kept when a refused one beside it is taken out.

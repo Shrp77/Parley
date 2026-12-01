@@ -1,4 +1,3 @@
-using System.Text;
 using System.Text.Json.Nodes;
 using Parley.Configuration;
 using Parley.Core;
@@ -34,16 +33,6 @@ namespace Parley.Setup;
 /// </remarks>
 public static class OwnershipLine
 {
-    /// <summary>UTF-8 with no byte-order mark, for a file that had none.</summary>
-    private static readonly UTF8Encoding Plain = new(encoderShouldEmitUTF8Identifier: false);
-
-    /// <summary>UTF-8 with a byte-order mark, for a file that had one.</summary>
-    /// <remarks>
-    /// Which of the two is used is decided by reading the file, never by preference: a round trip that added or dropped a
-    /// mark would rewrite a file somebody's editor then reports as changed for a reason nothing explains.
-    /// </remarks>
-    private static readonly UTF8Encoding Marked = new(encoderShouldEmitUTF8Identifier: true);
-
     /// <summary>Writes a person's line again once the broker has recorded it.</summary>
     /// <param name="registry">This machine's Agents registry.</param>
     /// <param name="project">The project the inclusion is in, as this machine names it.</param>
@@ -153,15 +142,15 @@ public static class OwnershipLine
                        "the line was not applied. Nothing has been written.";
             }
 
-            var mark = Enrolment.HeldHasByteOrderMark(held);
             JsonObject root;
             JsonObject agents;
+            string text;
 
             try
             {
                 // Read inside the refusal: the broker calls this, and a file refused for its size is an answer here like
                 // any other unreadable one, never a throw through the facilitator's pass.
-                var text = await Enrolment.ReadHeldAsync(held, cancellationToken).ConfigureAwait(false);
+                text = await Enrolment.ReadHeldAsync(held, cancellationToken).ConfigureAwait(false);
 
                 root = StrictJson.Parse(text) as JsonObject
                        ?? throw new InvalidDataException("the file is not a JSON object.");
@@ -195,12 +184,8 @@ public static class OwnershipLine
                 return null;
             }
 
-            await Enrolment.OverwriteHeldAsync(
-                held,
-                registry,
-                root.ToJsonString(SerialisationOptions.Indented) + "\n",
-                cancellationToken,
-                mark ? Marked : Plain).ConfigureAwait(false);
+            // The one registry writer, which keeps the file's byte-order mark and line endings.
+            await Enrolment.OverwriteRegistryAsync(held, registry, root, text, cancellationToken).ConfigureAwait(false);
 
             return null;
         }

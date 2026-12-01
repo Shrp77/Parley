@@ -509,7 +509,8 @@ tool answers with what is wrong and what a person runs. Refused at the start ins
 and could not say why. One case is still refused at the start: a `parley` entry that sets the registry's location,
 the root or the machine's name itself, because what it set is already in the adapter's environment. Only what the
 entry sets is refused: a variable a person sets in the machine's own environment, such as `PARLEY_BROKER` for a
-tunnel's terminal (§16), is not the entry's. A checkout in
+tunnel's terminal (§16), is not the entry's. A setting's name is matched in any case, because Windows reads an
+environment variable's name in any case: an entry setting `parley_node_config` sets `PARLEY_NODE_CONFIG`. A checkout in
 no project still starts its adapter, whose tools say so in words and name what a person runs.
 
 The adapter opens one connection to each included project's broker. **Each broker sees an ordinary attach by an

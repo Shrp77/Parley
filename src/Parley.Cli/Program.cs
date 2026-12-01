@@ -1463,6 +1463,9 @@ if (verb == "waiting" && rest.Length == 0)
 var projectFromVariable = Environment.GetEnvironmentVariable(EnrollmentPlan.ProjectVariable);
 var projectFromRepository = RepositoryProjects.Read(Environment.CurrentDirectory, resolvedNodeConfig.Value);
 
+// A project `up` joins at an address given, which this machine does not describe (below), or null.
+string? upProjectByAddress = null;
+
 if (!ProjectResolution.TrySelect(
         projectName, projectFromVariable, projectFromRepository, configuredProjects,
         out var project, out var projectSource, out var selectionProblem))
@@ -1477,9 +1480,27 @@ if (!ProjectResolution.TrySelect(
     var explicitBroker = !string.IsNullOrWhiteSpace(brokerAddress)
         || !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(BrokerEndpoint.Variable));
 
-    if (!(string.IsNullOrWhiteSpace(projectName) && string.IsNullOrWhiteSpace(projectFromVariable) && explicitBroker))
+    // **`up --project <name> --broker <address>` runs the one loop it names** (034 plan, Phase 8): the node joins the
+    // broker at the address for that project, which a machine reaching it through a tunnel does not describe. Only `up`,
+    // and only with the flag; every other command connects to an address and has no project to join.
+    if (verb == "up"
+        && !string.IsNullOrWhiteSpace(brokerAddress)
+        && !string.IsNullOrWhiteSpace(projectName)
+        && ProjectName.IsValid(projectName))
     {
-        await Console.Error.WriteLineAsync(selectionProblem).ConfigureAwait(false);
+        upProjectByAddress = projectName;
+    }
+    else if (!(string.IsNullOrWhiteSpace(projectName) && string.IsNullOrWhiteSpace(projectFromVariable) && explicitBroker))
+    {
+        // Each command is told the way on it can take (review, lens 3, round 2, PR #122). `up` can join by address; a
+        // client given an address already has where to connect, and --project only names what this machine lacks.
+        var wayOn = verb == "up"
+            ? " " + ProjectResolution.ByAddress
+            : explicitBroker && !string.IsNullOrWhiteSpace(projectName)
+                ? " --broker already says where to connect: leave out --project, which names a project this machine does not describe."
+                : string.Empty;
+
+        await Console.Error.WriteLineAsync(selectionProblem + wayOn).ConfigureAwait(false);
         return Config;
     }
 }
@@ -1658,7 +1679,7 @@ async Task<int> UpAsync()
             endpoint,
             registryFile,
             report,
-            project?.Name.Value,
+            project?.Name.Value ?? upProjectByAddress,
             null,
             token,
             keepTrying: keepTrying)).ConfigureAwait(false);
