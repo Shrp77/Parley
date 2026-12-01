@@ -117,7 +117,7 @@ public sealed class ProbeElevenTests : IAsyncDisposable
     private async Task<JsonNode> EntryAsync(string name) =>
         JsonNode.Parse(await File.ReadAllTextAsync(
             Path.Combine(Workspace(name), ".mcp.json"), TestContext.Current.CancellationToken))!
-            ["mcpServers"]!["parley-alpha"]!;
+            ["mcpServers"]![LaunchConfiguration.EntryKey]!;
 
     [Fact]
     public async Task Both_writers_produce_the_same_entry_for_the_same_repository()

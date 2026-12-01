@@ -66,7 +66,7 @@ public sealed class NothingWaitsOnAPipeTests : IDisposable
         var orders = AgentIdentity.Mint();
         var billing = AgentIdentity.Mint();
         var catalogue = NodeCatalogue.ReadFrom(Catalogue(
-            (orders, Workspace("orders", Written)),
+            (orders, Workspace("orders", Written(orders))),
             (billing, Workspace("billing", linked ? Linked : Piped))));
 
         var (names, _, unread) = await Promptly(() => catalogue.Announceable(project: null));
@@ -97,7 +97,7 @@ public sealed class NothingWaitsOnAPipeTests : IDisposable
     [InlineData(true)]
     public async Task Describing_an_enrolment_does_not_wait_on_an_instructions_file(bool linked)
     {
-        var workspace = Workspace("orders", Written);
+        var workspace = Workspace("orders", Written(AgentIdentity.Mint()));
         _ = Directory.CreateDirectory(Path.Combine(workspace, ".git"));
         (linked ? (Action<string, string>)Linked : Piped)(workspace, "CLAUDE.md");
         var output = new StringWriter();
@@ -182,7 +182,7 @@ public sealed class NothingWaitsOnAPipeTests : IDisposable
     {
         SkipOnWindows();
 
-        var workspace = Workspace("orders", Written);
+        var workspace = Workspace("orders", Written(AgentIdentity.Mint()));
         var path = Path.Combine(workspace, LaunchConfiguration.FileName);
 
         Assert.Null(PlaceableFile.Problem(path));
@@ -219,10 +219,11 @@ public sealed class NothingWaitsOnAPipeTests : IDisposable
     private static void SkipOnWindows() =>
         Assert.SkipWhen(OperatingSystem.IsWindows(), "Windows has no named pipe at a path in a folder.");
 
-    private static void Written(string folder, string name) =>
-        File.WriteAllText(
+    /// <summary>An ordinary launch configuration in the registry's shape: one plain entry and the checkout's identity.</summary>
+    private static Action<string, string> Written(AgentIdentity identity) =>
+        (folder, name) => File.WriteAllText(
             Path.Combine(folder, name),
-            """{"mcpServers":{"parley":{"command":"parley-mcp","env":{"PARLEY_AGENT":"orders"}}}}""");
+            $$$"""{"mcpServers":{"parley":{"command":"parley-mcp"}},"{{{LaunchConfiguration.IdentityMember}}}":"{{{identity}}}"}""");
 
     private static void Piped(string folder, string name)
     {
@@ -260,7 +261,8 @@ public sealed class NothingWaitsOnAPipeTests : IDisposable
     {
         var path = Path.Combine(_root.FullName, "node.json");
         var entries = agents.Select(agent =>
-            $"\"{agent.Identity}\": {{ \"command\": \"claude\", \"workspace\": {JsonSerializer.Serialize(agent.Workspace)} }}");
+            $"\"{agent.Identity}\": {{ \"name\": {JsonSerializer.Serialize(Path.GetFileName(agent.Workspace))}, " +
+            $"\"command\": \"claude\", \"workspace\": {JsonSerializer.Serialize(agent.Workspace)}, \"projects\": {{}} }}");
 
         File.WriteAllText(path, "{ \"agents\": { " + string.Join(", ", entries) + " } }");
 
