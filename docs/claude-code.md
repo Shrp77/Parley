@@ -124,9 +124,9 @@ on each prompt, after batches of tool calls, and when the agent is about to fini
 mail is waiting, it says so in one line. When the agent is about to finish with mail uncollected,
 it asks it once to call `parley_inbox` first, so the session does not go idle carrying it; that
 costs one more model turn, once per turn. And when the agent is about to finish while an exchange
-still waits on its next word, one it could carry on with now rather than one where it is waiting for
-somebody else's answer, the hook asks it once to carry on: answer, say it is blocked, or ask whoever
-can give it what it needs. Without that, an agent could stop half way through and wait for you to
+still waits on its next word, the hook asks it once to carry on: answer, say it is blocked, or ask
+whoever can give it what it needs. An agent that is waiting on somebody else's answer says so in one
+line and finishes; one waiting on an agent you froze is not asked at all. Without that, an agent could stop half way through and wait for you to
 notice: nothing gives it another turn until something new arrives, and for a session you opened
 yourself Parley cannot even see that it stopped. It
 asks again at each finish for as long as that work is left, so it costs one more model turn each time. In a repository where the Parley server cannot start,

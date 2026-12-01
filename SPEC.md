@@ -3461,11 +3461,11 @@ Besides attaching (§4.0) and reporting a completed fetch (in `file_fetch` above
 agents' service are not operations an agent makes, so they have no row. An adapter
 asks how much is waiting without taking any of it, for a caller that holds no stream (an editor
 hook saying work is waiting before a turn), and marks nothing delivered. The same answer counts the
-open exchanges whose `owed_by` is the agent (§6) and that it could carry on now: not one whose message
-it has not collected, and not the facilitator's question, and each request of its own that is still
-waiting for an answer excuses one owed exchange in its conversation that it was given before sending it, a
-Request to a role being one however many it reached (which one it is for is recorded nowhere, so the
-count errs toward telling; two agents that asked each other leave the one that asked first told). A session about to end its turn can then be told it still owes the
+open exchanges whose `owed_by` is the agent (§6): not one whose message it has not collected, not the
+facilitator's question, and not one in a conversation where the agent has a request of its own open to
+an agent a person has frozen (§14), which nothing can answer until it is unfrozen. Waiting on another's
+answer is otherwise not told apart, because which owed exchange a request is for is recorded nowhere;
+an agent rightly waiting says so and finishes. A session about to end its turn can then be told it still owes the
 next word on some. Nothing gives it another turn until something new arrives, a surface shows it stopped
 only when its turns are reported and nothing it started runs on (§11.6), and one opened outside Parley
 reports no turns at all (§11.7). Counts only, never which exchanges or what they say. And it records that it

@@ -35,18 +35,21 @@ session runs no code -- but it stops one entering that state with mail waiting.
 
 Work owed
 ---------
-It also asks how many open exchanges wait on this agent's next word that it
-could carry on now (``--with-owed``), and tells it only at ``Stop``. The broker
-leaves out an exchange whose message is still uncollected and the facilitator's
-question, and lets each request of the agent's own that is waiting for an answer
-excuse one owed exchange in its conversation, given to it before the request was
-sent. Nothing gives an agent another
-turn until something new arrives, so one that answered the newest message and
-stopped with work left leaves it there until a person notices, and a session a
-person opened reports no turns at all. Held once, like mail, and told the ways out: answer,
-report blocked, or ask whoever can give what it needs. None of them is a Clarify
-that only says "pausing": that would hand the next word to a requester who was
-asked nothing, whose own hook would hand it straight back.
+It also asks how many open exchanges wait on this agent's next word
+(``--with-owed``), and tells it only at ``Stop``. The broker counts every one,
+leaving out only an exchange whose message is still uncollected (that is mail),
+the facilitator's question, and one in a conversation where the agent is waiting
+on an agent a person has frozen. It does not try to tell an agent rightly waiting
+on somebody else's answer from one that stopped half way: which owed exchange a
+request is for is recorded nowhere, and every rule that tried went quiet on real
+work in some case. So a waiting agent is told too, and says so in one line and
+finishes. Nothing gives an agent another turn until something new arrives, so one
+that answered the newest message and stopped with work left leaves it there
+until a person notices, and a session a person opened reports no turns at all.
+Held once, like mail, and told the ways out: answer, report blocked, ask whoever
+can give what it needs, or say it is waiting. None of them is a Clarify that only
+says "pausing": that would hand the next word to a requester who was asked
+nothing, whose own hook would hand it straight back.
 
 The cost recurs: unlike mail, which collecting clears, an exchange stays owed
 until it is answered, so every ``Stop`` while it is owed costs one more model
@@ -409,22 +412,20 @@ def sentence(unread: int, owed: int, event: str, notices: int = 0) -> str:
 
 
 def unfinished(work: int, alone: bool = True) -> str:
-    """Say, at Stop, that this agent still owes the next word on open exchanges it could carry on now."""
+    """Say, at Stop, that this agent still owes the next word on open exchanges."""
     # Said only at Stop, because only stopping strands it: while the agent is in a turn it may well be doing the work.
-    # A count and never what the exchanges are about, for the reason a message's words never appear here. The broker
-    # lets each request of the agent's own that awaits an answer excuse one owed exchange given before it, so what is counted is work the
-    # agent could carry on, and each way out named here moves it or says why it cannot move. None of them hands the next
-    # word to somebody who was not asked for anything:
-    # a Clarify that only said "pausing" would make the requester look as if it owed an answer, and its own hook would
-    # hand it straight back.
+    # A count and never what the exchanges are about, for the reason a message's words never appear here. Waiting on an
+    # answer is not told apart, so the agent is offered saying so as a way out. None of the ways out hands the next word
+    # to somebody who was not asked for anything: a Clarify that only said "pausing" would make the requester look as if
+    # it owed an answer, and its own hook would hand it straight back.
     return (
-        f"Parley: {work} exchange{'s' if work != 1 else ''} still wait{'' if work != 1 else 's'} on your next word, "
-        "beyond any you are waiting on an answer for. Do not finish here while you can still work on "
-        f"{'them' if work != 1 else 'it'}: carry on and answer (`parley_result` on a request you received, "
-        "`parley_clarify` on one you sent that was asked back about); report `blocked` with `parley_result` if "
-        "something stops you that you cannot resolve; or, if you need something first, ask whoever can give it with "
-        "`parley_request` - waiting for that answer is correct. If another session of yours is "
-        "already doing this work, say so in one line and finish." + (UNAVAILABLE if alone else "")
+        f"Parley: {work} exchange{'s' if work != 1 else ''} still wait{'' if work != 1 else 's'} on your next word. "
+        f"Do not finish here while you can still work on {'them' if work != 1 else 'it'}: carry on and answer "
+        "(`parley_result` on a request you received, `parley_clarify` on one you sent that was asked back about); "
+        "report `blocked` with `parley_result` if something stops you that you cannot resolve; or, if you need "
+        "something first, ask whoever can give it with `parley_request`. If you are already waiting on an answer you "
+        "asked for, or another session of yours is doing this work, say so in one line and finish."
+        + (UNAVAILABLE if alone else "")
     )
 
 

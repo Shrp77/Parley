@@ -1,3 +1,4 @@
+using Dapper;
 using Microsoft.Data.Sqlite;
 using Parley.Core;
 using Xunit;
@@ -69,6 +70,10 @@ public sealed class WorkToCarryOnTests : IDisposable
         }
     }
 
+    private Task FreezeAsync(AgentName agent) =>
+        _connection.ExecuteAsync(
+            "UPDATE agents SET frozen_utc = '2026-01-01T00:00:00.000Z' WHERE name = @Name;", new { Name = agent.Value });
+
     [Fact]
     public async Task A_request_collected_and_unanswered_is_work_to_carry_on()
     {
@@ -108,158 +113,36 @@ public sealed class WorkToCarryOnTests : IDisposable
     }
 
     [Fact]
-    public async Task Waiting_on_its_own_request_in_the_same_conversation_is_not_counted()
+    public async Task Waiting_on_its_own_request_still_counts_what_it_owes()
     {
-        // Billing received a request and asked inventory for what it needs: waiting for that answer is correct.
+        // No excuse for waiting (the owner's choice, 2026-12-01): which owed exchange a request is for is recorded nowhere,
+        // and every rule that tried to tell waiting from stranded went quiet on real work. The agent says it is waiting.
         _ = await CollectedAsync(Orders, Billing, "rounding", "is the total gross or net?");
         _ = await CollectedAsync(Billing, Inventory, "rounding", "what does the price table say?");
 
-        Assert.Equal(0, await CountAsync(Billing));
+        Assert.Equal(1, await CountAsync(Billing));
         Assert.Equal(1, await CountAsync(Inventory));
     }
 
     [Fact]
-    public async Task One_request_of_its_own_excuses_one_owed_exchange_and_not_every_one_in_the_conversation()
+    public async Task Two_agents_asking_each_other_are_both_told()
     {
-        // Two peers ask billing in one conversation; billing asks inventory something for one of them. The other is still
-        // work billing could carry on, and stopping without it would strand it.
         _ = await CollectedAsync(Orders, Billing, "rounding", "is the total gross or net?");
-        _ = await CollectedAsync(Inventory, Billing, "rounding", "which rounding rule applies?");
         _ = await CollectedAsync(Billing, Orders, "rounding", "which invoice do you mean?");
 
         Assert.Equal(1, await CountAsync(Billing));
-    }
-
-    [Fact]
-    public async Task Two_agents_asking_each_other_leave_the_one_who_asked_first_told()
-    {
-        // Orders asks billing to do something; billing asks orders what it needs for it. Billing is rightly waiting;
-        // orders can answer, and must be told, or both stop for good with nothing to wake either.
-        _ = await CollectedAsync(Orders, Billing, "rounding", "is the total gross or net?");
-        _ = await CollectedAsync(Billing, Orders, "rounding", "which invoice do you mean?");
-
-        Assert.Equal(0, await CountAsync(Billing));
         Assert.Equal(1, await CountAsync(Orders));
     }
 
     [Fact]
-    public async Task Three_agents_asking_round_a_cycle_leave_the_first_asker_told()
+    public async Task Every_exchange_owed_counts_however_many_requests_of_its_own_are_open()
     {
         _ = await CollectedAsync(Orders, Billing, "rounding", "is the total gross or net?");
-        _ = await CollectedAsync(Billing, Inventory, "rounding", "what does the price table say?");
-        _ = await CollectedAsync(Inventory, Orders, "rounding", "which invoice is this for?");
-
-        Assert.Equal(0, await CountAsync(Billing));
-        Assert.Equal(0, await CountAsync(Inventory));
-        Assert.Equal(1, await CountAsync(Orders));
-    }
-
-    [Fact]
-    public async Task A_request_asked_before_the_work_arrived_excuses_none_of_it()
-    {
-        // Billing asked inventory something, then orders asked billing: the earlier question cannot be for the later work.
-        _ = await CollectedAsync(Billing, Inventory, "rounding", "what does the price table say?");
-        _ = await CollectedAsync(Orders, Billing, "rounding", "is the total gross or net?");
-
-        Assert.Equal(1, await CountAsync(Billing));
-    }
-
-    [Fact]
-    public async Task A_question_asked_back_after_a_later_request_is_not_excused_by_it()
-    {
-        // Orders asks billing, then inventory; billing then asks back. The question is work given after the request to
-        // inventory, so that request cannot be for it, and orders must be told while billing waits on its answer.
-        var first = await CollectedAsync(Orders, Billing, "rounding", "is the total gross or net?");
-        _ = await CollectedAsync(Orders, Inventory, "rounding", "what does the price table say?");
-
-        await AskBackAsync(first, collected: true);
-
-        Assert.Equal(1, await CountAsync(Orders));
-    }
-
-    [Fact]
-    public async Task A_question_asked_back_on_one_member_of_a_role_request_is_not_excused_by_the_others()
-    {
-        Exchange? asked = null;
-
-        foreach (var member in new[] { Billing, Inventory })
-        {
-            var opened = await _exchanges.TryOpenAsync(
-                Orders, member, T0, MessageIdentity.ComputeRequest(Orders, member, Work.Request("which year?")),
-                "rounding", requestGroup: "g1", cancellationToken: Token);
-
-            Assert.True(opened.Succeeded, $"the fixture's role request to {member} was refused");
-
-            var sent = await _messages.AppendAsync(
-                opened.Exchange!.Id, MessageType.Request, Orders, member, Work.Model, Work.Request("which year?"), T0,
-                cancellationToken: Token);
-
-            Assert.True(await _messages.MarkDeliveredAsync(sent.Message.Id, T0, Token));
-            asked ??= opened.Exchange;
-        }
-
-        await AskBackAsync(asked!, collected: true);
-
-        Assert.Equal(1, await CountAsync(Orders));
-    }
-
-    [Fact]
-    public async Task A_request_to_a_role_is_one_request_however_many_it_reached()
-    {
-        // A Request to a role opens an exchange per member under one request_group (SPEC.md §5.5): it is still one request,
-        // so it excuses one owed exchange, not one per member.
-        _ = await CollectedAsync(Orders, Billing, "rounding", "is the total gross or net?");
-        _ = await CollectedAsync(Inventory, Billing, "rounding", "which rounding rule applies?");
-
-        foreach (var member in new[] { Orders, Inventory })
-        {
-            var opened = await _exchanges.TryOpenAsync(
-                Billing, member, T0, MessageIdentity.ComputeRequest(Billing, member, Work.Request("which year?")),
-                "rounding", requestGroup: "g1", cancellationToken: Token);
-
-            Assert.True(opened.Succeeded, $"the fixture's role request to {member} was refused");
-
-            var sent = await _messages.AppendAsync(
-                opened.Exchange!.Id, MessageType.Request, Billing, member, Work.Model, Work.Request("which year?"), T0,
-                cancellationToken: Token);
-
-            Assert.True(await _messages.MarkDeliveredAsync(sent.Message.Id, T0, Token));
-        }
-
-        Assert.Equal(1, await CountAsync(Billing));
-    }
-
-    [Fact]
-    public async Task More_requests_of_its_own_than_owed_in_one_conversation_take_nothing_from_another()
-    {
-        // In "rounding" billing owes one and has asked twice: nothing to tell there, and the spare excuse must not reach
-        // "stock-levels", where it owes one and has asked nothing.
-        _ = await CollectedAsync(Orders, Billing, "rounding", "is the total gross or net?");
-        _ = await CollectedAsync(Billing, Orders, "rounding", "which invoice do you mean?");
-        _ = await CollectedAsync(Billing, Inventory, "rounding", "what does the price table say?");
         _ = await CollectedAsync(Inventory, Billing, "stock-levels", "how many are left?");
+        _ = await CollectedAsync(Billing, Orders, "rounding", "which invoice do you mean?");
+        _ = await CollectedAsync(Billing, Inventory, "stock-levels", "which warehouse?");
 
-        Assert.Equal(1, await CountAsync(Billing));
-    }
-
-    [Fact]
-    public async Task Its_own_request_in_another_conversation_does_not_excuse_this_one()
-    {
-        _ = await CollectedAsync(Orders, Billing, "rounding", "is the total gross or net?");
-        _ = await CollectedAsync(Billing, Inventory, "stock-levels", "how many are left?");
-
-        Assert.Equal(1, await CountAsync(Billing));
-    }
-
-    [Fact]
-    public async Task An_answer_back_to_its_own_request_makes_the_work_its_own_again()
-    {
-        _ = await CollectedAsync(Orders, Billing, "rounding", "is the total gross or net?");
-        var asked = await CollectedAsync(Billing, Inventory, "rounding", "what does the price table say?");
-
-        _ = await Work.CloseAsync(_connection, asked, T0.AddMinutes(5), cancellationToken: Token);
-
-        Assert.Equal(1, await CountAsync(Billing));
+        Assert.Equal(2, await CountAsync(Billing));
     }
 
     [Fact]
@@ -268,5 +151,65 @@ public sealed class WorkToCarryOnTests : IDisposable
         _ = await CollectedAsync(Facilitator, Billing, "owns-billing", "what are you responsible for?");
 
         Assert.Equal(0, await CountAsync(Billing));
+    }
+
+    [Fact]
+    public async Task Waiting_on_a_frozen_agent_leaves_the_conversation_s_work_out()
+    {
+        // Nothing can answer a frozen agent's part until a person unfreezes it, and that person knows; holding the stop
+        // would cost a turn and change nothing.
+        _ = await CollectedAsync(Orders, Billing, "rounding", "is the total gross or net?");
+        _ = await CollectedAsync(Billing, Inventory, "rounding", "what does the price table say?");
+
+        await FreezeAsync(Inventory);
+
+        Assert.Equal(0, await CountAsync(Billing));
+    }
+
+    [Fact]
+    public async Task A_frozen_agent_in_another_conversation_excuses_nothing_here()
+    {
+        _ = await CollectedAsync(Orders, Billing, "rounding", "is the total gross or net?");
+        _ = await CollectedAsync(Billing, Inventory, "stock-levels", "how many are left?");
+
+        await FreezeAsync(Inventory);
+
+        Assert.Equal(1, await CountAsync(Billing));
+    }
+
+    [Fact]
+    public async Task A_frozen_agent_it_is_not_waiting_on_excuses_nothing()
+    {
+        // Orders is frozen, but billing asked nothing of orders; what orders asked of billing is still billing's to do.
+        _ = await CollectedAsync(Orders, Billing, "rounding", "is the total gross or net?");
+
+        await FreezeAsync(Orders);
+
+        Assert.Equal(1, await CountAsync(Billing));
+    }
+
+    [Fact]
+    public async Task Somebody_else_s_request_to_a_frozen_agent_excuses_nothing()
+    {
+        // Orders asked billing, and asked inventory too; inventory is frozen. Billing asked nothing of inventory, so its
+        // own work is not waiting on the freeze.
+        _ = await CollectedAsync(Orders, Billing, "rounding", "is the total gross or net?");
+        _ = await CollectedAsync(Orders, Inventory, "rounding", "what does the price table say?");
+
+        await FreezeAsync(Inventory);
+
+        Assert.Equal(1, await CountAsync(Billing));
+    }
+
+    [Fact]
+    public async Task A_frozen_agent_that_has_answered_excuses_nothing()
+    {
+        _ = await CollectedAsync(Orders, Billing, "rounding", "is the total gross or net?");
+        var asked = await CollectedAsync(Billing, Inventory, "rounding", "what does the price table say?");
+
+        _ = await Work.CloseAsync(_connection, asked, T0.AddMinutes(5), cancellationToken: Token);
+        await FreezeAsync(Inventory);
+
+        Assert.Equal(1, await CountAsync(Billing));
     }
 }

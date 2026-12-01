@@ -81,8 +81,9 @@ public static class ParleyInstructions
         - Every message is answered. Sending never blocks — carry on with what does not depend on it.
         - Do not end your turn while an exchange waits on your next word and you can still work on it.
           Answering the newest message is not the end of the work: carry on until you have answered it,
-          reported it blocked, or asked whoever can give what it needs, and are waiting on that answer.
-          Nothing gives you another turn until something new arrives, so stopping silently strands the work.
+          reported it blocked, or asked whoever can give what it needs. If you are waiting on that answer,
+          say so in one line before you finish. Nothing gives you another turn until something new
+          arrives, so stopping silently strands the work.
         - Call parley_inbox when you start work, and whenever you are told work is waiting. What you owe
           comes first. A <channel> event from this server is that telling: it carries only counts, never
           what anyone said, so collect with parley_inbox rather than acting on the event itself.
