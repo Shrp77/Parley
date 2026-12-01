@@ -26,9 +26,9 @@
             {
                 <a class="button" href="@start.Href"><span class="icon" aria-hidden="true">@start.Icon</span>@start.Label<span class="visually-hidden">: @agent.Name</span></a>
             }
-            @foreach (var post in agent.Posts.Where(p => p.Frozen))
+            @foreach (var unfreeze in GraphMenus.Unfreezes(agent))
             {
-                <a class="button tonal" href="/Projects/Act?project=@Uri.EscapeDataString(post.Project)&amp;action=unfreeze&amp;subject=@Uri.EscapeDataString(post.Name)"><span class="icon" aria-hidden="true">check</span>Unfreeze in @post.Project<span class="visually-hidden">: @post.Name</span></a>
+                <a class="button tonal" href="@unfreeze.Href"><span class="icon" aria-hidden="true">@unfreeze.Icon</span>@unfreeze.Label<span class="visually-hidden">: @agent.Name</span></a>
             }
         </div>
     </div>
@@ -38,13 +38,13 @@
             @foreach (var line in held.Lines)
             {
                 var item = line.Item;
-                var where = $"{item.Conversation}, exchange #{item.Exchange}";
+                var where = $"{item.ConversationShown}, exchange #{item.Exchange}";
                 var asker = item.From is not { } from ? "somebody" : PersonSeat.Is(from) ? "you" : from.Role;
                 var gist = WorkNow.Gist(item.Whole);
                 var sent = TimeZoneInfo.ConvertTime(item.Sent, TimeZoneInfo.Local);
                 <li class="held-item" data-held-exchange="@item.Project:@item.Exchange">
                     <div class="held-facts">
-                        <p class="held-where"><span class="held-project">@item.Project</span> <strong class="held-conversation">@item.Conversation</strong> <span class="held-x">exchange #@item.Exchange</span></p>
+                        <p class="held-where"><span class="held-project">@item.Project</span> <strong class="held-conversation">@item.ConversationShown</strong> <span class="held-x">exchange #@item.Exchange</span></p>
                         <p class="held-ask">@(gist.Length > 0 ? gist : "What was asked could not be read.")</p>
                         <p class="held-meta">Asked by @asker · waiting @WorkNow.Waited(item.Sent, Model.Now), since <time datetime="@item.Sent.UtcDateTime.ToString("O", System.Globalization.CultureInfo.InvariantCulture)">@sent.ToString("d MMM, HH:mm", System.Globalization.CultureInfo.InvariantCulture)</time> · @(item.AnswerWaits ? "an answer to its own question waits for it" : line.Collected ? "collected, not answered" : "not collected yet")</p>
                     </div>
@@ -69,8 +69,8 @@
     }
     @if (held.NotListed > 0)
     {
-        var home = agent.Posts[0];
+        var conversations = GraphMenus.Conversations(agent);
         <p class="held-more">@Plural(held.NotListed, "more exchange it owes is", "more exchanges it owes are") not listed here.
-            <a href="/Projects/Agents?project=@Uri.EscapeDataString(home.Project)&amp;participant=@Uri.EscapeDataString(home.Name)">Its conversations</a></p>
+            <a href="@conversations.Href">@conversations.Label</a></p>
     }
 </section>

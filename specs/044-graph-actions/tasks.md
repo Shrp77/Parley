@@ -9,7 +9,7 @@
 
 ## Phase 2: Foundational
 
-- [x] T002 Carry the Request's message id on `OwedWork` and `WorkItem`, and `Stoppable` on `AgentPost`, in src/Parley.Client/Views/WorkNow.cs
+- [x] T002 Carry the Request's message id on `OwedWork` and `WorkItem`, and Stop and Restart on `AgentOffers`, in src/Parley.Client/Views/WorkNow.cs
 - [x] T003 Read every project's wait-for graph on each refresh and pass it in `WorkInput.Waiting`; record the Request's id, in src/Parley.Web/Pages/Graph.cshtml.cs
 
 ## Phase 3: User Story 1 - See a stall at once (P1)
@@ -48,7 +48,7 @@
 ## Phase 8: The owner's decisions of 2026-12-01 (exchange #71)
 
 - [x] T020 Record Reply off the graph and Start on a stalled agent as decided, and the Held-up work view, in spec.md, plan.md, research.md, data-model.md and contracts/menus.md
-- [x] T021 `AgentPost.Startable`, `OwedWork.From` and `WorkItem.From`, `WorkNow.Stalled`, `Gist` and `Waited` in src/Parley.Client/Views/WorkNow.cs; tests in tests/Parley.Client.Tests/WorkNowStallTests.cs
+- [x] T021 `AgentOffers.Start`, `OwedWork.From` and `WorkItem.From`, `WorkNow.Stalled`, `Gist` and `Waited` in src/Parley.Client/Views/WorkNow.cs; tests in tests/Parley.Client.Tests/WorkNowStallTests.cs
 - [x] T022 `GraphMenus.Start` (on the agent's menu and its list, a stalled agent only) and `GraphMenus.HeldUp` in src/Parley.Web/Pages/GraphMenus.cs; tests in tests/Parley.Web.Tests/TheGraphsMenusTests.cs
 - [x] T023 Move the graph's reads into src/Parley.Web/Pages/WorkReading.cs and read through it from src/Parley.Web/Pages/Graph.cshtml.cs, recording the Request's sender
 - [x] T024 The Held-up work view: the `by=held` toggle, `OnGetHeldUpAsync`, src/Parley.Web/Pages/Shared/_HeldUp.cshtml, its refresh in src/Parley.Web/Pages/Index.cshtml, and its styles in src/Parley.Web/Brand/components.css
@@ -73,6 +73,7 @@ off by default, that also lists the calm cases, drawn as calm and remembered by 
 - [x] T035 [P] Tests in tests/Parley.Web.Tests/HeldUpWorkTests.cs: Close offered on the person's own Request and not an agent's, the form is the Inbox's, the calm cases only with the switch and drawn calm, the link's count, address and absence
 - [x] T036 Screenshot steps (website open outside Parley; Close without answering; the switch on desktop, tablet and phone; By state's link on all three; the Inbox after a close) in tools/Parley.Screens/rounds/044-graph-actions/
 - [x] T037 Mutate each new guard and watch its test fail; unit and smoke runs; hygiene check
+- [x] T038 One agent-wide decision of what an agent may be offered (`AgentOffers`, FR-025), read by every act on the graph's menu, its list and Held-up work; boxes and folds keyed by `WorkingAgent.Key`; conversation names neutralised where drawn (FR-026); tests in tests/Parley.Client.Tests/WorkNowStallTests.cs, tests/Parley.Web.Tests/AnAgentsActsAreDecidedAcrossProjectsTests.cs and tests/Parley.Web.Tests/OfferedActsReadOneDecisionTests.cs
 
 ## Dependencies
 

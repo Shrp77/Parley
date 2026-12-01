@@ -17,7 +17,14 @@ From [research.md](research.md):
    layout's graph script opens it beside its node, or as a bottom sheet on a phone, handles the keyboard and focus, and
    holds the refresh while it is open.
 3. **Start it on a stalled agent** (R8), decided by the owner in exchange #71: a link to the existing Start page, offered
-   only where a start can be asked (`AgentPost.Startable`). **Reply stays off the graph** (R9), decided the same day.
+   only where a start can be asked (`AgentOffers.Start`). **Reply stays off the graph** (R9), decided the same day.
+   **Every act on an agent is one agent-wide decision** (FR-025): `WorkNow.Build` computes `AgentOffers` from every
+   project's row before the filter chooses what is drawn, and holds it as `WorkingAgent.Offers`; `AgentPost` keeps only
+   the project, the name and its freeze. Start never while any row is frozen, open outside Parley, left running or
+   running; Stop from the first project whose own row is free; Restart where Stop is, never while any row is frozen;
+   Freeze or Unfreeze per row; the links in `Offers.Home`, named for it. `GraphMenus` and `_HeldUpCard` read every act
+   there, and `OfferedActsReadOneDecisionTests` fails a member of the web console that reads an agent's rows outside the
+   few it names with a reason. The agent's box and fold are keyed by `WorkingAgent.Key`, its identity and machine.
 4. **Held-up work on All Agents** (R10): a third way to list the agents, every stalled agent across every project, grouped
    by agent, each exchange with its project, conversation, number, asker, ask and wait, and links to open it, move it, close
    its conversation (force-conclude, with its confirmation) or start or unfreeze its agent. Stalled is `WorkNow.Stalled`,
@@ -74,7 +81,7 @@ specs/044-graph-actions/  spec.md plan.md research.md data-model.md quickstart.m
 
 src/Parley.Client/Views/WorkNow.cs        stalls: WorkInput.Waiting, AgentStall, WorkingAgent.Stalled, DrawnByProject,
                                           order, root counts, box heights; OwedWork/WorkItem carry the Request's id and
-                                          sender; AgentPost.Startable; Stalled, Gist and Waited for the Held-up view
+                                          sender; AgentOffers, WorkingAgent.Key; Stalled, Gist and Waited for the Held-up view
 src/Parley.Web/Pages/WorkReading.cs       the reads both pages draw from: registries, wait-for graphs, what drawn agents owe (new)
 src/Parley.Web/Pages/Graph.cshtml.cs      reads through WorkReading
 src/Parley.Web/Pages/GraphMenus.cs        the entries of each node's menu, as links (new); Start and a held-up exchange's links

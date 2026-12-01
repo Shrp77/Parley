@@ -224,7 +224,7 @@ public sealed class WorkNowStallTests
         var drawn = Assert.Single(WorkNow.Build(inputs, Now, projects: filtered ? ["alpha"] : null).Working);
 
         Assert.Equal("frozen", drawn.Stalled!.Reason);
-        Assert.DoesNotContain(drawn.Posts, p => p.Startable);
+        Assert.Null(drawn.Offers.Start);
         Assert.Equal([("alpha", false), ("beta", true)], drawn.Posts.Select(p => (p.Project, p.Frozen)));
     }
 
@@ -298,7 +298,7 @@ public sealed class WorkNowStallTests
             new WorkInput("beta", [Agent("orders@pc", null, outside: true) with { Identity = identity }], [], null, []),
         };
 
-        Assert.DoesNotContain(Assert.Single(WorkNow.Build(inputs, Now).Working).Posts, p => p.Startable);
+        Assert.Null(Assert.Single(WorkNow.Build(inputs, Now).Working).Offers.Start);
     }
 
     [Fact]
@@ -314,7 +314,7 @@ public sealed class WorkNowStallTests
         var drawn = Assert.Single(WorkNow.Build(inputs, Now, projects: ["beta"]).Working);
 
         Assert.Equal(["beta", "alpha"], drawn.Posts.Select(p => p.Project));
-        Assert.All(drawn.Posts, p => Assert.True(p.Startable));
+        Assert.Equal("beta", drawn.Offers.Start?.Project);
     }
 
     [Fact]
@@ -375,11 +375,12 @@ public sealed class WorkNowStallTests
     {
         var owed = Edge("billing@pc", "orders@pc", 5);
 
-        Assert.False(Only(Agent("orders@pc", Idle, frozen: Now), owed).Posts[0].Stoppable);
-        Assert.False(Only(Agent("orders@pc", null, outside: true), owed).Posts[0].Stoppable);
-        Assert.False(Only(Agent("orders@pc", null, unsupervised: true), owed).Posts[0].Stoppable);
-        Assert.False(Only(Agent("orders@pc", Idle, AgentPresence.Startable), owed).Posts[0].Stoppable);
-        Assert.True(Only(Agent("orders@pc", Idle), owed).Posts[0].Stoppable);
+        Assert.Null(Only(Agent("orders@pc", Idle, frozen: Now), owed).Offers.Stop);
+        Assert.Null(Only(Agent("orders@pc", null, outside: true), owed).Offers.Stop);
+        Assert.Null(Only(Agent("orders@pc", null, unsupervised: true), owed).Offers.Stop);
+        Assert.Null(Only(Agent("orders@pc", Idle, AgentPresence.Startable), owed).Offers.Stop);
+        Assert.Equal("shop", Only(Agent("orders@pc", Idle), owed).Offers.Stop?.Project);
+        Assert.Equal("shop", Only(Agent("orders@pc", Idle), owed).Offers.Restart?.Project);
     }
 
     [Fact]
@@ -387,14 +388,143 @@ public sealed class WorkNowStallTests
     {
         var owed = Edge("billing@pc", "orders@pc", 5);
 
-        Assert.True(Only(Agent("orders@pc", Idle, AgentPresence.Startable), owed).Posts[0].Startable);
+        Assert.Equal("shop", Only(Agent("orders@pc", Idle, AgentPresence.Startable), owed).Offers.Start?.Project);
 
         // The broker refuses a start for a frozen agent and one open outside Parley; a stranded one has no node to start it;
         // one running needs none.
-        Assert.False(Only(Agent("orders@pc", Idle, AgentPresence.Startable, frozen: Now), owed).Posts[0].Startable);
-        Assert.False(Only(Agent("orders@pc", null, AgentPresence.Startable, outside: true), owed).Posts[0].Startable);
-        Assert.False(Only(Agent("orders@pc", Idle, AgentPresence.Stranded), owed).Posts[0].Startable);
-        Assert.False(Only(Agent("orders@pc", Idle), owed).Posts[0].Startable);
+        Assert.Null(Only(Agent("orders@pc", Idle, AgentPresence.Startable, frozen: Now), owed).Offers.Start);
+        Assert.Null(Only(Agent("orders@pc", null, AgentPresence.Startable, outside: true), owed).Offers.Start);
+        Assert.Null(Only(Agent("orders@pc", Idle, AgentPresence.Stranded), owed).Offers.Start);
+        Assert.Null(Only(Agent("orders@pc", Idle), owed).Offers.Start);
+    }
+
+    /// <summary>orders serves alpha and beta as one running process Parley started, owes work in both, and is frozen in
+    /// beta only.</summary>
+    private static WorkInput[] FrozenInBetaOnly(TurnStanding turns, AgentPresence presence = AgentPresence.Running)
+    {
+        var identity = AgentIdentity.Mint();
+
+        return
+        [
+            new WorkInput("alpha", [Agent("orders@pc", turns, presence) with { Identity = identity }], [], null, [Edge("billing@pc", "orders@pc", 5)]),
+            new WorkInput("beta", [Agent("orders@pc", turns, presence, frozen: Now) with { Identity = identity }], [], null, [Edge("billing@pc", "orders@pc", 6)]),
+        ];
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("alpha")]
+    [InlineData("beta")]
+    public void An_agent_frozen_in_one_project_is_offered_no_restart_anywhere_and_its_stop_where_a_broker_can_stop_it(string filter)
+    {
+        // Alpha's broker would accept a restart, since only beta's row is frozen, and the one process would run against the
+        // person's freeze (SPEC.md §14). Stopping it agrees with the freeze, and only alpha's broker, whose row is free, offers it.
+        var drawn = Assert.Single(WorkNow.Build(FrozenInBetaOnly(Idle), Now, projects: filter.Length > 0 ? [filter] : null).Working);
+
+        Assert.True(drawn.Offers.Frozen);
+        Assert.Null(drawn.Offers.Restart);
+        Assert.Null(drawn.Offers.Start);
+        Assert.Equal("alpha", drawn.Offers.Stop?.Project);
+        Assert.Equal(
+            [("alpha", false), ("beta", true)],
+            drawn.Posts.OrderBy(p => p.Project, StringComparer.Ordinal).Select(p => (p.Project, p.Frozen)));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("alpha")]
+    [InlineData("beta")]
+    public void An_agent_at_work_and_frozen_in_one_project_is_offered_no_restart_whatever_the_filter(string filter)
+    {
+        var drawn = Assert.Single(WorkNow.Build(FrozenInBetaOnly(Working), Now, projects: filter.Length > 0 ? [filter] : null).Working);
+
+        Assert.Null(drawn.Stalled);
+        Assert.Null(drawn.Offers.Restart);
+        Assert.Null(drawn.Offers.Start);
+        Assert.Equal("alpha", drawn.Offers.Stop?.Project);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("alpha")]
+    [InlineData("beta")]
+    public void An_agent_frozen_in_one_project_and_not_running_is_offered_no_start_whatever_the_filter(string filter)
+    {
+        var drawn = Assert.Single(
+            WorkNow.Build(FrozenInBetaOnly(Idle, AgentPresence.Startable), Now, projects: filter.Length > 0 ? [filter] : null).Working);
+
+        Assert.NotNull(drawn.Stalled);
+        Assert.Null(drawn.Offers.Start);
+        Assert.Null(drawn.Offers.Stop);
+        Assert.Null(drawn.Offers.Restart);
+    }
+
+    [Theory]
+    [InlineData("", "alpha")]
+    [InlineData("alpha", "alpha")]
+    [InlineData("beta", "beta")]
+    public void Its_links_open_in_a_project_the_filter_leaves_where_its_work_is(string filter, string home)
+    {
+        var drawn = Assert.Single(WorkNow.Build(FrozenInBetaOnly(Idle), Now, projects: filter.Length > 0 ? [filter] : null).Working);
+
+        Assert.Equal(home, drawn.Offers.Home.Project);
+        Assert.Equal(home, drawn.Posts[0].Project);
+        Assert.Equal($" in {home}", drawn.Offers.In(drawn.Offers.Home));
+    }
+
+    [Fact]
+    public void Where_its_home_cannot_ask_a_start_one_is_asked_in_another_chosen_project_before_one_left_out()
+    {
+        // Three projects, two chosen. Its home, alpha, cannot ask a start (its node there is gone), so the chosen gamma is
+        // offered it ahead of beta, which the filter left out (lens 3 on #120: only this tier picks between them).
+        var identity = AgentIdentity.Mint();
+        var inputs = new[]
+        {
+            new WorkInput("alpha", [Agent("orders@pc", Idle, AgentPresence.Stranded) with { Identity = identity }], [], null, [Edge("billing@pc", "orders@pc", 5)]),
+            new WorkInput("beta", [Agent("orders@pc", Idle, AgentPresence.Startable) with { Identity = identity }], [], null, []),
+            new WorkInput("gamma", [Agent("orders@pc", Idle, AgentPresence.Startable) with { Identity = identity }], [], null, []),
+        };
+
+        var drawn = Assert.Single(WorkNow.Build(inputs, Now, projects: ["alpha", "gamma"]).Working);
+
+        Assert.Equal("alpha", drawn.Offers.Home.Project);
+        Assert.Equal(["alpha", "gamma", "beta"], drawn.Posts.Select(p => p.Project));
+        Assert.Equal("gamma", drawn.Offers.Start?.Project);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("alpha")]
+    [InlineData("beta")]
+    public void An_agents_key_is_its_identity_and_machine_whatever_the_filter_so_its_fold_holds(string filter)
+    {
+        // Named differently in each project, so the name drawn changes with the filter; the fold must not.
+        var identity = AgentIdentity.Mint();
+        var inputs = new[]
+        {
+            new WorkInput("alpha", [Agent("orders@pc", Idle) with { Identity = identity }], [], null, [Edge("billing@pc", "orders@pc", 5)]),
+            new WorkInput("beta", [Agent("sales@pc", Idle) with { Identity = identity }], [], null, [Edge("billing@pc", "sales@pc", 6)]),
+        };
+        var key = $"{identity}@pc";
+
+        var drawn = Assert.Single(WorkNow.Build(inputs, Now, projects: filter.Length > 0 ? [filter] : null, folded: [key]).Working);
+
+        Assert.Equal(key, drawn.Key);
+        Assert.True(drawn.Folded);
+        Assert.True(WorkNow.IsAgentKey(key));
+        Assert.True(WorkNow.IsAgentKey("orders@pc"));
+        Assert.False(WorkNow.IsAgentKey($"{identity}@PC"));
+        Assert.False(WorkNow.IsAgentKey($"{{{identity}}}@pc"));
+        Assert.False(WorkNow.IsAgentKey("@pc"));
+    }
+
+    [Fact]
+    public void A_conversations_name_is_drawn_with_its_control_characters_neutralised_and_kept_whole_for_its_link()
+    {
+        var item = new WorkItem("shop", "returns" + (char)0x202E + "txt", 5, "", "", Now, false);
+
+        Assert.Equal("returns txt", item.ConversationShown);
+        Assert.Equal("returns" + (char)0x202E + "txt", item.Conversation);
     }
 
     [Fact]

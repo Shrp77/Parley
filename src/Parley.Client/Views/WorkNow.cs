@@ -59,19 +59,55 @@ public sealed record WorkItem(
     DateTimeOffset Sent,
     bool AnswerWaits,
     long? Request = null,
-    AgentName? From = null);
+    AgentName? From = null)
+{
+    /// <summary>The conversation's name as it is drawn: each control character neutralised one for one.</summary>
+    /// <remarks>A broker's text is somebody else's, so a name that carried a direction override could reorder the line it is
+    /// drawn in (lens 2 on #120). <see cref="Conversation"/> stays as sent, for the links that open it.</remarks>
+    public string ConversationShown => HistoryText.Neutralised(Conversation);
+}
 
-/// <summary>Where one agent serves, for its Freeze and its page.</summary>
+/// <summary>Where one agent serves, for its Freeze or Unfreeze there.</summary>
 /// <param name="Project">The project.</param>
 /// <param name="Name">Its name in that project, which may differ from its name in another.</param>
 /// <param name="Frozen">Whether a person froze it there.</param>
-/// <param name="Stoppable">Whether its page in that project offers Stop and Restart: it runs as a process Parley started and
-/// a node holds, and it is not frozen (a frozen agent is stopped at its turn's end already, and a restart is refused).</param>
-/// <param name="Startable">Whether a start can be asked for it in that project: no process is connected and its machine's
-/// node can start one, and it is neither frozen nor open outside Parley, both of which the broker refuses a start for
-/// (SPEC.md §10.2), nor retired; and no other project's row of the same agent is frozen or open outside Parley either,
-/// since every row is one process.</param>
-public sealed record AgentPost(string Project, string Name, bool Frozen, bool Stoppable = false, bool Startable = false);
+/// <remarks>
+/// <b>No act is decided here</b> (lens 1, round 3 on #120). Whether Start, Stop or Restart may be offered is one decision for
+/// the agent, across every project's row (<see cref="AgentOffers"/>); a flag on one row read alone offered a restart in a
+/// project whose row was free while another project's row was frozen, and the one process ran against the person's freeze.
+/// A freeze is the one fact kept per project, because it is kept per project (SPEC.md §14).
+/// </remarks>
+public sealed record AgentPost(string Project, string Name, bool Frozen);
+
+/// <summary>What an agent may be offered, decided once for the agent across every project that serves it, whatever the
+/// filter chose (feature 044, FR-007, FR-016, FR-019).</summary>
+/// <param name="Home">Where its page, the Request form, what it is responsible for and its conversations open: a project the
+/// filter left, at work there first, then where it owes the most.</param>
+/// <param name="Start">Where Start it is offered, or null: a stalled agent with no process connected in any project, no row
+/// frozen, open outside Parley or left running by a node that is gone, in the first project whose node can start it.</param>
+/// <param name="Stop">Where Stop after its turn is offered, or null: its process runs, Parley started it and a node holds it,
+/// in a project whose own row is not frozen, so that project's broker stops it.</param>
+/// <param name="Restart">Where Restart after its turn is offered, or null: where Stop is, and only when no row is frozen.</param>
+/// <param name="Frozen">Whether a person froze it in any project it serves.</param>
+/// <param name="Projects">How many projects serve it, so a link names its project where there is more than one.</param>
+/// <remarks>
+/// <b>One process, so one decision</b> (SPEC.md §4.1.1, §14). Every row of an agent is the same repository on the same
+/// machine. A start or restart asked where its own row is free would launch that process against a freeze recorded in
+/// another project, and the filter only chooses what is drawn, so it cannot change what is offered. Every surface that
+/// offers an act on an agent reads it here.
+/// </remarks>
+public sealed record AgentOffers(AgentPost Home, AgentPost? Start, AgentPost? Stop, AgentPost? Restart, bool Frozen, int Projects)
+{
+    /// <summary>Where a link opens, in words, where the agent serves more than one project: <c> in alpha</c>; else nothing.</summary>
+    /// <param name="post">Where it opens.</param>
+    /// <returns>The words, with a leading space, or empty.</returns>
+    public string In(AgentPost post)
+    {
+        ArgumentNullException.ThrowIfNull(post);
+
+        return Projects > 1 ? $" in {post.Project}" : "";
+    }
+}
 
 /// <summary>Why an agent that owes work is drawn though nothing runs for it (feature 044).</summary>
 /// <param name="Owes">How many open exchanges wait on it, across the projects drawn.</param>
@@ -97,8 +133,11 @@ public sealed record AgentStall(int Owes, string Reason, string Mark, bool Alarm
 /// <param name="Current">Work it has collected and not yet answered.</param>
 /// <param name="Queued">Work sent to it that it has not collected, oldest first.</param>
 /// <param name="Background">How many background tasks its node last said it has running (SPEC.md §11.6).</param>
-/// <param name="Posts">Every project it serves, whatever the filter chose: where it is busiest first, then the projects
-/// chosen, then the rest.</param>
+/// <param name="Posts">Every project it serves, whatever the filter chose: its home first, then the projects chosen, then
+/// the rest. For Freeze and Unfreeze in each; every other act is in <paramref name="Offers"/>.</param>
+/// <param name="Offers">What it may be offered, decided across every project's row.</param>
+/// <param name="Key">What makes it one agent, which the filter cannot change: its identity and machine, or its name where
+/// it presented no identity. Its fold and its boxes are found again by it.</param>
 /// <param name="Folded">Whether the person folded it, so nothing under it is drawn; the list still holds it all.</param>
 /// <param name="Tasks">Each background task by name, as far as its node named them: the agent's words where it gave
 /// them, else the runner's. Fewer than <paramref name="Background"/> when the node named fewer.</param>
@@ -112,6 +151,8 @@ public sealed record WorkingAgent(
     IReadOnlyList<WorkItem> Queued,
     int Background,
     IReadOnlyList<AgentPost> Posts,
+    AgentOffers Offers,
+    string Key,
     bool Folded = false,
     IReadOnlyList<BackgroundTask>? Tasks = null,
     string TasksProject = "",
@@ -260,7 +301,7 @@ public static class WorkNow
     /// <param name="projects">The projects chosen in the filter; none chosen is every project.</param>
     /// <param name="agents">The agent names chosen in the filter; none chosen is every agent.</param>
     /// <param name="narrow">Whether to draw one column, for a narrow panel.</param>
-    /// <param name="folded">The agent names the person folded, so only their own box is drawn.</param>
+    /// <param name="folded">The agents the person folded, by <see cref="WorkingAgent.Key"/>, so only their own box is drawn.</param>
     /// <returns>The picture.</returns>
     public static WorkPicture Build(
         IReadOnlyList<WorkInput> inputs,
@@ -321,7 +362,14 @@ public static class WorkNow
 
             var uncollected = all.Any(s => s.Input.Owed.Any(o => o.Owner == s.Agent.Name && !o.Collected));
             var stall = atWork ? null : Stall([.. all.Select(s => (s.Agent, s.Input.Waiting ?? []))], owes, uncollected);
-            var best = standings.OrderBy(s => s.Now.Working ? 0 : 1).ThenBy(s => s.Now.Rank).First();
+            // Its home, where its links open: a project the filter left, at work there first, then where it owes the most, so
+            // its conversations open where its work is.
+            var best = standings
+                .OrderBy(s => s.Now.Working ? 0 : 1)
+                .ThenBy(s => s.Now.Rank)
+                .ThenByDescending(s => Owes(s.Input.Waiting, s.Agent.Name))
+                .ThenBy(s => s.Input.Project, StringComparer.Ordinal)
+                .First();
             var busiest = all.OrderBy(s => s.Now.Working ? 0 : 1).ThenBy(s => s.Now.Rank).First();
             var owed = standings
                 .SelectMany(s => s.Input.Owed.Where(o => o.Owner == s.Agent.Name).Select(o => (s.Input.Project, Owed: o)))
@@ -335,6 +383,10 @@ public static class WorkNow
                 .ThenBy(s => s.Input.Project, StringComparer.Ordinal)
                 .First();
 
+            var key = KeyText(best.Agent);
+            var (posts, offers) = Offer(
+                [.. all.Select(s => (s.Input.Project, s.Agent))], best.Input.Project, standings.Select(s => s.Input.Project), stall is not null);
+
             working.Add(new WorkingAgent(
                 best.Agent.Name.Value,
                 // One process, so its standing is its busiest in any project, chosen or not.
@@ -342,8 +394,10 @@ public static class WorkNow
                 [.. owed.Where(o => o.Owed.Collected).OrderBy(o => o.Owed.Sent).Select(o => Item(o.Project, o.Owed))],
                 [.. owed.Where(o => !o.Owed.Collected).OrderBy(o => o.Owed.Sent).Select(o => Item(o.Project, o.Owed))],
                 all.Max(s => s.Agent.Turns?.BackgroundTasks ?? 0),
-                Posts(all.Select(s => (s.Input.Project, s.Agent)).ToList(), best.Input.Project, standings.Select(s => s.Input.Project)),
-                folded is { Count: > 0 } && folded.Contains(best.Agent.Name.Value),
+                posts,
+                offers,
+                key,
+                folded is { Count: > 0 } && folded.Contains(key),
                 named.Agent.Turns?.Named ?? [],
                 named.Input.Project,
                 stall));
@@ -545,37 +599,84 @@ public static class WorkNow
         _ => 3,
     };
 
-    /// <summary>Whether the agent's page offers Stop and Restart for this row, by the page's own rule.</summary>
-    private static bool Stoppable(AgentRecord agent) =>
+    /// <summary>Whether a text names one agent as <see cref="WorkingAgent.Key"/> writes it: an identity and a machine, or an
+    /// agent's name.</summary>
+    /// <param name="candidate">What a browser sent back, for a fold.</param>
+    /// <returns>True when it could be a key; only such a text is looked up.</returns>
+    public static bool IsAgentKey(string? candidate)
+    {
+        if (AgentName.TryCreate(candidate, out _))
+        {
+            return true;
+        }
+
+        var at = candidate?.LastIndexOf('@') ?? -1;
+
+        return at > 0
+            && AgentIdentity.TryRead(candidate![..at], out var identity)
+            && string.Equals(identity.ToString(), candidate[..at], StringComparison.Ordinal)
+            && AgentName.TryJoin("a", candidate[(at + 1)..], out _);
+    }
+
+    /// <summary>The key as text: <c>identity@machine</c>, or the name where the row presented no identity.</summary>
+    /// <remarks>Never the name where an identity is known: the name drawn is the one in the project the filter leaves first,
+    /// so a fold keyed by it was lost when the filter changed (lens 1, round 3 on #120).</remarks>
+    private static string KeyText(AgentRecord agent) =>
+        agent.Identity.Known ? $"{agent.Identity}@{agent.Name.Machine}" : agent.Name.Value;
+
+    /// <summary>Whether this row's process runs, Parley started it and a node holds it, so its broker can stop it at its
+    /// turn's end; and its own row is not frozen, where the agent's page offers neither Stop nor Restart.</summary>
+    private static bool Held(AgentRecord agent) =>
         agent.Presence == AgentPresence.Running && !agent.OpenOutside && !agent.Unsupervised && !agent.Frozen
         && agent.Status != AgentStatus.Retired;
 
-    /// <summary>Whether a start can be asked for this row and carried out: narrower than the agent's page, which offers Start
-    /// to a stranded agent and to one open outside Parley too, where the broker cannot or will not start it.</summary>
-    private static bool Startable(AgentRecord agent) =>
+    /// <summary>Whether this row's broker could ask its node for a start: no process is connected and its machine's node can
+    /// start one. Narrower than the agent's page, which offers Start to a stranded agent too.</summary>
+    private static bool CanAsk(AgentRecord agent) =>
         agent.Presence == AgentPresence.Startable && !agent.OpenOutside && !agent.Frozen && agent.Status != AgentStatus.Retired;
 
-    /// <summary>Where one agent serves, in every project that serves it: where it is busiest first, then the projects the
-    /// filter chose, then the rest.</summary>
+    /// <summary>Where one agent serves, and what it may be offered, decided once across every project's row.</summary>
+    /// <param name="rows">Every project's row of the agent, whatever the filter chose.</param>
+    /// <param name="home">Its home: the project the filter left that its links open in.</param>
+    /// <param name="chosen">The projects the filter left.</param>
+    /// <param name="stalled">Whether it is drawn stalled, the only agent offered Start.</param>
     /// <remarks>
-    /// <b>Decided across every project, as its stall is</b> (lens 1, round 2 on #120): the rows are one process, so a freeze
-    /// in one project, or a process open outside Parley in one, holds for the agent, and no row is offered a start while any
-    /// row says so. A start asked where its own row is not frozen would launch the one process against the person's freeze
-    /// (SPEC.md §14). Every row is listed whatever the filter chose, so a card that says frozen always offers the Unfreeze
-    /// that lifts it, and Freeze is offered in each project the agent serves.
+    /// <para>
+    /// <b>Decided across every project, as its stall is</b> (lens 1, rounds 2 and 3 on #120). The rows are one process, so a
+    /// freeze in one project, a process open outside Parley in one or one left running by a node that is gone holds for the
+    /// agent, and Start and Restart are offered in no project while any row says so: either asked where its own row is free
+    /// would run the one process against the person's freeze (SPEC.md §14), or put a second model in a checkout that has one.
+    /// Stop is offered while its process runs under a node, from a project whose broker can stop it, since stopping it only
+    /// agrees with a freeze. Every row is listed whatever the filter chose, so a card that says frozen always offers the
+    /// Unfreeze that lifts it, and Freeze is offered in each project.
+    /// </para>
+    /// <para>
+    /// <b>Its home first, then the projects chosen, then the rest</b>, so where an act may be asked in several projects it is
+    /// asked in the one the person is looking at.
+    /// </para>
     /// </remarks>
-    private static List<AgentPost> Posts(IReadOnlyList<(string Project, AgentRecord Agent)> rows, string home, IEnumerable<string> chosen)
+    private static (List<AgentPost> Posts, AgentOffers Offers) Offer(
+        IReadOnlyList<(string Project, AgentRecord Agent)> rows, string home, IEnumerable<string> chosen, bool stalled)
     {
         var drawn = chosen.ToHashSet(StringComparer.Ordinal);
-        var held = rows.Any(r => r.Agent.Frozen || r.Agent.OpenOutside);
+        var ordered = rows
+            .OrderBy(r => string.Equals(r.Project, home, StringComparison.Ordinal) ? 0 : drawn.Contains(r.Project) ? 1 : 2)
+            .ThenBy(r => r.Project, StringComparer.Ordinal)
+            .ToList();
+        var posts = ordered.Select(r => new AgentPost(r.Project, r.Agent.Name.Value, r.Agent.Frozen)).ToList();
 
-        return
-        [
-            .. rows
-                .Select(r => new AgentPost(r.Project, r.Agent.Name.Value, r.Agent.Frozen, Stoppable(r.Agent), !held && Startable(r.Agent)))
-                .OrderBy(p => string.Equals(p.Project, home, StringComparison.Ordinal) ? 0 : drawn.Contains(p.Project) ? 1 : 2)
-                .ThenBy(p => p.Project, StringComparer.Ordinal),
-        ];
+        var frozen = rows.Any(r => r.Agent.Frozen);
+        var nodeless = rows.Any(r => r.Agent.OpenOutside || r.Agent.Unsupervised);
+        var running = rows.Any(r => r.Agent.Presence == AgentPresence.Running);
+
+        AgentPost? First(Func<AgentRecord, bool> may) =>
+            ordered.FindIndex(r => may(r.Agent)) is var at and >= 0 ? posts[at] : null;
+
+        var start = stalled && !frozen && !nodeless && !running ? First(CanAsk) : null;
+        var stop = nodeless ? null : First(Held);
+        var restart = frozen ? null : stop;
+
+        return (posts, new AgentOffers(posts[0], start, stop, restart, frozen, posts.Count));
     }
 
     /// <summary>Why an agent that owes work has nothing running for it: the first reason that holds, across its rows, which

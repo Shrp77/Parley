@@ -15,15 +15,19 @@ the agent's name in P, C the conversation, X the exchange, M the Request's messa
 | Entry | Goes to | When |
 |---|---|---|
 | Open its page | `/Projects/Agent?project=P&agent=A` | always |
-| Start it | `/Projects/Act?project=P&action=start&subject=A` | stalled, and P's row is startable (R8); P is the first such project |
+| Start it | `/Projects/Act?project=P&action=start&subject=A` | `AgentOffers.Start` names P (R8) |
 | Send it a Request (form: Call the conversation) | `GET /Conversations/Detail?project=P&id=<name>&With=A` | always |
-| Stop after its turn | `/Projects/Act?project=P&action=stop&subject=A` | P's row is stoppable |
-| Restart after its turn | `/Projects/Act?project=P&action=restart&subject=A` | P's row is stoppable |
-| Freeze / Unfreeze (in P, one per project served) | `/Projects/Act?project=P&action=freeze|unfreeze&subject=A` | always |
+| Stop after its turn | `/Projects/Act?project=P&action=stop&subject=A` | `AgentOffers.Stop` names P |
+| Restart after its turn | `/Projects/Act?project=P&action=restart&subject=A` | `AgentOffers.Restart` names P |
+| Freeze / Unfreeze (in P, one per project served) | `/Projects/Act?project=P&action=freeze|unfreeze&subject=A` | always; Unfreeze where P's row is frozen |
 | What it is responsible for | `/Projects/Ownership?project=P#agent-A` | always |
 | Its conversations | `/Projects/Agents?project=P&participant=A` | always |
 
-P is the agent's home post (its busiest project) except where a line names its own project.
+Every act is decided once for the agent across every project that serves it, whatever the filter chose
+(`WorkingAgent.Offers`, data-model.md); only Freeze and Unfreeze read one project's row, as a freeze is kept per project.
+Start, Stop and Restart act in the project the decision names. The links act in the agent's home (`AgentOffers.Home`): a
+project the filter left, at work there first, then where it owes the most. Where the agent serves several projects, each
+of these entries ends `in P`.
 
 ## A held or queued exchange
 

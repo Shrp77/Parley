@@ -243,6 +243,19 @@ each exchange with its conversation, number, ask and wait, and each link goes to
 - **FR-024**: The By state view MUST show a "N held up" link to Held-up work, N being the agents that view lists with its
   switch off under the same project and search, and nothing when N is zero. (Decided by the owner, exchange #71,
   2026-12-01.)
+- **FR-025**: Every act the graph's menu, its list and Held-up work offer on an agent MUST be decided once for the agent,
+  across every project that serves it, whatever the filter chose, and never from one project's row: its rows are one
+  process (SPEC.md §4.1.1). Start it (FR-016) is offered in no project while any row is frozen, open outside Parley or
+  left running by a node that is gone, or while its process runs in any. Stop after its turn is offered while its process
+  runs, Parley started it and a node holds it, in a project whose own row is not frozen. Restart after its turn is offered
+  where Stop is, and never while any row is frozen, since a restart asked where its own row is free would run the one
+  process against the person's freeze (SPEC.md §14). Freeze or Unfreeze is offered once for each project, from that
+  project's row, as a freeze is kept. The links (its page, Send it a Request, what it is responsible for, its
+  conversations) open in a project the filter leaves, the one it is at work in first, then where it owes the most, and
+  name that project where the agent serves several. The agent's box and its fold are keyed by its identity and machine,
+  so the filter cannot change them. (Lens 1, rounds 1 to 3 on #120.)
+- **FR-026**: A conversation's name MUST be drawn with each control character neutralised, on the graph, its menus, its
+  list and Held-up work, as an ask is; its links keep the name as sent.
 
 ### Key Entities
 

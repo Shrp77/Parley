@@ -21,8 +21,11 @@ public sealed record GraphEntry(string Label, string Href, string Icon, bool Ext
 /// typed name.
 /// </para>
 /// <para>
-/// <b>Stop and Restart only where the agent's page offers them</b> (<see cref="AgentPost.Stoppable"/>), so the graph never
-/// offers an act its page would refuse; Start only on a stalled agent (<see cref="Start"/>). Reply is not offered on a piece
+/// <b>Every act on an agent is read from one decision</b> (<see cref="WorkingAgent.Offers"/>), made across every project that
+/// serves it whatever the filter chose, never from one project's row: Start, Stop and Restart where that decision says, each
+/// in the project it names, and the links in its home, named for it where it serves several. Only Freeze and Unfreeze read
+/// each project's row (<see cref="Freezes"/>), because a freeze is kept per project. <c>OfferedActsReadOneDecisionTests</c>
+/// fails a menu or card that reads a row any other way. Reply is not offered on a piece
 /// of work, as the owner decided: the graph draws exchanges whose next word is the agent's, and an open exchange has one edge,
 /// on whoever holds that word (SPEC.md §7.2), so the person's reply to a question is found in the conversation, which Open
 /// reaches.
@@ -49,29 +52,48 @@ public static class GraphMenus
         ];
     }
 
-    /// <summary>Where an agent's page is, in the project it is busiest in.</summary>
+    /// <summary>Open its page, in its home.</summary>
     /// <param name="agent">The agent.</param>
-    /// <returns>The address.</returns>
-    public static string AgentPage(WorkingAgent agent)
+    /// <returns>The entry, named for its project where the agent serves several.</returns>
+    public static GraphEntry Page(WorkingAgent agent)
     {
         ArgumentNullException.ThrowIfNull(agent);
 
-        var home = agent.Posts[0];
+        var home = agent.Offers.Home;
 
-        return $"/Projects/Agent?project={Enc(home.Project)}&agent={Enc(home.Name)}";
+        return new GraphEntry(
+            "Open its page" + agent.Offers.In(home), $"/Projects/Agent?project={Enc(home.Project)}&agent={Enc(home.Name)}", "description");
+    }
+
+    /// <summary>Where an agent's page is, in its home.</summary>
+    /// <param name="agent">The agent.</param>
+    /// <returns>The address.</returns>
+    public static string AgentPage(WorkingAgent agent) => Page(agent).Href;
+
+    /// <summary>What Send it a Request says, and where its conversation is started: its home.</summary>
+    /// <param name="agent">The agent.</param>
+    /// <returns>The label, the project and the agent's name there.</returns>
+    public static (string Label, string Project, string Name) Request(WorkingAgent agent)
+    {
+        ArgumentNullException.ThrowIfNull(agent);
+
+        var home = agent.Offers.Home;
+
+        return ("Send it a Request" + agent.Offers.In(home), home.Project, home.Name);
     }
 
     /// <summary>An agent's entries, after Open its page and the Request form, which the page draws itself.</summary>
     /// <param name="agent">The agent.</param>
-    /// <returns>The entries: Stop and Restart where its page offers them, Freeze or Unfreeze in each project it serves, what it
-    /// is responsible for and its conversations.</returns>
-    /// <remarks>Freeze is per project, as a freeze is kept (SPEC.md §14); the rest act where it is busiest, the project its
-    /// page opens in.</remarks>
+    /// <returns>The entries: Start, Stop and Restart where its offers say, Freeze or Unfreeze in each project it serves, what
+    /// it is responsible for and its conversations.</returns>
+    /// <remarks>Freeze is per project, as a freeze is kept (SPEC.md §14); Start, Stop and Restart each act in the project the
+    /// agent-wide decision names; the rest open in its home.</remarks>
     public static IReadOnlyList<GraphEntry> Agent(WorkingAgent agent)
     {
         ArgumentNullException.ThrowIfNull(agent);
 
-        var home = agent.Posts[0];
+        var offers = agent.Offers;
+        var home = offers.Home;
         var at = $"project={Enc(home.Project)}";
         var who = Enc(home.Name);
         var entries = new List<GraphEntry>();
@@ -81,47 +103,85 @@ public static class GraphMenus
             entries.Add(start);
         }
 
-        if (home.Stoppable)
+        if (offers.Stop is { } stop)
         {
-            entries.Add(new GraphEntry("Stop after its turn", $"/Projects/Act?{at}&action=stop&subject={who}", "remove"));
-            entries.Add(new GraphEntry("Restart after its turn", $"/Projects/Act?{at}&action=restart&subject={who}", "chevron_right"));
+            entries.Add(new GraphEntry("Stop after its turn" + offers.In(stop), Act(stop, "stop"), "remove"));
         }
 
-        foreach (var post in agent.Posts)
+        if (offers.Restart is { } restart)
         {
-            var named = string.Equals(post.Name, agent.Name, StringComparison.Ordinal) ? "" : post.Name + " ";
-            var where = $" {named}in {post.Project}";
-
-            entries.Add(new GraphEntry(
-                (post.Frozen ? "Unfreeze" : "Freeze") + where,
-                $"/Projects/Act?project={Enc(post.Project)}&action={(post.Frozen ? "unfreeze" : "freeze")}&subject={Enc(post.Name)}",
-                post.Frozen ? "check" : "warning"));
+            entries.Add(new GraphEntry("Restart after its turn" + offers.In(restart), Act(restart, "restart"), "chevron_right"));
         }
 
-        entries.Add(new GraphEntry("What it is responsible for", $"/Projects/Ownership?{at}#agent-{who}", "description"));
-        entries.Add(new GraphEntry("Its conversations", $"/Projects/Agents?{at}&participant={who}", "chat_bubble"));
+        entries.AddRange(Freezes(agent));
+        entries.Add(new GraphEntry("What it is responsible for" + offers.In(home), $"/Projects/Ownership?{at}#agent-{who}", "description"));
+        entries.Add(Conversations(agent));
 
         return entries;
     }
 
+    /// <summary>Its conversations, in its home.</summary>
+    /// <param name="agent">The agent.</param>
+    /// <returns>The entry, named for its project where the agent serves several.</returns>
+    public static GraphEntry Conversations(WorkingAgent agent)
+    {
+        ArgumentNullException.ThrowIfNull(agent);
+
+        var home = agent.Offers.Home;
+
+        return new GraphEntry(
+            "Its conversations" + agent.Offers.In(home), $"/Projects/Agents?project={Enc(home.Project)}&participant={Enc(home.Name)}", "chat_bubble");
+    }
+
+    /// <summary>Freeze or Unfreeze in each project the agent serves, whatever the filter chose.</summary>
+    /// <param name="agent">The agent.</param>
+    /// <returns>One entry for each project: Unfreeze where it is frozen there, Freeze elsewhere.</returns>
+    /// <remarks>The one place a project's own row is read for an act: a freeze is kept per project (SPEC.md §14), so each is
+    /// lifted where it was recorded.</remarks>
+    public static IReadOnlyList<GraphEntry> Freezes(WorkingAgent agent)
+    {
+        ArgumentNullException.ThrowIfNull(agent);
+
+        return [.. FreezeEntries(agent).Select(f => f.Entry)];
+    }
+
+    /// <summary>The Unfreeze entries alone, for Held-up work, where a frozen agent is offered what lifts its freeze.</summary>
+    /// <param name="agent">The agent.</param>
+    /// <returns>An Unfreeze for each project it is frozen in.</returns>
+    public static IReadOnlyList<GraphEntry> Unfreezes(WorkingAgent agent)
+    {
+        ArgumentNullException.ThrowIfNull(agent);
+
+        return [.. FreezeEntries(agent).Where(f => f.Unfreeze).Select(f => f.Entry)];
+    }
+
+    private static IEnumerable<(bool Unfreeze, GraphEntry Entry)> FreezeEntries(WorkingAgent agent) =>
+        agent.Posts.Select(post => (post.Frozen, new GraphEntry(
+            (post.Frozen ? "Unfreeze" : "Freeze")
+                + $" {(string.Equals(post.Name, agent.Name, StringComparison.Ordinal) ? "" : post.Name + " ")}in {post.Project}",
+            Act(post, post.Frozen ? "unfreeze" : "freeze"),
+            post.Frozen ? "check" : "warning")));
+
     /// <summary>Start it, for a stalled agent a start can be asked for.</summary>
     /// <param name="agent">The agent.</param>
-    /// <returns>The entry, in the first project where its row is startable, or null.</returns>
+    /// <returns>The entry, in the project the agent-wide decision names, or null.</returns>
     /// <remarks>
     /// <b>A stalled agent only</b> (the owner, exchange #71, 2026-12-01): an agent at work needs no start, and the menu is not
-    /// where agents are started in general. Startable is narrower than the agent's page (<see cref="AgentPost.Startable"/>):
-    /// a frozen agent is offered Unfreeze instead, since the broker refuses its start, and an agent frozen in any project it
-    /// serves is frozen here, since its rows are one process. The link is to the Start page, which
-    /// describes the act and asks before anything is sent; nothing starts from here.
+    /// where agents are started in general. <see cref="AgentOffers.Start"/> is narrower than the agent's page: an agent frozen
+    /// or open outside Parley in any project it serves is offered none, since its rows are one process. The link is to the
+    /// Start page, which describes the act and asks before anything is sent; nothing starts from here.
     /// </remarks>
     public static GraphEntry? Start(WorkingAgent agent)
     {
         ArgumentNullException.ThrowIfNull(agent);
 
-        return agent.Stalled is not null && agent.Posts.FirstOrDefault(p => p.Startable) is { } post
-            ? new GraphEntry("Start it", $"/Projects/Act?project={Enc(post.Project)}&action=start&subject={Enc(post.Name)}", "chevron_right")
+        return agent.Stalled is not null && agent.Offers.Start is { } post
+            ? new GraphEntry("Start it" + agent.Offers.In(post), Act(post, "start"), "chevron_right")
             : null;
     }
+
+    private static string Act(AgentPost post, string action) =>
+        $"/Projects/Act?project={Enc(post.Project)}&action={action}&subject={Enc(post.Name)}";
 
     /// <summary>A held-up exchange's links on All Agents' Held-up work.</summary>
     /// <param name="item">The exchange.</param>
@@ -220,9 +280,9 @@ public static class GraphMenus
     {
         ArgumentNullException.ThrowIfNull(agent);
 
-        var post = agent.Posts.FirstOrDefault(p => p.Project == agent.TasksProject) ?? agent.Posts[0];
+        var post = agent.Posts.FirstOrDefault(p => p.Project == agent.TasksProject);
 
-        return $"/Projects/Agent?project={Enc(post.Project)}&agent={Enc(post.Name)}";
+        return post is null ? AgentPage(agent) : $"/Projects/Agent?project={Enc(post.Project)}&agent={Enc(post.Name)}";
     }
 
     private static string Enc(string value) => Uri.EscapeDataString(value);

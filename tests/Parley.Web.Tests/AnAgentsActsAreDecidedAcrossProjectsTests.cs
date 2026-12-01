@@ -1,0 +1,273 @@
+using System.Globalization;
+using System.Net;
+using Grpc.Net.Client;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Parley.Client;
+using Parley.Core;
+using Xunit;
+using Wire = Parley.Transport;
+
+namespace Parley.Web.Tests;
+
+/// <summary>What the graph's menu and Held-up work offer an agent is decided once, across every project that serves it,
+/// whatever the filter chose (feature 044, FR-007, FR-016, FR-019).</summary>
+/// <remarks>
+/// <para>
+/// Lens 1 found the same fault three rounds running on #120: an act offered from one project's row, or from the row the
+/// filter picked, while the agent's state is decided across every project. orders serves shop and warehouse as one process
+/// and is frozen in warehouse only. Shop's broker would accept a restart, since its own row is free, and the one process
+/// would run against the person's freeze (SPEC.md §14); filtered to warehouse, Stop vanished.
+/// </para>
+/// <para>
+/// Each act is read on the drawn page with no filter and filtered to each project, on both surfaces.
+/// </para>
+/// </remarks>
+[Integration]
+public sealed class AnAgentsActsAreDecidedAcrossProjectsTests
+{
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    private static string Utc(DateTimeOffset at) => at.UtcDateTime.ToString("O", CultureInfo.InvariantCulture);
+
+    /// <summary>orders in shop and warehouse, one identity, frozen in warehouse, owing an exchange in each.</summary>
+    private static string Script(TwoProjectConsole console, Wire.AgentPresence presence, bool working = false, string conversation = "returns")
+    {
+        var now = DateTimeOffset.UtcNow;
+        var identity = AgentIdentity.Mint().ToString();
+
+        foreach (var (broker, frozen, exchange) in new[] { (console.Shop, false, 5L), (console.Warehouse, true, 6L) })
+        {
+            var row = new Wire.RegistryRow
+            {
+                Name = "orders@pc", Adapter = "claude-code", Tier = Wire.AgentTier.Full, Status = Wire.AgentStatus.Active,
+                Presence = presence, Connected = presence == Wire.AgentPresence.Running, TurnsReported = true, Identity = identity,
+            };
+
+            if (working && !frozen)
+            {
+                row.TurnRunningSinceUtc = Utc(now.AddMinutes(-3));
+            }
+            else
+            {
+                row.LastTurnEndedUtc = Utc(now.AddHours(-2));
+            }
+
+            if (frozen)
+            {
+                row.FrozenUtc = Utc(now.AddMinutes(-30));
+            }
+
+            broker.Registry.Add(row);
+            broker.Messages.Add(new Wire.Message
+            {
+                Id = exchange * 10, ExchangeId = exchange, Type = Wire.MessageType.Request, From = "billing@pc", To = "orders@pc",
+                PayloadJson = """{"ask":"Refund the order"}""", ConversationId = conversation, CreatedUtc = Utc(now.AddMinutes(-50)),
+                DeliveredUtc = Utc(now.AddMinutes(-49)),
+            });
+            broker.Edges.Add(new Wire.WaitingEdge { Waiter = "billing@pc", WaitedOn = "orders@pc", ExchangeId = exchange });
+        }
+
+        return $"{identity}@pc";
+    }
+
+    private static async Task<string> GraphAsync(TwoProjectConsole console, string filter)
+    {
+        using var client = console.CreateClient();
+
+        return await client.GetStringAsync(new Uri("/Graph" + (filter.Length > 0 ? $"?project={filter}" : ""), UriKind.Relative), Ct);
+    }
+
+    private static async Task<string> CardAsync(TwoProjectConsole console, string filter)
+    {
+        using var client = console.CreateClient();
+        var fragment = await client.GetStringAsync(
+            new Uri($"/?tab=agents&by=held&handler=HeldUp{(filter.Length > 0 ? $"&scope={filter}" : "")}", UriKind.Relative), Ct);
+        var at = fragment.IndexOf("data-held-agent=\"orders@pc\"", StringComparison.Ordinal);
+        Assert.True(at >= 0, "No card for orders.");
+        var next = fragment.IndexOf("data-held-agent=", at + 20, StringComparison.Ordinal);
+
+        return fragment[at..(next < 0 ? fragment.Length : next)];
+    }
+
+    /// <summary>The agent's menu in the picture, found by its key, and the list's entries after the picture.</summary>
+    private static (string Menu, string Listed) AgentMenus(string fragment, string key)
+    {
+        var at = fragment.IndexOf($"data-pg-node=\"a:{key}\"", StringComparison.Ordinal);
+        Assert.True(at >= 0, $"No node for {key}.");
+        var start = fragment.LastIndexOf("aria-controls=\"", at, StringComparison.Ordinal) + "aria-controls=\"".Length;
+        var id = fragment[start..fragment.IndexOf('"', start)];
+        var menu = fragment.IndexOf($"<div class=\"pg-menu\" id=\"{id}\"", StringComparison.Ordinal);
+        Assert.True(menu >= 0, $"No menu {id}.");
+        var listed = fragment.IndexOf("<p class=\"pg-acts\">", StringComparison.Ordinal);
+        Assert.True(listed >= 0, "No list after the picture.");
+
+        return (
+            fragment[menu..fragment.IndexOf("</ul>", menu, StringComparison.Ordinal)],
+            fragment[listed..fragment.IndexOf("</p>", listed, StringComparison.Ordinal)]);
+    }
+
+    private static string Act(string project, string action) =>
+        $"href=\"/Projects/Act?project={project}&amp;action={action}&amp;subject=orders%40pc\"";
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("shop")]
+    [InlineData("warehouse")]
+    public async Task The_graph_offers_an_agent_frozen_in_one_project_no_restart_and_its_stop_where_its_row_is_free(string filter)
+    {
+        using var console = new TwoProjectConsole();
+        var key = Script(console, Wire.AgentPresence.Running);
+
+        var (menu, listed) = AgentMenus(await GraphAsync(console, filter), key);
+
+        foreach (var drawn in new[] { menu, listed })
+        {
+            Assert.DoesNotContain("action=restart", drawn, StringComparison.Ordinal);
+            Assert.DoesNotContain("action=start", drawn, StringComparison.Ordinal);
+            Assert.Contains(Act("shop", "stop"), drawn, StringComparison.Ordinal);
+            Assert.DoesNotContain(Act("warehouse", "stop"), drawn, StringComparison.Ordinal);
+            Assert.Contains(Act("warehouse", "unfreeze"), drawn, StringComparison.Ordinal);
+            Assert.Contains(Act("shop", "freeze"), drawn, StringComparison.Ordinal);
+        }
+
+        Assert.Contains("Stop after its turn in shop", WebUtility.HtmlDecode(menu), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("shop")]
+    [InlineData("warehouse")]
+    public async Task The_graph_offers_an_agent_at_work_and_frozen_in_one_project_no_restart_whatever_the_filter(string filter)
+    {
+        using var console = new TwoProjectConsole();
+        var key = Script(console, Wire.AgentPresence.Running, working: true);
+
+        var (menu, listed) = AgentMenus(await GraphAsync(console, filter), key);
+
+        foreach (var drawn in new[] { menu, listed })
+        {
+            Assert.DoesNotContain("action=restart", drawn, StringComparison.Ordinal);
+            Assert.Contains(Act("shop", "stop"), drawn, StringComparison.Ordinal);
+        }
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("shop")]
+    [InlineData("warehouse")]
+    public async Task Neither_surface_offers_an_agent_frozen_in_one_project_a_start_in_another(string filter)
+    {
+        using var console = new TwoProjectConsole();
+        var key = Script(console, Wire.AgentPresence.Startable);
+
+        var (menu, listed) = AgentMenus(await GraphAsync(console, filter), key);
+        var card = await CardAsync(console, filter);
+
+        foreach (var drawn in new[] { menu, listed, card })
+        {
+            Assert.DoesNotContain("action=start", drawn, StringComparison.Ordinal);
+            Assert.DoesNotContain("action=restart", drawn, StringComparison.Ordinal);
+            Assert.DoesNotContain("action=stop", drawn, StringComparison.Ordinal);
+            Assert.Contains(Act("warehouse", "unfreeze"), drawn, StringComparison.Ordinal);
+        }
+
+        // The card offers what lifts the freeze, never a Freeze.
+        Assert.DoesNotContain(Act("shop", "freeze"), card, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("", "shop")]
+    [InlineData("shop", "shop")]
+    [InlineData("warehouse", "warehouse")]
+    public async Task Its_links_name_the_project_they_open_in_one_the_filter_leaves(string filter, string home)
+    {
+        using var console = new TwoProjectConsole();
+        var key = Script(console, Wire.AgentPresence.Running);
+
+        var (menu, listed) = AgentMenus(await GraphAsync(console, filter), key);
+        var said = WebUtility.HtmlDecode(menu);
+
+        Assert.Contains($"<span>Open its page in {home}</span>", said, StringComparison.Ordinal);
+        Assert.Contains($"<span>Send it a Request in {home}</span>", said, StringComparison.Ordinal);
+        Assert.Contains($"<input type=\"hidden\" name=\"project\" value=\"{home}\" />", said, StringComparison.Ordinal);
+        Assert.Contains($"<span>What it is responsible for in {home}</span>", said, StringComparison.Ordinal);
+        Assert.Contains($"href=\"/Projects/Agents?project={home}&amp;participant=orders%40pc\"", menu, StringComparison.Ordinal);
+        Assert.Contains($"href=\"/Projects/Agent?project={home}&amp;agent=orders%40pc\">Open its page in {home}</a>", listed, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("shop")]
+    [InlineData("warehouse")]
+    public async Task An_agents_box_and_fold_are_keyed_by_its_identity_and_machine_whatever_the_filter(string filter)
+    {
+        using var console = new TwoProjectConsole();
+        var key = Script(console, Wire.AgentPresence.Running);
+
+        var fragment = await GraphAsync(console, filter);
+
+        Assert.Contains($"data-pg-node=\"a:{key}\"", fragment, StringComparison.Ordinal);
+        Assert.Contains($"data-pg-fold=\"{key}\"", fragment, StringComparison.Ordinal);
+
+        // A fold sent back by that key is honoured, whatever the filter.
+        using var client = console.CreateClient();
+        var folded = await client.GetStringAsync(
+            new Uri($"/Graph?fold={Uri.EscapeDataString(key)}{(filter.Length > 0 ? $"&project={filter}" : "")}", UriKind.Relative), Ct);
+
+        Assert.Contains($"data-pg-fold=\"{key}\" aria-expanded=\"false\"", folded, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_conversations_name_is_drawn_with_its_control_characters_neutralised_on_the_graph_and_held_up_work()
+    {
+        // A hand-made broker may send any id; one with a right-to-left override would reorder the line it is drawn in.
+        using var console = new TwoProjectConsole();
+        var key = Script(console, Wire.AgentPresence.Startable, conversation: "returns" + (char)0x202E + "txt");
+
+        var graph = await GraphAsync(console, "");
+        var card = await CardAsync(console, "");
+
+        foreach (var drawn in new[] { graph, card })
+        {
+            Assert.DoesNotContain((char)0x202E, drawn);
+            Assert.DoesNotContain("&#x202E;", drawn, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("returns txt", WebUtility.HtmlDecode(drawn), StringComparison.Ordinal);
+
+            // The links still open the conversation by its name as sent.
+            Assert.Contains("id=returns%E2%80%AEtxt", drawn, StringComparison.Ordinal);
+        }
+
+        Assert.Contains($"data-pg-node=\"a:{key}\"", graph, StringComparison.Ordinal);
+    }
+
+    /// <summary>A console with two projects, each answered by its own scripted broker.</summary>
+    private sealed class TwoProjectConsole : WebApplicationFactory<Program>
+    {
+        public ScriptedExport Shop { get; } = new();
+
+        public ScriptedExport Warehouse { get; } = new();
+
+        protected override void ConfigureWebHost(IWebHostBuilder builder)
+        {
+            builder.ConfigureServices(services =>
+            {
+                services.RemoveAll<BrokerDirectory>();
+                services.AddSingleton(_ => new BrokerDirectory(
+                    [
+                        new ProjectSettings(ProjectName.Create("shop"), "shop.db", "http://127.0.0.1:5405", null),
+                        new ProjectSettings(ProjectName.Create("warehouse"), "warehouse.db", "http://127.0.0.1:5406", null),
+                    ],
+                    address => GrpcChannel.ForAddress(
+                        address,
+                        new GrpcChannelOptions
+                        {
+                            HttpHandler = address.Contains("5406", StringComparison.Ordinal) ? Warehouse : Shop,
+                            DisposeHttpClient = false,
+                        })));
+            });
+        }
+    }
+}

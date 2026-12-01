@@ -43,7 +43,7 @@ public sealed class GraphModel(BrokerDirectory directory) : PageModel
     /// <param name="project">The projects chosen in the filter; none is every project.</param>
     /// <param name="agent">The agents chosen in the filter; none is every agent.</param>
     /// <param name="narrow">Whether the panel is as narrow as a phone, so the picture is drawn in one column.</param>
-    /// <param name="fold">The agents the person folded in the picture.</param>
+    /// <param name="fold">The agents the person folded in the picture, by <see cref="WorkingAgent.Key"/>.</param>
     /// <returns>The fragment.</returns>
     public async Task<IActionResult> OnGetAsync(
         [FromQuery] string[]? project, [FromQuery] string[]? agent, [FromQuery] bool narrow = false, [FromQuery] string[]? fold = null)
@@ -58,8 +58,9 @@ public sealed class GraphModel(BrokerDirectory directory) : PageModel
 
         var inputs = await WorkReading.ReadAsync(directory, now, token).ConfigureAwait(false);
 
-        // Held to the name grammar and bounded, as the filter's agents are: only a name that could be drawn is looked up.
-        var folded = (fold ?? []).Where(a => AgentName.TryCreate(a, out _)).Distinct(StringComparer.Ordinal).Take(200).ToHashSet(StringComparer.Ordinal);
+        // Held to an agent's key, an identity and machine or a name, and bounded, as the filter's agents are: only a key that
+        // could be drawn is looked up.
+        var folded = (fold ?? []).Where(WorkNow.IsAgentKey).Distinct(StringComparer.Ordinal).Take(200).ToHashSet(StringComparer.Ordinal);
 
         Picture = WorkNow.Build(inputs, now, ChosenProjects, ChosenAgents, narrow, folded);
         AsOf = DateTimeOffset.Now;

@@ -32,10 +32,25 @@ Nothing is stored. These are the in-memory shapes the graph is drawn from.
 
 ## AgentPost (changed)
 
+One project's row of the agent: `Project`, `Name` and `Frozen`, and nothing else. A freeze is the one fact kept per
+project, so Freeze and Unfreeze are the only acts read from a row. No act is decided from one row (lens 1, round 3).
+
+## AgentOffers (new)
+
+What the agent may be offered, decided once across every project's row, whatever the filter chose. `WorkingAgent.Offers`
+holds it; the graph's menu, its list and Held-up work read every act from it.
+
 | Field | Meaning |
 |---|---|
-| `Stoppable` | Whether its page offers Stop and Restart in that project: running as a process Parley started, not frozen, not left running, not retired. |
-| `Startable` | Whether a start can be asked in that project: presence startable, not frozen, not open outside Parley, not retired. Start it is offered on a stalled agent only. |
+| `Home` | Where its page, the Request form, what it is responsible for and its conversations open: a project the filter left, at work there first, then where it owes the most. Each link names it when the agent serves several projects. |
+| `Start` | Where Start it is offered, or null. Only a stalled agent, with no process running in any project, and no row frozen, open outside Parley or left running by a node that is gone. The project is the first whose row can ask a start: the home, then the projects chosen, then the rest. |
+| `Stop` | Where Stop after its turn is offered, or null. Its process runs, Parley started it and a node holds it (no row open outside Parley or left running), in the first project whose own row is not frozen, in the same order. |
+| `Restart` | Where Stop is, and null when any row is frozen. |
+| `Frozen` | Whether any row is frozen. |
+| `Projects` | How many projects serve it. |
+
+`WorkingAgent.Key` is `identity@machine`, or the name where no identity was presented. The agent's fold and its boxes
+are found by it, so neither changes with the filter.
 
 ## Held-up work (web)
 
