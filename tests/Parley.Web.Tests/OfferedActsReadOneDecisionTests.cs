@@ -77,9 +77,31 @@ public sealed partial class OfferedActsReadOneDecisionTests
     }
 
     [Fact]
-    public void No_member_of_the_console_reads_an_agents_rows_outside_the_members_that_may()
+    public void No_member_of_the_console_reads_an_agents_rows_outside_the_members_that_may() =>
+        OnlyAllowedMembersRead("src/Parley.Web", MayReadRows);
+
+    [Fact]
+    public void No_member_of_parley_client_reads_an_agents_rows_outside_the_decision_and_the_declarations()
     {
-        var root = RepositoryPath("src/Parley.Web");
+        // A computed member on WorkingAgent, or any other reader in Parley.Client, would hand a surface one row's facts under
+        // a name the console's scan cannot see (lens 3, round 9 on #120): the rows are read in Parley.Client only where they
+        // are declared and where the decision is built.
+        OnlyAllowedMembersRead("src/Parley.Client", MayReadRowsInClient);
+    }
+
+    /// <summary>Each member of Parley.Client that may name an agent's rows, and why.</summary>
+    private static readonly Dictionary<string, string> MayReadRowsInClient = new(StringComparer.Ordinal)
+    {
+        ["Parley.Client.Views.WorkingAgent.(primary constructor)"] = "Declares the rows on the agent; reads nothing.",
+        ["Parley.Client.Views.WorkNow.Offer(IReadOnlyList<(stringProject,AgentRecordAgent)>, string, IEnumerable<string>, bool, IReadOnlyList<string>, bool)"] =
+            "Builds the rows and the agent-wide decision from them, the one place an act is decided.",
+    };
+
+    /// <summary>Fails where a member under <paramref name="relativeRoot"/> reads an agent's rows and is not allowed to, and
+    /// where an allowance is not declared exactly once reading them.</summary>
+    private static void OnlyAllowedMembersRead(string relativeRoot, Dictionary<string, string> allow)
+    {
+        var root = RepositoryPath(relativeRoot);
         var found = new List<string>();
         var allowed = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
 
@@ -87,7 +109,7 @@ public sealed partial class OfferedActsReadOneDecisionTests
         {
             foreach (var (line, member, declared) in ReadsDeclared(File.ReadAllText(path)))
             {
-                if (member is null || !MayReadRows.ContainsKey(member))
+                if (member is null || !allow.ContainsKey(member))
                 {
                     found.Add($"{Path.GetRelativePath(root, path)}:{line} ({member ?? "in no member: a type's own declaration"})");
 
@@ -104,7 +126,7 @@ public sealed partial class OfferedActsReadOneDecisionTests
         // A floor under the scan: every allowance is a member that reads the rows, declared exactly once. An entry that names
         // nothing (a renamed member, a wrong namespace) or two (a copy elsewhere) fails here rather than allowing nothing, or
         // more than was argued for (lens 3, round 8 on #120).
-        Assert.All(MayReadRows.Keys, key => Assert.True(
+        Assert.All(allow.Keys, key => Assert.True(
             allowed.TryGetValue(key, out var at) && at.Count == 1,
             $"{key} is allowed to read the rows, and is declared {(allowed.TryGetValue(key, out var n) ? n.Count : 0)} times reading them."));
     }
@@ -226,7 +248,7 @@ public sealed partial class OfferedActsReadOneDecisionTests
                 (5, "Parley.Web.Pages.GraphMenus.TaskPage(WorkingAgent)"),
                 (7, "Parley.Web.Pages.GraphMenus.TaskPage(WorkingAgent, string)"),
                 (11, "Parley.Web.Pages.GraphMenus.GraphMenus(WorkingAgent)"),
-                (15, null),
+                (15, "Parley.Web.Pages.Card.(primary constructor)"),
             },
             reads);
         Assert.True(MayReadRows.ContainsKey(reads[0].Member!));
@@ -282,6 +304,38 @@ public sealed partial class OfferedActsReadOneDecisionTests
     }
 
     [Fact]
+    public void A_computed_member_on_the_agent_that_reads_its_rows_is_a_member_parley_client_may_not_have()
+    {
+        // A property, or a method handing back a tuple, would let a surface decide from one row under a name of its own
+        // (lens 3, round 9 on #120). Only the declaration and the decision may read the rows in Parley.Client.
+        const string Source = """
+            namespace Parley.Client.Views;
+
+            public sealed record WorkingAgent(string Name, IReadOnlyList<AgentPost> Posts, AgentOffers Offers)
+            {
+                public bool HomeFrozen => Posts[0].Frozen;
+
+                public (string Project, bool Frozen) Home() => (Posts[0].Project, Posts[0].Frozen);
+            }
+            """;
+
+        var reads = Reads(Source);
+
+        Assert.Equal(
+            new (int, string?)[]
+            {
+                (3, "Parley.Client.Views.WorkingAgent.(primary constructor)"),
+                (5, "Parley.Client.Views.WorkingAgent.HomeFrozen"),
+                (7, "Parley.Client.Views.WorkingAgent.Home()"),
+                (7, "Parley.Client.Views.WorkingAgent.Home()"),
+            },
+            reads);
+        Assert.True(MayReadRowsInClient.ContainsKey(reads[0].Member!));
+        Assert.False(MayReadRowsInClient.ContainsKey(reads[1].Member!));
+        Assert.False(MayReadRowsInClient.ContainsKey(reads[2].Member!));
+    }
+
+    [Fact]
     public void A_razor_comment_hides_only_itself()
     {
         // Every line of a long comment is hidden; code after a comment on the same line is still read.
@@ -315,9 +369,23 @@ public sealed partial class OfferedActsReadOneDecisionTests
                 .Select(name => (
                     name.GetLocation().GetLineSpan().StartLinePosition.Line + 1,
                     Member(name),
-                    Enclosing(name)?.SpanStart ?? -1)),
+                    ((SyntaxNode?)Enclosing(name) ?? PrimaryConstructorOf(name))?.SpanStart ?? -1)),
         ];
     }
+
+    /// <summary>The type whose primary constructor (a record's positional parameters) a node is in, or null.</summary>
+    private static TypeDeclarationSyntax? PrimaryConstructorOf(SyntaxNode node) =>
+        Enclosing(node) is null && node.Ancestors().OfType<ParameterListSyntax>().FirstOrDefault()?.Parent is TypeDeclarationSyntax type
+            ? type
+            : null;
+
+    /// <summary>The namespace and every type containing a declaration, outermost first, each type with its generic arity.</summary>
+    private static List<string> Containers(SyntaxNode declaration) =>
+    [
+        .. declaration.AncestorsAndSelf().OfType<BaseNamespaceDeclarationSyntax>().Reverse().Select(n => n.Name.ToString()),
+        .. declaration.AncestorsAndSelf().OfType<BaseTypeDeclarationSyntax>().Reverse()
+            .Select(t => t.Identifier.ValueText + (t is TypeDeclarationSyntax { TypeParameterList: { } generic } ? "`" + generic.Parameters.Count : "")),
+    ];
 
     /// <summary>The method, constructor, property or field a node is in; a local function counts for its member.</summary>
     private static MemberDeclarationSyntax? Enclosing(SyntaxNode node) =>
@@ -337,7 +405,8 @@ public sealed partial class OfferedActsReadOneDecisionTests
     {
         if (Enclosing(node) is not { } member)
         {
-            return null;
+            // A record's positional parameters are its primary constructor: named as one, so the declaration can be allowed.
+            return PrimaryConstructorOf(node) is { } type ? string.Join('.', Containers(type)) + ".(primary constructor)" : null;
         }
 
         var types = member.Ancestors().OfType<BaseTypeDeclarationSyntax>().Reverse()

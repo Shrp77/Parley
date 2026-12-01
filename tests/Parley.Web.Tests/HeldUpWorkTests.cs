@@ -227,6 +227,7 @@ public sealed class HeldUpWorkTests
 
         // The view: the timer skips while a read is under way; the switch replaces it and cancels it with the request.
         Assert.Contains("if (heldInFlight) { if (!replace) { return; } heldInFlight.abort(); }", page, StringComparison.Ordinal);
+        Assert.Contains("var stop = new AbortController();\n                heldInFlight = stop;", page.ReplaceLineEndings("\n"), StringComparison.Ordinal);
         Assert.Contains("credentials: 'same-origin', signal: stop.signal })", page, StringComparison.Ordinal);
         Assert.Contains(".then(function () { if (heldInFlight === stop) { heldInFlight = null; } });", page, StringComparison.Ordinal);
         Assert.Contains("setInterval(function () { heldRefresh(false); }, 15000);", page, StringComparison.Ordinal);
@@ -235,6 +236,15 @@ public sealed class HeldUpWorkTests
 
         // The graph panel, on every page: the same rule for its timer, and a panel closed cancels its read.
         Assert.Contains("if (inFlight) { if (tick === true) { return; } inFlight.abort(); }", page, StringComparison.Ordinal);
+        Assert.Contains("var stop = new AbortController();\n                    inFlight = stop;", page.ReplaceLineEndings("\n"), StringComparison.Ordinal);
+
+        // A fold, a chip taken off and the filter's boxes are the person's changes: each asks afresh, replacing a read under
+        // way, and only the timer asks as a tick.
+        Assert.Equal(3, System.Text.RegularExpressions.Regex.Count(page, @"save\(\); read\(\);"));
+        Assert.Equal(1, System.Text.RegularExpressions.Regex.Count(page, @"read\(true\)"));
+        Assert.Matches(@"state\.folded = state\.folded\.slice\(-50\); \}\s*save\(\); read\(\);", page);
+        Assert.Matches(@"return n !== drop\.value; \}\);\s*save\(\); read\(\);", page);
+        Assert.Matches(@"state\.agents = ticked\(""agent""\);\s*save\(\); read\(\);", page);
         Assert.Contains("setInterval(function () { read(true); }, 15000);", page, StringComparison.Ordinal);
         Assert.DoesNotContain("setInterval(read, 15000);", page, StringComparison.Ordinal);
         Assert.Contains("if (!state.open && inFlight) { inFlight.abort(); inFlight = null; }", page, StringComparison.Ordinal);
@@ -249,7 +259,7 @@ public sealed class HeldUpWorkTests
 
         var page = await client.GetStringAsync(new Uri("/?tab=agents", UriKind.Relative), Ct);
 
-        Assert.Contains("if (heldLinkInFlight) { return; }", page, StringComparison.Ordinal);
+        Assert.Contains("if (heldLinkInFlight) { return; }\n                    heldLinkInFlight = true;", page.ReplaceLineEndings("\n"), StringComparison.Ordinal);
         Assert.Contains(".then(function () { heldLinkInFlight = false; });", page, StringComparison.Ordinal);
     }
 
@@ -266,6 +276,16 @@ public sealed class HeldUpWorkTests
         Assert.Single(System.Text.RegularExpressions.Regex.Matches(fragment, "data-held-exchange="));
         Assert.Contains("1 agent is holding up 2 exchanges that nothing is", fragment, StringComparison.Ordinal);
         Assert.Contains("data-held-owes=\"2\"", fragment, StringComparison.Ordinal);
+
+        // The tally the page draws beside the toggle sums the same attribute, never the listed lines.
+        using var client = console.CreateClient();
+        var page = await client.GetStringAsync(new Uri("/?tab=agents&by=held", UriKind.Relative), Ct);
+
+        Assert.Contains(
+            "var lines = Array.prototype.reduce.call(stalls, function (sum, card) { return sum + (parseInt(card.getAttribute('data-held-owes'), 10) || 0); }, 0);",
+            page,
+            StringComparison.Ordinal);
+        Assert.DoesNotContain("querySelectorAll('.held-alarm [data-held-exchange]').length", page, StringComparison.Ordinal);
     }
 
     [Fact]

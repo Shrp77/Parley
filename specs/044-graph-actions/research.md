@@ -162,7 +162,8 @@ as held up, so turning it on cannot make the By state link's number disagree wit
 it from `?handler=HeldCount` every 15 seconds, as Held-up work refreshes. The handler counts the agents the view lists with
 its switch off under the same project and search, and draws a link in the error container colours, a warning glyph and "N held up", whose
 accessible name adds "N agents are holding up work. Open Held-up work." Nothing at all is drawn when N is zero, so a calm
-deployment has nothing to read past. A to Z and Held-up work itself draw no slot.
+deployment has nothing to read past. A to Z and Held-up work itself draw no slot. A tick is skipped while a read is
+still under way, as Held-up work's and the graph's are (FR-020), since each read reads every project.
 
 ## Open for the owner
 

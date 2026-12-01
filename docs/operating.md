@@ -187,7 +187,10 @@ phone it is under *More*.
 The *Graph* tab on the panel's edge opens and closes it, pinned or not. Where the panel fills
 the screen, as on a phone, it has a *Close* button instead. *Pin* keeps the graph open as you
 move between pages. Nothing is read until you open the graph.
-While it is open, it refreshes every fifteen seconds.
+While it is open, it refreshes every fifteen seconds, and skips a refresh while the last one is
+still being read, so a project whose broker is slow to answer does not pile reads up. Anything you
+change (a filter, a fold) asks afresh at once and drops the read under way. Held-up work and its
+*N held up* link refresh the same way.
 
 ### The Inbox
 

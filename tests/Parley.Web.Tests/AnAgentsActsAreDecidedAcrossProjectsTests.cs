@@ -435,6 +435,63 @@ public sealed class AnAgentsActsAreDecidedAcrossProjectsTests
         }
     }
 
+    [Theory]
+    [InlineData("/?tab=agents&by=held&handler=HeldUp")]
+    [InlineData("/?tab=agents&handler=HeldCount")]
+    [InlineData("/Graph")]
+    public async Task A_page_whose_browser_gives_up_stops_reading_on_the_server(string address)
+    {
+        // shop's broker accepts and never answers, as a stalled tunnel does. The browser gives up; the page's handler passes
+        // the request's cancellation down, so shop's call is cancelled on the server and warehouse is never asked (lens 3,
+        // round 9 on #120).
+        var asked = 0;
+        var hangs = new HangsAndTells();
+        using var console = new TwoProjectConsole
+        {
+            ShopHandler = hangs,
+            WarehouseHandler = new Counting(new ScriptedExport(), () => Interlocked.Increment(ref asked)),
+        };
+        using var client = console.CreateClient();
+        using var gaveUp = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+
+        var request = client.GetAsync(new Uri(address, UriKind.Relative), gaveUp.Token);
+        await hangs.Asked.Task.WaitAsync(TimeSpan.FromSeconds(20), Ct);
+        await gaveUp.CancelAsync();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => request);
+        await hangs.Cancelled.Task.WaitAsync(TimeSpan.FromSeconds(10), Ct);
+        await Task.Delay(TimeSpan.FromMilliseconds(500), Ct);
+
+        Assert.Equal(0, Volatile.Read(ref asked));
+    }
+
+    /// <summary>A broker that accepts every call and never answers, and says when it was asked and when the call was
+    /// cancelled.</summary>
+    private sealed class HangsAndTells : HttpMessageHandler
+    {
+        public TaskCompletionSource Asked { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public TaskCompletionSource Cancelled { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Asked.TrySetResult();
+
+            try
+            {
+                await Task.Delay(Timeout.Infinite, cancellationToken);
+            }
+            catch (OperationCanceledException)
+            {
+                Cancelled.TrySetResult();
+
+                throw;
+            }
+
+            throw new InvalidOperationException("Never answers.");
+        }
+    }
+
     /// <summary>A broker that accepts every call and never answers, until the call is cancelled.</summary>
     private sealed class Hangs : HttpMessageHandler
     {
@@ -555,6 +612,12 @@ public sealed class AnAgentsActsAreDecidedAcrossProjectsTests
         /// folder fixed while the console reads.</summary>
         public bool RepairedDuringRead { get; set; }
 
+        /// <summary>What answers for shop instead of its scripted broker, when set.</summary>
+        public HttpMessageHandler? ShopHandler { get; set; }
+
+        /// <summary>What answers for warehouse instead of its scripted broker, when set.</summary>
+        public HttpMessageHandler? WarehouseHandler { get; set; }
+
         private volatile bool _repaired;
 
         protected override void ConfigureWebHost(IWebHostBuilder builder)
@@ -570,8 +633,8 @@ public sealed class AnAgentsActsAreDecidedAcrossProjectsTests
                 new GrpcChannelOptions
                 {
                     HttpHandler = address.Contains("5406", StringComparison.Ordinal)
-                        ? Warehouse
-                        : RepairedDuringRead ? new RepairOnRegistry(Shop, () => _repaired = true) : Shop,
+                        ? WarehouseHandler ?? Warehouse
+                        : ShopHandler ?? (RepairedDuringRead ? new RepairOnRegistry(Shop, () => _repaired = true) : Shop),
                     DisposeHttpClient = false,
                 });
 
