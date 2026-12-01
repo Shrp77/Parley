@@ -98,6 +98,8 @@ public sealed record AgentPost(string Project, string Name, bool Frozen);
 /// it is not known either.</param>
 /// <param name="Withheld">Whether Start or Restart would have been offered but for <paramref name="Unread"/> or
 /// <paramref name="Unlisted"/>: the only agent whose menu says why.</param>
+/// <param name="StartWithheld">Whether Start in particular would have been offered but for them: the only agent whose
+/// Held-up card says why, since the card offers no Restart.</param>
 /// <remarks>
 /// <b>One process, so one decision</b> (SPEC.md §4.1.1, §14). Every row of an agent is the same repository on the same
 /// machine. A start or restart asked where its own row is free would launch that process against a freeze recorded in
@@ -115,7 +117,8 @@ public sealed record AgentOffers(
     int Projects,
     IReadOnlyList<string> Unread,
     bool Unlisted = false,
-    bool Withheld = false)
+    bool Withheld = false,
+    bool StartWithheld = false)
 {
     /// <summary>Why Start or Restart is withheld, in one plain line, or null where nothing was withheld.</summary>
     /// <remarks>Neutralised as it is built: a project's name keeps to its grammar today, but the line is drawn text and must
@@ -760,7 +763,8 @@ public static class WorkNow
             posts.Count,
             unread,
             unlisted,
-            withheld));
+            withheld,
+            !known && mayStart is not null));
     }
 
     /// <summary>Why an agent that owes work has nothing running for it: the first reason that holds, across its rows, which

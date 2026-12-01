@@ -252,11 +252,12 @@ each exchange with its conversation, number, ask and wait, and each link goes to
   asked where its own row is free would run the one process against the person's freeze (SPEC.md §14). A freeze is kept
   in a project's registry, so while any project's registry could not be read, or the console's list of projects left a
   project out because it could not be read, neither Start nor Restart is offered for any agent, because a freeze there is
-  not known. Stop is kept. Any other part of a read that failed or was bounded (the 100-exchange and 30-conversation
+  not known. Which projects were read and whether one was left out come from one look at the projects, never two. Stop is
+  kept. Any other part of a read that failed or was bounded (the 100-exchange and 30-conversation
   limits, a conversation that could not be found or exported) stays a note and withholds nothing. An agent that would
-  otherwise have been offered Start or Restart is told in one line, in its menu and on its Held-up card, which project
-  could not be read (or that a project could not be listed), so a freeze there is not known, linking to its own page; an
-  agent that would not have been offered either is told nothing. Freeze or Unfreeze is offered once
+  otherwise have been offered Start or Restart is told in one line in its menu, which project could not be read (or that a
+  project could not be listed), so a freeze there is not known, linking to its own page; its Held-up card, which offers no
+  Restart, says the same only where Start was withheld. An agent that would not have been offered either is told nothing. Freeze or Unfreeze is offered once
   for each project, from that project's row, as a freeze is kept. The links (its page, Send it a Request, what it is
   responsible for, its conversations) open in a project the filter leaves, chosen in this order: the one it is working in,
   then the best presence rank, then where it owes the most, then by name; they name that project where the agent serves

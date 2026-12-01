@@ -44,6 +44,7 @@ public sealed class BrokerDirectory : IDisposable
     private readonly Func<string, GrpcChannel> _connect;
     private readonly string? _manifestPath;
     private readonly FallbackBroker? _fallback;
+    private readonly Func<ProjectsRead>? _look;
     private volatile Snapshot _snapshot;
     private volatile bool _disposed;
 
@@ -70,6 +71,24 @@ public sealed class BrokerDirectory : IDisposable
         // A directory built from an explicit list follows nothing, so its stamp is never compared —
         // Current returns the held snapshot whenever there is no manifest path.
         _snapshot = new Snapshot(projects, manifestProblem, string.Empty);
+    }
+
+    /// <summary>Builds a directory that asks <paramref name="look"/> for the projects at every look.</summary>
+    /// <param name="look">What the projects are now, and why any were left out.</param>
+    /// <param name="connect">Opens a channel to an endpoint.</param>
+    /// <exception cref="ArgumentNullException">Either argument is <see langword="null"/>.</exception>
+    /// <remarks>
+    /// A seam for a caller whose projects change between two looks, as a folder repaired mid-read does: it is how a test
+    /// holds a reader to taking the list and its problem from one look (<see cref="Read"/>).
+    /// </remarks>
+    public BrokerDirectory(Func<ProjectsRead> look, Func<string, GrpcChannel> connect)
+    {
+        ArgumentNullException.ThrowIfNull(look);
+        ArgumentNullException.ThrowIfNull(connect);
+
+        _connect = connect;
+        _look = look;
+        _snapshot = new Snapshot([], null, string.Empty);
     }
 
     /// <summary>Builds a directory that follows this machine's projects.</summary>
@@ -112,6 +131,21 @@ public sealed class BrokerDirectory : IDisposable
     /// </remarks>
     public string? ManifestProblem => Current.Problem;
 
+    /// <summary>The projects and why any were left out, from one look.</summary>
+    /// <returns>Both halves of one read of the projects.</returns>
+    /// <remarks>
+    /// <b>One look, not two</b> (lens 1, round 6 on #120). <see cref="Projects"/> and <see cref="ManifestProblem"/> each
+    /// look again, and a look after a problem reads the folder afresh, so a project left out of the first look can be read
+    /// cleanly at the second: a reader that took the list from one and the problem from the other would believe it had read
+    /// every project when one was never read. Anything that decides from both takes them here.
+    /// </remarks>
+    public ProjectsRead Read()
+    {
+        var now = Current;
+
+        return new ProjectsRead(now.Projects, now.Problem);
+    }
+
     /// <summary>The projects as they stand, re-read only when the stamp has moved on.</summary>
     /// <remarks>
     /// <para>
@@ -134,6 +168,13 @@ public sealed class BrokerDirectory : IDisposable
     {
         get
         {
+            if (_look is not null)
+            {
+                var looked = _look();
+
+                return new Snapshot(looked.Projects, looked.Problem, string.Empty);
+            }
+
             if (_manifestPath is null)
             {
                 return _snapshot;
@@ -521,3 +562,9 @@ public sealed record ProjectRead<T>
     /// <returns>The outcome.</returns>
     public static ProjectRead<T> Unreachable(string problem) => new(default, problem);
 }
+
+/// <summary>One look at this machine's projects: the projects, and why any were left out.</summary>
+/// <param name="Projects">The projects that could be read.</param>
+/// <param name="Problem">Why something was left out, or null when every project was read.</param>
+/// <remarks>Taken together so neither half can come from a later look than the other (<see cref="BrokerDirectory.Read"/>).</remarks>
+public sealed record ProjectsRead(IReadOnlyList<ProjectSettings> Projects, string? Problem);

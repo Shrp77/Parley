@@ -28,7 +28,7 @@ Every act is decided once for the agent across every project that serves it, wha
 Start, Stop and Restart act in the project the decision names. While any project's registry could not be read, or a
 project could not be listed, neither Start nor Restart is offered. An agent that would otherwise have been offered one
 gets one line instead, `<project> could not be read, so a freeze there is not known. See its page` (or `A project could
-not be listed, ...`), linking to the agent's page; the Held-up card says the same. A bounded or failed read of work
+not be listed, ...`), linking to the agent's page; the Held-up card, which offers no Restart, says the same only where Start was withheld. A bounded or failed read of work
 withholds nothing. The links act in the agent's home
 (`AgentOffers.Home`): a project the filter left, chosen in this order: working there, then the best presence rank, then
 where it owes the most, then by name. Where the agent serves several projects, each of these entries ends `in P`.

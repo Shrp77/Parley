@@ -32,7 +32,7 @@
             }
         </div>
     </div>
-    @if (GraphMenus.Unknown(agent) is { } unknown)
+    @if (GraphMenus.Unknown(agent, startOnly: true) is { } unknown)
     {
         @* A registry that could not be read, or a project that could not be listed, may hold a freeze on it, so Start is not
            offered (FR-025); said, not left out. *@

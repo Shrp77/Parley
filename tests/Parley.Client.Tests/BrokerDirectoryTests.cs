@@ -17,6 +17,27 @@ public sealed class BrokerDirectoryTests
     private static GrpcChannel Fake(string endpoint) => GrpcChannel.ForAddress(endpoint);
 
     [Fact]
+    public void The_projects_and_what_was_left_out_of_them_come_from_one_look()
+    {
+        // Each look finds the folder in another state, as one repaired between looks does: a project left out, then not.
+        ProjectSettings[] both = [Project("shop", "http://127.0.0.1:5405"), Project("warehouse", "http://127.0.0.1:5406")];
+        var looks = 0;
+        using var directory = new BrokerDirectory(
+            () => ++looks % 2 == 1 ? new ProjectsRead([both[0]], "warehouse could not be read") : new ProjectsRead(both, null),
+            Fake);
+
+        for (var i = 0; i < 4; i++)
+        {
+            var read = directory.Read();
+
+            // Never the short list without its problem, nor the problem beside the whole list.
+            Assert.Equal(read.Projects.Count == 1, read.Problem is not null);
+        }
+
+        Assert.Equal(4, looks);
+    }
+
+    [Fact]
     public async Task An_unreachable_broker_does_not_fail_the_read()
     {
         var outcome = await BrokerDirectory.ReadAsync<int>(

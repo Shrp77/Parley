@@ -190,13 +190,17 @@ public static class GraphMenus
     /// <summary>Why Start or Restart is not offered while a registry could not be read or a project could not be listed, as a
     /// line that opens the agent's page; only for an agent that would otherwise have been offered one.</summary>
     /// <param name="agent">The agent.</param>
-    /// <returns>The entry, or null when every project was read.</returns>
-    /// <remarks>Said rather than left out, so the person knows why the acts are missing and where to go instead.</remarks>
-    public static GraphEntry? Unknown(WorkingAgent agent)
+    /// <param name="startOnly">Whether only a withheld Start counts, for Held-up work, whose card offers no Restart.</param>
+    /// <returns>The entry, or null where nothing the surface offers was withheld.</returns>
+    /// <remarks>Said rather than left out, so the person knows why the acts are missing and where to go instead; never said
+    /// about an act the surface would not have shown anyway.</remarks>
+    public static GraphEntry? Unknown(WorkingAgent agent, bool startOnly = false)
     {
         ArgumentNullException.ThrowIfNull(agent);
 
-        return agent.Offers.Unknown is { } why ? new GraphEntry($"{why}. See its page", AgentPage(agent), "info") : null;
+        return (!startOnly || agent.Offers.StartWithheld) && agent.Offers.Unknown is { } why
+            ? new GraphEntry($"{why}. See its page", AgentPage(agent), "info")
+            : null;
     }
 
     private static string Act(AgentPost post, string action) =>

@@ -49,7 +49,8 @@ holds it; the graph's menu, its list and Held-up work read every act from it.
 | `Frozen` | Whether any row is frozen. |
 | `Projects` | How many projects serve it. |
 | `Unread` | Every project the console serves whose registry could not be read. A freeze is kept in the registry, so while there is one, no agent is offered Start or Restart. A bounded or failed read of work is a note, not an unread registry. |
-| `Unlisted` | Whether the console's list of projects left a project out because it could not be read (`BrokerDirectory.ManifestProblem`): a freeze in it is not known either. |
+| `Unlisted` | Whether the console's list of projects left a project out because it could not be read: a freeze in it is not known either. Taken from the same look that chose which projects to read (`BrokerDirectory.Read`, returned by `WorkReading.ReadAsync`), never from a second look, which could find the project repaired after it went unread. |
+| `StartWithheld` | Whether Start in particular was withheld. Held-up work offers no Restart, so its card says why only then. |
 | `Withheld` | Whether Start or Restart would have been offered but for `Unread` or `Unlisted`. Only then does `Unknown` say why in one neutralised line (`warehouse could not be read, so a freeze there is not known`, or `A project could not be listed, ...`), drawn with a link to the agent's page. |
 
 `WorkingAgent.Key` is `identity@machine`, or the name where no identity was presented: the one key rows are grouped by.

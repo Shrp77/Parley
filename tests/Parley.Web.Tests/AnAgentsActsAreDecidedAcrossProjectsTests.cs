@@ -252,6 +252,9 @@ public sealed class AnAgentsActsAreDecidedAcrossProjectsTests
             Assert.Contains(Why, WebUtility.HtmlDecode(drawn), StringComparison.Ordinal);
             Assert.Contains("href=\"/Projects/Agent?project=shop&amp;agent=orders%40pc\"", drawn, StringComparison.Ordinal);
         }
+
+        // Held-up work offers no Restart, so a running agent whose Restart alone was withheld is told nothing there.
+        Assert.DoesNotContain("could not be read", WebUtility.HtmlDecode(await CardAsync(running, filter)), StringComparison.Ordinal);
     }
 
     [Theory]
@@ -280,6 +283,25 @@ public sealed class AnAgentsActsAreDecidedAcrossProjectsTests
         whole.Warehouse.Registry[0].FrozenUtc = "";
 
         Assert.Contains("action=start", AgentMenus(await GraphAsync(whole, filter), wholeKey).Menu, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_project_left_out_of_the_look_that_chose_what_to_read_withholds_start_though_it_is_repaired_by_the_end(bool heldUp)
+    {
+        // warehouse's project.json is broken when the console looks at its projects and repaired while it reads shop. orders is
+        // frozen in warehouse, which was never read: a second look after the reads would find nothing left out and offer a
+        // start against that freeze (lens 1, round 6 on #120).
+        using var console = new TwoProjectConsole { RepairedDuringRead = true };
+        var key = Script(console, Wire.AgentPresence.Startable);
+
+        var drawn = heldUp
+            ? await CardAsync(console, "")
+            : AgentMenus(await GraphAsync(console, ""), key).Menu;
+
+        Assert.DoesNotContain("action=start", drawn, StringComparison.Ordinal);
+        Assert.Contains("A project could not be listed, so a freeze there is not known. See its page", WebUtility.HtmlDecode(drawn), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -361,25 +383,53 @@ public sealed class AnAgentsActsAreDecidedAcrossProjectsTests
         /// <summary>What the list of projects says it left out, as a broken project.json makes it say.</summary>
         public string? ManifestProblem { get; set; }
 
+        /// <summary>Whether warehouse's project.json is broken until shop's registry is read, and repaired from then on: a
+        /// folder fixed while the console reads.</summary>
+        public bool RepairedDuringRead { get; set; }
+
+        private volatile bool _repaired;
+
         protected override void ConfigureWebHost(IWebHostBuilder builder)
         {
+            ProjectSettings[] both =
+            [
+                new ProjectSettings(ProjectName.Create("shop"), "shop.db", "http://127.0.0.1:5405", null),
+                new ProjectSettings(ProjectName.Create("warehouse"), "warehouse.db", "http://127.0.0.1:5406", null),
+            ];
+
+            GrpcChannel Connect(string address) => GrpcChannel.ForAddress(
+                address,
+                new GrpcChannelOptions
+                {
+                    HttpHandler = address.Contains("5406", StringComparison.Ordinal)
+                        ? Warehouse
+                        : RepairedDuringRead ? new RepairOnRegistry(Shop, () => _repaired = true) : Shop,
+                    DisposeHttpClient = false,
+                });
+
             builder.ConfigureServices(services =>
             {
                 services.RemoveAll<BrokerDirectory>();
-                services.AddSingleton(_ => new BrokerDirectory(
-                    [
-                        new ProjectSettings(ProjectName.Create("shop"), "shop.db", "http://127.0.0.1:5405", null),
-                        new ProjectSettings(ProjectName.Create("warehouse"), "warehouse.db", "http://127.0.0.1:5406", null),
-                    ],
-                    address => GrpcChannel.ForAddress(
-                        address,
-                        new GrpcChannelOptions
-                        {
-                            HttpHandler = address.Contains("5406", StringComparison.Ordinal) ? Warehouse : Shop,
-                            DisposeHttpClient = false,
-                        }),
-                    ManifestProblem));
+                services.AddSingleton(_ => RepairedDuringRead
+                    ? new BrokerDirectory(
+                        () => _repaired ? new ProjectsRead(both, null) : new ProjectsRead([both[0]], "warehouse/project.json could not be read"),
+                        Connect)
+                    : new BrokerDirectory(both, Connect, ManifestProblem));
             });
+        }
+
+        /// <summary>Hands every call to shop's broker on, and repairs the folder once its registry is asked for.</summary>
+        private sealed class RepairOnRegistry(HttpMessageHandler inner, Action repair) : DelegatingHandler(inner)
+        {
+            protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+            {
+                if (request.RequestUri!.AbsolutePath.EndsWith("DescribeRegistry", StringComparison.Ordinal))
+                {
+                    repair();
+                }
+
+                return base.SendAsync(request, cancellationToken);
+            }
         }
     }
 }

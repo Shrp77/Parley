@@ -35,20 +35,27 @@ public static class WorkReading
     /// <param name="directory">The projects and their brokers.</param>
     /// <param name="now">Now.</param>
     /// <param name="token">Cancels the reads.</param>
-    /// <returns>What each project's broker returned, in the directory's order.</returns>
+    /// <returns>What each project's broker returned, in the directory's order, and whether the list of projects read left
+    /// one out.</returns>
     /// <remarks>
     /// <b>Every project is read whatever a filter chooses.</b> Whether a stalled agent is waiting on somebody, or left work
     /// uncollected, is decided across every project that serves it (<see cref="WorkNow.Build"/>), so a filter that left a
     /// project's owed work unread would let the graph and Held-up work disagree about the same agent. A filter chooses only
     /// what is drawn.
+    /// <para>
+    /// <b>The projects read and whether any was left out come from one look</b> (lens 1, round 6 on #120): a project the list
+    /// left out may hold a freeze, and a second look after the reads could find it repaired and say nothing was left out of
+    /// a list that never read it.
+    /// </para>
     /// </remarks>
-    public static async Task<IReadOnlyList<WorkInput>> ReadAsync(BrokerDirectory directory, DateTimeOffset now, CancellationToken token)
+    public static async Task<WorkReadings> ReadAsync(BrokerDirectory directory, DateTimeOffset now, CancellationToken token)
     {
         ArgumentNullException.ThrowIfNull(directory);
 
+        var look = directory.Read();
         var read = new List<(string Name, BrokerClient Broker, IReadOnlyList<AgentRecord>? Agents, IReadOnlyList<WaitingEdge>? Waiting, string? Problem)>();
 
-        foreach (var served in directory.Projects)
+        foreach (var served in look.Projects)
         {
             var broker = new BrokerClient(directory.ClientFor(served));
 
@@ -85,7 +92,7 @@ public static class WorkReading
             inputs.Add(new WorkInput(name, roster, owed, problem, waiting));
         }
 
-        return inputs;
+        return new WorkReadings(inputs, look.Problem is not null);
     }
 
     /// <summary>Reads what the drawn agents owe in one project: the exchanges waiting on them, and for each, whether they
@@ -174,3 +181,10 @@ public static class WorkReading
         return problem;
     }
 }
+
+/// <summary>What one reading of every project found.</summary>
+/// <param name="Inputs">What each project's broker returned.</param>
+/// <param name="Unlisted">Whether the look at the projects that chose what to read left one out because it could not be read,
+/// so a freeze in it is not known (FR-025).</param>
+/// <remarks>Both from the same look at the projects (<see cref="BrokerDirectory.Read"/>), so neither page asks again.</remarks>
+public sealed record WorkReadings(IReadOnlyList<WorkInput> Inputs, bool Unlisted);

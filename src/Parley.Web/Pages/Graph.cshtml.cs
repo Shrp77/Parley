@@ -56,14 +56,15 @@ public sealed class GraphModel(BrokerDirectory directory) : PageModel
         // Held to the name grammar, so a chip never draws a character that could reorder or hide its text.
         ChosenAgents = [.. (agent ?? []).Where(a => AgentName.TryCreate(a, out _)).Distinct(StringComparer.Ordinal).Take(200)];
 
-        var inputs = await WorkReading.ReadAsync(directory, now, token).ConfigureAwait(false);
+        var (inputs, unlisted) = await WorkReading.ReadAsync(directory, now, token).ConfigureAwait(false);
 
         // Held to an agent's key, an identity and machine or a name, and bounded, as the filter's agents are: only a key that
         // could be drawn is looked up.
         var folded = (fold ?? []).Where(WorkNow.IsAgentKey).Distinct(StringComparer.Ordinal).Take(200).ToHashSet(StringComparer.Ordinal);
 
-        // A project the list of projects left out could not be read at all, so a freeze in it is not known (FR-025).
-        Picture = WorkNow.Build(inputs, now, ChosenProjects, ChosenAgents, narrow, folded, unlisted: directory.ManifestProblem is not null);
+        // A project the list of projects left out could not be read at all, so a freeze in it is not known (FR-025); taken
+        // from the look that chose what to read, never asked again.
+        Picture = WorkNow.Build(inputs, now, ChosenProjects, ChosenAgents, narrow, folded, unlisted);
         AsOf = DateTimeOffset.Now;
 
         return Page();
