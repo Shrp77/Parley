@@ -189,8 +189,9 @@ the screen, as on a phone, it has a *Close* button instead. *Pin* keeps the grap
 move between pages. Nothing is read until you open the graph.
 While it is open, it refreshes every fifteen seconds, and skips a refresh while the last one is
 still being read, so a project whose broker is slow to answer does not pile reads up. Anything you
-change (a filter, a fold) asks afresh at once and drops the read under way. Held-up work and its
-*N held up* link refresh the same way.
+change (a filter, a fold) asks afresh at once and drops the read under way. Held-up work refreshes
+the same way (its switch is the change you make). The *N held up* link only skips a refresh while
+its last one is still being read; nothing you do replaces it.
 
 ### The Inbox
 

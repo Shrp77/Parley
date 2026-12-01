@@ -237,6 +237,11 @@ public sealed class HeldUpWorkTests
         // The graph panel, on every page: the same rule for its timer, and a panel closed cancels its read.
         Assert.Contains("if (inFlight) { if (tick === true) { return; } inFlight.abort(); }", page, StringComparison.Ordinal);
         Assert.Contains("var stop = new AbortController();\n                    inFlight = stop;", page.ReplaceLineEndings("\n"), StringComparison.Ordinal);
+        Assert.Contains(".then(function () { if (inFlight === stop) { inFlight = null; } });", page, StringComparison.Ordinal);
+
+        // An older answer, or an older failure, is dropped: both the answer and the catch ask whether theirs is the newest.
+        Assert.Equal(2, System.Text.RegularExpressions.Regex.Count(page, @"if \(mine !== asked\) \{ return; \}"));
+        Assert.Matches(@"\.catch\(function \(\) \{\s*if \(mine !== asked\) \{ return; \}", page);
 
         // A fold, a chip taken off and the filter's boxes are the person's changes: each asks afresh, replacing a read under
         // way, and only the timer asks as a tick.
@@ -286,6 +291,11 @@ public sealed class HeldUpWorkTests
             page,
             StringComparison.Ordinal);
         Assert.DoesNotContain("querySelectorAll('.held-alarm [data-held-exchange]').length", page, StringComparison.Ordinal);
+
+        // Only the alarmed cards count as held up; the calm ones are counted apart, as waiting.
+        Assert.Contains("var stalls = grid.querySelectorAll('.held-alarm[data-held-agent]');", page, StringComparison.Ordinal);
+        Assert.Contains("var calmAgents = grid.querySelectorAll('.held-calm[data-held-agent]').length;", page, StringComparison.Ordinal);
+        Assert.Contains("if (calmAgents > 0) { said += (said ? ' · ' : '') + calmAgents + ' waiting'; }", page, StringComparison.Ordinal);
     }
 
     [Fact]

@@ -24,12 +24,16 @@ Nothing is stored. These are the in-memory shapes the graph is drawn from.
 | `Reason` | The reason's words (research R2). |
 | `Mark` | The console's mark for it. |
 | `Alarm` | Whether nothing will move the work on its own: drawn in the error colours and first. |
+| `Partial` | Whether fewer of what it owes were read than it owes (a bounded or failed read). Its words then say it owes N, not all read, and its box's tag NOT ALL READ, whatever the reason. |
 
 ## WorkingAgent (changed)
 
 | Field | Meaning |
 |---|---|
 | `Stalled` | The stall, or null for an agent at work. |
+| `PartlyRead` | Whether fewer of what it owes were read than it owes, in any project (the same helper as the stall's `Partial`). Nothing drawn for it may say it holds nothing; under what was read the picture draws a `NotRead` box, "and more not read". |
+
+`WorkBoxKind.NotRead` (new): the box under what was read of a partly read agent's work, saying more was not read.
 
 ## AgentPost (changed)
 

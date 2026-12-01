@@ -498,6 +498,95 @@ public sealed class AnAgentsActsAreDecidedAcrossProjectsTests
         Assert.Equal(("waiting on inventory", false, false), (billing.Reason, billing.Alarm, billing.Partial));
         Assert.True(orders.Partial);
         Assert.Equal(99, inputs[0].Owed.Count(o => o.Owner.Value == "orders@pc"));
+
+        // Each agent's oldest first: the 99 of orders' read are its 99 oldest.
+        Assert.Equal(
+            Enumerable.Range(1, 99).Select(n => (long)n),
+            inputs[0].Owed.Where(o => o.Owner.Value == "orders@pc").Select(o => o.Exchange).Order());
+    }
+
+    [Fact]
+    public async Task Within_a_round_the_oldest_exchanges_are_read_first()
+    {
+        // 101 agents not at work, waiting on nobody, each owe one exchange: one round, cut at 100. The newest is the one left
+        // unread, never the oldest (lens 3 on PR 120).
+        var broker = new ScriptedExport();
+        var now = DateTimeOffset.UtcNow;
+
+        for (var n = 1; n <= 101; n++)
+        {
+            broker.Registry.Add(Row($"a{n}@pc", now, Wire.AgentPresence.Startable));
+            Owe(broker, n, "inventory@pc", $"a{n}@pc", "backlog", now.AddMinutes(-300 + n));
+        }
+
+        var read = (await ReadAsync(broker, now))[0].Owed.Select(o => o.Exchange).ToHashSet();
+
+        Assert.Contains(1L, read);
+        Assert.DoesNotContain(101L, read);
+    }
+
+    [Fact]
+    public async Task Agents_at_work_are_read_after_every_agent_not_at_work()
+    {
+        // 100 agents at work each owe one older exchange, waiting on nobody; stock is not running, waits on nobody and owes one
+        // newer. Agents at work come last, so stock's is read and it is not left partly read (lens 3 on PR 120).
+        var broker = new ScriptedExport();
+        var now = DateTimeOffset.UtcNow;
+
+        for (var n = 1; n <= 100; n++)
+        {
+            broker.Registry.Add(Row($"w{n}@pc", now, Wire.AgentPresence.Running, working: true));
+            Owe(broker, n, "inventory@pc", $"w{n}@pc", "backlog", now.AddMinutes(-300 + n));
+        }
+
+        broker.Registry.Add(Row("stock@pc", now, Wire.AgentPresence.Startable));
+        Owe(broker, 101, "inventory@pc", "stock@pc", "restock", now.AddMinutes(-10));
+
+        var inputs = await ReadAsync(broker, now);
+        var stock = Assert.Single(Parley.Client.Views.WorkNow.Build(inputs, now).Working, a => a.Name == "stock@pc");
+
+        Assert.Contains(inputs[0].Owed, o => o.Exchange == 101);
+        Assert.False(stock.Stalled!.Partial);
+    }
+
+    [Theory]
+    [InlineData("frozen")]
+    [InlineData("at work")]
+    public async Task An_agent_already_decided_or_at_work_does_not_share_the_first_tier_though_it_waits(string other)
+    {
+        // billing waits on inventory and owes 150 older exchanges, but is frozen (decided before waiting) or at work; orders is
+        // idle, waits on inventory and owes 60 newer. Only orders' verdict turns on the read, so all 60 are read (lens 3 on PR
+        // 120). Shared round by round, orders would get 50 and be drawn a false stall.
+        var broker = new ScriptedExport();
+        var now = DateTimeOffset.UtcNow;
+        var billing = Row("billing@pc", now, Wire.AgentPresence.Running, working: other == "at work");
+
+        if (other == "frozen")
+        {
+            billing.FrozenUtc = Utc(now.AddMinutes(-30));
+        }
+
+        broker.Registry.Add(billing);
+        broker.Registry.Add(Row("orders@pc", now, Wire.AgentPresence.Running));
+
+        for (var n = 1; n <= 150; n++)
+        {
+            Owe(broker, n, "inventory@pc", "billing@pc", "backlog", now.AddMinutes(-500 + n));
+        }
+
+        for (var n = 1; n <= 60; n++)
+        {
+            Owe(broker, 1000 + n, "inventory@pc", "orders@pc", "returns", now.AddMinutes(-100 + n));
+        }
+
+        broker.Edges.Add(new Wire.WaitingEdge { Waiter = "billing@pc", WaitedOn = "inventory@pc", ExchangeId = 900 });
+        broker.Edges.Add(new Wire.WaitingEdge { Waiter = "orders@pc", WaitedOn = "inventory@pc", ExchangeId = 901 });
+
+        var inputs = await ReadAsync(broker, now);
+        var orders = Assert.Single(Parley.Client.Views.WorkNow.Build(inputs, now).Working, a => a.Name == "orders@pc").Stalled!;
+
+        Assert.Equal(60, inputs[0].Owed.Count(o => o.Owner.Value == "orders@pc"));
+        Assert.Equal(("waiting on inventory", false, false), (orders.Reason, orders.Alarm, orders.Partial));
     }
 
     [Theory]

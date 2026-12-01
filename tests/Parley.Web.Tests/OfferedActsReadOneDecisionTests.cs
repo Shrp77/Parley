@@ -105,7 +105,7 @@ public sealed partial class OfferedActsReadOneDecisionTests
         var found = new List<string>();
         var allowed = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
 
-        foreach (var path in Sources(root, "*.cs"))
+        foreach (var path in Sources(root, "*.cs").Concat(Linked(root)))
         {
             foreach (var (line, member, declared) in ReadsDeclared(File.ReadAllText(path)))
             {
@@ -461,6 +461,53 @@ public sealed partial class OfferedActsReadOneDecisionTests
 
         return new string(code);
     }
+
+    /// <summary>The C# files a project under <paramref name="root"/> compiles from outside its folder: every
+    /// <c>Compile Include</c> in its project file, as <c>src/InboxCollection.cs</c> is linked into Parley.Client.</summary>
+    private static IEnumerable<string> Linked(string root) =>
+        Directory.GetFiles(root, "*.csproj")
+            .SelectMany(project => System.Xml.Linq.XDocument.Load(project).Descendants()
+                .Where(e => e.Name.LocalName == "Compile" && e.Attribute("Include") is not null)
+                .Select(e => Path.GetFullPath(Path.Combine(root, e.Attribute("Include")!.Value.Replace("$(MSBuildThisFileDirectory)", "", StringComparison.Ordinal)))))
+            .Where(File.Exists);
+
+    [Fact]
+    public void Parley_clients_scan_reads_the_files_it_links_from_outside_its_folder()
+    {
+        var linked = Linked(RepositoryPath("src/Parley.Client")).Select(Path.GetFileName).ToList();
+
+        Assert.Contains("InboxCollection.cs", linked);
+        Assert.Contains("FilePlacement.cs", linked);
+    }
+
+    [Fact]
+    public void The_agent_is_built_from_no_rows_fact_but_its_name_and_turns()
+    {
+        // A new positional field on WorkingAgent filled from one row's fact (HomeFrozen from best.Agent.Frozen) would hand a
+        // surface that fact under a name the scan cannot see (lens 3 on PR 120). Every argument of the construction in
+        // WorkNow may read a row's record only for its name and its turns. Held by syntax, and only that far: a fact copied to
+        // a local first and the local passed is not seen.
+        var code = File.ReadAllText(RepositoryPath("src/Parley.Client/Views/WorkNow.cs"));
+
+        Assert.Equal(["Name", "Turns"], RowFactsBuiltInto(code).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal));
+        Assert.Equal(
+            ["Frozen", "Name"],
+            RowFactsBuiltInto("""
+                var a = new WorkingAgent(best.Agent.Name.Value, busiest.Now, [], [], 0, posts, offers, key, HomeFrozen: best.Agent.Frozen);
+                """).Order(StringComparer.Ordinal));
+    }
+
+    /// <summary>Each fact of a row's agent record (<c>x.Agent.Fact</c>) an argument of a <c>new WorkingAgent(...)</c> reads.</summary>
+    private static IEnumerable<string> RowFactsBuiltInto(string code) =>
+        CSharpSyntaxTree.ParseText(code, cancellationToken: TestContext.Current.CancellationToken)
+            .GetRoot(TestContext.Current.CancellationToken)
+            .DescendantNodes()
+            .OfType<ObjectCreationExpressionSyntax>()
+            .Where(created => created.Type is IdentifierNameSyntax { Identifier.ValueText: "WorkingAgent" })
+            .SelectMany(created => created.ArgumentList?.Arguments ?? [])
+            .SelectMany(argument => argument.DescendantNodesAndSelf().OfType<MemberAccessExpressionSyntax>())
+            .Where(access => access.Expression is MemberAccessExpressionSyntax { Name.Identifier.ValueText: "Agent" })
+            .Select(access => access.Name.Identifier.ValueText);
 
     private static IEnumerable<string> Sources(string root, string pattern) =>
         Directory.GetFiles(root, pattern, SearchOption.AllDirectories)

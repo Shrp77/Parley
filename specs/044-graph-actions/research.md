@@ -23,14 +23,19 @@ agents' flags from Health (that is a different, slower signal, raised after a ti
 | open outside Parley | ◇ | open outside Parley, Parley cannot tell whether it is working (after `frozen, ` where frozen) | no |
 | frozen in any project | ■ | frozen | yes |
 | stranded (its machine's node is gone) | ■ | stranded, its machine's node is gone | yes |
-| waiting on another participant, nothing sent to it left uncollected | ● | waiting on *who* | no |
-| running, turns not reported | ● | running, whether it is working is not known | no |
 | running, last turn ended on refused permissions | ■ | stopped, N permissions refused | yes |
+| waiting on another participant, nothing sent to it left uncollected, and all it owes was read | ● | waiting on *who* | no |
+| running, turns not reported | ● | running, whether it is working is not known | no |
 | running and idle | ■ | idle | yes |
 | not running | ■ | not running | yes |
 
-An alarmed stall's box says **OWES N · NOT BEING WORKED ON**; a calm one says **OWES N**. Alarmed stalls sort first,
-then agents at work, then calm ones.
+Refused permissions come before waiting, as a freeze and a stranded machine do: only the person can clear them. Waiting is
+calm only where all the agent owes was read; where fewer of its owed exchanges were read than it owes (a bounded read, or
+one that failed, including a wait-for graph that could not be read), waiting no longer decides and the rows after it do.
+Whatever the reason, such an agent's words say it owes N, **not all read**.
+
+An alarmed stall's box says **OWES N · NOT BEING WORKED ON**, with **, NOT ALL READ** after N where not all was read; a
+calm one says **OWES N**. Alarmed stalls sort first, then agents at work, then calm ones.
 
 **Rationale**: the marks are the console's own (`Activities`); "■ stopped, still owes work" is already the legend's.
 SPEC.md §11.6 forbids calling an agent whose turns nobody reports stopped; the words for open outside and left running

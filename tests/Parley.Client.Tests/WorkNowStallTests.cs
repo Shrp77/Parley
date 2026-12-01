@@ -213,6 +213,57 @@ public sealed class WorkNowStallTests
         Assert.Equal(("waiting on stock", false, false), (known.Reason, known.Alarm, known.Partial));
     }
 
+    [Theory]
+    [InlineData("not running", "not running", true)]
+    [InlineData("frozen", "frozen", true)]
+    [InlineData("left running", "left running by a node that is gone, Parley cannot tell whether it is working", false)]
+    [InlineData("open outside", "open outside Parley, Parley cannot tell whether it is working", false)]
+    [InlineData("stranded", "stranded, its machine's node is gone", true)]
+    [InlineData("refused", "stopped, 2 permissions refused", true)]
+    public void Every_reason_says_not_all_read_where_not_all_it_owes_was_read(string reason, string words, bool alarm)
+    {
+        // It owes exchanges 5 and 6 and only 5 was read: whatever the reason, the words say so (lens 3 on PR 120).
+        var agent = reason switch
+        {
+            "not running" => Agent("orders@pc", Idle, AgentPresence.Startable),
+            "frozen" => Agent("orders@pc", Idle, frozen: Now),
+            "left running" => Agent("orders@pc", null, unsupervised: true),
+            "open outside" => Agent("orders@pc", null, outside: true),
+            "stranded" => Agent("orders@pc", Idle, AgentPresence.Stranded),
+            _ => Agent("orders@pc", Idle with { LastPermissionDenials = 2 }),
+        };
+
+        var stall = Assert.Single(WorkNow.Build(
+            [new WorkInput("shop", [agent], [Owed(5, "orders@pc", collected: true, request: 50)], "bounded",
+                [Edge("billing@pc", "orders@pc", 5), Edge("billing@pc", "orders@pc", 6)])],
+            Now).Working).Stalled!;
+
+        Assert.Equal((words, alarm, true), (stall.Reason, stall.Alarm, stall.Partial));
+        Assert.Equal("owes 2 exchanges, not all read", stall.OwesWords);
+    }
+
+    [Fact]
+    public void What_was_not_read_in_a_project_the_filter_leaves_out_still_counts()
+    {
+        // orders serves alpha and beta. In alpha all it owes was read and it waits on stock; in beta exchange 6 was not read.
+        // Filtered to alpha, the verdict is the agent's, across every project: not all read, so waiting is not calm.
+        var identity = AgentIdentity.Mint();
+        var inputs = new[]
+        {
+            new WorkInput("alpha", [Agent("orders@pc", Idle) with { Identity = identity }], [Owed(5, "orders@pc", collected: true, request: 50)], null,
+                [Edge("billing@pc", "orders@pc", 5), Edge("orders@pc", "stock@pc", 7)]),
+            new WorkInput("beta", [Agent("orders@pc", Idle) with { Identity = identity }], [], "bounded", [Edge("billing@pc", "orders@pc", 6)]),
+        };
+
+        foreach (var filter in new string[][] { [], ["alpha"], ["beta"] })
+        {
+            var drawn = Assert.Single(WorkNow.Build(inputs, Now, projects: filter.Length > 0 ? filter : null).Working);
+
+            Assert.Equal(("idle", true, true), (drawn.Stalled!.Reason, drawn.Stalled.Alarm, drawn.Stalled.Partial));
+            Assert.True(drawn.PartlyRead);
+        }
+    }
+
     [Fact]
     public void An_agent_whose_turns_nobody_reports_stays_calm_when_not_all_it_owes_was_read()
     {
