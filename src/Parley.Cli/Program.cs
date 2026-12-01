@@ -1463,12 +1463,28 @@ if (verb == "waiting" && rest.Length == 0)
 var projectFromVariable = Environment.GetEnvironmentVariable(EnrollmentPlan.ProjectVariable);
 var projectFromRepository = RepositoryProjects.Read(Environment.CurrentDirectory, resolvedNodeConfig.Value);
 
-// A project `up` joins at an address given, which this machine does not describe (below), or null.
-string? upProjectByAddress = null;
+// **`up --project <name> --broker <address>` runs the one loop it names** (034 plan, Phase 8): the node joins the broker at
+// the address for that project, which a machine reaching it through a tunnel does not describe. Only `up`, and only with
+// the flag; every other command connects to an address and has no project to join. PARLEY_PROJECT narrows `up` as it
+// narrows every command, so it names the project as --project does (review, round 3). Decided before the selection, so it
+// holds on a machine with no project of its own as on one with others.
+var namedForUp = string.IsNullOrWhiteSpace(projectName) ? projectFromVariable : projectName;
 
-if (!ProjectResolution.TrySelect(
+var upProjectByAddress = verb == "up"
+    && !string.IsNullOrWhiteSpace(brokerAddress)
+    && !string.IsNullOrWhiteSpace(namedForUp)
+    && ProjectName.IsValid(namedForUp)
+    && !configuredProjects.Any(described => string.Equals(described.Name.Value, namedForUp, StringComparison.Ordinal))
+        ? namedForUp
+        : null;
+
+ProjectSettings? project = null;
+string? projectSource = null;
+
+if (upProjectByAddress is null
+    && !ProjectResolution.TrySelect(
         projectName, projectFromVariable, projectFromRepository, configuredProjects,
-        out var project, out var projectSource, out var selectionProblem))
+        out project, out projectSource, out var selectionProblem))
 {
     // **An address given explicitly is a choice, and is not refused for naming no project.** --broker and PARLEY_BROKER
     // say exactly where to connect, which is all a project would have added for a client, and the help says explicit
@@ -1480,17 +1496,7 @@ if (!ProjectResolution.TrySelect(
     var explicitBroker = !string.IsNullOrWhiteSpace(brokerAddress)
         || !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(BrokerEndpoint.Variable));
 
-    // **`up --project <name> --broker <address>` runs the one loop it names** (034 plan, Phase 8): the node joins the
-    // broker at the address for that project, which a machine reaching it through a tunnel does not describe. Only `up`,
-    // and only with the flag; every other command connects to an address and has no project to join.
-    if (verb == "up"
-        && !string.IsNullOrWhiteSpace(brokerAddress)
-        && !string.IsNullOrWhiteSpace(projectName)
-        && ProjectName.IsValid(projectName))
-    {
-        upProjectByAddress = projectName;
-    }
-    else if (!(string.IsNullOrWhiteSpace(projectName) && string.IsNullOrWhiteSpace(projectFromVariable) && explicitBroker))
+    if (!(string.IsNullOrWhiteSpace(projectName) && string.IsNullOrWhiteSpace(projectFromVariable) && explicitBroker))
     {
         // Each command is told the way on it can take (review, lens 3, round 2, PR #122). `up` can join by address; a
         // client given an address already has where to connect, and --project only names what this machine lacks.
@@ -1682,7 +1688,8 @@ async Task<int> UpAsync()
             project?.Name.Value ?? upProjectByAddress,
             null,
             token,
-            keepTrying: keepTrying)).ConfigureAwait(false);
+            keepTrying: keepTrying,
+            onlyAt: upProjectByAddress is null ? null : endpoint)).ConfigureAwait(false);
 }
 
 // Runs this machine's node until stopped, in this process, reporting to the console and to --log.

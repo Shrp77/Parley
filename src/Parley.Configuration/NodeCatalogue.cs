@@ -519,6 +519,67 @@ public sealed class NodeCatalogue
                 .Select(agent => new CataloguedWorkspace(agent.Key, agent.Value.Workspace, agent.Value.Problem))]);
     }
 
+    /// <summary>This registry as a node joining a project at one address sees it: only the inclusions there that record it.</summary>
+    /// <param name="project">The project joined.</param>
+    /// <param name="address">The broker address it is joined at.</param>
+    /// <returns>The registry with every other inclusion in <paramref name="project"/> taken out.</returns>
+    /// <remarks>
+    /// <b>An address given with a project is a claim about where that project is</b>, and the registry records where each
+    /// agent reaches it. A node told <c>up --project acme --broker &lt;address&gt;</c> announced every agent included in
+    /// acme, whatever address its inclusion recorded, so an agent reached elsewhere was offered to a broker it does not
+    /// attach to (review, lens 2, round 3, PR #122). Addresses are compared as normalised URIs.
+    /// </remarks>
+    public NodeCatalogue OnlyAt(string project, string address)
+    {
+        ArgumentNullException.ThrowIfNull(project);
+        ArgumentNullException.ThrowIfNull(address);
+
+        var kept = new Dictionary<AgentIdentity, Entry>();
+
+        foreach (var (identity, entry) in _agents)
+        {
+            kept[identity] = entry.Problem is null
+                && entry.Projects.TryGetValue(project, out var inclusion)
+                && !SameAddress(inclusion.Broker, address)
+                    ? entry with
+                    {
+                        Projects = entry.Projects
+                            .Where(each => !string.Equals(each.Key, project, StringComparison.Ordinal))
+                            .ToDictionary(each => each.Key, each => each.Value, StringComparer.Ordinal),
+                    }
+                    : entry;
+        }
+
+        return new NodeCatalogue(kept) { Unreadable = Unreadable };
+    }
+
+    /// <summary>The agents included in a project whose inclusion records another address, or none.</summary>
+    /// <param name="project">The project.</param>
+    /// <param name="address">The address it is joined at.</param>
+    /// <returns>Their names, in order.</returns>
+    public IReadOnlyList<string> ElsewhereIn(string project, string address)
+    {
+        ArgumentNullException.ThrowIfNull(project);
+        ArgumentNullException.ThrowIfNull(address);
+
+        return
+        [
+            .. _agents.Values
+                .Where(entry => entry.Problem is null
+                    && entry.Projects.TryGetValue(project, out var inclusion)
+                    && !SameAddress(inclusion.Broker, address))
+                .Select(entry => entry.Name!)
+                .Order(StringComparer.Ordinal),
+        ];
+    }
+
+    /// <summary>Whether two broker addresses are one, compared as normalised URIs.</summary>
+    private static bool SameAddress(string? recorded, string address) =>
+        recorded is not null
+        && Uri.TryCreate(recorded, UriKind.Absolute, out var left)
+        && Uri.TryCreate(address, UriKind.Absolute, out var right)
+        && Uri.Compare(left, right, UriComponents.SchemeAndServer | UriComponents.Path, UriFormat.SafeUnescaped, StringComparison.OrdinalIgnoreCase) == 0;
+
     /// <summary>What this machine calls each agent in a project, by identity.</summary>
     /// <param name="project">The project, or null for any.</param>
     /// <returns>The role of each identity in that project.</returns>

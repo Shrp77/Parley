@@ -81,6 +81,45 @@ public sealed class OwnershipLineTests : IDisposable
     }
 
     [Fact]
+    public async Task A_line_that_would_make_the_registry_too_large_to_read_is_refused_and_nothing_written()
+    {
+        // 400,000 CJK characters are under the message cap and three bytes each in UTF-8: written, node.json passed the
+        // 1 MiB every reader refuses, and every adapter on the machine started with no name (review, lens 2, round 3).
+        Enrolled((Project, null));
+        var before = await File.ReadAllBytesAsync(Registry, Ct);
+        var line = new string('漢', 400_000);
+
+        var refused = await OwnershipLine.WriteAsync(Registry, Project, Here(), line, Ct);
+
+        Assert.NotNull(refused);
+        Assert.Contains("more than the 1048576 Parley reads from one file", refused, StringComparison.Ordinal);
+        Assert.Equal(before, await File.ReadAllBytesAsync(Registry, Ct));
+        Assert.True(Parley.Configuration.NodeCatalogue.TryReadFrom(Registry, out _, out var problem), problem);
+        Assert.Null(Owns());
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_registry_naming_one_agent_under_two_spellings_is_refused_in_either_order(bool upperFirst)
+    {
+        // With the upper-case key first, rewriting it onto the canonical key further down threw before the duplicate
+        // was seen (review, lens 1 and lens 2, round 3).
+        var entry = $$"""{ "name": "orders", "command": "claude", "workspace": {{JsonValue.Create(Workspace).ToJsonString()}}, "projects": { "acme": {} } }""";
+        var upper = _orders.ToString().ToUpperInvariant();
+        var lower = _orders.ToString();
+        var (first, second) = upperFirst ? (upper, lower) : (lower, upper);
+
+        await File.WriteAllTextAsync(Registry, $$"""{ "agents": { "{{first}}": {{entry}}, "{{second}}": {{entry}} } }""", Ct);
+        var before = await File.ReadAllBytesAsync(Registry, Ct);
+
+        var refused = await OwnershipLine.WriteAsync(Registry, Project, Here(), "Invoicing and tax. Not stock.", Ct);
+
+        Assert.Contains("more than once, under keys that differ only in case or spacing", refused, StringComparison.Ordinal);
+        Assert.Equal(before, await File.ReadAllBytesAsync(Registry, Ct));
+    }
+
+    [Fact]
     public async Task No_repository_file_is_written()
     {
         // FR-002: a line is one machine's decision, and the repository's files are every machine's.

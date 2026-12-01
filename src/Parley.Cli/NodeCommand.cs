@@ -98,6 +98,11 @@ public static class NodeCommand
     /// refuses still ends it, because retrying cannot fix that, except that a second node may only be this machine's last
     /// connection, which clears.
     /// </param>
+    /// <param name="onlyAt">
+    /// The broker address this node joins <paramref name="project"/> at, when a person gave both (`up --project`
+    /// with `--broker`): only agents whose inclusion there records that address are announced, and the others are named.
+    /// Null for every other node.
+    /// </param>
     public static async Task<int> RunAsync(
         GrpcChannel channel,
         string endpoint,
@@ -106,7 +111,8 @@ public static class NodeCommand
         string? project = null,
         ConcurrentDictionary<AgentIdentity, ResidentAgent>? residents = null,
         CancellationToken cancellationToken = default,
-        bool keepTrying = false)
+        bool keepTrying = false,
+        string? onlyAt = null)
     {
         ArgumentNullException.ThrowIfNull(channel);
         ArgumentException.ThrowIfNullOrWhiteSpace(catalogueFile);
@@ -122,6 +128,22 @@ public static class NodeCommand
         {
             await output.WriteLineAsync(exception.Message).ConfigureAwait(false);
             return Config;
+        }
+
+        // A project joined at an address given: only the agents the registry reaches there (NodeCatalogue.OnlyAt), and the
+        // rest named once, so a person can see why an agent of that project is not offered.
+        if (onlyAt is not null && project is not null)
+        {
+            var elsewhere = catalogue.ElsewhereIn(project, onlyAt);
+
+            if (elsewhere.Count > 0)
+            {
+                await output.WriteLineAsync(
+                    $"Not offered at {Inert.Line(onlyAt)}, because this machine reaches {Inert.Line(project)} for them at "
+                    + $"another address, or at none: {Inert.Line(string.Join(", ", elsewhere))}.").ConfigureAwait(false);
+            }
+
+            catalogue = catalogue.OnlyAt(project, onlyAt);
         }
 
         var nodes = new Wire.Nodes.NodesClient(channel);
@@ -203,7 +225,7 @@ public static class NodeCommand
                 using var rejoining = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
 
                 var watcher = WatchAsync(
-                    catalogueFile, project, announceable.Names, output, rejoining, watching.Token);
+                    catalogueFile, project, announceable.Names, output, rejoining, watching.Token, onlyAt);
                 var refused = false;
                 var lost = false;
 
@@ -421,6 +443,7 @@ public static class NodeCommand
     /// <param name="output">Where to report a file it could not read.</param>
     /// <param name="rejoining">Cancelled to end the current stream when the roles have changed.</param>
     /// <param name="cancellationToken">Stops the watch.</param>
+    /// <param name="onlyAt">The address a project was joined at by a person, whose view of the registry is kept, or null.</param>
     /// <returns>The catalogue to rejoin with, or null when nothing asked for one.</returns>
     /// <remarks>
     /// <para>
@@ -442,7 +465,8 @@ public static class NodeCommand
         IReadOnlyCollection<string> announced,
         TextWriter output,
         CancellationTokenSource rejoining,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        string? onlyAt = null)
     {
         var complained = false;
 
@@ -472,6 +496,11 @@ public static class NodeCommand
             }
 
             complained = false;
+
+            if (onlyAt is not null && project is not null)
+            {
+                next = next.OnlyAt(project, onlyAt);
+            }
 
             // **Compared on what would be announced, not on what the file holds.** The catalogue is keyed
             // by identity and the names come from the repositories, so an entry repointed at a different

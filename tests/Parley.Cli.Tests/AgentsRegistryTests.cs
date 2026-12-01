@@ -204,6 +204,27 @@ public sealed class AgentsRegistryTests : IDisposable
     }
 
     [Fact]
+    public void A_project_joined_at_an_address_offers_only_the_agents_reached_there()
+    {
+        // `up --project acme --broker <address>` announced every agent in acme, whatever address its inclusion recorded
+        // (review, lens 2, round 3, PR #122). Addresses compare as normalised URIs.
+        const string Billing = "0b6d2f84-3e1a-4c57-9d02-71a8e4c3b960";
+
+        var registry = Read(
+            Agent(Infra, """ "name": "infra", "projects": { "acme": { "broker": "http://127.0.0.1:19240" } } """),
+            Agent(Orders, """ "name": "orders", "projects": { "acme": { "broker": "http://127.0.0.1:19241" } } """),
+            Agent(Billing, """ "name": "billing", "projects": { "acme": {}, "beta": { "broker": "http://127.0.0.1:19241" } } """));
+
+        var at = registry.OnlyAt("acme", "HTTP://127.0.0.1:19240/");
+
+        Assert.Equal(["infra"], at.Announceable("acme").Names);
+        Assert.Equal(["billing", "orders"], registry.ElsewhereIn("acme", "http://127.0.0.1:19240"));
+
+        // Another project's inclusions are untouched.
+        Assert.Equal(["billing"], at.Announceable("beta").Names);
+    }
+
+    [Fact]
     public void A_member_written_twice_makes_the_file_unreadable()
     {
         var path = Path.Combine(_folder, "node.json");

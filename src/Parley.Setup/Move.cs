@@ -237,6 +237,7 @@ internal static partial class Move
             cancellationToken.ThrowIfCancellationRequested();
 
             string? failed;
+            var applied = new List<MovedInclusion>();
 
             // Asked before the repository's files are held, so a broker slow to answer holds no other writer of them up. The
             // run's gate is held throughout, which keeps another enrolment or move out while it waits. The apply records only
@@ -252,7 +253,7 @@ internal static partial class Move
             {
                 failed = await ApplyAsync(
                     plan, registryPath, projects, home, cancellationToken, betweenWrites,
-                    unconfirmed.Select(refusal => refusal.Project).ToHashSet()).ConfigureAwait(false);
+                    unconfirmed.Select(refusal => refusal.Project).ToHashSet(), applied).ConfigureAwait(false);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or JsonException)
             {
@@ -273,7 +274,8 @@ internal static partial class Move
 
                     // The command takes no ownership line, and the old entry that held it is gone once the file is
                     // rewritten, so the line is printed here for the person to keep (review, lens 1, round 2, PR #122).
-                    if (plan.Inclusions.FirstOrDefault(inclusion => inclusion.Project == project)?.Owns is { } owns)
+                    // From the re-plan made under the hold, which is what the file held when it was rewritten.
+                    if (applied.FirstOrDefault(inclusion => inclusion.Project == project)?.Owns is { } owns)
                     {
                         await output.WriteLineAsync($"      its ownership line there was: {Quoting.Flat(owns)}")
                             .ConfigureAwait(false);
@@ -934,7 +936,8 @@ internal static partial class Move
         SettingsFindings? home,
         CancellationToken cancellationToken,
         Func<string, Task>? betweenWrites,
-        IReadOnlySet<ProjectName> unconfirmed)
+        IReadOnlySet<ProjectName> unconfirmed,
+        List<MovedInclusion> applied)
     {
         var launchPath = Path.Combine(planned.Workspace, LaunchConfiguration.FileName);
 
@@ -992,6 +995,9 @@ internal static partial class Move
         {
             return "its addresses changed since the plan. Run the move again";
         }
+
+        // What the file held under the hold, for the run to report from rather than the first plan.
+        applied.AddRange(plan.Inclusions);
 
         if (Holder(agents, plan.Identity, plan.Name!) is { } holder)
         {

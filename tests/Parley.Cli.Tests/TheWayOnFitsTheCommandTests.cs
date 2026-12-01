@@ -87,6 +87,28 @@ public sealed class TheWayOnFitsTheCommandTests : IDisposable
         Assert.DoesNotContain("No project named", said, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Up_given_its_project_by_the_terminals_variable_and_its_address_runs_that_loop(bool projectsOfItsOwn)
+    {
+        // PARLEY_PROJECT narrows `up` as --project does (plan, Phase 8); refused, it told a person who had given the
+        // address to add one (review, round 3). With no project of its own a machine ignored the variable instead.
+        if (projectsOfItsOwn)
+        {
+            ProjectManifest.Write(_root, [new ProjectSettings(ProjectName.Create("alpha"), Path.Combine(_root, "alpha.db"), Dead, null)]);
+        }
+
+        var (_, output, error) = ToolProcess.RunFully(
+            [.. Here, (EnrollmentPlan.ProjectVariable, "beta")], "up", "--broker", Dead);
+        var said = output + error;
+
+        // Neither refusal: the variable's own ("PARLEY_PROJECT is 'beta'") nor a project named.
+        Assert.DoesNotContain("PARLEY_PROJECT is 'beta'", said, StringComparison.Ordinal);
+        Assert.DoesNotContain("No project named", said, StringComparison.Ordinal);
+        Assert.DoesNotContain(ProjectResolution.ByAddress, said, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task Enrolling_into_a_project_it_lacks_is_told_to_add_the_address_with_projects_of_its_own_or_none()
     {

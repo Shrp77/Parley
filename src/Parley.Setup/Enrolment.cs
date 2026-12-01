@@ -1,4 +1,5 @@
 ﻿using System.Text;
+using System.Globalization;
 using System.Text.Json.Nodes;
 using Parley.Configuration;
 using Parley.Core;
@@ -431,14 +432,41 @@ public static class Enrolment
     /// (CLAUDE.md, project files). One writer for each registry edit that reads the file whole and writes it back
     /// (review, lens 1, PR #122: <c>--leave</c>, <c>--rename</c> and <c>--forget</c> dropped both).
     /// </remarks>
+    /// <exception cref="IOException">The result would be larger than Parley reads from one file; nothing is written.</exception>
     internal static Task OverwriteRegistryAsync(
         FileStream? held, string path, JsonObject root, string? original, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(root);
 
         var mark = held is not null && HeldHasByteOrderMark(held);
+        var text = RegistryText(root, original);
 
-        return OverwriteHeldAsync(held, path, RegistryText(root, original), cancellationToken, mark ? Utf8WithMark : Utf8);
+        RefuseTooLarge(path, text, mark);
+
+        return OverwriteHeldAsync(held, path, text, cancellationToken, mark ? Utf8WithMark : Utf8);
+    }
+
+    /// <summary>Refuses a registry that every reader would refuse for its size, before anything is written.</summary>
+    /// <param name="path">The registry.</param>
+    /// <param name="text">What it would hold.</param>
+    /// <param name="mark">Whether it would start with a byte-order mark.</param>
+    /// <exception cref="IOException">It would be larger than <see cref="StrictJson.MostBytes"/>.</exception>
+    /// <remarks>
+    /// <b>Every reader refuses a file over <see cref="StrictJson.MostBytes"/>, so a writer must never make one</b> (review,
+    /// lens 2, round 3, PR #122). An ownership line has no length limit, and one long answer accepted automatically made
+    /// <c>node.json</c> too large to read: every adapter on the machine then started with no name, and no writer could put
+    /// it right, because each refuses the file too. Refused here, the one writer, so no edit of any kind can do it.
+    /// </remarks>
+    private static void RefuseTooLarge(string path, string text, bool mark)
+    {
+        var size = Utf8.GetByteCount(text) + (mark ? 3 : 0);
+
+        if (size > StrictJson.MostBytes)
+        {
+            throw new IOException(string.Create(
+                CultureInfo.InvariantCulture,
+                $"{path} would hold {size} bytes after this change, more than the {StrictJson.MostBytes} Parley reads from one file, so every reader would refuse it. Nothing was written."));
+        }
     }
 
     /// <summary>A registry's text, in the line endings the text it was read from had.</summary>
@@ -1069,7 +1097,20 @@ public static class Enrolment
     {
         ArgumentNullException.ThrowIfNull(agents);
 
+        // Every key is read before any is rewritten: renaming one onto a canonical key further down would collide with it
+        // before the second was ever seen, and the collision was an unhandled exception rather than this refusal (review,
+        // lens 1 and lens 2, round 3, PR #122). Both orders now get the same plain sentence.
         var seen = new HashSet<AgentIdentity>();
+
+        foreach (var (key, _) in agents)
+        {
+            if (AgentIdentity.TryRead(key, out var each) && !seen.Add(each))
+            {
+                throw new InvalidDataException(
+                    $"{path} lists the agent {each} more than once, under keys that differ only in case or spacing, "
+                    + "so Parley cannot tell which entry is that agent's. Keep one and remove the other.");
+            }
+        }
 
         for (var at = 0; at < agents.Count; at++)
         {
@@ -1078,13 +1119,6 @@ public static class Enrolment
             if (!AgentIdentity.TryRead(key, out var identity))
             {
                 continue;
-            }
-
-            if (!seen.Add(identity))
-            {
-                throw new InvalidDataException(
-                    $"{path} lists the agent {identity} more than once, under keys that differ only in case or spacing, "
-                    + "so Parley cannot tell which entry is that agent's. Keep one and remove the other.");
             }
 
             var canonical = identity.ToString();
@@ -1118,16 +1152,14 @@ public static class Enrolment
             Directory.CreateDirectory(directory);
         }
 
-        // Kept in the shape of a file already there, as every other registry writer keeps it (OverwriteRegistryAsync).
-        var existing = File.Exists(path) ? await File.ReadAllBytesAsync(path, cancellationToken).ConfigureAwait(false) : null;
-        var mark = existing is { Length: >= 3 } && existing[0] == 0xEF && existing[1] == 0xBB && existing[2] == 0xBF;
-        var original = existing is null ? null : Utf8.GetString(existing);
+        // Held, read and written as every other registry writer does it: opened through LocalOpen, so a link at the name is
+        // refused rather than followed, and written by the one writer, which keeps the file's shape and refuses a file too
+        // large to read (review, lens 2, round 3, PR #122).
+        using var held = await HoldAsync(path, cancellationToken).ConfigureAwait(false);
 
-        await File.WriteAllTextAsync(
-            path,
-            RegistryText(catalogue, original),
-            mark ? Utf8WithMark : Utf8,
-            cancellationToken).ConfigureAwait(false);
+        var original = held is null ? null : await ReadHeldAsync(held, cancellationToken).ConfigureAwait(false);
+
+        await OverwriteRegistryAsync(held, path, catalogue, original, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>Writes a catalogue back through the handle it was read under.</summary>

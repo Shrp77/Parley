@@ -517,6 +517,31 @@ public sealed class TheMoveTests : IDisposable
         Assert.Equal(after, Snapshot());
     }
 
+    [Fact]
+    public async Task The_ownership_line_printed_for_a_dropped_address_is_the_one_the_file_held_when_it_was_moved()
+    {
+        // Printed from the first plan, it could be a line the file no longer held (review, lens 1, round 3).
+        string Entry(string owns) =>
+            $$"""{ "parley-beta": { "command": "parley-mcp", "env": { "PARLEY_AGENT": "orders", "PARLEY_OWNS": "{{owns}}", "PARLEY_BROKER": "{{Remote}}" } } }""";
+
+        Orders_(Entry("Takes orders."));
+        OldLines((OrdersId, Orders));
+
+        var output = new StringWriter();
+
+        var code = await Move.RunAsync(
+            Orders, null, apply: true, Registry, Projects, null, null, output, output, Ct,
+            beforeApply: _ =>
+            {
+                Orders_(Entry("Takes orders and returns."));
+
+                return Task.CompletedTask;
+            });
+
+        Assert.True(code == 0, output.ToString());
+        Assert.Contains("its ownership line there was: Takes orders and returns.", output.ToString(), StringComparison.Ordinal);
+    }
+
     // ---- a key spelled another way is the same agent to every writer (review, lens 1, round 2, PR #122) ----
 
     private string[] Keys() =>
@@ -535,6 +560,35 @@ public sealed class TheMoveTests : IDisposable
         Assert.True(code == 0, $"exit {code}\n{complained}\n{said}");
         Assert.Equal([OrdersId], Keys());
         Assert.Equal("orders", ReadRegistry().NameOf(Id(OrdersId)));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task One_agent_under_two_spellings_is_refused_plainly_in_either_order(bool upperFirst)
+    {
+        // The move exited 127 with an unhandled exception when the upper-case key came first (review, round 3).
+        Orders_("""{ "parley-acme": { "command": "parley-mcp", "env": { "PARLEY_AGENT": "orders" } } }""");
+        var line = $$"""{ "command": "claude", "workspace": {{JsonValue.Create(Orders).ToJsonString()}} }""";
+        var (first, second) = upperFirst ? (OrdersId.ToUpperInvariant(), OrdersId) : (OrdersId, OrdersId.ToUpperInvariant());
+
+        File.WriteAllText(Registry, $$"""{ "agents": { "{{first}}": {{line}}, "{{second}}": {{line}} } }""");
+        var before = Snapshot();
+
+        var (code, said, complained) = await MoveAsync("--apply");
+
+        Assert.True(code == 78, $"exit {code}\n{complained}\n{said}");
+        Assert.Contains("cannot be read as this machine's Agents registry", complained, StringComparison.Ordinal);
+        Assert.Equal(before, Snapshot());
+
+        // And the bulk enrol says why in its own words.
+        var error = new StringWriter();
+        var enrolled = await EnrollCommand.RunAsync(
+            [Orders], selectAll: null, new Resolved(Registry, ValueSource.Argument), new StringWriter(), error, Ct, Projects);
+
+        Assert.True(enrolled == 78, error.ToString());
+        Assert.Contains("more than once, under keys that differ only in case or spacing", error.ToString(), StringComparison.Ordinal);
+        Assert.Equal(before, Snapshot());
     }
 
     [Fact]

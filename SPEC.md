@@ -486,7 +486,10 @@ separate act that asks for nothing the registry holds. An inclusion holds the ag
 project, absent until one is accepted, and a broker address only when the project is reached by address.
 Without one, this machine's own `project.json` says where the project is. An address is recorded only after
 that broker's registry confirms it serves the named project, and §16 still applies: the supported remote path
-is a tunnel. Two projects can hold different lines for one agent, and two machines hold their own.
+is a tunnel. Two projects can hold different lines for one agent, and two machines hold their own. The registry
+holds at most 1 MiB, as every file Parley reads does: a change that would make it larger is refused and nothing is
+written, so an ownership line long enough to do it is not applied, and one Auto Accept would have made waits for a
+person with that reason.
 
 **The registry is the only source of inclusions.** Nothing in a repository, and no environment variable set by
 a server entry, can add one, remove one or change where one connects. A `.mcp.json` whose entries name a project

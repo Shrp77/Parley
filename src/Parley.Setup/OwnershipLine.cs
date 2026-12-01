@@ -184,8 +184,18 @@ public static class OwnershipLine
                 return null;
             }
 
-            // The one registry writer, which keeps the file's byte-order mark and line endings.
-            await Enrolment.OverwriteRegistryAsync(held, registry, root, text, cancellationToken).ConfigureAwait(false);
+            // The one registry writer, which keeps the file's byte-order mark and line endings, and refuses a file every
+            // reader would refuse for its size. A refusal is an answer: the facilitator's pass holds the answer for a person
+            // with this sentence as the reason, and nothing is written.
+            try
+            {
+                await Enrolment.OverwriteRegistryAsync(held, registry, root, text, cancellationToken).ConfigureAwait(false);
+            }
+            catch (IOException refused)
+            {
+                return $"the line for '{agent.Value}' was not applied: {refused.Message} A person decides it, and a shorter "
+                       + "line fits.";
+            }
 
             return null;
         }
