@@ -24,7 +24,8 @@ public sealed record RepositoryInclusion(string Project, string? Endpoint);
 /// </para>
 /// <para>
 /// <b>The same answer the adapter gives, or none.</b> The folder is found as the adapter finds it
-/// (<see cref="LaunchConfiguration.Find"/>), a file from before the registry names nothing, and a checkout whose identity
+/// (<see cref="LaunchConfiguration.Find"/>), a file from before the registry names nothing, an entry making a
+/// <c>PARLEY_</c> setting the adapter refuses (<see cref="LaunchConfiguration.Refused"/>) names nothing, and a checkout whose identity
 /// the registry holds at another folder is a copy and names nothing, so a copied file can never make a session report
 /// another agent's mail.
 /// </para>
@@ -64,6 +65,16 @@ public sealed record RepositoryAgent(AgentName Agent, IReadOnlyList<RepositoryIn
         {
             why = $"{Path.Combine(folder, LaunchConfiguration.FileName)} is from before the Agents registry. " +
                 "Run 'parley enroll --move'.";
+
+            return null;
+        }
+
+        // The adapter's rule, read from the same list: the three settings it refuses to start from are in it too, and an
+        // adapter that took no name has no mail for the hook to report.
+        if (declared.Refused is { } set)
+        {
+            why = $"The '{LaunchConfiguration.EntryKey}' entry in {Path.Combine(folder, LaunchConfiguration.FileName)} " +
+                $"sets {set}, which Parley refuses. A person removes it from the entry.";
 
             return null;
         }

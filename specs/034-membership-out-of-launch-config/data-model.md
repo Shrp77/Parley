@@ -14,7 +14,7 @@ Nothing changes in a project's store: schema 6 stays (`research.md` R3). Everyth
 ```
 
 - Other servers and unknown keys belong to the person and are kept, along with the byte-order mark and line endings.
-- The `parley` entry holds no `env`. An entry that sets a `PARLEY_` variable other than as a person's own override is not obeyed.
+- The `parley` entry holds no `env`, except `PARLEY_RESPONDER`. An entry that sets any other `PARLEY_` variable is refused: `PARLEY_NODE_CONFIG`, `PARLEY_CONFIG` and `PARLEY_MACHINE` stop the adapter's start, and every other one, `PARLEY_BROKER` included, starts it with no name and tools that name the variable. A variable in the machine's own environment is not the entry's.
 - It is the same on every machine. Enrolling a second machine does not change it.
 
 **An old file** holds a `parley-<project>` entry, or a `parley` entry whose `env` sets `PARLEY_AGENT` or `PARLEY_PROJECT`. An adapter started from one says it needs the move, and attaches nothing.

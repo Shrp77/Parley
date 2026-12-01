@@ -48,8 +48,10 @@ namespace Parley.Mcp;
 /// <para>
 /// <b>Nothing a server entry sets decides where this connects.</b> The variables an entry from before the registry set
 /// (<see cref="LaunchConfiguration.OldAgentVariable"/>, <see cref="LaunchConfiguration.OldProjectVariable"/>, a broker,
-/// a workspace, an ownership line) are not read. A file whose entries still name them is recognised as one from before the
-/// registry (<see cref="LaunchConfiguration.IsOld"/>) and attaches nothing.
+/// a workspace, an ownership line) are not read. A file whose entries still name an agent or a project is recognised as one
+/// from before the registry (<see cref="LaunchConfiguration.IsOld"/>) and attaches nothing; a <c>parley</c> entry that sets
+/// any other <c>PARLEY_</c> variable but the responder is refused by name (<see cref="LaunchConfiguration.Refused"/>) and
+/// attaches nothing either, so a setting that does nothing is never left looking as if it did.
 /// </para>
 /// </remarks>
 public sealed record ServerOptions(
@@ -60,7 +62,7 @@ public sealed record ServerOptions(
     AgentIdentity Identity = default)
 {
     /// <summary>The environment variable naming the default responder identity.</summary>
-    public const string ResponderVariable = "PARLEY_RESPONDER";
+    public const string ResponderVariable = LaunchConfiguration.ResponderVariable;
 
     /// <summary>
     /// What a message is attributed to when the launch configuration names nothing.
@@ -210,6 +212,18 @@ public sealed record ServerOptions(
             throw new InvalidOperationException(
                 $"Parley cannot start: the '{LaunchConfiguration.EntryKey}' entry in {file} sets {chosen}, which " +
                 "decides which agent this is and is this machine's to say. Remove it from the entry.");
+        }
+
+        // Every other PARLEY_ setting an entry makes is a bad setup (the owner, 2026-12-01): refused, so the person who
+        // wrote it is told, and started with no name, so the tools can say so. Nothing it chose is read.
+        if (configuration.Refused is { } set)
+        {
+            return Unnamed(
+                folder, configuration.Identity,
+                $"The '{LaunchConfiguration.EntryKey}' entry in {file} sets {set}, and Parley obeys no setting in that " +
+                $"entry but {LaunchConfiguration.ResponderVariable}: this agent's name, projects and brokers are this " +
+                $"machine's, in its Agents registry. A person removes {set} from the entry. A project reached through a " +
+                $"tunnel is added by address with 'parley enroll {folder} --into <project> --broker <address>'.");
         }
 
         if (!configuration.Identity.Known)

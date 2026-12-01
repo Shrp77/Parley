@@ -164,6 +164,52 @@ public sealed class OneAdapterTests : IDisposable
         Assert.StartsWith("Parley cannot start", refused.Message, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData(BrokerEndpoint.Variable)]
+    [InlineData("PARLEY_OWNS")]
+    [InlineData("PARLEY_WORKSPACE")]
+    [InlineData(Parley.Core.LaunchToken.Variable)]
+    public async Task An_entry_that_sets_any_other_parley_setting_starts_with_no_name_and_every_tool_says_which(
+        string variable)
+    {
+        // The owner kept refusing an entry's PARLEY_ settings (034, Q2), and SPEC §4.1.2 gives the entry no settings: one
+        // pointing at a broker was ignored and the agent attached where the registry said, so a person who wrote it was
+        // never told it did nothing. It is a bad setup now, and starts as one: no name, nothing attached, and every tool
+        // names the variable.
+        await using var acme = await LoopbackBroker.StartAsync();
+        var (folder, identity) = _rig.Checkout(
+            "infra", $$"""{ "parley": { "command": "parley-mcp", "env": { "{{variable}}": "http://127.0.0.1:1" } } }""");
+
+        _rig.Enrol(identity, "infra", folder);
+        _rig.Include(identity, "acme", acme.Address);
+
+        var options = ServerOptions.Read(_rig.Variables, folder);
+
+        Assert.Equal(default, options.Agent);
+        Assert.Equal(identity, options.Identity);
+
+        await AssertEveryToolSaysAsync(options, $"sets {variable}");
+        Assert.Equal(0, acme.Runtime.SessionsFor(Infra));
+    }
+
+    [Fact]
+    public void An_entry_that_says_which_model_answers_is_obeyed()
+    {
+        // The one setting an entry may make (docs/configuration.md): it decides nothing about who or where this agent is.
+        var (folder, identity) = _rig.Checkout(
+            "infra", """{ "parley": { "command": "parley-mcp", "env": { "PARLEY_RESPONDER": "a-model" } } }""");
+
+        _rig.Enrol(identity, "infra", folder);
+
+        var variables = _rig.Variables;
+        var options = ServerOptions.Read(
+            name => name == ServerOptions.ResponderVariable ? "a-model" : variables(name), folder);
+
+        Assert.Null(options.NotEnrolled);
+        Assert.Equal(Infra, options.Agent);
+        Assert.Equal("a-model", options.ResponderModel);
+    }
+
     // ---- a session started before its checkout was enrolled takes its name when the registry gives it one ----
 
     [Fact]

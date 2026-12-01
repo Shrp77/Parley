@@ -92,9 +92,20 @@ public sealed class ACommitChangesNothingTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task An_entry_naming_another_broker_connects_only_where_the_registry_says()
+    public async Task An_entry_naming_another_broker_gives_no_name_and_no_connection()
     {
+        // Refused rather than ignored (034, Q2): an ignored setting told the person who wrote it nothing.
         Commit(_infra, $$"""{ "parley": { "command": "parley-mcp", "env": { "PARLEY_BROKER": "{{_elsewhere.Address}}" } } }""");
+
+        await AssertNothingAsync((BrokerEndpoint.Variable, _elsewhere.Address));
+    }
+
+    [Fact]
+    public async Task A_broker_a_person_set_on_the_machine_connects_only_where_the_registry_says()
+    {
+        // The tunnel path: PARLEY_BROKER in the person's own environment is the terminal's and the command line's, never
+        // the entry's, and the adapter still takes its name and its brokers from the registry.
+        Commit(_infra, """{ "parley": { "command": "parley-mcp" } }""");
 
         var before = await File.ReadAllBytesAsync(Registry, Ct);
         var options = ServerOptions.Read(Variables((BrokerEndpoint.Variable, _elsewhere.Address)), Checkout);
@@ -148,10 +159,11 @@ public sealed class ACommitChangesNothingTests : IAsyncLifetime
     }
 
     /// <summary>Holds that the checkout's adapter took no name, attached nowhere and left the registry as it was.</summary>
-    private async Task AssertNothingAsync()
+    /// <param name="set">What the entry set, handed to the adapter in its environment as a client would hand it.</param>
+    private async Task AssertNothingAsync(params (string Name, string Value)[] set)
     {
         var before = await File.ReadAllBytesAsync(Registry, Ct);
-        var options = ServerOptions.Read(Variables(), Checkout);
+        var options = ServerOptions.Read(Variables(set), Checkout);
 
         await using var links = await AdapterLinks.StartAsync(options, Look, Ct);
 

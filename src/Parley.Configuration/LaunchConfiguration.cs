@@ -132,6 +132,34 @@ public sealed record LaunchConfiguration
     /// </remarks>
     public IReadOnlyList<string> EntrySets { get; }
 
+    /// <summary>The one <c>PARLEY_</c> variable a <c>parley</c> entry may set: which model answers.</summary>
+    /// <remarks>
+    /// It decides nothing about who the agent is or where it connects, only what its messages are attributed to when a
+    /// call does not say (SPEC.md §11.3), so a commit setting it reaches nothing this file exists to keep from a commit.
+    /// </remarks>
+    public const string ResponderVariable = "PARLEY_RESPONDER";
+
+    /// <summary>
+    /// The first <c>PARLEY_</c> variable the <c>parley</c> entry sets other than <see cref="ResponderVariable"/>, or null
+    /// when it sets none.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>Refused, never ignored</b> (the owner, feature 034's Q2: keep refusing an entry's <c>PARLEY_</c> settings). The
+    /// entry has no settings (SPEC.md §4.1.2): who the agent is, its projects and their brokers are this machine's, in its
+    /// Agents registry. An ignored <c>PARLEY_BROKER</c> attached the agent where the registry said, and the person who
+    /// wrote it was told nothing; refused, whoever reads the file says which variable and that a person takes it out.
+    /// </para>
+    /// <para>
+    /// <b>One rule for every reader of the file.</b> The adapter and <c>parley waiting</c> both refuse by this, so the
+    /// waiting hook never speaks for a checkout whose adapter took no name. A variable set in the machine's own
+    /// environment, as a person sets <c>PARLEY_BROKER</c> for a tunnel, is not in this list: only the file says what a
+    /// commit chose.
+    /// </para>
+    /// </remarks>
+    public string? Refused =>
+        EntrySets.FirstOrDefault(set => !string.Equals(set, ResponderVariable, StringComparison.Ordinal));
+
     /// <summary>Nothing: a folder with no launch configuration, which is most folders.</summary>
     public static LaunchConfiguration None { get; } = new(default, false, []);
 

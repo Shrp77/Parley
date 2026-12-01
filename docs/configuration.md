@@ -155,6 +155,12 @@ location (`PARLEY_NODE_CONFIG`), the deployment's folder (`PARLEY_CONFIG`) or th
 (`PARLEY_MACHINE`) is refused, because those are this machine's to choose. Each of them may still
 be set in the environment of the machine itself, for a test setup or a second account.
 
+Any other `PARLEY_` setting in the entry is refused too, `PARLEY_BROKER` included. The agent still
+starts, but it joins no project, and each Parley tool says which setting to take out of the entry.
+A broker reached through a tunnel goes in the Agents registry instead, with `parley enroll <folder>
+--into <project> --broker <address>`. `PARLEY_BROKER` set in your own terminal is not the entry's,
+and works as before.
+
 [The launch configuration reference](launch-configuration.md) covers what each program that reads
 and writes this file owes the others, and how to move a repository from an older build: `parley
 enroll --move` shows the plan and changes nothing, and `parley enroll --move --apply` does it. An

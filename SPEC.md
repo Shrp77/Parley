@@ -502,11 +502,14 @@ once and kept for the session.** It is read before the agent's first turn, and a
 start. A session that started with no name, because its checkout was not enrolled yet or its setup was wrong, takes
 the first name the registry gives it, within a minute and with no restart.
 
-**A bad setup starts the adapter anyway.** An old `.mcp.json`, one that cannot be read, a registry that cannot be read,
+**A bad setup starts the adapter anyway.** An old `.mcp.json`, one that cannot be read, a `parley` entry that sets any
+`PARLEY_` setting but `PARLEY_RESPONDER` (which says only which model answers, §11.3), a registry that cannot be read,
 or an entry enrolled from another folder leaves the adapter running with no name and attached to nothing, and every
 tool answers with what is wrong and what a person runs. Refused at the start instead, the agent would have no tools
 and could not say why. One case is still refused at the start: a `parley` entry that sets the registry's location,
-the root or the machine's name itself, because what it set is already in the adapter's environment. A checkout in
+the root or the machine's name itself, because what it set is already in the adapter's environment. Only what the
+entry sets is refused: a variable a person sets in the machine's own environment, such as `PARLEY_BROKER` for a
+tunnel's terminal (§16), is not the entry's. A checkout in
 no project still starts its adapter, whose tools say so in words and name what a person runs.
 
 The adapter opens one connection to each included project's broker. **Each broker sees an ordinary attach by an
