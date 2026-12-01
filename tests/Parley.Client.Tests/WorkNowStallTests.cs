@@ -202,7 +202,119 @@ public sealed class WorkNowStallTests
 
         Assert.Null(drawn.Stalled);
         Assert.Equal("orders@pc", drawn.Name);
-        Assert.Equal(["alpha"], drawn.Posts.Select(p => p.Project));
+
+        // The filter chooses what is drawn; what is offered is every project's, the one it is drawn under first.
+        Assert.Equal(["alpha", "beta"], drawn.Posts.Select(p => p.Project));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void An_agent_frozen_in_one_project_is_offered_no_start_in_another_and_its_unfreeze_whatever_the_filter(bool filtered)
+    {
+        // orders serves alpha and beta as one process, is frozen in beta, and owes work in alpha, where its row is startable.
+        // A start asked in alpha would launch that one process against the person's freeze (SPEC.md §14).
+        var identity = AgentIdentity.Mint();
+        var inputs = new[]
+        {
+            new WorkInput("alpha", [Agent("orders@pc", Idle, AgentPresence.Startable) with { Identity = identity }], [], null, [Edge("billing@pc", "orders@pc", 5)]),
+            new WorkInput("beta", [Agent("orders@pc", Idle, AgentPresence.Startable, frozen: Now) with { Identity = identity }], [], null, []),
+        };
+
+        var drawn = Assert.Single(WorkNow.Build(inputs, Now, projects: filtered ? ["alpha"] : null).Working);
+
+        Assert.Equal("frozen", drawn.Stalled!.Reason);
+        Assert.DoesNotContain(drawn.Posts, p => p.Startable);
+        Assert.Equal([("alpha", false), ("beta", true)], drawn.Posts.Select(p => (p.Project, p.Frozen)));
+    }
+
+    [Fact]
+    public void An_agent_waiting_on_somebody_in_a_project_left_out_is_calm_where_it_owes_work_in_the_chosen_one()
+    {
+        // Why it is stalled is decided across every project first; the filter only chooses what is drawn (spec.md, edge cases).
+        var identity = AgentIdentity.Mint();
+        var inputs = new[]
+        {
+            new WorkInput("alpha", [Agent("orders@pc", Idle) with { Identity = identity }], [Owed(5, "orders@pc", true, 50)], null, [Edge("billing@pc", "orders@pc", 5)]),
+            new WorkInput("beta", [Agent("orders@pc", Idle) with { Identity = identity }], [], null, [Edge("orders@pc", "stock@pc", 8)]),
+        };
+
+        var drawn = Assert.Single(WorkNow.Build(inputs, Now, projects: ["alpha"]).Working);
+
+        Assert.Equal(("waiting on stock", false), Reason(drawn));
+    }
+
+    [Fact]
+    public void A_freeze_recorded_only_in_a_project_left_out_is_still_why_the_agent_is_stalled()
+    {
+        var identity = AgentIdentity.Mint();
+        var inputs = new[]
+        {
+            new WorkInput("alpha", [Agent("orders@pc", Idle) with { Identity = identity }], [], null, [Edge("billing@pc", "orders@pc", 5)]),
+            new WorkInput("beta", [Agent("orders@pc", Idle, frozen: Now) with { Identity = identity }], [], null, []),
+        };
+
+        Assert.Equal(("frozen", true), Reason(Assert.Single(WorkNow.Build(inputs, Now, projects: ["alpha"]).Working)));
+    }
+
+    [Fact]
+    public void Background_work_a_project_left_out_reports_is_counted_under_the_filter()
+    {
+        // One process, so its background tasks are the same in every project; the node reported them to beta only.
+        var identity = AgentIdentity.Mint();
+        var inputs = new[]
+        {
+            new WorkInput("alpha", [Agent("orders@pc", Idle) with { Identity = identity }], [], null, [Edge("billing@pc", "orders@pc", 5)]),
+            new WorkInput("beta", [Agent("orders@pc", Idle with { BackgroundTasks = 2 }) with { Identity = identity }], [], null, []),
+        };
+
+        Assert.Equal(2, Assert.Single(WorkNow.Build(inputs, Now, projects: ["alpha"]).Working).Background);
+    }
+
+    [Fact]
+    public void Background_tasks_named_in_a_project_left_out_are_drawn_by_name_and_linked_there()
+    {
+        var identity = AgentIdentity.Mint();
+        var task = new BackgroundTask("t1", TaskKind.Agent, "Checking VAT", Said: true);
+        var inputs = new[]
+        {
+            new WorkInput("alpha", [Agent("orders@pc", Idle with { BackgroundTasks = 1 }) with { Identity = identity }], [], null, [Edge("billing@pc", "orders@pc", 5)]),
+            new WorkInput("beta", [Agent("orders@pc", Idle with { BackgroundTasks = 1, Tasks = [task] }) with { Identity = identity }], [], null, []),
+        };
+
+        var drawn = Assert.Single(WorkNow.Build(inputs, Now, projects: ["alpha"]).Working);
+
+        Assert.Equal(["Checking VAT"], drawn.Tasks!.Select(t => t.Name));
+        Assert.Equal("beta", drawn.TasksProject);
+    }
+
+    [Fact]
+    public void An_agent_open_outside_parley_in_one_project_is_offered_no_start_in_another()
+    {
+        var identity = AgentIdentity.Mint();
+        var inputs = new[]
+        {
+            new WorkInput("alpha", [Agent("orders@pc", Idle, AgentPresence.Startable) with { Identity = identity }], [], null, [Edge("billing@pc", "orders@pc", 5)]),
+            new WorkInput("beta", [Agent("orders@pc", null, outside: true) with { Identity = identity }], [], null, []),
+        };
+
+        Assert.DoesNotContain(Assert.Single(WorkNow.Build(inputs, Now).Working).Posts, p => p.Startable);
+    }
+
+    [Fact]
+    public void An_agent_whose_every_row_is_free_is_offered_a_start_in_a_chosen_project_before_one_left_out()
+    {
+        var identity = AgentIdentity.Mint();
+        var inputs = new[]
+        {
+            new WorkInput("alpha", [Agent("orders@pc", Idle, AgentPresence.Startable) with { Identity = identity }], [], null, []),
+            new WorkInput("beta", [Agent("orders@pc", Idle, AgentPresence.Startable) with { Identity = identity }], [], null, [Edge("billing@pc", "orders@pc", 5)]),
+        };
+
+        var drawn = Assert.Single(WorkNow.Build(inputs, Now, projects: ["beta"]).Working);
+
+        Assert.Equal(["beta", "alpha"], drawn.Posts.Select(p => p.Project));
+        Assert.All(drawn.Posts, p => Assert.True(p.Startable));
     }
 
     [Fact]

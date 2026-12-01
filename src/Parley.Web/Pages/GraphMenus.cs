@@ -110,7 +110,8 @@ public static class GraphMenus
     /// <remarks>
     /// <b>A stalled agent only</b> (the owner, exchange #71, 2026-12-01): an agent at work needs no start, and the menu is not
     /// where agents are started in general. Startable is narrower than the agent's page (<see cref="AgentPost.Startable"/>):
-    /// a frozen agent is offered Unfreeze instead, since the broker refuses its start. The link is to the Start page, which
+    /// a frozen agent is offered Unfreeze instead, since the broker refuses its start, and an agent frozen in any project it
+    /// serves is frozen here, since its rows are one process. The link is to the Start page, which
     /// describes the act and asks before anything is sent; nothing starts from here.
     /// </remarks>
     public static GraphEntry? Start(WorkingAgent agent)

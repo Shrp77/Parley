@@ -163,6 +163,37 @@ public sealed class TheGraphReadsAnAgentsWorkInEveryProjectTests
         Assert.Contains("subject=billing%40pc\">Freeze in shop</a>", fragment, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("/Graph")]
+    [InlineData("/Graph?project=shop")]
+    public async Task An_agent_frozen_in_one_project_is_never_offered_start_in_another_and_is_offered_its_unfreeze(string graph)
+    {
+        // billing serves shop and warehouse as one process. It owes work in shop, where its row is startable, and a person
+        // froze it in warehouse. Shop's broker would allow a start, and it would launch the one process against the freeze
+        // (SPEC.md §14). With the filter on shop the menu still says frozen, so it must offer the Unfreeze that lifts it.
+        using var console = new TwoProjectConsole();
+        var now = DateTimeOffset.UtcNow;
+        var identity = AgentIdentity.Mint().ToString();
+        var here = Row("billing@pc", identity, now, running: false);
+        here.Presence = Wire.AgentPresence.Startable;
+        here.Connected = false;
+        var there = Row("billing@pc", identity, now, running: false);
+        there.Presence = Wire.AgentPresence.Startable;
+        there.Connected = false;
+        there.FrozenUtc = Utc(now.AddMinutes(-5));
+        console.Shop.Registry.Add(here);
+        console.Warehouse.Registry.Add(there);
+        Owes(console.Shop, "billing@pc", "Price the new range", now);
+
+        using var client = console.CreateClient();
+        var fragment = System.Net.WebUtility.HtmlDecode(await client.GetStringAsync(new Uri(graph, UriKind.Relative), Ct));
+
+        Assert.Contains("frozen — owes 1 exchange, not being worked on", fragment, StringComparison.Ordinal);
+        Assert.DoesNotContain("action=start", fragment, StringComparison.Ordinal);
+        Assert.Contains("href=\"/Projects/Act?project=warehouse&action=unfreeze&subject=billing%40pc\">Unfreeze in warehouse</a>", fragment, StringComparison.Ordinal);
+        Assert.Contains(">Freeze in shop</a>", fragment, StringComparison.Ordinal);
+    }
+
     private static Wire.RegistryRow Row(string name, string identity, DateTimeOffset now, bool running)
     {
         var row = new Wire.RegistryRow

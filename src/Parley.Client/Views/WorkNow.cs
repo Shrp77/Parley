@@ -69,7 +69,8 @@ public sealed record WorkItem(
 /// a node holds, and it is not frozen (a frozen agent is stopped at its turn's end already, and a restart is refused).</param>
 /// <param name="Startable">Whether a start can be asked for it in that project: no process is connected and its machine's
 /// node can start one, and it is neither frozen nor open outside Parley, both of which the broker refuses a start for
-/// (SPEC.md §10.2), nor retired.</param>
+/// (SPEC.md §10.2), nor retired; and no other project's row of the same agent is frozen or open outside Parley either,
+/// since every row is one process.</param>
 public sealed record AgentPost(string Project, string Name, bool Frozen, bool Stoppable = false, bool Startable = false);
 
 /// <summary>Why an agent that owes work is drawn though nothing runs for it (feature 044).</summary>
@@ -96,7 +97,8 @@ public sealed record AgentStall(int Owes, string Reason, string Mark, bool Alarm
 /// <param name="Current">Work it has collected and not yet answered.</param>
 /// <param name="Queued">Work sent to it that it has not collected, oldest first.</param>
 /// <param name="Background">How many background tasks its node last said it has running (SPEC.md §11.6).</param>
-/// <param name="Posts">The projects it serves.</param>
+/// <param name="Posts">Every project it serves, whatever the filter chose: where it is busiest first, then the projects
+/// chosen, then the rest.</param>
 /// <param name="Folded">Whether the person folded it, so nothing under it is drawn; the list still holds it all.</param>
 /// <param name="Tasks">Each background task by name, as far as its node named them: the agent's words where it gave
 /// them, else the runner's. Fewer than <paramref name="Background"/> when the node named fewer.</param>
@@ -340,10 +342,7 @@ public static class WorkNow
                 [.. owed.Where(o => o.Owed.Collected).OrderBy(o => o.Owed.Sent).Select(o => Item(o.Project, o.Owed))],
                 [.. owed.Where(o => !o.Owed.Collected).OrderBy(o => o.Owed.Sent).Select(o => Item(o.Project, o.Owed))],
                 all.Max(s => s.Agent.Turns?.BackgroundTasks ?? 0),
-                [.. standings
-                    .Select(s => new AgentPost(s.Input.Project, s.Agent.Name.Value, s.Agent.Frozen, Stoppable(s.Agent), Startable(s.Agent)))
-                    .OrderBy(p => string.Equals(p.Project, best.Input.Project, StringComparison.Ordinal) ? 0 : 1)
-                    .ThenBy(p => p.Project, StringComparer.Ordinal)],
+                Posts(all.Select(s => (s.Input.Project, s.Agent)).ToList(), best.Input.Project, standings.Select(s => s.Input.Project)),
                 folded is { Count: > 0 } && folded.Contains(best.Agent.Name.Value),
                 named.Agent.Turns?.Named ?? [],
                 named.Input.Project,
@@ -555,6 +554,29 @@ public static class WorkNow
     /// to a stranded agent and to one open outside Parley too, where the broker cannot or will not start it.</summary>
     private static bool Startable(AgentRecord agent) =>
         agent.Presence == AgentPresence.Startable && !agent.OpenOutside && !agent.Frozen && agent.Status != AgentStatus.Retired;
+
+    /// <summary>Where one agent serves, in every project that serves it: where it is busiest first, then the projects the
+    /// filter chose, then the rest.</summary>
+    /// <remarks>
+    /// <b>Decided across every project, as its stall is</b> (lens 1, round 2 on #120): the rows are one process, so a freeze
+    /// in one project, or a process open outside Parley in one, holds for the agent, and no row is offered a start while any
+    /// row says so. A start asked where its own row is not frozen would launch the one process against the person's freeze
+    /// (SPEC.md §14). Every row is listed whatever the filter chose, so a card that says frozen always offers the Unfreeze
+    /// that lifts it, and Freeze is offered in each project the agent serves.
+    /// </remarks>
+    private static List<AgentPost> Posts(IReadOnlyList<(string Project, AgentRecord Agent)> rows, string home, IEnumerable<string> chosen)
+    {
+        var drawn = chosen.ToHashSet(StringComparer.Ordinal);
+        var held = rows.Any(r => r.Agent.Frozen || r.Agent.OpenOutside);
+
+        return
+        [
+            .. rows
+                .Select(r => new AgentPost(r.Project, r.Agent.Name.Value, r.Agent.Frozen, Stoppable(r.Agent), !held && Startable(r.Agent)))
+                .OrderBy(p => string.Equals(p.Project, home, StringComparison.Ordinal) ? 0 : drawn.Contains(p.Project) ? 1 : 2)
+                .ThenBy(p => p.Project, StringComparer.Ordinal),
+        ];
+    }
 
     /// <summary>Why an agent that owes work has nothing running for it: the first reason that holds, across its rows, which
     /// are one process.</summary>

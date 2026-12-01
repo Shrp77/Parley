@@ -171,6 +171,49 @@ public sealed class HeldUpWorkTests
         }
     }
 
+    [Theory]
+    [InlineData("")]
+    [InlineData("&scope=shop")]
+    public async Task An_agent_frozen_in_one_project_is_never_offered_start_in_another_and_is_offered_its_unfreeze(string query)
+    {
+        // orders serves shop and warehouse as one process, owes work in shop, where its row is startable, and is frozen in
+        // warehouse. Shop's broker would allow a start, against the person's freeze (SPEC.md §14); filtered to shop, the card
+        // still says frozen, so it offers the Unfreeze that lifts it.
+        using var console = new TwoProjectConsole();
+        var now = DateTimeOffset.UtcNow;
+        var identity = AgentIdentity.Mint().ToString();
+        var here = Row("orders@pc", Wire.AgentPresence.Startable, now);
+        here.Identity = identity;
+        var there = Row("orders@pc", Wire.AgentPresence.Startable, now);
+        there.Identity = identity;
+        there.FrozenUtc = Utc(now.AddMinutes(-30));
+        console.Shop.Registry.Add(here);
+        console.Warehouse.Registry.Add(there);
+        Owes(console.Shop, 51, 5, "billing@pc", "orders@pc", "returns", "Refund order 1042 to store credit", now.AddMinutes(-50), delivered: true);
+
+        var orders = CardOf(await HeldUpAsync(console, query), "orders@pc");
+
+        Assert.Contains("frozen — owes 1 exchange, not being worked on", WebUtility.HtmlDecode(orders), StringComparison.Ordinal);
+        Assert.DoesNotContain("action=start", orders, StringComparison.Ordinal);
+        Assert.Contains("href=\"/Projects/Act?project=warehouse&amp;action=unfreeze&amp;subject=orders%40pc\"", orders, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task An_older_answer_to_held_up_work_that_lands_after_a_newer_one_is_dropped()
+    {
+        // Flipping the switch twice quickly asks twice; each read is numbered, as the graph's are, and only the latest is drawn.
+        using var console = new TwoProjectConsole();
+        using var client = console.CreateClient();
+
+        var page = await client.GetStringAsync(new Uri("/?tab=agents&by=held", UriKind.Relative), Ct);
+
+        Assert.Contains("var mine = ++heldAsked;", page, StringComparison.Ordinal);
+        Assert.Equal(2, System.Text.RegularExpressions.Regex.Count(page, @"if \(mine !== heldAsked\) \{ return; \}"));
+        Assert.True(
+            page.IndexOf("if (mine !== heldAsked) { return; }", StringComparison.Ordinal)
+                < page.IndexOf("view.replaceChildren(parse(text));", StringComparison.Ordinal));
+    }
+
     [Fact]
     public async Task What_an_agent_asked_is_drawn_as_text_with_its_control_characters_neutralised()
     {

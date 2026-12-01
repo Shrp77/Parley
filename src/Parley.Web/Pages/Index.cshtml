@@ -376,7 +376,11 @@
                 closer.submit();
             });
 
+            // Each read is numbered, as the graph's are, so an older answer that lands after a newer one (the switch flipped
+            // twice in quick succession) is dropped rather than drawn last.
+            var heldAsked = 0;
             var heldRefresh = function () {
+                var mine = ++heldAsked;
                 var q = new URLSearchParams(location.search);
                 q.set('handler', 'HeldUp');
                 if (calm.checked) { q.set('calm', 'true'); } else { q.delete('calm'); }
@@ -384,6 +388,7 @@
                 fetch(location.pathname + '?' + q.toString(), { cache: 'no-store', credentials: 'same-origin' })
                     .then(function (r) { if (!r.ok) { throw new Error(r.status); } return r.text(); })
                     .then(function (text) {
+                        if (mine !== heldAsked) { return; }
                         if (heldAsOf) { heldAsOf.textContent = 'As of ' + new Date().toLocaleTimeString([], { hour12: false }) + '.'; }
                         if (text === heldLast) { return; }
                         heldLast = text;
@@ -405,6 +410,7 @@
                         heldCount();
                     })
                     .catch(function () {
+                        if (mine !== heldAsked) { return; }
                         if (heldLast === null) {
                             var p = document.createElement('p');
                             p.setAttribute('role', 'alert');
