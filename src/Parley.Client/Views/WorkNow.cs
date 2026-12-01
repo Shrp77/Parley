@@ -154,8 +154,8 @@ public sealed record AgentOffers(
                 : (Unread.Count == 1 ? Unread[0] : string.Join(", ", Unread.Take(Unread.Count - 1)) + " and " + Unread[^1]) + " could not be read";
             var why = (named, Unlisted) switch
             {
-                (null, _) => "A project could not be listed",
-                (_, true) => named + " and a project could not be listed",
+                (null, _) => "A project, or more than one, could not be listed",
+                (_, true) => named + " and a project, or more than one, could not be listed",
                 _ => named,
             };
 

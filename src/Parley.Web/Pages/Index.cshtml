@@ -110,12 +110,8 @@
         <span class="tally" id="tally" role="status"></span>
         </div>
 
-        @* A project the list of projects left out is not read here at all; said, without its path, so a list that looks whole
-           is never taken for one. The Projects tab says why. *@
-        @if (Model.ManifestProblem is { Length: > 0 })
-        {
-            <p class="unreachable" role="alert" data-unlisted>A project on this machine could not be listed, so its agents are not shown here. The Projects tab says why.</p>
-        }
+        @* A project the list of projects left out is said by each fragment the page refreshes, from that fragment's own look,
+           never from this page's load: a project that drops out later, or comes back, is said as it is now. *@
 
         @if (Model.ByHeld)
         {

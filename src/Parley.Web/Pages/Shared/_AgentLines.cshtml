@@ -3,6 +3,12 @@
 @* The agents grid, one line for each agent (spec 041 follow-up). An agent is the repository somebody opened, so the one agent
    that several projects list is one line with each of its projects on it. A project that cannot be read is said, not drawn
    as no agents: unreachable is not empty, and none here would read as a project somebody has emptied. *@
+@if (Model.Unlisted)
+{
+    @* From this fragment's own look at the projects, so it is true at every refresh; without the path, which the Projects
+       tab gives. *@
+    <p class="dgrid-empty" data-unlisted role="alert">A project on this machine, or more than one, could not be listed, so its agents are not shown here. The Projects tab says why.</p>
+}
 @foreach (var unread in Model.Unread)
 {
     <p class="dgrid-empty" data-unread="@unread.Project" role="alert"><span class="alarm">@unread.Project:</span> its agents cannot be listed.

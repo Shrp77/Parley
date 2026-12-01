@@ -847,8 +847,8 @@ public sealed class WorkNowStallTests
         Assert.Null(orders.Offers.Start);
         Assert.Null(billing.Offers.Restart);
         Assert.Equal("alpha", billing.Offers.Stop?.Project);
-        Assert.Equal("A project could not be listed, so a freeze there is not known", orders.Offers.Unknown);
-        Assert.Equal("A project could not be listed, so a freeze there is not known", billing.Offers.Unknown);
+        Assert.Equal("A project, or more than one, could not be listed, so a freeze there is not known", orders.Offers.Unknown);
+        Assert.Equal("A project, or more than one, could not be listed, so a freeze there is not known", billing.Offers.Unknown);
         Assert.Single(WorkNow.Stalled(inputs, Now, unlisted: true), a => a.Name == "orders@pc" && a.Offers.Start is null);
     }
 
@@ -875,7 +875,7 @@ public sealed class WorkNowStallTests
     {
         var offers = new AgentOffers(new ActIn("alpha", "orders@pc"), null, null, null, false, 1, ["be" + (char)0x202E + "ta"], Unlisted: true, Withheld: true);
 
-        Assert.Equal("be ta could not be read and a project could not be listed, so a freeze there is not known", offers.Unknown);
+        Assert.Equal("be ta could not be read and a project, or more than one, could not be listed, so a freeze there is not known", offers.Unknown);
     }
 
     [Fact]

@@ -59,10 +59,18 @@ public sealed class GraphModel(BrokerDirectory directory) : PageModel
         var now = DateTimeOffset.UtcNow;
         var (inputs, unlisted) = await WorkReading.ReadAsync(directory, now, token).ConfigureAwait(false);
 
-        // The projects the read itself looked at, so the filter's chips match what was read, never a second look.
+        // The projects the read itself looked at, so the filter's chips match what was read, never a second look. While the
+        // list of projects left one out, a chosen project it does not name is kept, held to the name grammar: the person then
+        // sees it chosen and empty, with the line saying a project could not be listed, rather than every project unfiltered.
         var served = inputs.Select(i => i.Project).ToHashSet(StringComparer.Ordinal);
 
-        ChosenProjects = [.. (project ?? []).Where(served.Contains).Distinct(StringComparer.Ordinal)];
+        ChosenProjects =
+        [
+            .. (project ?? [])
+                .Where(p => served.Contains(p) || (unlisted && ProjectName.TryCreate(p, out _)))
+                .Distinct(StringComparer.Ordinal)
+                .Take(200),
+        ];
         // Held to the name grammar, so a chip never draws a character that could reorder or hide its text.
         ChosenAgents = [.. (agent ?? []).Where(a => AgentName.TryCreate(a, out _)).Distinct(StringComparer.Ordinal).Take(200)];
         Unlisted = unlisted;

@@ -16,7 +16,7 @@
 }
 @if (Model.Unlisted)
 {
-    <p class="held-problem" data-unlisted role="alert">A project on this machine could not be listed, so it was not read.</p>
+    <p class="held-problem" data-unlisted role="alert">A project on this machine, or more than one, could not be listed and was not read.</p>
 }
 @foreach (var problem in Model.Problems)
 {
@@ -57,7 +57,13 @@ else
         <h3 id="held-waiting-head" class="held-waiting-head"><span class="icon" aria-hidden="true">info</span>Waiting, not stalled</h3>
         @if (waiting.Count == 0)
         {
-            <p class="held-intro held-note" data-held-waiting-none>No agent owes work while it waits on somebody else, or while Parley cannot tell whether it is working.</p>
+            @* Decided as the held-up sentence is: a filter, or something not read, is said, never "no agent" of what was not
+               looked at. *@
+            <p class="held-intro held-note" data-held-waiting-none>@(Model.Filtered
+                ? "No waiting work matches these filters" + (Model.SomethingUnread ? " in what could be read." : ".")
+                : Model.SomethingUnread
+                    ? "In what could be read, no agent owes work while it waits on somebody else, or while Parley cannot tell whether it is working."
+                    : "No agent owes work while it waits on somebody else, or while Parley cannot tell whether it is working.")</p>
         }
         else
         {

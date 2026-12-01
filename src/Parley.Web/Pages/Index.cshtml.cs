@@ -72,7 +72,9 @@ public sealed record UnreadProject(string Project, string? Problem);
 /// <param name="Lines">The agents the filters leave in.</param>
 /// <param name="Unread">The projects whose registry could not be read, so their agents are not known.</param>
 /// <param name="ByName">Whether to list them A to Z rather than grouped by what they are doing.</param>
-public sealed record AgentTable(IReadOnlyList<AgentLine> Lines, IReadOnlyList<UnreadProject> Unread, bool ByName = false);
+/// <param name="Unlisted">Whether the look at the projects that chose which to read left one or more out because they could not
+/// be read, taken from the same look as the projects read.</param>
+public sealed record AgentTable(IReadOnlyList<AgentLine> Lines, IReadOnlyList<UnreadProject> Unread, bool ByName = false, bool Unlisted = false);
 
 /// <summary>One exchange a stalled agent owes, as Held-up work lists it.</summary>
 /// <param name="Item">The exchange.</param>
@@ -298,8 +300,10 @@ public sealed class IndexModel(BrokerDirectory directory, SeatBook seats) : Page
     /// </remarks>
     public void OnGet()
     {
-        Projects = directory.Projects;
-        ManifestProblem = directory.ManifestProblem;
+        // The projects and why any were left out, from one look, so the two cannot disagree.
+        var look = directory.Read();
+        Projects = look.Projects;
+        ManifestProblem = look.Problem;
         AsOf = DateTimeOffset.Now;
 
         ScopeToTheProjectItIsIn();
@@ -505,7 +509,9 @@ public sealed class IndexModel(BrokerDirectory directory, SeatBook seats) : Page
 
         ScopeToTheProjectItIsIn();
 
-        var scoped = directory.Projects.Where(project => string.IsNullOrEmpty(Scope) || Scope == project.Name.Value);
+        // One look at the projects: which are read and whether any was left out, so the fragment says what it read.
+        var look = directory.Read();
+        var scoped = look.Projects.Where(project => string.IsNullOrEmpty(Scope) || Scope == project.Name.Value);
 
         var reads = await Task.WhenAll(scoped.Select(async project =>
         {
@@ -538,7 +544,8 @@ public sealed class IndexModel(BrokerDirectory directory, SeatBook seats) : Page
         return Partial("_AgentLines", new AgentTable(
             lines,
             [.. reads.Where(read => read.Read.Value is null).Select(read => new UnreadProject(read.Project, read.Read.Problem))],
-            ByName));
+            ByName,
+            look.Problem is not null));
     }
 
     /// <summary>Reads every project and lists every agent holding up work, with each exchange it owes.</summary>

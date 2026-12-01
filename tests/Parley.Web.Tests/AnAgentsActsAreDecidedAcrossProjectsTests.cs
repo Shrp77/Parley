@@ -267,7 +267,7 @@ public sealed class AnAgentsActsAreDecidedAcrossProjectsTests
         var key = Script(console, Wire.AgentPresence.Startable);
         console.Warehouse.Registry[0].FrozenUtc = "";
 
-        const string Why = "A project could not be listed, so a freeze there is not known. See its page";
+        const string Why = "A project, or more than one, could not be listed, so a freeze there is not known. See its page";
         var (menu, listed) = AgentMenus(await GraphAsync(console, filter), key);
         var card = await CardAsync(console, filter);
 
@@ -301,7 +301,7 @@ public sealed class AnAgentsActsAreDecidedAcrossProjectsTests
             : AgentMenus(await GraphAsync(console, ""), key).Menu;
 
         Assert.DoesNotContain("action=start", drawn, StringComparison.Ordinal);
-        Assert.Contains("A project could not be listed, so a freeze there is not known. See its page", WebUtility.HtmlDecode(drawn), StringComparison.Ordinal);
+        Assert.Contains("A project, or more than one, could not be listed, so a freeze there is not known. See its page", WebUtility.HtmlDecode(drawn), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -710,13 +710,13 @@ public sealed class AnAgentsActsAreDecidedAcrossProjectsTests
 
         if (how == "unlisted")
         {
-            // Said where the work is shown, without the path: the graph, Held-up work and the Agents tab.
-            var page = WebUtility.HtmlDecode(await client.GetStringAsync(new Uri("/?tab=agents", UriKind.Relative), Ct));
+            // Said where the work is shown, without the path: the graph, Held-up work and the Agents tab's grid.
+            var table = WebUtility.HtmlDecode(await client.GetStringAsync(new Uri("/?tab=agents&handler=AgentTable", UriKind.Relative), Ct));
 
-            Assert.Contains("A project on this machine could not be listed, so it was not read.", graph, StringComparison.Ordinal);
-            Assert.Contains("A project on this machine could not be listed, so it was not read.", held, StringComparison.Ordinal);
-            Assert.Contains("A project on this machine could not be listed, so its agents are not shown here.", page, StringComparison.Ordinal);
-            Assert.DoesNotContain("project.json", graph + held, StringComparison.Ordinal);
+            Assert.Contains("A project on this machine, or more than one, could not be listed and was not read.", graph, StringComparison.Ordinal);
+            Assert.Contains("A project on this machine, or more than one, could not be listed and was not read.", held, StringComparison.Ordinal);
+            Assert.Contains("A project on this machine, or more than one, could not be listed, so its agents are not shown here.", table, StringComparison.Ordinal);
+            Assert.DoesNotContain("project.json", graph + held + table, StringComparison.Ordinal);
         }
     }
 
@@ -749,6 +749,78 @@ public sealed class AnAgentsActsAreDecidedAcrossProjectsTests
         Assert.Contains("data-pg-node=\"a:stock@pc\"", graphText, StringComparison.Ordinal);
         Assert.Contains("data-held-agent=\"stock@pc\"", heldText, StringComparison.Ordinal);
         Assert.Contains("broker sent something that could not be read", graphText, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task The_agents_grid_says_a_project_left_out_from_its_own_look_at_every_refresh()
+    {
+        // warehouse reads at the page's load and is broken from then on. The grid refreshes from its own look, so it says the
+        // project could not be listed, which the page's load could not have said (lens 1 on PR 120).
+        using var console = new TwoProjectConsole { BreaksAfterFirstLook = true };
+        using var client = console.CreateClient();
+
+        var page = WebUtility.HtmlDecode(await client.GetStringAsync(new Uri("/?tab=agents", UriKind.Relative), Ct));
+        var table = WebUtility.HtmlDecode(await client.GetStringAsync(new Uri("/?tab=agents&handler=AgentTable", UriKind.Relative), Ct));
+
+        Assert.DoesNotContain("could not be listed", page, StringComparison.Ordinal);
+        Assert.Contains("A project on this machine, or more than one, could not be listed, so its agents are not shown here.", table, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("search")]
+    [InlineData("unlisted")]
+    [InlineData("unreachable")]
+    public async Task Held_up_works_waiting_section_says_what_it_did_not_look_at_when_it_lists_nobody(string how)
+    {
+        // With the calm cases asked for, an empty waiting section is decided as the held-up sentence is: a search that hides
+        // the calm agent says nothing matches, and a project not read is said (lens 1 on PR 120).
+        using var console = new TwoProjectConsole();
+        var now = DateTimeOffset.UtcNow;
+
+        if (how == "search")
+        {
+            console.Shop.Registry.Add(Row("orders@pc", now, Wire.AgentPresence.Running));
+            Owe(console.Shop, 5, "billing@pc", "orders@pc", "returns", now.AddMinutes(-30));
+            console.Shop.Edges.Add(new Wire.WaitingEdge { Waiter = "orders@pc", WaitedOn = "stock@pc", ExchangeId = 9 });
+        }
+        else if (how == "unlisted")
+        {
+            console.ManifestProblem = "projects/beta/project.json could not be read";
+        }
+        else
+        {
+            console.Warehouse.FailsOn = "DescribeRegistry";
+        }
+
+        using var client = console.CreateClient();
+        var address = "/?tab=agents&by=held&handler=HeldUp&calm=true" + (how == "search" ? "&q=nothing-like-it" : "");
+        var held = WebUtility.HtmlDecode(await client.GetStringAsync(new Uri(address, UriKind.Relative), Ct));
+
+        Assert.DoesNotContain("No agent owes work while it waits on somebody else", held, StringComparison.Ordinal);
+        Assert.Contains(
+            how == "search"
+                ? "No waiting work matches these filters."
+                : "In what could be read, no agent owes work while it waits on somebody else",
+            held,
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_project_chosen_in_the_graphs_filter_that_could_not_be_listed_stays_chosen_and_empty()
+    {
+        // warehouse's project.json is broken when the graph reads. Chosen in the filter, it stays chosen: the person sees it
+        // empty with the line saying a project could not be listed, never every project unfiltered (lens 1 on PR 120).
+        using var console = new TwoProjectConsole { RepairedDuringRead = true };
+        var now = DateTimeOffset.UtcNow;
+        console.Shop.Registry.Add(Row("orders@pc", now, Wire.AgentPresence.Startable));
+        Owe(console.Shop, 5, "billing@pc", "orders@pc", "returns", now.AddMinutes(-30));
+
+        var fragment = WebUtility.HtmlDecode(await GraphAsync(console, "warehouse"));
+
+        Assert.Contains("Project: warehouse", fragment, StringComparison.Ordinal);
+        Assert.DoesNotContain("data-pg-node=\"a:orders@pc\"", fragment, StringComparison.Ordinal);
+        Assert.Contains("In what could be read, nothing is being worked on right now in what is chosen", fragment, StringComparison.Ordinal);
+        Assert.Contains("could not be listed and was not read.", fragment, StringComparison.Ordinal);
     }
 
     [Fact]
