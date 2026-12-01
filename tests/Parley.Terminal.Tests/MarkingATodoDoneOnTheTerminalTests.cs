@@ -85,6 +85,11 @@ public sealed class MarkingATodoDoneOnTheTerminalTests
         Assert.True(at >= 0, string.Join('\n', lines));
         Assert.Contains("to do for you", lines[at], StringComparison.Ordinal);
 
+        // Alt+d sends at once, so the drawn dialog says beforehand that on the last to-do it also votes yes (SPEC.md §5.0).
+        var drawn = System.Text.RegularExpressions.Regex.Replace(seated.Session.Text(), @"[\s┃│]+", " ");
+        Assert.Contains(ResultTodos.AgreesToClose, drawn, StringComparison.Ordinal);
+        Assert.Contains(ResultTodos.DoneWords, drawn, StringComparison.Ordinal);
+
         // The fixture's question is a row too, and offers no mark done.
         inbox.Select(lines.FindIndex(line => line.Contains(Seated.Orders.Value, StringComparison.Ordinal) && !line.Contains("to do", StringComparison.Ordinal)));
         Assert.False(inbox.Selected!.CanMarkDone);

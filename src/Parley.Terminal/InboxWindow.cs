@@ -41,6 +41,9 @@ internal sealed class InboxWindow : TableDialog<InboxWindow>, IKeyTable<InboxWin
 
     private readonly ListView _list = Lists.Filling();
 
+    /// <summary>The rows under the list that say what marking a to-do done sends and agrees to.</summary>
+    private const int HintRows = 3;
+
     internal InboxWindow(string project, InboxReading reading)
     {
         ArgumentNullException.ThrowIfNull(reading);
@@ -57,6 +60,7 @@ internal sealed class InboxWindow : TableDialog<InboxWindow>, IKeyTable<InboxWin
         }
 
         _list.SetSource(_lines);
+        _list.Height = Dim.Fill(HintRows);
         _list.Accepting += (_, args) =>
         {
             args.Handled = true;
@@ -67,7 +71,20 @@ internal sealed class InboxWindow : TableDialog<InboxWindow>, IKeyTable<InboxWin
             }
         };
 
-        Add(_list);
+        // Alt+d sends at once, with no list to describe it, so what it sends and what it agrees to are said here, before the
+        // press: on the last to-do in a conversation it is the person's yes to a vote to close (SPEC.md §5.0).
+        var hint = new Plain
+        {
+            Text = $"{Table.Label(MarkDoneTitle)} on a to do row. {ResultTodos.AgreesToClose}",
+            X = 0,
+            Y = Pos.AnchorEnd(HintRows),
+            Width = Dim.Fill(),
+            Height = HintRows,
+        };
+
+        hint.TextFormatter.WordWrap = true;
+
+        Add(_list, hint);
     }
 
     /// <summary>Raised with the row Enter was pressed on.</summary>
