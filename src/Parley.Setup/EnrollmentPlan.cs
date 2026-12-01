@@ -402,7 +402,7 @@ public static class EnrollmentPlan
 
                 if (refused.Responder is { } responder)
                 {
-                    var kept = new JsonObject { [LaunchConfiguration.ResponderVariable] = responder };
+                    var kept = new JsonObject { [refused.ResponderName!] = responder };
 
                     tidied.Add("env", kept);
                 }
@@ -511,7 +511,7 @@ public static class EnrollmentPlan
     private static bool RunsOnlyTheAdapter(JsonNode? entry) =>
         StartsTheAdapter(entry, out var env)
         && (env is null
-            || env.All(variable => string.Equals(variable.Key, LaunchConfiguration.ResponderVariable, StringComparison.Ordinal)
+            || env.All(variable => LaunchConfiguration.IsResponder(variable.Key)
                 && variable.Value is JsonValue value && value.TryGetValue<string>(out _)));
 
     /// <summary>Whether an entry starts the adapter, with nothing but <c>PARLEY_</c> settings beside the command.</summary>
@@ -538,14 +538,15 @@ public static class EnrollmentPlan
 
         env = server["env"] as JsonObject;
 
-        return env is not null && env.All(variable => variable.Key.StartsWith("PARLEY_", StringComparison.Ordinal));
+        return env is not null && env.All(variable => LaunchConfiguration.IsParleyVariable(variable.Key));
     }
 
     /// <summary>What a <c>parley</c> entry that starts the adapter sets that the adapter refuses.</summary>
     /// <param name="Names">Each refused variable, in the file's order.</param>
+    /// <param name="ResponderName">The responder's name as the file spells it, kept as it was, or null.</param>
     /// <param name="Responder">The responder it also sets, kept, or null.</param>
     /// <param name="Broker">The address a <c>PARLEY_BROKER</c> in it named, made safe to print, or null.</param>
-    private sealed record Refusals(IReadOnlyList<string> Names, string? Responder, string? Broker);
+    private sealed record Refusals(IReadOnlyList<string> Names, string? ResponderName, string? Responder, string? Broker);
 
     /// <summary>The settings to take out of an entry that starts the adapter and makes settings it refuses.</summary>
     /// <param name="entry">The entry at the key this writes at.</param>
@@ -562,6 +563,7 @@ public static class EnrollmentPlan
             return null;
         }
 
+        string? responderName = null;
         string? responder = null;
         string? broker = null;
         var names = new List<string>();
@@ -570,14 +572,15 @@ public static class EnrollmentPlan
         {
             var text = value is JsonValue scalar && scalar.TryGetValue<string>(out var read) ? read : null;
 
-            if (string.Equals(name, LaunchConfiguration.ResponderVariable, StringComparison.Ordinal) && text is not null)
+            if (LaunchConfiguration.IsResponder(name) && text is not null)
             {
+                responderName = name;
                 responder = text;
 
                 continue;
             }
 
-            if (string.Equals(name, BrokerVariable, StringComparison.Ordinal) && !string.IsNullOrWhiteSpace(text))
+            if (LaunchConfiguration.SameVariable(name, BrokerVariable) && !string.IsNullOrWhiteSpace(text))
             {
                 broker = Quoting.Flat(text);
             }
@@ -586,7 +589,7 @@ public static class EnrollmentPlan
             names.Add(Quoting.Flat(name));
         }
 
-        return names.Count == 0 ? null : new Refusals(names, responder, broker);
+        return names.Count == 0 ? null : new Refusals(names, responderName, responder, broker);
     }
 
     /// <summary>Which agent a launch configuration says its repository is.</summary>

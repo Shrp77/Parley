@@ -207,7 +207,8 @@ public sealed record ServerOptions(
 
         // Kept as a refusal to start (the owner, 2026-12-01): the entry is a checked-in file, and what it set is already in
         // this process's environment, so nothing read from here on could be trusted to be this machine's.
-        if (configuration.EntrySets.FirstOrDefault(set => ChosenByTheMachine.Contains(set, StringComparer.Ordinal)) is { } chosen)
+        // In any case: Windows reads `parley_node_config` as PARLEY_NODE_CONFIG (LaunchConfiguration.IsParleyVariable).
+        if (configuration.EntrySets.FirstOrDefault(set => ChosenByTheMachine.Contains(set, StringComparer.OrdinalIgnoreCase)) is { } chosen)
         {
             throw new InvalidOperationException(
                 $"Parley cannot start: the '{LaunchConfiguration.EntryKey}' entry in {file} sets {chosen}, which " +

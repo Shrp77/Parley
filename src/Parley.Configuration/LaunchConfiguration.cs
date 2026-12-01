@@ -157,8 +157,32 @@ public sealed record LaunchConfiguration
     /// commit chose.
     /// </para>
     /// </remarks>
-    public string? Refused =>
-        EntrySets.FirstOrDefault(set => !string.Equals(set, ResponderVariable, StringComparison.Ordinal));
+    public string? Refused => EntrySets.FirstOrDefault(set => !IsResponder(set));
+
+    /// <summary>Whether an entry's variable is one of Parley's, whatever its case.</summary>
+    /// <param name="name">The variable's name, as the file spells it.</param>
+    /// <returns>True when it starts with <c>PARLEY_</c> in any case.</returns>
+    /// <remarks>
+    /// <b>Case is ignored because Windows ignores it.</b> An environment variable's name is one name in any case there, so
+    /// an entry setting <c>parley_node_config</c> sets <c>PARLEY_NODE_CONFIG</c>; a rule that compared exactly let it past
+    /// (review, lens 2, 2026-12-01). Every reader of an entry's settings decides by this and <see cref="SameVariable"/>.
+    /// </remarks>
+    public static bool IsParleyVariable(string name) =>
+        name is not null && name.StartsWith(VariablePrefix, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Whether two variable names are one variable on some platform Parley runs on.</summary>
+    /// <param name="left">One name.</param>
+    /// <param name="right">The other.</param>
+    /// <returns>True when they differ at most in case.</returns>
+    public static bool SameVariable(string? left, string? right) =>
+        string.Equals(left, right, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Whether an entry's variable is the responder, the one an entry may set, whatever its case.</summary>
+    /// <param name="name">The variable's name.</param>
+    /// <returns>True when it is <see cref="ResponderVariable"/>.</returns>
+    public static bool IsResponder(string? name) => SameVariable(name, ResponderVariable);
+
+    private const string VariablePrefix = "PARLEY_";
 
     /// <summary>Nothing: a folder with no launch configuration, which is most folders.</summary>
     public static LaunchConfiguration None { get; } = new(default, false, []);
@@ -322,7 +346,7 @@ public sealed record LaunchConfiguration
         [
             .. env.EnumerateObject()
                 .Select(variable => variable.Name)
-                .Where(name => name.StartsWith("PARLEY_", StringComparison.Ordinal))
+                .Where(IsParleyVariable)
         ];
     }
 
@@ -348,7 +372,8 @@ public sealed record LaunchConfiguration
                 && server.Value.ValueKind == JsonValueKind.Object
                 && server.Value.TryGetProperty("env", out var env)
                 && env.ValueKind == JsonValueKind.Object
-                && (env.TryGetProperty(OldAgentVariable, out _) || env.TryGetProperty(OldProjectVariable, out _)))
+                && env.EnumerateObject().Any(variable =>
+                    SameVariable(variable.Name, OldAgentVariable) || SameVariable(variable.Name, OldProjectVariable)))
             {
                 return true;
             }

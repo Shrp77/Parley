@@ -463,6 +463,8 @@ public sealed class EnrollmentPlanTests
     [InlineData("PARLEY_NODE_CONFIG")]
     [InlineData("PARLEY_OWNS")]
     [InlineData("PARLEY_LAUNCH_TOKEN")]
+    [InlineData("parley_owns")]
+    [InlineData("Parley_Broker")]
     public void An_entry_making_any_refused_setting_is_not_correct(string variable)
     {
         // The adapter's list (LaunchConfiguration.Refused), so enrolment never calls a file correct that the adapter

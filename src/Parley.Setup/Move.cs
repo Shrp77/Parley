@@ -66,6 +66,14 @@ internal static partial class Move
         EnrollmentPlan.BrokerVariable,
     ];
 
+    /// <summary>The variable builds before the Agents registry wrote an agent's folder into its entry with.</summary>
+    /// <remarks>
+    /// Read only to be taken out: the registry holds the folder now, and the adapter refuses an entry that still sets it
+    /// (<see cref="LaunchConfiguration.Refused"/>). Every old entry on a live machine carries it, so leaving it would have
+    /// left every moved agent with no name.
+    /// </remarks>
+    private const string OldWorkspaceVariable = "PARLEY_WORKSPACE";
+
     /// <summary>Variables an entry may not set at all, because the adapter refuses to start from one that does.</summary>
     private static readonly string[] RefusedInTheEntry =
         [NodeCatalogue.PathVariable, ProjectManifest.PathVariable, MachineName.Variable];
@@ -478,6 +486,7 @@ internal static partial class Move
         var inclusions = new List<MovedInclusion>();
         var notes = new List<string>();
         var oldKeys = new List<string>();
+        var dropped = new SortedSet<string>(StringComparer.Ordinal);
         JsonObject? template = null;
 
         foreach (var found in entries)
@@ -509,16 +518,29 @@ internal static partial class Move
 
             if (stripped["env"] is JsonObject env)
             {
-                foreach (var variable in Carried)
-                {
-                    env.Remove(variable);
-                }
-
-                if (env.Select(pair => pair.Key).FirstOrDefault(set => RefusedInTheEntry.Contains(set, StringComparer.Ordinal))
+                // In any case: Windows reads `parley_node_config` as PARLEY_NODE_CONFIG (LaunchConfiguration.IsParleyVariable).
+                if (env.Select(pair => pair.Key).FirstOrDefault(set => RefusedInTheEntry.Contains(set, StringComparer.OrdinalIgnoreCase))
                     is { } refused)
                 {
                     return Stop(
-                        $"its {found.Key} entry sets {refused}, which this version refuses to start from. Take it out", identity);
+                        $"its {found.Key} entry sets {Quoting.Flat(refused)}, which this version refuses to start from. "
+                        + "Take it out", identity);
+                }
+
+                // Every other Parley setting but the responder comes out, carried or not: the adapter refuses an entry that
+                // makes one (LaunchConfiguration.Refused), so one left behind would leave the moved agent with no name. The
+                // ones older builds wrote are said by what they carry into; any other is named.
+                foreach (var variable in env.Select(pair => pair.Key)
+                             .Where(key => LaunchConfiguration.IsParleyVariable(key) && !LaunchConfiguration.IsResponder(key))
+                             .ToList())
+                {
+                    env.Remove(variable);
+
+                    if (!Carried.Contains(variable, StringComparer.OrdinalIgnoreCase)
+                        && !LaunchConfiguration.SameVariable(variable, OldWorkspaceVariable))
+                    {
+                        dropped.Add(Quoting.Flat(variable));
+                    }
                 }
 
                 if (env.Count == 0)
@@ -594,6 +616,11 @@ internal static partial class Move
 
             knownAs[project.Value] = role;
             inclusions.Add(new MovedInclusion(project, owns, broker));
+        }
+
+        if (dropped.Count > 0)
+        {
+            notes.Add($"its entries set {string.Join(", ", dropped)}, which Parley refuses in an entry: the move takes it out");
         }
 
         if (registryName is not null)

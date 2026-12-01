@@ -148,6 +148,8 @@ public sealed class OneAdapterTests : IDisposable
     [InlineData(NodeCatalogue.PathVariable)]
     [InlineData(ProjectManifest.PathVariable)]
     [InlineData(MachineName.Variable)]
+    [InlineData("parley_node_config")]
+    [InlineData("Parley_Machine")]
     public void An_entry_that_chooses_the_registry_or_the_machine_is_refused(string variable)
     {
         // FR-004, and kept as a refusal to start by the owner, 2026-12-01: no variable a server entry sets can decide which
@@ -169,6 +171,8 @@ public sealed class OneAdapterTests : IDisposable
     [InlineData("PARLEY_OWNS")]
     [InlineData("PARLEY_WORKSPACE")]
     [InlineData(Parley.Core.LaunchToken.Variable)]
+    [InlineData("parley_broker")]
+    [InlineData("Parley_Owns")]
     public async Task An_entry_that_sets_any_other_parley_setting_starts_with_no_name_and_every_tool_says_which(
         string variable)
     {

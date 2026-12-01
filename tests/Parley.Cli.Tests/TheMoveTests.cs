@@ -330,6 +330,57 @@ public sealed class TheMoveTests : IDisposable
             "the move replaced the line rather than upgrading it in place");
     }
 
+    // ---- every Parley setting comes out of the entry, in any case (review, lens 2, 2026-12-01) ----
+
+    [Fact]
+    public async Task An_entry_as_older_builds_wrote_it_moves_to_the_plain_entry_whatever_the_case_of_its_settings()
+    {
+        // Older builds wrote PARLEY_WORKSPACE into every entry. Left behind, the adapter refuses the entry and the moved
+        // agent has no name. Windows reads a variable's name in any case, so lowercase names are the same settings.
+        Checkout(Orders, $$"""
+            {
+              "mcpServers": {
+                "parley-acme": { "command": "parley-mcp", "env": { "parley_agent": "orders", "Parley_Owns": "Takes orders.",
+                  "PARLEY_WORKSPACE": "${PARLEY_WORKSPACE:-{{Orders.Replace("\\", "/", StringComparison.Ordinal)}}}", "PARLEY_RESPONDER": "a-model" } }
+              },
+              "parleyAgentId": "{{OrdersId}}"
+            }
+
+            """);
+        OldLines((OrdersId, Orders));
+
+        var (code, said, complained) = await MoveAsync(Orders, "--apply");
+
+        Assert.True(code == 0, $"exit {code}\n{complained}\n{said}");
+        Assert.Equal("orders", ReadRegistry().NameOf(Id(OrdersId)));
+        Assert.Equal("Takes orders.", ReadRegistry().ProjectsOf(Id(OrdersId))["acme"].Owns);
+        Assert.True(
+            JsonNode.DeepEquals(
+                JsonNode.Parse($$"""{ "mcpServers": { "parley": { "command": "parley-mcp", "env": { "PARLEY_RESPONDER": "a-model" } } }, "parleyAgentId": "{{OrdersId}}" }"""),
+                Launch(Orders)),
+            Launch(Orders).ToJsonString());
+
+        Assert.True(LaunchConfiguration.TryRead(Orders, out var moved, out var problem), problem);
+        Assert.Null(moved.Refused);
+    }
+
+    [Fact]
+    public async Task An_entry_choosing_the_registry_in_lowercase_stops_the_move()
+    {
+        Checkout(Orders, $$"""
+            { "mcpServers": { "parley-acme": { "command": "parley-mcp", "env": { "PARLEY_AGENT": "orders", "parley_node_config": "x" } } },
+              "parleyAgentId": "{{OrdersId}}" }
+            """);
+        OldLines((OrdersId, Orders));
+        var before = File.ReadAllBytes(Path.Combine(Orders, ".mcp.json"));
+
+        var (code, said, complained) = await MoveAsync(Orders, "--apply");
+
+        Assert.Equal(78, code);
+        Assert.Contains("sets parley_node_config, which this version refuses to start from", said + complained, StringComparison.Ordinal);
+        Assert.Equal(before, File.ReadAllBytes(Path.Combine(Orders, ".mcp.json")));
+    }
+
     // ---- server approvals in the person's ~/.claude.json (the owner, 2026-12-01) ----
 
     /// <summary>A state file with an entry for orders and one for a folder the move does not touch.</summary>

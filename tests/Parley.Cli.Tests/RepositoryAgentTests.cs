@@ -70,6 +70,8 @@ public sealed class RepositoryAgentTests : IDisposable
     [InlineData("PARLEY_OWNS")]
     [InlineData(NodeCatalogue.PathVariable)]
     [InlineData(MachineName.Variable)]
+    [InlineData("parley_broker")]
+    [InlineData("Parley_Node_Config")]
     public void An_entry_that_makes_a_parley_setting_is_nobody_and_says_which(string variable)
     {
         // The adapter takes no name from this file, so the hook must not report this checkout as the agent either.

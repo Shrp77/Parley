@@ -207,10 +207,32 @@ internal static class LaunchEntries
     /// <param name="env">The entry's environment, or null.</param>
     /// <param name="name">The variable.</param>
     /// <returns>Its value, or null when it is absent, empty or not a string.</returns>
-    private static string? Text(JsonObject? env, string name) =>
-        env?[name] is JsonValue value
-        && value.TryGetValue<string>(out var text)
-        && !string.IsNullOrWhiteSpace(text)
-            ? text
-            : null;
+    /// <exception cref="InvalidDataException">The entry spells the variable twice, in different case.</exception>
+    /// <remarks>
+    /// Found in any case, because Windows reads a variable's name in any case
+    /// (<see cref="LaunchConfiguration.IsParleyVariable"/>). Two spellings of one name are refused rather than one picked:
+    /// which one a process sees depends on the platform, and a move choosing would be guessing at somebody's agent.
+    /// </remarks>
+    private static string? Text(JsonObject? env, string name)
+    {
+        if (env is null)
+        {
+            return null;
+        }
+
+        var spelled = env.Where(variable => LaunchConfiguration.SameVariable(variable.Key, name)).ToList();
+
+        if (spelled.Count > 1)
+        {
+            throw new InvalidDataException(
+                $"an entry sets {name} more than once, in different case, so this cannot tell which one is meant");
+        }
+
+        return spelled.Count == 1
+            && spelled[0].Value is JsonValue value
+            && value.TryGetValue<string>(out var text)
+            && !string.IsNullOrWhiteSpace(text)
+                ? text
+                : null;
+    }
 }
