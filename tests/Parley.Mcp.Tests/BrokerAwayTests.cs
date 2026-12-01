@@ -38,7 +38,7 @@ public sealed class BrokerAwayTests
 
         foreach (var (name, call) in new (string, Func<Task<System.Text.Json.Nodes.JsonNode>>)[]
         {
-            ("parley_agents", () => tools.AgentsAsync(ct)),
+            ("parley_agents", () => tools.AgentsAsync(cancellationToken: ct)),
             ("parley_inbox", () => tools.InboxAsync(cancellationToken: ct)),
             ("parley_request", () => tools.RequestAsync(
                 to: "billing@test",
@@ -116,7 +116,7 @@ public sealed class BrokerAwayTests
 
             var (link, tools) = await fixture.LaunchAsync("orders@test", ct);
 
-            var call = tools.AgentsAsync(ct);
+            var call = tools.AgentsAsync(cancellationToken: ct);
 
             await fixture.StopBrokerAsync();
 

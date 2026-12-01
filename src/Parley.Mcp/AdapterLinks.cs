@@ -1,7 +1,6 @@
 using System.Globalization;
 using Grpc.Core;
 using Parley.Configuration;
-using Wire = Parley.Transport;
 
 namespace Parley.Mcp;
 
@@ -47,6 +46,7 @@ public sealed class AdapterLinks : IAsyncDisposable
     private readonly Dictionary<string, Slot> _slots = new(StringComparer.Ordinal);
     private readonly CancellationTokenSource _cancellation = new();
     private Task _watch = Task.CompletedTask;
+    private string? _collectedLastFrom;
     private int _disposed;
 
     private AdapterLinks(ServerOptions options, TimeSpan every)
@@ -93,29 +93,28 @@ public sealed class AdapterLinks : IAsyncDisposable
         }
     }
 
-    /// <summary>Gets what is waiting across every attached project, as of each broker's last notice.</summary>
+    /// <summary>Gets what is waiting in each attached project, as of each broker's last notice, in project order.</summary>
     /// <remarks>
-    /// Summed, for the wake-up notice until it counts per project (feature 034, T026). A count and nothing more: no words
-    /// from any message.
+    /// Per project, so a wake-up notice says where the work is (SPEC.md §4.1.2) and a fall in one project cannot hide a
+    /// rise in another. Counts and nothing more: no words from any message.
     /// </remarks>
-    public Wire.Notice Waiting
+    public IReadOnlyList<WaitingIn> WaitingByProject =>
+    [
+        .. Projects
+            .Where(project => project.Link is not null)
+            .Select(project => new WaitingIn(
+                project.Project, project.Link!.Waiting.MessagesWaiting, project.Link.Waiting.ClosurePollsWaiting))
+    ];
+
+    /// <summary>Gets or sets the project the last collection that carried messages took them from.</summary>
+    /// <remarks>
+    /// So the next collection across projects starts after it, and a project with a steady stream of mail cannot keep
+    /// another's waiting for good. Held here because the tools are built afresh for every call.
+    /// </remarks>
+    internal string? CollectedLastFrom
     {
-        get
-        {
-            var total = new Wire.Notice();
-
-            foreach (var link in Projects.Select(project => project.Link).OfType<BrokerLink>())
-            {
-                var waiting = link.Waiting;
-
-                total.MessagesWaiting += waiting.MessagesWaiting;
-                total.ClosurePollsWaiting += waiting.ClosurePollsWaiting;
-                total.FileNoticesWaiting += waiting.FileNoticesWaiting;
-                total.RoadmapNoticesWaiting += waiting.RoadmapNoticesWaiting;
-            }
-
-            return total;
-        }
+        get => Volatile.Read(ref _collectedLastFrom);
+        set => Volatile.Write(ref _collectedLastFrom, value);
     }
 
     /// <summary>Connects to every project the registry includes this agent in, and starts watching the registry.</summary>
@@ -231,49 +230,110 @@ public sealed class AdapterLinks : IAsyncDisposable
         return targets;
     }
 
-    /// <summary>Chooses the one link an act goes through, while the tools take no project (until feature 034, T025).</summary>
-    /// <param name="link">The link, when this returns true.</param>
-    /// <param name="why">Why there is none to choose, in words for the agent, when this returns false.</param>
-    /// <returns>True when this agent is in exactly one project here and attached there.</returns>
+    /// <summary>Holds one link that is already attached, as the only project, watching no registry.</summary>
+    /// <param name="link">The link.</param>
+    /// <param name="options">Who it speaks for.</param>
+    /// <returns>Links holding that one.</returns>
+    /// <exception cref="ArgumentNullException">An argument is null.</exception>
     /// <remarks>
-    /// <b>Several projects refuse, naming them, and never pick one</b> (FR-009): exchange numbers and names repeat across
-    /// projects, so nothing an act carries can say which was meant.
+    /// For tools bound to a link somebody else attached and will close, as tests bind them: the choice still goes through
+    /// <see cref="Choose"/>, so the rule is the same one, and this never disposes the link.
     /// </remarks>
-    public bool TryChoose(out BrokerLink link, out string why)
+    internal static AdapterLinks Over(BrokerLink link, ServerOptions options)
     {
-        link = null!;
+        ArgumentNullException.ThrowIfNull(link);
+        ArgumentNullException.ThrowIfNull(options);
+
+        var links = new AdapterLinks(options, LookEvery);
+
+        links._slots[link.Project] = new Slot(new LinkTarget(link.Project, null, null))
+        {
+            Link = link,
+            State = LinkState.Attached,
+            Reason = null,
+        };
+
+        return links;
+    }
+
+    /// <summary>Chooses the link an act goes through: the one link-choosing rule every tool uses (SPEC.md §4.1.2).</summary>
+    /// <param name="project">The project the agent named, or null or blank when it named none.</param>
+    /// <returns>The project and its link, or the refusal and why, naming the candidates.</returns>
+    /// <remarks>
+    /// <para>
+    /// <b>Several projects and none named is refused, naming every one, and never guessed</b> (FR-009): exchange numbers,
+    /// conversation identifiers and names repeat across projects, so nothing else an act carries can say which was meant.
+    /// </para>
+    /// <para>
+    /// A project named that is not one of this agent's is refused listing its projects, which this agent was already shown;
+    /// one whose link has stopped is refused with that project's reason, and the others are untouched (FR-010).
+    /// Names compare ordinally, as a project's folder and the registry's key do.
+    /// </para>
+    /// </remarks>
+    public LinkChoice Choose(string? project)
+    {
+        var projects = Projects;
+        var names = projects.Select(each => each.Project).ToList();
 
         if (_options.NotEnrolled is { } notEnrolled)
         {
-            why = notEnrolled;
-
-            return false;
+            return new LinkChoice(null, null, "notenrolled", notEnrolled, names);
         }
 
-        var projects = Projects;
-
-        switch (projects.Count)
+        if (projects.Count == 0)
         {
-            case 0:
-                why = "This checkout is enrolled on this machine and is in no project here. A person adds it to one with " +
-                      $"`parley enroll {_options.Workspace ?? "<folder>"} --into <project>`, and this session connects " +
-                      "within a minute.";
-
-                return false;
-            case 1 when projects[0].Link is { } only:
-                link = only;
-                why = string.Empty;
-
-                return true;
-            case 1:
-                why = $"Parley cannot act in {projects[0].Project}: {projects[0].Reason}.";
-
-                return false;
-            default:
-                why = "project is required: this agent is in " + Listed(projects.Select(project => project.Project));
-
-                return false;
+            return new LinkChoice(
+                null, null, "noproject",
+                "This checkout is enrolled on this machine and is in no project here. A person adds it to one with " +
+                $"`parley enroll {_options.Workspace ?? "<folder>"} --into <project>`, and this session connects within a " +
+                "minute.",
+                names);
         }
+
+        ProjectLink chosen;
+
+        if (string.IsNullOrWhiteSpace(project))
+        {
+            if (projects.Count > 1)
+            {
+                return new LinkChoice(
+                    null, null, "projectrequired", "project is required: this agent is in " + Listed(names), names);
+            }
+
+            chosen = projects[0];
+        }
+        else if (projects.FirstOrDefault(each => string.Equals(each.Project, project, StringComparison.Ordinal)) is { } named)
+        {
+            chosen = named;
+        }
+        else
+        {
+            return new LinkChoice(
+                null, null, "notyourproject",
+                $"This agent is not in a project called {project} on this machine. It is in {Listed(names)}.",
+                names);
+        }
+
+        return chosen.Link is { } link
+            ? new LinkChoice(chosen.Project, link, null, null, names)
+            : new LinkChoice(
+                chosen.Project, null, "projectstopped", $"Parley cannot act in {chosen.Project}: {chosen.Reason}.", names);
+    }
+
+    /// <summary>Chooses every project a collection or a listing reads (SPEC.md §4.1.2's two exceptions).</summary>
+    /// <param name="project">The project the agent named, or null or blank to read every one.</param>
+    /// <returns>
+    /// One choice per project, in project order, each attached or saying why not; or the one choice <see cref="Choose"/>
+    /// makes when a project was named, there is at most one, or the agent is in none.
+    /// </returns>
+    /// <remarks>Each project's choice is <see cref="Choose"/>'s own for that name, so there is still one rule.</remarks>
+    public IReadOnlyList<LinkChoice> ChooseEach(string? project)
+    {
+        var names = Projects.Select(each => each.Project).ToList();
+
+        return !string.IsNullOrWhiteSpace(project) || names.Count < 2 || _options.NotEnrolled is not null
+            ? [Choose(project)]
+            : [.. names.Select(Choose)];
     }
 
     /// <summary>Stops every link and the watch.</summary>

@@ -174,10 +174,23 @@ public sealed class ChannelNudgeTests : IDisposable
     [Fact]
     public void An_event_names_only_what_is_waiting()
     {
-        var polls = ChannelNudges.Event("billing@test", 0, 2)["content"]!.GetValue<string>();
+        var polls = ChannelNudges.Event("billing@test", [new WaitingIn("acme", 0, 2)])["content"]!.GetValue<string>();
 
         Assert.Contains("2 closure poll(s)", polls, StringComparison.Ordinal);
         Assert.DoesNotContain("message(s)", polls, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void An_event_counts_per_project_and_leaves_out_a_project_with_nothing_waiting()
+    {
+        // SPEC.md §4.1.2: a wake-up notice carries a count per project and no words.
+        var pushed = ChannelNudges.Event(
+            "infra@test", [new WaitingIn("acme", 2, 0), new WaitingIn("beta", 1, 0), new WaitingIn("gamma", 0, 0)]);
+
+        Assert.Equal("acme: 2, beta: 1", pushed["meta"]!["projects"]!.GetValue<string>());
+        Assert.Equal("3", pushed["meta"]!["messages_waiting"]!.GetValue<string>());
+        Assert.Contains("acme: 2 message(s); beta: 1 message(s)", pushed["content"]!.GetValue<string>(), StringComparison.Ordinal);
+        Assert.DoesNotContain("gamma", pushed.ToJsonString(), StringComparison.Ordinal);
     }
 
     private static Task SendAsync(ParleyTools orders, string text) =>

@@ -53,7 +53,7 @@ public sealed class MalformedInputTests
     private static Task<JsonNode> Request(
         ParleyTools tools, string to, string ask, string? conversationId, CancellationToken ct,
         string? responderModel = null) =>
-        tools.RequestAsync(to, ask, conversationId, responderModel, ct);
+        tools.RequestAsync(to, ask, conversationId, responderModel, cancellationToken: ct);
 
     private static async Task<long> OpenAsync(ParleyTools orders, ParleyTools billing, CancellationToken ct)
     {

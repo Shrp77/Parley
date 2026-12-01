@@ -40,3 +40,27 @@ public enum LinkState
 /// failure, which is the same thing it would meet a moment before.
 /// </remarks>
 public sealed record ProjectLink(string Project, LinkState State, string? Reason, BrokerLink? Link);
+
+/// <summary>Which project an act goes to, or why it goes nowhere.</summary>
+/// <param name="Project">The project, or null when none could be chosen.</param>
+/// <param name="Link">The link the act goes through, or null when it is refused.</param>
+/// <param name="Refusal">The refusal's code, lower-case letters only, or null when it goes ahead.</param>
+/// <param name="Why">What to tell the agent when it is refused, or null when it goes ahead.</param>
+/// <param name="Projects">Every project this agent is in here, which a refusal names.</param>
+/// <remarks>
+/// <b>Made only by <see cref="AdapterLinks.Choose"/></b>, so the rule for which link an act goes through is written once.
+/// A wrong choice sends to the wrong project, and two copies of the rule could disagree.
+/// </remarks>
+public sealed record LinkChoice(
+    string? Project,
+    BrokerLink? Link,
+    string? Refusal,
+    string? Why,
+    IReadOnlyList<string> Projects);
+
+/// <summary>What is waiting for this agent in one project, as that broker's last notice said.</summary>
+/// <param name="Project">The project.</param>
+/// <param name="Messages">Messages waiting there.</param>
+/// <param name="ClosurePolls">Closure polls waiting there.</param>
+/// <remarks>Counts and nothing more: no words from any message reach a wake-up notice (SPEC.md §4.1.2).</remarks>
+public sealed record WaitingIn(string Project, int Messages, int ClosurePolls);

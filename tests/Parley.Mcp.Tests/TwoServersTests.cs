@@ -50,7 +50,7 @@ public sealed class TwoServersTests
         var (_, orders) = await fixture.LaunchAsync("orders@test", ct);
         await fixture.LaunchAsync("billing@test", ct);
 
-        var roster = await orders.AgentsAsync(ct);
+        var roster = await orders.AgentsAsync(cancellationToken: ct);
         var listed = roster["agents"]!.AsArray();
 
         // Billing, and not orders itself: an agent cannot send itself a request, and listing it

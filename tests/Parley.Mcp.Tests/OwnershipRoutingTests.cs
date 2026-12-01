@@ -30,7 +30,7 @@ public sealed class OwnershipRoutingTests
         await fixture.LaunchAsync("billing@test", ct, BillingOwns);
         var (_, orders) = await fixture.LaunchAsync("orders@test", ct, "Carts and line totals.");
 
-        var listed = (await orders.AgentsAsync(ct))["agents"]!.AsArray();
+        var listed = (await orders.AgentsAsync(cancellationToken: ct))["agents"]!.AsArray();
         var billing = listed.Single(a => (string?)a!["name"] == "billing@test")!;
 
         Assert.Equal(BillingOwns, (string?)billing["owns"]);
@@ -47,7 +47,7 @@ public sealed class OwnershipRoutingTests
         await fixture.LaunchAsync("billing@test", ct);
         var (_, orders) = await fixture.LaunchAsync("orders@test", ct);
 
-        var billing = (await orders.AgentsAsync(ct))["agents"]!.AsArray()
+        var billing = (await orders.AgentsAsync(cancellationToken: ct))["agents"]!.AsArray()
             .Single(a => (string?)a!["name"] == "billing@test")!;
 
         Assert.Null(billing["owns"]);
@@ -69,7 +69,7 @@ public sealed class OwnershipRoutingTests
         await fixture.LaunchAsync("billing@test", ct, Forged);
         var (_, orders) = await fixture.LaunchAsync("orders@test", ct);
 
-        var listed = (await orders.AgentsAsync(ct))["agents"]!.AsArray();
+        var listed = (await orders.AgentsAsync(cancellationToken: ct))["agents"]!.AsArray();
 
         // Exactly the one agent there really is: billing (the person is listed apart, SPEC.md §10.1). A forged key would
         // show as a second entry, or as a name nothing registered.
@@ -120,7 +120,7 @@ public sealed class OwnershipRoutingTests
         await fixture.LaunchAsync("billing@test", ct, BillingOwns);
         var (_, orders) = await fixture.LaunchAsync("orders@test", ct);
 
-        var listed = (await orders.AgentsAsync(ct))["agents"]!.AsArray()
+        var listed = (await orders.AgentsAsync(cancellationToken: ct))["agents"]!.AsArray()
             .Single(a => (string?)a!["name"] == "billing@test")!;
 
         Assert.Equal(BillingOwns, (string?)listed["owns"]);
@@ -138,7 +138,7 @@ public sealed class OwnershipRoutingTests
         await fixture.LaunchAsync("billing@test", ct);
         var (_, orders) = await fixture.LaunchAsync("orders@test", ct);
 
-        var listed = (await orders.AgentsAsync(ct))["agents"]!.AsArray()
+        var listed = (await orders.AgentsAsync(cancellationToken: ct))["agents"]!.AsArray()
             .Single(a => (string?)a!["name"] == "billing@test")!;
 
         Assert.Null(listed["owns"]);
@@ -190,7 +190,7 @@ public sealed class OwnershipRoutingTests
         }
 
         var (_, orders) = await fixture.LaunchAsync("orders@test", ct);
-        var billing = (await orders.AgentsAsync(ct))["agents"]!.AsArray()
+        var billing = (await orders.AgentsAsync(cancellationToken: ct))["agents"]!.AsArray()
             .Single(a => (string?)a!["name"] == "billing@test")!;
 
         Assert.Equal(
@@ -237,7 +237,7 @@ public sealed class OwnershipRoutingTests
         }
 
         var (_, orders) = await fixture.LaunchAsync("orders@test", ct);
-        var listing = (await orders.AgentsAsync(ct)).ToJsonString();
+        var listing = (await orders.AgentsAsync(cancellationToken: ct)).ToJsonString();
 
         Assert.True(
             listing.Length < MessageLimits.MaxPayloadCharacters,
@@ -265,7 +265,7 @@ public sealed class OwnershipRoutingTests
         }
 
         var (_, orders) = await fixture.LaunchAsync("orders@test", ct);
-        var listing = (await orders.AgentsAsync(ct)).ToJsonString();
+        var listing = (await orders.AgentsAsync(cancellationToken: ct)).ToJsonString();
 
         Assert.True(
             listing.Length > MessageLimits.SoftPayloadCharacters,

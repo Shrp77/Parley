@@ -20,8 +20,8 @@ namespace Parley.Mcp.Tests;
 /// names the rig's root and registry and nothing else.
 /// </para>
 /// <para>
-/// What the tools say per project (a <c>project</c> on every act, and on every result) is feature 034's T025; the two
-/// tests that need it are skipped until then and say so.
+/// What the tools say per project (a <c>project</c> on every act, and on every result) is feature 034's T025 and T027;
+/// that every tool chooses its link through the one function is <see cref="EveryToolChoosesItsProjectTests"/>.
 /// </para>
 /// </remarks>
 [Integration]
@@ -175,15 +175,35 @@ public sealed class OneAdapterTests : IDisposable
     [Fact]
     public async Task In_several_projects_an_act_that_names_none_is_refused_naming_each()
     {
-        // FR-009, until each tool takes a project (T025): no link is chosen, so nothing can be sent anywhere.
+        // FR-009: no link is chosen, so nothing can be sent anywhere.
         await using var acme = await LoopbackBroker.StartAsync();
         await using var beta = await LoopbackBroker.StartAsync();
 
         await using var links = await AdapterLinks.StartAsync(
             Included(("acme", acme.Address, null), ("beta", beta.Address, null)), Look, Ct);
 
-        Assert.False(links.TryChoose(out _, out var why));
-        Assert.Equal("project is required: this agent is in acme and beta", why);
+        var choice = links.Choose(null);
+
+        Assert.Null(choice.Link);
+        Assert.Equal("projectrequired", choice.Refusal);
+        Assert.Equal("project is required: this agent is in acme and beta", choice.Why);
+        Assert.Equal("beta", links.Choose("beta").Link!.Project);
+    }
+
+    [Fact]
+    public async Task A_project_that_is_not_one_of_this_agents_is_refused_listing_its_projects()
+    {
+        await using var acme = await LoopbackBroker.StartAsync();
+        await using var beta = await LoopbackBroker.StartAsync();
+        var options = Included(("acme", acme.Address, null), ("beta", beta.Address, null));
+
+        await using var links = await AdapterLinks.StartAsync(options, Look, Ct);
+
+        var sent = await new ParleyTools(links, options).RequestAsync("orders", "Anything?", project: "gamma", cancellationToken: Ct);
+
+        Assert.Equal("notyourproject", sent["refused"]!.GetValue<string>());
+        Assert.Contains("acme and beta", sent["why"]!.GetValue<string>(), StringComparison.Ordinal);
+        Assert.Equal(0, acme.MessageCount() + beta.MessageCount());
     }
 
     [Fact]
@@ -193,8 +213,7 @@ public sealed class OneAdapterTests : IDisposable
 
         await using var links = await AdapterLinks.StartAsync(Included(("acme", acme.Address, null)), Look, Ct);
 
-        Assert.True(links.TryChoose(out var link, out _));
-        Assert.Equal("acme", link.Project);
+        Assert.Equal("acme", links.Choose(null).Link!.Project);
     }
 
     [Fact]
@@ -278,9 +297,13 @@ public sealed class OneAdapterTests : IDisposable
         await using var links = await AdapterLinks.StartAsync(options, Look, Ct);
 
         Assert.Empty(links.Projects);
-        Assert.False(links.TryChoose(out _, out var why));
-        Assert.Contains("in no project", why, StringComparison.Ordinal);
-        Assert.Contains("parley enroll", why, StringComparison.Ordinal);
+
+        // Every tool answers in words and nothing throws (the contract's "In no project").
+        var said = await new ParleyTools(links, options).InboxAsync(cancellationToken: Ct);
+
+        Assert.Equal("noproject", said["refused"]!.GetValue<string>());
+        Assert.Contains("in no project", said["why"]!.GetValue<string>(), StringComparison.Ordinal);
+        Assert.Contains("parley enroll", said["why"]!.GetValue<string>(), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -294,8 +317,11 @@ public sealed class OneAdapterTests : IDisposable
 
         Assert.NotNull(options.NotEnrolled);
         Assert.Empty(links.Projects);
-        Assert.False(links.TryChoose(out _, out var why));
-        Assert.Contains("not enrolled", why, StringComparison.Ordinal);
+
+        var said = await new ParleyTools(links, options).AgentsAsync(cancellationToken: Ct);
+
+        Assert.Equal("notenrolled", said["refused"]!.GetValue<string>());
+        Assert.Contains("not enrolled", said["why"]!.GetValue<string>(), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -357,17 +383,129 @@ public sealed class OneAdapterTests : IDisposable
 
         Assert.Equal(LinkState.Gone, gone.State);
         Assert.Contains("no project named removed", gone.Reason, StringComparison.Ordinal);
-        Assert.False(links.TryChoose(out _, out var why));
-        Assert.Contains("removed", why, StringComparison.Ordinal);
+
+        var choice = links.Choose(null);
+
+        Assert.Equal("projectstopped", choice.Refusal);
+        Assert.Contains("removed", choice.Why, StringComparison.Ordinal);
     }
 
     // ---- what the tools say per project (T025) ----
 
-    [Fact(Skip = "Needs project on every tool (feature 034, T025): a reply naming no project, with the same exchange number in acme and beta, is refused naming both and sends nothing.")]
-    public Task The_same_exchange_number_in_two_projects_is_never_guessed_between() => Task.CompletedTask;
+    [Fact]
+    public async Task The_same_exchange_number_in_two_projects_is_never_guessed_between()
+    {
+        // User Story 1, scenario 4: exchange 1 exists in both stores, and a reply naming no project goes to neither.
+        await using var acme = await LoopbackBroker.StartAsync();
+        await using var beta = await LoopbackBroker.StartAsync();
+        var options = Included(("acme", acme.Address, null), ("beta", beta.Address, null));
 
-    [Fact(Skip = "Needs project on every result (feature 034, T025): the roster and every collected message say which project each belongs to.")]
-    public Task Everything_the_agent_receives_names_its_project() => Task.CompletedTask;
+        await using var links = await AdapterLinks.StartAsync(options, Look, Ct);
+        await using var ordersInAcme = await OrdersAsync(acme, "acme");
+        await using var ordersInBeta = await OrdersAsync(beta, "beta");
+
+        var askedInAcme = await new ParleyTools(ordersInAcme, OrdersOptions).RequestAsync(Infra.Value, "Which subnet?", cancellationToken: Ct);
+        var askedInBeta = await new ParleyTools(ordersInBeta, OrdersOptions).RequestAsync(Infra.Value, "Which zone?", cancellationToken: Ct);
+
+        Assert.Equal(askedInAcme["exchange_id"]!.GetValue<long>(), askedInBeta["exchange_id"]!.GetValue<long>());
+
+        var tools = new ParleyTools(links, options);
+        var exchange = askedInAcme["exchange_id"]!.GetValue<long>();
+
+        var refused = await tools.ResultAsync(exchange, "answered", "10.0.0.0/8", cancellationToken: Ct);
+
+        Assert.Equal("projectrequired", refused["refused"]!.GetValue<string>());
+        Assert.Equal("project is required: this agent is in acme and beta", refused["why"]!.GetValue<string>());
+        Assert.Equal(1, acme.MessageCount());
+        Assert.Equal(1, beta.MessageCount());
+
+        var answered = await tools.ResultAsync(exchange, "answered", "example.org", project: "beta", cancellationToken: Ct);
+
+        Assert.True(answered["ok"]!.GetValue<bool>(), answered.ToJsonString());
+        Assert.Equal("beta", answered["project"]!.GetValue<string>());
+        Assert.Equal(1, acme.MessageCount());
+        Assert.Equal(2, beta.MessageCount());
+    }
+
+    [Fact]
+    public async Task Everything_the_agent_receives_names_its_project()
+    {
+        // FR-008 and User Story 1, scenarios 2 and 3.
+        await using var acme = await LoopbackBroker.StartAsync();
+        await using var beta = await LoopbackBroker.StartAsync();
+        var options = Included(("acme", acme.Address, null), ("beta", beta.Address, null));
+
+        await using var links = await AdapterLinks.StartAsync(options, Look, Ct);
+        await using var ordersInAcme = await OrdersAsync(acme, "acme");
+        await using var ordersInBeta = await OrdersAsync(beta, "beta");
+
+        await new ParleyTools(ordersInAcme, OrdersOptions).RequestAsync(Infra.Value, "Which subnet?", cancellationToken: Ct);
+        await new ParleyTools(ordersInBeta, OrdersOptions).RequestAsync(Infra.Value, "Which zone?", cancellationToken: Ct);
+
+        var tools = new ParleyTools(links, options);
+
+        // The roster: each project's apart, each saying its project, and the same name in both is listed in both.
+        var roster = await tools.AgentsAsync(cancellationToken: Ct);
+        var projects = roster["projects"]!.AsArray();
+
+        Assert.Equal(["acme", "beta"], projects.Select(each => each!["project"]!.GetValue<string>()));
+        Assert.All(projects, each => Assert.Contains(
+            each!["agents"]!.AsArray(), agent => agent!["name"]!.GetValue<string>() == OrdersOptions.Agent.Value));
+
+        // The collection: one project's messages at a time, every item saying its project, and the rest counted where
+        // they wait (T027).
+        var first = await tools.InboxAsync(cancellationToken: Ct);
+        var firstProject = Assert.Single(first["messages"]!.AsArray())!["project"]!.GetValue<string>();
+        var otherProject = firstProject == "acme" ? "beta" : "acme";
+
+        Assert.Equal(1, first["messages_waiting"]!.GetValue<int>());
+        Assert.Equal(1, first["messages_waiting_in"]![otherProject]!.GetValue<int>());
+
+        var second = await tools.InboxAsync(cancellationToken: Ct);
+
+        Assert.Equal(otherProject, Assert.Single(second["messages"]!.AsArray())!["project"]!.GetValue<string>());
+        Assert.Null(second["messages_waiting"]);
+
+        // A tool's result names the project it acted in, whichever tool it is.
+        var files = await tools.FileListAsync(project: "acme", cancellationToken: Ct);
+
+        Assert.Equal("acme", files["project"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task A_collection_reads_the_projects_it_can_and_says_which_it_could_not()
+    {
+        // FR-010: one broker down leaves the other's mail collected, and the stopped project is named with its reason.
+        await using var acme = await LoopbackBroker.StartAsync();
+        var down = await LoopbackBroker.FreeAddressAsync();
+        var options = Included(("acme", acme.Address, null), ("beta", down, null));
+
+        await using var links = await AdapterLinks.StartAsync(options, Look, Ct);
+        await using var ordersInAcme = await OrdersAsync(acme, "acme");
+
+        await new ParleyTools(ordersInAcme, OrdersOptions).RequestAsync(Infra.Value, "Which subnet?", cancellationToken: Ct);
+
+        var tools = new ParleyTools(links, options);
+        var collected = await tools.InboxAsync(cancellationToken: Ct);
+
+        Assert.Equal("acme", Assert.Single(collected["messages"]!.AsArray())!["project"]!.GetValue<string>());
+
+        var stopped = Assert.Single(collected["projects_not_reached"]!.AsArray())!;
+
+        Assert.Equal("beta", stopped["project"]!.GetValue<string>());
+        Assert.Contains("cannot be reached", stopped["why"]!.GetValue<string>(), StringComparison.Ordinal);
+
+        var refused = await tools.RequestAsync("orders", "Anything?", project: "beta", cancellationToken: Ct);
+
+        Assert.Equal("projectstopped", refused["refused"]!.GetValue<string>());
+        Assert.Equal("beta", refused["project"]!.GetValue<string>());
+    }
+
+    private static ServerOptions OrdersOptions => new(AgentName.Create("orders@" + TestMachine.Name), "test-model", null);
+
+    /// <summary>Attaches another agent, orders, in one project, as its own adapter would.</summary>
+    private static Task<BrokerLink> OrdersAsync(LoopbackBroker broker, string project) =>
+        BrokerLink.StartAsync(OrdersOptions, new LinkTarget(project, broker.Address, null), Ct);
 
     // ---- helpers ----
 
@@ -462,6 +600,16 @@ public sealed class OneAdapterTests : IDisposable
             }
 
             await RetireAsync(options.Agent);
+        }
+
+        /// <summary>How many messages this project's store holds, so a test can see that nothing was sent.</summary>
+        public long MessageCount()
+        {
+            using var command = _connection.CreateCommand();
+
+            command.CommandText = "SELECT COUNT(*) FROM messages;";
+
+            return (long)command.ExecuteScalar()!;
         }
 
         public string? OwnsOf(AgentName agent)
