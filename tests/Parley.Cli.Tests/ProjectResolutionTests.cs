@@ -36,6 +36,15 @@ public sealed class ProjectResolutionTests
     // ---- selection -------------------------------------------------------------------------
 
     [Fact]
+    public void A_project_named_on_a_machine_with_none_of_its_own_is_told_to_add_its_address_first()
+    {
+        // Such a machine most often reaches its projects through a tunnel: `--into acme` there needs `--broker`.
+        Assert.False(ProjectResolution.TrySelect("acme", [], out var project, out var problem));
+        Assert.Null(project);
+        Assert.Contains("add --broker <address>", problem, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void With_nothing_configured_and_none_named_there_is_nothing_to_choose()
     {
         Assert.True(ProjectResolution.TrySelect(null, [], out var project, out var problem));

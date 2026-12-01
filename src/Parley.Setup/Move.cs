@@ -97,6 +97,10 @@ internal static partial class Move
     /// The person's <c>~/.claude.json</c>, whose entry for each moved folder has its server approvals renamed, or null to
     /// look at none.
     /// </param>
+    /// <param name="beforeApply">
+    /// Called with each repository after the plan and before its apply. A seam for the tests of a repository that changed
+    /// between the two; null everywhere else.
+    /// </param>
     /// <returns>0 when nothing is left to move, <see cref="PlanHasWork"/> for a plan with work in it, and 78 when a
     /// repository was left as it was or the registry cannot be read.</returns>
     internal static async Task<int> RunAsync(
@@ -111,7 +115,8 @@ internal static partial class Move
         TextWriter error,
         CancellationToken cancellationToken,
         Func<string, Task>? betweenWrites = null,
-        string? clientState = null)
+        string? clientState = null,
+        Func<string, Task>? beforeApply = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(registryPath);
         ArgumentNullException.ThrowIfNull(projects);
@@ -235,6 +240,11 @@ internal static partial class Move
 
             // Asked before anything is held, so a broker slow to answer holds no other writer up.
             var unconfirmed = await ConfirmAddressesAsync(plan, cancellationToken).ConfigureAwait(false);
+
+            if (beforeApply is not null)
+            {
+                await beforeApply(plan.Workspace).ConfigureAwait(false);
+            }
 
             try
             {

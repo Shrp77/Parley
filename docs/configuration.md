@@ -208,8 +208,11 @@ parley enroll <folder> --into <project>          add it to a project, enrolling 
 parley enroll <folder> --into <project> --broker <address>
                                                  add it to a project this machine reaches by address
 parley enroll <folder> --leave <project>         take it out of one project; its others stay
-parley enroll --rename <folder> --name <role>    give it a new name here
+parley enroll --rename <folder> --name <role>    give it a new name here, from its next start
 parley enroll --forget <folder>                  remove it from the registry once it is in no project
+parley enroll <folder of checkouts> [--into <project>] [--all | --none]
+                                                 find the repositories in it and tick the ones to enrol
+              [--describe]                       say what would change, and change nothing
 ```
 
 The terminal's **Add an agent** and **Enroll agents from folders**, and the web console's **Register

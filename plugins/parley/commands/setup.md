@@ -74,6 +74,18 @@ parley registry
 Ask the user which project this repository should join. Step 3 names it with `--into`. A repository can
 be in more than one project; each is added the same way, one at a time.
 
+**If the project is served by another machine's broker**, this machine names no project of its own,
+and `parley project list` names none: that is expected, so do not ask the user to create one. The
+user reaches that broker through an SSH tunnel (`ssh -N -L 19100:127.0.0.1:19100 user@that-machine`),
+and step 3 adds `--broker` with the tunnel's local end:
+
+```
+parley enroll <this repository's folder> --into <project> --broker http://127.0.0.1:19100 --name <role>
+```
+
+Parley asks that broker which project it serves before it records anything, so a tunnel to the wrong
+broker is refused.
+
 ## 3. Enroll this repository
 
 Pass this repository's own folder, the project it joins, and the name it should have:
@@ -82,6 +94,8 @@ Pass this repository's own folder, the project it joins, and the name it should 
 parley enroll <this repository's folder> --into <project> --name <role>
 ```
 
+Pointed at a folder of checkouts instead, it finds the repositories in it and asks which to enrol;
+`--all` or `--none` answers for every one, and that is `/parley:setup-many`'s job.
 Preview it first with `--describe`, which says what would change and changes nothing. The terminal's
 *Enroll agents from folders* (Alt+f) and the web console's *Register an agent* do the same.
 
@@ -106,8 +120,10 @@ project and leaves its others alone. `parley enroll --forget <folder>` takes it 
 machine's registry altogether, and is refused while it is still in any project.
 
 Nothing starts the agent until this machine's node runs. `parley up`, with no project named, joins
-every project this machine's agents are in. A machine that only runs agents, with no broker of its
-own, starts that node at logon with `parley autostart install --agent-only`.
+every project this machine's agents are in. Add `--keep-trying` when a broker may not be reachable
+yet, such as a tunnel still coming up: the node waits for it rather than stopping. A machine that
+only runs agents, with no broker of its own, starts that node at logon with
+`parley autostart install --agent-only`.
 
 **The agent name** is the `--name` you give. Without one it is the name this machine already gives
 this repository, or else the folder name, lower-cased with anything else turned into a hyphen. It

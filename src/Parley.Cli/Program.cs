@@ -110,7 +110,7 @@ const string Help = """
                     --broker <address>                 only by address, once that broker says it
                                                        serves that project
       parley enroll <folder> --leave <project>         take this machine's agent out of one project
-      parley enroll --rename <folder> --name <role>    give it a new name on this machine
+      parley enroll --rename <folder> --name <role>    give it a new name here, from its next start
       parley enroll --forget <folder>                  remove it from this machine's registry;
                                                        refused while it is in any project
       parley enroll <dir> [--into <project>]           find the repositories under a directory and

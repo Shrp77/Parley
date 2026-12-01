@@ -681,8 +681,7 @@ parley enroll <folder> --into <project>          add it to a project this machin
               --broker <address>                 address, once that broker says it serves it
 parley enroll <folder> --leave <project>         take this machine's agent out of one project.
                                                  Its other projects stay
-parley enroll --rename <folder> --name <role>    give it a new name on this machine, from its
-                                                 next start in each project
+parley enroll --rename <folder> --name <role>    give it a new name here, from its next start
 parley enroll --forget <folder>                  remove it from this machine's registry. Refused
                                                  while it is in any project
 parley enroll <dir> [--into <project>]           find the git repositories in a folder and tick

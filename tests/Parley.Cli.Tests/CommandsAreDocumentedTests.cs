@@ -34,11 +34,32 @@ public sealed partial class CommandsAreDocumentedTests
         "plugins/parley/commands/setup-many.md",
     ];
 
-    /// <summary>What feature 034 added for a person to type: each enrolment form, the node, and the install's move.</summary>
-    private static readonly string[] Forms =
+    /// <summary>What a person types to set a machine up: every option `parley enroll` takes, and the node's.</summary>
+    /// <remarks>
+    /// <b>Read from the code, not typed here</b> (review, lens 3, PR #122): the enrolment options are every flag
+    /// <see cref="Parley.Setup.EnrollCommand.Grammar"/> shows and every one <see cref="Parley.Setup.EnrollCommand.OwnOptions"/>
+    /// lets through, so an option added to the command is held to the pages without anybody adding it here. A typed list
+    /// had left <c>--broker</c> out. The node's are the bare command, the option that waits for a broker, and the
+    /// autostart entry for a machine with no broker of its own.
+    /// </remarks>
+    private static IReadOnlyList<string> Forms =>
     [
-        "--into", "--leave", "--rename", "--forget", "--move", "--apply", "--agent-only", "parley up",
+        .. FlagPattern().Matches(Parley.Setup.EnrollCommand.Grammar).Select(flag => flag.Value)
+            .Concat(Parley.Setup.EnrollCommand.OwnOptions)
+            .Distinct(StringComparer.Ordinal)
+            .Order(StringComparer.Ordinal),
+        "--keep-trying",
+        "--agent-only",
+        "parley up",
     ];
+
+    /// <summary>Whether a text names a flag or a form whole, not as part of a longer one.</summary>
+    /// <param name="text">The text.</param>
+    /// <param name="form">The flag or form.</param>
+    /// <returns>True when it appears with no letter, digit or hyphen joined to either end.</returns>
+    /// <remarks>A substring match let `--all` pass on a page that only said `--allow` (review, lens 3, PR #122).</remarks>
+    private static bool Names(string text, string form) =>
+        Regex.IsMatch(text, $@"(?<![\w-]){Regex.Escape(form)}(?![\w-])");
 
     /// <summary>The install options that do the move, as each script spells them.</summary>
     private static readonly string[] MoveOptions = ["-Migrate", "-Yes", "--migrate", "--yes"];
@@ -66,14 +87,18 @@ public sealed partial class CommandsAreDocumentedTests
     {
         var help = Help;
 
+        // Guarded, because a pattern that matched nothing in the grammar would leave only the typed forms.
+        Assert.Contains("--broker", Forms);
+        Assert.Contains("--describe", Forms);
+
         foreach (var form in Forms)
         {
-            Assert.True(help.Contains(form, StringComparison.Ordinal), $"`parley --help` does not mention {form}");
+            Assert.True(Names(help, form), $"`parley --help` does not mention {form}");
 
             foreach (var page in SetupPages)
             {
                 Assert.True(
-                    RepositoryFile.Read(page).Contains(form, StringComparison.Ordinal),
+                    Names(RepositoryFile.Read(page), form),
                     $"{page} does not mention {form}, which a person setting a machine up needs");
             }
         }
@@ -138,7 +163,7 @@ public sealed partial class CommandsAreDocumentedTests
             {
                 foreach (Match flag in FlagPattern().Matches(command))
                 {
-                    if (flag.Value != "--help" && !help.Contains(flag.Value, StringComparison.Ordinal))
+                    if (flag.Value != "--help" && !Names(help, flag.Value))
                     {
                         unknown.Add($"{page}: {flag.Value} in `{command}`");
                     }

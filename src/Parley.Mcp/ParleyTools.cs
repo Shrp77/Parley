@@ -37,6 +37,15 @@ public sealed class ParleyTools
         "project the message you are answering came with, or one parley_agents lists. Exchange numbers and names repeat " +
         "across projects, so nothing else says which one you mean.";
 
+    /// <summary>What <c>parley_describe_background</c> says of its <c>project</c> argument.</summary>
+    /// <remarks>
+    /// Its own words, because nothing is sent: the label is shown to the person in that project, beside the work it is
+    /// for (review, lens 3, PR #122). The shared wording spoke of a message going somewhere.
+    /// </remarks>
+    internal const string BackgroundProjectArgument =
+        "Optional when you are in one Parley project, required when you are in several. The project whose work this " +
+        "task is doing: the person sees the label there, beside that work.";
+
     /// <summary>What the two tools that read every project say of their <c>project</c> argument.</summary>
     internal const string EveryProjectArgument =
         "Optional. Only this Parley project. Left out, every project you are in is read, and each item says which " +
@@ -863,7 +872,7 @@ public sealed class ParleyTools
         [Description("What it is doing, verb first, at most 64 characters.")] string name,
         [Description("Optional. One or two plain sentences, at most 300 characters.")] string? description = null,
         [Description("Optional. exchange #N, conversation:<id>, file:<name>, or an https address.")] string? link = null,
-        [Description(ProjectArgument)] string? project = null,
+        [Description(BackgroundProjectArgument)] string? project = null,
         CancellationToken cancellationToken = default)
     {
         var choice = Choose(project);

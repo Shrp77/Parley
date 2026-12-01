@@ -337,6 +337,142 @@ public sealed class TheMoveTests : IDisposable
             "the move replaced the line rather than upgrading it in place");
     }
 
+    // ---- each refusal leaves every file byte for byte (FR-021; review, lens 3, PR #122) ----
+
+    /// <summary>Applies the move and holds that it stopped, saying why, with every file as it was.</summary>
+    /// <param name="why">Words the refusal says.</param>
+    /// <param name="wholeMachine">True to move every checkout the registry lists, false to name orders' folder.</param>
+    private async Task AssertStoppedAsync(string why, bool wholeMachine = false)
+    {
+        var before = Snapshot();
+
+        var (code, said, complained) = wholeMachine ? await MoveAsync("--apply") : await MoveAsync(Orders, "--apply");
+
+        Assert.True(code == 78, $"exit {code}\n{complained}\n{said}");
+        Assert.Contains(why, said + complained, StringComparison.Ordinal);
+        Assert.Equal(before, Snapshot());
+    }
+
+    private void Orders_(string servers, bool identity = true) =>
+        Checkout(Orders, identity
+            ? $$"""{ "mcpServers": {{servers}}, "parleyAgentId": "{{OrdersId}}" }"""
+            : $$"""{ "mcpServers": {{servers}} }""");
+
+    [Fact]
+    public async Task Entries_that_differ_in_more_than_their_project_stop_it()
+    {
+        Orders_("""{ "parley-acme": { "command": "parley-mcp", "env": { "PARLEY_AGENT": "orders" } }, "parley-beta": { "command": "parley-mcp", "type": "stdio", "env": { "PARLEY_AGENT": "orders" } } }""");
+        OldLines((OrdersId, Orders));
+
+        await AssertStoppedAsync("its Parley entries differ in more than the project each names");
+    }
+
+    [Fact]
+    public async Task An_old_key_that_does_not_start_the_adapter_stops_it()
+    {
+        Orders_("""{ "parley-acme": { "command": "somebody-elses-server" } }""");
+        OldLines((OrdersId, Orders));
+
+        await AssertStoppedAsync("entry does not start Parley's adapter");
+    }
+
+    [Fact]
+    public async Task A_key_and_an_environment_naming_different_projects_stop_it()
+    {
+        Orders_("""{ "parley-acme": { "command": "parley-mcp", "env": { "PARLEY_AGENT": "orders", "PARLEY_PROJECT": "beta" } } }""");
+        OldLines((OrdersId, Orders));
+
+        await AssertStoppedAsync("names one project in its key and another in its environment");
+    }
+
+    [Fact]
+    public async Task An_identity_this_machine_lists_at_another_folder_stops_it()
+    {
+        Orders_("""{ "parley-acme": { "command": "parley-mcp", "env": { "PARLEY_AGENT": "orders" } } }""");
+        OldLines((OrdersId, Path.Combine(_root, "elsewhere", "orders")));
+
+        await AssertStoppedAsync("this machine lists that agent at");
+    }
+
+    [Fact]
+    public async Task Two_entries_naming_one_project_stop_it()
+    {
+        Orders_("""{ "parley-acme": { "command": "parley-mcp", "env": { "PARLEY_AGENT": "orders" } }, "parley": { "command": "parley-mcp", "env": { "PARLEY_AGENT": "orders", "PARLEY_PROJECT": "acme" } } }""");
+        OldLines((OrdersId, Orders));
+
+        await AssertStoppedAsync("two of its entries name acme");
+    }
+
+    [Fact]
+    public async Task An_entry_choosing_the_registry_stops_it()
+    {
+        Orders_("""{ "parley-acme": { "command": "parley-mcp", "env": { "PARLEY_AGENT": "orders", "PARLEY_NODE_CONFIG": "x" } } }""");
+        OldLines((OrdersId, Orders));
+
+        await AssertStoppedAsync("sets PARLEY_NODE_CONFIG, which this version refuses to start from");
+    }
+
+    [Fact]
+    public async Task A_file_naming_another_identity_than_the_registry_lists_there_stops_it()
+    {
+        Checkout(Orders, $$"""{ "mcpServers": { "parley-acme": { "command": "parley-mcp", "env": { "PARLEY_AGENT": "orders" } } }, "parleyAgentId": "{{InfraId}}" }""");
+        OldLines((OrdersId, Orders));
+
+        await AssertStoppedAsync($"its .mcp.json says it is {InfraId}, and this machine lists the folder as {OrdersId}", wholeMachine: true);
+    }
+
+    [Fact]
+    public async Task An_ownership_line_this_version_cannot_keep_stops_it()
+    {
+        Orders_("""{ "parley-acme": { "command": "parley-mcp", "env": { "PARLEY_AGENT": "orders", "PARLEY_OWNS": "Takes\u0007orders." } } }""");
+        OldLines((OrdersId, Orders));
+
+        await AssertStoppedAsync("its line in acme is not one this version can keep");
+    }
+
+    [Fact]
+    public async Task A_listed_folder_whose_file_holds_no_identity_stops_it()
+    {
+        Orders_("""{ "parley-acme": { "command": "parley-mcp", "env": { "PARLEY_AGENT": "orders" } } }""", identity: false);
+        OldLines((OrdersId, Orders));
+
+        await AssertStoppedAsync("holds no parleyAgentId, so this machine cannot tell it is the agent it lists there", wholeMachine: true);
+    }
+
+    [Theory]
+    [InlineData("name")]
+    [InlineData("identity")]
+    public async Task A_repository_changed_between_the_plan_and_its_apply_is_left_as_it_now_is(string changed)
+    {
+        Orders_("""{ "parley-acme": { "command": "parley-mcp", "env": { "PARLEY_AGENT": "orders" } } }""");
+        OldLines((OrdersId, Orders));
+
+        var output = new StringWriter();
+        Dictionary<string, string>? after = null;
+
+        var code = await Move.RunAsync(
+            Orders, null, apply: true, Registry, Projects, null, null, output, output, Ct,
+            beforeApply: _ =>
+            {
+                if (changed == "name")
+                {
+                    Orders_("""{ "parley-acme": { "command": "parley-mcp", "env": { "PARLEY_AGENT": "shipping" } } }""");
+                }
+                else
+                {
+                    Checkout(Orders, $$"""{ "mcpServers": { "parley-acme": { "command": "parley-mcp", "env": { "PARLEY_AGENT": "orders" } } }, "parleyAgentId": "{{InfraId}}" }""");
+                }
+
+                after = Snapshot();
+
+                return Task.CompletedTask;
+            });
+
+        Assert.True(code == 78, output.ToString());
+        Assert.Contains($"its {changed} changed since the plan. Run the plan again", output.ToString(), StringComparison.Ordinal);
+        Assert.Equal(after, Snapshot());
+    }
+
     // ---- one move at a time, on a machine with no root too (review, lens 1, PR #122) ----
 
     [Fact]

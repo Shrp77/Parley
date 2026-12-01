@@ -66,9 +66,11 @@ It ends with exit code 3 when something needs moving, and 0 when nothing does.
 A plan looks like this:
 
 ```text
-C:/src/infra   parley-acme, parley-beta -> one entry
+C:/src/infra  parley-acme, parley-beta -> one entry
     records: infra, in acme and beta, with their lines
+    will ask http://127.0.0.1:19240 whether it serves beta, and include it there only if it does
     will edit: .mcp.json (uncommitted until you commit it)
+    will edit: .claude/settings.local.json, enabledMcpjsonServers: parley-acme, parley-beta -> parley
     you must: re-allow mcp__parley-acme__* in .claude/settings.json as mcp__parley__*
 C:/src/orders  has different names (orders in acme, orders-eu in beta): stopped, choose one with 'parley enroll <folder> --move --name <role>'
 C:/src/docs    could not read .mcp.json (...): left as it is
@@ -83,10 +85,14 @@ What each line means:
   the one plain `parley` entry.
 - **`records:`**: what goes into this machine's registry. Here the agent is called `infra`, it is
   in the projects `acme` and `beta`, and it keeps the ownership line it had in each.
+- **`will ask`**: an old entry gave a broker address for that project. Before it records the
+  address, the move asks that broker whether it serves the project. If it does not answer, or
+  serves another project, the agent is not added to that project, and the move prints the
+  `parley enroll <folder> --into <project> --broker <address>` command to run once it does.
 - **`will edit: .mcp.json`**: the move rewrites the repository's file. The change is not
   committed; you commit it yourself, like any other change.
-- **`you must:`**: something only you can do, such as approving a server again or re-allowing a
-  tool. See steps 3 and 4.
+- **`will edit:` a settings file**: your server approvals, renamed to `parley`. See step 3.
+- **`you must:`**: something only you can do, such as re-allowing a tool. See step 4.
 - **`stopped`** or **`left as it is`**: the move will not touch this repository, and says why.
   Fix what it says and run the plan again.
 
@@ -115,7 +121,9 @@ For each repository the move writes this machine's registry first, and then the 
 run the same command again. It picks up where it stopped, and nothing is done twice. A
 repository it could not change is named, with the reason, and left exactly as it was.
 
-The agents attach within a minute. You do not need to restart anything for that.
+Agents the node starts attach within a minute, with nothing restarted. A Claude Code session that
+was already open loaded the old entries when it started, so restart each one once to load the
+`parley` entry.
 
 **You can do steps 1 and 2 as part of an install instead.** On Windows:
 
@@ -202,7 +210,7 @@ Run that once for each project the agent should be in on that machine.
 parley enroll <folder> [--name <role>]           enrol a checkout on this machine, in no project
 parley enroll <folder> --into <project>          include it in a project, enrolling it first if need be
 parley enroll <folder> --leave <project>         take this machine's agent out of one project
-parley enroll --rename <folder> --name <role>    give it a new name on this machine
+parley enroll --rename <folder> --name <role>    give it a new name here, from its next start
 parley enroll --forget <folder>                  remove it from this machine's registry
 parley enroll <dir> [--into <project>] [--all | --none] [--describe]
                                                  offer the repositories in a folder of checkouts
@@ -213,8 +221,9 @@ parley enroll --move [--apply]                   move repositories from an older
 
 Enrolling starts nothing by itself. This machine's node starts the agents it holds: `parley up`, with
 no project named, joins every project this machine's agents are in, each at its own broker, as one
-process. On a machine that only runs agents, `parley autostart install --agent-only` starts that node
-at every logon.
+process. Add `--keep-trying` when a broker may not answer yet, such as one reached through a tunnel
+that is still coming up: the node waits for it instead of stopping. On a machine that only runs
+agents, `parley autostart install --agent-only` starts that node at every logon.
 
 The terminal's Add an agent and Enroll agents from folders, and the web console's Register an
 agent, Pick an agent already on this machine and Include in a project, run the same enrolment.

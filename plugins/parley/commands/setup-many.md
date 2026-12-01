@@ -44,6 +44,11 @@ it they are enrolled on this machine and in no project yet, and each is added la
 `parley enroll <folder> --into <project>`. Nothing about a project is written into a repository,
 so the same repositories can be added to a second project the same way.
 
+A project another machine's broker serves is not in `parley project list`. The user reaches that
+broker through an SSH tunnel, and the command below adds `--broker <address>` with the tunnel's
+local end, for example `--into acme --broker http://127.0.0.1:19100`. Parley asks that broker which
+project it serves before it records anything. `/parley:setup` step 2 has the tunnel command.
+
 ## 2. Enrol them
 
 ```

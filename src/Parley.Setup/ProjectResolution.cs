@@ -92,9 +92,11 @@ public static class ProjectResolution
                 return true;
             }
 
+            // A machine with no project of its own is most often one that reaches its projects through a tunnel, so the
+            // way on it is told first is the address (review, lens 3, PR #122).
             problem = projects.Count == 0
-                ? $"No project named '{requested}' — this machine has none configured. " +
-                  "Name one in `parley`."
+                ? $"No project named '{requested}': this machine has none of its own. To join a project another "
+                  + "machine's broker serves, add --broker <address>. To make one here, name it in `parley`."
                 : $"No project named '{requested}'. Configured: {Names(projects)}.";
 
             return false;
