@@ -180,10 +180,14 @@ public sealed record AgentOffers(
 /// <param name="Mark">The console's mark for that state.</param>
 /// <param name="Alarm">Whether nothing will move the work on its own, so it is drawn as a stall and first. False for an agent
 /// waiting on somebody else, which is doing what it should, and for one whose turns nobody reports, which is not known.</param>
-public sealed record AgentStall(int Owes, string Reason, string Mark, bool Alarm)
+/// <param name="Partial">Whether fewer of the exchanges it owes were read than it owes, a read bounded or failed, so what was
+/// sent to it is not all known.</param>
+public sealed record AgentStall(int Owes, string Reason, string Mark, bool Alarm, bool Partial = false)
 {
-    /// <summary>How much it owes, in words: <c>owes 3 exchanges</c>.</summary>
-    public string OwesWords => Owes == 1 ? "owes 1 exchange" : $"owes {Owes.ToString(System.Globalization.CultureInfo.InvariantCulture)} exchanges";
+    /// <summary>How much it owes, in words: <c>owes 3 exchanges</c>, and <c>, not all read</c> where they were not.</summary>
+    public string OwesWords =>
+        (Owes == 1 ? "owes 1 exchange" : $"owes {Owes.ToString(System.Globalization.CultureInfo.InvariantCulture)} exchanges")
+        + (Partial ? ", not all read" : "");
 
     /// <summary>The line a stalled agent's box draws under its state: <c>OWES 3 · NOT BEING WORKED ON</c>.</summary>
     public string Tag => $"OWES {Owes.ToString(System.Globalization.CultureInfo.InvariantCulture)}" + (Alarm ? " · NOT BEING WORKED ON" : "");
@@ -438,7 +442,11 @@ public static class WorkNow
             }
 
             var uncollected = all.Any(s => s.Input.Owed.Any(o => o.Owner == s.Agent.Name && !o.Collected));
-            var stall = atWork ? null : Stall([.. all.Select(s => (s.Agent, s.Input.Waiting ?? []))], owes, uncollected);
+
+            // Fewer of what it owes were read than it owes, the read bounded at 100 locates and 30 exports or failed: work
+            // sent to it may wait uncollected unseen, so "nothing uncollected" is not known (lens 1 on PR 120).
+            var partial = all.Any(s => Owes(s.Input.Waiting, s.Agent.Name) > s.Input.Owed.Count(o => o.Owner == s.Agent.Name));
+            var stall = atWork ? null : Stall([.. all.Select(s => (s.Agent, s.Input.Waiting ?? []))], owes, uncollected, partial);
             // Its home, where its links open: a project the filter left, at work there first, then by its standing's rank, then
             // where it owes the most, so its conversations open where its work is.
             var best = standings
@@ -785,34 +793,49 @@ public static class WorkNow
     /// whose node is gone: no process is connected, so nothing is working, and nothing can start one.
     /// </para>
     /// <para>
+    /// A last turn that ended on refused permissions comes next, ahead of waiting, as a freeze and a stranded machine do: only
+    /// the person can move it, whatever else it waits on (the owner's decision, lens 1 on PR 120).
+    /// </para>
+    /// <para>
     /// An agent waiting on somebody else on an open exchange has ended its turn to wait, which is what it should do, so it
-    /// is drawn without the alarm, unless work sent to it waits uncollected, which waiting does not explain. One running under
-    /// a node that reports no turns is drawn without it too, since nothing is known. A last turn that ended on refused
-    /// permissions says so, the one fact that explains the stall.
+    /// is drawn without the alarm, unless work sent to it waits uncollected, which waiting does not explain, or not all it owes
+    /// could be read, so whether any waits uncollected is not known. One running under a node that reports no turns is drawn
+    /// without it too, since nothing is known.
     /// </para>
     /// </remarks>
-    private static AgentStall Stall(IReadOnlyList<(AgentRecord Agent, IReadOnlyList<WaitingEdge> Waiting)> rows, int owes, bool uncollected)
+    private static AgentStall Stall(
+        IReadOnlyList<(AgentRecord Agent, IReadOnlyList<WaitingEdge> Waiting)> rows, int owes, bool uncollected, bool partial)
     {
         var frozen = rows.Any(r => r.Agent.Frozen) ? "frozen, " : "";
 
         if (rows.Any(r => r.Agent.Unsupervised))
         {
-            return new AgentStall(owes, frozen + "left running by a node that is gone, Parley cannot tell whether it is working", Activities.OutsideMark, Alarm: false);
+            return new AgentStall(owes, frozen + "left running by a node that is gone, Parley cannot tell whether it is working", Activities.OutsideMark, Alarm: false, partial);
         }
 
         if (rows.Any(r => r.Agent.OpenOutside))
         {
-            return new AgentStall(owes, frozen + "open outside Parley, Parley cannot tell whether it is working", Activities.OutsideMark, Alarm: false);
+            return new AgentStall(owes, frozen + "open outside Parley, Parley cannot tell whether it is working", Activities.OutsideMark, Alarm: false, partial);
         }
 
         if (frozen.Length > 0)
         {
-            return new AgentStall(owes, "frozen", Activities.StoppedMark, Alarm: true);
+            return new AgentStall(owes, "frozen", Activities.StoppedMark, Alarm: true, partial);
         }
 
         if (rows.All(r => r.Agent.Presence == AgentPresence.Stranded))
         {
-            return new AgentStall(owes, "stranded, its machine's node is gone", Activities.StoppedMark, Alarm: true);
+            return new AgentStall(owes, "stranded, its machine's node is gone", Activities.StoppedMark, Alarm: true, partial);
+        }
+
+        var running = rows.Where(r => r.Agent.Presence == AgentPresence.Running).ToList();
+        var refused = running.Select(r => r.Agent.Turns?.LastPermissionDenials ?? 0).DefaultIfEmpty(0).Max();
+
+        if (refused > 0)
+        {
+            var count = refused == 1 ? "1 permission" : $"{refused.ToString(System.Globalization.CultureInfo.InvariantCulture)} permissions";
+
+            return new AgentStall(owes, $"stopped, {count} refused", Activities.StoppedMark, Alarm: true, partial);
         }
 
         var on = rows
@@ -826,28 +849,20 @@ public static class WorkNow
             var who = PersonSeat.Is(on[0]) ? "you" : on[0].Role;
             var more = on.Count > 1 ? $" and {(on.Count - 1).ToString(System.Globalization.CultureInfo.InvariantCulture)} more" : "";
 
-            return new AgentStall(owes, $"waiting on {who}{more}", Activities.RunningMark, Alarm: false);
+            // Not all it owes was read, so whether work sent to it waits uncollected is not known: never calm on that rule.
+            return partial
+                ? new AgentStall(owes, $"waiting on {who}{more}, but not all it owes could be read", Activities.StoppedMark, Alarm: true, Partial: true)
+                : new AgentStall(owes, $"waiting on {who}{more}", Activities.RunningMark, Alarm: false);
         }
-
-        var running = rows.Where(r => r.Agent.Presence == AgentPresence.Running).ToList();
 
         if (running.Any(r => !(r.Agent.Turns ?? TurnStanding.Unreported).Reported))
         {
-            return new AgentStall(owes, "running, whether it is working is not known", Activities.RunningMark, Alarm: false);
-        }
-
-        var refused = running.Select(r => r.Agent.Turns?.LastPermissionDenials ?? 0).DefaultIfEmpty(0).Max();
-
-        if (refused > 0)
-        {
-            var count = refused == 1 ? "1 permission" : $"{refused.ToString(System.Globalization.CultureInfo.InvariantCulture)} permissions";
-
-            return new AgentStall(owes, $"stopped, {count} refused", Activities.StoppedMark, Alarm: true);
+            return new AgentStall(owes, "running, whether it is working is not known", Activities.RunningMark, Alarm: false, partial);
         }
 
         return running.Count > 0
-            ? new AgentStall(owes, "idle", Activities.StoppedMark, Alarm: true)
-            : new AgentStall(owes, "not running", Activities.StoppedMark, Alarm: true);
+            ? new AgentStall(owes, "idle", Activities.StoppedMark, Alarm: true, partial)
+            : new AgentStall(owes, "not running", Activities.StoppedMark, Alarm: true, partial);
     }
 
     private static WorkItem Item(string project, OwedWork owed) =>

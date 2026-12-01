@@ -53,7 +53,8 @@ else
         {
             <p class="held-intro held-note">
                 @Plural(waiting.Count, "agent owes", "agents owe") work that is not stalled: each is waiting on somebody else,
-                or Parley cannot tell whether it is working. Something other than you may still move it.
+                or Parley cannot tell whether it is working. Each may still move on its own, or once whoever it waits on
+                answers, which may be you.
             </p>
             foreach (var held in waiting)
             {

@@ -120,9 +120,72 @@ public sealed class WorkNowStallTests
         // Turns nobody reports: running is all that is known, never stopped and never a stall.
         Assert.Equal(("running, whether it is working is not known", false), Reason(Only(Agent("orders@pc", TurnStanding.Unreported), owed)));
 
-        // Waiting on somebody else is doing what it should.
-        Assert.Equal(("waiting on stock", false), Reason(Only(Agent("orders@pc", Idle), owed, Edge("orders@pc", "stock@pc", 7))));
-        Assert.Equal(("waiting on you", false), Reason(Only(Agent("orders@pc", Idle), owed, Edge("orders@pc", "human-user@shop", 8))));
+        // Waiting on somebody else is doing what it should, where everything it owes was read and collected.
+        Assert.Equal(("waiting on stock", false), Reason(AllRead(Agent("orders@pc", Idle), owed, Edge("orders@pc", "stock@pc", 7))));
+        Assert.Equal(("waiting on you", false), Reason(AllRead(Agent("orders@pc", Idle), owed, Edge("orders@pc", "human-user@shop", 8))));
+    }
+
+    /// <summary>The one agent drawn, with every exchange it owes read as collected, as WorkReading reads a drawn agent's.</summary>
+    private static WorkingAgent AllRead(AgentRecord agent, params WaitingEdge[] edges) =>
+        Assert.Single(WorkNow.Build(
+            [new WorkInput(
+                "shop",
+                [agent],
+                [.. edges.Where(e => e.WaitedOn == agent.Name).Select(e => Owed(e.ExchangeId, agent.Name.Value, collected: true, request: e.ExchangeId * 10))],
+                null,
+                edges)],
+            Now).Working);
+
+    [Theory]
+    [InlineData("frozen")]
+    [InlineData("stranded")]
+    [InlineData("refused")]
+    public void A_reason_only_the_person_can_clear_wins_over_waiting_on_somebody(string reason)
+    {
+        // The agent also waits on stock, and all it owes was read and collected, so waiting alone would be calm. A freeze, a
+        // machine whose node is gone, or a turn that stopped on refused permissions is moved only by the person, so each is
+        // an alarmed stall (the owner's decision, lens 1 on PR 120).
+        var agent = reason switch
+        {
+            "frozen" => Agent("orders@pc", Idle, frozen: Now),
+            "stranded" => Agent("orders@pc", Idle, AgentPresence.Stranded),
+            _ => Agent("orders@pc", Idle with { LastPermissionDenials = 2 }),
+        };
+
+        var drawn = AllRead(agent, Edge("billing@pc", "orders@pc", 5), Edge("orders@pc", "stock@pc", 7));
+        var expected = reason switch
+        {
+            "frozen" => "frozen",
+            "stranded" => "stranded, its machine's node is gone",
+            _ => "stopped, 2 permissions refused",
+        };
+
+        Assert.Equal((expected, true), Reason(drawn));
+        Assert.Single(WorkNow.Stalled(
+            [new WorkInput("shop", [agent], [Owed(5, "orders@pc", collected: true, request: 50)], null, [Edge("billing@pc", "orders@pc", 5), Edge("orders@pc", "stock@pc", 7)])],
+            Now), a => a.Stalled is { Alarm: true });
+    }
+
+    [Fact]
+    public void An_agent_waiting_on_somebody_whose_owed_work_was_not_all_read_is_never_drawn_calm()
+    {
+        // It owes exchanges 5 and 6; only 5 was read (the read was bounded, or 6 could not be found), collected. Exchange 6 may
+        // wait uncollected, which waiting would not explain, so it is a stall, saying why (lens 1 on PR 120).
+        var read = WorkNow.Build(
+            [new WorkInput("shop", [Agent("orders@pc", Idle)], [Owed(5, "orders@pc", collected: true, request: 50)], "Only the oldest 100 …",
+                [Edge("billing@pc", "orders@pc", 5), Edge("billing@pc", "orders@pc", 6), Edge("orders@pc", "stock@pc", 7)])],
+            Now);
+        var stall = Assert.Single(read.Working).Stalled!;
+
+        Assert.True(stall.Alarm);
+        Assert.True(stall.Partial);
+        Assert.Equal("waiting on stock, but not all it owes could be read", stall.Reason);
+        Assert.Equal("owes 2 exchanges, not all read", stall.OwesWords);
+
+        // Every one read, the same agent waits calmly.
+        var whole = AllRead(Agent("orders@pc", Idle), Edge("billing@pc", "orders@pc", 5), Edge("billing@pc", "orders@pc", 6), Edge("orders@pc", "stock@pc", 7));
+        Assert.False(whole.Stalled!.Alarm);
+        Assert.Equal("owes 2 exchanges", whole.Stalled.OwesWords);
     }
 
     [Fact]
@@ -347,7 +410,7 @@ public sealed class WorkNowStallTests
             [new WorkInput(
                 "shop",
                 [Agent("a-waits@pc", Idle), Agent("b-works@pc", Working), Agent("c-stalls@pc", Idle)],
-                [],
+                [Owed(1, "a-waits@pc", collected: true, request: 10), Owed(3, "c-stalls@pc", collected: true, request: 30)],
                 null,
                 [Edge("x@pc", "a-waits@pc", 1), Edge("a-waits@pc", "x@pc", 2), Edge("x@pc", "c-stalls@pc", 3)])],
             Now);

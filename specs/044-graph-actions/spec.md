@@ -195,7 +195,12 @@ each exchange with its conversation, number, ask and wait, and each link goes to
   cannot tell whether it is working (left running, open outside Parley, turns nobody reports), or it is waiting on
   somebody else with nothing sent to it left uncollected, it is calm: drawn after the agents at work, never in the
   stall's style and never counted as stalled. Calm wins over a freeze: a frozen agent open outside Parley or left running
-  says it is frozen and is still calm. No words may claim an agent whose turns nobody reports is stopped.
+  says it is frozen and is still calm. No words may claim an agent whose turns nobody reports is stopped. The reasons are
+  tried in this order, across the agent's rows: left running, open outside Parley, frozen, stranded, refused permissions,
+  waiting on somebody, turns nobody reports, idle or not running; so a freeze, a stranded machine and refused permissions
+  each win over waiting on somebody, since only the person can move them. Waiting is calm only where every exchange the
+  agent owes was read: where fewer were read than it owes (a read bounded or failed), whether one waits uncollected is not
+  known, so it is a stall, and its words say it owes N, not all read.
 - **FR-003**: The root's line MUST count stalled agents beside working ones.
 - **FR-004**: The exchanges a stalled agent owes MUST be drawn under it as held (collected) or queued (not collected), as
   for an agent at work, but a stalled agent with nothing collected draws no "nothing it holds" box.

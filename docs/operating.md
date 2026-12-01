@@ -132,7 +132,9 @@ phone it is under *More*.
   permission. It is drawn first, in the error colors, with *OWES 3 · NOT BEING WORKED ON* and
   why. The box at the top counts it as stalled.
 - Some agents owe work but are not stalled. One waiting on somebody else has done what it
-  should. For one open outside Parley, left running by a node that is gone, or whose turns
+  should, unless it is also frozen, stranded or stopped on a refused permission, which only you
+  can clear, or not everything it owes could be read: then it is stalled, and says it owes N,
+  not all read. For one open outside Parley, left running by a node that is gone, or whose turns
   nobody reports, Parley cannot see whether it is working, so it says so. That holds even when
   you froze it, and then it says frozen too. These are drawn calm, after the agents at work.
 - One agent is judged across every project it serves. If it is at work in one project, it is
