@@ -61,8 +61,11 @@ public sealed class NothingWaitsOnAPipeTests : IDisposable
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task The_node_announces_every_other_repository_and_reports_the_pipe(bool linked)
+    public async Task The_node_never_opens_a_repository_so_a_pipe_there_holds_up_nothing(bool linked)
     {
+        // Before 034 the node read each checkout's .mcp.json and reported a pipe there as unreadable. Since 034 it reads the
+        // Agents registry and never a repository, so there is nothing to report: what this holds now is that a pipe in a
+        // checkout neither delays the announcement nor drops an agent from it.
         var orders = AgentIdentity.Mint();
         var billing = AgentIdentity.Mint();
         var catalogue = NodeCatalogue.ReadFrom(Catalogue(
@@ -71,14 +74,10 @@ public sealed class NothingWaitsOnAPipeTests : IDisposable
 
         var (names, _, unread) = await Promptly(() => catalogue.Announceable(project: null));
 
-        Assert.Equal(["orders"], names);
-
-        var reported = Assert.Single(unread);
-
-        Assert.Equal(billing, reported.Identity);
-        Assert.Contains("not an ordinary file", reported.Problem, StringComparison.Ordinal);
-        Assert.True(await Promptly(() => catalogue.TryResolve("orders", null, out _, out _)));
-        Assert.Equal("orders", Assert.Single(await Promptly(() => catalogue.NamesIn(null))).Value);
+        Assert.Equal(["billing", "orders"], names);
+        Assert.Empty(unread);
+        Assert.True(await Promptly(() => catalogue.TryResolve("billing", null, out _, out _)));
+        Assert.Equal(2, (await Promptly(() => catalogue.NamesIn(null))).Count);
     }
 
     [Theory]
