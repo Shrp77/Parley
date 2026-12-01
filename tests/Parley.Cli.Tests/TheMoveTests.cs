@@ -63,6 +63,9 @@ public sealed class TheMoveTests : IDisposable
 
     private string HomeSettings => Path.Combine(_root, "home", "settings.json");
 
+    // The person's Claude Code state file, a temporary one passed in: never the developer's ~/.claude.json.
+    private string ClientState => Path.Combine(_root, "home", ".claude.json");
+
     private IReadOnlyList<ProjectSettings> Projects =>
     [
         new(ProjectName.Create("acme"), Path.Combine(_root, "acme.db"), string.Empty, null),
@@ -206,7 +209,8 @@ public sealed class TheMoveTests : IDisposable
             Projects,
             move: true,
             apply: apply,
-            userSettings: HomeSettings);
+            userSettings: HomeSettings,
+            clientState: ClientState);
 
         return (code, output.ToString(), error.ToString());
     }
@@ -243,6 +247,10 @@ public sealed class TheMoveTests : IDisposable
         Assert.Contains(
             $"you must: re-allow mcp__parley-acme__* in {Path.Combine(".claude", "settings.local.json")} as mcp__parley__*",
             said, StringComparison.Ordinal);
+        Assert.Contains(
+            $"will edit: {Path.Combine(".claude", "settings.local.json")}, enabledMcpjsonServers: parley-acme -> parley",
+            said, StringComparison.Ordinal);
+        Assert.DoesNotContain("approve the parley server", said, StringComparison.Ordinal);
         Assert.Contains("4 of 6 can move. Agents here stay unenrolled until they do.", said, StringComparison.Ordinal);
         Assert.Contains("Nothing was changed.", said, StringComparison.Ordinal);
     }
@@ -309,13 +317,111 @@ public sealed class TheMoveTests : IDisposable
         Assert.NotNull(registry.ProblemOf(Id(SplitId)));
         Assert.NotNull(registry.ProblemOf(Id(BrokenId)));
 
-        // Permission rules are reported, never edited, and unknown members of a line are kept.
-        var settings = Path.Combine(Orders, ".claude", "settings.local.json");
+        // Permission rules are reported, never edited; the server approval is renamed with the entry (the owner,
+        // 2026-12-01); and unknown members of a line are kept.
+        var settings = StrictJson.Parse(File.ReadAllText(Path.Combine(Orders, ".claude", "settings.local.json")))!;
 
-        Assert.Equal(before[settings], Snapshot()[settings]);
+        Assert.Equal(
+            ["mcp__parley-acme__*", "Bash(ls)"],
+            settings["permissions"]!["allow"]!.AsArray().Select(rule => rule!.GetValue<string>()));
+        Assert.Equal(["parley"], settings["enabledMcpjsonServers"]!.AsArray().Select(server => server!.GetValue<string>()));
         Assert.True(
             StrictJson.Parse(File.ReadAllText(Registry))!["agents"]![OrdersId]!["kept"]!.GetValue<bool>(),
             "the move replaced the line rather than upgrading it in place");
+    }
+
+    // ---- server approvals in the person's ~/.claude.json (the owner, 2026-12-01) ----
+
+    /// <summary>A state file with an entry for orders and one for a folder the move does not touch.</summary>
+    private string StateWith(string ordersEntry) =>
+        $$"""
+        {
+          "numStartups": 12,
+          "projects": {
+            {{JsonValue.Create(Orders).ToJsonString()}}: {{ordersEntry}},
+            {{JsonValue.Create(Path.Combine(_root, "elsewhere")).ToJsonString()}}: { "enabledMcpjsonServers": ["parley-acme"] }
+          },
+          "x-unknown": { "kept": true }
+        }
+
+        """;
+
+    [Fact]
+    public async Task An_approved_old_entry_is_approved_as_parley_in_the_persons_state_file_and_the_plan_says_so_first()
+    {
+        Fixture();
+        Write(ClientState, StateWith("""{ "enabledMcpjsonServers": ["parley-acme", "github"], "allowedTools": [] }"""));
+        var before = Snapshot();
+
+        var (planned, plan, _) = await MoveAsync(Orders);
+
+        Assert.Equal(Move.PlanHasWork, planned);
+        Assert.Equal(before, Snapshot());
+        Assert.Contains("(this folder's entry), enabledMcpjsonServers: parley-acme -> parley", plan, StringComparison.Ordinal);
+
+        var (code, said, complained) = await MoveAsync(Orders, "--apply");
+
+        Assert.True(code == 0, $"exit {code}\n{complained}\n{said}");
+        Assert.Contains("edited: ", said, StringComparison.Ordinal);
+
+        var state = StrictJson.Parse(File.ReadAllText(ClientState))!;
+        var orders = state["projects"]![Orders]!;
+
+        Assert.Equal(["github", "parley"], orders["enabledMcpjsonServers"]!.AsArray().Select(s => s!.GetValue<string>()));
+        Assert.NotNull(orders["allowedTools"]);
+        Assert.Equal(12, state["numStartups"]!.GetValue<int>());
+        Assert.True(state["x-unknown"]!["kept"]!.GetValue<bool>());
+
+        // Another folder's approvals are that folder's, and are not touched.
+        Assert.Equal(
+            ["parley-acme"],
+            state["projects"]![Path.Combine(_root, "elsewhere")]!["enabledMcpjsonServers"]!.AsArray().Select(s => s!.GetValue<string>()));
+    }
+
+    [Fact]
+    public async Task An_old_entry_the_person_turned_down_leaves_parley_turned_down()
+    {
+        Fixture();
+        Write(ClientState, StateWith("""{ "enabledMcpjsonServers": [], "disabledMcpjsonServers": ["parley-acme"] }"""));
+
+        var (code, said, complained) = await MoveAsync(Orders, "--apply");
+
+        Assert.True(code == 0, $"exit {code}\n{complained}\n{said}");
+
+        var orders = StrictJson.Parse(File.ReadAllText(ClientState))!["projects"]![Orders]!;
+
+        Assert.Empty(orders["enabledMcpjsonServers"]!.AsArray());
+        Assert.Equal(["parley"], orders["disabledMcpjsonServers"]!.AsArray().Select(s => s!.GetValue<string>()));
+    }
+
+    [Fact]
+    public async Task A_folder_that_approved_no_old_entry_gains_no_approval()
+    {
+        Fixture();
+        Write(ClientState, StateWith("""{ "enabledMcpjsonServers": ["github"] }"""));
+        var before = File.ReadAllBytes(ClientState);
+
+        var (code, said, complained) = await MoveAsync(Orders, "--apply");
+
+        Assert.True(code == 0, $"exit {code}\n{complained}\n{said}");
+        Assert.Equal(before, File.ReadAllBytes(ClientState));
+    }
+
+    [Fact]
+    public async Task A_state_file_that_cannot_be_read_cleanly_is_left_byte_for_byte_and_said()
+    {
+        // A member named twice: strict JSON refuses it, so nothing in the file is changed, and the person is told.
+        Fixture();
+        Write(ClientState, StateWith("""{ "enabledMcpjsonServers": ["parley-acme"], "enabledMcpjsonServers": [] }"""));
+        var before = File.ReadAllBytes(ClientState);
+
+        var (_, plan, _) = await MoveAsync(Orders);
+        var (code, said, complained) = await MoveAsync(Orders, "--apply");
+
+        Assert.True(code == 0, $"exit {code}\n{complained}\n{said}");
+        Assert.Equal(before, File.ReadAllBytes(ClientState));
+        Assert.Contains("left as it is: ", plan, StringComparison.Ordinal);
+        Assert.Contains("(this folder's entry), because it is not a JSON object Parley can read cleanly", said, StringComparison.Ordinal);
     }
 
     // ---- step 3: the same agents, the same conversations ----

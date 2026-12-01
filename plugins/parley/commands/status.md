@@ -35,7 +35,9 @@ report is which of the three reasons it is:
   before the Agents registry: the server would start but attach nothing, and its tools would say
   what the person runs to move it (see `/parley:setup` step 3). If the tools are missing in such a
   repository, the person's Claude Code settings may still approve only the old `parley-<project>`
-  server: `enabledMcpjsonServers` must name `parley`.
+  server: `enabledMcpjsonServers` must name `parley`. The move renames that approval in
+  `.claude/settings.local.json` and in the person's `~/.claude.json`, but not in other settings
+  files.
 - **Configured since this session started.** The entry is there. MCP servers are launched when
   Claude Code starts, so a repository configured mid-session has no tools until a restart, and
   this is the most common answer of the three.

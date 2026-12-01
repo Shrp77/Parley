@@ -159,7 +159,21 @@ the registry holds is kept as it is, so nothing is doubled and a line accepted i
 agents, until `--name`; an entry under a `parley-<project>` key that does not start the adapter; entries that differ in
 more than their membership; a name a newer entry holds, naming the holder; two repositories claiming one name, both
 stopped; an address for a project this machine describes at another; a client settings file that disables `parley`.
-Permission rules and server approvals naming old entries are reported and never edited.
+Permission rules naming old entries are reported and never edited.
+
+**Server approvals are renamed** (the owner, 2026-12-01: "yes"). Claude Code records which `.mcp.json` servers a person
+approved, by name, in `enabledMcpjsonServers` and `disabledMcpjsonServers`, in the repository's
+`.claude/settings.local.json` and in that folder's entry under `projects` in `~/.claude.json` (`CLAUDE_CONFIG_DIR`'s
+`.claude.json` when set). After its entries, the move replaces each old name there with `parley` (`Move.Approvals.cs`), so
+the person is not asked to approve a server they already approved. It never grants: `parley` is approved only where an
+old name was, a refused old name leaves `parley` refused and wins over an approved one, and where `parley` is already in
+either list only the old names go. Each file is edited in place, keeping unknown keys, byte-order mark and line endings,
+and replaced whole by renaming a sibling over it. A file that cannot be read cleanly (over 1 MiB, not strict JSON, a
+link, held, or two entries for the folder) is left as it is and said, in the plan and in the apply. The plan says each
+change first. A failure here never fails the move: an approval left under an old name only means the person is asked once
+more. Other settings files that approve servers by name are still reported, not edited, and a file disabling `parley`
+itself still stops the move. Both paths are passed in, never read from the environment below `Program.cs`, so no test
+reaches the real ones (`TheMoveTests`, `ApprovalRenamingTests`, each guard mutated and watched failing).
 
 **One change outside the move**: `AgentsRegistry.EnrolRefusal` still refuses a line from before the move while the
 checkout's file names projects, and no longer once it names none. That is a checkout another machine moved and this one

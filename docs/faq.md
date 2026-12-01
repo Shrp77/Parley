@@ -132,9 +132,10 @@ one checkout. Its tools take a `project` to say which one an action is for.
 Older builds kept the projects in each repository's `.mcp.json`, in entries such as `parley-acme`.
 This build keeps them in the machine's Agents registry and does not read the old entries. Run
 `parley enroll --move` to see what would change, then `parley enroll --move --apply` to do it, or
-install with `.\install.ps1 -Migrate` (`./install.sh --migrate` on Linux and macOS). Then approve
-the `parley` server again in Claude Code, and change allow rules from `mcp__parley-acme__*` to
-`mcp__parley__*`. [Upgrading from an older build](launch-configuration.md#upgrading-from-an-older-build)
+install with `.\install.ps1 -Migrate` (`./install.sh --migrate` on Linux and macOS). The move
+carries your approval of the old server over to `parley`. Then change allow rules from
+`mcp__parley-acme__*` to `mcp__parley__*`, and approve the `parley` server if Claude Code still
+asks. [Upgrading from an older build](launch-configuration.md#upgrading-from-an-older-build)
 goes through each step.
 
 ## How long are messages kept?

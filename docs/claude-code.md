@@ -77,8 +77,9 @@ it. Because the server is always called `parley`, its tools are always `mcp__par
 `mcp__parley__*`.
 
 **Upgrading from an older build?** Older builds wrote one entry per project, such as
-`parley-acme`, so Claude Code knew the tools as `mcp__parley-acme__…`. After the move, approve the
-`parley` server again when Claude Code asks, and change your allow rules to `mcp__parley__*`.
+`parley-acme`, so Claude Code knew the tools as `mcp__parley-acme__…`. The move carries your
+approval of the old server over to `parley`. Change your allow rules to `mcp__parley__*`, and
+approve the `parley` server if Claude Code still asks.
 [Upgrading from an older build](launch-configuration.md#upgrading-from-an-older-build) goes
 through it step by step.
 

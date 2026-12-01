@@ -33,8 +33,13 @@ namespace Parley.Setup;
 /// <c>parley-acme</c> stops matching once the entry is <c>parley</c>. Rewriting it would change what an agent may do,
 /// which is the person's decision; saying exactly which rule to write is what the move can do (plan decision 5).
 /// </para>
+/// <para>
+/// <b>Server approvals are renamed with the entry</b> (the owner, 2026-12-01). Which servers a person approved is not
+/// what an agent may do, only that the server may start; an approval for <c>parley-acme</c> becomes one for
+/// <c>parley</c>, so the person is not asked again for a server they already approved. Never one they did not have.
+/// </para>
 /// </remarks>
-internal static class Move
+internal static partial class Move
 {
     /// <summary>What a plan exits with when it found repositories that need the move, and changed nothing.</summary>
     /// <remarks>
@@ -80,6 +85,10 @@ internal static class Move
     /// Called after one repository's registry write and before its file write. A seam for the test of a move stopped
     /// between the two; null everywhere else.
     /// </param>
+    /// <param name="clientState">
+    /// The person's <c>~/.claude.json</c>, whose entry for each moved folder has its server approvals renamed, or null to
+    /// look at none.
+    /// </param>
     /// <returns>0 when nothing is left to move, <see cref="PlanHasWork"/> for a plan with work in it, and 78 when a
     /// repository was left as it was or the registry cannot be read.</returns>
     internal static async Task<int> RunAsync(
@@ -93,7 +102,8 @@ internal static class Move
         TextWriter output,
         TextWriter error,
         CancellationToken cancellationToken,
-        Func<string, Task>? betweenWrites = null)
+        Func<string, Task>? betweenWrites = null,
+        string? clientState = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(registryPath);
         ArgumentNullException.ThrowIfNull(projects);
@@ -138,6 +148,11 @@ internal static class Move
         }
 
         plans = [.. Clashes(plans, agents)];
+
+        // What the move would do to each movable checkout's server approvals, said in the plan as everything else is.
+        plans = [.. plans.Select(plan => plan.State is MoveState.Movable
+            ? plan with { Approvals = DescribeApprovals(plan.Workspace, clientState) }
+            : plan)];
 
         var needing = plans.Where(plan => plan.State is not MoveState.Moved).ToList();
 
@@ -203,6 +218,14 @@ internal static class Move
             {
                 moved++;
                 await output.WriteLineAsync($"{Quoting.Flat(plan.Workspace)}  moved").ConfigureAwait(false);
+
+                // After the entries, and never a reason the move failed: an approval left under an old name only means the
+                // person is asked once more.
+                foreach (var line in await RenameApprovalsAsync(plan.Workspace, clientState, cancellationToken)
+                             .ConfigureAwait(false))
+                {
+                    await output.WriteLineAsync($"    {line}").ConfigureAwait(false);
+                }
             }
             else
             {
@@ -1108,7 +1131,12 @@ internal static class Move
 
         foreach (var file in files)
         {
-            var found = ReadSettings(file, Path.Combine(".claude", Path.GetFileName(file)));
+            // Claude Code records approvals in settings.local.json, and the move renames them there (RenameApprovals), so
+            // that file is not reported for them.
+            var found = ReadSettings(
+                file,
+                Path.Combine(".claude", Path.GetFileName(file)),
+                approvalsRenamed: string.Equals(Path.GetFileName(file), Path.GetFileName(LocalSettings), StringComparison.Ordinal));
 
             rules.AddRange(found.Rules);
             stops ??= found.Stops;
@@ -1121,7 +1149,8 @@ internal static class Move
     /// <param name="path">The file.</param>
     /// <param name="shown">How to name it to the person, or null for its path.</param>
     /// <returns>What to report, and why the move must stop, if it must.</returns>
-    private static SettingsFindings ReadSettings(string path, string? shown = null)
+    /// <param name="approvalsRenamed">Whether the move renames this file's server approvals, so they are not reported.</param>
+    private static SettingsFindings ReadSettings(string path, string? shown = null, bool approvalsRenamed = false)
     {
         var named = Quoting.Flat(shown ?? path);
         string? text;
@@ -1156,7 +1185,7 @@ internal static class Move
             return new SettingsFindings([$"check {named} for mcp__parley- rules by hand: it is not readable JSON"], null);
         }
 
-        return Settings.Find(root, named);
+        return Settings.Find(root, named, approvalsRenamed);
     }
 
     private static string OneSentence(string reason) => reason.TrimEnd().TrimEnd('.') + ".";
@@ -1210,6 +1239,12 @@ internal static class Move
                 }
 
                 text.Append("\n    will edit: .mcp.json (uncommitted until you commit it)");
+
+                foreach (var approval in plan.Approvals)
+                {
+                    text.Append("\n    ").Append(approval);
+                }
+
                 break;
         }
 
@@ -1272,6 +1307,9 @@ internal sealed record RepositoryMove(
 
     /// <summary>The identity this machine's registry listed it under when it was planned, or null when it was named by hand.</summary>
     public AgentIdentity? ListedAs { get; init; }
+
+    /// <summary>What the move would do to its server approvals, or why a file holding them is left as it is.</summary>
+    public IReadOnlyList<string> Approvals { get; init; } = [];
 }
 
 /// <summary>What client settings say about rules and approvals naming old entries.</summary>
@@ -1285,8 +1323,9 @@ internal sealed record SettingsFindings(IReadOnlyList<string> Rules, string? Sto
 
 /// <summary>Reads a client settings file for rules and approvals that name an old entry.</summary>
 /// <remarks>
-/// <b>Read and never written.</b> What the person allowed an agent to do is theirs; the move says what stops matching and
-/// what to write in its place (research R1).
+/// <b>Read and never written here.</b> What the person allowed an agent to do is theirs; the move says what stops matching
+/// and what to write in its place (research R1). Server approvals are the exception, renamed by <c>Move.RenameApprovals</c>
+/// where Claude Code records them.
 /// </remarks>
 internal static class Settings
 {
@@ -1295,8 +1334,12 @@ internal static class Settings
     /// <summary>What a settings file says.</summary>
     /// <param name="root">The file.</param>
     /// <param name="named">How to name it in a sentence.</param>
+    /// <param name="approvalsRenamed">
+    /// Whether the move renames this file's server approvals itself (<c>Move.RenameApprovals</c>), so an old name in them
+    /// is not something the person has to write again.
+    /// </param>
     /// <returns>The findings.</returns>
-    public static SettingsFindings Find(JsonObject root, string named)
+    public static SettingsFindings Find(JsonObject root, string named, bool approvalsRenamed = false)
     {
         ArgumentNullException.ThrowIfNull(root);
 
@@ -1326,7 +1369,7 @@ internal static class Settings
 
         foreach (var server in Strings(root["enabledMcpjsonServers"]))
         {
-            if (LaunchConfiguration.ProjectOfOldKey(server) is not null)
+            if (!approvalsRenamed && LaunchConfiguration.ProjectOfOldKey(server) is not null)
             {
                 rules.Add(
                     $"approve the {LaunchConfiguration.EntryKey} server in {named}, which lists {Quoting.Flat(server)} in "
@@ -1341,7 +1384,7 @@ internal static class Settings
                 stops ??= $"{named} disables the {LaunchConfiguration.EntryKey} server, so the moved entry would never "
                           + "start. Take it out of disabledMcpjsonServers first";
             }
-            else if (LaunchConfiguration.ProjectOfOldKey(server) is not null)
+            else if (!approvalsRenamed && LaunchConfiguration.ProjectOfOldKey(server) is not null)
             {
                 rules.Add(
                     $"check {Quoting.Flat(server)} in {named}'s disabledMcpjsonServers, which matches nothing once moved");

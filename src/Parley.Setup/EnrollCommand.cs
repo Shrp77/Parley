@@ -102,6 +102,10 @@ public static class EnrollCommand
     /// The person's own client settings file, which the move reads for permission rules naming old entries, or null to read
     /// none.
     /// </param>
+    /// <param name="clientState">
+    /// The person's <c>~/.claude.json</c>, whose entry for each moved folder the move renames server approvals in, or null
+    /// to look at none. Passed in, never found here, so a test never reaches the person's own.
+    /// </param>
     /// <returns>The exit code.</returns>
     /// <exception cref="ArgumentNullException">A required argument is null.</exception>
     public static async Task<int> RunAsync(
@@ -117,7 +121,8 @@ public static class EnrollCommand
         string? broker = null,
         bool move = false,
         bool apply = false,
-        string? userSettings = null)
+        string? userSettings = null,
+        string? clientState = null)
     {
         ArgumentNullException.ThrowIfNull(arguments);
         ArgumentNullException.ThrowIfNull(nodeConfig);
@@ -164,7 +169,8 @@ public static class EnrollCommand
                 userSettings,
                 output,
                 error,
-                cancellationToken).ConfigureAwait(false);
+                cancellationToken,
+                clientState: clientState).ConfigureAwait(false);
         }
 
         // One act per run. Each of these changes a different thing, and two in one line would be a run that did half of

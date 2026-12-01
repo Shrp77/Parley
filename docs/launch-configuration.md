@@ -137,18 +137,30 @@ anything. Add `-Yes` (or `--yes`) to answer yes in advance, for example
 nothing. An install without `-Migrate` never touches a repository; if one needs moving, it tells
 you the commands to run.
 
-### Step 3: Approve the `parley` server again
+### Step 3: Your server approvals move with it
 
 Claude Code asks before it starts a server from a repository's `.mcp.json`, and remembers your
 answer by the server's name. The old names were `parley-acme` and the like; the new one is
-`parley`. So the first time you open a moved repository, Claude Code may ask you to approve the
-`parley` server. Say yes.
+`parley`. The move renames your answers for you, in the two places Claude Code keeps them: the
+repository's `.claude/settings.local.json`, and that folder's entry in your `~/.claude.json`
+(inside `CLAUDE_CONFIG_DIR` if you set it). The plan shows each change first, with a line like
+`will edit: .claude/settings.local.json, enabledMcpjsonServers: parley-acme -> parley`.
 
-If a settings file approves servers by name, in `enabledMcpjsonServers`, it must list `parley`
-instead of `parley-acme`. The plan tells you which file, with a line like `approve the parley
-server in .claude/settings.json, which lists parley-acme in enabledMcpjsonServers`. A file that
-lists `parley` in `disabledMcpjsonServers` stops the move for that repository, because the new
-entry would never start; take it out first.
+- If you approved an old name, `parley` is approved instead, so you are not asked again.
+- If you turned an old name down, `parley` stays turned down.
+- If you never approved an old name, nothing is added.
+- If you had already decided about `parley` itself, that is left as you set it.
+
+Only the lists of approved and turned-down servers change. Everything else in those files stays as
+it was. A file the move cannot read cleanly is not touched, and the plan says so; approve the
+`parley` server when Claude Code asks. If a Claude Code session is open while the move runs, it can
+write its own copy of `~/.claude.json` back, and then it asks you once more.
+
+Another settings file that approves servers by name, such as a committed `.claude/settings.json`,
+is not edited. The plan names it, with a line like `approve the parley server in
+.claude/settings.json, which lists parley-acme in enabledMcpjsonServers`. A file that lists
+`parley` in `disabledMcpjsonServers` stops the move for that repository, because the new entry
+would never start; take it out first.
 
 ### Step 4: Allow the tools again
 

@@ -1385,7 +1385,8 @@ if (verb == "enroll")
         string.IsNullOrWhiteSpace(brokerAddress) ? null : brokerAddress,
         moveEntries,
         applyMove,
-        ClientSettings()).ConfigureAwait(false);
+        ClientSettings(),
+        ClientState()).ConfigureAwait(false);
 }
 
 // **`parley up` with no project named is this machine's one node** (SPEC.md §4.1.2): a loop for every project its Agents
@@ -1789,6 +1790,19 @@ static string? ClientSettings()
         : Path.Combine(home, ".claude");
 
     return folder is null ? null : Path.Combine(folder, "settings.json");
+}
+
+// The person's Claude Code state file, where it records which of a folder's .mcp.json servers they approved. `enroll
+// --move` renames an approval of an old entry there (owner, 2026-12-01). It is ~/.claude.json, or .claude.json inside
+// CLAUDE_CONFIG_DIR when that is set, which is where Claude Code keeps it then.
+static string? ClientState()
+{
+    var configured = Environment.GetEnvironmentVariable("CLAUDE_CONFIG_DIR");
+    var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+
+    return !string.IsNullOrWhiteSpace(configured) ? Path.Combine(configured, ".claude.json")
+        : string.IsNullOrWhiteSpace(home) ? null
+        : Path.Combine(home, ".claude.json");
 }
 
 // Consumes an option and its value from the argument list, or returns null.

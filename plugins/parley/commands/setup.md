@@ -137,11 +137,15 @@ does it. `parley enroll <folder> --move [--apply]` does the same for one reposit
 run it too (`install.ps1 -Migrate -Yes`, or `install.sh --migrate --yes`).
 
 The move rewrites `.mcp.json` to the plain shape above. That is a change to a tracked file, so
-commit it. It never edits anybody's Claude Code settings, but it lists what to change there:
+commit it. It also renames the user's server approvals where Claude Code keeps them, so they are
+not asked again: in the repository's `.claude/settings.local.json` and that folder's entry in
+`~/.claude.json`, an approved `parley-acme` becomes `parley`, and a turned-down one leaves `parley`
+turned down. It adds no approval the user did not have, and the plan shows each change first.
+Everything else it lists for the user to change:
 
 - a tool permission such as `mcp__parley-acme__*` must be allowed again as `mcp__parley__*`;
-- an `enabledMcpjsonServers` that names `parley-acme` must name `parley` instead, or the server is
-  not approved;
+- an `enabledMcpjsonServers` in another settings file, such as `.claude/settings.json`, that names
+  `parley-acme` must name `parley` instead, or the server is not approved;
 - a `disabledMcpjsonServers` that names `parley` stops the move until it is taken out.
 
 **The `owns` line is not written by enrolling, and not by you.** Once the agent attaches, Parley

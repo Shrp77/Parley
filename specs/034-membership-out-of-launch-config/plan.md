@@ -13,7 +13,7 @@ A repository's `.mcp.json` shrinks to an identity and one `parley` entry. Each m
 2. **Enrolling needs no project.** `--into` does both in one line, so the one-project case stays one command.
 3. **Store rows do not get shorter (corrects what I said when you chose where the registry lives).** Nothing is enrolled through them any more, but each column is still used. Dropping any is a table rebuild on live stores, for little. See `research.md` R3.
 4. **One node per machine,** in place of #103's `parley-node-<project>`, because a checkout in two projects must be one process. See R4.
-5. **The move reports old permission rules and does not edit them.** After it, `mcp__parley-acme__*` stops matching and a person re-allows `mcp__parley__*`. Rules cannot be written to match both.
+5. **The move reports old permission rules and does not edit them.** After it, `mcp__parley-acme__*` stops matching and a person re-allows `mcp__parley__*`. Rules cannot be written to match both. **Server approvals are the exception (the owner, 2026-12-01: "yes"):** the move renames an approved or turned-down `parley-<project>` to `parley` in `enabledMcpjsonServers` and `disabledMcpjsonServers`, in the repository's `.claude/settings.local.json` and that folder's entry in `~/.claude.json`, so the person is not asked again. It never adds an approval the person did not have, keeps `parley` turned down where an old name was, says each change in the plan first, and leaves a file it cannot read cleanly untouched and says so. See research R10.
 6. **Until the move runs on a machine, its agents are told they are not enrolled.** Approved, and the owner added an install option that does the move in place: `install.ps1 -Migrate`, `install.sh --migrate`. It runs before the broker and node restart, so using it leaves no gap (FR-022a).
 7. **A line for an agent on another machine stays pending until accepted on that machine.** Auto Accept on the broker's machine cannot apply it. True on `main` today, but it is the main path of your example. See R8.
 8. **The smoke run goes first, as its own PR.** You chose to keep it in #103 before #103 paused.
@@ -52,7 +52,9 @@ decided by hand:
 - **`parley up` with no project named joins every project in the registry** (`MachineNode`), and `--project` or an address
   still runs the one loop it names. `PARLEY_PROJECT` narrows it too, as it narrows every command; a repository the command
   runs in, or the only project on the machine, does not. `up --broker <address>` with no project keeps today's loop that
-  announces every agent in any project; it is not yet asked which project the broker serves.
+  announces every agent in any project; it is not yet asked which project the broker serves. **The owner, 2026-12-01:
+  "don't care, no-one is using this feature yet".** So the node does not confirm a broker address at first join, and
+  nothing is built for it.
 - **Two addresses for one project, or an address beside an inclusion this machine's own project answers, join neither.**
   The node says so once and joins the rest. Nothing in SPEC settles which address would be right.
 - **`serve --with-node` joins only the projects it does not serve itself**, by name. A project this machine describes and
@@ -155,7 +157,7 @@ Each is a separately reviewable step. 0 and 1 are separate PRs; the rest land to
 6. **Enrolment and surfaces**, then `LaunchKey` removed.
 7. **The move**, and a dry run on a copy of real data.
 8. **Install migrate option, plugin, docs including the upgrade guide, install scripts, agent-only**.
-9. **Review gate.** The owner decides how far it goes.
+9. **Review gate.** The owner decides how far it goes. **Decided, 2026-12-01: the gate covers all of 034's changes**, every commit on this branch, not only what changed since the last review.
 
 ## Risks
 
