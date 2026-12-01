@@ -79,8 +79,9 @@ whether to speak at all: a payload naming no event is answered with silence, wit
 being asked anything, whatever is waiting. A recipe that left it out would return the reassuring
 answer on every run, which is the failure this check exists to catch.
 
-Silence means nothing is waiting. An error means the hook would have been silent for the wrong
-reason.
+Silence means no mail is waiting. An error means the hook would have been silent for the wrong
+reason. Work still waiting on the agent is told only when it is about to finish, so to check that,
+send `"hook_event_name":"Stop"` instead.
 
 ## Why there is a second setup command
 
