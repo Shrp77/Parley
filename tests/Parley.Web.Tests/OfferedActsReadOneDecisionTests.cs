@@ -115,24 +115,227 @@ public sealed partial class OfferedActsReadOneDecisionTests
         Assert.Equal("GraphMenus.Agent", Enclosing(Source, Source.IndexOf("Posts", StringComparison.Ordinal)));
     }
 
+    [Fact]
+    public void The_scan_names_the_member_a_read_is_in_and_not_the_last_method_before_it()
+    {
+        // A property or a field declared after a method is its own member (lens 3 on #120), a lambda's braces do not end a
+        // method early, and a brace in a string or a comment counts for nothing.
+        const string Source = """
+            public static class GraphMenus
+            {
+                public static IReadOnlyList<GraphEntry> TaskPage(WorkingAgent agent)
+                {
+                    var text = "}}{";
+                    // }
+                    return agent.Tasks.Select(t => { return t; }).Where(t => t.Posts is null).ToList();
+                }
+
+                public static int Count => agent.Posts.Count;
+
+                private static readonly int Field = agent.Posts.Count;
+
+                public static (List<AgentPost> Rows, int N) Pair(WorkingAgent agent) { return default; }
+            }
+            """;
+        int At(string marker, int skip = 0)
+        {
+            var at = -1;
+
+            for (var i = 0; i <= skip; i++)
+            {
+                at = Source.IndexOf(marker, at + 1, StringComparison.Ordinal);
+            }
+
+            return at;
+        }
+
+        Assert.Equal("GraphMenus.TaskPage", Enclosing(Source, At("Posts")));
+        Assert.Equal("GraphMenus.Count", Enclosing(Source, At("Posts", 1)));
+        Assert.Equal("GraphMenus.Field", Enclosing(Source, At("Posts", 2)));
+        Assert.Equal("GraphMenus.Pair", Enclosing(Source, At("AgentPost")));
+
+        // Between members is in none, so a read there is found; a type is never taken for a member.
+        Assert.Null(Enclosing(Source, At("\n\n    public static int")));
+        Assert.DoesNotMatch(MemberDeclaration(), "public sealed record GraphEntry(string Label, string Href);");
+        Assert.DoesNotMatch(MemberDeclaration(), "public static class GraphMenus\n{");
+    }
+
     /// <summary>A read of an agent's rows: its <c>Posts</c>, or a row by its type.</summary>
     [GeneratedRegex(@"\bPosts\b|\bAgentPost\b")]
     private static partial Regex RowRead();
 
-    [GeneratedRegex(@"\b(?:class|record|struct)\s+(\w+)")]
+    [GeneratedRegex(@"\b(?:class|record|struct|interface)\s+(\w+)")]
     private static partial Regex TypeDeclaration();
 
-    [GeneratedRegex(@"^\s*(?:(?:public|private|internal|protected|static|async|override|sealed)\s+)+[\w<>\[\]?,\s().]*?\b(\w+)\s*\(", RegexOptions.Multiline)]
+    /// <summary>A method, property or field: modifiers with an access modifier among them, a type, a name, then what opens
+    /// its body or ends it. Local functions carry no access modifier, so a read in one counts for its method.</summary>
+    [GeneratedRegex(
+        @"^[ \t]*(?=[^\n]*\b(?:public|private|internal|protected)\b)(?>(?:(?:public|private|internal|protected|static|readonly|async|override|sealed|virtual|abstract|new|partial|required|const|extern|volatile)\s+)+)(?!(?:class|record|struct|interface|enum|delegate)\b)[\w<>\[\]?,.() ]+?\s+(\w+)\s*(?=\(|\{|=>|=|;)",
+        RegexOptions.Multiline)]
     private static partial Regex MemberDeclaration();
 
-    /// <summary>The type and member a position falls in, as <c>Type.Member</c>: the last of each declared before it.</summary>
+    /// <summary>The type and member a position falls in, as <c>Type.Member</c>, each the innermost whose extent holds it, or
+    /// null where it is in no member (markup, a constructor, or between members).</summary>
     private static string? Enclosing(string text, int at)
     {
-        var before = text[..at];
-        var type = TypeDeclaration().Matches(before).LastOrDefault()?.Groups[1].Value;
-        var member = MemberDeclaration().Matches(before).LastOrDefault()?.Groups[1].Value;
+        var code = Blanked(text);
 
-        return type is null || member is null ? null : $"{type}.{member}";
+        static (int Start, int End, string Name)? Innermost(IEnumerable<Match> declarations, string code, int at) =>
+            declarations
+                .Select(m => (Start: m.Index, End: Extent(code, m.Index + m.Length), Name: m.Groups[1].Value))
+                .Where(d => d.Start <= at && at < d.End)
+                .OrderByDescending(d => d.Start)
+                .Cast<(int, int, string)?>()
+                .FirstOrDefault();
+
+        var type = Innermost(TypeDeclaration().Matches(code), code, at);
+        var member = Innermost(MemberDeclaration().Matches(code), code, at);
+
+        return type is null || member is null || member.Value.Start < type.Value.Start ? null : $"{type.Value.Name}.{member.Value.Name}";
+    }
+
+    /// <summary>Where a declaration ends: at the brace that closes its body, or at the semicolon that ends an expression
+    /// body, an initialiser or a positional record, counting brackets of every kind.</summary>
+    private static int Extent(string code, int from)
+    {
+        var depth = 0;
+        var expression = false;
+
+        for (var i = from; i < code.Length; i++)
+        {
+            switch (code[i])
+            {
+                case '(' or '[':
+                    depth++;
+                    break;
+                case ')' or ']':
+                    depth--;
+                    break;
+                case '{':
+                    depth++;
+                    break;
+                case '}':
+                    depth--;
+
+                    if (depth == 0 && !expression)
+                    {
+                        return i + 1;
+                    }
+
+                    break;
+                case '=' when depth == 0 && !expression:
+                    expression = true;
+                    break;
+                case ';' when depth == 0:
+                    return i + 1;
+            }
+        }
+
+        return code.Length;
+    }
+
+    /// <summary>The source with every comment, string and character literal made spaces, so its brackets can be counted.</summary>
+    private static string Blanked(string text)
+    {
+        var code = text.ToCharArray();
+        var i = 0;
+
+        void Blank(int from, int to)
+        {
+            for (var k = from; k < to && k < code.Length; k++)
+            {
+                if (code[k] != '\n')
+                {
+                    code[k] = ' ';
+                }
+            }
+        }
+
+        while (i < text.Length)
+        {
+            if (text.AsSpan(i).StartsWith("//"))
+            {
+                var end = text.IndexOf('\n', i);
+                end = end < 0 ? text.Length : end;
+                Blank(i, end);
+                i = end;
+            }
+            else if (text.AsSpan(i).StartsWith("/*"))
+            {
+                var end = text.IndexOf("*/", i + 2, StringComparison.Ordinal);
+                end = end < 0 ? text.Length : end + 2;
+                Blank(i, end);
+                i = end;
+            }
+            else if (text[i] == '"' || (text[i] is '$' or '@' && i + 1 < text.Length && text[i + 1] is '"' or '$' or '@'))
+            {
+                var start = i;
+                var verbatim = false;
+
+                while (i < text.Length && text[i] is '$' or '@')
+                {
+                    verbatim |= text[i] == '@';
+                    i++;
+                }
+
+                var quotes = 0;
+
+                while (i < text.Length && text[i] == '"')
+                {
+                    quotes++;
+                    i++;
+                }
+
+                if (quotes >= 3)
+                {
+                    var close = new string('"', quotes);
+                    var end = text.IndexOf(close, i, StringComparison.Ordinal);
+                    i = end < 0 ? text.Length : end + quotes;
+                }
+                else if (quotes == 2)
+                {
+                    // An empty string.
+                }
+                else
+                {
+                    while (i < text.Length)
+                    {
+                        if (!verbatim && text[i] == '\\')
+                        {
+                            i += 2;
+                        }
+                        else if (text[i] == '"' && verbatim && i + 1 < text.Length && text[i + 1] == '"')
+                        {
+                            i += 2;
+                        }
+                        else if (text[i] == '"')
+                        {
+                            i++;
+                            break;
+                        }
+                        else
+                        {
+                            i++;
+                        }
+                    }
+                }
+
+                Blank(start, i);
+            }
+            else if (text[i] == '\'')
+            {
+                var end = text[i + 1] == '\\' ? text.IndexOf('\'', i + 3) : i + 2;
+                end = end < 0 ? text.Length : end + 1;
+                Blank(i, end);
+                i = end;
+            }
+            else
+            {
+                i++;
+            }
+        }
+
+        return new string(code);
     }
 
     private static string RepositoryPath(string relative)

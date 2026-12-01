@@ -247,13 +247,19 @@ each exchange with its conversation, number, ask and wait, and each link goes to
   across every project that serves it, whatever the filter chose, and never from one project's row: its rows are one
   process (SPEC.md §4.1.1). Start it (FR-016) is offered in no project while any row is frozen, open outside Parley or
   left running by a node that is gone, or while its process runs in any. Stop after its turn is offered while its process
-  runs, Parley started it and a node holds it, in a project whose own row is not frozen. Restart after its turn is offered
-  where Stop is, and never while any row is frozen, since a restart asked where its own row is free would run the one
-  process against the person's freeze (SPEC.md §14). Freeze or Unfreeze is offered once for each project, from that
-  project's row, as a freeze is kept. The links (its page, Send it a Request, what it is responsible for, its
-  conversations) open in a project the filter leaves, the one it is at work in first, then where it owes the most, and
-  name that project where the agent serves several. The agent's box and its fold are keyed by its identity and machine,
-  so the filter cannot change them. (Lens 1, rounds 1 to 3 on #120.)
+  runs, Parley started it and a node holds it (no row says open outside Parley or left running), in a project whose own
+  row is not frozen. Restart after its turn is offered where Stop is, and never while any row is frozen, since a restart
+  asked where its own row is free would run the one process against the person's freeze (SPEC.md §14). While any project
+  the console serves could not be read in full, its registry or its work, neither Start nor Restart is offered for any
+  agent, because a freeze there is not known; Stop is kept, and the menu and the Held-up card say in one line which project
+  could not be read, so a freeze there is not known, linking to the agent's own page. Freeze or Unfreeze is offered once
+  for each project, from that project's row, as a freeze is kept. The links (its page, Send it a Request, what it is
+  responsible for, its conversations) open in a project the filter leaves, chosen in this order: the one it is working in,
+  then the best presence rank, then where it owes the most, then by name; they name that project where the agent serves
+  several. The agent's box and its fold are keyed by its identity and machine, so the filter cannot change them. (Lens 1,
+  rounds 1 to 4 on #120.)
+- **FR-027**: All Agents opened inside a project, with nothing held up there, MUST say that nothing is held up; it says
+  that nothing matches only when the person chose a project or a search.
 - **FR-026**: A conversation's name MUST be drawn with each control character neutralised, on the graph, its menus, its
   list and Held-up work, as an ask is; its links keep the name as sent.
 

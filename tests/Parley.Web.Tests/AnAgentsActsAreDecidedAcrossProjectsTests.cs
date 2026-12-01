@@ -220,6 +220,55 @@ public sealed class AnAgentsActsAreDecidedAcrossProjectsTests
         Assert.Contains($"data-pg-fold=\"{key}\" aria-expanded=\"false\"", folded, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("")]
+    [InlineData("shop")]
+    public async Task While_a_project_cannot_be_read_neither_surface_offers_start_or_restart_and_each_says_why(string filter)
+    {
+        // Warehouse's registry cannot be read, so whether orders is frozen there is not known (lens 1, round 4 on #120).
+        using var running = new TwoProjectConsole();
+        var key = Script(running, Wire.AgentPresence.Running);
+        running.Warehouse.FailsOn = "DescribeRegistry";
+
+        using var startable = new TwoProjectConsole();
+        var startableKey = Script(startable, Wire.AgentPresence.Startable);
+        startable.Warehouse.FailsOn = "DescribeRegistry";
+
+        const string Why = "warehouse could not be read, so a freeze there is not known. See its page";
+        var (menu, listed) = AgentMenus(await GraphAsync(running, filter), key);
+        var (startMenu, startListed) = AgentMenus(await GraphAsync(startable, filter), startableKey);
+        var card = await CardAsync(startable, filter);
+
+        foreach (var drawn in new[] { menu, listed })
+        {
+            Assert.DoesNotContain("action=restart", drawn, StringComparison.Ordinal);
+            Assert.Contains(Act("shop", "stop"), drawn, StringComparison.Ordinal);
+            Assert.Contains(Why, WebUtility.HtmlDecode(drawn), StringComparison.Ordinal);
+        }
+
+        foreach (var drawn in new[] { startMenu, startListed, card })
+        {
+            Assert.DoesNotContain("action=start", drawn, StringComparison.Ordinal);
+            Assert.Contains(Why, WebUtility.HtmlDecode(drawn), StringComparison.Ordinal);
+            Assert.Contains("href=\"/Projects/Agent?project=shop&amp;agent=orders%40pc\"", drawn, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public async Task Held_up_work_opened_inside_a_project_with_nothing_held_up_says_nothing_is_held_up()
+    {
+        // The project the page is in is where it is, not a filter the person chose.
+        using var console = new TwoProjectConsole();
+        using var client = console.CreateClient();
+
+        var inside = await client.GetStringAsync(new Uri("/?tab=agents&project=shop&by=held&handler=HeldUp", UriKind.Relative), Ct);
+        var filtered = await client.GetStringAsync(new Uri("/?tab=agents&by=held&handler=HeldUp&scope=shop", UriKind.Relative), Ct);
+
+        Assert.Contains("Nothing is held up.", inside, StringComparison.Ordinal);
+        Assert.DoesNotContain("No held-up work matches these filters.", inside, StringComparison.Ordinal);
+        Assert.Contains("No held-up work matches these filters.", filtered, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task A_conversations_name_is_drawn_with_its_control_characters_neutralised_on_the_graph_and_held_up_work()
     {

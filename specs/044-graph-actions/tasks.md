@@ -74,6 +74,7 @@ off by default, that also lists the calm cases, drawn as calm and remembered by 
 - [x] T036 Screenshot steps (website open outside Parley; Close without answering; the switch on desktop, tablet and phone; By state's link on all three; the Inbox after a close) in tools/Parley.Screens/rounds/044-graph-actions/
 - [x] T037 Mutate each new guard and watch its test fail; unit and smoke runs; hygiene check
 - [x] T038 One agent-wide decision of what an agent may be offered (`AgentOffers`, FR-025), read by every act on the graph's menu, its list and Held-up work; boxes and folds keyed by `WorkingAgent.Key`; conversation names neutralised where drawn (FR-026); tests in tests/Parley.Client.Tests/WorkNowStallTests.cs, tests/Parley.Web.Tests/AnAgentsActsAreDecidedAcrossProjectsTests.cs and tests/Parley.Web.Tests/OfferedActsReadOneDecisionTests.cs
+- [x] T039 No Start or Restart while any project could not be read, said in the menu and on the card (FR-025); Held-up work inside a project with nothing held up says so (FR-027); the scan finds a read's enclosing member by its extent
 
 ## Dependencies
 

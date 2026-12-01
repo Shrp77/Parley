@@ -25,9 +25,11 @@ the agent's name in P, C the conversation, X the exchange, M the Request's messa
 
 Every act is decided once for the agent across every project that serves it, whatever the filter chose
 (`WorkingAgent.Offers`, data-model.md); only Freeze and Unfreeze read one project's row, as a freeze is kept per project.
-Start, Stop and Restart act in the project the decision names. The links act in the agent's home (`AgentOffers.Home`): a
-project the filter left, at work there first, then where it owes the most. Where the agent serves several projects, each
-of these entries ends `in P`.
+Start, Stop and Restart act in the project the decision names. While any project could not be read, neither Start nor
+Restart is offered, and the menu adds one line instead, `<project> could not be read, so a freeze there is not known. See
+its page`, linking to the agent's page; the Held-up card says the same. The links act in the agent's home
+(`AgentOffers.Home`): a project the filter left, chosen in this order: working there, then the best presence rank, then
+where it owes the most, then by name. Where the agent serves several projects, each of these entries ends `in P`.
 
 ## A held or queued exchange
 

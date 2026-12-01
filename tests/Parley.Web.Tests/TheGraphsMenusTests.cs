@@ -230,7 +230,7 @@ public sealed partial class TheGraphsMenusTests
     public void Start_is_for_a_stalled_agent_only_whatever_its_row_says()
     {
         var post = new Parley.Client.Views.AgentPost("alpha", "orders@pc", Frozen: false);
-        var offers = new Parley.Client.Views.AgentOffers(post, post, null, null, Frozen: false, Projects: 1);
+        var offers = new Parley.Client.Views.AgentOffers(post, post, null, null, Frozen: false, Projects: 1, Unread: []);
         var now = new Parley.Client.Views.AgentNow("idle", 1);
         var stall = new Parley.Client.Views.AgentStall(1, "not running", "■", Alarm: true);
 
@@ -240,6 +240,14 @@ public sealed partial class TheGraphsMenusTests
         Assert.Null(Parley.Web.Pages.GraphMenus.Start(Agent(offers, null)));
         Assert.Equal("/Projects/Act?project=alpha&action=start&subject=orders%40pc", Parley.Web.Pages.GraphMenus.Start(Agent(offers, stall))?.Href);
         Assert.Null(Parley.Web.Pages.GraphMenus.Start(Agent(offers with { Start = null }, stall)));
+
+        // A task named in a project the agent's rows do not list opens the agent's own page, in its home.
+        Assert.Equal(
+            "/Projects/Agent?project=alpha&agent=orders%40pc",
+            Parley.Web.Pages.GraphMenus.TaskPage(Agent(offers, null) with { TasksProject = "gone" }));
+        Assert.Equal(
+            Parley.Web.Pages.GraphMenus.AgentPage(Agent(offers, null)),
+            Parley.Web.Pages.GraphMenus.TaskPage(Agent(offers, null) with { TasksProject = "gone" }));
     }
 
     [Fact]

@@ -83,10 +83,11 @@ so the branch is 0.66.1, and the owner's later decisions (R8 to R11) ship in the
 `Projects/Act?action=start`, which describes the act and asks. It is decided once for the agent, across every project
 that serves it, whatever the filter chose (`AgentOffers.Start`): no project's row may be frozen (SPEC.md §10.2 refuses a
 start for a frozen agent, and the rows are one process, so a start asked where its own row is free would run it against
-the person's freeze; Unfreeze is in the menu), open outside Parley or left running by a node that is gone, and no
-process may be running in any of them. It is then offered in the first project whose row can ask a start (presence
+the person's freeze; Unfreeze is in the menu), open outside Parley or left running by a node that is gone, no process
+may be running in any of them, and every project the console serves must have been read in full, since a project that
+could not be read may hold a freeze. It is then offered in the first project whose row can ask a start (presence
 `Startable`, not retired): the home, then the projects chosen, then the rest. Stop and Restart are decided the same way
-(`AgentOffers.Stop`, `AgentOffers.Restart`; Restart never while any row is frozen). One function (`GraphMenus.Start`)
+(`AgentOffers.Stop`, `AgentOffers.Restart`; Restart never while any row is frozen or a project is unread). One function (`GraphMenus.Start`)
 makes the entry for the graph's menu, its list and the Held-up work view.
 
 **Alternatives considered**: the agent's page's own rule, which offers Start to a stranded agent and to one open outside

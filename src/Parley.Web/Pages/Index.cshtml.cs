@@ -559,7 +559,11 @@ public sealed class IndexModel(BrokerDirectory directory, SeatBook seats) : Page
     {
         var (agents, problems, now) = await HeldUpAsync(calm).ConfigureAwait(false);
 
-        return Partial("_HeldUp", new HeldUpView(agents, problems, now, !string.IsNullOrEmpty(Scope) || !string.IsNullOrWhiteSpace(Q), calm));
+        // Opened inside a project, the scope is where the page is, not a filter the person chose, so an empty view there says
+        // nothing is held up rather than that nothing matches.
+        var filtered = (InProject is null && !string.IsNullOrEmpty(Scope)) || !string.IsNullOrWhiteSpace(Q);
+
+        return Partial("_HeldUp", new HeldUpView(agents, problems, now, filtered, calm));
     }
 
     /// <summary>How many agents are holding up work, for the By state view's link to Held-up work.</summary>

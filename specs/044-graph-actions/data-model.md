@@ -42,15 +42,16 @@ holds it; the graph's menu, its list and Held-up work read every act from it.
 
 | Field | Meaning |
 |---|---|
-| `Home` | Where its page, the Request form, what it is responsible for and its conversations open: a project the filter left, at work there first, then where it owes the most. Each link names it when the agent serves several projects. |
-| `Start` | Where Start it is offered, or null. Only a stalled agent, with no process running in any project, and no row frozen, open outside Parley or left running by a node that is gone. The project is the first whose row can ask a start: the home, then the projects chosen, then the rest. |
-| `Stop` | Where Stop after its turn is offered, or null. Its process runs, Parley started it and a node holds it (no row open outside Parley or left running), in the first project whose own row is not frozen, in the same order. |
-| `Restart` | Where Stop is, and null when any row is frozen. |
+| `Home` | Where its page, the Request form, what it is responsible for and its conversations open: a project the filter left, chosen in this order: working there, then the best presence rank, then where it owes the most, then by name. Each link names it when the agent serves several projects. |
+| `Start` | Where Start it is offered, or null. Only a stalled agent, with no process running in any project, no row frozen, open outside Parley or left running by a node that is gone, and every project read in full. The project is the first whose row can ask a start: the home, then the projects chosen, then the rest. |
+| `Stop` | Where Stop after its turn is offered, or null. Its process runs, Parley started it and a node holds it (no row open outside Parley or left running), in the first project whose own row is not frozen, in the same order. Kept while a project could not be read. |
+| `Restart` | Where Stop is, and null when any row is frozen or any project could not be read. |
 | `Frozen` | Whether any row is frozen. |
 | `Projects` | How many projects serve it. |
+| `Unread` | Every project the console serves that could not be read in full, its registry or its work. A freeze there is not known, so while there is one, no agent is offered Start or Restart, and `Unknown` says so in one line (`warehouse could not be read, so a freeze there is not known`), drawn with a link to the agent's page. |
 
-`WorkingAgent.Key` is `identity@machine`, or the name where no identity was presented. The agent's fold and its boxes
-are found by it, so neither changes with the filter.
+`WorkingAgent.Key` is `identity@machine`, or the name where no identity was presented: the one key rows are grouped by.
+The agent's fold and its boxes are found by it, so neither changes with the filter.
 
 ## Held-up work (web)
 

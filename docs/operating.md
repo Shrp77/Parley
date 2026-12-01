@@ -160,7 +160,12 @@ phone it is under *More*.
 - Select any box (click it, tap it, or focus it and press Enter or Space) to open its menu: links
   to the pages that act on it. For an agent that is its page, a request to it, what it is
   responsible for, its conversations, Stop and Restart where Parley started it, Start where a
-  stalled one can be started, and Freeze or Unfreeze. For a piece of work it is its
+  stalled one can be started, and Freeze or Unfreeze. One agent in several projects is one
+  program, so what its menu offers is decided from all of them, whatever the filter shows. Start
+  and Restart are not offered while it is frozen in any project, or while any project could not
+  be read, because a freeze there would not be known; the menu then says which project and points
+  to the agent's page. Freeze or Unfreeze is offered once for each project. Where it serves more
+  than one project, each link says which project it opens in. For a piece of work it is its
   conversation at that exchange, moving it, or a new conversation spun off from it. A background
   task offers the link the agent gave and the agent's page; Parley's own box offers the Inbox
   and each project's health. Nothing happens from the menu itself: a link that changes

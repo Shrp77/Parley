@@ -518,6 +518,122 @@ public sealed class WorkNowStallTests
         Assert.False(WorkNow.IsAgentKey("@pc"));
     }
 
+    /// <summary>orders, one identity, in alpha as <paramref name="alpha"/> owing exchange 5, and in beta as
+    /// <paramref name="beta"/>.</summary>
+    private static WorkingAgent AcrossTwo(AgentRecord alpha, AgentRecord beta, params WorkInput[] more)
+    {
+        var identity = AgentIdentity.Mint();
+
+        return Assert.Single(WorkNow.Build(
+            [
+                new WorkInput("alpha", [alpha with { Identity = identity }], [], null, [Edge("billing@pc", "orders@pc", 5)]),
+                new WorkInput("beta", [beta with { Identity = identity }], [], null, []),
+                .. more,
+            ],
+            Now).Working);
+    }
+
+    [Fact]
+    public void A_process_one_project_says_is_left_running_by_a_gone_node_is_offered_no_stop_in_another()
+    {
+        // Alpha's row says a node holds it; beta's says the node that started it is gone. Nothing would stop it at its turn's
+        // end, so no Stop is offered anywhere; the agent's page offers Kill.
+        var drawn = AcrossTwo(Agent("orders@pc", Idle), Agent("orders@pc", Idle, unsupervised: true));
+
+        Assert.Null(drawn.Offers.Stop);
+        Assert.Null(drawn.Offers.Restart);
+    }
+
+    [Fact]
+    public void A_process_running_under_a_node_in_one_project_is_offered_no_start_where_another_says_one_can_be_asked()
+    {
+        // Rows are read from two brokers at different moments: alpha says a start can be asked, beta that its process runs.
+        var drawn = AcrossTwo(Agent("orders@pc", Idle, AgentPresence.Startable), Agent("orders@pc", Idle));
+
+        Assert.NotNull(drawn.Stalled);
+        Assert.Null(drawn.Offers.Start);
+    }
+
+    [Fact]
+    public void A_process_one_project_says_is_left_running_is_offered_no_start_where_another_says_one_can_be_asked()
+    {
+        // Beta's row says left running by a node that is gone, read when beta no longer counts it connected; a start asked in
+        // alpha would put a second model in the checkout.
+        var drawn = AcrossTwo(
+            Agent("orders@pc", Idle, AgentPresence.Startable), Agent("orders@pc", Idle, AgentPresence.Startable, unsupervised: true));
+
+        Assert.NotNull(drawn.Stalled);
+        Assert.Null(drawn.Offers.Start);
+    }
+
+    [Fact]
+    public void Its_links_open_where_it_owes_the_most_when_nothing_else_tells_its_rows_apart()
+    {
+        var identity = AgentIdentity.Mint();
+        var inputs = new[]
+        {
+            new WorkInput("alpha", [Agent("orders@pc", Idle) with { Identity = identity }], [], null, [Edge("billing@pc", "orders@pc", 5)]),
+            new WorkInput(
+                "beta",
+                [Agent("orders@pc", Idle) with { Identity = identity }],
+                [],
+                null,
+                [Edge("billing@pc", "orders@pc", 6), Edge("billing@pc", "orders@pc", 7), Edge("billing@pc", "orders@pc", 8), Edge("billing@pc", "orders@pc", 9)]),
+        };
+
+        Assert.Equal("beta", Assert.Single(WorkNow.Build(inputs, Now).Working).Offers.Home.Project);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void While_a_project_cannot_be_read_no_start_or_restart_is_offered_and_stop_is(bool registry)
+    {
+        // A freeze in gamma is not known, whether its registry or only its work could not be read (lens 1, round 4 on #120).
+        var gamma = new WorkInput("gamma", registry ? null : [], [], "the broker did not answer", null);
+
+        var idle = AcrossTwo(Agent("orders@pc", Idle), Agent("orders@pc", Idle), gamma);
+        var startable = AcrossTwo(Agent("orders@pc", Idle, AgentPresence.Startable), Agent("orders@pc", Idle, AgentPresence.Startable), gamma);
+
+        Assert.Null(idle.Offers.Restart);
+        Assert.Equal("alpha", idle.Offers.Stop?.Project);
+        Assert.Null(startable.Offers.Start);
+        Assert.Equal(["gamma"], idle.Offers.Unread);
+        Assert.Equal("gamma could not be read, so a freeze there is not known", idle.Offers.Unknown);
+
+        // Read in full, both are offered and nothing is said.
+        var read = AcrossTwo(Agent("orders@pc", Idle), Agent("orders@pc", Idle));
+        Assert.Equal("alpha", read.Offers.Restart?.Project);
+        Assert.Null(read.Offers.Unknown);
+        Assert.Equal("alpha", AcrossTwo(Agent("orders@pc", Idle, AgentPresence.Startable), Agent("orders@pc", Idle, AgentPresence.Startable)).Offers.Start?.Project);
+    }
+
+    [Fact]
+    public void Several_projects_that_cannot_be_read_are_named_in_one_line()
+    {
+        var drawn = AcrossTwo(
+            Agent("orders@pc", Idle),
+            Agent("orders@pc", Idle),
+            new WorkInput("gamma", null, [], "down", null),
+            new WorkInput("delta", null, [], "down", null),
+            new WorkInput("epsilon", null, [], "down", null));
+
+        Assert.Equal("delta, epsilon and gamma could not be read, so a freeze there is not known", drawn.Offers.Unknown);
+    }
+
+    [Fact]
+    public void A_key_is_read_back_only_as_it_is_written()
+    {
+        var identity = AgentIdentity.Mint().ToString();
+
+        Assert.True(WorkNow.IsAgentKey($"{identity}@pc"));
+
+        // An identity read leniently would find no agent and keep a fold that cannot be undone from the picture.
+        Assert.False(WorkNow.IsAgentKey($"{identity.ToUpperInvariant()}@pc"));
+        Assert.False(WorkNow.IsAgentKey($"{identity}@"));
+        Assert.False(WorkNow.IsAgentKey(null));
+    }
+
     [Fact]
     public void A_conversations_name_is_drawn_with_its_control_characters_neutralised_and_kept_whole_for_its_link()
     {
