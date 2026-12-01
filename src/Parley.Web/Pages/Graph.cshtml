@@ -103,7 +103,7 @@
 
     @foreach (var problem in picture.Problems)
     {
-        <p class="pg-note" role="status"><strong>@problem.Project</strong> @(problem.Unreachable ? "project, unreachable." : "project, could not be read in full.") @problem.Problem</p>
+        <p class="pg-note" role="status"><strong>@problem.Project</strong> @(problem.Unreachable ? "project, unreachable." : "project, could not be read in full.") @Parley.Core.HistoryText.Neutralised(problem.Problem)</p>
     }
 
     @if (picture.Working.Count == 0)

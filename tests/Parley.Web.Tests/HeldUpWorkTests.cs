@@ -345,6 +345,21 @@ public sealed class HeldUpWorkTests
     }
 
     [Fact]
+    public async Task What_a_broker_says_when_it_refuses_a_read_is_drawn_with_its_control_characters_neutralised()
+    {
+        using var console = new TwoProjectConsole();
+        Script(console);
+        console.Warehouse.FailsOn = "DescribeRegistry";
+        console.Warehouse.RefusesWith = "store " + (char)0x202E + "locked" + (char)0x1B + "[31m";
+
+        var said = WebUtility.HtmlDecode(await HeldUpAsync(console));
+
+        Assert.Contains("This project's broker refused the read: store  locked [31m", said, StringComparison.Ordinal);
+        Assert.DoesNotContain(((char)0x202E).ToString(), said, StringComparison.Ordinal);
+        Assert.DoesNotContain(((char)0x1B).ToString(), said, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task All_agents_offers_held_up_work_as_a_third_way_to_list_them()
     {
         using var console = new TwoProjectConsole();

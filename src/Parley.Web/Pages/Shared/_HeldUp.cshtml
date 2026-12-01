@@ -16,7 +16,7 @@
 @foreach (var problem in Model.Problems)
 {
     <p class="held-problem" data-unread="@problem.Project" role="alert"><span class="alarm">@problem.Project:</span>
-        @(problem.Unreachable ? "its agents could not be read." : "not everything it owes could be read.") @problem.Problem</p>
+        @(problem.Unreachable ? "its agents could not be read." : "not everything it owes could be read.") @Parley.Core.HistoryText.Neutralised(problem.Problem)</p>
 }
 @if (alarmed.Count == 0)
 {

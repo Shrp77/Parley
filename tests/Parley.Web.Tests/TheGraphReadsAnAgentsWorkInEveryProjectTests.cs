@@ -194,6 +194,21 @@ public sealed class TheGraphReadsAnAgentsWorkInEveryProjectTests
         Assert.Contains(">Freeze in shop</a>", fragment, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task What_a_broker_says_when_it_refuses_a_read_is_drawn_with_its_control_characters_neutralised()
+    {
+        using var console = new TwoProjectConsole();
+        console.Shop.Registry.Add(Row("billing@pc", AgentIdentity.Mint().ToString(), DateTimeOffset.UtcNow, running: true));
+        console.Warehouse.FailsOn = "DescribeRegistry";
+        console.Warehouse.RefusesWith = "store " + (char)0x202E + "locked" + (char)0x1B + "[31m";
+
+        var said = System.Net.WebUtility.HtmlDecode(await GraphAsync(console));
+
+        Assert.Contains("This project's broker refused the read: store  locked [31m", said, StringComparison.Ordinal);
+        Assert.DoesNotContain(((char)0x202E).ToString(), said, StringComparison.Ordinal);
+        Assert.DoesNotContain(((char)0x1B).ToString(), said, StringComparison.Ordinal);
+    }
+
     private static Wire.RegistryRow Row(string name, string identity, DateTimeOffset now, bool running)
     {
         var row = new Wire.RegistryRow
