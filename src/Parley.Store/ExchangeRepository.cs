@@ -261,9 +261,12 @@ public sealed class ExchangeRepository(SqliteConnection connection)
     /// still one request, opened when its first exchange was.
     /// </para>
     /// <para>
-    /// <b>Paired in code, oldest first.</b> Exchange ids rise with time, so each own request, taken in order, excuses the
-    /// oldest owed exchange before it that is not yet excused. Taking the oldest is what makes the count the most that can
-    /// be excused, so it never tells of an exchange some pairing would have excused.
+    /// <b>Paired in code, oldest first, by message.</b> Work is given when the agent receives the message it must answer,
+    /// which for a question asked back on its own request is the question, not the request. So owed work is placed at
+    /// the last message the agent received on it and an own request at the message that sent it; message ids rise with
+    /// time, and each own request, taken in order, excuses an owed exchange before it that is not yet excused. Taken in
+    /// order like that, the count excuses as many as any pairing could, so it never tells of an exchange some pairing would
+    /// have excused.
     /// </para>
     /// <para>
     /// <b>Not collected yet.</b> A message waiting on the exchange is told as mail, and collecting it comes first.
@@ -279,12 +282,17 @@ public sealed class ExchangeRepository(SqliteConnection connection)
     public async Task<int> CountWorkToCarryOnAsync(AgentName agent, CancellationToken cancellationToken = default)
     {
         // Both kinds in one read, so a collection between two reads cannot pair one snapshot with another. `Owed` is 1 for
-        // work the agent owes and 0 for a request of its own still waiting; `At` orders them, a role Request by its first
-        // exchange.
+        // work the agent owes and 0 for a request of its own still waiting. `At` is a message id, which rises with time:
+        // for owed work, the last message the agent was given on it (a question asked back on its own request is given
+        // when it is asked, not when the request was sent); for its own request, the message that sent it, a role
+        // Request by its first.
         var rows = await _connection.QueryAsync<(string Conversation, long At, long Owed)>(
             new CommandDefinition(
                 """
-                SELECT owed.conversation_id, owed.id, 1
+                SELECT owed.conversation_id,
+                       (SELECT coalesce(max(given.id), 0) FROM messages given
+                         WHERE given.exchange_id = owed.id AND given.to_agent = @Agent),
+                       1
                   FROM exchanges owed
                  WHERE owed.state = 'OPEN' AND owed.owed_by = @Agent
                    AND owed.requester NOT IN (SELECT name FROM agents WHERE adapter = @Facilitator)
@@ -294,7 +302,9 @@ public sealed class ExchangeRepository(SqliteConnection connection)
                           AND waiting.to_agent = @Agent
                           AND waiting.delivered_utc IS NULL)
                 UNION ALL
-                SELECT asked.conversation_id, min(asked.id), 0
+                SELECT asked.conversation_id,
+                       min((SELECT coalesce(min(sent.id), 0) FROM messages sent WHERE sent.exchange_id = asked.id)),
+                       0
                   FROM exchanges asked
                  WHERE asked.state = 'OPEN' AND asked.requester = @Agent AND asked.owed_by <> @Agent
                  GROUP BY asked.conversation_id, coalesce(asked.request_group, 'exchange:' || asked.id);

@@ -3463,7 +3463,7 @@ asks how much is waiting without taking any of it, for a caller that holds no st
 hook saying work is waiting before a turn), and marks nothing delivered. The same answer counts the
 open exchanges whose `owed_by` is the agent (§6) and that it could carry on now: not one whose message
 it has not collected, and not the facilitator's question, and each request of its own that is still
-waiting for an answer excuses one owed exchange in its conversation that was opened before it, a
+waiting for an answer excuses one owed exchange in its conversation that it was given before sending it, a
 Request to a role being one however many it reached (which one it is for is recorded nowhere, so the
 count errs toward telling; two agents that asked each other leave the one that asked first told). A session about to end its turn can then be told it still owes the
 next word on some. Nothing gives it another turn until something new arrives, a surface shows it stopped

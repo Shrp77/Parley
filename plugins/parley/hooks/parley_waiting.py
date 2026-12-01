@@ -39,7 +39,8 @@ It also asks how many open exchanges wait on this agent's next word that it
 could carry on now (``--with-owed``), and tells it only at ``Stop``. The broker
 leaves out an exchange whose message is still uncollected and the facilitator's
 question, and lets each request of the agent's own that is waiting for an answer
-excuse one owed exchange in its conversation. Nothing gives an agent another
+excuse one owed exchange in its conversation, given to it before the request was
+sent. Nothing gives an agent another
 turn until something new arrives, so one that answered the newest message and
 stopped with work left leaves it there until a person notices, and a session a
 person opened reports no turns at all. Held once, like mail, and told the ways out: answer,
@@ -411,7 +412,7 @@ def unfinished(work: int, alone: bool = True) -> str:
     """Say, at Stop, that this agent still owes the next word on open exchanges it could carry on now."""
     # Said only at Stop, because only stopping strands it: while the agent is in a turn it may well be doing the work.
     # A count and never what the exchanges are about, for the reason a message's words never appear here. The broker
-    # lets each request of the agent's own that awaits an answer excuse one owed exchange, so what is counted is work the
+    # lets each request of the agent's own that awaits an answer excuse one owed exchange given before it, so what is counted is work the
     # agent could carry on, and each way out named here moves it or says why it cannot move. None of them hands the next
     # word to somebody who was not asked for anything:
     # a Clarify that only said "pausing" would make the requester look as if it owed an answer, and its own hook would

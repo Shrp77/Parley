@@ -165,6 +165,45 @@ public sealed class WorkToCarryOnTests : IDisposable
     }
 
     [Fact]
+    public async Task A_question_asked_back_after_a_later_request_is_not_excused_by_it()
+    {
+        // Orders asks billing, then inventory; billing then asks back. The question is work given after the request to
+        // inventory, so that request cannot be for it, and orders must be told while billing waits on its answer.
+        var first = await CollectedAsync(Orders, Billing, "rounding", "is the total gross or net?");
+        _ = await CollectedAsync(Orders, Inventory, "rounding", "what does the price table say?");
+
+        await AskBackAsync(first, collected: true);
+
+        Assert.Equal(1, await CountAsync(Orders));
+    }
+
+    [Fact]
+    public async Task A_question_asked_back_on_one_member_of_a_role_request_is_not_excused_by_the_others()
+    {
+        Exchange? asked = null;
+
+        foreach (var member in new[] { Billing, Inventory })
+        {
+            var opened = await _exchanges.TryOpenAsync(
+                Orders, member, T0, MessageIdentity.ComputeRequest(Orders, member, Work.Request("which year?")),
+                "rounding", requestGroup: "g1", cancellationToken: Token);
+
+            Assert.True(opened.Succeeded, $"the fixture's role request to {member} was refused");
+
+            var sent = await _messages.AppendAsync(
+                opened.Exchange!.Id, MessageType.Request, Orders, member, Work.Model, Work.Request("which year?"), T0,
+                cancellationToken: Token);
+
+            Assert.True(await _messages.MarkDeliveredAsync(sent.Message.Id, T0, Token));
+            asked ??= opened.Exchange;
+        }
+
+        await AskBackAsync(asked!, collected: true);
+
+        Assert.Equal(1, await CountAsync(Orders));
+    }
+
+    [Fact]
     public async Task A_request_to_a_role_is_one_request_however_many_it_reached()
     {
         // A Request to a role opens an exchange per member under one request_group (SPEC.md §5.5): it is still one request,

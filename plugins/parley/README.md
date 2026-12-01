@@ -53,8 +53,9 @@ claude --dangerously-load-development-channels server:parley-acme
 ```
 
 Claude Code shows a warning to confirm once per start. Without the flag the events are dropped
-and the hook is all there is, which is why the hook stays. The event carries the same counts the
-hook does and nothing more, for the same reason.
+and the hook is all there is, which is why the hook stays. The event carries counts of the waiting
+mail and nothing more, for the same reason; work still waiting on the agent is told only by the hook,
+when the agent is about to finish.
 
 It reports **counts and never contents**. SPEC.md 13 requires a peer's words to arrive wrapped in
 the envelope that marks them as data rather than instruction, and `parley_inbox` is what applies
