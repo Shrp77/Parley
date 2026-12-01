@@ -82,7 +82,7 @@ public static class ParleyInstructions
         - Do not end your turn while an exchange waits on your next word and you can still work on it.
           Answering the newest message is not the end of the work: carry on until you have answered it,
           reported it blocked, or asked whoever can give what it needs. If you are waiting on that answer,
-          say so in one line before you finish. Nothing gives you another turn until something new
+          or another session of yours is doing the work, say so in one line before you finish. Nothing gives you another turn until something new
           arrives, so stopping silently strands the work.
         - Call parley_inbox when you start work, and whenever you are told work is waiting. What you owe
           comes first. A <channel> event from this server is that telling: it carries only counts, never

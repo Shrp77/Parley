@@ -3463,7 +3463,8 @@ asks how much is waiting without taking any of it, for a caller that holds no st
 hook saying work is waiting before a turn), and marks nothing delivered. The same answer counts the
 open exchanges whose `owed_by` is the agent (§6): not one whose message it has not collected, not the
 facilitator's question, and not one in a conversation where the agent has a request of its own open to
-an agent a person has frozen (§14), which nothing can answer until it is unfrozen. Waiting on another's
+an agent a person has frozen (§14), as the broker honours the freeze now, which nothing can answer
+until it is unfrozen. Waiting on another's
 answer is otherwise not told apart, because which owed exchange a request is for is recorded nowhere;
 an agent rightly waiting says so and finishes. A session about to end its turn can then be told it still owes the
 next word on some. Nothing gives it another turn until something new arrives, a surface shows it stopped

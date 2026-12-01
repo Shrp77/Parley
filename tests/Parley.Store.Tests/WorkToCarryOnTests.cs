@@ -43,7 +43,10 @@ public sealed class WorkToCarryOnTests : IDisposable
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
-    private Task<int> CountAsync(AgentName agent) => _exchanges.CountWorkToCarryOnAsync(agent, Token);
+    // Who is frozen as the broker honours it now, which the broker passes in; the row's own freeze is not consulted.
+    private readonly HashSet<string> _frozen = new(StringComparer.Ordinal);
+
+    private Task<int> CountAsync(AgentName agent) => _exchanges.CountWorkToCarryOnAsync(agent, _frozen, Token);
 
     private async Task<Exchange> CollectedAsync(AgentName from, AgentName to, string conversation, string text)
     {
@@ -70,9 +73,29 @@ public sealed class WorkToCarryOnTests : IDisposable
         }
     }
 
-    private Task FreezeAsync(AgentName agent) =>
+    private Task FreezeAsync(AgentName agent)
+    {
+        _ = _frozen.Add(agent.Value);
+
+        return Task.CompletedTask;
+    }
+
+    private Task FreezeOnTheRowOnlyAsync(AgentName agent) =>
         _connection.ExecuteAsync(
             "UPDATE agents SET frozen_utc = '2026-01-01T00:00:00.000Z' WHERE name = @Name;", new { Name = agent.Value });
+
+    [Fact]
+    public async Task A_freeze_still_on_the_row_but_lapsed_excuses_nothing()
+    {
+        // A freeze that lapsed at a broker's start stays on the row until the start it owes is asked, which may be days;
+        // the broker no longer honours it and no surface shows it, so it must not hide work either.
+        _ = await CollectedAsync(Orders, Billing, "rounding", "is the total gross or net?");
+        _ = await CollectedAsync(Billing, Inventory, "rounding", "what does the price table say?");
+
+        await FreezeOnTheRowOnlyAsync(Inventory);
+
+        Assert.Equal(1, await CountAsync(Billing));
+    }
 
     [Fact]
     public async Task A_request_collected_and_unanswered_is_work_to_carry_on()
