@@ -37,7 +37,7 @@ public sealed class BrokerClient(Wire.Operators.OperatorsClient operators) : IPa
         var reply = await _operators.DescribeRegistryAsync(new Wire.Empty(), cancellationToken: cancellationToken);
 
         return [.. reply.Rows.Select(row => new AgentRecord(
-            AgentName.Create(row.Name),
+            Named(row.Name),
             row.Adapter,
             Tier(row.Tier),
             string.IsNullOrEmpty(row.Workspace) ? null : row.Workspace,
@@ -102,7 +102,7 @@ public sealed class BrokerClient(Wire.Operators.OperatorsClient operators) : IPa
 
         var conversations = reply.Conversations.Select(row => new ConversationSummary(
             row.ConversationId,
-            [.. row.Participants.Select(AgentName.Create)],
+            [.. row.Participants.Select(Named)],
             row.Messages,
             Read(row.FirstActivityUtc) ?? DateTimeOffset.MinValue,
             Read(row.LastActivityUtc) ?? DateTimeOffset.MinValue,
@@ -225,15 +225,15 @@ public sealed class BrokerClient(Wire.Operators.OperatorsClient operators) : IPa
                 gone.ConversationId,
                 Read(gone.DestroyedUtc) ?? DateTimeOffset.MinValue,
                 gone.Messages,
-                [.. gone.Participants.Select(AgentName.Create)])
+                [.. gone.Participants.Select(Named)])
             : null;
 
         var messages = reply.Messages.Select(m => new Message(
             m.Id,
             m.ExchangeId,
             Type(m.Type),
-            AgentName.Create(m.From),
-            AgentName.Create(m.To),
+            Named(m.From),
+            Named(m.To),
             m.ResponderModel,
             m.PayloadJson,
             m.ConversationId,
@@ -274,16 +274,16 @@ public sealed class BrokerClient(Wire.Operators.OperatorsClient operators) : IPa
         var settled = reply.SettledElsewhere.Select(s => new SettledElsewhere(s.ExchangeId, s.SettledBy, s.ConversationId));
 
         var wrote = reply.WroteElsewhere.Select(w => new WroteElsewhere(
-            w.Message, w.AfterMessage, AgentName.Create(w.From), AgentName.Create(w.To), w.ConversationId));
+            w.Message, w.AfterMessage, Named(w.From), Named(w.To), w.ConversationId));
 
         return new ConversationExport(
             [.. messages], [.. exchanges], destroyed, ItemOf(reply.Item), links, [.. moves], [.. settled], [.. wrote],
             [.. reply.Reads.Select(r => new HistoryRead(
-                AgentName.Create(r.Reader),
+                Named(r.Reader),
                 r.ExchangeId == 0 ? null : r.ExchangeId,
                 r.Words.Length == 0 ? null : r.Words,
                 r.ExchangeId == 0 ? r.Matches : null,
-                DateTimeOffset.Parse(r.CreatedUtc, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind),
+                When(r.CreatedUtc, DateTimeStyles.RoundtripKind),
                 Math.Max(1, r.Count)))]);
     }
 
@@ -302,7 +302,7 @@ public sealed class BrokerClient(Wire.Operators.OperatorsClient operators) : IPa
         var reply = await _operators.DescribeWaitingAsync(new Wire.Empty(), cancellationToken: cancellationToken);
 
         return [.. reply.Edges.Select(e => new WaitingEdge(
-            AgentName.Create(e.Waiter), AgentName.Create(e.WaitedOn), e.ExchangeId))];
+            Named(e.Waiter), Named(e.WaitedOn), e.ExchangeId))];
     }
 
     /// <inheritdoc/>
@@ -311,7 +311,7 @@ public sealed class BrokerClient(Wire.Operators.OperatorsClient operators) : IPa
         var reply = await _operators.DescribeRefusalsAsync(new Wire.Empty(), cancellationToken: cancellationToken);
 
         return [.. reply.Refusals.Select(r => new SizeRefusal(
-            AgentName.Create(r.Agent),
+            Named(r.Agent),
             Type(r.Type),
             r.Refusals,
             r.Worst,
@@ -333,7 +333,7 @@ public sealed class BrokerClient(Wire.Operators.OperatorsClient operators) : IPa
             [.. reply.ByType.Select(Group)],
             [.. reply.ByPosition.Select(Group)],
             [.. reply.ByAgent.Select(a => new AgentMessageLengths(
-                AgentName.Create(a.Agent), a.Sent, a.Received, a.Longest, a.OverSoftLimit))]);
+                Named(a.Agent), a.Sent, a.Received, a.Longest, a.OverSoftLimit))]);
     }
 
     /// <inheritdoc/>
@@ -383,13 +383,13 @@ public sealed class BrokerClient(Wire.Operators.OperatorsClient operators) : IPa
                 },
                 f.ExchangeId,
                 f.ConversationId,
-                AgentName.Create(f.WaitingOn),
-                AgentName.Create(f.Waiting),
+                Named(f.WaitingOn),
+                Named(f.Waiting),
                 Read(f.SinceUtc) ?? DateTimeOffset.MinValue))],
             [.. reply.Cycles.Select(c => new RecordedCycle(
                 c.ExchangeId,
                 c.ConversationId,
-                [.. c.Path.Where(name => AgentName.TryCreate(name, out _)).Select(AgentName.Create)],
+                [.. c.Path.Where(name => AgentName.TryCreate(name, out _)).Select(Named)],
                 Read(c.RecordedUtc) ?? DateTimeOffset.MinValue))]);
     }
 
@@ -463,7 +463,7 @@ public sealed class BrokerClient(Wire.Operators.OperatorsClient operators) : IPa
     /// and asked is the one state that promises nothing about an answer.
     /// </remarks>
     private static OwnershipQuestion Question(Wire.OwnershipQuestion question) => new(
-        AgentName.Create(question.Agent),
+        Named(question.Agent),
         question.ConversationId,
         question.ExchangeId,
         question.State switch
@@ -478,10 +478,10 @@ public sealed class BrokerClient(Wire.Operators.OperatorsClient operators) : IPa
         string.IsNullOrEmpty(question.Answer) ? null : question.Answer,
         string.IsNullOrEmpty(question.Flattened) ? null : question.Flattened,
         string.IsNullOrEmpty(question.WaitingBecause) ? null : question.WaitingBecause,
-        DateTimeOffset.Parse(question.AskedUtc, System.Globalization.CultureInfo.InvariantCulture),
+        When(question.AskedUtc),
         string.IsNullOrEmpty(question.SettledUtc)
             ? null
-            : DateTimeOffset.Parse(question.SettledUtc, System.Globalization.CultureInfo.InvariantCulture));
+            : When(question.SettledUtc));
 
     /// <inheritdoc/>
     public async Task<bool> ReinstateAsync(AgentName agent, CancellationToken cancellationToken = default)
@@ -543,8 +543,8 @@ public sealed class BrokerClient(Wire.Operators.OperatorsClient operators) : IPa
                 .. reply.Exchanges.Select(e => new MovePreviewExchange(
                     e.ExchangeId,
                     e.Open,
-                    AgentName.Create(e.Requester),
-                    AgentName.Create(e.Receiver),
+                    Named(e.Requester),
+                    Named(e.Receiver),
                     e.Messages,
                     e.FirstWords,
                     string.IsNullOrEmpty(e.AddedBecause) ? null : e.AddedBecause)),
@@ -814,8 +814,8 @@ public sealed class BrokerClient(Wire.Operators.OperatorsClient operators) : IPa
         HashOrNone(view.Sha256Found),
         Blank(view.MovedTo),
         view.Detail,
-        DateTimeOffset.Parse(view.RaisedUtc, System.Globalization.CultureInfo.InvariantCulture),
-        string.IsNullOrEmpty(view.DismissedUtc) ? null : DateTimeOffset.Parse(view.DismissedUtc, System.Globalization.CultureInfo.InvariantCulture));
+        When(view.RaisedUtc),
+        string.IsNullOrEmpty(view.DismissedUtc) ? null : When(view.DismissedUtc));
 
     private static ContentHash? HashOrNone(string text) => string.IsNullOrEmpty(text) ? null : ContentHash.Parse(text);
 
@@ -838,7 +838,7 @@ public sealed class BrokerClient(Wire.Operators.OperatorsClient operators) : IPa
             ContentHash.TryParse(view.Sha256, out var hash)
                 ? hash
                 : throw new InvalidOperationException("The broker listed a file with a hash that is not one."),
-            string.IsNullOrEmpty(view.PlacedBy) ? null : AgentName.Create(view.PlacedBy),
+            string.IsNullOrEmpty(view.PlacedBy) ? null : Named(view.PlacedBy),
             Read(view.PlacedUtc) ?? DateTimeOffset.MinValue);
 
     private static FileRefusal RefusalOf(Wire.FileRefusal refusal) =>
@@ -892,6 +892,35 @@ public sealed class BrokerClient(Wire.Operators.OperatorsClient operators) : IPa
 
     private static string Render(DateTimeOffset? instant) =>
         instant?.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture) ?? string.Empty;
+
+    /// <summary>An agent's name as a broker's reply gives it.</summary>
+    /// <remarks>A name outside the grammar is the broker's, never Parley's, so it fails as
+    /// <see cref="BrokerAnswerUnreadable"/>, which a reader shows as that project's problem.</remarks>
+    private static AgentName Named(string value)
+    {
+        try
+        {
+            return AgentName.Create(value);
+        }
+        catch (ArgumentException failure)
+        {
+            throw BrokerAnswerUnreadable.From(failure);
+        }
+    }
+
+    /// <summary>A time as a broker's reply gives it.</summary>
+    /// <remarks>A time that does not parse is the broker's, never Parley's (<see cref="Named"/>).</remarks>
+    private static DateTimeOffset When(string value, DateTimeStyles styles = DateTimeStyles.None)
+    {
+        try
+        {
+            return DateTimeOffset.Parse(value, CultureInfo.InvariantCulture, styles);
+        }
+        catch (FormatException failure)
+        {
+            throw BrokerAnswerUnreadable.From(failure);
+        }
+    }
 
     private static DateTimeOffset? Read(string value) =>
         string.IsNullOrEmpty(value)
@@ -987,7 +1016,7 @@ public sealed class BrokerClient(Wire.Operators.OperatorsClient operators) : IPa
                 i.Number,
                 i.Position,
                 i.Text,
-                string.IsNullOrEmpty(i.IntendedAgent) ? null : AgentName.Create(i.IntendedAgent),
+                string.IsNullOrEmpty(i.IntendedAgent) ? null : Named(i.IntendedAgent),
                 [.. i.Needs],
                 i.ConversationName,
                 i.RemovedRevision == 0 ? null : i.RemovedRevision,
@@ -1046,7 +1075,7 @@ public sealed class BrokerClient(Wire.Operators.OperatorsClient operators) : IPa
     private static RoadmapProposal ProposalIn(Wire.ProposalDetail p, bool headings) =>
         new(
             p.Id,
-            AgentName.Create(p.Proposer),
+            Named(p.Proposer),
             string.IsNullOrEmpty(p.SourceConversation) ? null : p.SourceConversation,
             string.IsNullOrEmpty(p.TargetTitle) ? null : p.TargetTitle,
             ContentIn(p.Content),
@@ -1143,7 +1172,7 @@ public sealed class BrokerClient(Wire.Operators.OperatorsClient operators) : IPa
         [.. content.Items.Select(i => new RoadmapItemDraft(
             i.Number == 0 ? null : i.Number,
             i.Text,
-            string.IsNullOrEmpty(i.IntendedAgent) ? null : AgentName.Create(i.IntendedAgent),
+            string.IsNullOrEmpty(i.IntendedAgent) ? null : Named(i.IntendedAgent),
             [.. i.Needs]))]);
 
     private static Wire.ProposalState ProposalStateOut(ProposalState state) => state switch

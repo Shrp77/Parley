@@ -37,21 +37,37 @@ public sealed class BrokerDirectoryTests
         Assert.Equal(4, looks);
     }
 
-    [Theory]
-    [InlineData("name")]
-    [InlineData("time")]
-    public async Task A_value_the_mapping_cannot_take_is_that_projects_problem_said_neutralised(string kind)
+    [Fact]
+    public async Task A_value_a_brokers_answer_carries_that_cannot_be_taken_is_that_projects_problem_neutralised_and_bounded()
     {
         // A broker that answers with an agent name outside the grammar, or a time that does not parse: the read fails as that
-        // project's problem, never as every project's page, and what it sent is drawn with its control characters made plain.
-        var said = "bad" + (char)0x202E + "value";
-        var outcome = await BrokerDirectory.ReadAsync<int>(() => kind == "name"
-            ? throw new ArgumentException(said)
-            : throw new FormatException(said));
+        // project's problem, never as every project's page, and what it sent is drawn plain and cut short.
+        var said = "bad" + (char)0x202E + "value" + new string('x', 2000);
+        var outcome = await BrokerDirectory.ReadAsync<int>(() => throw new BrokerAnswerUnreadable(said));
 
         Assert.False(outcome.Reachable);
         Assert.Contains("bad value", outcome.Problem, StringComparison.Ordinal);
         Assert.DoesNotContain((char)0x202E, outcome.Problem!);
+        Assert.True(outcome.Problem!.Length < BrokerAnswerUnreadable.MostSaid + 100, $"{outcome.Problem.Length} characters.");
+    }
+
+    [Theory]
+    [InlineData("argument")]
+    [InlineData("format")]
+    public async Task Parleys_own_failure_inside_a_read_is_never_reported_as_the_brokers(string kind)
+    {
+        // An argument check, or a parse, in Parley's own code fails as it would anywhere: blaming the broker would hide
+        // Parley's bug behind a broker that did nothing wrong (lens 1 on PR 120).
+        Task<int> Read() => kind == "argument" ? throw new ArgumentException("Parley's own check") : throw new FormatException("Parley's own parse");
+
+        if (kind == "argument")
+        {
+            await Assert.ThrowsAsync<ArgumentException>(() => BrokerDirectory.ReadAsync(Read));
+        }
+        else
+        {
+            await Assert.ThrowsAsync<FormatException>(() => BrokerDirectory.ReadAsync(Read));
+        }
     }
 
     [Fact]

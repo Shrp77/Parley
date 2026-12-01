@@ -190,9 +190,11 @@ public sealed record AgentStall(int Owes, string Reason, string Mark, bool Alarm
         + (Partial ? ", not all read" : "");
 
     /// <summary>The line a stalled agent's box draws under its state: <c>OWES 3 · NOT BEING WORKED ON</c>, or
-    /// <c>OWES 3, NOT ALL READ · NOT BEING WORKED ON</c> where not all it owes was read.</summary>
+    /// <c>OWES 3+ · NOT BEING WORKED ON</c> where not all it owes was read.</summary>
+    /// <remarks>Short enough for the box: the plus says there may be more than was read, and the words, the tooltip and the list
+    /// say "not all read".</remarks>
     public string Tag =>
-        $"OWES {Owes.ToString(System.Globalization.CultureInfo.InvariantCulture)}" + (Partial ? ", NOT ALL READ" : "") + (Alarm ? " · NOT BEING WORKED ON" : "");
+        $"OWES {Owes.ToString(System.Globalization.CultureInfo.InvariantCulture)}" + (Partial ? "+" : "") + (Alarm ? " · NOT BEING WORKED ON" : "");
 
     /// <summary>The whole sentence, for the tooltip and the list.</summary>
     public string Words => $"{Mark} {Reason} — {OwesWords}{(Alarm ? ", not being worked on" : "")}";

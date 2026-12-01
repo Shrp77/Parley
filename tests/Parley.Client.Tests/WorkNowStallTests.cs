@@ -183,7 +183,7 @@ public sealed class WorkNowStallTests
         Assert.Equal("idle", stall.Reason);
         Assert.Equal("owes 2 exchanges, not all read", stall.OwesWords);
         Assert.Equal("■ idle — owes 2 exchanges, not all read, not being worked on", stall.Words);
-        Assert.Equal("OWES 2, NOT ALL READ · NOT BEING WORKED ON", stall.Tag);
+        Assert.Equal("OWES 2+ · NOT BEING WORKED ON", stall.Tag);
         Assert.True(Assert.Single(read.Working).PartlyRead);
         Assert.Contains(read.Boxes, b => b.Kind == WorkBoxKind.NotRead);
 

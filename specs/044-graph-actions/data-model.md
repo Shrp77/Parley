@@ -24,7 +24,7 @@ Nothing is stored. These are the in-memory shapes the graph is drawn from.
 | `Reason` | The reason's words (research R2). |
 | `Mark` | The console's mark for it. |
 | `Alarm` | Whether nothing will move the work on its own: drawn in the error colours and first. |
-| `Partial` | Whether fewer of what it owes were read than it owes (a bounded or failed read). Its words then say it owes N, not all read, and its box's tag NOT ALL READ, whatever the reason. |
+| `Partial` | Whether fewer of what it owes were read than it owes (a bounded or failed read). Its words then say it owes N, not all read, and its box's tag OWES N+, whatever the reason. |
 
 ## WorkingAgent (changed)
 

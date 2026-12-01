@@ -34,7 +34,7 @@ calm only where all the agent owes was read; where fewer of its owed exchanges w
 one that failed, including a wait-for graph that could not be read), waiting no longer decides and the rows after it do.
 Whatever the reason, such an agent's words say it owes N, **not all read**.
 
-An alarmed stall's box says **OWES N · NOT BEING WORKED ON**, with **, NOT ALL READ** after N where not all was read; a
+An alarmed stall's box says **OWES N · NOT BEING WORKED ON**, with **+** after N where not all was read (the words, tooltip and list say "not all read"); a
 calm one says **OWES N**. Alarmed stalls sort first, then agents at work, then calm ones.
 
 **Rationale**: the marks are the console's own (`Activities`); "■ stopped, still owes work" is already the legend's.

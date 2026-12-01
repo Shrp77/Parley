@@ -676,6 +676,24 @@ public sealed class AnAgentsActsAreDecidedAcrossProjectsTests
         }
     }
 
+    [Fact]
+    public async Task With_a_project_that_could_not_be_read_nothing_held_up_never_claims_everything_is_being_worked_on()
+    {
+        // shop owes nothing; warehouse's registry cannot be read. Neither page may say every exchange is being worked on,
+        // since warehouse's are not known (lens 1 on PR 120).
+        using var console = new TwoProjectConsole();
+        console.Warehouse.FailsOn = "DescribeRegistry";
+        using var client = console.CreateClient();
+
+        var held = WebUtility.HtmlDecode(await client.GetStringAsync(new Uri("/?tab=agents&by=held&handler=HeldUp", UriKind.Relative), Ct));
+        var graph = WebUtility.HtmlDecode(await GraphAsync(console, ""));
+
+        Assert.Contains("Nothing is held up in what could be read.", held, StringComparison.Ordinal);
+        Assert.DoesNotContain("Every exchange an agent owes is being worked on", held, StringComparison.Ordinal);
+        Assert.Contains("In what could be read, no agent is working and none owes work.", graph, StringComparison.Ordinal);
+        Assert.DoesNotContain("No agent is working, and none owes work.", graph, StringComparison.Ordinal);
+    }
+
     private static Wire.RegistryRow Row(string name, DateTimeOffset now, Wire.AgentPresence presence, bool working = false) => new()
     {
         Name = name, Adapter = "claude-code", Tier = Wire.AgentTier.Full, Status = Wire.AgentStatus.Active,

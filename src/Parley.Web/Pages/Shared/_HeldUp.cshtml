@@ -21,9 +21,12 @@
 }
 @if (alarmed.Count == 0)
 {
+    @* With a project that could not be read, nothing can be said of it: the sentence speaks only of what was read. *@
     <p class="held-none" role="status" data-held-none>@(Model.Filtered
         ? "No held-up work matches these filters."
-        : "Nothing is held up. Every exchange an agent owes is being worked on, or waits on something that can move it.")</p>
+        : Model.Problems.Count > 0
+            ? "Nothing is held up in what could be read. A project above could not be read in full, so work there is not known."
+            : "Nothing is held up. Every exchange an agent owes is being worked on, or waits on something that can move it.")</p>
 }
 else
 {
