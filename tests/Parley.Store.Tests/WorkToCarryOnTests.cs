@@ -119,6 +119,18 @@ public sealed class WorkToCarryOnTests : IDisposable
     }
 
     [Fact]
+    public async Task One_request_of_its_own_excuses_one_owed_exchange_and_not_every_one_in_the_conversation()
+    {
+        // Two peers ask billing in one conversation; billing asks inventory something for one of them. The other is still
+        // work billing could carry on, and stopping without it would strand it.
+        _ = await CollectedAsync(Orders, Billing, "rounding", "is the total gross or net?");
+        _ = await CollectedAsync(Inventory, Billing, "rounding", "which rounding rule applies?");
+        _ = await CollectedAsync(Billing, Orders, "rounding", "which invoice do you mean?");
+
+        Assert.Equal(1, await CountAsync(Billing));
+    }
+
+    [Fact]
     public async Task Its_own_request_in_another_conversation_does_not_excuse_this_one()
     {
         _ = await CollectedAsync(Orders, Billing, "rounding", "is the total gross or net?");

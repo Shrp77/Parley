@@ -3462,8 +3462,9 @@ agents' service are not operations an agent makes, so they have no row. An adapt
 asks how much is waiting without taking any of it, for a caller that holds no stream (an editor
 hook saying work is waiting before a turn), and marks nothing delivered. The same answer counts the
 open exchanges whose `owed_by` is the agent (§6) and that it could carry on now: not one whose message
-it has not collected, not one in a conversation where it is waiting on an answer to its own request,
-and not the facilitator's question. A session about to end its turn can then be told it still owes the
+it has not collected, and not the facilitator's question, and each request of its own that is still
+waiting for an answer excuses one owed exchange in its conversation (which one it is for is recorded
+nowhere, so the count errs toward telling). A session about to end its turn can then be told it still owes the
 next word on some. Nothing gives it another turn until something new arrives, a surface shows it stopped
 only when its turns are reported and nothing it started runs on (§11.6), and one opened outside Parley
 reports no turns at all (§11.7). Counts only, never which exchanges or what they say. And it records that it

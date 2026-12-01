@@ -245,13 +245,16 @@ public sealed class ExchangeRepository(SqliteConnection connection)
     /// <b>Not <see cref="CountOwedByAsync"/>, which counts every exchange owed.</b> This is for a session about to stop
     /// (<c>parley waiting --with-owed</c>): nothing gives an agent another turn until something new arrives, and a person
     /// may not notice it stopped (one opened outside Parley reports no turns at all), so the session is told first.
-    /// Telling it about work it cannot do would only pull it back on every stop, so four kinds of owed exchange are left
-    /// out.
+    /// Telling it about work it cannot do would only pull it back on every stop, so three kinds of owed exchange are left
+    /// out, and some are excused.
     /// </para>
     /// <para>
-    /// <b>Waiting on its own request.</b> An agent that asked another for what its work needs is doing what it should
-    /// (waiting for an answer is correct, SPEC.md §5.2), so a stop then strands nobody. Matched by conversation, because
-    /// the broker files what a request leads to in the request's conversation (§5.0).
+    /// <b>Waiting on its own request excuses one.</b> An agent that asked another for what its work needs is doing what it
+    /// should (waiting for an answer is correct, SPEC.md §5.2). Which owed exchange a request is for is recorded nowhere,
+    /// so each of the agent's own open requests in a conversation excuses at most one owed exchange there: an agent that
+    /// owes two and asked about one is still told of the other. That errs toward telling, which costs a turn, rather than
+    /// toward silence, which strands the work. Matched by conversation, because the broker files what a request leads to
+    /// in the request's conversation (§5.0).
     /// </para>
     /// <para>
     /// <b>Not collected yet.</b> A message waiting on the exchange is told as mail, and collecting it comes first.
@@ -268,21 +271,22 @@ public sealed class ExchangeRepository(SqliteConnection connection)
         await _connection.ExecuteScalarAsync<int>(
             new CommandDefinition(
                 """
-                SELECT count(*)
-                  FROM exchanges owed
-                 WHERE owed.state = 'OPEN' AND owed.owed_by = @Agent
-                   AND owed.requester NOT IN (SELECT name FROM agents WHERE adapter = @Facilitator)
-                   AND NOT EXISTS (
-                       SELECT 1 FROM messages waiting
-                        WHERE waiting.exchange_id = owed.id
-                          AND waiting.to_agent = @Agent
-                          AND waiting.delivered_utc IS NULL)
-                   AND NOT EXISTS (
-                       SELECT 1 FROM exchanges asked
-                        WHERE asked.state = 'OPEN'
-                          AND asked.conversation_id = owed.conversation_id
-                          AND asked.requester = @Agent
-                          AND asked.owed_by <> @Agent);
+                SELECT COALESCE(SUM(max(0, owed_here - asked_here)), 0)
+                  FROM (SELECT count(*) AS owed_here,
+                               (SELECT count(*) FROM exchanges asked
+                                 WHERE asked.state = 'OPEN'
+                                   AND asked.conversation_id = owed.conversation_id
+                                   AND asked.requester = @Agent
+                                   AND asked.owed_by <> @Agent) AS asked_here
+                          FROM exchanges owed
+                         WHERE owed.state = 'OPEN' AND owed.owed_by = @Agent
+                           AND owed.requester NOT IN (SELECT name FROM agents WHERE adapter = @Facilitator)
+                           AND NOT EXISTS (
+                               SELECT 1 FROM messages waiting
+                                WHERE waiting.exchange_id = owed.id
+                                  AND waiting.to_agent = @Agent
+                                  AND waiting.delivered_utc IS NULL)
+                         GROUP BY owed.conversation_id);
                 """,
                 new { Agent = agent.Value, Facilitator = Facilitation.Adapter },
                 cancellationToken: cancellationToken)).ConfigureAwait(false);

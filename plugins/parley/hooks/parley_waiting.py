@@ -35,13 +35,14 @@ session runs no code -- but it stops one entering that state with mail waiting.
 
 Work owed
 ---------
-At ``Stop`` alone it also asks how many open exchanges wait on this agent's next
-word that it could carry on now (``--with-owed``; the broker leaves out an
-exchange whose message is still uncollected, one in a conversation where the
-agent is waiting on an answer to its own request, and the facilitator's
-question). Nothing gives an agent another turn until something new arrives, so
-one that answered the newest message and stopped with work left leaves it there
-until a person notices, and a session a person opened reports no turns at all. Held once, like mail, and told the ways out: answer,
+It also asks how many open exchanges wait on this agent's next word that it
+could carry on now (``--with-owed``), and tells it only at ``Stop``. The broker
+leaves out an exchange whose message is still uncollected and the facilitator's
+question, and lets each request of the agent's own that is waiting for an answer
+excuse one owed exchange in its conversation. Nothing gives an agent another
+turn until something new arrives, so one that answered the newest message and
+stopped with work left leaves it there until a person notices, and a session a
+person opened reports no turns at all. Held once, like mail, and told the ways out: answer,
 report blocked, or ask whoever can give what it needs. None of them is a Clarify
 that only says "pausing": that would hand the next word to a requester who was
 asked nothing, whose own hook would hand it straight back.
@@ -296,6 +297,9 @@ def waiting(
     # repository it runs in when nothing else names one, and the one meant is this.
     here = str(root) if root else None
 
+    # One budget for this entry, however many times it is asked, so a retry never takes the hook past its own timeout.
+    deadline = time.monotonic() + budget
+
     def ask(words: list[str]) -> subprocess.CompletedProcess[str] | None:
         """Ask once, or give up on this entry."""
         # **Every way one question can fail is caught here, because there are other
@@ -303,9 +307,14 @@ def waiting(
         # raises TimeoutExpired; left to reach the blanket `except` at the bottom of
         # this file it would end the run, so one project slow to answer would silence
         # the mail in all the others.
+        left = deadline - time.monotonic()
+
+        if left <= 0:
+            return None
+
         try:
             return subprocess.run(
-                words, capture_output=True, text=True, timeout=budget, check=False, env=child, cwd=here
+                words, capture_output=True, text=True, timeout=left, check=False, env=child, cwd=here
             )
         except (subprocess.TimeoutExpired, OSError):
             return None
@@ -314,7 +323,8 @@ def waiting(
     told = 4
 
     # The plugin and the tool are installed apart, so a tool older than this file refuses `--with-owed` as a usage
-    # error (64). Asked again without it, the mail is still told; only the work owed goes unsaid.
+    # error (64). Asked again without it, within what is left of the same budget, the mail is still told; only the
+    # work owed goes unsaid.
     if finished is not None and finished.returncode == USAGE:
         finished = ask(command + ["--with-files"])
         told = 3
@@ -410,7 +420,7 @@ def unfinished(work: int, alone: bool = True) -> str:
         f"{'them' if work != 1 else 'it'}: carry on and answer (`parley_result` on a request you received, "
         "`parley_clarify` on one you sent that was asked back about); report `blocked` with `parley_result` if "
         "something stops you that you cannot resolve; or, if you need something first, ask whoever can give it with "
-        "`parley_request` - waiting for that answer is correct, and this notice stops. If another session of yours is "
+        "`parley_request` - waiting for that answer is correct. If another session of yours is "
         "already doing this work, say so in one line and finish." + (UNAVAILABLE if alone else "")
     )
 

@@ -314,7 +314,14 @@ public sealed class WaitingHookRunTests : IAsyncDisposable
     /// <param name="payload">The fields to put on standard input beside the event name.</param>
     /// <param name="hookEvent">The event to report as <c>hook_event_name</c>.</param>
     /// <returns>Trimmed standard output, which is empty when the hook stays silent.</returns>
-    private string Run(string hookEvent, object? payload = null)
+    private string Run(string hookEvent, object? payload = null) => Run(hookEvent, payload, ToolDirectory.Value);
+
+    /// <summary>Runs the hook with the operator's tool taken from <paramref name="tools"/>.</summary>
+    /// <param name="hookEvent">The event to report as <c>hook_event_name</c>.</param>
+    /// <param name="payload">The fields to put on standard input beside the event name.</param>
+    /// <param name="tools">The directory put first on the hook's PATH, which holds the <c>parley</c> it runs.</param>
+    /// <returns>Trimmed standard output, which is empty when the hook stays silent.</returns>
+    private string Run(string hookEvent, object? payload, string tools)
     {
         var interpreter = Interpreter.Value;
 
@@ -362,7 +369,7 @@ public sealed class WaitingHookRunTests : IAsyncDisposable
         // rather than replacing PATH, because the interpreter itself needs whatever is already
         // there.
         start.Environment["PATH"] =
-            ToolDirectory.Value + Path.PathSeparator + Environment.GetEnvironmentVariable("PATH");
+            tools + Path.PathSeparator + Environment.GetEnvironmentVariable("PATH");
 
         // A test that names projects says which manifest the tool reads; every other one reads none, so the machine
         // running the suite never lends it a project.
@@ -436,8 +443,8 @@ public sealed class WaitingHookRunTests : IAsyncDisposable
     [Fact]
     public async Task Stopping_with_a_request_collected_and_unanswered_is_held_once_and_says_the_ways_out()
     {
-        // The stranding the owner found on 2026-12-01: an agent opened outside Parley reports no turns, so its stopping
-        // with work owed is invisible unless the session is told before it stops.
+        // An agent that stops with work owed gets no further turn until something new arrives, so the work waits for a
+        // person to notice unless the session is told before it stops.
         await SeedAsync(TestContext.Current.CancellationToken, collected: true);
         WriteManifest("orders@test");
 
@@ -452,6 +459,72 @@ public sealed class WaitingHookRunTests : IAsyncDisposable
         Assert.DoesNotContain("invoice-rounding", told, StringComparison.Ordinal);
 
         Assert.Empty(Run("Stop", new { stop_hook_active = true }));
+    }
+
+    /// <summary>Writes a stand-in for the operator's tool, which answers every call the way it is told to.</summary>
+    /// <param name="refusesOwed">Exits 64, as a tool older than the hook does, when asked for <c>--with-owed</c>.</param>
+    /// <param name="answer">What it prints otherwise.</param>
+    /// <returns>The directory holding it, to put first on the hook's PATH.</returns>
+    private string FakeTool(bool refusesOwed, string answer)
+    {
+        var tools = Path.Combine(_workspace, "fake-tools");
+
+        Directory.CreateDirectory(tools);
+
+        if (OperatingSystem.IsWindows())
+        {
+            File.WriteAllText(
+                Path.Combine(tools, "parley.cmd"),
+                "@echo off\r\n"
+                + (refusesOwed ? "echo %* | findstr /C:\"--with-owed\" >nul && exit /b 64\r\n" : string.Empty)
+                + $"echo {answer}\r\n");
+        }
+        else
+        {
+            var path = Path.Combine(tools, "parley");
+
+            File.WriteAllText(
+                path,
+                "#!/bin/sh\n"
+                + (refusesOwed ? "case \" $* \" in *\" --with-owed \"*) exit 64;; esac\n" : string.Empty)
+                + $"echo \"{answer}\"\n");
+            File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        }
+
+        return tools;
+    }
+
+    private void WriteManifestTo(string broker) =>
+        File.WriteAllText(
+            Path.Combine(_workspace, ".mcp.json"),
+            JsonSerializer.Serialize(new
+            {
+                mcpServers = new
+                {
+                    parley = new { env = new Dictionary<string, string>(StringComparer.Ordinal) { ["PARLEY_AGENT"] = "orders@test", ["PARLEY_BROKER"] = broker } },
+                },
+            }));
+
+    [Slow]
+    [Fact]
+    public void A_tool_older_than_the_hook_still_has_its_mail_told()
+    {
+        // The plugin and the tool are installed apart, so a tool that refuses --with-owed must not silence the mail too.
+        WriteManifestTo("http://127.0.0.1:1");
+
+        var told = Context(Run("PostToolBatch", null, FakeTool(refusesOwed: true, answer: "2 0 0")), "PostToolBatch");
+
+        Assert.Contains("2 uncollected messages", told, StringComparison.Ordinal);
+    }
+
+    [Slow]
+    [Fact]
+    public void An_answer_with_the_wrong_number_of_counts_is_read_as_nothing()
+    {
+        // Five numbers is a tool answering something else; reading the first four would tell counts nobody asked for.
+        WriteManifestTo("http://127.0.0.1:1");
+
+        Assert.Empty(Run("Stop", null, FakeTool(refusesOwed: false, answer: "1 1 1 1 1")));
     }
 
     [Slow]
