@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using Parley.Configuration;
 using Parley.Core;
 
 namespace Parley.Setup;
@@ -429,6 +430,46 @@ internal static class AgentsRegistry
         return found;
     }
 
+    /// <summary>Which entry here a broker's row is for, when a surface acts on that row.</summary>
+    /// <param name="agents">The registry's <c>agents</c> object.</param>
+    /// <param name="role">The row's name on this machine: the role half of <c>role@machine</c>.</param>
+    /// <param name="identity">The identity the row carries, or the default when the broker knows none.</param>
+    /// <param name="workspace">The folder the row carries, or null.</param>
+    /// <returns>The entry's identity, or why there is none.</returns>
+    /// <remarks>
+    /// <para>
+    /// <b>One rule for every act on a row</b>: taking an agent out of a project and recording its ownership line both ask
+    /// this, so the two cannot drift (review, round 20, PR #122). Before, the line was found by name alone, and two agents
+    /// whose names were swapped with <c>--rename</c> before either attached again had a person's line, or Auto Accept's,
+    /// written into the other agent's inclusion.
+    /// </para>
+    /// <para>
+    /// <b>The row's identity, when its entry here is the same checkout.</b> A name moves to another checkout after a
+    /// rename, and an identity is borrowed when a repository is copied, so neither alone says which agent the row is.
+    /// With no identity on the row, the name is all there is. With one that the name's entry does not carry, the name is
+    /// another agent's now, and nothing is chosen.
+    /// </para>
+    /// </remarks>
+    internal static RowEntry ForRow(JsonObject agents, string role, AgentIdentity identity, string? workspace)
+    {
+        ArgumentNullException.ThrowIfNull(agents);
+
+        if (identity.Known
+            && workspace is { Length: > 0 }
+            && Enrolment.WorkspaceOf(agents, identity) is { } listed
+            && LocalFolder.Same(listed, workspace))
+        {
+            return new RowEntry(identity, Another: false);
+        }
+
+        if (Named(agents, role) is not { } named)
+        {
+            return new RowEntry(null, Another: false);
+        }
+
+        return identity.Known && named != identity ? new RowEntry(null, Another: true) : new RowEntry(named, false);
+    }
+
     private static bool IsText(JsonNode? node) => node is JsonValue value && value.TryGetValue<string>(out _);
 
     private static JsonObject? Entry(JsonObject agents, AgentIdentity identity, bool create)
@@ -558,3 +599,8 @@ internal static class AgentsRegistry
         return null;
     }
 }
+
+/// <summary>The entry a broker's row is for here, or why none is.</summary>
+/// <param name="Whose">The entry's identity, or null when the row has none here.</param>
+/// <param name="Another">True when this machine's entry of that name is a different agent from the row's.</param>
+internal readonly record struct RowEntry(AgentIdentity? Whose, bool Another);

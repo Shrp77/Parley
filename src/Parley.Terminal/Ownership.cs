@@ -698,23 +698,29 @@ internal static class Ownership
         ArgumentNullException.ThrowIfNull(acceptance);
         ArgumentNullException.ThrowIfNull(done);
 
-        var included = await BrokerDirectory.ReadAsync(
-            async () => await BrokerProject.ForWritingAsync(
-                project,
-                async () => (await client.RegistryAsync(cancellationToken).ConfigureAwait(false))
-                    .Select(row => row.Name.Value)).ConfigureAwait(false))
+        // The rows once: they name the project a window's broker is, and the agent's identity and folder, by which its
+        // entry here is found rather than by a name another checkout may hold since a rename (review, round 20, PR #122).
+        var rows = await BrokerDirectory.ReadAsync(
+                async () => await client.RegistryAsync(cancellationToken).ConfigureAwait(false))
             .ConfigureAwait(false);
 
-        if (!included.Reachable)
+        if (!rows.Reachable)
         {
-            await done($"Not recorded: which project this broker is could not be read: {Safe.Text(included.Problem!)}")
+            await done($"Not recorded: which project this broker is could not be read: {Safe.Text(rows.Problem!)}")
                 .ConfigureAwait(false);
 
             return;
         }
 
+        var included = await BrokerProject.ForWritingAsync(
+                project, () => Task.FromResult(rows.Value!.Select(row => row.Name.Value)))
+            .ConfigureAwait(false);
+
+        var row = rows.Value!.FirstOrDefault(each => each.Name == agent);
+
         var wrong = await OwnershipLine
-            .WriteAsync(registryFile, included.Value, agent, acceptance.Statement, cancellationToken)
+            .WriteAsync(registryFile, included, agent, row?.Identity ?? default, row?.Workspace, acceptance.Statement,
+                cancellationToken)
             .ConfigureAwait(false);
 
         if (wrong is not null)
@@ -742,7 +748,8 @@ internal static class Ownership
         if (outcome.Value!.Recorded)
         {
             _ = await OwnershipLine
-                .AfterRecordedAsync(registryFile, included.Value, agent, acceptance.Statement, cancellationToken)
+                .AfterRecordedAsync(registryFile, included, agent, row?.Identity ?? default, row?.Workspace,
+                    acceptance.Statement, cancellationToken)
                 .ConfigureAwait(false);
         }
 

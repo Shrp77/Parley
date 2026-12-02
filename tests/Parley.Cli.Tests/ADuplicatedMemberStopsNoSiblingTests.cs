@@ -106,7 +106,7 @@ public sealed class ADuplicatedMemberStopsNoSiblingTests : IDisposable
 
         var before = await File.ReadAllBytesAsync(registry, Ct);
         var said = await OwnershipLine.WriteAsync(
-            registry, "alpha", AgentName.Create($"orders@{MachineName.Current}"), "orders, nothing else", Ct);
+            registry, "alpha", AgentName.Create($"orders@{MachineName.Current}"), default, null, "orders, nothing else", Ct);
 
         Assert.NotNull(said);
         Assert.DoesNotContain(Escape, said);

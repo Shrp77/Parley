@@ -291,7 +291,7 @@ public sealed class SettlingItByDiscussingTests : IDisposable
         using var driving = Driving.Open();
         using var channel = GrpcChannel.ForAddress(broker.Address);
         var overwriting = new BeforeRecording(() => Assert.Null(Parley.Setup.OwnershipLine.WriteAsync(
-            Registry, "alpha", Orders, "Orders, and tax.").GetAwaiter().GetResult()));
+            Registry, "alpha", Orders, default, null, "Orders, and tax.").GetAwaiter().GetResult()));
         var client = new BrokerClient(new Wire.Operators.OperatorsClient(
             Grpc.Core.Interceptors.CallInvokerExtensions.Intercept(channel.CreateCallInvoker(), overwriting)));
 
@@ -353,6 +353,42 @@ public sealed class SettlingItByDiscussingTests : IDisposable
         }
 
         Assert.False(MachineRegistry.Includes(Registry, _identity, Parley.Configuration.ProjectManifest.WindowName));
+    }
+
+    [Fact]
+    public async Task A_line_for_an_agent_whose_name_was_swapped_here_lands_on_its_own_checkout()
+    {
+        // Review, round 20: orders and billing swap names here before either attaches again, so the broker's row for
+        // orders is still this checkout. Found by name, the person's line went into the other checkout's inclusion.
+        var other = AgentIdentity.Mint();
+        var otherFolder = Path.Combine(_root, "billing");
+        Directory.CreateDirectory(otherFolder);
+        MachineRegistry.Enrol(Registry, _identity, "billing", Workspace, ("alpha", null));
+        MachineRegistry.Enrol(Registry, other, "orders", otherFolder, ("alpha", null));
+
+        using var connection = ParleyDatabase.OpenInMemory();
+        await new AgentRepository(connection).UpsertAsync(Registered() with { Identity = _identity }, Ct);
+        await using var broker = LoopbackOperator.Start(connection);
+        using var channel = GrpcChannel.ForAddress(broker.Address);
+        var said = string.Empty;
+
+        await Ownership.AcceptAsync(
+            new BrokerClient(new Wire.Operators.OperatorsClient(channel)),
+            Orders,
+            Registry,
+            "alpha",
+            new OwnershipAcceptance("Orders only.", OwnershipSource.Composed, null, null),
+            Ct,
+            reported =>
+            {
+                said = reported;
+
+                return Task.CompletedTask;
+            });
+
+        Assert.DoesNotContain("Not recorded", said, StringComparison.Ordinal);
+        Assert.Equal("Orders only.", Written());
+        Assert.Null(MachineRegistry.OwnsIn(Registry, other, "alpha"));
     }
 
     /// <summary>Runs something just before a RecordOwnership call leaves, as the serve pass could.</summary>

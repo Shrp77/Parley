@@ -384,6 +384,41 @@ public sealed class WithdrawingTests : IAsyncDisposable
         Assert.NotNull(shell);
     }
 
+    [Theory]
+    [InlineData("orders", AgentsRegion.CataloguedOnly)]
+    [InlineData("4b1f0f6e-0000-4000-8000-000000000001", AgentsRegion.Unusable)]
+    public async Task A_row_with_no_agents_name_is_not_offered_and_is_refused_in_words(string name, string state)
+    {
+        // Review, round 20: a row listed from this machine's registry alone carries a role or an identity, and Withdraw
+        // was offered on it; going ahead threw on the work queue making a name of it.
+        using var driving = Driving.Open();
+        using var shell = await OpenAsync(driving);
+
+        var row = new AgentRow(name, state, "—", "not stated", "—", Seat: false);
+        var said = new List<string>();
+
+        Assert.False(Withdrawing.Actionable(row));
+        Assert.True(Withdrawing.Actionable(new AgentRow("orders@test", "running", "pull", "—", "—", Seat: false)));
+
+        await Withdrawing.OpenAsync(
+            driving.App, Client(), row, null, [], "acme", CataloguePath, _ => { }, words =>
+            {
+                said.Add(words);
+
+                return Task.CompletedTask;
+            });
+
+        await Withdrawing.OfferReinstate(driving.App, Client(), row, _ => { }, words =>
+        {
+            said.Add(words);
+
+            return Task.CompletedTask;
+        });
+
+        Assert.Equal([Withdrawing.NoAgentName, Withdrawing.NoAgentName], said);
+        Assert.NotNull(shell);
+    }
+
     [Fact]
     public void The_description_carries_every_fact_the_choice_rests_on()
     {

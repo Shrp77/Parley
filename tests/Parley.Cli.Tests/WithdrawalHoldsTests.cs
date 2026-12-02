@@ -150,7 +150,7 @@ public sealed class WithdrawalHoldsTests : IAsyncDisposable
         var registry = await File.ReadAllBytesAsync(Registry, Ct);
         var files = await RepositoryFilesAsync(Workspace);
 
-        var refused = await OwnershipLine.WriteAsync(Registry, "acme", Infra, "Answers questions about the network.", Ct);
+        var refused = await OwnershipLine.WriteAsync(Registry, "acme", Infra, default, null, "Answers questions about the network.", Ct);
 
         Assert.NotNull(refused);
         Assert.Contains("is not in project 'acme' on this machine, so the line was not applied here", refused, StringComparison.Ordinal);

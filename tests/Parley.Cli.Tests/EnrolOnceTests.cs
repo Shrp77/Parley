@@ -250,6 +250,24 @@ public sealed class EnrolOnceTests : IDisposable
     }
 
     [Fact]
+    public async Task A_rename_given_the_folder_as_a_relative_path_finds_its_entry()
+    {
+        // Review, round 20: the entry's folder is a full path, and a relative one was compared with it as given, so the
+        // rename said the agent was enrolled from somewhere else.
+        var infra = Checkout("infra");
+
+        Assert.Equal(0, (await EnrollAsync(infra, "--into", "acme")).Code);
+
+        var relative = Path.GetRelativePath(Environment.CurrentDirectory, infra);
+        Assert.SkipWhen(Path.IsPathRooted(relative), "the checkout is on another drive from the working directory");
+
+        var (code, said, complained) = await EnrollAsync("--rename", relative, "--name", "network");
+
+        Assert.True(code == 0, $"exit {code}\n{complained}\n{said}");
+        Assert.Equal("network", ReadRegistry().NamesIn("acme")[IdentityOf(infra)]);
+    }
+
+    [Fact]
     public async Task A_name_another_checkout_holds_is_refused_and_the_holder_named()
     {
         var infra = Checkout("infra");

@@ -151,13 +151,18 @@ internal static partial class Move
                 gate = await Catalogues.GateAsync(manifestPath, cancellationToken).ConfigureAwait(false);
                 registryLock = await Enrolment.LockAsync(registryPath, cancellationToken).ConfigureAwait(false);
             }
-            catch (IOException held)
+            catch (Exception held) when (held is IOException or UnauthorizedAccessException)
             {
+                // Refused rather than busy is a folder this account may not write in, or a lock file made read-only: said
+                // as that, in a sentence, with the gate let go, never thrown past the command (review, round 20, PR #122).
                 gate?.Dispose();
 
                 await error.WriteLineAsync(
-                    $"Another enrolment or move is changing this machine's registry ({OneSentence(held.Message)}) Wait for it "
-                    + "to finish, then run this again. Nothing was changed.").ConfigureAwait(false);
+                    held is UnauthorizedAccessException
+                        ? $"This machine's registry could not be taken ({OneSentence(held.Message)}) This account may not "
+                          + "write beside it. Nothing was changed."
+                        : $"Another enrolment or move is changing this machine's registry ({OneSentence(held.Message)}) Wait "
+                          + "for it to finish, then run this again. Nothing was changed.").ConfigureAwait(false);
 
                 return Config;
             }

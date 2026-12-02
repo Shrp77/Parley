@@ -1150,33 +1150,21 @@ public static class Enrolment
                     + "as it was and the agent was not taken out of the project here.");
             }
 
-            AgentIdentity whose;
+            var entry = AgentsRegistry.ForRow(agents, agent.Role, identity, workspace);
 
-            if (identity.Known
-                && workspace is { Length: > 0 }
-                && WorkspaceOf(agents, identity) is { } listed
-                && LocalFolder.Same(listed, workspace))
+            // **A row for another agent than the one this machine now calls that** takes nobody out (review, round 15,
+            // PR #122): the agent the row was for was forgotten here, or repointed and renamed, and another checkout took
+            // its name. Taking that one out was the wrong agent, recorded as the right one.
+            if (entry.Another)
             {
-                // The row's own checkout, whatever it is called here now.
-                whose = identity;
+                return Said(
+                    $"'{agent.Value}' in this project is a different agent from the one this machine now calls "
+                    + $"'{agent.Role}' (their repository identifiers differ), so this machine's Agents registry was left as "
+                    + $"it was and that one stays in {Quoting.Quoted(leaving.Value)}. To take an agent out of it here by "
+                    + $"hand, run 'parley enroll <its folder> --leave {leaving.Value}'.");
             }
-            else if (AgentsRegistry.Named(agents, agent.Role) is { } named)
-            {
-                // **A row for another agent than the one this machine now calls that** takes nobody out (review, round 15,
-                // PR #122): the agent the row was for was forgotten here, or repointed and renamed, and another checkout took
-                // its name. Taking that one out was the wrong agent, recorded as the right one.
-                if (identity.Known && named != identity)
-                {
-                    return Said(
-                        $"'{agent.Value}' in this project is a different agent from the one this machine now calls "
-                        + $"'{agent.Role}' (their repository identifiers differ), so this machine's Agents registry was left as "
-                        + $"it was and that one stays in {Quoting.Quoted(leaving.Value)}. To take an agent out of it here by "
-                        + $"hand, run 'parley enroll <its folder> --leave {leaving.Value}'.");
-                }
 
-                whose = named;
-            }
-            else
+            if (entry.Whose is not { } whose)
             {
                 return Said(
                     $"'{agent.Role}' is not enrolled on this machine under that name, so this machine's Agents registry was "

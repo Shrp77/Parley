@@ -107,6 +107,9 @@ public sealed class ScriptedOwnership : HttpMessageHandler
     /// <summary>Where that agent says it runs.</summary>
     public string Workspace { get; set; } = string.Empty;
 
+    /// <summary>The repository identifier that agent attached with, or empty when the broker knows none.</summary>
+    public string Identity { get; set; } = string.Empty;
+
     /// <summary>What peers read for it now.</summary>
     public string Owns { get; set; } = string.Empty;
 
@@ -178,6 +181,7 @@ public sealed class ScriptedOwnership : HttpMessageHandler
             Tier = Wire.AgentTier.Pull,
             Adapter = "mcp",
             Workspace = Workspace,
+            Identity = Identity,
             Owns = Owns,
             OwnsAccepted = string.Empty
         });

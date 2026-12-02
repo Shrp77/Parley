@@ -335,9 +335,20 @@ public sealed class OneVerbEnrolmentTests : IDisposable
         // The count, because "some repositories" is a sentence somebody agrees to without weighing.
         Assert.Contains("2 repositories will be configured as agents", said, StringComparison.Ordinal);
 
-        // And what it costs: startable by a peer with nobody watching, and a process each.
+        // And what it costs: startable by a peer with nobody watching. Named into no project, nothing starts yet.
         Assert.Contains("with nobody watching", said, StringComparison.Ordinal);
-        Assert.Contains("expect 2 processes", said, StringComparison.Ordinal);
+        Assert.Contains("nothing is started now", said, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void With_no_project_it_promises_no_processes()
+    {
+        // Review, round 20: an enrolment into no project starts nothing, and the sentence said to expect one process each.
+        var said = EnrolmentConsent.Says(1, null);
+
+        Assert.DoesNotContain("expect", said, StringComparison.Ordinal);
+        Assert.Contains("nothing is started now", said, StringComparison.Ordinal);
+        Assert.Contains("expect 1 processes", EnrolmentConsent.Says(1, Parley.Core.ProjectName.Create("acme")), StringComparison.Ordinal);
     }
 
     [Fact]

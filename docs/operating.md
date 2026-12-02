@@ -756,9 +756,11 @@ naming the holder. Enrolling never writes what an agent owns: the agent is asked
 registers.
 
 `enroll` needs no broker except to add a checkout to a project, when it asks that project's
-broker. A repository's `.mcp.json` is written only when it has no `parley` entry or no
-identifier, so enrolling again, on another machine, or into another project changes no
-repository file.
+broker. A repository's `.mcp.json` is written only when something in it needs fixing: it has
+no `parley` entry, or no identifier, or its `parley` entry starts something besides the plain
+adapter, or sets `PARLEY_` variables Parley refuses there (every one but the responder's).
+Enrolling a repository whose file is already right, again, on another machine, or into
+another project, changes no repository file.
 
 ### A machine that only runs agents
 

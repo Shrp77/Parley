@@ -143,6 +143,100 @@ public sealed class AskedWithNobodyAskingTests : IAsyncDisposable
         Assert.Contains("is now its ownership line", log.ToString(), StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task An_answer_from_an_agent_whose_name_changed_here_follows_its_checkout_or_waits(bool forgotten)
+    {
+        // Review, round 20: orders and billing swap names here between the question and the pass that accepts its
+        // answer, so the broker's row for orders is still this checkout. Found by name, Auto Accept wrote the answer
+        // into the other checkout's inclusion. Forgotten here instead, with another checkout taking the name, the answer
+        // is that checkout's to give, and waits for a person.
+        var other = AgentIdentity.Mint();
+        var otherFolder = Directory.CreateTempSubdirectory("parley-asked-other-").FullName;
+        var agents = new Wire.Agents.AgentsClient(_channel);
+
+        try
+        {
+            using var attached = agents.Attach(
+                new Wire.AttachRequest
+                {
+                    Agent = Orders.Value,
+                    Adapter = "test",
+                    Tier = Wire.AgentTier.Pull,
+                    Workspace = _workspace,
+                    Identity = _identity.ToString(),
+                    ProtocolVersion = ProtocolVersion.Current
+                },
+                cancellationToken: Ct);
+
+            Assert.True(await attached.ResponseStream.MoveNext(Ct));
+
+            var log = new StringWriter();
+            await ServeCommand.FacilitateOnceAsync(_runtime, Project, Registry, log, Ct);
+
+            var question = Assert.Single(
+                (await agents.DrainInboxAsync(new Wire.DrainInboxRequest { Agent = Orders.Value }, cancellationToken: Ct)).Messages);
+
+            Assert.True((await agents.ResultAsync(
+                new Wire.ResultRequest
+                {
+                    From = Orders.Value,
+                    ExchangeId = question.Message.ExchangeId,
+                    ResponderModel = "some-model-9",
+                    PayloadJson = new JsonObject
+                    {
+                        ["outcomes"] = new JsonArray(new JsonObject
+                        {
+                            ["id"] = PayloadShape.WholeRequest, ["outcome"] = "answered", ["text"] = "Orders only."
+                        })
+                    }.ToJsonString()
+                },
+                cancellationToken: Ct)).Ok);
+
+            if (forgotten)
+            {
+                var node = (JsonObject)JsonNode.Parse(await File.ReadAllTextAsync(Registry, Ct))!;
+                _ = node["agents"]!.AsObject().Remove(_identity.ToString());
+                await File.WriteAllTextAsync(Registry, node.ToJsonString(), Ct);
+            }
+            else
+            {
+                MachineRegistry.Enrol(Registry, _identity, "billing", _workspace, (Project, null));
+            }
+
+            MachineRegistry.Enrol(Registry, other, "orders", otherFolder, (Project, null));
+            var before = await File.ReadAllTextAsync(Registry, Ct);
+
+            await ServeCommand.FacilitateOnceAsync(_runtime, Project, Registry, log, Ct);
+
+            Assert.Null(MachineRegistry.OwnsIn(Registry, other, Project));
+
+            if (forgotten)
+            {
+                Assert.Equal(before, await File.ReadAllTextAsync(Registry, Ct));
+
+                var waiting = Assert.Single(
+                    (await new Wire.Operators.OperatorsClient(_channel).FacilitationAsync(new Wire.Empty(), cancellationToken: Ct))
+                    .Questions);
+
+                Assert.Equal(Wire.QuestionState.Waiting, waiting.State);
+                Assert.Contains(
+                    "is a different agent from the one this machine now calls 'orders'", waiting.WaitingBecause,
+                    StringComparison.Ordinal);
+            }
+            else
+            {
+                Assert.Equal("Orders only.", MachineRegistry.OwnsIn(Registry, _identity, Project));
+                Assert.Contains("is now its ownership line", log.ToString(), StringComparison.Ordinal);
+            }
+        }
+        finally
+        {
+            Directory.Delete(otherFolder, recursive: true);
+        }
+    }
+
     [Fact]
     public async Task Serve_writes_an_accepted_line_into_the_registry_it_was_given()
     {

@@ -526,7 +526,7 @@ public sealed class ActModel(BrokerDirectory directory) : PageModel
 
         var registered = await broker.RegistryAsync(token).ConfigureAwait(false);
 
-        if (!registered.Any(r => r.Name == agent))
+        if (registered.FirstOrDefault(r => r.Name == agent) is not { } row)
         {
             return $"Not recorded: nothing has registered under '{agent.Value}' in this project, so there is no " +
                    "agent here to give a line to.";
@@ -537,7 +537,7 @@ public sealed class ActModel(BrokerDirectory directory) : PageModel
             .ConfigureAwait(false);
 
         var wrong = await OwnershipLine
-            .WriteAsync(registry, included, agent, acceptance.Statement, token)
+            .WriteAsync(registry, included, agent, row.Identity, row.Workspace, acceptance.Statement, token)
             .ConfigureAwait(false);
 
         if (wrong is not null)
@@ -550,7 +550,7 @@ public sealed class ActModel(BrokerDirectory directory) : PageModel
         if (record.Recorded)
         {
             _ = await OwnershipLine
-                .AfterRecordedAsync(registry, included, agent, acceptance.Statement, token)
+                .AfterRecordedAsync(registry, included, agent, row.Identity, row.Workspace, acceptance.Statement, token)
                 .ConfigureAwait(false);
         }
 

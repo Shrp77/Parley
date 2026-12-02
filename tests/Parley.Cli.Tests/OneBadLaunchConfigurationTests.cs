@@ -15,7 +15,7 @@ namespace Parley.Cli.Tests;
 /// </summary>
 /// <remarks>
 /// <para>
-/// <see cref="OwnershipLine.WriteAsync(string?, string?, AgentName, string?, CancellationToken)"/> promises to return
+/// <see cref="OwnershipLine.WriteAsync(string?, string?, AgentName, AgentIdentity, string?, string?, CancellationToken)"/> promises to return
 /// rather than throw, even for a registry that names a member twice or is a link. The facilitator's pass calls it for each
 /// answer in turn after every answer has been marked answered, so a throw would strand every answer after it — neither
 /// accepted nor held, never visited again, and "Parley is deciding" on both surfaces for ever.
@@ -63,7 +63,7 @@ public sealed class OneBadLaunchConfigurationTests : IAsyncDisposable
 
         try
         {
-            said = await OwnershipLine.WriteAsync(Registry, Project, Here("orders"), "orders, nothing else", Ct);
+            said = await OwnershipLine.WriteAsync(Registry, Project, Here("orders"), default, null, "orders, nothing else", Ct);
         }
         catch (Exception e)
         {
@@ -93,7 +93,7 @@ public sealed class OneBadLaunchConfigurationTests : IAsyncDisposable
 
         try
         {
-            var said = await OwnershipLine.WriteAsync(Registry, Project, Here("orders"), "orders, nothing else", Ct);
+            var said = await OwnershipLine.WriteAsync(Registry, Project, Here("orders"), default, null, "orders, nothing else", Ct);
             Assert.NotNull(said);
         }
         catch (Exception e)

@@ -113,8 +113,10 @@ once at the end costs *n*, and the blocks that come out are the only ones that w
 Nine tenths of setup does not need the tools at all: the machine's Agents registry, each
 repository's plain `parley` entry and identity, and the placeholder frame are file writes against
 known values. Only the roster needs a bound server. So `/parley:setup-many` does that nine tenths
-for a list of repositories and refuses the rest - it never writes an `owns` line, never replaces an
-existing `## Peers` section and never replaces an `.mcp.json`.
+for a list of repositories and refuses the rest - it never writes an `owns` line and never replaces an
+existing `## Peers` section. It leaves the rest of an `.mcp.json` alone, but it does replace the `parley`
+entry inside it when that entry starts something besides the plain adapter, or takes out the `PARLEY_`
+settings Parley refuses there.
 
 Before anything is written, the count is named along with what being in a project costs - a peer's
 request may start each repository with nobody watching. `parley enroll --describe` reports the

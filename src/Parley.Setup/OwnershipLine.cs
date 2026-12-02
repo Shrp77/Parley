@@ -37,6 +37,8 @@ public static class OwnershipLine
     /// <param name="registry">This machine's Agents registry.</param>
     /// <param name="project">The project the inclusion is in, as this machine names it.</param>
     /// <param name="agent">The agent the line is for.</param>
+    /// <param name="identity">The identity the agent's broker row carries, or the default when it carries none.</param>
+    /// <param name="workspace">The folder the agent's broker row carries, or null.</param>
     /// <param name="statement">The line the broker just recorded as the person's.</param>
     /// <param name="cancellationToken">Stops the write.</param>
     /// <returns>Null when it was written, or why it was not.</returns>
@@ -51,34 +53,52 @@ public static class OwnershipLine
         string? registry,
         string? project,
         AgentName agent,
+        AgentIdentity identity,
+        string? workspace,
         string statement,
         CancellationToken cancellationToken = default) =>
-        WriteAsync(registry, project, agent, statement, cancellationToken);
+        WriteAsync(registry, project, agent, identity, workspace, statement, cancellationToken);
 
     /// <summary>Records the line in this machine's Agents registry, in the agent's inclusion in one project.</summary>
     /// <param name="registry">This machine's Agents registry.</param>
     /// <param name="project">The project the inclusion is in, as this machine names it.</param>
     /// <param name="agent">The agent the line is for, which must be this machine's.</param>
+    /// <param name="identity">The identity the agent's broker row carries, or the default when it carries none.</param>
+    /// <param name="workspace">The folder the agent's broker row carries, or null.</param>
     /// <param name="statement">The line, or null to take it out again.</param>
     /// <param name="cancellationToken">Stops the write.</param>
     /// <returns>Null when it was written, or why it was not.</returns>
     /// <remarks>
+    /// <para>
     /// Returns rather than throws because every caller puts the reason in front of a person, and a refusal here is an
     /// ordinary answer: an agent on another machine, an agent not in that project here, a registry somebody else is
     /// holding.
+    /// </para>
+    /// <para>
+    /// <b>The row's identity and folder, never the name alone</b>, find the entry, by the rule a withdrawal uses
+    /// (<c>AgentsRegistry.ForRow</c>): two agents whose names were swapped here before either attached again would
+    /// otherwise have each other's lines (review, round 20, PR #122).
+    /// </para>
     /// </remarks>
     public static Task<string?> WriteAsync(
         string? registry,
         string? project,
         AgentName agent,
+        AgentIdentity identity,
+        string? workspace,
         string? statement,
         CancellationToken cancellationToken = default) =>
-        WriteAsync(registry, project, agent, statement, MachineName.Current, cancellationToken);
+        WriteAsync(registry, project, agent, identity, workspace, statement, MachineName.Current, cancellationToken);
 
-    /// <summary>As <see cref="WriteAsync(string?, string?, AgentName, string?, CancellationToken)"/>, as a named machine.</summary>
+    /// <summary>
+    /// As <see cref="WriteAsync(string?, string?, AgentName, AgentIdentity, string?, string?, CancellationToken)"/>, as a
+    /// named machine.
+    /// </summary>
     /// <param name="registry">That machine's Agents registry.</param>
     /// <param name="project">The project the inclusion is in.</param>
     /// <param name="agent">The agent the line is for.</param>
+    /// <param name="identity">The identity the agent's broker row carries, or the default.</param>
+    /// <param name="workspace">The folder the agent's broker row carries, or null.</param>
     /// <param name="statement">The line, or null to take it out again.</param>
     /// <param name="here">The machine this is.</param>
     /// <param name="cancellationToken">Stops the write.</param>
@@ -91,6 +111,8 @@ public static class OwnershipLine
         string? registry,
         string? project,
         AgentName agent,
+        AgentIdentity identity,
+        string? workspace,
         string? statement,
         string here,
         CancellationToken cancellationToken)
@@ -180,7 +202,18 @@ public static class OwnershipLine
                        "Nothing has been written.";
             }
 
-            if (AgentsRegistry.Named(agents, agent.Role) is not { } identity)
+            var entry = AgentsRegistry.ForRow(agents, agent.Role, identity, workspace);
+
+            if (entry.Another)
+            {
+                // The name is another checkout's here now: writing to it would give that agent this one's line.
+                return $"'{agent.Value}' in this project is a different agent from the one this machine now calls " +
+                       $"'{agent.Role}' (their repository identifiers differ), so the line was not applied here. Once the " +
+                       "agent attaches again under the name this machine now gives it, its line can be accepted there. " +
+                       "Nothing has been written.";
+            }
+
+            if (entry.Whose is not { } whose)
             {
                 return $"'{agent.Value}' is not enrolled on this machine under that name, so the line was not applied " +
                        "here. Nothing has been written.";
@@ -189,7 +222,7 @@ public static class OwnershipLine
             var before = root.ToJsonString();
 
             // FR-018: SetOwns refuses an agent that is not in the project here, and never makes the inclusion.
-            if (!AgentsRegistry.SetOwns(agents, identity, name, statement?.Trim()))
+            if (!AgentsRegistry.SetOwns(agents, whose, name, statement?.Trim()))
             {
                 return $"'{agent.Value}' is not in project '{name.Value}' on this machine, so the line was not applied " +
                        "here and it was not added to the project. A person adds it with " +

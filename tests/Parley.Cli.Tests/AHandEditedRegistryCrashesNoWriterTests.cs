@@ -134,7 +134,7 @@ public sealed class AHandEditedRegistryCrashesNoWriterTests : IDisposable
         Assert.Equal(before, File.ReadAllBytes(Registry));
 
         Assert.NotNull(await OwnershipLine.WriteAsync(
-            Registry, "acme", Parley.Core.AgentName.Create($"orders@{Parley.Core.MachineName.Current}"), "Takes orders.", Ct));
+            Registry, "acme", Parley.Core.AgentName.Create($"orders@{Parley.Core.MachineName.Current}"), default, null, "Takes orders.", Ct));
         Assert.Equal(before, File.ReadAllBytes(Registry));
     }
 

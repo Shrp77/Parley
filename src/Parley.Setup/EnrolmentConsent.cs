@@ -36,9 +36,15 @@ public static class EnrolmentConsent
 
         // Plain interpolation, not `string.Create`: a concatenated interpolated string is not an
         // interpolated-string handler, so passing one to `string.Create` is CS1620.
+        // With no project, nothing is started (review, round 20, PR #122): an agent registers in a project, so it runs
+        // once when one includes it, and promising processes now was a count of nothing.
+        var starts = project is null
+            ? "No project was named, so nothing is started now; each is started once, so that it registers itself, "
+              + "when a project includes it."
+            : $"Each is then started once so that it registers itself, so expect {count} processes.";
+
         return $"{count} repositories will be configured as agents{of}. This writes into each one, "
             + "and catalogues it so that a peer's request can start it with nobody watching — which "
-            + "spends whatever that agent costs to run. Each is then started once so that it "
-            + $"registers itself, so expect {count} processes.";
+            + "spends whatever that agent costs to run. " + starts;
     }
 }

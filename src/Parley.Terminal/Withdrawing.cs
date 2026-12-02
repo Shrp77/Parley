@@ -102,6 +102,24 @@ internal static class Withdrawing
         return said + "  owes       " + Safe.Text(AgentWithdrawal.Owing(owed));
     }
 
+    /// <summary>What is said when a row has no name the broker could act on.</summary>
+    internal const string NoAgentName =
+        "That row names no agent the broker holds, so there is nothing to withdraw or bring back. Nothing changed.";
+
+    /// <summary>Whether a row is one this dialog can act on: an agent, never a seat, under a name the broker holds.</summary>
+    /// <param name="row">The row.</param>
+    /// <returns>True when it is.</returns>
+    /// <remarks>
+    /// A row listed from this machine's Agents registry alone carries a role with no machine, or an identity where an
+    /// entry here cannot be used; neither is a name, and acting on one threw on the work queue (review, round 20, PR #122).
+    /// </remarks>
+    internal static bool Actionable(AgentRow row)
+    {
+        ArgumentNullException.ThrowIfNull(row);
+
+        return !row.Seat && AgentName.TryCreate(row.Name, out _);
+    }
+
     /// <summary>Why a typed name would not be accepted, or null when it would.</summary>
     /// <param name="row">The agent being withdrawn.</param>
     /// <param name="typed">What is in the field.</param>
@@ -154,6 +172,13 @@ internal static class Withdrawing
             // Reached by some route that should not have offered it. Refused rather than trusted
             // to be unreachable: research R7 keeps every seat off this action, whoever holds it.
             _ = done(NotAnAgent);
+
+            return Task.CompletedTask;
+        }
+
+        if (!Actionable(row))
+        {
+            _ = done(NoAgentName);
 
             return Task.CompletedTask;
         }
@@ -215,6 +240,14 @@ internal static class Withdrawing
         ArgumentNullException.ThrowIfNull(app);
         ArgumentNullException.ThrowIfNull(row);
         ArgumentNullException.ThrowIfNull(queue);
+        ArgumentNullException.ThrowIfNull(done);
+
+        if (!Actionable(row))
+        {
+            _ = done(row.Seat ? NotAnAgent : NoAgentName);
+
+            return Task.CompletedTask;
+        }
 
         Name(app, row, ReinstateTitle, done, () => queue(async t =>
             await done(await AgentWithdrawal.ReinstateAsync(client, AgentName.Create(row.Name), t).ConfigureAwait(false))

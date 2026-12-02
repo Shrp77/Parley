@@ -146,7 +146,7 @@ public sealed class TheConsoleWritesForItsProjectTests
             console.Broker.Agent = Agent();
             MachineRegistry.Enrol(console.Registry, identity, "orders", workspace, (OwnershipConsole.Project, null));
             console.Broker.DuringRecord = () => Assert.Null(Parley.Setup.OwnershipLine.WriteAsync(
-                console.Registry, OwnershipConsole.Project, AgentName.Create(Agent()), "Orders, and tax.").GetAwaiter().GetResult());
+                console.Registry, OwnershipConsole.Project, AgentName.Create(Agent()), default, null, "Orders, and tax.").GetAwaiter().GetResult());
 
             using var client = console.CreateClient();
 
@@ -250,6 +250,71 @@ public sealed class TheConsoleWritesForItsProjectTests
         finally
         {
             Directory.Delete(workspace, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task A_line_for_an_agent_whose_name_was_swapped_here_lands_on_its_own_checkout()
+    {
+        // Review, round 20: orders and billing swap names here before either attaches again, so the broker's row for
+        // orders is still the first checkout. Found by name, the person's line went into the other checkout's inclusion.
+        var (first, firstIdentity) = Repository();
+        var (second, secondIdentity) = Repository();
+
+        try
+        {
+            using var console = new OwnershipConsole();
+            console.Broker.Agent = Agent();
+            console.Broker.Workspace = first;
+            console.Broker.Identity = firstIdentity.ToString();
+            MachineRegistry.Enrol(console.Registry, firstIdentity, "billing", first, (OwnershipConsole.Project, null));
+            MachineRegistry.Enrol(console.Registry, secondIdentity, "orders", second, (OwnershipConsole.Project, null));
+
+            using var client = console.CreateClient();
+
+            var body = await AcceptAsync(client, OwnershipConsole.Project, "Orders only.");
+
+            Assert.DoesNotContain("Not recorded", body, StringComparison.Ordinal);
+            Assert.Equal("Orders only.", MachineRegistry.OwnsIn(console.Registry, firstIdentity, OwnershipConsole.Project));
+            Assert.Null(MachineRegistry.OwnsIn(console.Registry, secondIdentity, OwnershipConsole.Project));
+        }
+        finally
+        {
+            Directory.Delete(first, recursive: true);
+            Directory.Delete(second, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task A_line_for_an_agent_whose_name_another_checkout_now_holds_is_refused_and_nothing_is_written()
+    {
+        // The row's checkout is not in this registry any more, and another took its name: that one is a different agent.
+        var (first, firstIdentity) = Repository();
+        var (second, secondIdentity) = Repository();
+
+        try
+        {
+            using var console = new OwnershipConsole();
+            console.Broker.Agent = Agent();
+            console.Broker.Workspace = first;
+            console.Broker.Identity = firstIdentity.ToString();
+            MachineRegistry.Enrol(console.Registry, secondIdentity, "orders", second, (OwnershipConsole.Project, null));
+
+            var before = await File.ReadAllBytesAsync(console.Registry, Ct);
+
+            using var client = console.CreateClient();
+
+            var body = await AcceptAsync(client, OwnershipConsole.Project, "Orders only.");
+
+            Assert.Contains("Not recorded", body, StringComparison.Ordinal);
+            Assert.Contains("is a different agent from the one this machine now calls 'orders'", body, StringComparison.Ordinal);
+            Assert.Empty(console.Broker.Recorded);
+            Assert.Equal(before, await File.ReadAllBytesAsync(console.Registry, Ct));
+        }
+        finally
+        {
+            Directory.Delete(first, recursive: true);
+            Directory.Delete(second, recursive: true);
         }
     }
 

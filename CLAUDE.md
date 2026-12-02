@@ -17,7 +17,8 @@ Read `SPEC.md` before changing protocol behaviour. Open design questions live in
   -Hidden`, never `-Reset`. `-Force` ends the broker and every `parley-mcp`, so every tool on a
   machine is one build: **the wire, enums and protocol still change freely**, with no
   compatibility caveats.
-- Features 019–026, 028–032 and 035–044 are merged (035–041 together in #106, 042 and 043 together in #115, 044 in #120).
+- Features 019–026, 028–032 and 035–045 are merged (035–041 together in #106, 042 and 043 together in #115, 044 in #120,
+  045 in #121).
 - Feature 035, Material 3 across the web console, is merged: `specs/035-material-3-web-ui/`, with its audit
   of every page and control in `audit.md`.
   Feature 027, session-owned delivery, is not committed yet; its plan predates the rule above and must move its schema
@@ -60,7 +61,7 @@ Read `SPEC.md` before changing protocol behaviour. Open design questions live in
   agent to the person in group `todo-<N>`, shown as *to do* under Waiting on you and marked done by the person's own done
   Result: *Mark done* on the web, Alt+d in the terminal), is merged (#121): `specs/045-result-todos/`. No
   migration (SPEC.md §5.3). Marking done the last thing the person owes or is owed in a conversation is their yes to a
-  closure poll there waiting on them, in the Result's transaction (SPEC.md §5.0). A to-do admission refuses never costs
+  closure poll there waiting on them, in the Result's transaction (SPEC.md §5.0). A to-do the broker refuses never costs
   the Result: the reply names it with why.
 - Feature 034, project membership leaving `.mcp.json` for one Agents registry per machine that projects include agents from,
   is built on its own branch up to its review (`specs/034-membership-out-of-launch-config/`, phases 3 to 10). It changes

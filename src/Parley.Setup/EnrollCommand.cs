@@ -1676,6 +1676,10 @@ public static class EnrollCommand
             return Usage;
         }
 
+        // The entry's folder is a full path, so a relative one is resolved before the two are compared, as --move does
+        // (review, round 20, PR #122); compared as given, a rename from inside the checkout said it was enrolled elsewhere.
+        folder = Path.GetFullPath(folder);
+
         if (!LaunchConfiguration.TryRead(folder, out var declared, out var unreadable))
         {
             await error.WriteLineAsync($"{unreadable} Nothing was changed.").ConfigureAwait(false);

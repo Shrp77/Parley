@@ -1039,7 +1039,7 @@ public static class ServeCommand
 #pragma warning disable CA1031 // Whatever went wrong deciding one answer, it is held for a person rather than lost.
             try
             {
-                because = await WhyNotAutomaticallyAsync(project, registry, answer, autoAccept, cancellationToken)
+                because = await WhyNotAutomaticallyAsync(runtime, project, registry, answer, autoAccept, cancellationToken)
                     .ConfigureAwait(false);
 
                 accepted = because is null
@@ -1098,17 +1098,13 @@ public static class ServeCommand
     {
         try
         {
-            var record = (await runtime.UseConnectionAsync(
-                    (connection, _, ct) => new AgentRepository(connection).GetAllAsync(ct),
-                    cancellationToken).ConfigureAwait(false))
-                .FirstOrDefault(row => row.Name == agent);
-
-            if (record is null)
+            if (await RowOfAsync(runtime, agent, cancellationToken).ConfigureAwait(false) is not { } record)
             {
                 return;
             }
 
-            _ = await OwnershipLine.WriteAsync(registry, project, agent, record.OwnsAccepted, cancellationToken)
+            _ = await OwnershipLine.WriteAsync(
+                    registry, project, agent, record.Identity, record.Workspace, record.OwnsAccepted, cancellationToken)
                 .ConfigureAwait(false);
         }
         catch (Exception failed) when (failed is not OperationCanceledException and not OutOfMemoryException)
@@ -1124,6 +1120,7 @@ public static class ServeCommand
     /// </summary>
     /// <returns>Null when the registry was written and the line should be recorded; otherwise the reason it waits.</returns>
     private static async Task<string?> WhyNotAutomaticallyAsync(
+        BrokerRuntime runtime,
         string project,
         string? registry,
         Parley.Broker.FacilitatorAnswer answer,
@@ -1152,10 +1149,27 @@ public static class ServeCommand
 
         // OwnershipLine applies the machine rule itself — no surface writes for an agent whose machine is not this one —
         // and names the machine in its refusal, so an agent elsewhere waits with the sentence that says where to go. An
-        // agent not in this project here waits the same way, and is not added to it.
-        return await OwnershipLine.WriteAsync(registry, project, answer.Agent, answer.Line, cancellationToken)
+        // agent not in this project here waits the same way, and is not added to it. So does an answer from an agent
+        // whose name this machine now gives another checkout: its entry is found by the row's identity and folder, and a
+        // name that is another agent's here is refused rather than written to (review, round 20, PR #122).
+        var row = await RowOfAsync(runtime, answer.Agent, cancellationToken).ConfigureAwait(false);
+
+        return await OwnershipLine.WriteAsync(
+                registry, project, answer.Agent, row?.Identity ?? default, row?.Workspace, answer.Line, cancellationToken)
             .ConfigureAwait(false);
     }
+
+    /// <summary>The broker's row for an agent, or null when it has none.</summary>
+    /// <param name="runtime">The broker.</param>
+    /// <param name="agent">The agent.</param>
+    /// <param name="cancellationToken">Cancels the read.</param>
+    /// <returns>The row, or null.</returns>
+    private static async Task<AgentRecord?> RowOfAsync(
+        BrokerRuntime runtime, AgentName agent, CancellationToken cancellationToken) =>
+        (await runtime.UseConnectionAsync(
+                (connection, _, ct) => new AgentRepository(connection).GetAllAsync(ct),
+                cancellationToken).ConfigureAwait(false))
+            .FirstOrDefault(row => row.Name == agent);
 
     /// <summary>How often the broker ticks.</summary>
     /// <returns>The interval.</returns>

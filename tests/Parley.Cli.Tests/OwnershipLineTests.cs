@@ -75,7 +75,7 @@ public sealed class OwnershipLineTests : IDisposable
     {
         Enrolled((Project, null));
 
-        Assert.Null(await OwnershipLine.WriteAsync(Registry, Project, Here(), "Invoicing and tax. Not stock.", Ct));
+        Assert.Null(await OwnershipLine.WriteAsync(Registry, Project, Here(), default, null, "Invoicing and tax. Not stock.", Ct));
 
         Assert.Equal("Invoicing and tax. Not stock.", Owns());
     }
@@ -89,7 +89,7 @@ public sealed class OwnershipLineTests : IDisposable
         var before = await File.ReadAllBytesAsync(Registry, Ct);
         var line = new string('漢', 400_000);
 
-        var refused = await OwnershipLine.WriteAsync(Registry, Project, Here(), line, Ct);
+        var refused = await OwnershipLine.WriteAsync(Registry, Project, Here(), default, null, line, Ct);
 
         Assert.NotNull(refused);
         Assert.Contains("more than the 1048576 Parley reads from one file", refused, StringComparison.Ordinal);
@@ -113,7 +113,7 @@ public sealed class OwnershipLineTests : IDisposable
         await File.WriteAllTextAsync(Registry, $$"""{ "agents": { "{{first}}": {{entry}}, "{{second}}": {{entry}} } }""", Ct);
         var before = await File.ReadAllBytesAsync(Registry, Ct);
 
-        var refused = await OwnershipLine.WriteAsync(Registry, Project, Here(), "Invoicing and tax. Not stock.", Ct);
+        var refused = await OwnershipLine.WriteAsync(Registry, Project, Here(), default, null, "Invoicing and tax. Not stock.", Ct);
 
         Assert.Contains("more than once, under keys that differ only in case or spacing", refused, StringComparison.Ordinal);
         Assert.Equal(before, await File.ReadAllBytesAsync(Registry, Ct));
@@ -127,7 +127,7 @@ public sealed class OwnershipLineTests : IDisposable
 
         var before = await File.ReadAllBytesAsync(LaunchFile, Ct);
 
-        Assert.Null(await OwnershipLine.WriteAsync(Registry, Project, Here(), "Invoicing.", Ct));
+        Assert.Null(await OwnershipLine.WriteAsync(Registry, Project, Here(), default, null, "Invoicing.", Ct));
 
         Assert.Equal(before, await File.ReadAllBytesAsync(LaunchFile, Ct));
         Assert.Equal(["orders/.mcp.json"], Directory.GetFiles(Workspace, "*", SearchOption.AllDirectories)
@@ -140,7 +140,7 @@ public sealed class OwnershipLineTests : IDisposable
         // FR-015a: one agent in two projects holds a line in each, and accepting one leaves the other alone.
         Enrolled((Project, "Invoicing."), ("beta", "Payroll."));
 
-        Assert.Null(await OwnershipLine.WriteAsync(Registry, Project, Here(), "Invoicing and tax.", Ct));
+        Assert.Null(await OwnershipLine.WriteAsync(Registry, Project, Here(), default, null, "Invoicing and tax.", Ct));
 
         Assert.Equal("Invoicing and tax.", Owns());
         Assert.Equal("Payroll.", Owns("beta"));
@@ -153,7 +153,7 @@ public sealed class OwnershipLineTests : IDisposable
         Enrolled(("beta", null));
 
         var before = await File.ReadAllBytesAsync(Registry, Ct);
-        var wrong = await OwnershipLine.WriteAsync(Registry, Project, Here(), "Invoicing.", Ct);
+        var wrong = await OwnershipLine.WriteAsync(Registry, Project, Here(), default, null, "Invoicing.", Ct);
 
         Assert.NotNull(wrong);
         Assert.Contains("not in project 'acme' on this machine", wrong, StringComparison.Ordinal);
@@ -168,7 +168,7 @@ public sealed class OwnershipLineTests : IDisposable
         MachineRegistry.Enrol(Registry, AgentIdentity.Mint(), "billing", Path.Combine(_root, "billing"), (Project, null));
 
         var before = await File.ReadAllBytesAsync(Registry, Ct);
-        var wrong = await OwnershipLine.WriteAsync(Registry, Project, Here(), "Invoicing.", Ct);
+        var wrong = await OwnershipLine.WriteAsync(Registry, Project, Here(), default, null, "Invoicing.", Ct);
 
         Assert.NotNull(wrong);
         Assert.Contains("not enrolled on this machine", wrong, StringComparison.Ordinal);
@@ -179,7 +179,7 @@ public sealed class OwnershipLineTests : IDisposable
     public async Task A_machine_with_no_registry_is_refused_rather_than_given_one()
     {
         // Creating one here would enrol an agent as a side effect of somebody accepting a line.
-        var wrong = await OwnershipLine.WriteAsync(Registry, Project, Here(), "Invoicing.", Ct);
+        var wrong = await OwnershipLine.WriteAsync(Registry, Project, Here(), default, null, "Invoicing.", Ct);
 
         Assert.NotNull(wrong);
         Assert.False(File.Exists(Registry));
@@ -190,7 +190,7 @@ public sealed class OwnershipLineTests : IDisposable
     {
         Enrolled((Project, null));
 
-        Assert.Contains("no project was named", await OwnershipLine.WriteAsync(Registry, null, Here(), "Invoicing.", Ct),
+        Assert.Contains("no project was named", await OwnershipLine.WriteAsync(Registry, null, Here(), default, null, "Invoicing.", Ct),
             StringComparison.Ordinal);
     }
 
@@ -200,7 +200,7 @@ public sealed class OwnershipLineTests : IDisposable
         // Declining is not the same as writing an empty line, and an agent with no line is listed without one.
         Enrolled((Project, "Invoicing."));
 
-        Assert.Null(await OwnershipLine.WriteAsync(Registry, Project, Here(), null, Ct));
+        Assert.Null(await OwnershipLine.WriteAsync(Registry, Project, Here(), default, null, null, Ct));
 
         Assert.Null(Owns());
         Assert.True(MachineRegistry.Includes(Registry, _orders, Project));
@@ -212,7 +212,7 @@ public sealed class OwnershipLineTests : IDisposable
         Enrolled((Project, null));
         await File.WriteAllTextAsync(Registry, await File.ReadAllTextAsync(Registry, Ct), new UTF8Encoding(true), Ct);
 
-        Assert.Null(await OwnershipLine.WriteAsync(Registry, Project, Here(), "Invoicing.", Ct));
+        Assert.Null(await OwnershipLine.WriteAsync(Registry, Project, Here(), default, null, "Invoicing.", Ct));
 
         Assert.Equal([0xEF, 0xBB, 0xBF], (await File.ReadAllBytesAsync(Registry, Ct))[..3]);
         Assert.Equal("Invoicing.", Owns());
@@ -224,7 +224,7 @@ public sealed class OwnershipLineTests : IDisposable
         // Lens 3 run 112: every route a person takes reaches the registry through here, so this guard holds them all.
         Enrolled((Project, null));
 
-        Assert.NotNull(await OwnershipLine.WriteAsync(Registry, Project, Here(), "Invoicing. ${GITHUB_TOKEN}", Ct));
+        Assert.NotNull(await OwnershipLine.WriteAsync(Registry, Project, Here(), default, null, "Invoicing. ${GITHUB_TOKEN}", Ct));
         Assert.Null(Owns());
     }
 
@@ -234,7 +234,7 @@ public sealed class OwnershipLineTests : IDisposable
         // Plan decision 7: that machine's registry is a file there, and this machine cannot write it.
         Enrolled((Project, null));
 
-        var wrong = await OwnershipLine.WriteAsync(Registry, Project, AgentName.Create("orders@server-b"), "Invoicing.", Ct);
+        var wrong = await OwnershipLine.WriteAsync(Registry, Project, AgentName.Create("orders@server-b"), default, null, "Invoicing.", Ct);
 
         Assert.NotNull(wrong);
         Assert.Contains("server-b", wrong, StringComparison.Ordinal);
@@ -250,7 +250,7 @@ public sealed class OwnershipLineTests : IDisposable
         var before = await File.ReadAllBytesAsync(Registry, Ct);
 
         Assert.NotNull(await OwnershipLine.WriteAsync(
-            Registry, Project, Here(), "Invoicing." + (char)0x2028 + "Everything.", Ct));
+            Registry, Project, Here(), default, null, "Invoicing." + (char)0x2028 + "Everything.", Ct));
         Assert.Equal(before, await File.ReadAllBytesAsync(Registry, Ct));
     }
 
@@ -259,7 +259,7 @@ public sealed class OwnershipLineTests : IDisposable
     {
         Enrolled((Project, null));
 
-        Assert.Null(await OwnershipLine.WriteAsync(Registry, Project, Here(), new string('x', 1_200), Ct));
+        Assert.Null(await OwnershipLine.WriteAsync(Registry, Project, Here(), default, null, new string('x', 1_200), Ct));
 
         Assert.Equal(1_200, Owns()!.Length);
     }
@@ -272,7 +272,7 @@ public sealed class OwnershipLineTests : IDisposable
 
         var before = await File.ReadAllBytesAsync(Registry, Ct);
 
-        Assert.NotNull(await OwnershipLine.WriteAsync(Registry, Project, Here(), "Invoicing.", Ct));
+        Assert.NotNull(await OwnershipLine.WriteAsync(Registry, Project, Here(), default, null, "Invoicing.", Ct));
         Assert.Equal(before, await File.ReadAllBytesAsync(Registry, Ct));
     }
 
@@ -285,7 +285,7 @@ public sealed class OwnershipLineTests : IDisposable
 
         var before = await File.ReadAllBytesAsync(Registry, Ct);
 
-        Assert.NotNull(await OwnershipLine.WriteAsync(Registry, Project, Here(), "Invoicing.", Ct));
+        Assert.NotNull(await OwnershipLine.WriteAsync(Registry, Project, Here(), default, null, "Invoicing.", Ct));
         Assert.Equal(before, await File.ReadAllBytesAsync(Registry, Ct));
     }
 
@@ -303,7 +303,7 @@ public sealed class OwnershipLineTests : IDisposable
         await File.WriteAllTextAsync(Registry, root.ToJsonString(), Ct);
         MachineRegistry.Enrol(Registry, AgentIdentity.Mint(), "billing", Path.Combine(_root, "billing"), (Project, "Payroll."));
 
-        Assert.Null(await OwnershipLine.WriteAsync(Registry, Project, Here(), "Invoicing.", Ct));
+        Assert.Null(await OwnershipLine.WriteAsync(Registry, Project, Here(), default, null, "Invoicing.", Ct));
 
         var after = JsonNode.Parse(await File.ReadAllTextAsync(Registry, Ct))!;
 
@@ -324,7 +324,7 @@ public sealed class OwnershipLineTests : IDisposable
         File.SetLastWriteTimeUtc(Registry, before.AddMinutes(-5));
         var stamped = File.GetLastWriteTimeUtc(Registry);
 
-        Assert.Null(await OwnershipLine.WriteAsync(Registry, Project, Here(), "Invoicing.", Ct));
+        Assert.Null(await OwnershipLine.WriteAsync(Registry, Project, Here(), default, null, "Invoicing.", Ct));
 
         Assert.Equal(stamped, File.GetLastWriteTimeUtc(Registry));
     }

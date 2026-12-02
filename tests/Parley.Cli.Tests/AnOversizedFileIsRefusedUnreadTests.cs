@@ -97,7 +97,7 @@ public sealed class AnOversizedFileIsRefusedUnreadTests : IDisposable
         var registry = Sized("node.json", StrictJson.MostBytes + 1);
 
         var said = await OwnershipLine.WriteAsync(
-            registry, "acme", AgentName.Create("orders@test"), "Owns invoices.", Ct);
+            registry, "acme", AgentName.Create("orders@test"), default, null, "Owns invoices.", Ct);
 
         Assert.NotNull(said);
         Assert.Contains(StrictJson.TooLargeMessage, said, StringComparison.Ordinal);

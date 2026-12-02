@@ -513,7 +513,10 @@ node, the logon entry), never ends for it: it says once which file and why, offe
 broken, and joins as soon as it reads. A node already running keeps what it announced, says so once, and joins
 again when the file reads. The adapter starts with no name and its tools say what is wrong. Nothing falls back to
 a repository. A surface writes only its own machine's registry, and a machine that nobody has enrolled is in no
-project.
+project. A surface acting on a broker's row, to take the agent out of a project or to write a line accepted for it,
+finds its entry by the identifier the row carries when that entry's folder is the row's, and by the name only when the
+row carries no identifier. A name this machine now gives another checkout is another agent, so nothing is written for
+it and the person is told, and a line Auto Accept would have written waits for a person.
 
 **One adapter serves all of a checkout's projects on a machine.** It finds `.mcp.json` from the folder it was
 started in, reads the identifier and looks it up. The entry's workspace must be that folder, or the adapter takes

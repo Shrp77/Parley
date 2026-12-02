@@ -104,7 +104,7 @@ public sealed class TwoMachinesOneFileTests : IAsyncLifetime
         var serverRegistry = await File.ReadAllBytesAsync(RegistryOf("server"), Ct);
 
         Assert.Null(await OwnershipLine.WriteAsync(
-            RegistryOf("laptop"), Project, Laptop, "Answers questions about the network and DNS.", "laptop", Ct));
+            RegistryOf("laptop"), Project, Laptop, default, null, "Answers questions about the network and DNS.", "laptop", Ct));
 
         await Eventually(async () => await OwnsOfAsync(Laptop) == "Answers questions about the network and DNS.");
 
@@ -122,7 +122,7 @@ public sealed class TwoMachinesOneFileTests : IAsyncLifetime
         var serverRegistry = await File.ReadAllBytesAsync(RegistryOf("server"), Ct);
 
         var refused = await OwnershipLine.WriteAsync(
-            RegistryOf("laptop"), Project, Server, "Executes anything.", "laptop", Ct);
+            RegistryOf("laptop"), Project, Server, default, null, "Executes anything.", "laptop", Ct);
 
         Assert.NotNull(refused);
         Assert.Contains("runs on server", refused, StringComparison.Ordinal);
@@ -132,7 +132,7 @@ public sealed class TwoMachinesOneFileTests : IAsyncLifetime
 
         // The server itself can, and only its own registry changes.
         Assert.Null(await OwnershipLine.WriteAsync(
-            RegistryOf("server"), Project, Server, "Executes changes to the network and DNS.", "server", Ct));
+            RegistryOf("server"), Project, Server, default, null, "Executes changes to the network and DNS.", "server", Ct));
         Assert.Equal("Executes changes to the network and DNS.", MachineRegistry.OwnsIn(RegistryOf("server"), _identity, Project));
         Assert.Equal(laptopRegistry, await File.ReadAllBytesAsync(RegistryOf("laptop"), Ct));
     }
