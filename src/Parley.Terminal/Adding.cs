@@ -841,16 +841,16 @@ internal sealed record Catalogue(string? ManifestPath, string? Given = null)
 
         var path = Required();
 
-        if (!File.Exists(path))
-        {
-            await Enrolment.SaveCatalogueAsync(
+        // Asked under the registry's lock, never looked at first: one another writer makes meanwhile is left as it is.
+        if (!File.Exists(path)
+            && await Enrolment.CreateCatalogueAsync(
                 path,
                 new System.Text.Json.Nodes.JsonObject
                 {
                     ["agents"] = new System.Text.Json.Nodes.JsonObject(),
                 },
-                cancellationToken).ConfigureAwait(false);
-
+                cancellationToken).ConfigureAwait(false))
+        {
             said.Add($"Created {path}.");
         }
 

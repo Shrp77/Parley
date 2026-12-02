@@ -65,10 +65,17 @@ public static class Enrolment
     /// before the writing began.
     /// </returns>
     /// <remarks>
+    /// <para>
+    /// <b>The caller holds this machine's registry lock (<see cref="LockAsync"/>) across the call.</b> This takes none of its
+    /// own: the launch configuration and the instructions are only opened, shared, and replaced whole, so two writers not
+    /// holding the lock could each read and each replace, and one's change would be lost.
+    /// </para>
+    /// <para>
     /// The byte-order mark a file already had is kept. <c>ReadAllText</c> strips one and
     /// <c>WriteAllText</c> does not put it back, so appending a block to a file that had one
     /// rewrites every byte of it — a whole-file diff for a twelve-line addition, in the file a
     /// project reads on every turn.
+    /// </para>
     /// </remarks>
     public static async Task<(RepositoryPlan Plan, IReadOnlyList<string> Written, IReadOnlyList<string> Said)> WriteAsync(
         Func<string?, string?, RepositoryPlan> decide,
@@ -266,8 +273,22 @@ public static class Enrolment
         ArgumentException.ThrowIfNullOrWhiteSpace(registry);
 
         var lockPath = registry + ".lock";
+        var folder = Path.GetDirectoryName(Path.GetFullPath(lockPath))!;
 
-        _ = Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(lockPath))!);
+        // The folder is looked at as LocalOpen looks, before anything is made in it: one that leads off this machine, or is
+        // a link swapped in, is refused, never created through (review, round 18, PR #122).
+        switch (LocalOpen.Folder(folder))
+        {
+            case LocalOpenStatus.Opened:
+                break;
+            case LocalOpenStatus.Missing:
+                _ = Directory.CreateDirectory(folder);
+                break;
+            case LocalOpenStatus.OffThisMachine:
+                throw new IOException($"{folder} leads to another machine, and Parley does not look up a path there.");
+            default:
+                throw new IOException($"{folder} is not a folder Parley can open for this machine's registry.");
+        }
 
         for (var attempt = 0; ; attempt++)
         {
@@ -468,10 +489,9 @@ public static class Enrolment
     /// <param name="stream">The handle.</param>
     /// <returns>Whether the first three bytes are one.</returns>
     /// <remarks>
-    /// Asked of the handle rather than of the path, because the handle is exclusive: the by-path
-    /// version opens the file itself, which under this hold fails and is caught as "no mark". A
-    /// silent false there rewrites every byte of a file that had one, which is the whole-file diff
-    /// keeping the mark exists to avoid.
+    /// Asked of the handle rather than of the path, so the answer is about the file that was read and will be replaced,
+    /// whatever another program does at the path meanwhile. A silent false here rewrites every byte of a file that had
+    /// one, which is the whole-file diff keeping the mark exists to avoid.
     /// </remarks>
     internal static bool HeldHasByteOrderMark(FileStream stream)
     {
@@ -570,7 +590,7 @@ public static class Enrolment
     /// <param name="encoding">How to encode it, or null for UTF-8 with no mark.</param>
     /// <remarks>
     /// <para>
-    /// <b>The create arm is exclusive too, and has to be.</b> Two runs both finding no file and both
+    /// <b>The create arm refuses a file already there, and has to.</b> Two runs both finding no file and both
     /// creating one is the same lost update at a different moment; publishing without replacing means the second
     /// is refused rather than silently overwriting the first — and refused loudly, since a caller
     /// that meant to add a second entry has just been told the file appeared underneath it.
@@ -792,7 +812,7 @@ public static class Enrolment
         // it is called in however many projects; enrolling into a further project adds a name and
         // touches nothing else.
 
-        // Read and written under one exclusive handle, because a repository may have several writers
+        // Read and written under the registry's lock, taken above, because a repository may have several writers
         // (one per project it joins). Read-modify-write without exclusion loses the earlier writer's
         // entry and reports success; the damage is not the failure, it is the report.
         RepositoryPlan plan = null!;
@@ -1198,7 +1218,7 @@ public static class Enrolment
     /// <returns>The catalogue.</returns>
     /// <exception cref="InvalidDataException">It is not a readable JSON object.</exception>
     /// <remarks>
-    /// Split out so that a read through an exclusive handle refuses exactly what a read by path
+    /// Split out so that a read through a held handle refuses exactly what a read by path
     /// refuses. Two parsers would agree until one of them was edited.
     /// </remarks>
     private static JsonObject ParseCatalogue(string text, string path)
@@ -1311,40 +1331,35 @@ public static class Enrolment
         }
     }
 
-    /// <summary>Writes a catalogue back.</summary>
+    /// <summary>Creates this machine's registry, unless one is there, in which case nothing is written.</summary>
     /// <param name="path">Where it goes.</param>
-    /// <param name="catalogue">What to write.</param>
+    /// <param name="catalogue">What a new one holds.</param>
     /// <param name="cancellationToken">Stops the write.</param>
-    /// <returns>The write.</returns>
-    public static async Task SaveCatalogueAsync(
+    /// <returns>True when it was created; false when one was already there, which is left exactly as it is.</returns>
+    /// <remarks>
+    /// <b>Only ever a create.</b> The terminal asks for a registry before its first enrolment; one another writer made
+    /// between that look and this was written over with an empty one, and the enrolment it held was lost (review, round
+    /// 18, PR #122). Under the registry's lock the look and the create are one act, and one that is there is never
+    /// touched.
+    /// </remarks>
+    public static async Task<bool> CreateCatalogueAsync(
         string path,
         JsonObject catalogue,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(catalogue);
 
-        var directory = Path.GetDirectoryName(path);
-
-        if (!string.IsNullOrEmpty(directory))
-        {
-            Directory.CreateDirectory(directory);
-        }
-
-        // Held, read and written as every other registry writer does it: opened through LocalOpen, so a link at the name is
-        // refused rather than followed, and written by the one writer, which keeps the file's shape and refuses a file too
-        // large to read (review, lens 2, round 3, PR #122).
         using var registryLock = await LockAsync(path, cancellationToken).ConfigureAwait(false);
         using var held = await HoldAsync(path, cancellationToken).ConfigureAwait(false);
 
-        var original = held is null ? null : await ReadHeldAsync(held, cancellationToken).ConfigureAwait(false);
-
-        // A file that is there and cannot be read is not written over: it is somebody's registry (NodeCatalogue.Problem).
-        if (held is not null && NodeCatalogue.Problem(path, original) is { } problem)
+        if (held is not null)
         {
-            throw new InvalidDataException(problem);
+            return false;
         }
 
-        await OverwriteRegistryAsync(held, path, catalogue, original, cancellationToken).ConfigureAwait(false);
+        await OverwriteRegistryAsync(null, path, catalogue, null, cancellationToken).ConfigureAwait(false);
+
+        return true;
     }
 
     /// <summary>Writes a catalogue back through the handle it was read under.</summary>
@@ -1355,9 +1370,7 @@ public static class Enrolment
     /// <param name="cancellationToken">Stops the write.</param>
     /// <returns>The write.</returns>
     /// <remarks>
-    /// The public <see cref="SaveCatalogueAsync"/> stays for callers holding nothing — the terminal
-    /// creates a catalogue for a project that had none, which is a write with no read before it and
-    /// so nothing to be lost between them.
+    /// The public <see cref="CreateCatalogueAsync"/> is for a caller that only creates one, under the lock it takes itself.
     /// </remarks>
     private static async Task SaveHeldCatalogueAsync(
         FileStream? held,

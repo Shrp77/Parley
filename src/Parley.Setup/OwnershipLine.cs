@@ -124,7 +124,7 @@ public static class OwnershipLine
         {
             registryLock = await Enrolment.LockAsync(registry, cancellationToken).ConfigureAwait(false);
         }
-        catch (IOException busy)
+        catch (Exception busy) when (busy is IOException or UnauthorizedAccessException)
         {
             return $"could not take {registry}: {busy.Message} Nothing has been written.";
         }
@@ -135,7 +135,7 @@ public static class OwnershipLine
         {
             held = await Enrolment.HoldAsync(registry, cancellationToken).ConfigureAwait(false);
         }
-        catch (IOException busy)
+        catch (Exception busy) when (busy is IOException or UnauthorizedAccessException)
         {
             return $"could not take {registry}: {busy.Message} Nothing has been written.";
         }
@@ -214,9 +214,10 @@ public static class OwnershipLine
                 return $"the line for '{agent.Value}' was not applied: {refused.Message} A person decides it, and a shorter "
                        + "line fits.";
             }
-            catch (IOException failed)
+            catch (Exception failed) when (failed is IOException or UnauthorizedAccessException)
             {
-                // A full disk or a file another program holds is not the line's fault, and is said as what it is.
+                // A full disk, a file another program holds, or a registry made read-only (refused as unauthorised on
+                // Windows) is not the line's fault, and is said as what it is (review, round 18, PR #122).
                 return $"{registry} could not be written: {failed.Message} The line for '{agent.Value}' was not applied.";
             }
 

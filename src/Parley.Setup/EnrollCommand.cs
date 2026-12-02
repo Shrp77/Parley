@@ -1396,8 +1396,11 @@ public static class EnrollCommand
 
         // **Let go before waiting on the node.** The hold above stops two runs losing each other's agent, and it is
         // over now the registry is written. Kept through the starts, it left the node reading "used by another process",
-        // and every start timing out -- the node learns a new inclusion by reading this very file.
+        // and every start timing out -- the node learns a new inclusion by reading this very file. The registry's lock goes
+        // with it: kept through the starts, it refused every other writer, Auto Accept included, for up to half a minute an
+        // agent (review, round 18, PR #122).
         nodeHeld?.Dispose();
+        nodeLock.Dispose();
 
         // **Including is not finished until each agent has registered**, and it cannot register itself without
         // running once: §12.3 makes registration the adapter's own act on attach. Last, after the registry: a start

@@ -387,6 +387,8 @@ public static class LocalOpen
         ArgumentNullException.ThrowIfNull(path);
         ArgumentNullException.ThrowIfNull(bytes);
 
+        SweepLeftovers(path);
+
         var pending = $"{path}.{Environment.ProcessId}.{Guid.NewGuid():N}.writing";
 
         using (var created = Create(pending))
@@ -414,7 +416,7 @@ public static class LocalOpen
         {
             if (held is not null)
             {
-                System.IO.File.Replace(pending, path, destinationBackupFileName: null);
+                ReplaceRetrying(pending, path);
             }
             else if (OperatingSystem.IsWindows())
             {
@@ -437,6 +439,73 @@ public static class LocalOpen
             }
 
             throw;
+        }
+    }
+
+    /// <summary>Removes what an earlier publish of this file left beside it when its process was killed part way.</summary>
+    /// <param name="path">The file about to be published.</param>
+    /// <remarks>
+    /// Only this file's own leftovers (<c>{path}.{pid}.{id}.writing</c>), and only those over a minute old: every publish is
+    /// made by a writer holding the registry's lock, so none of a running writer's can be this old, and the rest belong to
+    /// a run that is gone (review, round 18, PR #122). Never a reason the publish fails: one that cannot be removed is left.
+    /// </remarks>
+    private static void SweepLeftovers(string path)
+    {
+        try
+        {
+            var folder = Path.GetDirectoryName(Path.GetFullPath(path));
+
+            if (string.IsNullOrEmpty(folder) || !Directory.Exists(folder))
+            {
+                return;
+            }
+
+            var before = DateTime.UtcNow.AddMinutes(-1);
+
+            foreach (var left in Directory.EnumerateFiles(folder, Path.GetFileName(path) + ".*.writing"))
+            {
+                try
+                {
+                    if (System.IO.File.GetLastWriteTimeUtc(left) < before)
+                    {
+                        System.IO.File.Delete(left);
+                    }
+                }
+                catch (Exception kept) when (kept is IOException or UnauthorizedAccessException)
+                {
+                    // Left for a later publish, or for the person.
+                }
+            }
+        }
+        catch (Exception unlisted) when (unlisted is IOException or UnauthorizedAccessException)
+        {
+            // The folder could not be listed; the publish itself says whatever is wrong with it.
+        }
+    }
+
+    /// <summary>Replaces a file with a complete one beside it, trying again briefly while another program has it open.</summary>
+    /// <param name="pending">The complete file.</param>
+    /// <param name="path">The file it replaces.</param>
+    /// <remarks>
+    /// On Windows a program reading the file without sharing it for delete refuses the replace for as long as it has it open,
+    /// which for a reader is a moment; so the replace is tried again for up to a second before it is refused (review, round
+    /// 18, PR #122). Elsewhere a rename is never refused by a reader, and it is tried once.
+    /// </remarks>
+    private static void ReplaceRetrying(string pending, string path)
+    {
+        for (var attempt = 0; ; attempt++)
+        {
+            try
+            {
+                System.IO.File.Replace(pending, path, destinationBackupFileName: null);
+
+                return;
+            }
+            catch (Exception refused) when (OperatingSystem.IsWindows() && attempt < 20
+                && refused is UnauthorizedAccessException or IOException and not FileNotFoundException)
+            {
+                Thread.Sleep(50);
+            }
         }
     }
 

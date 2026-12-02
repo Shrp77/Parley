@@ -1096,18 +1096,26 @@ public static class ServeCommand
     private static async Task RestoreAcceptedLineAsync(
         BrokerRuntime runtime, string project, string? registry, AgentName agent, CancellationToken cancellationToken)
     {
-        var record = (await runtime.UseConnectionAsync(
-                (connection, _, ct) => new AgentRepository(connection).GetAllAsync(ct),
-                cancellationToken).ConfigureAwait(false))
-            .FirstOrDefault(row => row.Name == agent);
-
-        if (record is null)
+        try
         {
-            return;
-        }
+            var record = (await runtime.UseConnectionAsync(
+                    (connection, _, ct) => new AgentRepository(connection).GetAllAsync(ct),
+                    cancellationToken).ConfigureAwait(false))
+                .FirstOrDefault(row => row.Name == agent);
 
-        _ = await OwnershipLine.WriteAsync(registry, project, agent, record.OwnsAccepted, cancellationToken)
-            .ConfigureAwait(false);
+            if (record is null)
+            {
+                return;
+            }
+
+            _ = await OwnershipLine.WriteAsync(registry, project, agent, record.OwnsAccepted, cancellationToken)
+                .ConfigureAwait(false);
+        }
+        catch (Exception failed) when (failed is not OperationCanceledException and not OutOfMemoryException)
+        {
+            // Best effort, as the remarks say: a registry that could not be put back shows as pending on every surface, and
+            // the facilitator's pass goes on to the next answer rather than stopping on this one (review, round 18).
+        }
     }
 
     /// <summary>

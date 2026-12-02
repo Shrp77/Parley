@@ -1129,11 +1129,10 @@ internal static partial class Move
     /// <exception cref="InvalidDataException">It is a link, or leads to another machine.</exception>
     /// <remarks>
     /// <para>
-    /// <b>Shared rather than exclusive, and that is what lets the write be a rename.</b> Every other writer of these two
-    /// files holds them with <see cref="FileShare.None"/> (<see cref="Enrolment.HoldAsync"/>), which a handle already open
-    /// refuses on Windows and a shared lock refuses elsewhere, so none of them can start while this is held. A reader
-    /// shares everything, as this does, and a replace by rename is allowed past both; an exclusive handle here would
-    /// refuse the rename itself.
+    /// <b>Shared rather than exclusive, and that is what lets the write be a rename.</b> Writers do not exclude each other by
+    /// holding these files: every writer, the move for its whole run, holds the registry's lock file
+    /// (<see cref="Enrolment.LockAsync"/>), which is never renamed. A reader shares everything, as this does, and a replace
+    /// by rename is allowed past both; an exclusive handle here would refuse the rename itself.
     /// </para>
     /// <para>
     /// A link is refused, as a launch configuration about to be written has always been: replacing it would write

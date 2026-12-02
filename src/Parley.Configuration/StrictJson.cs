@@ -63,6 +63,9 @@ public static class StrictJson
     /// </remarks>
     public const int MostBytes = 1 << 20;
 
+    /// <summary>How a file is shared while it is read: with anybody, so a writer's replace is never refused by a reader.</summary>
+    private const FileShare Shared = FileShare.ReadWrite | FileShare.Delete;
+
     /// <summary>What a file refused for its size reads as, wherever it is shown.</summary>
     public const string TooLargeMessage = "It holds more than 1 MiB, which is more than Parley reads from one file.";
 
@@ -72,9 +75,14 @@ public static class StrictJson
     /// <exception cref="JsonException">The file is larger than <see cref="MostBytes"/>.</exception>
     /// <exception cref="IOException">The file could not be read.</exception>
     /// <exception cref="UnauthorizedAccessException">The file may not be read.</exception>
+    /// <remarks>
+    /// Shared for writing and deleting too, because a writer replaces a file such as the registry by renaming a new one onto
+    /// its name, and on Windows a reader that shared only reading refused that rename (review, round 18, PR #122). The reader
+    /// keeps the file it opened, whole, whatever is renamed onto its name meanwhile.
+    /// </remarks>
     public static string ReadFile(string path)
     {
-        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, Shared);
 
         return Read(stream);
     }
@@ -88,7 +96,7 @@ public static class StrictJson
     /// <exception cref="UnauthorizedAccessException">The file may not be read.</exception>
     public static async Task<string> ReadFileAsync(string path, CancellationToken cancellationToken)
     {
-        var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 4096, useAsync: true);
+        var stream = new FileStream(path, FileMode.Open, FileAccess.Read, Shared, 4096, useAsync: true);
 
         await using (stream.ConfigureAwait(false))
         {
