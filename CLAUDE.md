@@ -415,8 +415,10 @@ Decided and built. The reasoning is in `SPEC.md`, the feature's `research.md` an
   `settings.json`, through `ProjectFolder.Commit`; `node.json` is written by
   `Enrolment.OverwriteRegistryAsync` and by the move's atomic replace, both keeping unknown keys, the byte-order
   mark and the line endings, and both refusing a result over 1 MiB (`Enrolment.RefuseTooLarge`) before anything is
-  written; `.mcp.json` and `ports.json` have their own writers, which
-  keep unknown keys but write the platform's line ending. A fix that relaxes a
+  written. `.mcp.json` has two writers, both keeping unknown keys: enrolment writes in place, only when its plan
+  changes something, with the platform's line ending and no byte-order mark; the move replaces the file whole,
+  keeping its line endings, byte-order mark and mode. `ports.json` keeps unknown keys and writes the platform's
+  line ending. A fix that relaxes a
   reader must be checked against every writer that reads through it.
 - **Message payloads are inert data** (§13). Addressing is never parsed out of a payload: an
   `@agent` completion is a chip recorded beside the text and removed at the send. An ownership
