@@ -689,6 +689,11 @@ public sealed class ParleyTools
 
             try
             {
+                if (BeforeDrain is { } pause)
+                {
+                    await pause(named).ConfigureAwait(false);
+                }
+
                 // Delivered at least once (SPEC.md §6): a call given up before the reply arrives takes nothing, and one whose
                 // reply arrived keeps it whatever becomes of the call, so a message may rarely come twice.
                 var inbox = await link.Agents.DrainInboxAsync(
@@ -712,9 +717,34 @@ public sealed class ParleyTools
 
                 gathered.NotReached(named, said["refused"]!.GetValue<string>(), said["why"]!.GetValue<string>());
             }
+            catch (OperationCanceledException) when (several)
+            {
+                // A drain given up before its reply took nothing (InboxCollection), and whatever an earlier project's drain
+                // handed over, acknowledged already, is still this collection's: never thrown away by a later project's
+                // failure (review, round 13, PR #122).
+                if (PastDeadline(within, cancellationToken))
+                {
+                    var missed = NotReachedInTime(named);
+
+                    gathered.NotReached(named, missed["refused"]!.GetValue<string>(), missed["why"]!.GetValue<string>());
+                }
+                else
+                {
+                    gathered.NotReached(
+                        named, "cancelled",
+                        "The collection was given up before this project's reply arrived. Nothing was taken from it.");
+                }
+            }
             catch (RpcException failure)
             {
                 return Named(choice, Unreachable(failure));
+            }
+            catch (Exception unexpected) when (several && unexpected is not OutOfMemoryException)
+            {
+                // Whatever it was, it is this project's, and what the others handed over is kept (round 13).
+                gathered.NotReached(
+                    named, "notreached",
+                    $"Parley could not collect from {named} this time ({unexpected.Message}). What waits there stays waiting.");
             }
         }
 
@@ -729,6 +759,10 @@ public sealed class ParleyTools
     /// so one project's silence costs the others nothing; an act in one project waits for that project (review, round 12).
     /// </remarks>
     internal static readonly TimeSpan EachProjectWithin = TimeSpan.FromSeconds(5);
+
+    /// <summary>Gets or sets what runs before each project's drain in a collection.</summary>
+    /// <remarks>A seam for tests, which silence one project's broker after its count and before its drain.</remarks>
+    internal Func<string, Task>? BeforeDrain { get; set; }
 
     /// <summary>A token that also ends at <see cref="EachProjectWithin"/> when a read spans several projects.</summary>
     /// <param name="several">Whether the read spans several projects.</param>
@@ -795,6 +829,10 @@ public sealed class ParleyTools
         {
             // A count is a read, so a cut-off one is worded as one (SPEC.md §10.1; review, round 12).
             return (null, Missed(project, failure, within, cancellationToken) ?? Unreachable(failure, reads: true).AsObject());
+        }
+        catch (OperationCanceledException) when (PastDeadline(within, cancellationToken))
+        {
+            return (null, NotReachedInTime(project));
         }
     }
 
@@ -2913,6 +2951,7 @@ public sealed class ParleyTools
             _pollsNotListed += waiting.ClosurePollsWaiting;
             _fileNoticesWaiting += waiting.FileNoticesWaiting;
             _roadmapNoticesWaiting += waiting.RoadmapNoticesWaiting;
+            _moveNoticesWaiting += waiting.MoveNoticesWaiting;
             Wait(project, waiting.MessagesWaiting);
         }
 

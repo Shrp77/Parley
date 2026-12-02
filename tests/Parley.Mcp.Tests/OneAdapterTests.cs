@@ -1239,6 +1239,100 @@ public sealed class OneAdapterTests : IDisposable
         proxy.Dispose();
     }
 
+    [Fact]
+    public async Task A_drain_past_its_deadline_loses_nothing_an_earlier_project_handed_over()
+    {
+        // A drain that missed its deadline threw out of the collection, and a move notice an earlier project had already
+        // handed over and had acknowledged never reached the agent (review, round 13). beta counts, then goes silent before
+        // its drain; acme, drained first, has a move notice and nothing else.
+        await using var acme = await LoopbackBroker.StartAsync();
+        await using var beta = await LoopbackBroker.StartAsync();
+        using var proxy = new CuttingProxy(beta.Address);
+        var options = Included(("acme", acme.Address, null), ("beta", proxy.Address, null));
+
+        await using var links = await AdapterLinks.StartAsync(options, Look, Ct);
+        await using var ordersInAcme = await OrdersAsync(acme, "acme");
+        await using var ordersInBeta = await OrdersAsync(beta, "beta");
+
+        // An exchange in acme the agent collects, then one in beta it collects, so the next collection starts with acme.
+        var asked = await new ParleyTools(ordersInAcme, OrdersOptions).RequestAsync(Infra.Value, "Which subnet?", cancellationToken: Ct);
+
+        Assert.Equal(1, MessagesIn(await new ParleyTools(links).InboxAsync(cancellationToken: Ct)));
+
+        await new ParleyTools(ordersInBeta, OrdersOptions).RequestAsync(Infra.Value, "Which zone?", cancellationToken: Ct);
+
+        Assert.Equal(1, MessagesIn(await new ParleyTools(links).InboxAsync(cancellationToken: Ct)));
+
+        // The person moves acme's exchange, which leaves the agent a move notice there.
+        var move = new Transport.MoveExchangesRequest
+        {
+            Source = asked["conversation_id"]!.GetValue<string>(), Destination = "subnets", NewConversation = true,
+        };
+
+        move.Exchanges.Add(asked["exchange_id"]!.GetValue<long>());
+
+        using (var channel = Grpc.Net.Client.GrpcChannel.ForAddress(acme.Address))
+        {
+            Assert.Equal(string.Empty, (await new Transport.Operators.OperatorsClient(channel).MoveExchangesAsync(move, cancellationToken: Ct)).Refused);
+        }
+
+        var tools = new ParleyTools(links)
+        {
+            BeforeDrain = project =>
+            {
+                proxy.Swallow = project == "beta";
+
+                return Task.CompletedTask;
+            },
+        };
+
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var collected = await tools.InboxAsync(cancellationToken: Ct);
+
+        Assert.True(clock.Elapsed < ParleyTools.EachProjectWithin + TimeSpan.FromSeconds(3), $"the collection took {clock.Elapsed}");
+        Assert.Equal("acme", Assert.Single(collected["move_notices"]!.AsArray())!["project"]!.GetValue<string>());
+
+        var missed = Assert.Single(collected["projects_not_reached"]!.AsArray())!;
+
+        Assert.Equal("beta", missed["project"]!.GetValue<string>());
+        Assert.Equal("notreached", missed["refused"]!.GetValue<string>());
+
+        // The notice was handed over once: the next collection does not bring it again.
+        Assert.Null((await new ParleyTools(links).InboxAsync(cancellationToken: Ct))["move_notices"]);
+
+        proxy.Dispose();
+    }
+
+    [Fact]
+    public async Task A_change_whose_new_attach_cannot_reach_its_broker_keeps_the_old_link_until_it_can()
+    {
+        // The old link was closed when the new attach failed, leaving the agent with no session in the project (review,
+        // round 13). It stays, and the change is tried again at every look.
+        await using var acme = await LoopbackBroker.StartAsync();
+        var down = await LoopbackBroker.FreeAddressAsync();
+        var options = Included(("acme", acme.Address, "Line 0."));
+
+        await using var links = await AdapterLinks.StartAsync(options, Look, Ct);
+        var held = links.Projects.Single().Link;
+
+        _rig.Include(options.Identity, "acme", down, "Line 1.");
+
+        // Past the connect timeout (two seconds; a refused loopback connect can take that long on Windows), several times.
+        await Task.Delay(TimeSpan.FromSeconds(5), Ct);
+
+        Assert.Same(held, links.Projects.Single().Link);
+        Assert.Equal(LinkState.Attached, links.Projects.Single().State);
+        Assert.Equal(1, acme.Runtime.SessionsFor(Infra));
+        Assert.Empty(links.Unowned());
+
+        // Put right, the change attaches and the old link goes.
+        _rig.Include(options.Identity, "acme", acme.Address, "Line 2.");
+
+        await Eventually(() => links.Projects.Single().Link is { } now && !ReferenceEquals(now, held));
+        await Eventually(() => acme.Runtime.SessionsFor(Infra) == 1);
+        Assert.Empty(links.Unowned());
+    }
+
     /// <summary>Holds one attach open after it has recorded what it came to, until released.</summary>
     private sealed class Hold
     {

@@ -69,12 +69,13 @@ internal static class InboxCollection
                 CancellationToken.None).ConfigureAwait(false);
             await call.RequestStream.CompleteAsync().ConfigureAwait(false);
 
-            // The broker ends the call once what it handed over is recorded delivered.
-            while (await call.ResponseStream.MoveNext(CancellationToken.None).ConfigureAwait(false))
+            // The broker ends the call once what it handed over is recorded delivered. Waited for no longer than the
+            // caller waits: a broker that went silent after its reply would otherwise hold the collection for good.
+            while (await call.ResponseStream.MoveNext(cancellationToken).ConfigureAwait(false))
             {
             }
         }
-        catch (RpcException)
+        catch (Exception unacknowledged) when (unacknowledged is RpcException or OperationCanceledException)
         {
             // Kept: the broker may have recorded it, and if it had not, the next collection brings it again.
         }

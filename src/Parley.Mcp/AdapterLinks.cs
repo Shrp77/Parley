@@ -100,6 +100,13 @@ public sealed class AdapterLinks : IAsyncDisposable
 
         /// <summary>Gets or sets this project's attach, while one runs.</summary>
         public Task? Attaching { get; set; }
+
+        /// <summary>Gets or sets a value indicating whether the link is the one from before a change, kept because the new one did not attach.</summary>
+        /// <remarks>
+        /// So the agent is never left with no session for a broker that was briefly out of reach, and the change is tried
+        /// again at every look until it attaches (review, round 13).
+        /// </remarks>
+        public bool Behind { get; set; }
     }
 
     /// <summary>Gets how often a refused or retired project is asked again: every sixth look, a minute at <see cref="LookEvery"/>.</summary>
@@ -747,6 +754,7 @@ public sealed class AdapterLinks : IAsyncDisposable
                 if (held is not null && held.Target == target)
                 {
                     var due = held.State == LinkState.Unreachable
+                        || held.Behind
                         || (held.State is LinkState.Retired or LinkState.Refused
                             && now - held.Tried >= (long)RetryRefusedEvery.TotalMilliseconds);
 
@@ -838,9 +846,9 @@ public sealed class AdapterLinks : IAsyncDisposable
             {
                 slot.Tried = Environment.TickCount64;
 
-                // Still holding the link it took over only when the attach ended without recording anything (the adapter
-                // closing): that link is the project's no longer.
-                if (slot.Previous is not null)
+                // Still holding the link it took over, and not kept on purpose, only when the attach ended without recording
+                // anything (the adapter closing): that link is the project's no longer.
+                if (slot.Previous is not null && !slot.Behind)
                 {
                     LetGo(slot);
                     slot.State = LinkState.Unreachable;
@@ -902,6 +910,15 @@ public sealed class AdapterLinks : IAsyncDisposable
 
             return;
         }
+        catch (RpcException lost) when (BrokerLink.IsTransport(lost))
+        {
+            // The connection failing is not the broker's word on the agent: tried again at the next look (review, round 13).
+            Record(slot, LinkState.Unreachable,
+                $"the connection to {target.Project}'s broker at {target.Broker} failed ({lost.Status.Detail}); Parley tries " +
+                "again every " + string.Create(CultureInfo.InvariantCulture, $"{_every.TotalSeconds:0} seconds"));
+
+            return;
+        }
         catch (RpcException refused)
         {
             Record(slot, LinkState.Refused, $"{target.Project}'s broker refused this agent: {refused.Status.Detail}; {AskedAgain}");
@@ -956,10 +973,22 @@ public sealed class AdapterLinks : IAsyncDisposable
     /// <param name="slot">The project.</param>
     /// <param name="state">What became of it.</param>
     /// <param name="reason">What to tell the agent.</param>
+    /// <remarks>
+    /// A changed project whose new attach found its broker out of reach keeps the link it had, still attached, and tries the
+    /// change again at the next look: SPEC.md §4.1.2's agent is never left with no session there (review, round 13). A
+    /// refusal or a retirement is the broker's word on the agent, and the old link goes with it.
+    /// </remarks>
     private void Record(Slot slot, LinkState state, string reason)
     {
         lock (_gate)
         {
+            if (state == LinkState.Unreachable && slot.Previous is { } serving && ReferenceEquals(slot.Link, serving))
+            {
+                slot.Behind = true;
+
+                return;
+            }
+
             Settle(slot, null, state, reason);
         }
     }
@@ -982,6 +1011,7 @@ public sealed class AdapterLinks : IAsyncDisposable
         }
 
         slot.Previous = null;
+        slot.Behind = false;
         slot.Link = link;
         slot.State = state;
         slot.Reason = reason;
@@ -1003,6 +1033,7 @@ public sealed class AdapterLinks : IAsyncDisposable
             {
                 // The link it owns, as Link and as the Previous an attach under way took over: neither is kept.
                 slot.Previous = null;
+                slot.Behind = false;
                 slot.Link = null;
                 slot.State = link.StoppedRetired ? LinkState.Retired : LinkState.Refused;
                 slot.Reason = $"{link.Stopped}; {AskedAgain}";

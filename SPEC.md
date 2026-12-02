@@ -550,13 +550,16 @@ the broker refused or retired is asked again a minute after the refusal, so an a
 no restart. A broker that takes the connection and never answers is that project's alone, and is tried again at every
 look rather than after a minute: each project attaches on its own, an attach waits at most ten seconds for the
 broker's answer, and nothing else waits for it. The adapter serves its agent once every project has attached or
-failed, or after three seconds at most, and a project still attaching says so. A collection or a listing across
-projects gives each project's broker five seconds to answer, all at once, and a project that has not answered is
-reported as not reached this time beside what the others returned.
+failed, or after three seconds at most, and a project still attaching says so. A listing across projects asks every
+project at once; a collection across projects asks every project what waits there at once, then drains them in turn.
+Each of those calls is given five seconds, and a project that has not answered is reported as not reached this time
+beside what the others returned, which a later project's failure never takes away. A connection that fails on the
+way to an attach is unreachable, tried again at the next look, never a refusal.
 
 **A change to the registry reaches a running adapter within a minute**, with no restart: a new inclusion connects,
 a withdrawn one disconnects, and a changed line reattaches that one connection. The new connection attaches before
-the old one closes, and the old one closes only once every act that chose it has answered, so the broker never sees
+the old one closes (and stays, tried again at every look, while the new one cannot reach its broker), and the old one
+closes only once every act that chose it has answered, so the broker never sees
 the agent with no session there (which would hand back the work it had collected) and no act is cut off. A project
 whose own file on this machine cannot be read keeps the connection it has until the file reads; no other project
 waits for it. Withdrawing removes only this

@@ -552,9 +552,10 @@ public sealed class BrokerLink : IAsyncDisposable
             {
                 return false;
             }
-            catch (RpcException failure) when (failure.StatusCode == StatusCode.Unavailable)
+            catch (RpcException failure) when (IsTransport(failure))
             {
-                // Still down. Round again.
+                // Still down, or the connection failed on the way: not the broker's word on the agent. Round again
+                // (review, round 13).
             }
             catch (RpcException failure)
             {
@@ -566,6 +567,24 @@ public sealed class BrokerLink : IAsyncDisposable
         }
 
         return false;
+    }
+
+    /// <summary>Whether an attach failed in the transport rather than being refused by the broker.</summary>
+    /// <param name="failure">How it failed.</param>
+    /// <returns>True when the connection failed: worth trying again soon, and never reported as a refusal.</returns>
+    /// <remarks>
+    /// The broker refuses an attach with a precondition, a permission or an argument, in its own words. Anything the client
+    /// made of a connection breaking (a keep-alive lost, an HTTP error, a stream reset) carries the exception that caused
+    /// it, or a code the broker never sends for an attach; reading it as a refusal parked the project for a minute and told
+    /// the agent its broker had refused it (review, round 13, PR #122).
+    /// </remarks>
+    internal static bool IsTransport(RpcException failure)
+    {
+        ArgumentNullException.ThrowIfNull(failure);
+
+        return failure.StatusCode is StatusCode.Unavailable or StatusCode.Internal or StatusCode.Unknown
+                   or StatusCode.Cancelled or StatusCode.DeadlineExceeded or StatusCode.Aborted or StatusCode.DataLoss
+               || failure.Status.DebugException is not null;
     }
 
     /// <summary>Whether a refused attach is this agent's retirement.</summary>
