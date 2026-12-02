@@ -17,8 +17,8 @@ Run against a test console only: `parley-screens` builds a broker and console of
    working one offer no Start it.
 8. Open All Agents and choose Held-up work: both stalled agents, each exchange with its project, conversation, number, who
    asked, the ask and how long it has waited; Open at this exchange, Move to another conversation and Close its
-   conversation on each; Start it on the one not running and Unfreeze on the frozen one. Nothing acts until its page is
-   confirmed.
+   conversation on each; Start it on the one not running and Unfreeze on the frozen one. Each link acts only once its page is
+   confirmed; Close without answering, on a request of the person's own, closes it when pressed, as the Inbox's does.
 9. Pin the graph at 1440 wide on Conversations: every name is whole.
 10. On Held-up work, a line whose Request you sent offers Close without answering; one an agent sent does not. Press it:
     the Inbox's Closed view opens, says "Closed, and they have been told." and lists the exchange.

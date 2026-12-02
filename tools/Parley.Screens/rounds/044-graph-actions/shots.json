@@ -21,7 +21,7 @@
       "path": "/Projects/Agents?project={project}",
       "shows": "billing's menu open beside it: its page, a Request, Start it (a stalled agent only), Freeze, ownership, conversations.",
       "graph": true,
-      "actions": [ { "pause": 1200 }, { "click": "[data-pg-node='a:shop:billing@devbox']" }, { "pause": 300 } ]
+      "actions": [ { "pause": 1200 }, { "click": "[data-pg-node='a:billing@devbox']" }, { "pause": 300 } ]
     },
     {
       "file": "graph-work-menu-desktop.png",
@@ -39,7 +39,7 @@
       "path": "/Projects/Agents?project={project}",
       "shows": "Send it a Request opened in billing's menu: name the conversation, then Start opens it with billing ticked.",
       "graph": true,
-      "actions": [ { "pause": 1200 }, { "click": "[data-pg-node='a:shop:billing@devbox']" }, { "click": ".pg-menu:not([hidden]) .pg-ask > summary" }, { "pause": 300 } ]
+      "actions": [ { "pause": 1200 }, { "click": "[data-pg-node='a:billing@devbox']" }, { "click": ".pg-menu:not([hidden]) .pg-ask > summary" }, { "pause": 300 } ]
     },
     {
       "file": "graph-stalled-phone.png",
@@ -57,7 +57,7 @@
       "path": "/Projects/Agents?project={project}",
       "shows": "inventory tapped on a phone: its menu as a bottom sheet, Unfreeze and no Stop or Start.",
       "graph": false,
-      "actions": [ { "click": ".rail-more > summary" }, { "click": "[data-pg-open]" }, { "pause": 1200 }, { "click": "[data-pg-node='a:shop:inventory@devbox']" }, { "pause": 300 } ]
+      "actions": [ { "click": ".rail-more > summary" }, { "click": "[data-pg-open]" }, { "pause": 1200 }, { "click": "[data-pg-node='a:inventory@devbox']" }, { "pause": 300 } ]
     },
     {
       "file": "graph-start-sheet-phone.png",
@@ -66,7 +66,7 @@
       "path": "/Projects/Agents?project={project}",
       "shows": "billing tapped on a phone: Start it in its bottom sheet.",
       "graph": false,
-      "actions": [ { "click": ".rail-more > summary" }, { "click": "[data-pg-open]" }, { "pause": 1200 }, { "click": "[data-pg-node='a:shop:billing@devbox']" }, { "pause": 300 } ]
+      "actions": [ { "click": ".rail-more > summary" }, { "click": "[data-pg-open]" }, { "pause": 1200 }, { "click": "[data-pg-node='a:billing@devbox']" }, { "pause": 300 } ]
     },
     {
       "file": "held-up-desktop.png",
