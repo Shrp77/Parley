@@ -127,14 +127,21 @@ public static class MachineNode
 
         if (!NodeCatalogue.TryReadFrom(catalogueFile, out var catalogue, out var unreadable))
         {
-            // A registry nobody can read is a person's to put right. A node somebody typed stops on it and says why; one
-            // nobody is watching says so and waits for it to read, so a stray comma does not leave the machine with no node.
-            await output.WriteLineAsync(unreadable).ConfigureAwait(false);
-
+            // A registry nobody can read is a person's to put right. A node somebody typed stops on it and says which file and
+            // why; one that keeps trying says so and waits for it to read, so a stray comma does not leave the machine with no
+            // node (SPEC.md §4.1.2).
             if (!keepTrying)
             {
+                await output.WriteLineAsync(
+                    $"This machine's Agents registry, {Inert.Line(catalogueFile)}, could not be read, so this node starts "
+                    + $"nothing and stops: {Inert.Line(unreadable)} Fix the file and start it again.").ConfigureAwait(false);
+
                 return Config;
             }
+
+            await output.WriteLineAsync(
+                $"This machine's Agents registry, {Inert.Line(catalogueFile)}, could not be read: {Inert.Line(unreadable)} "
+                + "This node offers nothing until it reads, and joins then.").ConfigureAwait(false);
 
             unreadableSaid = true;
         }
@@ -229,8 +236,9 @@ public static class MachineNode
                 else if (!unreadableSaid)
                 {
                     unreadableSaid = true;
-                    await output.WriteLineAsync($"{problem} Keeping the projects joined until it reads again.")
-                        .ConfigureAwait(false);
+                    await output.WriteLineAsync(
+                        $"This machine's Agents registry, {Inert.Line(catalogueFile)}, could not be read: {Inert.Line(problem)} "
+                        + "Keeping the projects joined until it reads again.").ConfigureAwait(false);
                 }
             }
         }
@@ -306,8 +314,11 @@ public static class MachineNode
 
                 using var channel = Channel(endpoint);
 
+                // Never ends because the registry is unreadable: a loop restarted while the file is broken waits for it,
+                // rather than returning a code that would leave its project in `ended` for good (review, round 7).
                 return await NodeCommand.RunAsync(
-                        channel, endpoint, catalogueFile, output, project, residents, stopping.Token, keepTrying)
+                        channel, endpoint, catalogueFile, output, project, residents, stopping.Token, keepTrying,
+                        waitForRegistry: true)
                     .ConfigureAwait(false);
             }
 

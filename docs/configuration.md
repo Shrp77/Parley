@@ -111,7 +111,8 @@ The process the entry starts also runs this machine's node in every project and 
 on `127.0.0.1:5280`. `autostart install --web-ui <url>` moves the console and `autostart install
 --no-web-ui` leaves it out. A `parley serve` you start yourself runs neither unless given `--with-node`
 and `--with-web-ui`. A node it runs that loses its connection to the broker keeps its agents and joins
-again by itself, as `parley up --keep-trying` does. If the
+again by itself, as `parley up --keep-trying` does. It waits the same way for an Agents registry it
+cannot read: it says which file and why, offers nothing until the file reads, and joins then. If the
 console cannot start, because the address is taken or the tool is not installed, the broker says
 so and keeps serving.
 
@@ -363,7 +364,7 @@ the wrong broker is refused. Then run the machine's node, which joins every proj
 in:
 
 ```bash
-parley up --keep-trying                      # in a terminal; waits for a tunnel that is not up yet
+parley up --keep-trying                      # in a terminal; waits for a tunnel, or a registry, that is not ready yet
 parley autostart install --agent-only        # or at every logon, on a machine with no broker of its own
 ```
 

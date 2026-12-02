@@ -47,6 +47,46 @@ public sealed class UpSaysWhatItsBrokerVariableDoesTests : IDisposable
     }
 
     [Fact]
+    public void The_notice_reaches_the_nodes_log_as_well()
+    {
+        // Said only on standard error, before --log opened, the autostart entry's log never showed it (review, round 7).
+        var log = Path.Combine(_root, "node.log");
+
+        _ = ToolProcess.RunFully(
+            [
+                (ProjectManifest.PathVariable, _root),
+                (NodeCatalogue.PathVariable, Path.Combine(_root, NodeCatalogue.DefaultFileName)),
+                (BrokerEndpoint.Variable, "http://127.0.0.1:1"),
+            ],
+            "up", "--log", log);
+
+        Assert.True(File.Exists(log), "no log was written");
+        Assert.Contains("PARLEY_BROKER is set to http://127.0.0.1:1, so this node joins only that broker", File.ReadAllText(log), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_project_from_the_variable_is_said_too_and_reaches_the_log()
+    {
+        // PARLEY_PROJECT narrows `up` to one project from the environment, as PARLEY_BROKER narrows it to one broker.
+        var log = Path.Combine(_root, "node.log");
+
+        ProjectManifest.Write(_root, [new ProjectSettings(ProjectName.Create("beta"), Path.Combine(_root, "beta.db"), "http://127.0.0.1:1", null)]);
+
+        var (_, output, error) = ToolProcess.RunFully(
+            [
+                (ProjectManifest.PathVariable, _root),
+                (NodeCatalogue.PathVariable, Path.Combine(_root, NodeCatalogue.DefaultFileName)),
+                (Parley.Setup.EnrollmentPlan.ProjectVariable, "beta"),
+            ],
+            "up", "--log", log);
+
+        const string Notice = "PARLEY_PROJECT is set to beta, so this node joins only that project";
+
+        Assert.Contains(Notice, output + error, StringComparison.Ordinal);
+        Assert.Contains(Notice, File.ReadAllText(log), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void A_broker_given_on_the_command_line_says_nothing_about_the_variable()
     {
         // Asked for, so there is nothing to tell.

@@ -107,6 +107,11 @@ public static class NodeCommand
     /// Where this machine's own description of <paramref name="project"/> says its broker is, which an inclusion recording
     /// no address is reached at, when <paramref name="onlyAt"/> is given; null when this machine does not describe it.
     /// </param>
+    /// <param name="waitForRegistry">
+    /// Whether an unreadable registry at the start is waited for rather than the end of this node: true for a loop run
+    /// unattended (each of <c>MachineNode</c>'s, which must never end for this reason); <paramref name="keepTrying"/> means
+    /// the same.
+    /// </param>
     public static async Task<int> RunAsync(
         GrpcChannel channel,
         string endpoint,
@@ -117,22 +122,40 @@ public static class NodeCommand
         CancellationToken cancellationToken = default,
         bool keepTrying = false,
         string? onlyAt = null,
-        string? ownAddress = null)
+        string? ownAddress = null,
+        bool waitForRegistry = false)
     {
         ArgumentNullException.ThrowIfNull(channel);
         ArgumentException.ThrowIfNullOrWhiteSpace(catalogueFile);
         ArgumentNullException.ThrowIfNull(output);
 
-        // **An unreadable registry stops the node, saying which file and why** (SPEC.md §4.1.2; review, round 6, PR #122).
-        // ReadFrom turned a failure into an empty registry, and the node then joined saying "Can start: nothing", which was
-        // false: it could start every agent the file held, once the file could be read.
+        // **One rule for an unreadable registry at the start** (SPEC.md §4.1.2; review, rounds 6 and 7, PR #122). A node a
+        // person typed without --keep-trying stops, saying which file and why. One that keeps trying, or runs unattended,
+        // never ends for it: it says so once, offers nothing, and joins as soon as the file reads. Treated as empty, the node
+        // joined saying "Can start: nothing"; stopped unconditionally, a loop restarted while the file was broken never came
+        // back.
         if (!NodeCatalogue.TryReadFrom(catalogueFile, out var catalogue, out var unreadable))
         {
-            await output.WriteLineAsync(
-                $"This machine's Agents registry, {Inert.Line(catalogueFile)}, could not be read, so this node starts nothing "
-                + $"and stops: {Inert.Line(unreadable)} Fix the file and start it again.").ConfigureAwait(false);
+            if (!keepTrying && !waitForRegistry)
+            {
+                await output.WriteLineAsync(
+                    $"This machine's Agents registry, {Inert.Line(catalogueFile)}, could not be read, so this node starts "
+                    + $"nothing and stops: {Inert.Line(unreadable)} Fix the file and start it again.").ConfigureAwait(false);
 
-            return Config;
+                return Config;
+            }
+
+            await output.WriteLineAsync(
+                $"This machine's Agents registry, {Inert.Line(catalogueFile)}, could not be read: {Inert.Line(unreadable)} "
+                + "This node offers nothing until it reads, and joins then.").ConfigureAwait(false);
+
+            do
+            {
+                await Task.Delay(ServeCommand.WatchInterval, cancellationToken).ConfigureAwait(false);
+            }
+            while (!NodeCatalogue.TryReadFrom(catalogueFile, out catalogue, out _));
+
+            await output.WriteLineAsync($"{Inert.Line(catalogueFile)} reads again.").ConfigureAwait(false);
         }
 
         // A project joined at an address given: only the agents the registry reaches there (NodeCatalogue.OnlyAt), and the
@@ -249,7 +272,8 @@ public static class NodeCommand
                             case Wire.NodeCommand.CommandOneofCase.Joined:
                                 refusals = 0;
                                 await ReportJoinedAsync(
-                                    command.Joined, catalogue, project, catalogueFile, endpoint, output)
+                                    command.Joined, catalogue, project, catalogueFile, endpoint, output,
+                                    atAddress: onlyAt is not null && project is not null)
                                     .ConfigureAwait(false);
 
                                 // Before any command: a broker that restarted must know these are Parley's when they
@@ -572,6 +596,7 @@ public static class NodeCommand
     /// <param name="project">The project this node serves, or null to accept every claim.</param>
     /// <param name="endpoint">Where the broker is.</param>
     /// <param name="output">Where to report.</param>
+    /// <param name="atAddress">Whether the project was joined at an address a person gave, so nothing offered means none reached there.</param>
     /// <returns>A task that completes when it has been reported.</returns>
     /// <remarks>
     /// <para>
@@ -584,7 +609,8 @@ public static class NodeCommand
     /// <b>"nothing" names the file it read.</b> An absent catalogue and an empty one are both
     /// legitimate and produce the same word, so without the path the one failure this cannot
     /// otherwise distinguish — a supervisor started somewhere the file is not — reads exactly
-    /// like a machine nobody has listed any agents on yet.
+    /// like a machine nobody has listed any agents on yet. A project joined at an address a person gave says instead that
+    /// nothing is reached there: the file may hold that project's agents at other addresses (review, round 7, PR #122).
     /// </para>
     /// </remarks>
     internal static async Task ReportJoinedAsync(
@@ -593,12 +619,15 @@ public static class NodeCommand
         string? project,
         string catalogueFile,
         string endpoint,
-        TextWriter output)
+        TextWriter output,
+        bool atAddress = false)
     {
         var announceable = catalogue.Announceable(project);
 
         var startable = announceable.Names.Count == 0
-            ? string.Create(CultureInfo.InvariantCulture, $"nothing (no agents in {catalogueFile})")
+            ? atAddress
+                ? "nothing reached at this address"
+                : string.Create(CultureInfo.InvariantCulture, $"nothing (no agents in {catalogueFile})")
             : Inert.Line(string.Join(", ", announceable.Names));
 
         await output.WriteLineAsync(string.Create(

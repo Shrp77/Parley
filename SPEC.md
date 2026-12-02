@@ -494,8 +494,12 @@ as it was and says why, and an enrolment that would do it writes no repository a
 
 **The registry is the only source of inclusions.** Nothing in a repository, and no environment variable set by
 a server entry, can add one, remove one or change where one connects. A `.mcp.json` whose entries name a project
-is not obeyed: the adapter attaches nothing and its tools say what a person runs. An unreadable registry stops the
-node, saying which file and why; the adapter starts with no name and its tools say the same. Neither falls back to
+is not obeyed: the adapter attaches nothing and its tools say what a person runs. An unreadable registry is one
+rule for every node. A node a person starts without `--keep-trying` stops at the start, saying which file and why.
+One that keeps trying, or runs with nobody watching (a broker's hosted node, each project's loop in the machine's
+node, the logon entry), never ends for it: it says once which file and why, offers nothing while the file is
+broken, and joins as soon as it reads. A node already running keeps what it announced, says so once, and joins
+again when the file reads. The adapter starts with no name and its tools say what is wrong. Nothing falls back to
 a repository. A surface writes only its own machine's registry, and a machine that nobody has enrolled is in no
 project.
 

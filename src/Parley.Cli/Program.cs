@@ -105,7 +105,9 @@ const string Help = """
                                                        machine's broker serves, offering the
                                                        agents included there at that address.
                                                        --keep-trying waits for a broker it
-                                                       cannot reach
+                                                       cannot reach and for an Agents registry
+                                                       it cannot read; without it, an
+                                                       unreadable registry stops it at the start
 
       parley enroll <folder> [--name <role>]           enrol a checkout on this machine, in no
                                                        project; --name says what it is called here
@@ -329,6 +331,11 @@ var clearProject = TakeFlag("--clear");
 // changes one of them -- here, by installing an entry pointing somewhere the running web UI is not.
 var webUiAt = webUiOn;
 var webUiAddress = webUiAt ?? WebUiAddress.Loopback;
+
+// What the node is told about its own environment before it starts (a PARLEY_BROKER or PARLEY_PROJECT that narrows it),
+// said on standard error at once and written to its log once the log is open (NodeHereAsync): the autostart entry has no
+// console, so a line said only there reached nobody (review, round 7, PR #122).
+var upNotices = new List<string>();
 
 // Taken here with the rest, and it has to be: everything left starting with a hyphen is refused
 // below as an option this does not have, so a flag consumed by the command it belongs to never
@@ -1431,10 +1438,25 @@ if (verb == "up" && rest.Length == 0
     && string.IsNullOrWhiteSpace(brokerAddress)
     && Environment.GetEnvironmentVariable(BrokerEndpoint.Variable) is { Length: > 0 } diverted)
 {
-    await Console.Error.WriteLineAsync(
+    upNotices.Add(
         $"{BrokerEndpoint.Variable} is set to {Inert.Line(diverted)}, so this node joins only that broker, not every "
-        + $"project in this machine's Agents registry. Unset {BrokerEndpoint.Variable} to run this machine's one node.")
-        .ConfigureAwait(false);
+        + $"project in this machine's Agents registry. Unset {BrokerEndpoint.Variable} to run this machine's one node.");
+}
+
+// The same for PARLEY_PROJECT, which narrows `up` to one project as it narrows every command.
+if (verb == "up" && rest.Length == 0
+    && string.IsNullOrWhiteSpace(projectName)
+    && Environment.GetEnvironmentVariable(EnrollmentPlan.ProjectVariable) is { Length: > 0 } narrowed)
+{
+    upNotices.Add(
+        $"{EnrollmentPlan.ProjectVariable} is set to {Inert.Line(narrowed)}, so this node joins only that project, not "
+        + $"every project in this machine's Agents registry. Unset {EnrollmentPlan.ProjectVariable} to run this machine's "
+        + "one node.");
+}
+
+foreach (var notice in upNotices)
+{
+    await Console.Error.WriteLineAsync(notice).ConfigureAwait(false);
 }
 
 // **`parley waiting` with no agent asks about the agent this repository is, in every project this machine includes it in**,
@@ -1763,6 +1785,15 @@ async Task<int> NodeHereAsync(Func<TextWriter, CancellationToken, Task<int>> run
     }
 
     using var log = Logging.Open(logPath, Console.Error);
+
+    // Said on standard error already; the log is where an entry nobody watches is read.
+    if (log is not null)
+    {
+        foreach (var notice in upNotices)
+        {
+            await log.WriteLineAsync(notice).ConfigureAwait(false);
+        }
+    }
 
     if (hidden && Windowless.Detach())
     {

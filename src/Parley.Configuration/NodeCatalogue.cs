@@ -141,6 +141,12 @@ public sealed class NodeCatalogue
     /// process with no shell environment — and silently, because a missing file reads as a machine
     /// that can start nothing.
     /// </para>
+    /// <para>
+    /// <b>Never for a node or a writer.</b> An unreadable file comes back as <see cref="Empty"/>, which reads as a machine
+    /// with no agents: a node that used this joined saying it could start nothing (review, round 6, PR #122). Every reader
+    /// that acts on the answer uses <see cref="TryReadFrom"/>, which says when the file could not be read; this stays for
+    /// a caller that has just written the file it reads, as the tests do.
+    /// </para>
     /// </remarks>
     public static NodeCatalogue ReadFrom(string path)
     {

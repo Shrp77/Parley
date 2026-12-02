@@ -647,7 +647,8 @@ other operator command exits with a message that names the terminal:
 parley                              open the terminal
 parley serve                        run the broker for every project
 parley up                           run this machine's node, so its agents can be started
-                                    (--keep-trying waits for a broker it cannot reach)
+                                    (--keep-trying waits for a broker it cannot reach,
+                                    and for an Agents registry it cannot read)
 parley autostart install|status|remove
 parley use [<project>]              the project this terminal's commands act on
 parley project list                 the projects this machine names, and who is answering
@@ -714,7 +715,11 @@ project this machine describes, alone. For a project another machine's broker se
 give the address: `parley up --project <name> --broker <address>`. That offers only the agents
 whose inclusion in that project records the same address, and names the ones it leaves out.
 `--keep-trying` waits for a broker it cannot reach yet, such as one behind a tunnel that comes up
-later. `--node-config <path>` reads a different Agents registry, as `PARLEY_NODE_CONFIG` does.
+later, and for an Agents registry it cannot read, offering nothing until the file reads. Without it,
+a registry that cannot be read stops `parley up` at the start, naming the file and the reason: fix
+the file and start it again. A node that is already running keeps what it announced and joins again
+when the file reads. `--node-config <path>` reads a different Agents registry, as
+`PARLEY_NODE_CONFIG` does.
 
 `parley autostart install --agent-only` starts that node when you log in, as `parley up
 --keep-trying`. `parley autostart remove --agent-only` takes that entry away, and `parley
