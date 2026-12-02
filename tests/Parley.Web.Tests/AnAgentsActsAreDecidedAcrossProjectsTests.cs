@@ -766,6 +766,26 @@ public sealed class AnAgentsActsAreDecidedAcrossProjectsTests
         Assert.Contains("A project on this machine, or more than one, could not be listed, so its agents are not shown here.", table, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task A_root_that_could_not_be_read_is_never_called_a_machine_with_no_projects_on_the_agents_tab()
+    {
+        // No project could be listed at all. The Agents tab's grid and Held-up work must not say none are named, and the grid's
+        // own line saying a project could not be listed keeps "no agents" hidden (lens 1 on PR 120).
+        using var console = new TwoProjectConsole { NoProjects = true, ManifestProblem = "projects could not be listed" };
+        using var client = console.CreateClient();
+
+        var grid = WebUtility.HtmlDecode(await client.GetStringAsync(new Uri("/?tab=agents", UriKind.Relative), Ct));
+        var held = WebUtility.HtmlDecode(await client.GetStringAsync(new Uri("/?tab=agents&by=held", UriKind.Relative), Ct));
+        var table = WebUtility.HtmlDecode(await client.GetStringAsync(new Uri("/?tab=agents&handler=AgentTable", UriKind.Relative), Ct));
+
+        Assert.DoesNotContain("No projects are named on this machine yet", grid, StringComparison.Ordinal);
+        Assert.DoesNotContain("No projects are named on this machine yet", held, StringComparison.Ordinal);
+        Assert.Contains("data-unlisted", table, StringComparison.Ordinal);
+
+        // The page's count hides "no agents" when an unread or an unlisted line is drawn. Page script is held by what it says.
+        Assert.Contains("if (none) { none.hidden = !(rows === 0 && !grid.querySelector('[data-unread], [data-unlisted]')); }", grid, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData("search")]
     [InlineData("unlisted")]
@@ -1061,6 +1081,9 @@ public sealed class AnAgentsActsAreDecidedAcrossProjectsTests
         /// folder fixed while the console reads.</summary>
         public bool RepairedDuringRead { get; set; }
 
+        /// <summary>Whether the directory lists no project at all, as a root that could not be read does.</summary>
+        public bool NoProjects { get; set; }
+
         /// <summary>Whether warehouse's project.json reads at the first look and is broken at every later one.</summary>
         public bool BreaksAfterFirstLook { get; set; }
 
@@ -1103,7 +1126,7 @@ public sealed class AnAgentsActsAreDecidedAcrossProjectsTests
                         ? new BrokerDirectory(
                             () => Interlocked.Increment(ref _looks) == 1 ? new ProjectsRead(both, null) : new ProjectsRead([both[0]], "warehouse/project.json could not be read"),
                             Connect)
-                        : new BrokerDirectory(both, Connect, ManifestProblem));
+                        : new BrokerDirectory(NoProjects ? [] : both, Connect, ManifestProblem));
             });
         }
 

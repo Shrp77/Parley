@@ -132,7 +132,8 @@
                 <div class="held-body" data-held-view>
                     <p class="faint" role="status">Reading what is held up…</p>
                 </div>
-                @if (Model.Projects.Count == 0)
+                @* None named only when the projects were read: a root that could not be read is said by the view itself. *@
+                @if (Model.Projects.Count == 0 && Model.ManifestProblem is not { Length: > 0 })
                 {
                     <p>No projects are named on this machine yet. Create one on the Projects view.</p>
                 }
@@ -163,7 +164,9 @@
                     <p class="dgrid-empty faint" role="status">Reading the agents…</p>
                 </div>
 
-                @if (Model.Projects.Count == 0)
+                @* As on Held-up work: none named only when the projects were read; otherwise the grid's own fragment says a
+                   project could not be listed. *@
+                @if (Model.Projects.Count == 0 && Model.ManifestProblem is not { Length: > 0 })
                 {
                     <p class="dgrid-empty">No projects are named on this machine yet. Create one on the Projects view.</p>
                 }
@@ -443,7 +446,8 @@
             var count = function () {
                 var rows = grid.querySelectorAll('[data-agent]').length;
                 tally.textContent = rows + (rows === 1 ? ' agent' : ' agents');
-                if (none) { none.hidden = !(rows === 0 && !grid.querySelector('[data-unread]')); }
+                // A project unread, or one the list of projects left out, is said by its own line, so "no agents" would be untrue.
+                if (none) { none.hidden = !(rows === 0 && !grid.querySelector('[data-unread], [data-unlisted]')); }
             };
 
             // Refreshed in place: the lines are swapped only when they differ from what is drawn, and what the person had
