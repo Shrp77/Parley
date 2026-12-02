@@ -67,8 +67,9 @@ if (options.NotEnrolled is { } notEnrolled)
     await Console.Error.WriteLineAsync(notEnrolled).ConfigureAwait(false);
 }
 
-// Before serving, so each project's attach has run before the agent's first turn. One project's broker being down, or
-// refusing this agent, is that project's; the process carries on in the others (FR-010).
+// Before serving, so each project's attach has run before the agent's first turn, or for StartupGrace at most: a project
+// still attaching then says so to the agent and attaches on its own. One project's broker being down, refusing this agent,
+// or taking the connection and never answering, is that project's; the process carries on in the others (FR-010).
 var links = await AdapterLinks.StartAsync(options).ConfigureAwait(false);
 
 foreach (var stopped in links.Projects.Where(project => project.State != LinkState.Attached))

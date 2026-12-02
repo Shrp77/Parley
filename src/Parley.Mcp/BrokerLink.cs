@@ -1,4 +1,5 @@
 using Grpc.Core;
+using Grpc.Core.Interceptors;
 using Grpc.Net.Client;
 using Parley.Core;
 using Wire = Parley.Transport;
@@ -51,6 +52,19 @@ public sealed class BrokerLink : IAsyncDisposable
     /// editors on one machine talking to a process on the same machine.
     /// </remarks>
     private static readonly TimeSpan RetryAfter = TimeSpan.FromSeconds(2);
+
+    /// <summary>How long an attach waits for the broker's first word, the attach result, after connecting.</summary>
+    /// <remarks>
+    /// Ten seconds. The connect alone was bounded, so something that took the connection and never answered held the attach,
+    /// and with it the adapter's start and every project's changes, until the operating system gave up, about 105 seconds,
+    /// again at every look (review, round 11, PR #122). A broker answers an attach in milliseconds; one that has not in ten
+    /// seconds is not going to.
+    /// </remarks>
+    public static readonly TimeSpan AttachWithin = TimeSpan.FromSeconds(10);
+
+    /// <summary>What a call refused before it left this machine, because it was already cancelled, says.</summary>
+    /// <remarks>So a tool can say nothing was sent, which only a call that never left can say (review, round 11).</remarks>
+    public const string CancelledBeforeSent = "The call was cancelled before it left this machine.";
 
     private readonly GrpcChannel _channel;
     private readonly CancellationTokenSource _cancellation = new();
@@ -300,7 +314,7 @@ public sealed class BrokerLink : IAsyncDisposable
 
         try
         {
-            var agents = new Wire.Agents.AgentsClient(channel);
+            var agents = new Wire.Agents.AgentsClient(channel.Intercept(new NotSentWhenCancelled()));
 
             var request = new Wire.AttachRequest
             {
@@ -320,7 +334,9 @@ public sealed class BrokerLink : IAsyncDisposable
             // The first event is always the attach result. Awaited here so that a refusal — a
             // retired agent, a name held by another repository — arrives as a failed launch
             // rather than as a tool call failing later for reasons the model cannot act on.
-            if (!await stream.ResponseStream.MoveNext(cancellationToken).ConfigureAwait(false)
+            // Bounded (AttachWithin): cancelling the wait ends the call, and nothing after the
+            // first event depends on this token, which is disposed once it has come.
+            if (!await FirstEventAsync(stream, broker, cancellationToken).ConfigureAwait(false)
                 || stream.ResponseStream.Current.EventCase != Wire.Event.EventOneofCase.Attached)
             {
                 throw new InvalidOperationException(
@@ -348,6 +364,101 @@ public sealed class BrokerLink : IAsyncDisposable
         {
             channel.Dispose();
             throw;
+        }
+    }
+
+    /// <summary>Waits for an attach's first event, for at most <see cref="AttachWithin"/>.</summary>
+    /// <param name="stream">The attach.</param>
+    /// <param name="broker">Where it went, for the message.</param>
+    /// <param name="cancellationToken">Cancels the wait.</param>
+    /// <returns>Whether an event came.</returns>
+    /// <exception cref="BrokerSilentException">Nothing came in time.</exception>
+    private static async Task<bool> FirstEventAsync(
+        AsyncServerStreamingCall<Wire.Event> stream, string broker, CancellationToken cancellationToken)
+    {
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+
+        deadline.CancelAfter(AttachWithin);
+
+        try
+        {
+            return await stream.ResponseStream.MoveNext(deadline.Token).ConfigureAwait(false);
+        }
+        catch (Exception waited) when (waited is RpcException { StatusCode: StatusCode.Cancelled } or OperationCanceledException
+                                           && deadline.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
+        {
+            stream.Dispose();
+
+            throw new BrokerSilentException(broker, AttachWithin);
+        }
+    }
+
+    /// <summary>Refuses a call whose cancellation came before it was made, saying it never left.</summary>
+    /// <remarks>
+    /// The transport refuses such a call as cancelled too, in words that cannot be told from a call cut off after it went.
+    /// Refused here first, a tool can say nothing was sent and mean it (review, round 11, PR #122).
+    /// </remarks>
+    private sealed class NotSentWhenCancelled : Interceptor
+    {
+        public override AsyncUnaryCall<TResponse> AsyncUnaryCall<TRequest, TResponse>(
+            TRequest request,
+            ClientInterceptorContext<TRequest, TResponse> context,
+            AsyncUnaryCallContinuation<TRequest, TResponse> continuation)
+        {
+            ArgumentNullException.ThrowIfNull(continuation);
+            Refuse(context.Options);
+
+            return continuation(request, context);
+        }
+
+        public override AsyncClientStreamingCall<TRequest, TResponse> AsyncClientStreamingCall<TRequest, TResponse>(
+            ClientInterceptorContext<TRequest, TResponse> context,
+            AsyncClientStreamingCallContinuation<TRequest, TResponse> continuation)
+        {
+            ArgumentNullException.ThrowIfNull(continuation);
+            Refuse(context.Options);
+
+            return continuation(context);
+        }
+
+        public override AsyncServerStreamingCall<TResponse> AsyncServerStreamingCall<TRequest, TResponse>(
+            TRequest request,
+            ClientInterceptorContext<TRequest, TResponse> context,
+            AsyncServerStreamingCallContinuation<TRequest, TResponse> continuation)
+        {
+            ArgumentNullException.ThrowIfNull(continuation);
+            Refuse(context.Options);
+
+            return continuation(request, context);
+        }
+
+        public override AsyncDuplexStreamingCall<TRequest, TResponse> AsyncDuplexStreamingCall<TRequest, TResponse>(
+            ClientInterceptorContext<TRequest, TResponse> context,
+            AsyncDuplexStreamingCallContinuation<TRequest, TResponse> continuation)
+        {
+            ArgumentNullException.ThrowIfNull(continuation);
+            Refuse(context.Options);
+
+            return continuation(context);
+        }
+
+        public override TResponse BlockingUnaryCall<TRequest, TResponse>(
+            TRequest request,
+            ClientInterceptorContext<TRequest, TResponse> context,
+            BlockingUnaryCallContinuation<TRequest, TResponse> continuation)
+        {
+            ArgumentNullException.ThrowIfNull(continuation);
+            Refuse(context.Options);
+
+            return continuation(request, context);
+        }
+
+        private static void Refuse(CallOptions options)
+        {
+            if (options.CancellationToken.IsCancellationRequested)
+            {
+                throw new RpcException(new Status(StatusCode.Cancelled, CancelledBeforeSent));
+            }
         }
     }
 
@@ -410,7 +521,19 @@ public sealed class BrokerLink : IAsyncDisposable
 
                 var stream = Agents.Attach(_request, cancellationToken: _cancellation.Token);
 
-                if (!await stream.ResponseStream.MoveNext(_cancellation.Token).ConfigureAwait(false)
+                bool answered;
+
+                try
+                {
+                    answered = await FirstEventAsync(stream, _channel.Target, _cancellation.Token).ConfigureAwait(false);
+                }
+                catch (BrokerSilentException)
+                {
+                    // Something took the connection and said nothing: round again, as for a broker still down.
+                    continue;
+                }
+
+                if (!answered
                     || stream.ResponseStream.Current.EventCase
                         != Wire.Event.EventOneofCase.Attached)
                 {

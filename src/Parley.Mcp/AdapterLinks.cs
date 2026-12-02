@@ -12,7 +12,9 @@ namespace Parley.Mcp;
 /// <para>
 /// <b>One project's failure stays in that project.</b> A broker that is down, refuses the agent or has retired it stops
 /// that connection, which says why, and the others carry on. Before, any of those ended the process, which was right when
-/// one process was one project and is wrong when it is several.
+/// one process was one project and is wrong when it is several. So is one that takes the connection and never answers:
+/// each attach runs on its own and is bounded (<see cref="BrokerLink.AttachWithin"/>), the watch waits on none, and the
+/// session is served after <see cref="StartupGrace"/> at most (review, round 11).
 /// </para>
 /// <para>
 /// <b>The registry is looked at again every <see cref="LookEvery"/></b>, within FR-012's minute: a new inclusion connects,
@@ -54,6 +56,7 @@ public sealed class AdapterLinks : IAsyncDisposable
     private readonly Lock _gate = new();
     private readonly Dictionary<string, Slot> _slots = new(StringComparer.Ordinal);
     private readonly List<BrokerLink> _retiring = [];
+    private readonly List<Task> _attaches = [];
     private readonly CancellationTokenSource _cancellation = new();
     private Task _watch = Task.CompletedTask;
     private string? _collectedLastFrom;
@@ -76,15 +79,19 @@ public sealed class AdapterLinks : IAsyncDisposable
 
         public LinkState State { get; set; } = LinkState.Unreachable;
 
-        public string? Reason { get; set; } = "not attached yet";
+        public string? Reason { get; set; } = $"Parley is still connecting to {target.Project}'s broker; try again in a few seconds";
 
         public BrokerLink? Link { get; set; }
 
         /// <summary>Gets or sets the link this slot took over, still serving acts until its replacement has attached.</summary>
         public BrokerLink? Previous { get; set; }
 
-        /// <summary>Gets or sets when an attach was last tried, as <see cref="Environment.TickCount64"/>.</summary>
+        /// <summary>Gets or sets when the last attach ended, as <see cref="Environment.TickCount64"/>.</summary>
+        /// <remarks>From the end, so a refusal that took long to come is still asked again a whole minute later (round 11).</remarks>
         public long Tried { get; set; }
+
+        /// <summary>Gets or sets this project's attach, while one runs.</summary>
+        public Task? Attaching { get; set; }
     }
 
     /// <summary>Gets how often a refused or retired project is asked again: every sixth look, a minute at <see cref="LookEvery"/>.</summary>
@@ -195,13 +202,25 @@ public sealed class AdapterLinks : IAsyncDisposable
 
         if (Read(options, strict: false) is { } targets)
         {
-            await links.ApplyAsync(targets, cancellationToken).ConfigureAwait(false);
+            // Served once every project has attached or failed, or once the grace has passed, whichever is first: a broker
+            // that takes the connection and never answers holds up its own project and not the session (review, round 11).
+            var first = links.Apply(targets);
+
+            _ = await Task.WhenAny(Task.WhenAll(first), Task.Delay(StartupGrace, cancellationToken)).ConfigureAwait(false);
         }
 
         links._watch = Task.Run(links.WatchAsync, CancellationToken.None);
 
         return links;
     }
+
+    /// <summary>How long a start waits for its projects' first attaches before the session is served.</summary>
+    /// <remarks>
+    /// Three seconds: a broker that is down refuses at once and one that is up answers in milliseconds, so this is waited out
+    /// only for a broker that is slow or silent, and a project still attaching then says so to the agent and attaches on
+    /// its own. Before, the session waited for every project's attach, which nothing bounded (review, round 11, PR #122).
+    /// </remarks>
+    public static readonly TimeSpan StartupGrace = TimeSpan.FromSeconds(3);
 
     /// <summary>Reads which projects the registry includes this agent in, and where each is.</summary>
     /// <param name="options">Who, and where the registry and this machine's projects are.</param>
@@ -403,7 +422,8 @@ public sealed class AdapterLinks : IAsyncDisposable
                 names);
         }
 
-        var reason = chosen.Reason;
+        string? reason;
+        List<string> now;
 
         // Entered under the gate, while the link is still its project's: a link is retired only after it has left its slot,
         // so an act that chose it is always counted before the link can close (review, round 10, PR #122).
@@ -416,12 +436,26 @@ public sealed class AdapterLinks : IAsyncDisposable
                     return LinkChoice.Holding(chosen.Project, link, names);
                 }
 
-                reason = slot.Reason ?? reason;
+                reason = slot.Reason;
+                now = names;
+            }
+            else
+            {
+                reason = null;
+                now = [.. _slots.Keys.Order(StringComparer.Ordinal)];
             }
         }
 
-        return new LinkChoice(
-            chosen.Project, null, "projectstopped", $"Parley cannot act in {chosen.Project}: {reason}.", names);
+        // Withdrawn between the look at the projects and this one: said as a project that is not this agent's, with why, never
+        // as a stop with nothing after the colon (review, round 11).
+        return reason is null
+            ? new LinkChoice(
+                null, null, "notyourproject",
+                $"This agent was taken out of {chosen.Project} on this machine just now." +
+                (now.Count > 0 ? $" It is in {Listed(now)}." : " It is in no project here now."),
+                now)
+            : new LinkChoice(
+                chosen.Project, null, "projectstopped", $"Parley cannot act in {chosen.Project}: {reason}.", names);
     }
 
     /// <summary>Chooses every project a collection or a listing reads (SPEC.md §4.1.2's two exceptions).</summary>
@@ -463,6 +497,18 @@ public sealed class AdapterLinks : IAsyncDisposable
         {
             // Expected: the watch was cancelled above.
         }
+
+        // Attaches still under way end with the cancellation above, each within its own deadline at worst, and a link one
+        // made after it is closed there (it finds the adapter disposing).
+        Task[] attaching;
+
+        lock (_gate)
+        {
+            attaching = [.. _attaches];
+            _attaches.Clear();
+        }
+
+        await Task.WhenAll(attaching).ConfigureAwait(false);
 
         List<BrokerLink> links;
 
@@ -533,18 +579,10 @@ public sealed class AdapterLinks : IAsyncDisposable
                 targets = null;
             }
 
-            if (targets is null)
+            if (targets is not null)
             {
-                continue;
-            }
-
-            try
-            {
-                await ApplyAsync(targets, token).ConfigureAwait(false);
-            }
-            catch (OperationCanceledException)
-            {
-                return;
+                // Not awaited: each project attaches on its own, so this look, and the next, wait on none of them.
+                _ = Apply(targets);
             }
         }
     }
@@ -600,11 +638,12 @@ public sealed class AdapterLinks : IAsyncDisposable
 
     /// <summary>Brings the links in step with what the registry says now.</summary>
     /// <param name="targets">One target per inclusion.</param>
-    /// <param name="cancellationToken">Cancels the attaches.</param>
-    /// <returns>A task that completes when every new or changed project has been tried.</returns>
+    /// <returns>The attaches this started, one per new, changed or retried project, each running on its own.</returns>
     /// <remarks>
     /// <para>
-    /// Called only from the start and then from the one watch loop, so two never run at once.
+    /// Called only from the start and then from the one watch loop, so two never run at once. <b>It waits on no attach</b>:
+    /// a broker that takes the connection and never answers held up every project's changes, and the session's start, for as
+    /// long as it took (review, round 11, PR #122). A project still attaching is not started again until that attach ends.
     /// </para>
     /// <para>
     /// <b>A changed project keeps acting through its old link until the new one has attached</b>, and the old one then
@@ -613,21 +652,26 @@ public sealed class AdapterLinks : IAsyncDisposable
     /// exchange the agent collected and has not answered (review, round 10, PR #122).
     /// </para>
     /// </remarks>
-    private async Task ApplyAsync(IReadOnlyDictionary<string, LinkTarget> targets, CancellationToken cancellationToken)
+    private List<Task> Apply(IReadOnlyDictionary<string, LinkTarget> targets)
     {
         var withdrawn = new List<BrokerLink>();
-        var connecting = new List<Slot>();
+        var started = new List<Task>();
         var now = Environment.TickCount64;
+        var token = _cancellation.Token;
 
         lock (_gate)
         {
             foreach (var project in _slots.Keys.Where(project => !targets.ContainsKey(project)).ToList())
             {
-                if (_slots[project].Link is { } link)
+                var gone = _slots[project];
+
+                if (gone.Link is { } link)
                 {
                     withdrawn.Add(link);
                 }
 
+                // Closed here, so an attach still under way for it does not close it a second time.
+                gone.Previous = null;
                 _slots.Remove(project);
             }
 
@@ -643,22 +687,32 @@ public sealed class AdapterLinks : IAsyncDisposable
 
                 if (held is not null && held.Target == target)
                 {
-                    if (held.State == LinkState.Unreachable
+                    var due = held.State == LinkState.Unreachable
                         || (held.State is LinkState.Retired or LinkState.Refused
-                            && now - held.Tried >= (long)RetryRefusedEvery.TotalMilliseconds))
+                            && now - held.Tried >= (long)RetryRefusedEvery.TotalMilliseconds);
+
+                    if (due && held.Attaching is not { IsCompleted: false })
                     {
-                        connecting.Add(held);
+                        started.Add(Start(held, token));
                     }
 
                     continue;
                 }
 
-                var slot = held?.Link is { } serving
+                // A link still serving the project, its own or one an unfinished attach took over, goes on serving until this
+                // attach ends; the unfinished attach then finds itself replaced and closes only what it made.
+                var serving = held?.Previous ?? held?.Link;
+                var slot = serving is not null
                     ? new Slot(target) { Link = serving, Previous = serving, State = LinkState.Attached, Reason = null }
                     : new Slot(target);
 
+                if (held is not null)
+                {
+                    held.Previous = null;
+                }
+
                 _slots[project] = slot;
-                connecting.Add(slot);
+                started.Add(Start(slot, token));
             }
         }
 
@@ -667,7 +721,22 @@ public sealed class AdapterLinks : IAsyncDisposable
             CloseWhenIdle(link);
         }
 
-        await Task.WhenAll(connecting.Select(slot => ConnectAsync(slot, cancellationToken))).ConfigureAwait(false);
+        return started;
+    }
+
+    /// <summary>Starts one project's attach on its own. Called under <see cref="_gate"/>.</summary>
+    /// <param name="slot">The project.</param>
+    /// <param name="cancellationToken">Ends the attach when the adapter is disposed.</param>
+    /// <returns>The attach.</returns>
+    private Task Start(Slot slot, CancellationToken cancellationToken)
+    {
+        var attach = Task.Run(() => ConnectAsync(slot, cancellationToken), CancellationToken.None);
+
+        slot.Attaching = attach;
+        _ = _attaches.RemoveAll(task => task.IsCompleted);
+        _attaches.Add(attach);
+
+        return attach;
     }
 
     /// <summary>Attaches one project, and records what became of it.</summary>
@@ -690,15 +759,16 @@ public sealed class AdapterLinks : IAsyncDisposable
 
             lock (_gate)
             {
+                slot.Tried = Environment.TickCount64;
                 previous = slot.Previous;
                 slot.Previous = null;
 
                 if (previous is not null && ReferenceEquals(slot.Link, previous))
                 {
-                    // The attach was cancelled before it said anything: the old link is the project's no longer.
+                    // The attach ended without saying anything: the old link is the project's no longer.
                     slot.Link = null;
                     slot.State = LinkState.Unreachable;
-                    slot.Reason = "not attached yet";
+                    slot.Reason = $"Parley is still connecting to {slot.Target.Project}'s broker; try again in a few seconds";
                 }
             }
 
@@ -717,11 +787,6 @@ public sealed class AdapterLinks : IAsyncDisposable
     {
         var target = slot.Target;
 
-        lock (_gate)
-        {
-            slot.Tried = Environment.TickCount64;
-        }
-
         if (target.Broker is null)
         {
             Record(slot, LinkState.Gone, target.Gone ?? $"this machine has no address for {target.Project}");
@@ -734,6 +799,23 @@ public sealed class AdapterLinks : IAsyncDisposable
         try
         {
             link = await BrokerLink.StartAsync(Options, target, cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            // The adapter is closing.
+            return;
+        }
+        catch (RpcException cancelled) when (cancelled.StatusCode == StatusCode.Cancelled && cancellationToken.IsCancellationRequested)
+        {
+            return;
+        }
+        catch (BrokerSilentException silent)
+        {
+            Record(slot, LinkState.Unreachable,
+                $"{silent.Message}; Parley tries again every " +
+                string.Create(CultureInfo.InvariantCulture, $"{_every.TotalSeconds:0} seconds"));
+
+            return;
         }
         catch (BrokerUnreachableException)
         {

@@ -936,7 +936,57 @@ public sealed class OneAdapterTests : IDisposable
     public async Task A_send_cut_off_before_its_answer_is_not_said_to_have_sent_nothing()
     {
         // Whether a call that went and was cut off was recorded is not known, so the agent is told to look, never that
-        // nothing was sent.
+        // nothing was sent. Here it was recorded: the broker's answer is lost on the way back, as a dropped connection loses
+        // it, and the call is given up.
+        await using var acme = await LoopbackBroker.StartAsync();
+        var options = Included(("acme", acme.Address, null));
+
+        await using var links = await AdapterLinks.StartAsync(options, Look, Ct);
+
+        using var proxy = new CuttingProxy(acme.Address);
+        var orders = await BrokerLink.StartAsync(OrdersOptions, new LinkTarget("acme", proxy.Address, null), Ct);
+
+        try
+        {
+            proxy.Swallow = true;
+
+            using (var cut = CancellationTokenSource.CreateLinkedTokenSource(Ct))
+            {
+                cut.CancelAfter(TimeSpan.FromSeconds(2));
+
+                var said = await new ParleyTools(orders, OrdersOptions).RequestAsync(
+                    Infra.Value, "Which subnet?", cancellationToken: cut.Token);
+
+                Assert.Equal("outcomeunknown", said["refused"]!.GetValue<string>());
+                Assert.DoesNotContain("othing was sent", said["why"]!.GetValue<string>(), StringComparison.Ordinal);
+                Assert.Contains("may send it twice", said["why"]!.GetValue<string>(), StringComparison.Ordinal);
+            }
+
+            // A read cut off the same way changes nothing, so it is never told it may have done something twice.
+            using (var cut = CancellationTokenSource.CreateLinkedTokenSource(Ct))
+            {
+                cut.CancelAfter(TimeSpan.FromSeconds(2));
+
+                var read = await new ParleyTools(orders, OrdersOptions).AgentsAsync(cancellationToken: cut.Token);
+
+                Assert.Equal("outcomeunknown", read["refused"]!.GetValue<string>());
+                Assert.DoesNotContain("twice", read["why"]!.GetValue<string>(), StringComparison.Ordinal);
+            }
+        }
+        finally
+        {
+            proxy.Dispose();
+            await orders.DisposeAsync();
+        }
+
+        await Eventually(() => acme.Runtime.SessionsFor(OrdersOptions.Agent) == 0);
+        Assert.Equal(1, acme.MessageCount());
+    }
+
+    [Fact]
+    public async Task A_send_given_up_before_it_was_made_says_nothing_was_sent()
+    {
+        // A call already cancelled never leaves this machine, so that much is known (review, round 11).
         await using var acme = await LoopbackBroker.StartAsync();
         var options = Included(("acme", acme.Address, null));
 
@@ -946,9 +996,51 @@ public sealed class OneAdapterTests : IDisposable
         var said = await new ParleyTools(links).RequestAsync(
             OrdersOptions.Agent.Value, "Which subnet?", cancellationToken: new CancellationToken(canceled: true));
 
-        Assert.Equal("outcomeunknown", said["refused"]!.GetValue<string>());
-        Assert.DoesNotContain("othing was sent", said["why"]!.GetValue<string>(), StringComparison.Ordinal);
-        Assert.Contains("not known", said["why"]!.GetValue<string>(), StringComparison.Ordinal);
+        Assert.Equal("cancelled", said["refused"]!.GetValue<string>());
+        Assert.StartsWith("Nothing was sent", said["why"]!.GetValue<string>(), StringComparison.Ordinal);
+        Assert.Equal(0, acme.MessageCount());
+    }
+
+    [Fact]
+    public async Task A_broker_that_takes_the_connection_and_never_answers_holds_up_only_its_own_project()
+    {
+        // Each attach ran together and only the connect was bounded, so a listener that accepts and never writes stalled the
+        // start and every project's changes for about 105 seconds at a time (review, round 11).
+        await using var acme = await LoopbackBroker.StartAsync();
+        await using var beta = await LoopbackBroker.StartAsync();
+        using var mute = new SilentListener();
+        var options = Included(("acme", acme.Address, null), ("mute", mute.Address, null));
+
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+
+        await using var links = await AdapterLinks.StartAsync(options, Look, Ct);
+
+        Assert.True(clock.Elapsed < AdapterLinks.StartupGrace + TimeSpan.FromSeconds(2), $"the start took {clock.Elapsed}");
+
+        // The real project works at once; the silent one says it is still connecting.
+        Assert.Equal(LinkState.Attached, links.Projects.Single(project => project.Project == "acme").State);
+        Assert.True((await new ParleyTools(links).AgentsAsync(project: "acme", cancellationToken: Ct))["refused"] is null);
+
+        var waiting = await new ParleyTools(links).RequestAsync(Infra.Value, "Anything?", project: "mute", cancellationToken: Ct);
+
+        Assert.Equal("projectstopped", waiting["refused"]!.GetValue<string>());
+        Assert.Contains("still connecting", waiting["why"]!.GetValue<string>(), StringComparison.Ordinal);
+
+        // The silent one is given up at its own deadline, saying what it met, and is then tried again at every look, each try
+        // hanging for the deadline again.
+        await Eventually(() => links.Projects.Single(project => project.Project == "mute").Reason?
+            .Contains("did not answer as a broker", StringComparison.Ordinal) == true);
+
+        // A new inclusion and then a withdrawal each apply within a look or two while it hangs: no look waits on it.
+        clock.Restart();
+        _rig.Include(options.Identity, "beta", beta.Address);
+        await Eventually(() => beta.Runtime.SessionsFor(Infra) == 1);
+        Assert.True(clock.Elapsed < BrokerLink.AttachWithin / 2, $"the inclusion took {clock.Elapsed}");
+
+        clock.Restart();
+        _rig.Withdraw(options.Identity, "acme");
+        await Eventually(() => acme.Runtime.SessionsFor(Infra) == 0);
+        Assert.True(clock.Elapsed < BrokerLink.AttachWithin / 2, $"the withdrawal took {clock.Elapsed}");
     }
 
     [Fact]
@@ -1094,6 +1186,155 @@ public sealed class OneAdapterTests : IDisposable
             Assert.True(DateTime.UtcNow < deadline, "the condition did not hold within " + Patience);
 
             await Task.Delay(50, Ct);
+        }
+    }
+
+    /// <summary>A loopback listener that takes every connection and never writes a byte: a broker that is up and silent.</summary>
+    private sealed class SilentListener : IDisposable
+    {
+        private readonly System.Net.Sockets.TcpListener _listener = new(System.Net.IPAddress.Loopback, 0);
+        private readonly List<System.Net.Sockets.Socket> _held = [];
+        private readonly CancellationTokenSource _stop = new();
+
+        public SilentListener()
+        {
+            _listener.Start();
+            _ = Task.Run(AcceptAsync);
+        }
+
+        public string Address => $"http://127.0.0.1:{((System.Net.IPEndPoint)_listener.LocalEndpoint).Port}";
+
+        public void Dispose()
+        {
+            _stop.Cancel();
+            _listener.Stop();
+
+            lock (_held)
+            {
+                foreach (var socket in _held)
+                {
+                    socket.Dispose();
+                }
+            }
+
+            _stop.Dispose();
+        }
+
+        private async Task AcceptAsync()
+        {
+            try
+            {
+                while (!_stop.IsCancellationRequested)
+                {
+                    var socket = await _listener.AcceptSocketAsync(_stop.Token);
+
+                    lock (_held)
+                    {
+                        _held.Add(socket);
+                    }
+                }
+            }
+            catch (Exception stopped) when (stopped is OperationCanceledException or System.Net.Sockets.SocketException
+                                                or ObjectDisposedException)
+            {
+            }
+        }
+    }
+
+    /// <summary>
+    /// A loopback proxy in front of a broker that can stop passing the broker's answers back, as a connection lost after a
+    /// call went loses them: what the client sends still arrives.
+    /// </summary>
+    private sealed class CuttingProxy : IDisposable
+    {
+        private readonly System.Net.Sockets.TcpListener _listener = new(System.Net.IPAddress.Loopback, 0);
+        private readonly Uri _target;
+        private readonly List<System.Net.Sockets.TcpClient> _held = [];
+        private readonly CancellationTokenSource _stop = new();
+        private volatile bool _swallow;
+
+        public CuttingProxy(string target)
+        {
+            _target = new Uri(target);
+            _listener.Start();
+            _ = Task.Run(AcceptAsync);
+        }
+
+        public string Address => $"http://127.0.0.1:{((System.Net.IPEndPoint)_listener.LocalEndpoint).Port}";
+
+        /// <summary>Sets a value indicating whether the broker's answers are thrown away from now on.</summary>
+        public bool Swallow
+        {
+            set => _swallow = value;
+        }
+
+        public void Dispose()
+        {
+            if (_stop.IsCancellationRequested)
+            {
+                return;
+            }
+
+            _stop.Cancel();
+            _listener.Stop();
+
+            lock (_held)
+            {
+                foreach (var client in _held)
+                {
+                    client.Dispose();
+                }
+            }
+        }
+
+        private async Task AcceptAsync()
+        {
+            try
+            {
+                while (!_stop.IsCancellationRequested)
+                {
+                    var inbound = await _listener.AcceptTcpClientAsync(_stop.Token);
+                    var outbound = new System.Net.Sockets.TcpClient();
+
+                    await outbound.ConnectAsync(_target.Host, _target.Port, _stop.Token);
+
+                    lock (_held)
+                    {
+                        _held.Add(inbound);
+                        _held.Add(outbound);
+                    }
+
+                    _ = PumpAsync(inbound.GetStream(), outbound.GetStream(), swallows: false);
+                    _ = PumpAsync(outbound.GetStream(), inbound.GetStream(), swallows: true);
+                }
+            }
+            catch (Exception stopped) when (stopped is OperationCanceledException or System.Net.Sockets.SocketException
+                                                or ObjectDisposedException or IOException)
+            {
+            }
+        }
+
+        private async Task PumpAsync(Stream from, Stream to, bool swallows)
+        {
+            var buffer = new byte[16384];
+
+            try
+            {
+                int read;
+
+                while ((read = await from.ReadAsync(buffer, _stop.Token)) > 0)
+                {
+                    if (swallows && _swallow)
+                    {
+                        continue;
+                    }
+
+                    await to.WriteAsync(buffer.AsMemory(0, read), _stop.Token);
+                }
+            }
+            catch (Exception stopped) when (stopped is OperationCanceledException or IOException or ObjectDisposedException)
+            {
+            }
         }
     }
 

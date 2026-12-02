@@ -1038,7 +1038,7 @@ public sealed class ParleyTools
         }
         catch (RpcException failure)
         {
-            return Unreachable(failure);
+            return Unreachable(failure, reads: true);
         }
     }
 
@@ -1789,7 +1789,7 @@ public sealed class ParleyTools
         }
         catch (RpcException failure)
         {
-            return Unreachable(failure);
+            return Unreachable(failure, reads: true);
         }
         catch (Exception unwritable) when (unwritable is IOException or UnauthorizedAccessException)
         {
@@ -1894,7 +1894,7 @@ public sealed class ParleyTools
         }
         catch (RpcException failure)
         {
-            return Unreachable(failure);
+            return Unreachable(failure, reads: true);
         }
     }
 
@@ -2241,29 +2241,58 @@ public sealed class ParleyTools
     /// <b>"Nothing was sent" only when it is known.</b> A call that never reached the broker sent nothing. One cut off after
     /// it went, cancelled or timed out or its connection lost, may have been recorded, so it is said to be unknown and the
     /// agent is told to look before sending it again: the reviewer saw requests reported as not sent that the broker had
-    /// recorded (review, round 10, PR #122).
+    /// recorded (review, round 10, PR #122). A read cut off the same way is told only that nothing came back, since asking
+    /// again changes nothing (<paramref name="reads"/>; round 11).
     /// </para>
     /// </remarks>
-    private static JsonNode Unreachable(RpcException failure, bool sends = true) =>
-        sends && OutcomeUnknown(failure)
-            ? new JsonObject
+    /// <param name="reads">Whether the call only reads, so an unknown outcome is worded as nothing having come back.</param>
+    private static JsonNode Unreachable(RpcException failure, bool sends = true, bool reads = false)
+    {
+        reads |= !sends;
+
+        if (failure.StatusCode == StatusCode.Cancelled
+            && string.Equals(failure.Status.Detail, BrokerLink.CancelledBeforeSent, StringComparison.Ordinal))
+        {
+            // Never left this machine (review, round 11).
+            return new JsonObject
             {
                 ["ok"] = false,
-                ["refused"] = "outcomeunknown",
-                ["why"] =
-                    "The connection to Parley's broker ended before it answered, so whether this was done is not known. " +
-                    "Look before doing it again: parley_inbox and parley_search_history show what you have sent and what " +
-                    "came back, and sending it again without looking may send it twice."
-            }
-            : Answered(failure, sends);
+                ["refused"] = "cancelled",
+                ["why"] = (reads ? "Nothing was read: " : "Nothing was sent: ") + "the call was cancelled before it left this machine."
+            };
+        }
+
+        if (!OutcomeUnknown(failure))
+        {
+            return Answered(failure, sends);
+        }
+
+        return new JsonObject
+        {
+            ["ok"] = false,
+            ["refused"] = "outcomeunknown",
+            ["why"] = reads
+                ? "The connection to Parley's broker ended before it answered, so nothing came back. Reading changes " +
+                  "nothing, so ask again."
+                : "The connection to Parley's broker ended before it answered, so whether this was done is not known. " +
+                  "Look before doing it again: parley_inbox and parley_search_history show what you have sent and what " +
+                  "came back, and sending it again without looking may send it twice."
+        };
+    }
 
     /// <summary>Whether a call may have reached the broker and been acted on, though no answer came back.</summary>
     /// <param name="failure">What the transport said.</param>
     /// <returns>True unless the broker answered with a refusal, or the call is known never to have left this machine.</returns>
+    /// <remarks>
+    /// The transport's failures only. The broker itself refuses with <see cref="StatusCode.Aborted"/> (a file to place under
+    /// another name) and <see cref="StatusCode.DeadlineExceeded"/> (a fetch to try again), and its words are the remedy, so
+    /// those stay its refusals; the same codes from the client carry the exception that caused them (review, round 11).
+    /// </remarks>
     private static bool OutcomeUnknown(RpcException failure) =>
-        failure.StatusCode is StatusCode.Cancelled or StatusCode.DeadlineExceeded or StatusCode.Unknown
-            or StatusCode.Aborted or StatusCode.DataLoss or StatusCode.Internal or StatusCode.Unavailable
-        && !NeverConnected(failure);
+        !NeverConnected(failure)
+        && (failure.StatusCode is StatusCode.Cancelled or StatusCode.Unknown or StatusCode.Internal or StatusCode.Unavailable
+            || (failure.StatusCode is StatusCode.Aborted or StatusCode.DeadlineExceeded or StatusCode.DataLoss
+                && failure.Status.DebugException is not null));
 
     /// <summary>Whether a failure is a connection that was never made, so the call never left this machine.</summary>
     /// <param name="failure">What the transport said.</param>
