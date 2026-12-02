@@ -13,7 +13,7 @@ namespace Parley.Setup;
 /// Thrown before anything is written, by <c>Enrolment.RefuseTooLarge</c>, which both of the registry's writers ask.
 /// </para>
 /// </remarks>
-public sealed class RegistryTooLargeException : IOException
+internal sealed class RegistryTooLargeException : IOException
 {
     /// <summary>Makes one with no message.</summary>
     public RegistryTooLargeException()
