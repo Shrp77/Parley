@@ -1475,9 +1475,14 @@ var projectFromRepository = RepositoryProjects.Read(Environment.CurrentDirectory
 // holds on a machine with no project of its own as on one with others.
 var namedForUp = string.IsNullOrWhiteSpace(projectName) ? projectFromVariable : projectName;
 
+// An address the person gave, by the flag or by PARLEY_BROKER: either says where to connect, so either joins a named
+// project there and narrows what is offered to it (review, round 5, PR #122).
+var addressGiven = !string.IsNullOrWhiteSpace(brokerAddress)
+    || !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(BrokerEndpoint.Variable));
+
 // A name that cannot be a project is said to be one, rather than sent round to the address it was given with.
 if (verb == "up"
-    && !string.IsNullOrWhiteSpace(brokerAddress)
+    && addressGiven
     && !string.IsNullOrWhiteSpace(namedForUp)
     && !ProjectName.IsValid(namedForUp))
 {
@@ -1490,7 +1495,7 @@ if (verb == "up"
 }
 
 var upProjectByAddress = verb == "up"
-    && !string.IsNullOrWhiteSpace(brokerAddress)
+    && addressGiven
     && !string.IsNullOrWhiteSpace(namedForUp)
     && ProjectName.IsValid(namedForUp)
     && !configuredProjects.Any(described => string.Equals(described.Name.Value, namedForUp, StringComparison.Ordinal))
@@ -1676,19 +1681,6 @@ catch (RpcException failure)
     return IoError;
 }
 
-// Runs until the operator stops it, as `serve` does.
-//
-// Ctrl+C is intercepted rather than allowed to kill the process, and that is the whole reason
-// this is wired up here instead of inside NodeCommand. The default handling would end this
-// process and leave every agent it started orphaned -- resident, holding sessions, answering
-// nobody. Cancelling instead gives the node the chance to tell each of them to quit, which is
-// one of the three ways SPEC.md §11.1 says a resident agent ends.
-//
-// The catalogue is handed over rather than left to the node to find: `--node-config` is taken
-// centrally like every other option, and a node that resolved it again would read
-// PARLEY_NODE_CONFIG and fall back to the working directory. A supervisor starts a process with no
-// shell environment and no working directory worth relying on, which is exactly where the two
-// resolutions disagree, and the result reads as a machine that has no agents listed on it.
 // Where this machine's own description of a project says its broker is, read as every address is, or null.
 static string? OwnAddress(ProjectSettings? described)
 {
@@ -1707,6 +1699,19 @@ static string? OwnAddress(ProjectSettings? described)
     }
 }
 
+// Runs until the operator stops it, as `serve` does.
+//
+// Ctrl+C is intercepted rather than allowed to kill the process, and that is the whole reason
+// this is wired up here instead of inside NodeCommand. The default handling would end this
+// process and leave every agent it started orphaned -- resident, holding sessions, answering
+// nobody. Cancelling instead gives the node the chance to tell each of them to quit, which is
+// one of the three ways SPEC.md §11.1 says a resident agent ends.
+//
+// The catalogue is handed over rather than left to the node to find: `--node-config` is taken
+// centrally like every other option, and a node that resolved it again would read
+// PARLEY_NODE_CONFIG and fall back to the working directory. A supervisor starts a process with no
+// shell environment and no working directory worth relying on, which is exactly where the two
+// resolutions disagree, and the result reads as a machine that has no agents listed on it.
 async Task<int> UpAsync()
 {
     if (resolvedNodeConfig.Value is not { } registryFile)
@@ -1729,7 +1734,7 @@ async Task<int> UpAsync()
             // Narrowed whenever a person names a project and gives an address, described here or not (SPEC.md §4.1.2;
             // review, round 4, PR #122). An inclusion recording no address is reached at this machine's own address for
             // the project, when it describes one.
-            onlyAt: !string.IsNullOrWhiteSpace(brokerAddress) && !string.IsNullOrWhiteSpace(namedForUp) ? endpoint : null,
+            onlyAt: addressGiven && !string.IsNullOrWhiteSpace(namedForUp) ? endpoint : null,
             ownAddress: OwnAddress(project))).ConfigureAwait(false);
 }
 

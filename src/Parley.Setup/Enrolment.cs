@@ -771,6 +771,22 @@ public static class Enrolment
                         throw new InvalidDataException($"{entry.Workspace}: {refused}");
                     }
 
+                    // **The registry's change is tried on a copy before any file is written** (SPEC.md §4.1.2; review,
+                    // round 5, PR #122). The registry is written last, so a size refusal found only then left .mcp.json and
+                    // the instructions written for an agent the registry does not hold, and said both "nothing was written"
+                    // and "had already changed". Refused here, nothing has been written and the refusal says so alone.
+                    var trial = (JsonObject)catalogue.DeepClone();
+                    var trialAgents = AgentsOf(trial, catalogueFile);
+
+                    _ = AgentsRegistry.Enrol(trialAgents, identity, entry.Agent, entry.Workspace, launchNamesProjects: false);
+
+                    if (AgentsRegistry.Include(trialAgents, identity, ProjectName.Create(project)) && entry.Owns is { Length: > 0 } line)
+                    {
+                        _ = AgentsRegistry.SetOwns(trialAgents, identity, ProjectName.Create(project), line.Trim());
+                    }
+
+                    RefuseTooLarge(catalogueFile, trial, catalogueText, catalogueHeld);
+
                     // **An attended enrolment beside a catalogued checkout still widens what a start
                     // starts, and this is the only moment anybody could be told.** The entry about to be
                     // written here is loaded by the client the node launches — one working directory has

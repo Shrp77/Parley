@@ -234,6 +234,49 @@ public sealed class OneVerbEnrolmentTests : IDisposable
     }
 
     [Fact]
+    public async Task Adding_one_repository_whose_registry_would_be_too_large_writes_nothing_and_says_so_once()
+    {
+        // The terminal's Add wrote .mcp.json and CLAUDE.md before the registry refused, and its message said both
+        // "Nothing was written" and "had already changed" (review, round 5, PR #122).
+        var path = Path.Combine(_root, "node.json");
+        var registry = new JsonObject
+        {
+            ["agents"] = new JsonObject
+            {
+                ["0b6d2f84-3e1a-4c57-9d02-71a8e4c3b960"] = new JsonObject
+                {
+                    ["name"] = "elsewhere",
+                    ["command"] = "claude",
+                    ["workspace"] = Path.Combine(_root, "elsewhere"),
+                    ["projects"] = new JsonObject { ["acme"] = new JsonObject { ["owns"] = string.Empty } },
+                },
+            },
+        };
+
+        string Text() => registry.ToJsonString(Parley.Configuration.SerialisationOptions.Indented).ReplaceLineEndings("\n") + "\n";
+
+        registry["agents"]!["0b6d2f84-3e1a-4c57-9d02-71a8e4c3b960"]!["projects"]!["acme"]!["owns"] =
+            new string('x', Parley.Configuration.StrictJson.MostBytes - 100 - Text().Length);
+        File.WriteAllText(path, Text());
+
+        var before = File.ReadAllBytes(path);
+        var repository = Path.Combine(Checkouts, "Acme.Orders");
+
+        var refused = await Assert.ThrowsAnyAsync<IOException>(() => Enrolment.AddAsync(
+            new EnrollmentEntry(repository, "orders", "What it owns.", Unattended: true) { Enroll = true },
+            "acme",
+            path,
+            Path.Combine(repository, "CLAUDE.md"),
+            TestContext.Current.CancellationToken));
+
+        Assert.Contains("Nothing was written", refused.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("already changed", refused.Message, StringComparison.Ordinal);
+        Assert.False(File.Exists(LaunchFile(repository)));
+        Assert.False(File.Exists(Path.Combine(repository, "CLAUDE.md")));
+        Assert.Equal(before, File.ReadAllBytes(path));
+    }
+
+    [Fact]
     public async Task Renaming_keeps_the_registrys_byte_order_mark_and_line_endings()
     {
         // --leave, --rename and --forget wrote the registry back with neither (review, lens 1, PR #122).

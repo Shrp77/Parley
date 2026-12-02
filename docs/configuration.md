@@ -371,9 +371,14 @@ parley autostart install --agent-only        # or at every logon, on a machine w
 
 The agent's address lives in this machine's Agents registry, so the node needs nothing else. To run
 the agents for that one project alone, give both: `parley up --project acme --broker
-http://127.0.0.1:19100`. Only agents whose inclusion in `acme` records that address are offered. Do not
-also set `PARLEY_BROKER` for it: with that set, `parley up` joins only the broker it names instead
-of every project the registry includes, and says so when it starts.
+http://127.0.0.1:19100`. Only agents whose inclusion in `acme` records that address are offered.
+An inclusion with no address is reached at the address this machine's own `project.json` gives
+for `acme`, and is offered when that is the address you gave. `PARLEY_BROKER` works the same as
+`--broker` here.
+
+Do not set `PARLEY_BROKER` for the node otherwise. With it set and no project named, `parley up`
+joins only the broker it names, instead of every project the registry includes, and says so when
+it starts.
 
 ### Watching a remote broker from a machine with no projects
 

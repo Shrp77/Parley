@@ -52,6 +52,62 @@ public sealed class UpAtAnAddressOffersOnlyTheAgentsReachedThereTests : IAsyncDi
         }
     }
 
+    [Fact]
+    public async Task An_address_from_the_variable_narrows_as_the_flag_does()
+    {
+        // As the reviewer ran it (round 5): acme described at one port, orders recorded at another, the broker at a third,
+        // and PARLEY_BROKER naming the third. Every agent in acme was offered to it, and nothing was said.
+        var address = _test.Settings.Endpoint!;
+        var registry = Path.Combine(_root, NodeCatalogue.DefaultFileName);
+
+        foreach (var name in new[] { "infra", "orders" })
+        {
+            Directory.CreateDirectory(Path.Combine(_root, name, ".git"));
+        }
+
+        ProjectManifest.Write(
+            _root, [new Parley.Core.ProjectSettings(Parley.Core.ProjectName.Create("acme"), Path.Combine(_root, "acme.db"), "http://127.0.0.1:2", null)]);
+
+        File.WriteAllText(registry, $$"""
+            { "agents": {
+                "{{InfraId}}": { "name": "infra", "command": "claude", "workspace": {{System.Text.Json.Nodes.JsonValue.Create(Path.Combine(_root, "infra")).ToJsonString()}},
+                  "projects": { "acme": { "broker": "{{address}}" } } },
+                "{{OrdersId}}": { "name": "orders", "command": "claude", "workspace": {{System.Text.Json.Nodes.JsonValue.Create(Path.Combine(_root, "orders")).ToJsonString()}},
+                  "projects": { "acme": { "broker": "http://127.0.0.1:1" } } } } }
+            """);
+
+        var said = await JoinedAsync(
+            [(ProjectManifest.PathVariable, _root), (NodeCatalogue.PathVariable, registry), (Parley.Core.BrokerEndpoint.Variable, address)],
+            "up", "--project", "acme");
+
+        Assert.Contains("Can start: infra.", said, StringComparison.Ordinal);
+        Assert.Contains("Not offered at", said, StringComparison.Ordinal);
+        Assert.Contains(": orders.", said, StringComparison.Ordinal);
+    }
+
+    /// <summary>Starts a node and returns what it said once it joined.</summary>
+    private async Task<string> JoinedAsync((string, string)[] environment, params string[] arguments)
+    {
+        _node = ToolProcess.Launch(environment, arguments);
+
+        var lines = new ConcurrentQueue<string>();
+
+        _node.OutputDataReceived += (_, line) => { if (line.Data is { } said) { lines.Enqueue(said); } };
+        _node.ErrorDataReceived += (_, line) => { if (line.Data is { } said) { lines.Enqueue(said); } };
+        _node.BeginOutputReadLine();
+        _node.BeginErrorReadLine();
+
+        var deadline = DateTime.UtcNow.AddSeconds(45);
+
+        while (DateTime.UtcNow < deadline && !lines.Any(line => line.Contains("Can start:", StringComparison.Ordinal)))
+        {
+            Assert.False(_node.HasExited, $"the node stopped: {string.Join(" | ", lines)}");
+            await Task.Delay(100, TestContext.Current.CancellationToken);
+        }
+
+        return string.Join(" | ", lines);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
