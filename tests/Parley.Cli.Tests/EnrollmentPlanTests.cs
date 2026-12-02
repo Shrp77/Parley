@@ -482,6 +482,20 @@ public sealed class EnrollmentPlanTests
     }
 
     [Fact]
+    public void An_entry_spelling_the_responder_twice_in_different_case_is_refused()
+    {
+        // Which spelling a process sees depends on the machine (review, round 6, PR #122).
+        var existing = """
+            { "mcpServers": { "parley": { "command": "parley-mcp", "env": { "PARLEY_RESPONDER": "a", "parley_responder": "b" } } },
+              "parleyAgentId": "3f2b86d1-9c47-4a05-b8e3-51d0c7a29e64" }
+            """;
+
+        var refused = Assert.Throws<InvalidDataException>(() => EnrollmentPlan.Describe(Entry(), existing, null, false));
+
+        Assert.Contains("PARLEY_RESPONDER more than once, in different case", refused.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void A_lowercase_responder_is_the_responder_and_keeps_its_spelling()
     {
         // Windows reads it as PARLEY_RESPONDER, so it is the one setting an entry may make in any case; and it is kept as

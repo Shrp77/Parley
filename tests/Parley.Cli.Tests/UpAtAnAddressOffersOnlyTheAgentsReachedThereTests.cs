@@ -85,6 +85,55 @@ public sealed class UpAtAnAddressOffersOnlyTheAgentsReachedThereTests : IAsyncDi
         Assert.Contains(": orders.", said, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task An_address_with_no_project_named_offers_every_agent_and_chooses_no_project(bool byTheFlag)
+    {
+        // As the reviewer ran it (round 6): acme described here at one port, orders in beta by address at another, and the
+        // address pointing at beta. The machine's only project was chosen, and orders was not offered.
+        var address = _test.Settings.Endpoint!;
+        var registry = Path.Combine(_root, NodeCatalogue.DefaultFileName);
+
+        Directory.CreateDirectory(Path.Combine(_root, "orders", ".git"));
+        ProjectManifest.Write(
+            _root, [new Parley.Core.ProjectSettings(Parley.Core.ProjectName.Create("acme"), Path.Combine(_root, "acme.db"), "http://127.0.0.1:2", null)]);
+
+        File.WriteAllText(registry, $$"""
+            { "agents": {
+                "{{OrdersId}}": { "name": "orders", "command": "claude", "workspace": {{System.Text.Json.Nodes.JsonValue.Create(Path.Combine(_root, "orders")).ToJsonString()}},
+                  "projects": { "beta": { "broker": "{{address}}" } } } } }
+            """);
+
+        (string, string)[] here = [(ProjectManifest.PathVariable, _root), (NodeCatalogue.PathVariable, registry)];
+
+        var said = byTheFlag
+            ? await JoinedAsync(here, "up", "--broker", address)
+            : await JoinedAsync([.. here, (Parley.Core.BrokerEndpoint.Variable, address)], "up");
+
+        Assert.Contains("Can start: orders.", said, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void An_unreadable_registry_stops_the_node_saying_which_file_and_why()
+    {
+        // ReadFrom turned it into an empty registry, and the node joined saying "Can start: nothing" (round 6).
+        var registry = Path.Combine(_root, NodeCatalogue.DefaultFileName);
+        var entry = """{ "name": "orders", "command": "claude", "projects": { "test": {} } }""";
+
+        File.WriteAllText(registry, $$"""{ "agents": { "{{OrdersId.ToUpperInvariant()}}": {{entry}}, "{{OrdersId}}": {{entry}} } }""");
+
+        var (code, output, error) = ToolProcess.RunFully(
+            [(ProjectManifest.PathVariable, _root), (NodeCatalogue.PathVariable, registry)],
+            "up", "--project", "test", "--broker", _test.Settings.Endpoint!);
+        var said = output + error;
+
+        Assert.Equal(78, code);
+        Assert.Contains("could not be read, so this node starts nothing and stops", said, StringComparison.Ordinal);
+        Assert.Contains("more than once", said, StringComparison.Ordinal);
+        Assert.DoesNotContain("Can start:", said, StringComparison.Ordinal);
+    }
+
     /// <summary>Starts a node and returns what it said once it joined.</summary>
     private async Task<string> JoinedAsync((string, string)[] environment, params string[] arguments)
     {

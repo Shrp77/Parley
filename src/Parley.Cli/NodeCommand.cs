@@ -123,15 +123,15 @@ public static class NodeCommand
         ArgumentException.ThrowIfNullOrWhiteSpace(catalogueFile);
         ArgumentNullException.ThrowIfNull(output);
 
-        NodeCatalogue catalogue;
+        // **An unreadable registry stops the node, saying which file and why** (SPEC.md §4.1.2; review, round 6, PR #122).
+        // ReadFrom turned a failure into an empty registry, and the node then joined saying "Can start: nothing", which was
+        // false: it could start every agent the file held, once the file could be read.
+        if (!NodeCatalogue.TryReadFrom(catalogueFile, out var catalogue, out var unreadable))
+        {
+            await output.WriteLineAsync(
+                $"This machine's Agents registry, {Inert.Line(catalogueFile)}, could not be read, so this node starts nothing "
+                + $"and stops: {Inert.Line(unreadable)} Fix the file and start it again.").ConfigureAwait(false);
 
-        try
-        {
-            catalogue = NodeCatalogue.ReadFrom(catalogueFile);
-        }
-        catch (InvalidOperationException exception)
-        {
-            await output.WriteLineAsync(exception.Message).ConfigureAwait(false);
             return Config;
         }
 

@@ -157,7 +157,16 @@ public sealed record LaunchConfiguration
     /// commit chose.
     /// </para>
     /// </remarks>
-    public string? Refused => EntrySets.FirstOrDefault(set => !IsResponder(set));
+    public string? Refused => SpelledTwice ?? EntrySets.FirstOrDefault(set => !IsResponder(set));
+
+    /// <summary>A <c>PARLEY_</c> variable the <c>parley</c> entry sets more than once in different case, or null.</summary>
+    /// <remarks>
+    /// Windows reads both spellings as one variable and Linux as two, so which value a process sees depends on the machine.
+    /// The responder, the one setting an entry may make, is refused spelled twice as any other is (review, round 6,
+    /// PR #122), and <see cref="Refused"/> names it first.
+    /// </remarks>
+    public string? SpelledTwice =>
+        EntrySets.Where((set, at) => EntrySets.Skip(at + 1).Any(later => SameVariable(set, later))).FirstOrDefault();
 
     /// <summary>Whether an entry's variable is one of Parley's, whatever its case.</summary>
     /// <param name="name">The variable's name, as the file spells it.</param>

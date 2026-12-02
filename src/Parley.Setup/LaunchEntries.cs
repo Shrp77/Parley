@@ -120,6 +120,10 @@ internal static class LaunchEntries
             var env = (node as JsonObject)?["env"] as JsonObject;
             var fromEnv = Text(env, LaunchConfiguration.OldProjectVariable);
 
+            // Read only for its refusal: the responder is the one setting an entry may make, and spelled twice in
+            // different case which one a process sees depends on the platform (review, round 6, PR #122).
+            _ = Text(env, LaunchConfiguration.ResponderVariable);
+
             found.Add(new LaunchEntry(
                 key,
                 fromEnv ?? fromKey,

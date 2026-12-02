@@ -1502,10 +1502,16 @@ var upProjectByAddress = verb == "up"
         ? namedForUp
         : null;
 
+// **`up` at an address with no project named chooses none** (SPEC.md §4.1.2; review, round 6, PR #122): it offers every
+// agent the registry includes in any project, and the broker it reaches decides which it asks for. Choosing one from the
+// repository the command runs in, or the machine's only project, offered that project's agents to a broker serving another.
+var upAtAddressAlone = verb == "up" && addressGiven && string.IsNullOrWhiteSpace(namedForUp);
+
 ProjectSettings? project = null;
 string? projectSource = null;
 
 if (upProjectByAddress is null
+    && !upAtAddressAlone
     && !ProjectResolution.TrySelect(
         projectName, projectFromVariable, projectFromRepository, configuredProjects,
         out project, out projectSource, out var selectionProblem))

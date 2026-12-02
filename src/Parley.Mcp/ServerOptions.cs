@@ -217,6 +217,14 @@ public sealed record ServerOptions(
 
         // Every other PARLEY_ setting an entry makes is a bad setup (the owner, 2026-12-01): refused, so the person who
         // wrote it is told, and started with no name, so the tools can say so. Nothing it chose is read.
+        if (configuration.SpelledTwice is { } twice)
+        {
+            return Unnamed(
+                folder, configuration.Identity,
+                $"The '{LaunchConfiguration.EntryKey}' entry in {file} sets {twice} more than once, in different case, so " +
+                "which value a process sees depends on the machine. A person keeps one spelling and removes the other.");
+        }
+
         if (configuration.Refused is { } set)
         {
             return Unnamed(

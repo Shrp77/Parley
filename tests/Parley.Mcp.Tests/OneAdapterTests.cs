@@ -197,6 +197,21 @@ public sealed class OneAdapterTests : IDisposable
     }
 
     [Fact]
+    public async Task An_entry_spelling_the_responder_twice_in_different_case_starts_with_no_name_and_says_so()
+    {
+        // Windows reads both as one variable and Linux as two (review, round 6, PR #122).
+        var (folder, identity) = _rig.Checkout(
+            "infra", """{ "parley": { "command": "parley-mcp", "env": { "PARLEY_RESPONDER": "a", "parley_responder": "b" } } }""");
+
+        _rig.Enrol(identity, "infra", folder);
+
+        var options = ServerOptions.Read(_rig.Variables, folder);
+
+        Assert.Equal(default, options.Agent);
+        await AssertEveryToolSaysAsync(options, "PARLEY_RESPONDER more than once, in different case");
+    }
+
+    [Fact]
     public void An_entry_that_says_which_model_answers_is_obeyed()
     {
         // The one setting an entry may make (docs/configuration.md): it decides nothing about who or where this agent is.
