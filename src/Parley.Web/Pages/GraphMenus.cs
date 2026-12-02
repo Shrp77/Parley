@@ -172,7 +172,9 @@ public static class GraphMenus
     /// <returns>The entry, in the project the agent-wide decision names, or null.</returns>
     /// <remarks>
     /// <b>A stalled agent only</b> (the owner, exchange #71, 2026-12-01): an agent at work needs no start, and the menu is not
-    /// where agents are started in general. <see cref="AgentOffers.Start"/> is narrower than the agent's page, since its rows
+    /// where agents are started in general. Stalled means an alarmed stall: an agent drawn calm, such as one waiting on
+    /// another agent with everything it owes collected and read, is offered no start, since starting it would only have it
+    /// wait again. <see cref="AgentOffers.Start"/> is narrower than the agent's page, since its rows
     /// are one process: none is offered while, in any project it serves, it is frozen, open outside Parley, left running by a
     /// node that is gone or running, or while any project's registry could not be read or a project could not be listed, where
     /// a freeze is not known (FR-025). The link
@@ -182,7 +184,7 @@ public static class GraphMenus
     {
         ArgumentNullException.ThrowIfNull(agent);
 
-        return agent.Stalled is not null && agent.Offers.Start is { } post
+        return agent.Stalled is { Alarm: true } && agent.Offers.Start is { } post
             ? new GraphEntry("Start it" + agent.Offers.In(post), Act(post, "start"), "chevron_right")
             : null;
     }

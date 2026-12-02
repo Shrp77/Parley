@@ -77,7 +77,7 @@
                     <legend>Agents</legend>
                     @if (picture.Agents.Count == 0)
                     {
-                        <p class="hint">No agent is registered yet.</p>
+                        <p class="hint">@(Model.SomethingUnread ? "No agent could be listed: not every project could be read." : "No agent is registered yet.")</p>
                     }
                     @foreach (var name in picture.Agents)
                     {
@@ -195,6 +195,17 @@
                                     <text x="@(x + 14)" y="@(y + 22)" class="pg-tag">NOW</text>
                                     <text x="@(x + 14)" y="@(y + 42)" class="pg-title">What it holds</text>
                                     <text x="@(x + 14)" y="@(y + 59)" class="pg-sub">could not all be read</text>
+                                </g>
+                            }
+                            else if (held is null && agent!.FilterHidesRows)
+                            {
+                                @* The filter left out projects it serves, so what it holds there is not drawn and is never denied. *@
+                                <g class="pg-node pg-now">
+                                    <title>A turn does not say what it is for, and in what is chosen it holds nothing it has not answered.</title>
+                                    <rect x="@x" y="@y" width="@box.Width" height="@box.Height" rx="12" />
+                                    <text x="@(x + 14)" y="@(y + 22)" class="pg-tag">NOW</text>
+                                    <text x="@(x + 14)" y="@(y + 42)" class="pg-title">Nothing it holds</text>
+                                    <text x="@(x + 14)" y="@(y + 59)" class="pg-sub">in what is chosen</text>
                                 </g>
                             }
                             else if (held is null)
@@ -385,9 +396,8 @@
         <h2 class="pg-list-head">What is being worked on, as a list</h2>
         @if (picture.Working.Count == 0)
         {
-            <p>@(Model.SomethingUnread
-                ? "In what could be read, no agent is working and none owes work. Not every project could be read, so work there is not known."
-                : "No agent is working, and none owes work.")</p>
+            @* Decided as the picture's empty line is: what is chosen, and what could be read. *@
+            <p>@(Model.SomethingUnread ? "In what could be read, no" : "No") agent is working@(filtered ? " in what is chosen" : "")@(Model.SomethingUnread ? " and" : ", and") none owes work@(filtered ? " there" : "").@(Model.SomethingUnread ? " Not every project could be read, so work there is not known." : "")</p>
         }
         @foreach (var agent in picture.Working)
         {
@@ -396,7 +406,9 @@
             <ul>
                 @if (agent.Current.Count == 0)
                 {
-                    <li>@(agent.PartlyRead ? "What it holds could not all be read." : "Holds nothing it has not answered.")</li>
+                    <li>@(agent.PartlyRead
+                        ? "What it holds could not all be read."
+                        : agent.FilterHidesRows ? "In what is chosen, holds nothing it has not answered." : "Holds nothing it has not answered.")</li>
                 }
                 @foreach (var held in agent.Current.Take(ListedQueued))
                 {

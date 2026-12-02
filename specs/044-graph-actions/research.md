@@ -150,7 +150,7 @@ neither), so it happens there too. **Decision**: `.grid` is a size container and
 ## R13. The calm cases, behind a switch
 
 **Decision (the owner, exchange #71, 2026-12-01: "As an option that can be enabled? Perhaps?")**: Held-up work lists the
-alarmed stalls only, unless the person turns on **Also list work that is waiting**. Then the calm stalls the graph draws
+alarmed stalls only, unless the person turns on **Also list work that is waiting**. Then the calm agents the graph draws
 quietly (waiting on somebody else, open outside Parley, left running by a node that is gone, turns nobody reports) follow
 under **Waiting, not stalled**, each card edged in the outline colour on a lower surface, its words in the ordinary ink,
 with no "not being worked on". The intro sentence and the tally count the stalls; the tally adds "N waiting". The switch is

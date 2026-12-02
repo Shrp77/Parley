@@ -550,6 +550,12 @@ public sealed class WorkNowStallTests
         Assert.Null(Only(Agent("orders@pc", null, AgentPresence.Startable, outside: true), owed).Offers.Start);
         Assert.Null(Only(Agent("orders@pc", Idle, AgentPresence.Stranded), owed).Offers.Start);
         Assert.Null(Only(Agent("orders@pc", Idle), owed).Offers.Start);
+
+        // Waiting on somebody else with everything it owes collected and read is calm, not stalled: starting it would only
+        // have it wait again, so no start is offered (lens 3 on PR 120).
+        var calm = AllRead(Agent("orders@pc", Idle, AgentPresence.Startable), owed, Edge("orders@pc", "stock@pc", 7));
+        Assert.False(calm.Stalled!.Alarm);
+        Assert.Null(calm.Offers.Start);
     }
 
     /// <summary>orders serves alpha and beta as one running process Parley started, owes work in both, and is frozen in

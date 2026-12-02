@@ -30,7 +30,7 @@ Nothing is stored. These are the in-memory shapes the graph is drawn from.
 
 | Field | Meaning |
 |---|---|
-| `Stalled` | The stall, or null for an agent at work. |
+| `Stalled` | What holds it, or null for an agent at work. Stalled means `Alarm` is true; a calm one (waiting on somebody else, or one Parley cannot see into) is drawn waiting, not stalled, and is offered no Start. |
 | `PartlyRead` | Whether fewer of what it owes were read than it owes, in any project (the same helper as the stall's `Partial`). Nothing drawn for it may say it holds nothing; under what was read the picture draws a `NotRead` box, "and more not read". |
 
 `WorkBoxKind.NotRead` (new): the box under what was read of a partly read agent's work, saying more was not read.

@@ -516,7 +516,7 @@ public sealed partial class OfferedActsReadOneDecisionTests
             .Order(StringComparer.Ordinal);
 
         Assert.Equal(
-            ["Background", "Current", "Folded", "Key", "Name", "Now", "Offers", "PartlyRead", "Posts", "Queued", "Stalled", "Tasks", "TasksProject"],
+            ["Background", "Current", "FilterHidesRows", "Folded", "Key", "Name", "Now", "Offers", "PartlyRead", "Posts", "Queued", "Stalled", "Tasks", "TasksProject"],
             properties);
     }
 

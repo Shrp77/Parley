@@ -237,9 +237,9 @@ each exchange with its conversation, number, ask and wait, and each link goes to
 - **FR-015**: Reading the graph MUST still change nothing: what a stalled agent owes is read from the record as it is for
   an agent at work.
 - **FR-016**: A stalled agent's menu MUST offer Start it where it is not running, its machine's node can start it, and it is
-  neither frozen nor open outside Parley nor retired; the entry goes to `Projects/Act`'s Start, which asks first.
+  neither frozen nor open outside Parley nor retired; the entry goes to `Projects/Act`'s Start, which asks first. Stalled here, and throughout, means an alarmed stall; an agent drawn calm (waiting on somebody else with everything it owes collected and read) is offered no Start.
 - **FR-017**: All Agents MUST offer a Held-up work view listing every agent the graph draws as an alarmed stall, decided by
-  the one rule in Parley.Client, across every project the console serves, grouped by agent; the calm stalls follow only
+  the one rule in Parley.Client, across every project the console serves, grouped by agent; the calm agents (drawn waiting, not stalled) follow only
   as FR-023 allows.
 - **FR-018**: Each line MUST name its project, conversation, exchange #N, who asked, what was asked (neutralised and cut
   short), how long it has waited, and whether the agent has collected it. Where the agent sent the Request itself and owes
@@ -262,7 +262,7 @@ each exchange with its conversation, number, ask and wait, and each link goes to
   existing Close form (`close_request`, SPEC.md §10.2) with that line's project and exchange and asks nothing more than
   that path already asks. It is never offered on a Request between agents, or where who asked was not read. (Decided by
   the owner, exchange #71, 2026-12-01.)
-- **FR-023**: The view MUST offer a switch, off by default, that also lists the calm stalls (waiting on somebody else, open
+- **FR-023**: The view MUST offer a switch, off by default, that also lists the calm agents (waiting on somebody else, open
   outside Parley, left running by a node that is gone, turns nobody reports) after the alarmed ones, under their own
   heading, drawn as calm and never counted as held up. The browser remembers it in local storage, as it remembers the
   graph's choices. (Decided by the owner, exchange #71, 2026-12-01: "As an option that can be enabled? Perhaps?")

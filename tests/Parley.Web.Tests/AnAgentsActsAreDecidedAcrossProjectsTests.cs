@@ -767,6 +767,64 @@ public sealed class AnAgentsActsAreDecidedAcrossProjectsTests
     }
 
     [Fact]
+    public async Task Under_an_agent_filter_the_graph_list_never_denies_work_the_filter_hides()
+    {
+        // billing is at work in shop; the filter chooses orders, which does nothing. Neither sentence may say no agent is
+        // working: only nothing in what is chosen (lens 1 on PR 120).
+        using var console = new TwoProjectConsole();
+        var now = DateTimeOffset.UtcNow;
+        console.Shop.Registry.Add(Row("billing@pc", now, Wire.AgentPresence.Running, working: true));
+        console.Shop.Registry.Add(Row("orders@pc", now, Wire.AgentPresence.Running));
+        using var client = console.CreateClient();
+
+        var fragment = WebUtility.HtmlDecode(await client.GetStringAsync(new Uri("/Graph?agent=orders%40pc", UriKind.Relative), Ct));
+
+        Assert.Contains("Nothing is being worked on right now in what is chosen, and no agent there owes work.", fragment, StringComparison.Ordinal);
+        Assert.Contains("No agent is working in what is chosen, and none owes work there.", fragment, StringComparison.Ordinal);
+        Assert.DoesNotContain("No agent is working, and none owes work.", fragment, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Under_a_project_filter_an_agent_at_work_elsewhere_is_never_said_to_hold_nothing()
+    {
+        // billing serves shop and warehouse as one process, is at work, and holds exchange 1 in shop. Filtered to warehouse it is
+        // drawn at work, with nothing of shop's drawn, so it holds nothing "in what is chosen", never nothing at all (lens 1).
+        using var console = new TwoProjectConsole();
+        var now = DateTimeOffset.UtcNow;
+        var identity = AgentIdentity.Mint().ToString();
+        var inShop = Row("billing@pc", now, Wire.AgentPresence.Running, working: true);
+        inShop.Identity = identity;
+        var inWarehouse = Row("billing@pc", now, Wire.AgentPresence.Running, working: true);
+        inWarehouse.Identity = identity;
+        console.Shop.Registry.Add(inShop);
+        console.Warehouse.Registry.Add(inWarehouse);
+        Owe(console.Shop, 1, "orders@pc", "billing@pc", "refunds", now.AddMinutes(-10));
+
+        var fragment = WebUtility.HtmlDecode(await GraphAsync(console, "warehouse"));
+
+        Assert.DoesNotContain("It has answered everything it collected", fragment, StringComparison.Ordinal);
+        Assert.DoesNotContain("<li>Holds nothing it has not answered.</li>", fragment, StringComparison.Ordinal);
+        Assert.Contains("class=\"pg-sub\">in what is chosen</text>", fragment, StringComparison.Ordinal);
+        Assert.Contains("<li>In what is chosen, holds nothing it has not answered.</li>", fragment, StringComparison.Ordinal);
+
+        // Unfiltered, what it holds in shop is drawn.
+        Assert.Contains("refunds", WebUtility.HtmlDecode(await GraphAsync(console, "")), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task The_graph_filter_never_says_no_agent_is_registered_when_no_project_could_be_read()
+    {
+        using var console = new TwoProjectConsole();
+        console.Shop.FailsOn = "DescribeRegistry";
+        console.Warehouse.FailsOn = "DescribeRegistry";
+
+        var fragment = WebUtility.HtmlDecode(await GraphAsync(console, ""));
+
+        Assert.DoesNotContain("No agent is registered yet.", fragment, StringComparison.Ordinal);
+        Assert.Contains("No agent could be listed: not every project could be read.", fragment, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task A_brokers_long_refusal_is_drawn_plain_and_cut_short_on_the_grid_held_up_work_and_the_graph()
     {
         // warehouse's broker refuses the registry read with a long text holding a direction override. Every page drawing it
@@ -1035,6 +1093,32 @@ public sealed class AnAgentsActsAreDecidedAcrossProjectsTests
         Assert.Contains(Act("shop", "start"), menu, StringComparison.Ordinal);
         Assert.DoesNotContain("could not be read", WebUtility.HtmlDecode(menu), StringComparison.Ordinal);
         Assert.Contains("action=start", await CardAsync(console, ""), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_calm_agent_waiting_on_another_is_offered_no_start_on_the_graph_or_held_up_work()
+    {
+        // orders is not running and could be started, owes the person exchange 1 (collected), and waits on billing for
+        // exchange 2. It is drawn calm, waiting, not stalled: starting it would only have it wait again (lens 3 on PR 120).
+        using var console = new TwoProjectConsole();
+        var now = DateTimeOffset.UtcNow;
+        console.Shop.Registry.Add(Row("orders@pc", now, Wire.AgentPresence.Startable));
+        console.Shop.Registry.Add(Row("billing@pc", now, Wire.AgentPresence.Running));
+        Owe(console.Shop, 1, "human-user@shop", "orders@pc", "refunds", now.AddMinutes(-30));
+        Owe(console.Shop, 2, "orders@pc", "billing@pc", "refunds", now.AddMinutes(-20));
+
+        var graph = await GraphAsync(console, "");
+        var (menu, listed) = AgentMenus(graph, "orders@pc");
+        using var client = console.CreateClient();
+        var held = await client.GetStringAsync(new Uri("/?tab=agents&by=held&handler=HeldUp&calm=true", UriKind.Relative), Ct);
+        var at = held.IndexOf("data-held-agent=\"orders@pc\"", StringComparison.Ordinal);
+
+        Assert.Contains("Open its page", WebUtility.HtmlDecode(menu), StringComparison.Ordinal);
+        Assert.DoesNotContain("action=start", menu, StringComparison.Ordinal);
+        Assert.DoesNotContain("action=start", listed, StringComparison.Ordinal);
+        var waiting = held.IndexOf("data-held-waiting", StringComparison.Ordinal);
+        Assert.True(waiting >= 0 && at > waiting, "orders is not listed as waiting.");
+        Assert.DoesNotContain("action=start", held[at..], StringComparison.Ordinal);
     }
 
     [Fact]

@@ -38,7 +38,7 @@ From [research.md](research.md):
      that submits the Inbox's existing Close form (`/Inbox?view=closed&handler=Close`, SPEC.md §10.2's `close_request`),
      held by the page outside the refreshed region, as the conversation page holds its own. Nothing new on the broker.
    - **A switch, off by default,** "Also list work that is waiting": with it on, `OnGetHeldUpAsync(calm: true)` keeps the
-     calm stalls, drawn after the alarmed ones under "Waiting, not stalled" (`_HeldUpCard`, one card for both). Kept in
+     calm agents, drawn after the alarmed ones under "Waiting, not stalled" (`_HeldUpCard`, one card for both). Kept in
      local storage as `parley.held.calm`, as `parley.graph` and `parley.nav` are.
    - **"N held up" on By state**: `OnGetHeldCountAsync` counts what the view lists with its switch off, under the same
      project and search, and draws `_HeldLink`, or nothing at all.

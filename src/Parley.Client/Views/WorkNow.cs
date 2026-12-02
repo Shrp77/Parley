@@ -219,6 +219,8 @@ public sealed record AgentStall(int Owes, string Reason, string Mark, bool Alarm
 /// <param name="Stalled">Why it is drawn though nothing runs for it, or null for an agent at work.</param>
 /// <param name="PartlyRead">Whether fewer of what it owes were read than it owes, so what it holds and what waits for it are
 /// shown only in part: a surface never says it holds nothing on what was read.</param>
+/// <param name="FilterHidesRows">Whether the filter left out some of the projects (or names) it serves, so what it holds and
+/// what waits for it are drawn only for what is chosen: a surface says "in what is chosen", never that it holds nothing.</param>
 public sealed record WorkingAgent(
     string Name,
     AgentNow Now,
@@ -232,7 +234,8 @@ public sealed record WorkingAgent(
     IReadOnlyList<BackgroundTask>? Tasks = null,
     string TasksProject = "",
     AgentStall? Stalled = null,
-    bool PartlyRead = false)
+    bool PartlyRead = false,
+    bool FilterHidesRows = false)
 {
     /// <summary>The task drawn as the background box at <paramref name="index"/>, or null when the node did not name one
     /// there and a surface draws a plain stand-in.</summary>
@@ -478,7 +481,7 @@ public static class WorkNow
 
             var key = group.Key;
             var (posts, offers) = Offer(
-                [.. all.Select(s => (s.Input.Project, s.Agent))], best.Input.Project, standings.Select(s => s.Input.Project), stall is not null, unread, unlisted);
+                [.. all.Select(s => (s.Input.Project, s.Agent))], best.Input.Project, standings.Select(s => s.Input.Project), stall is { Alarm: true }, unread, unlisted);
 
             working.Add(new WorkingAgent(
                 best.Agent.Name.Value,
@@ -494,7 +497,9 @@ public static class WorkNow
                 named.Agent.Turns?.Named ?? [],
                 named.Input.Project,
                 stall,
-                partial));
+                partial,
+                // At work is decided across every project, but what it holds is drawn for what is chosen only.
+                standings.Count < all.Count));
         }
 
         // A stall first, so it is the most visible thing in the picture; then work under way; then work owed by an agent
@@ -800,7 +805,7 @@ public static class WorkNow
     /// <param name="rows">Every project's row of the agent, whatever the filter chose.</param>
     /// <param name="home">Its home: the project the filter left that its links open in.</param>
     /// <param name="chosen">The projects the filter left.</param>
-    /// <param name="stalled">Whether it is drawn stalled, the only agent offered Start.</param>
+    /// <param name="stalled">Whether it is drawn with an alarmed stall, the only agent offered Start; a calm one is not.</param>
     /// <param name="unread">Every project whose registry could not be read.</param>
     /// <param name="unlisted">Whether the list of projects left one out because it could not be read.</param>
     /// <remarks>
