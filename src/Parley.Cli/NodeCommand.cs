@@ -103,6 +103,10 @@ public static class NodeCommand
     /// with `--broker`): only agents whose inclusion there records that address are announced, and the others are named.
     /// Null for every other node.
     /// </param>
+    /// <param name="ownAddress">
+    /// Where this machine's own description of <paramref name="project"/> says its broker is, which an inclusion recording
+    /// no address is reached at, when <paramref name="onlyAt"/> is given; null when this machine does not describe it.
+    /// </param>
     public static async Task<int> RunAsync(
         GrpcChannel channel,
         string endpoint,
@@ -112,7 +116,8 @@ public static class NodeCommand
         ConcurrentDictionary<AgentIdentity, ResidentAgent>? residents = null,
         CancellationToken cancellationToken = default,
         bool keepTrying = false,
-        string? onlyAt = null)
+        string? onlyAt = null,
+        string? ownAddress = null)
     {
         ArgumentNullException.ThrowIfNull(channel);
         ArgumentException.ThrowIfNullOrWhiteSpace(catalogueFile);
@@ -134,7 +139,7 @@ public static class NodeCommand
         // rest named once, so a person can see why an agent of that project is not offered.
         if (onlyAt is not null && project is not null)
         {
-            var elsewhere = catalogue.ElsewhereIn(project, onlyAt);
+            var elsewhere = catalogue.ElsewhereIn(project, onlyAt, ownAddress);
 
             if (elsewhere.Count > 0)
             {
@@ -143,7 +148,7 @@ public static class NodeCommand
                     + $"another address, or at none: {Inert.Line(string.Join(", ", elsewhere))}.").ConfigureAwait(false);
             }
 
-            catalogue = catalogue.OnlyAt(project, onlyAt);
+            catalogue = catalogue.OnlyAt(project, onlyAt, ownAddress);
         }
 
         var nodes = new Wire.Nodes.NodesClient(channel);
@@ -225,7 +230,7 @@ public static class NodeCommand
                 using var rejoining = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
 
                 var watcher = WatchAsync(
-                    catalogueFile, project, announceable.Names, output, rejoining, watching.Token, onlyAt);
+                    catalogueFile, project, announceable.Names, output, rejoining, watching.Token, onlyAt, ownAddress);
                 var refused = false;
                 var lost = false;
 
@@ -444,6 +449,7 @@ public static class NodeCommand
     /// <param name="rejoining">Cancelled to end the current stream when the roles have changed.</param>
     /// <param name="cancellationToken">Stops the watch.</param>
     /// <param name="onlyAt">The address a project was joined at by a person, whose view of the registry is kept, or null.</param>
+    /// <param name="ownAddress">Where this machine's own description of the project says its broker is, or null.</param>
     /// <returns>The catalogue to rejoin with, or null when nothing asked for one.</returns>
     /// <remarks>
     /// <para>
@@ -466,7 +472,8 @@ public static class NodeCommand
         TextWriter output,
         CancellationTokenSource rejoining,
         CancellationToken cancellationToken,
-        string? onlyAt = null)
+        string? onlyAt = null,
+        string? ownAddress = null)
     {
         var complained = false;
 
@@ -499,7 +506,7 @@ public static class NodeCommand
 
             if (onlyAt is not null && project is not null)
             {
-                next = next.OnlyAt(project, onlyAt);
+                next = next.OnlyAt(project, onlyAt, ownAddress);
             }
 
             // **Compared on what would be announced, not on what the file holds.** The catalogue is keyed

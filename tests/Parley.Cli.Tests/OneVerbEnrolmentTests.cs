@@ -197,6 +197,43 @@ public sealed class OneVerbEnrolmentTests : IDisposable
     }
 
     [Fact]
+    public async Task A_run_whose_registry_would_be_too_large_to_read_writes_no_repository()
+    {
+        // The registry is written once, after every row's files, so a size refusal found only then would leave those files
+        // written for agents it does not hold. It is tried on a copy first (review, round 4, PR #122).
+        var path = Path.Combine(_root, "node.json");
+
+        string Registry(int length) =>
+            new JsonObject
+            {
+                ["agents"] = new JsonObject
+                {
+                    ["0b6d2f84-3e1a-4c57-9d02-71a8e4c3b960"] = new JsonObject
+                    {
+                        ["name"] = "elsewhere",
+                        ["command"] = "claude",
+                        ["workspace"] = Path.Combine(_root, "elsewhere"),
+                        ["projects"] = new JsonObject { ["acme"] = new JsonObject { ["owns"] = new string('x', length) } },
+                    },
+                },
+            }.ToJsonString(Parley.Configuration.SerialisationOptions.Indented).ReplaceLineEndings("\n") + "\n";
+
+        // Just under what every reader reads, so the two agents this run adds take it over.
+        var length = Parley.Configuration.StrictJson.MostBytes - 100 - Registry(0).Length;
+
+        File.WriteAllText(path, Registry(length));
+        var before = File.ReadAllBytes(path);
+
+        var (code, said, complained) = await RunAsync(selectAll: true, describe: false, Checkouts);
+
+        Assert.True(code == 78, $"exit {code}. stderr:\n{complained}\nstdout:\n{said}");
+        Assert.Contains("more than the 1048576 Parley reads from one file", complained, StringComparison.Ordinal);
+        Assert.False(File.Exists(LaunchFile(Path.Combine(Checkouts, "Acme.Orders"))));
+        Assert.False(File.Exists(LaunchFile(Path.Combine(Checkouts, "Acme.Billing"))));
+        Assert.Equal(before, File.ReadAllBytes(path));
+    }
+
+    [Fact]
     public async Task Renaming_keeps_the_registrys_byte_order_mark_and_line_endings()
     {
         // --leave, --rename and --forget wrote the registry back with neither (review, lens 1, PR #122).

@@ -522,6 +522,10 @@ public sealed class NodeCatalogue
     /// <summary>This registry as a node joining a project at one address sees it: only the inclusions there that record it.</summary>
     /// <param name="project">The project joined.</param>
     /// <param name="address">The broker address it is joined at.</param>
+    /// <param name="ownAddress">
+    /// Where this machine's own description of the project says its broker is, which an inclusion recording no address
+    /// is reached at; null when this machine does not describe the project.
+    /// </param>
     /// <returns>The registry with every other inclusion in <paramref name="project"/> taken out.</returns>
     /// <remarks>
     /// <b>An address given with a project is a claim about where that project is</b>, and the registry records where each
@@ -529,7 +533,7 @@ public sealed class NodeCatalogue
     /// acme, whatever address its inclusion recorded, so an agent reached elsewhere was offered to a broker it does not
     /// attach to (review, lens 2, round 3, PR #122). Addresses are compared as normalised URIs.
     /// </remarks>
-    public NodeCatalogue OnlyAt(string project, string address)
+    public NodeCatalogue OnlyAt(string project, string address, string? ownAddress = null)
     {
         ArgumentNullException.ThrowIfNull(project);
         ArgumentNullException.ThrowIfNull(address);
@@ -540,7 +544,7 @@ public sealed class NodeCatalogue
         {
             kept[identity] = entry.Problem is null
                 && entry.Projects.TryGetValue(project, out var inclusion)
-                && !SameAddress(inclusion.Broker, address)
+                && !SameAddress(inclusion.Broker ?? ownAddress, address)
                     ? entry with
                     {
                         Projects = entry.Projects
@@ -556,8 +560,9 @@ public sealed class NodeCatalogue
     /// <summary>The agents included in a project whose inclusion records another address, or none.</summary>
     /// <param name="project">The project.</param>
     /// <param name="address">The address it is joined at.</param>
+    /// <param name="ownAddress">Where this machine's own description of the project says its broker is, or null.</param>
     /// <returns>Their names, in order.</returns>
-    public IReadOnlyList<string> ElsewhereIn(string project, string address)
+    public IReadOnlyList<string> ElsewhereIn(string project, string address, string? ownAddress = null)
     {
         ArgumentNullException.ThrowIfNull(project);
         ArgumentNullException.ThrowIfNull(address);
@@ -567,7 +572,7 @@ public sealed class NodeCatalogue
             .. _agents.Values
                 .Where(entry => entry.Problem is null
                     && entry.Projects.TryGetValue(project, out var inclusion)
-                    && !SameAddress(inclusion.Broker, address))
+                    && !SameAddress(inclusion.Broker ?? ownAddress, address))
                 .Select(entry => entry.Name!)
                 .Order(StringComparer.Ordinal),
         ];

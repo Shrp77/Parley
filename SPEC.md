@@ -488,8 +488,9 @@ Without one, this machine's own `project.json` says where the project is. An add
 that broker's registry confirms it serves the named project, and §16 still applies: the supported remote path
 is a tunnel. Two projects can hold different lines for one agent, and two machines hold their own. The registry
 holds at most 1 MiB, as every file Parley reads does: a change that would make it larger is refused and nothing is
-written, so an ownership line long enough to do it is not applied, and one Auto Accept would have made waits for a
-person with that reason.
+written, whichever program is writing. An ownership line long enough to do it is not applied, and one Auto Accept
+would have made waits for a person with that reason. A move that would do it leaves that repository's `.mcp.json`
+as it was and says why, and an enrolment that would do it writes no repository at all.
 
 **The registry is the only source of inclusions.** Nothing in a repository, and no environment variable set by
 a server entry, can add one, remove one or change where one connects. A `.mcp.json` whose entries name a project

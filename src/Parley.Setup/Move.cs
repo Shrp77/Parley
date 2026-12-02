@@ -1040,8 +1040,21 @@ internal static partial class Move
         if (!string.Equals(before, node.ToJsonString(), StringComparison.Ordinal))
         {
             var mark = registryHeld is not null && Enrolment.HeldHasByteOrderMark(registryHeld);
+            var written = Shaped(node.ToJsonString(Written) + "\n", registryText);
 
-            ReplaceWhole(registryHeld, registryPath, Shaped(node.ToJsonString(Written) + "\n", registryText), mark);
+            // The rule the other writer keeps, asked before either file is written: the registry first, then .mcp.json, so a
+            // refusal here leaves both as they were. Two old checkouts with long lines made node.json too large to read, and
+            // the lines were by then kept nowhere else (review, round 4, PR #122).
+            try
+            {
+                Enrolment.RefuseTooLarge(registryPath, written, mark);
+            }
+            catch (RegistryTooLargeException tooLarge)
+            {
+                return OneSentence(tooLarge.Message).TrimEnd('.') + ". Its .mcp.json was left as it is";
+            }
+
+            ReplaceWhole(registryHeld, registryPath, written, mark);
         }
 
         if (betweenWrites is not null)

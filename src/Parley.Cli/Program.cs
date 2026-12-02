@@ -1689,6 +1689,24 @@ catch (RpcException failure)
 // PARLEY_NODE_CONFIG and fall back to the working directory. A supervisor starts a process with no
 // shell environment and no working directory worth relying on, which is exactly where the two
 // resolutions disagree, and the result reads as a machine that has no agents listed on it.
+// Where this machine's own description of a project says its broker is, read as every address is, or null.
+static string? OwnAddress(ProjectSettings? described)
+{
+    if (described?.Endpoint is not { Length: > 0 } own)
+    {
+        return null;
+    }
+
+    try
+    {
+        return BrokerEndpoint.Read(name => name == BrokerEndpoint.Variable ? own : null);
+    }
+    catch (InvalidOperationException)
+    {
+        return null;
+    }
+}
+
 async Task<int> UpAsync()
 {
     if (resolvedNodeConfig.Value is not { } registryFile)
@@ -1708,7 +1726,11 @@ async Task<int> UpAsync()
             null,
             token,
             keepTrying: keepTrying,
-            onlyAt: upProjectByAddress is null ? null : endpoint)).ConfigureAwait(false);
+            // Narrowed whenever a person names a project and gives an address, described here or not (SPEC.md §4.1.2;
+            // review, round 4, PR #122). An inclusion recording no address is reached at this machine's own address for
+            // the project, when it describes one.
+            onlyAt: !string.IsNullOrWhiteSpace(brokerAddress) && !string.IsNullOrWhiteSpace(namedForUp) ? endpoint : null,
+            ownAddress: OwnAddress(project))).ConfigureAwait(false);
 }
 
 // Runs this machine's node until stopped, in this process, reporting to the console and to --log.

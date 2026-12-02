@@ -1136,6 +1136,18 @@ public static class EnrollCommand
             return Config;
         }
 
+        // **Every row's change to the registry is tried on a copy first**, and the run refused before any repository is
+        // written when the result would be larger than every reader reads (review, round 4, PR #122). The registry is
+        // written once, after the rows' files, so a size refusal found only then would leave those files written for agents
+        // the registry does not hold. A row that already declares an identity is tried under it, so its entry is updated
+        // rather than counted twice.
+        if (write && WouldBeTooLarge(node, nodeText, nodeHeld, nodePath, entries, project, byAddress) is { } tooLarge)
+        {
+            await error.WriteLineAsync(tooLarge).ConfigureAwait(false);
+
+            return Config;
+        }
+
         var nodeChanged = false;
         var written = 0;
 
@@ -1424,6 +1436,64 @@ public static class EnrollCommand
             "were already agents before this run.").ConfigureAwait(false);
 
         return 0;
+    }
+
+    /// <summary>Why the registry these rows would make is too large for any reader, or null when it fits.</summary>
+    /// <param name="node">The registry as read.</param>
+    /// <param name="nodeText">The text it was read from, or null.</param>
+    /// <param name="nodeHeld">Its hold, or null.</param>
+    /// <param name="nodePath">Where it is.</param>
+    /// <param name="entries">The rows about to be enrolled.</param>
+    /// <param name="project">The project they are included in, or null.</param>
+    /// <param name="byAddress">The address that project is reached at, or null.</param>
+    /// <returns>The refusal, in words, or null.</returns>
+    private static string? WouldBeTooLarge(
+        JsonObject node,
+        string? nodeText,
+        FileStream? nodeHeld,
+        string nodePath,
+        IReadOnlyList<EnrollmentEntry> entries,
+        ProjectSettings? project,
+        string? byAddress)
+    {
+        var trial = (JsonObject)node.DeepClone();
+        var agents = Enrolment.AgentsOf(trial, nodePath);
+
+        foreach (var entry in entries)
+        {
+            var identity = AgentIdentity.Mint();
+
+            try
+            {
+                var declared = EnrollmentPlan.IdentityIn(
+                    LocalOpen.ReadText(Path.Combine(entry.Workspace, LaunchConfiguration.FileName), json: true).Text);
+
+                identity = declared.Known ? declared : identity;
+            }
+            catch (Exception unreadable) when (unreadable is IOException or UnauthorizedAccessException or JsonException)
+            {
+                // Tried as a new agent: the write itself refuses the file in its own words.
+            }
+
+            _ = AgentsRegistry.Enrol(agents, identity, entry.Agent, entry.Workspace, launchNamesProjects: false);
+
+            if (project is not null && AgentsRegistry.Include(agents, identity, project.Name, byAddress)
+                && entry.Owns is { Length: > 0 } owns)
+            {
+                _ = AgentsRegistry.SetOwns(agents, identity, project.Name, owns.Trim());
+            }
+        }
+
+        try
+        {
+            Enrolment.RefuseTooLarge(nodePath, trial, nodeText, nodeHeld);
+
+            return null;
+        }
+        catch (RegistryTooLargeException tooLarge)
+        {
+            return tooLarge.Message;
+        }
     }
 
     /// <summary>Whether the registry already includes an agent in a project.</summary>

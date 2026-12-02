@@ -52,9 +52,13 @@ public sealed class UpAtAnAddressOffersOnlyTheAgentsReachedThereTests : IAsyncDi
         }
     }
 
-    [Fact]
-    public async Task Only_the_agent_reached_at_that_address_is_offered_and_the_other_is_named()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Only_the_agent_reached_at_that_address_is_offered_and_the_other_is_named(bool describedHere)
     {
+        // Described here or not (SPEC.md §4.1.2; review, round 4). Where this machine describes the project, an inclusion
+        // recording no address is reached at the project's own address, which is the one given.
         var address = _test.Settings.Endpoint!;
         var registry = Path.Combine(_root, NodeCatalogue.DefaultFileName);
 
@@ -63,10 +67,17 @@ public sealed class UpAtAnAddressOffersOnlyTheAgentsReachedThereTests : IAsyncDi
             Directory.CreateDirectory(Path.Combine(_root, name, ".git"));
         }
 
+        if (describedHere)
+        {
+            ProjectManifest.Write(_root, [_test.Settings]);
+        }
+
+        var infraInclusion = describedHere ? "{}" : $$"""{ "broker": "{{address.ToUpperInvariant()}}/" }""";
+
         File.WriteAllText(registry, $$"""
             { "agents": {
                 "{{InfraId}}": { "name": "infra", "command": "claude", "workspace": {{System.Text.Json.Nodes.JsonValue.Create(Path.Combine(_root, "infra")).ToJsonString()}},
-                  "projects": { "test": { "broker": "{{address.ToUpperInvariant()}}/" } } },
+                  "projects": { "test": {{infraInclusion}} } },
                 "{{OrdersId}}": { "name": "orders", "command": "claude", "workspace": {{System.Text.Json.Nodes.JsonValue.Create(Path.Combine(_root, "orders")).ToJsonString()}},
                   "projects": { "test": { "broker": "http://127.0.0.1:1" } } } } }
             """);

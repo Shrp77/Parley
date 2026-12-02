@@ -635,6 +635,38 @@ public sealed class TheMoveTests : IDisposable
         Assert.Equal(before, File.ReadAllBytes(Registry));
     }
 
+    [Fact]
+    public async Task A_move_that_would_make_the_registry_too_large_to_read_moves_what_fits_and_refuses_the_rest()
+    {
+        // Two old checkouts with 600,000-character lines moved fine and left node.json too large for any reader, with the
+        // lines by then kept nowhere else (review, round 4, PR #122).
+        var line = new string('x', 600_000);
+
+        foreach (var (folder, id, name) in new[] { (Orders, OrdersId, "orders"), (Infra, InfraId, "infra") })
+        {
+            Checkout(folder, $$"""
+                { "mcpServers": { "parley-acme": { "command": "parley-mcp", "env": { "PARLEY_AGENT": "{{name}}", "PARLEY_OWNS": "{{line}}" } } },
+                  "parleyAgentId": "{{id}}" }
+                """);
+        }
+
+        OldLines((OrdersId, Orders), (InfraId, Infra));
+        var before = Snapshot();
+
+        var (code, said, complained) = await MoveAsync("--apply");
+
+        Assert.True(code == 78, $"exit {code}\n{complained}");
+        Assert.Contains("1 of 2 moved.", said, StringComparison.Ordinal);
+        Assert.Contains("more than the 1048576 Parley reads from one file", complained, StringComparison.Ordinal);
+
+        var registry = ReadRegistry();
+        var moved = registry.ProjectsOf(Id(OrdersId)).ContainsKey("acme") ? Orders : Infra;
+        var refused = moved == Orders ? Infra : Orders;
+
+        Assert.Equal(line, registry.ProjectsOf(Id(moved == Orders ? OrdersId : InfraId))["acme"].Owns);
+        Assert.Equal(before[Path.Combine(refused, ".mcp.json")], Snapshot()[Path.Combine(refused, ".mcp.json")]);
+    }
+
     // ---- one move at a time, on a machine with no root too (review, lens 1, PR #122) ----
 
     [Fact]

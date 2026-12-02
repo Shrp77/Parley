@@ -191,10 +191,15 @@ public static class OwnershipLine
             {
                 await Enrolment.OverwriteRegistryAsync(held, registry, root, text, cancellationToken).ConfigureAwait(false);
             }
-            catch (IOException refused)
+            catch (RegistryTooLargeException refused)
             {
                 return $"the line for '{agent.Value}' was not applied: {refused.Message} A person decides it, and a shorter "
                        + "line fits.";
+            }
+            catch (IOException failed)
+            {
+                // A full disk or a file another program holds is not the line's fault, and is said as what it is.
+                return $"{registry} could not be written: {failed.Message} The line for '{agent.Value}' was not applied.";
             }
 
             return null;

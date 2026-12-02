@@ -432,7 +432,7 @@ public static class Enrolment
     /// (CLAUDE.md, project files). One writer for each registry edit that reads the file whole and writes it back
     /// (review, lens 1, PR #122: <c>--leave</c>, <c>--rename</c> and <c>--forget</c> dropped both).
     /// </remarks>
-    /// <exception cref="IOException">The result would be larger than Parley reads from one file; nothing is written.</exception>
+    /// <exception cref="RegistryTooLargeException">The result would be larger than Parley reads from one file; nothing is written.</exception>
     internal static Task OverwriteRegistryAsync(
         FileStream? held, string path, JsonObject root, string? original, CancellationToken cancellationToken)
     {
@@ -450,23 +450,37 @@ public static class Enrolment
     /// <param name="path">The registry.</param>
     /// <param name="text">What it would hold.</param>
     /// <param name="mark">Whether it would start with a byte-order mark.</param>
-    /// <exception cref="IOException">It would be larger than <see cref="StrictJson.MostBytes"/>.</exception>
+    /// <exception cref="RegistryTooLargeException">It would be larger than <see cref="StrictJson.MostBytes"/>.</exception>
     /// <remarks>
     /// <b>Every reader refuses a file over <see cref="StrictJson.MostBytes"/>, so a writer must never make one</b> (review,
     /// lens 2, round 3, PR #122). An ownership line has no length limit, and one long answer accepted automatically made
     /// <c>node.json</c> too large to read: every adapter on the machine then started with no name, and no writer could put
-    /// it right, because each refuses the file too. Refused here, the one writer, so no edit of any kind can do it.
+    /// it right, because each refuses the file too. Both of the registry's writers ask this, this class's and the move's
+    /// (round 4), before they write anything.
     /// </remarks>
-    private static void RefuseTooLarge(string path, string text, bool mark)
+    internal static void RefuseTooLarge(string path, string text, bool mark)
     {
         var size = Utf8.GetByteCount(text) + (mark ? 3 : 0);
 
         if (size > StrictJson.MostBytes)
         {
-            throw new IOException(string.Create(
+            throw new RegistryTooLargeException(string.Create(
                 CultureInfo.InvariantCulture,
                 $"{path} would hold {size} bytes after this change, more than the {StrictJson.MostBytes} Parley reads from one file, so every reader would refuse it. Nothing was written."));
         }
+    }
+
+    /// <summary>Refuses a registry that every reader would refuse for its size, as it would be written from this.</summary>
+    /// <param name="path">The registry.</param>
+    /// <param name="root">What it would hold.</param>
+    /// <param name="original">The text it was read from, or null.</param>
+    /// <param name="held">Its hold, whose byte-order mark is kept, or null.</param>
+    /// <exception cref="RegistryTooLargeException">It would be larger than <see cref="StrictJson.MostBytes"/>.</exception>
+    internal static void RefuseTooLarge(string path, JsonObject root, string? original, FileStream? held)
+    {
+        ArgumentNullException.ThrowIfNull(root);
+
+        RefuseTooLarge(path, RegistryText(root, original), held is not null && HeldHasByteOrderMark(held));
     }
 
     /// <summary>A registry's text, in the line endings the text it was read from had.</summary>
