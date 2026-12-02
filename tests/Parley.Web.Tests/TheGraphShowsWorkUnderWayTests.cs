@@ -135,8 +135,12 @@ public sealed class TheGraphShowsWorkUnderWayTests
         Assert.Contains("data-pg-drop=\"agent\" value=\"orders@pc\"", fragment, StringComparison.Ordinal);
         Assert.Matches("<input type=\"checkbox\" name=\"agent\" value=\"orders@pc\" checked", fragment);
 
-        // Nothing at work was chosen, so no conversation was read.
-        Assert.Equal(0, console.Broker.Exports);
+        // A filter chooses only what is drawn: whether an agent is stalled is decided across everything, so everything an
+        // unfiltered picture reads is read.
+        var filtered = console.Broker.Exports;
+        Assert.True(filtered > 0);
+        _ = await client.GetStringAsync(new Uri("/Graph", UriKind.Relative), Ct);
+        Assert.Equal(filtered * 2, console.Broker.Exports);
     }
 
     [Fact]

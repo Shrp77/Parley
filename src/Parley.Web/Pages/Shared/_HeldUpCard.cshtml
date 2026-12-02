@@ -1,0 +1,83 @@
+@model Parley.Web.Pages.HeldUpCard
+@using Parley.Client.Views
+@using Parley.Core
+@using Parley.Web.Pages
+@using Parley.Web.Pages.Shared
+@* One agent on Held-up work (feature 044), and each exchange it owes. Everything here is a link to a page that already does
+   the act and asks first, except Close without answering on the person's own Request: a button that submits the Inbox's
+   own form for it (the owner, exchange #71), which the page holds outside the region it refreshes. A form here would carry
+   an antiforgery token that differs at every render, so the region would be replaced on every refresh. What an agent wrote
+   is drawn as text, already neutralised and cut short. *@
+@{
+    string Plural(int n, string one, string many) => n == 1 ? $"1 {one}" : $"{n} {many}";
+    var held = Model.Held;
+    var agent = held.Agent;
+    var stall = agent.Stalled!;
+}
+<section class="view-card held-agent @(stall.Alarm ? "held-alarm" : "held-calm")" aria-labelledby="@Model.Head" data-held-agent="@agent.Name" data-held-owes="@stall.Owes">
+    <div class="held-head">
+        <span class="state-mark @AgentStateMark.Tint(stall.Mark)" aria-hidden="true">@stall.Mark</span>
+        <div class="held-who">
+            <h3 id="@Model.Head"><a href="@GraphMenus.AgentPage(agent)">@agent.Name</a></h3>
+            <p class="held-why">@stall.Reason — @stall.OwesWords@(stall.Alarm ? ", not being worked on" : "")</p>
+        </div>
+        <div class="held-agent-acts">
+            @if (GraphMenus.Start(agent) is { } start)
+            {
+                <a class="button" href="@start.Href"><span class="icon" aria-hidden="true">@start.Icon</span>@start.Label<span class="visually-hidden">: @agent.Name</span></a>
+            }
+            @foreach (var unfreeze in GraphMenus.Unfreezes(agent))
+            {
+                <a class="button tonal" href="@unfreeze.Href"><span class="icon" aria-hidden="true">@unfreeze.Icon</span>@unfreeze.Label<span class="visually-hidden">: @agent.Name</span></a>
+            }
+        </div>
+    </div>
+    @if (GraphMenus.Unknown(agent, startOnly: true) is { } unknown)
+    {
+        @* A registry that could not be read, or a project that could not be listed, may hold a freeze on it, so Start is not
+           offered (FR-025); said, not left out. *@
+        <p class="held-unknown" data-held-unknown><a href="@unknown.Href">@unknown.Label</a></p>
+    }
+    @if (held.Lines.Count > 0)
+    {
+        <ul class="held-list">
+            @foreach (var line in held.Lines)
+            {
+                var item = line.Item;
+                var where = $"{item.ConversationShown}, exchange #{item.Exchange}";
+                @* Whose word waits: where the agent sent the Request itself, the other side's question asked back on it. *@
+                var asker = item.AskedBy is not { } from ? "somebody" : PersonSeat.Is(from) ? "you" : from.Role;
+                var gist = WorkNow.Gist(item.Whole);
+                var sent = TimeZoneInfo.ConvertTime(item.Sent, TimeZoneInfo.Local);
+                <li class="held-item" data-held-exchange="@item.Project:@item.Exchange">
+                    <div class="held-facts">
+                        <p class="held-where"><span class="held-project">@item.Project</span> <strong class="held-conversation">@item.ConversationShown</strong> <span class="held-x">exchange #@item.Exchange</span></p>
+                        <p class="held-ask">@(gist.Length > 0 ? gist : "What was asked could not be read.")</p>
+                        <p class="held-meta">@(item.QuestionBack ? "Its own Request; a question back from " + asker : "Asked by " + asker) · waiting @WorkNow.Waited(item.Sent, Model.Now), since <time datetime="@item.Sent.UtcDateTime.ToString("O", System.Globalization.CultureInfo.InvariantCulture)">@sent.ToString("d MMM, HH:mm", System.Globalization.CultureInfo.InvariantCulture)</time> · @(item.QuestionBack ? "the question waits for its answer" : item.AnswerWaits ? "an answer to its own question waits for it" : line.Collected ? "collected, not answered" : "not collected yet")</p>
+                    </div>
+                    <div class="held-acts" role="group" aria-label="@where">
+                        @{ var entries = GraphMenus.HeldUp(item); }
+                        <a class="button tonal" href="@entries[0].Href"><span class="icon" aria-hidden="true">@entries[0].Icon</span>@entries[0].Label<span class="visually-hidden">: @where</span></a>
+                        <a class="button text" href="@entries[1].Href"><span class="icon" aria-hidden="true">@entries[1].Icon</span>@entries[1].Label<span class="visually-hidden">: @where</span></a>
+                        @if (GraphMenus.ClosesWithoutAnswering(item))
+                        {
+                            @* The Inbox's Close, as its Waiting on you offers it: the exchange ends closed, its conversation stays
+                               open, and the agent is told. The page submits its form, so this region holds no token. *@
+                            <button type="button" class="button danger" data-held-close data-project="@item.Project" data-exchange="@item.Exchange"><span class="icon" aria-hidden="true">close</span>Close without answering<span class="visually-hidden">: @where</span></button>
+                        }
+                        @foreach (var entry in entries.Skip(2))
+                        {
+                            <a class="button danger" href="@entry.Href"><span class="icon" aria-hidden="true">@entry.Icon</span>@entry.Label<span class="visually-hidden">: @where</span></a>
+                        }
+                    </div>
+                </li>
+            }
+        </ul>
+    }
+    @if (held.NotListed > 0)
+    {
+        var conversations = GraphMenus.Conversations(agent);
+        <p class="held-more">@Plural(held.NotListed, "more exchange it owes is", "more exchanges it owes are") not listed here.
+            <a href="@conversations.Href">@conversations.Label</a></p>
+    }
+</section>

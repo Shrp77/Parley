@@ -125,6 +125,9 @@ public sealed class ScriptedExport : HttpMessageHandler
     /// <summary>The end of the one operation's path that cannot reach the broker, when one should fail.</summary>
     public string FailsOn { get; set; } = string.Empty;
 
+    /// <summary>What the broker says when it refuses <see cref="FailsOn"/>, or empty when that operation cannot reach it.</summary>
+    public string RefusesWith { get; set; } = string.Empty;
+
     /// <summary>How many exports were asked for.</summary>
     public int Exports { get; private set; }
 
@@ -203,6 +206,24 @@ public sealed class ScriptedExport : HttpMessageHandler
 
         if (FailsOn.Length > 0 && request.RequestUri!.AbsolutePath.EndsWith(FailsOn, StringComparison.Ordinal))
         {
+            if (RefusesWith.Length > 0)
+            {
+                // A broker that answers and refuses, saying why: the client reads the status and its detail from trailers.
+                var refused = new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Version = HttpVersion.Version20,
+                    RequestMessage = request,
+                    Content = new ByteArrayContent([]),
+                };
+                refused.Content.Headers.ContentType = new MediaTypeHeaderValue("application/grpc");
+
+                // 9 is FAILED_PRECONDITION; the message is percent-encoded, as the wire carries it.
+                refused.TrailingHeaders.Add("grpc-status", "9");
+                refused.TrailingHeaders.Add("grpc-message", Uri.EscapeDataString(RefusesWith));
+
+                return refused;
+            }
+
             throw new HttpRequestException("The scripted broker is down for this operation.");
         }
 

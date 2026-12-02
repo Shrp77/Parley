@@ -17,7 +17,7 @@ Read `SPEC.md` before changing protocol behaviour. Open design questions live in
   -Hidden`, never `-Reset`. `-Force` ends the broker and every `parley-mcp`, so every tool on a
   machine is one build: **the wire, enums and protocol still change freely**, with no
   compatibility caveats.
-- Features 019–026, 028–032 and 035–041 are merged (035–041 together in #106).
+- Features 019–026, 028–032 and 035–044 are merged (035–041 together in #106, 042 and 043 together in #115, 044 in #120).
 - Feature 035, Material 3 across the web console, is merged: `specs/035-material-3-web-ui/`, with its audit
   of every page and control in `audit.md`.
   Feature 027, session-owned delivery, is not committed yet; its plan predates the rule above and must move its schema
@@ -45,11 +45,17 @@ Read `SPEC.md` before changing protocol behaviour. Open design questions live in
 - Feature 042, the web console's theme and layout refresh (the Frost look and palettes the person picks, and a layout for
   phone, tablet and desktop on the Material 3 base: a bottom bar and More on a phone, each page's commands in the menu, agents
   grouped by state with an A to Z view, Add files and Choose recipients in every message box, and the graph panel showing
-  work under way with a filter by project and agent), is in PR #115 with 043:
+  work under way with a filter by project and agent), is merged (#115, with 043):
   `specs/042-theme-and-layout-refresh/`. The person's inspiration images are in the git-ignored `artifacts/inspiration/`.
 - Feature 043, named background tasks (each task an agent runs in the background shown to the person by name, with a
-  description and a link the agent gives through `parley_describe_background`), is in PR #115 on top of 042:
+  description and a link the agent gives through `parley_describe_background`), is merged (#115, with 042):
   `specs/043-background-task-names/`. Nothing is stored: the broker holds names in memory beside the count (SPEC.md §11.6).
+- Feature 044, graph actions and stalled work (a menu of links on every node of the graph, a bottom sheet on a phone, and
+  the graph drawing an agent that owes work nothing is doing, first and in the error colours; Start it on a stalled agent;
+  and All Agents' Held-up work, every stalled agent and what it owes, by `WorkNow.Stalled`, the graph's one rule, with
+  Close without answering on the person's own Request, a remembered switch for the calm cases and a "N held up" link on
+  By state), is merged (#120): `specs/044-graph-actions/`. Nothing new posts: every entry is a page that
+  already asks, and Close without answering submits the Inbox's own Close form.
 - Feature 045, a Result handing the person things to do (`todos` on `parley_result`, each opened as an exchange from the
   agent to the person in group `todo-<N>`, shown as *to do* under Waiting on you and marked done by the person's own done
   Result: *Mark done* on the web, Alt+d in the terminal), is on branch `045-result-todos`: `specs/045-result-todos/`. No
@@ -170,7 +176,9 @@ The command line keeps `serve`, `up`, `autostart`,
   other page embeds.
 - A POST-only `[BindProperty]` is `[FromForm]`, and an `OnPost` parameter names its source (`[FromQuery]` only on
   purpose, as Files' Open). Forms post back to their own page and an agent's message renders as live links, so a
-  field a form left out would otherwise come from the link. `FormBindingTests` holds it.
+  field a form left out would otherwise come from the link. `FormBindingTests` holds it. One form posts elsewhere: All
+  Agents' Close without answering submits the Inbox's own Close form (`asp-page="/Inbox"`), so the act and its words are
+  the Inbox's; it is safe because the Inbox's `For` and `Exchange` are `[FromForm]`, so a link cannot fill them.
 - A repository may be enrolled in several projects. Its launch key in `.mcp.json` is `parley`
   (always read) or `parley-<project>`; `LaunchKey` in Parley.Configuration is the one
   implementation. An agent's identity is `parleyAgentId` in `.mcp.json`, and the per-machine
