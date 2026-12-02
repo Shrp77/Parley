@@ -591,14 +591,28 @@ public sealed class BrokerLink : IAsyncDisposable
         Ended?.Invoke(this, EventArgs.Empty);
     }
 
+    /// <summary>Gets a value indicating whether this link has been closed, or is closing.</summary>
+    internal bool Closed => Volatile.Read(ref _disposed) == 1;
+
     /// <summary>Ends the attachment, which is what tells the broker this agent has gone.</summary>
     /// <returns>A task that completes when the connection is closed.</returns>
+    /// <remarks>Closing it outright also ends a <see cref="CloseWhenIdleAsync"/> still waiting for acts to finish.</remarks>
     public async ValueTask DisposeAsync()
     {
         if (Interlocked.Exchange(ref _disposed, 1) == 1)
         {
             return;
         }
+
+        TaskCompletionSource? waiting;
+
+        lock (_using)
+        {
+            _retiring = true;
+            waiting = _idle;
+        }
+
+        _ = waiting?.TrySetResult();
 
         await _cancellation.CancelAsync().ConfigureAwait(false);
 

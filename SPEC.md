@@ -547,9 +547,12 @@ never says who the caller is.
 **One project's failure stays in that project.** A broker that is down, refuses the agent or has retired it stops
 that connection. Acts there are refused with the reason, and the agent's other projects carry on. A connection
 the broker refused or retired is asked again a minute after the refusal, so an agent a person reinstates rejoins with
-no restart. So is a broker that takes the connection and never answers: each project attaches on its own, an attach
-waits at most ten seconds for the broker's answer, and nothing else waits for it. The adapter serves its agent once
-every project has attached or failed, or after three seconds at most, and a project still attaching says so.
+no restart. A broker that takes the connection and never answers is that project's alone, and is tried again at every
+look rather than after a minute: each project attaches on its own, an attach waits at most ten seconds for the
+broker's answer, and nothing else waits for it. The adapter serves its agent once every project has attached or
+failed, or after three seconds at most, and a project still attaching says so. A collection or a listing across
+projects gives each project's broker five seconds to answer, all at once, and a project that has not answered is
+reported as not reached this time beside what the others returned.
 
 **A change to the registry reaches a running adapter within a minute**, with no restart: a new inclusion connects,
 a withdrawn one disconnects, and a changed line reattaches that one connection. The new connection attaches before
@@ -3607,9 +3610,10 @@ never says who the caller is.
   is in acme and beta`), and nothing is sent. `agents()` and `inbox()` are the exceptions: they read every project and
   label what they return.
 - **A project that is not one of the caller's** is refused, listing the caller's projects, which it was already shown.
-- **A project whose connection has stopped** (its broker cannot be reached, the agent is retired there, or this machine
-  withdrew it) is refused with that reason. The caller's other projects are unaffected, and a collection or a listing
-  reports the stopped project beside what the others returned.
+- **A project whose connection has stopped** (its broker cannot be reached, or the agent is retired or refused there)
+  is refused with that reason. The caller's other projects are unaffected, and a collection or a listing reports the
+  stopped project beside what the others returned. A project this machine has just withdrawn the agent from is not
+  one of the caller's, and is refused as such.
 - **A call whose connection was lost after it went** is reported as `outcomeunknown`, never as nothing sent: the
   broker may have recorded it, so the caller looks before sending it again. A read cut off the same way is told only
   that nothing came back. A call that never reached the broker, or was cancelled before it left, sent nothing and says

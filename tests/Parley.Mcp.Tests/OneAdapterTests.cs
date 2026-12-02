@@ -1122,6 +1122,153 @@ public sealed class OneAdapterTests : IDisposable
         Assert.Equal(1, acme.Runtime.SessionsFor(Infra));
     }
 
+    [Fact]
+    public async Task A_look_while_a_changed_projects_attach_is_settling_leaves_no_link_without_an_owner()
+    {
+        // Between an attach recording its new link and letting go of the one it took over, a look handed over or closed a
+        // stale pair: a withdrawal left the old link attached for the life of the process, and a change handed the stale one
+        // on (review, round 12). The looks are made one at a time here, each attach held open at that point.
+        await using var acme = await LoopbackBroker.StartAsync();
+        var options = Included(("acme", acme.Address, "Line 0."));
+
+        await using var links = await AdapterLinks.StartAsync(options, TimeSpan.FromHours(1), Ct);
+        var hold = new Hold();
+
+        links.AfterAttach = _ => hold.PassAsync();
+
+        try
+        {
+            await ChangeAndWithdrawWhileSettlingAsync(links, options, acme, hold);
+        }
+        finally
+        {
+            // An attach still held, and a leaked link holding its attach open, each keep the run from ending: let go here so
+            // a failure is reported rather than hanging.
+            hold.Release();
+
+            foreach (var leaked in links.Unowned())
+            {
+                await leaked.DisposeAsync();
+            }
+        }
+    }
+
+    private async Task ChangeAndWithdrawWhileSettlingAsync(AdapterLinks links, ServerOptions options, LoopbackBroker acme, Hold hold)
+    {
+        for (var round = 1; round <= 20; round++)
+        {
+            var withdraws = round % 2 == 0;
+
+            hold.Arm();
+            _rig.Include(options.Identity, "acme", acme.Address, $"Line {round}.");
+
+            var first = links.LookOnce();
+
+            await hold.Reached.WaitAsync(Patience, Ct);
+            Assert.Empty(links.Unowned());
+
+            if (withdraws)
+            {
+                _rig.Withdraw(options.Identity, "acme");
+            }
+            else
+            {
+                _rig.Include(options.Identity, "acme", acme.Address, $"Line {round}, again.");
+            }
+
+            var second = links.LookOnce();
+
+            Assert.Empty(links.Unowned());
+
+            hold.Release();
+            await Task.WhenAll([.. first, .. second]);
+
+            Assert.Empty(links.Unowned());
+            await Eventually(() => acme.Runtime.SessionsFor(Infra) == (withdraws ? 0 : 1));
+
+            if (withdraws)
+            {
+                _rig.Include(options.Identity, "acme", acme.Address, "Line back.");
+                await Task.WhenAll(links.LookOnce());
+                await Eventually(() => acme.Runtime.SessionsFor(Infra) == 1);
+            }
+        }
+
+        Assert.Empty(links.Unowned());
+    }
+
+    [Fact]
+    public async Task A_broker_that_falls_silent_after_attaching_holds_up_no_read_across_projects()
+    {
+        // The collection and the roster asked each project in turn with no deadline, and a broker that went silent after its
+        // attach held both for as long as the connection took to die, about 100 seconds a call (review, round 12).
+        await using var acme = await LoopbackBroker.StartAsync();
+        await using var beta = await LoopbackBroker.StartAsync();
+        using var proxy = new CuttingProxy(beta.Address);
+        var options = Included(("acme", acme.Address, null), ("beta", proxy.Address, null));
+
+        await using var links = await AdapterLinks.StartAsync(options, Look, Ct);
+        await using var ordersInAcme = await OrdersAsync(acme, "acme");
+
+        Assert.All(links.Projects, project => Assert.Equal(LinkState.Attached, project.State));
+
+        await new ParleyTools(ordersInAcme, OrdersOptions).RequestAsync(Infra.Value, "Which subnet?", cancellationToken: Ct);
+
+        proxy.Swallow = true;
+
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var collected = await new ParleyTools(links).InboxAsync(cancellationToken: Ct);
+
+        Assert.True(clock.Elapsed < ParleyTools.EachProjectWithin + TimeSpan.FromSeconds(3), $"the collection took {clock.Elapsed}");
+        Assert.Equal("acme", Assert.Single(collected["messages"]!.AsArray())!["project"]!.GetValue<string>());
+
+        var missed = Assert.Single(collected["projects_not_reached"]!.AsArray())!;
+
+        Assert.Equal("beta", missed["project"]!.GetValue<string>());
+        Assert.Equal("notreached", missed["refused"]!.GetValue<string>());
+
+        clock.Restart();
+        var roster = (await new ParleyTools(links).AgentsAsync(cancellationToken: Ct))["projects"]!.AsArray();
+
+        Assert.True(clock.Elapsed < ParleyTools.EachProjectWithin + TimeSpan.FromSeconds(3), $"the roster took {clock.Elapsed}");
+        Assert.NotNull(roster.Single(each => each!["project"]!.GetValue<string>() == "acme")!["agents"]);
+        Assert.Equal(
+            "notreached",
+            roster.Single(each => each!["project"]!.GetValue<string>() == "beta")!["refused"]!.GetValue<string>());
+
+        proxy.Dispose();
+    }
+
+    /// <summary>Holds one attach open after it has recorded what it came to, until released.</summary>
+    private sealed class Hold
+    {
+        private TaskCompletionSource _reached = New();
+        private TaskCompletionSource _released = New();
+        private int _armed;
+
+        public Task Reached => _reached.Task;
+
+        public void Arm()
+        {
+            _reached = New();
+            _released = New();
+            Volatile.Write(ref _armed, 1);
+        }
+
+        public void Release() => _released.TrySetResult();
+
+        public async Task PassAsync()
+        {
+            if (Interlocked.Exchange(ref _armed, 0) == 1)
+            {
+                _reached.TrySetResult();
+                await _released.Task;
+            }
+        }
+
+        private static TaskCompletionSource New() => new(TaskCreationOptions.RunContinuationsAsynchronously);
+    }
+
     private static int MessagesIn(JsonNode said) => said["messages"]?.AsArray().Count ?? 0;
 
     /// <summary>Changes infra's line in acme five times, each time waiting until the adapter has attached a new link.</summary>

@@ -57,6 +57,10 @@ public sealed class AdapterLinks : IAsyncDisposable
     private readonly Dictionary<string, Slot> _slots = new(StringComparer.Ordinal);
     private readonly List<BrokerLink> _retiring = [];
     private readonly List<Task> _attaches = [];
+    private readonly List<Task> _closes = [];
+
+    // Every link an attach made that is not closed yet, so Unowned can say whether each still has an owner. Under _gate.
+    private readonly HashSet<BrokerLink> _made = [];
     private readonly CancellationTokenSource _cancellation = new();
     private Task _watch = Task.CompletedTask;
     private string? _collectedLastFrom;
@@ -84,6 +88,10 @@ public sealed class AdapterLinks : IAsyncDisposable
         public BrokerLink? Link { get; set; }
 
         /// <summary>Gets or sets the link this slot took over, still serving acts until its replacement has attached.</summary>
+        /// <remarks>
+        /// Null, or the same link as <see cref="Link"/>: what a slot owns is that one link, and an attach that settles the
+        /// slot replaces both in one step under the gate, so a look never sees an attach half-recorded (review, round 12).
+        /// </remarks>
         public BrokerLink? Previous { get; set; }
 
         /// <summary>Gets or sets when the last attach ended, as <see cref="Environment.TickCount64"/>.</summary>
@@ -96,6 +104,35 @@ public sealed class AdapterLinks : IAsyncDisposable
 
     /// <summary>Gets how often a refused or retired project is asked again: every sixth look, a minute at <see cref="LookEvery"/>.</summary>
     private TimeSpan RetryRefusedEvery => _every * 6;
+
+    /// <summary>Gets or sets what runs after an attach has recorded what became of it and before the attach ends.</summary>
+    /// <remarks>A seam for tests, which hold an attach open there while they make the registry's next look.</remarks>
+    internal Func<string, Task>? AfterAttach { get; set; }
+
+    /// <summary>Looks at the registry once, as the watch does, and returns the attaches the look started.</summary>
+    /// <returns>The attaches, or none when the registry did not read cleanly.</returns>
+    /// <remarks>A seam for tests, which make looks one at a time with a watch that never looks on its own.</remarks>
+    internal List<Task> LookOnce() => Read(Options, strict: true) is { } targets ? Apply(targets) : [];
+
+    /// <summary>Every link an attach made that is not closed, not closing and not any project's.</summary>
+    /// <returns>The links nothing will ever close: empty, always.</returns>
+    /// <remarks>
+    /// The invariant a look's handover and a withdrawal keep: every link is a project's, or closing, or closed, at every
+    /// moment the gate is free (review, round 12, PR #122). A link in none of them holds the agent attached in a project
+    /// for the life of the process.
+    /// </remarks>
+    internal IReadOnlyList<BrokerLink> Unowned()
+    {
+        lock (_gate)
+        {
+            return
+            [
+                .. _made.Where(link => !link.Closed
+                    && !_retiring.Contains(link)
+                    && !_slots.Values.Any(slot => ReferenceEquals(slot.Link, link) || ReferenceEquals(slot.Previous, link))),
+            ];
+        }
+    }
 
     /// <summary>What a refusal says about when it is asked again.</summary>
     private string AskedAgain =>
@@ -508,9 +545,11 @@ public sealed class AdapterLinks : IAsyncDisposable
             _attaches.Clear();
         }
 
-        await Task.WhenAll(attaching).ConfigureAwait(false);
+        // An attach records its own failure in its slot and does not throw; one that did must not stop the rest closing.
+        await Task.WhenAll(attaching.Select(Quietly)).ConfigureAwait(false);
 
         List<BrokerLink> links;
+        Task[] closing;
 
         // Every link, those still finishing acts for a project the registry moved on from included: the process is ending,
         // so nothing is left to finish them for.
@@ -518,8 +557,8 @@ public sealed class AdapterLinks : IAsyncDisposable
         {
             links =
             [
-                .. _slots.Values.SelectMany(slot => new[] { slot.Link, slot.Previous }).OfType<BrokerLink>().Distinct(),
-                .. _retiring,
+                .. _slots.Values.SelectMany(slot => new[] { slot.Link, slot.Previous }).OfType<BrokerLink>()
+                    .Concat(_retiring).Distinct(),
             ];
             _slots.Clear();
             _retiring.Clear();
@@ -530,7 +569,32 @@ public sealed class AdapterLinks : IAsyncDisposable
             await StopAsync(link).ConfigureAwait(false);
         }
 
+        // And every close already under way, which closing its link above lets finish (review, round 12).
+        lock (_gate)
+        {
+            closing = [.. _closes];
+            _closes.Clear();
+            _made.Clear();
+        }
+
+        await Task.WhenAll(closing.Select(Quietly)).ConfigureAwait(false);
+
         _cancellation.Dispose();
+    }
+
+    /// <summary>Waits for a task, whatever became of it.</summary>
+    /// <param name="task">The task.</param>
+    /// <returns>A task that completes when it has, and never faults.</returns>
+    private static async Task Quietly(Task task)
+    {
+        try
+        {
+            await task.ConfigureAwait(false);
+        }
+        catch (Exception ended) when (ended is not OutOfMemoryException)
+        {
+            // Its project's, and already said there; the adapter is closing.
+        }
     }
 
     /// <summary>Joins project names as a person would write them.</summary>
@@ -654,7 +718,6 @@ public sealed class AdapterLinks : IAsyncDisposable
     /// </remarks>
     private List<Task> Apply(IReadOnlyDictionary<string, LinkTarget> targets)
     {
-        var withdrawn = new List<BrokerLink>();
         var started = new List<Task>();
         var now = Environment.TickCount64;
         var token = _cancellation.Token;
@@ -665,13 +728,9 @@ public sealed class AdapterLinks : IAsyncDisposable
             {
                 var gone = _slots[project];
 
-                if (gone.Link is { } link)
-                {
-                    withdrawn.Add(link);
-                }
-
-                // Closed here, so an attach still under way for it does not close it a second time.
-                gone.Previous = null;
+                // Everything it owns goes to closing in this one step, so an attach still under way for it finds nothing
+                // left to close, and nothing is left to nobody (review, round 12).
+                LetGo(gone);
                 _slots.Remove(project);
             }
 
@@ -699,15 +758,22 @@ public sealed class AdapterLinks : IAsyncDisposable
                     continue;
                 }
 
-                // A link still serving the project, its own or one an unfinished attach took over, goes on serving until this
-                // attach ends; the unfinished attach then finds itself replaced and closes only what it made.
-                var serving = held?.Previous ?? held?.Link;
+                // The link serving the project goes on serving until this attach ends, handed over whole: the old slot keeps
+                // nothing, so an unfinished attach on it finds itself replaced and closes only what it made. A slot owns one
+                // link (Previous is null or the same), settled in one step, so what is handed is never stale (round 12).
+                var serving = held?.Link;
                 var slot = serving is not null
                     ? new Slot(target) { Link = serving, Previous = serving, State = LinkState.Attached, Reason = null }
                     : new Slot(target);
 
                 if (held is not null)
                 {
+                    if (held.Previous is { } stray && !ReferenceEquals(stray, serving))
+                    {
+                        CloseWhenIdle(stray);
+                    }
+
+                    held.Link = null;
                     held.Previous = null;
                 }
 
@@ -716,12 +782,20 @@ public sealed class AdapterLinks : IAsyncDisposable
             }
         }
 
-        foreach (var link in withdrawn)
+        return started;
+    }
+
+    /// <summary>Sends every link a slot owns to closing and leaves it owning none. Called under <see cref="_gate"/>.</summary>
+    /// <param name="slot">The slot.</param>
+    private void LetGo(Slot slot)
+    {
+        foreach (var link in new[] { slot.Link, slot.Previous }.OfType<BrokerLink>().Distinct())
         {
             CloseWhenIdle(link);
         }
 
-        return started;
+        slot.Link = null;
+        slot.Previous = null;
     }
 
     /// <summary>Starts one project's attach on its own. Called under <see cref="_gate"/>.</summary>
@@ -752,29 +826,26 @@ public sealed class AdapterLinks : IAsyncDisposable
         try
         {
             await AttachAsync(slot, cancellationToken).ConfigureAwait(false);
+
+            if (AfterAttach is { } pause)
+            {
+                await pause(slot.Target.Project).ConfigureAwait(false);
+            }
         }
         finally
         {
-            BrokerLink? previous;
-
             lock (_gate)
             {
                 slot.Tried = Environment.TickCount64;
-                previous = slot.Previous;
-                slot.Previous = null;
 
-                if (previous is not null && ReferenceEquals(slot.Link, previous))
+                // Still holding the link it took over only when the attach ended without recording anything (the adapter
+                // closing): that link is the project's no longer.
+                if (slot.Previous is not null)
                 {
-                    // The attach ended without saying anything: the old link is the project's no longer.
-                    slot.Link = null;
+                    LetGo(slot);
                     slot.State = LinkState.Unreachable;
                     slot.Reason = $"Parley is still connecting to {slot.Target.Project}'s broker; try again in a few seconds";
                 }
-            }
-
-            if (previous is not null)
-            {
-                CloseWhenIdle(previous);
             }
         }
     }
@@ -843,37 +914,41 @@ public sealed class AdapterLinks : IAsyncDisposable
 
             return;
         }
+        catch (Exception unexpected) when (unexpected is not OutOfMemoryException)
+        {
+            // Said and tried again at the next look, never left saying it is still connecting (review, round 12).
+            Record(slot, LinkState.Unreachable,
+                $"Parley could not attach to {target.Project}'s broker at {target.Broker}: {unexpected.Message}; it tries " +
+                "again every " + string.Create(CultureInfo.InvariantCulture, $"{_every.TotalSeconds:0} seconds"));
+
+            return;
+        }
 
         link.NoticeReceived += OnNotice;
         link.Collected += OnCollected;
         link.Ended += OnEnded;
 
-        bool kept;
-
         lock (_gate)
         {
+            _made.Add(link);
+
             // Still the project's current slot, and nobody is disposing: otherwise the registry moved on during the attach.
-            kept = _disposed == 0 && _slots.TryGetValue(target.Project, out var current) && ReferenceEquals(current, slot);
+            var kept = _disposed == 0 && _slots.TryGetValue(target.Project, out var current) && ReferenceEquals(current, slot);
 
-            // Refused on a re-attach before it was recorded here, so OnEnded found nothing to stop.
-            if (kept && link.Stopped is { } stopped)
+            if (!kept)
             {
-                slot.Link = null;
-                slot.State = link.StoppedRetired ? LinkState.Retired : LinkState.Refused;
-                slot.Reason = $"{stopped}; {AskedAgain}";
-                kept = false;
+                CloseWhenIdle(link);
             }
-            else if (kept)
+            else if (link.Stopped is { } stopped)
             {
-                slot.Link = link;
-                slot.State = LinkState.Attached;
-                slot.Reason = null;
+                // Refused on a re-attach before it was recorded here, so OnEnded found nothing to stop.
+                CloseWhenIdle(link);
+                Settle(slot, null, link.StoppedRetired ? LinkState.Retired : LinkState.Refused, $"{stopped}; {AskedAgain}");
             }
-        }
-
-        if (!kept)
-        {
-            await StopAsync(link).ConfigureAwait(false);
+            else
+            {
+                Settle(slot, link, LinkState.Attached, null);
+            }
         }
     }
 
@@ -885,10 +960,31 @@ public sealed class AdapterLinks : IAsyncDisposable
     {
         lock (_gate)
         {
-            slot.Link = null;
-            slot.State = state;
-            slot.Reason = reason;
+            Settle(slot, null, state, reason);
         }
+    }
+
+    /// <summary>Records what an attach came to, and lets go of the link it took over, in one step. Under <see cref="_gate"/>.</summary>
+    /// <param name="slot">The project.</param>
+    /// <param name="link">Its link now, or null.</param>
+    /// <param name="state">What became of it.</param>
+    /// <param name="reason">What to tell the agent, or null when it is attached.</param>
+    /// <remarks>
+    /// <b>One step</b>, so a look never finds a slot holding its new link beside the stale one it took over: a withdrawal there
+    /// closed the new link and left the old one attached for the life of the process, and a change handed over the stale
+    /// one (review, round 12, PR #122).
+    /// </remarks>
+    private void Settle(Slot slot, BrokerLink? link, LinkState state, string? reason)
+    {
+        if (slot.Previous is { } previous && !ReferenceEquals(previous, link))
+        {
+            CloseWhenIdle(previous);
+        }
+
+        slot.Previous = null;
+        slot.Link = link;
+        slot.State = state;
+        slot.Reason = reason;
     }
 
     /// <summary>Stops one project whose link the broker refused to re-attach (SPEC.md §4.1.2), and only that one.</summary>
@@ -905,15 +1001,18 @@ public sealed class AdapterLinks : IAsyncDisposable
         {
             if (_slots.TryGetValue(link.Project, out var slot) && ReferenceEquals(slot.Link, link))
             {
+                // The link it owns, as Link and as the Previous an attach under way took over: neither is kept.
+                slot.Previous = null;
                 slot.Link = null;
                 slot.State = link.StoppedRetired ? LinkState.Retired : LinkState.Refused;
                 slot.Reason = $"{link.Stopped}; {AskedAgain}";
                 slot.Tried = Environment.TickCount64;
             }
-        }
 
-        // On another thread: this runs on the link's own pump, which closing it waits for.
-        _ = Task.Run(() => CloseWhenIdle(link), CancellationToken.None);
+            // Closing it waits for the link's own pump, which is running this, so the close runs on another thread; it is
+            // closing from here on, so it is owned at every moment.
+            CloseWhenIdle(link);
+        }
     }
 
     private void OnNotice(object? sender, EventArgs e) => NoticeReceived?.Invoke(sender, e);
@@ -932,37 +1031,39 @@ public sealed class AdapterLinks : IAsyncDisposable
         link.Collected -= OnCollected;
         link.Ended -= OnEnded;
 
-        bool ending;
-
+        // Under the gate, which callers may already hold (it is re-entrant), so the link is closing in the same step that it
+        // stops being a project's.
         lock (_gate)
         {
-            ending = _disposed != 0;
-
-            if (!ending)
+            if (_retiring.Contains(link))
             {
-                _retiring.Add(link);
+                return;
             }
-        }
 
-        if (ending)
-        {
-            // The adapter is closing and has already gathered its links: this one closes now, with them.
-            _ = Task.Run(() => link.DisposeAsync().AsTask(), CancellationToken.None);
+            _ = _closes.RemoveAll(task => task.IsCompleted);
 
-            return;
-        }
-
-        _ = Task.Run(
-            async () =>
+            if (_disposed != 0)
             {
-                await link.CloseWhenIdleAsync().ConfigureAwait(false);
+                // The adapter is closing and has already gathered its links: this one closes now, with them.
+                _closes.Add(Task.Run(() => link.DisposeAsync().AsTask(), CancellationToken.None));
 
-                lock (_gate)
+                return;
+            }
+
+            _retiring.Add(link);
+            _closes.Add(Task.Run(
+                async () =>
                 {
-                    _ = _retiring.Remove(link);
-                }
-            },
-            CancellationToken.None);
+                    await link.CloseWhenIdleAsync().ConfigureAwait(false);
+
+                    lock (_gate)
+                    {
+                        _ = _retiring.Remove(link);
+                        _ = _made.Remove(link);
+                    }
+                },
+                CancellationToken.None));
+        }
     }
 
     /// <summary>Unhooks and disposes one link, which tells its broker this agent has gone there.</summary>

@@ -639,7 +639,19 @@ public sealed class ParleyTools
             return Refused(only);
         }
 
-        var gathered = new Gathered(several: choices.Count > 1);
+        var several = choices.Count > 1;
+        var gathered = new Gathered(several);
+
+        // **Across projects, each is asked what waits there at once, each with its own deadline** (review, round 12): one
+        // broker that fell silent after its attach held every collection for as long as the connection took to die. A project
+        // that misses the deadline is not reached this time; the others answer.
+        var counted = several
+            ? choices.Where(choice => choice.Link is not null && choice.Project is not null)
+                .ToDictionary(choice => choice.Project!, choice => CountAsync(choice.Project!, choice.Link!, cancellationToken),
+                    StringComparer.Ordinal)
+            : [];
+
+        await Task.WhenAll(counted.Values).ConfigureAwait(false);
 
         foreach (var choice in InCollectionOrder(choices))
         {
@@ -650,31 +662,41 @@ public sealed class ParleyTools
                 continue;
             }
 
-            try
+            if (several)
             {
+                var (waiting, missed) = await counted[named].ConfigureAwait(false);
+
+                if (missed is not null)
+                {
+                    gathered.NotReached(named, missed["refused"]!.GetValue<string>(), missed["why"]!.GetValue<string>());
+
+                    continue;
+                }
+
                 // **One collection carries one project's messages** (feature 034, T027). Each broker bounds what it hands
                 // over, and the wire cannot ask it for less, so a second project drained after the first carried messages
                 // could double what one collection brings. What is left is counted, and the next collection starts after
                 // this project, so a project with a steady stream of mail cannot keep another's waiting for good.
                 if (gathered.Carried)
                 {
-                    gathered.Left(
-                        named,
-                        await link.Agents.WaitingAsync(
-                            new Wire.WaitingRequest { Agent = Options.Agent.Value },
-                            cancellationToken: cancellationToken));
+                    gathered.Left(named, waiting!);
 
                     continue;
                 }
+            }
 
+            using var within = Within(several, cancellationToken);
+
+            try
+            {
                 // Delivered at least once (SPEC.md §6): a call given up before the reply arrives takes nothing, and one whose
                 // reply arrived keeps it whatever becomes of the call, so a message may rarely come twice.
                 var inbox = await link.Agents.DrainInboxAsync(
                     new Wire.DrainInboxRequest { Agent = Options.Agent.Value, Limit = limit ?? 0 },
-                    cancellationToken: cancellationToken).ConfigureAwait(false);
+                    cancellationToken: within.Token).ConfigureAwait(false);
 
                 // So a channel can tell the next arrival: the broker says nothing when a drain takes mail away.
-                await link.CollectedAsync(cancellationToken).ConfigureAwait(false);
+                await link.CollectedAsync(within.Token).ConfigureAwait(false);
 
                 gathered.Add(named, inbox);
 
@@ -683,10 +705,10 @@ public sealed class ParleyTools
                     _links.CollectedLastFrom = named;
                 }
             }
-            catch (RpcException failure) when (choices.Count > 1)
+            catch (RpcException failure) when (several)
             {
                 // One project's broker failing is that project's (FR-010): the others are still collected.
-                var said = Unreachable(failure);
+                var said = Missed(named, failure, within, cancellationToken) ?? Unreachable(failure);
 
                 gathered.NotReached(named, said["refused"]!.GetValue<string>(), said["why"]!.GetValue<string>());
             }
@@ -699,6 +721,81 @@ public sealed class ParleyTools
         var result = gathered.ToJson();
 
         return choices.Count == 1 ? Named(choices[0], result) : result;
+    }
+
+    /// <summary>How long one project's broker has to answer its part of a read across projects.</summary>
+    /// <remarks>
+    /// Five seconds: a broker answers in milliseconds, and one that has not in five is not answering. Only across projects,
+    /// so one project's silence costs the others nothing; an act in one project waits for that project (review, round 12).
+    /// </remarks>
+    internal static readonly TimeSpan EachProjectWithin = TimeSpan.FromSeconds(5);
+
+    /// <summary>A token that also ends at <see cref="EachProjectWithin"/> when a read spans several projects.</summary>
+    /// <param name="several">Whether the read spans several projects.</param>
+    /// <param name="cancellationToken">The call's own token.</param>
+    /// <returns>The source; disposing it ends nothing.</returns>
+    private static CancellationTokenSource Within(bool several, CancellationToken cancellationToken)
+    {
+        var within = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+
+        if (several)
+        {
+            within.CancelAfter(EachProjectWithin);
+        }
+
+        return within;
+    }
+
+    /// <summary>What a project that missed its deadline in a read across projects is said to be, or null when it did not.</summary>
+    /// <param name="project">The project.</param>
+    /// <param name="failure">How its call ended.</param>
+    /// <param name="within">Its deadline.</param>
+    /// <param name="cancellationToken">The call's own token.</param>
+    /// <returns>The refusal, or null when something else ended the call.</returns>
+    private static JsonObject? Missed(
+        string project, RpcException failure, CancellationTokenSource within, CancellationToken cancellationToken) =>
+        failure.StatusCode == StatusCode.Cancelled && PastDeadline(within, cancellationToken) ? NotReachedInTime(project) : null;
+
+    /// <summary>Whether a project's deadline ended its call, rather than the call's own token.</summary>
+    /// <param name="within">Its deadline.</param>
+    /// <param name="cancellationToken">The call's own token.</param>
+    /// <returns>True when the deadline passed.</returns>
+    private static bool PastDeadline(CancellationTokenSource within, CancellationToken cancellationToken) =>
+        within.IsCancellationRequested && !cancellationToken.IsCancellationRequested;
+
+    /// <summary>What a project whose broker missed its deadline in a read across projects is said to be.</summary>
+    /// <param name="project">The project.</param>
+    /// <returns>The refusal.</returns>
+    private static JsonObject NotReachedInTime(string project) => new()
+    {
+        ["ok"] = false,
+        ["refused"] = "notreached",
+        ["why"] =
+            $"{project}'s broker did not answer within " +
+            string.Create(CultureInfo.InvariantCulture, $"{EachProjectWithin.TotalSeconds:0} seconds") +
+            ", so it was not read this time. What waits there stays waiting; ask again later, or name the project."
+    };
+
+    /// <summary>Asks one project's broker what waits there, within its deadline, for a collection across projects.</summary>
+    /// <param name="project">The project.</param>
+    /// <param name="link">Its link.</param>
+    /// <param name="cancellationToken">The call's own token.</param>
+    /// <returns>What waits, or why the project was not reached. Never throws for the broker.</returns>
+    private async Task<(Wire.Notice? Waiting, JsonObject? Missed)> CountAsync(
+        string project, BrokerLink link, CancellationToken cancellationToken)
+    {
+        using var within = Within(several: true, cancellationToken);
+
+        try
+        {
+            return (await link.Agents.WaitingAsync(
+                new Wire.WaitingRequest { Agent = Options.Agent.Value }, cancellationToken: within.Token).ConfigureAwait(false), null);
+        }
+        catch (RpcException failure)
+        {
+            // A count is a read, so a cut-off one is worded as one (SPEC.md §10.1; review, round 12).
+            return (null, Missed(project, failure, within, cancellationToken) ?? Unreachable(failure, reads: true).AsObject());
+        }
     }
 
     /// <summary>Orders a collection's projects to start after the one the last collection carried messages from.</summary>
@@ -970,16 +1067,24 @@ public sealed class ParleyTools
         // **Each project's roster apart, each saying its project** (SPEC.md §4.1.2): a name can exist in two projects, so a
         // merged list could not say which one a request to it would go to. A project that cannot be read says why, and
         // the others are listed.
-        var projects = new JsonArray();
-
-        foreach (var choice in choices)
+        // At once, each project within its own deadline, so one broker that fell silent costs the others nothing (round 12).
+        var listed = await Task.WhenAll(choices.Select(async choice =>
         {
-            projects.Add(choice.Link is { } link
-                ? Named(choice, await AgentsInAsync(link, cancellationToken).ConfigureAwait(false))
-                : Refused(choice));
-        }
+            if (choice.Link is not { } link)
+            {
+                return Refused(choice);
+            }
 
-        return new JsonObject { ["projects"] = projects };
+            using var within = Within(several: true, cancellationToken);
+
+            var said = await AgentsInAsync(link, within.Token).ConfigureAwait(false);
+
+            return Named(
+                choice,
+                said["refused"] is not null && PastDeadline(within, cancellationToken) ? NotReachedInTime(choice.Project!) : said);
+        })).ConfigureAwait(false);
+
+        return new JsonObject { ["projects"] = new JsonArray([.. listed]) };
     }
 
     private async Task<JsonNode> AgentsInAsync(BrokerLink link, CancellationToken cancellationToken)
