@@ -181,7 +181,7 @@ public sealed class BrokerLink : IAsyncDisposable
     }
 
     /// <summary>Notes one more act going through this link, unless it is closing.</summary>
-    /// <returns>True when the act may go through it; false once <see cref="RetireAsync"/> has begun.</returns>
+    /// <returns>True when the act may go through it; false once <see cref="CloseWhenIdleAsync"/> has begun.</returns>
     /// <remarks>Called by <see cref="AdapterLinks.Choose"/> under its own lock, while the link is still its project's.</remarks>
     internal bool Enter()
     {
@@ -223,7 +223,7 @@ public sealed class BrokerLink : IAsyncDisposable
     /// agent was told was not sent, and lost what a collection had just taken (review, round 10, PR #122). What the registry
     /// moved on from waits here, so the act finishes on the link it began on.
     /// </remarks>
-    public async Task RetireAsync()
+    public async Task CloseWhenIdleAsync()
     {
         Task idle;
 

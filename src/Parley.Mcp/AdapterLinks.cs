@@ -608,7 +608,7 @@ public sealed class AdapterLinks : IAsyncDisposable
     /// </para>
     /// <para>
     /// <b>A changed project keeps acting through its old link until the new one has attached</b>, and the old one then
-    /// retires (<see cref="BrokerLink.RetireAsync"/>). The broker holds two sessions for the agent for that moment, which it
+    /// retires (<see cref="BrokerLink.CloseWhenIdleAsync"/>). The broker holds two sessions for the agent for that moment, which it
     /// allows (SPEC.md §14), and so never sees the agent with none: an attach with no session beside it hands back every
     /// exchange the agent collected and has not answered (review, round 10, PR #122).
     /// </para>
@@ -664,7 +664,7 @@ public sealed class AdapterLinks : IAsyncDisposable
 
         foreach (var link in withdrawn)
         {
-            Retire(link);
+            CloseWhenIdle(link);
         }
 
         await Task.WhenAll(connecting.Select(slot => ConnectAsync(slot, cancellationToken))).ConfigureAwait(false);
@@ -704,7 +704,7 @@ public sealed class AdapterLinks : IAsyncDisposable
 
             if (previous is not null)
             {
-                Retire(previous);
+                CloseWhenIdle(previous);
             }
         }
     }
@@ -831,7 +831,7 @@ public sealed class AdapterLinks : IAsyncDisposable
         }
 
         // On another thread: this runs on the link's own pump, which closing it waits for.
-        _ = Task.Run(() => Retire(link), CancellationToken.None);
+        _ = Task.Run(() => CloseWhenIdle(link), CancellationToken.None);
     }
 
     private void OnNotice(object? sender, EventArgs e) => NoticeReceived?.Invoke(sender, e);
@@ -844,7 +844,7 @@ public sealed class AdapterLinks : IAsyncDisposable
     /// Not awaited, so one slow act holds up nothing but its own link: the watch goes on following the registry. The link is
     /// kept until it has closed, so disposing the adapter can close it at once.
     /// </remarks>
-    private void Retire(BrokerLink link)
+    private void CloseWhenIdle(BrokerLink link)
     {
         link.NoticeReceived -= OnNotice;
         link.Collected -= OnCollected;
@@ -873,7 +873,7 @@ public sealed class AdapterLinks : IAsyncDisposable
         _ = Task.Run(
             async () =>
             {
-                await link.RetireAsync().ConfigureAwait(false);
+                await link.CloseWhenIdleAsync().ConfigureAwait(false);
 
                 lock (_gate)
                 {
