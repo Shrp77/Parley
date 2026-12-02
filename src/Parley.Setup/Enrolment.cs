@@ -244,6 +244,9 @@ public static class Enrolment
 
     private const string UnreadableTarget = "something Parley does not follow";
 
+    /// <summary>How many times, fifty milliseconds apart, <see cref="LockAsync"/> asks for the lock before refusing.</summary>
+    private const int LockAttempts = 200;
+
     /// <summary>Takes this machine's registry for writing, by its lock file, for a whole read-modify-publish.</summary>
     /// <param name="registry">The Agents registry.</param>
     /// <param name="cancellationToken">Stops the waiting.</param>
@@ -264,8 +267,10 @@ public static class Enrolment
     /// take nothing: each publish is a rename, so a reader sees the old file or the new one, whole.
     /// </para>
     /// <para>
-    /// Opened through <see cref="LocalOpen"/>, so a link planted at its name is refused, never followed. It waits a bounded
-    /// time, because a wait with no end is a tool that hangs, and this one is often run from a script.
+    /// Opened through <see cref="LocalOpen"/>, so a link planted at its name is refused, never followed. It waits up to ten
+    /// seconds, long enough for a queue of writers on a loaded machine to pass (two seconds refused one under a full test
+    /// run, review round 18), and then throws, because a wait with no end is a tool that hangs, and this one is often run
+    /// from a script.
     /// </para>
     /// </remarks>
     internal static async Task<IDisposable> LockAsync(string registry, CancellationToken cancellationToken)
@@ -304,7 +309,7 @@ public static class Enrolment
                         // Empty is what a lock file holds, so one left empty by a create that lost its lock is still one.
                         return LocalOpen.Create(lockPath);
                     }
-                    catch (IOException) when (attempt < 40)
+                    catch (IOException) when (attempt < LockAttempts)
                     {
                         // Made by another run between the look and the create: look again.
                         break;
@@ -315,7 +320,7 @@ public static class Enrolment
                 case LocalOpenStatus.NotAFile:
                     throw new IOException(LocalOpen.NotAFileProblem(lockPath));
                 default:
-                    if (attempt >= 40)
+                    if (attempt >= LockAttempts)
                     {
                         throw new IOException($"{lockPath} is held by another run changing this machine's registry.");
                     }

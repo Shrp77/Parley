@@ -387,8 +387,6 @@ public static class LocalOpen
         ArgumentNullException.ThrowIfNull(path);
         ArgumentNullException.ThrowIfNull(bytes);
 
-        SweepLeftovers(path);
-
         var pending = $"{path}.{Environment.ProcessId}.{Guid.NewGuid():N}.writing";
 
         using (var created = Create(pending))
@@ -411,6 +409,10 @@ public static class LocalOpen
                 throw;
             }
         }
+
+        // After the create, which looked at the folder as this class looks: a folder that leads off this machine was refused
+        // there, and is never listed here (review, round 18).
+        SweepLeftovers(path);
 
         try
         {
@@ -455,7 +457,7 @@ public static class LocalOpen
         {
             var folder = Path.GetDirectoryName(Path.GetFullPath(path));
 
-            if (string.IsNullOrEmpty(folder) || !Directory.Exists(folder))
+            if (string.IsNullOrEmpty(folder))
             {
                 return;
             }
