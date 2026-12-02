@@ -176,7 +176,7 @@ Parley is early. The specification is settling down, and the code is still movin
   frozen, not running, idle, stranded because its machine's node is gone, or stopped on a refused
   permission, is drawn first as stalled. One that owes work while it waits on somebody else is
   drawn calmly, unless it is also frozen, stranded or stopped on a refused permission, which only
-  you can clear. So is one Parley cannot see into: open outside Parley, left running by a node
+  you can clear, or work sent to it is still uncollected. So is one Parley cannot see into: open outside Parley, left running by a node
   that has gone, frozen or not, or one whose turns nobody reports. The filter only chooses what is drawn: whether an agent is
   stalled is worked out from every project it is in. Every box opens a menu of links to the pages that act
   on it. Nothing happens from the menu itself, and a page that changes something asks first.

@@ -135,7 +135,7 @@ phone it is under *More*.
   why. The box at the top counts it as stalled.
 - Some agents owe work but are not stalled. One waiting on somebody else has done what it
   should, unless it is also frozen, stranded or stopped on a refused permission, which only you
-  can clear: then it is stalled. Where not everything it owes could be read, waiting no longer
+  can clear, or work sent to it is still uncollected: then it is stalled. Where not everything it owes could be read, waiting no longer
   counts, so an idle one is stalled; it says it owes N, not all read. For one open outside Parley, left running by a node that is gone, or whose turns
   nobody reports, Parley cannot see whether it is working, so it says so. That holds even when
   you froze it, and then it says frozen too. These are drawn calm, after the agents at work.
@@ -145,8 +145,9 @@ phone it is under *More*.
   which conversation it is for, so this is the closest true reading.
 - Parley reads only so much of what agents owe on each refresh. Where not all an agent owes was
   read, nothing claims it holds nothing: a working agent with none read shows *What it holds could
-  not all be read*, a box under what was read says *and more not read*, and a stalled agent's
-  line says *OWES 3+* (the plus: there may be more than was read).
+  not all be read*, a box under what was read says *and more not read*, a stalled agent's box
+  says *OWES 3+* (the plus: there may be more than was read), and its line in the list says it
+  owes 3, *not all read*.
 - **QUEUED** is work sent to it that it has not collected yet, in the order it arrived, with the
   first line of what was asked. **REPLY WAITS** is work it took earlier where a reply to it, such
   as an answer to its own question, waits to be collected.
