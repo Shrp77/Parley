@@ -145,7 +145,10 @@ clients keep the same JSON somewhere of their own. **It says only which agent th
 { "mcpServers": { "parley": { "command": "parley-mcp" } }, "parleyAgentId": "7f3a1c92-0b4d-4e88-9a15-2c6e0d3b5471" }
 ```
 
-Enrolling writes both parts when they are missing and changes nothing else. The file is the same
+Enrolling writes both parts when they are missing and changes nothing else, with one exception. A
+`parley` entry that runs the adapter with anything extra, such as arguments or other settings in
+`env`, is replaced by the plain entry above, and a `PARLEY_` setting the adapter refuses is taken
+out. The plan says so before anything is written. The file is the same
 on every machine, so you can commit it. It names no project, no agent name, no machine, no broker
 address and no ownership line. A commit therefore cannot move an agent into a project, rename it
 or point it at another broker.

@@ -453,7 +453,11 @@ So a repository's `.mcp.json` holds the agent's identifier and one server entry,
 }
 ```
 
-It is the same on every machine. Enrolling creates what is missing and changes nothing else in it. No
+It is the same on every machine. Enrolling creates what is missing and changes nothing else in it, with
+one exception: a `parley` entry that starts anything besides the plain adapter (arguments, a member other
+than `command`, `env` or `type`, or a setting in `env` that is not a `PARLEY_` one) is replaced by the
+plain entry, and a `PARLEY_` setting the adapter refuses is taken out of it. The enrolment's plan says so
+before anything is written, and every other server is left as it was. No
 surface writes a project, a broker address, a machine, a role or an ownership line to any file in a
 repository.
 
