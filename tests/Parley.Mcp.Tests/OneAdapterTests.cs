@@ -838,18 +838,13 @@ public sealed class OneAdapterTests : IDisposable
             },
             Ct)).ToList();
 
-        for (var round = 1; round <= 5; round++)
-        {
-            var line = $"Line {round}.";
-
-            _rig.Include(options.Identity, "acme", acme.Address, line);
-
-            await Eventually(() => acme.OwnsOf(Infra) == line);
-        }
+        await ChangeTheLineFiveTimesAsync(links, options, acme);
 
         await stop.CancelAsync();
         await Task.WhenAll(workers);
+        await QuietAsync(acme);
 
+        Assert.Equal("Line 5.", acme.OwnsOf(Infra));
         Assert.NotEmpty(replies);
         Assert.All(replies, reply => Assert.True(reply["ok"]!.GetValue<bool>(), reply.ToJsonString()));
         Assert.Equal(replies.Count, acme.MessageCount());
@@ -906,19 +901,12 @@ public sealed class OneAdapterTests : IDisposable
             },
             Ct)).ToList();
 
-        for (var round = 1; round <= 5; round++)
-        {
-            var line = $"Line {round}.";
-
-            _rig.Include(options.Identity, "acme", acme.Address, line);
-
-            await Eventually(() => acme.OwnsOf(Infra) == line);
-        }
+        await ChangeTheLineFiveTimesAsync(links, options, acme);
 
         await stop.CancelAsync();
         await Task.WhenAll([sending, .. collecting]);
 
-        await Eventually(() => acme.Runtime.SessionsFor(Infra) == 1);
+        await QuietAsync(acme);
         await CollectAsync();
 
         Assert.NotEmpty(sent);
@@ -1043,6 +1031,32 @@ public sealed class OneAdapterTests : IDisposable
     }
 
     private static int MessagesIn(JsonNode said) => said["messages"]?.AsArray().Count ?? 0;
+
+    /// <summary>Changes infra's line in acme five times, each time waiting until the adapter has attached a new link.</summary>
+    /// <remarks>
+    /// Watched through the adapter, never the store: the test's own read of the broker's in-memory connection, while the
+    /// broker writes it from its threads, is not safe, and on Linux it broke the broker's connection under load.
+    /// </remarks>
+    private async Task ChangeTheLineFiveTimesAsync(AdapterLinks links, ServerOptions options, LoopbackBroker acme)
+    {
+        for (var round = 1; round <= 5; round++)
+        {
+            var before = links.Projects.Single().Link;
+
+            _rig.Include(options.Identity, "acme", acme.Address, $"Line {round}.");
+
+            await Eventually(() => links.Projects.Single() is { State: LinkState.Attached, Link: { } now }
+                && !ReferenceEquals(now, before));
+        }
+    }
+
+    /// <summary>Waits until the broker holds one session for infra and has had a moment to record the last one closing.</summary>
+    /// <remarks>Only then does a test read the store, for the reason <see cref="ChangeTheLineFiveTimesAsync"/> gives.</remarks>
+    private static async Task QuietAsync(LoopbackBroker acme)
+    {
+        await Eventually(() => acme.Runtime.SessionsFor(Infra) == 1);
+        await Task.Delay(TimeSpan.FromMilliseconds(500), Ct);
+    }
 
     private static ServerOptions OrdersOptions => new(AgentName.Create("orders@" + TestMachine.Name), "test-model", null);
 
