@@ -260,7 +260,8 @@ is `parley.db` inside its own folder.
 startable, and starts one when a request arrives for it. What it can start comes from `node.json`.
 There is **one per machine**, in the same folder as the projects. With no project named, `up` joins
 every project this machine's agents are in, each at its own broker, as one process; a repository in
-two projects is still one agent process. `--keep-trying` waits for a broker it cannot reach yet.
+two projects is still one agent process. `--keep-trying` waits for a broker it cannot reach yet, and for
+a `node.json` it cannot read; without it, an unreadable `node.json` stops `up` at the start, naming the file.
 `PARLEY_NODE_CONFIG` or `--node-config` names a different file. Enrolling writes its entries, so a
 person rarely edits it. Ctrl+C stops the node and every agent it started.
 

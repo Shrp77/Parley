@@ -1089,6 +1089,17 @@ public static class Enrolment
     {
         ArgumentNullException.ThrowIfNull(catalogue);
 
+        // An `agents` spelled another way holds somebody's agents too: writing a fresh `agents` beside it would leave them
+        // unread for good, so it is refused as the reader refuses it (review, round 8, PR #122).
+        if (catalogue.Select(member => member.Key).FirstOrDefault(key =>
+                !string.Equals(key, "agents", StringComparison.Ordinal)
+                && string.Equals(key, "agents", StringComparison.OrdinalIgnoreCase)) is { } misspelled)
+        {
+            throw new InvalidDataException(
+                $"{path} has \"{misspelled}\" where Parley reads \"agents\", so the agents in it cannot be read. Rename "
+                + "the member \"agents\".");
+        }
+
         if (catalogue["agents"] is not null and not JsonObject)
         {
             throw new InvalidDataException(

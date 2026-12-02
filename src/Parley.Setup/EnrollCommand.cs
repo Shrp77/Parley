@@ -1754,7 +1754,8 @@ public static class EnrollCommand
 
         try
         {
-            return StrictJson.Parse(text)?.AsObject() ?? [];
+            // A root that is not an object, JSON null included, is refused as the reader refuses it (review, round 8).
+            return StrictJson.Parse(text) as JsonObject;
         }
         catch (Exception ex) when (ex is JsonException or InvalidOperationException)
         {
@@ -1781,7 +1782,7 @@ public static class EnrollCommand
 
         try
         {
-            return StrictJson.Parse(StrictJson.ReadFile(path))?.AsObject() ?? [];
+            return StrictJson.Parse(StrictJson.ReadFile(path)) as JsonObject;
         }
         catch (Exception ex) when (ex is IOException or JsonException or InvalidOperationException)
         {

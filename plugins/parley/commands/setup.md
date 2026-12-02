@@ -121,7 +121,9 @@ machine's registry altogether, and is refused while it is still in any project.
 
 Nothing starts the agent until this machine's node runs. `parley up`, with no project named, joins
 every project this machine's agents are in. Add `--keep-trying` when a broker may not be reachable
-yet, such as a tunnel still coming up: the node waits for it rather than stopping. To run the agents
+yet, such as a tunnel still coming up: the node waits for it rather than stopping. It also waits for an
+Agents registry it cannot read, offering nothing until the file reads; without it, an unreadable
+registry stops `parley up` at the start, naming the file. To run the agents
 of one project another machine's broker serves, alone, give its name and the tunnel's address:
 `parley up --project <project> --broker http://127.0.0.1:19100`. A machine that only runs agents,
 with no broker of its own, starts that node at logon with `parley autostart install --agent-only`.

@@ -276,6 +276,23 @@ public sealed class OneVerbEnrolmentTests : IDisposable
         Assert.Equal(before, File.ReadAllBytes(path));
     }
 
+    [Theory]
+    [InlineData("null")]
+    [InlineData("""{ "Agents": { "x": 1 } }""")]
+    public async Task A_registry_the_reader_refuses_is_not_written_over(string text)
+    {
+        // JSON null read as an empty registry, and an `agents` spelled another way was left beside a fresh one (round 8).
+        var path = Path.Combine(_root, "node.json");
+
+        File.WriteAllText(path, text);
+
+        var (code, said, complained) = await RunAsync(selectAll: true, describe: false, Checkouts);
+
+        Assert.True(code == 78, $"exit {code}. stderr:\n{complained}\nstdout:\n{said}");
+        Assert.Equal(text, File.ReadAllText(path));
+        Assert.False(File.Exists(LaunchFile(Path.Combine(Checkouts, "Acme.Orders"))));
+    }
+
     [Fact]
     public async Task Renaming_keeps_the_registrys_byte_order_mark_and_line_endings()
     {

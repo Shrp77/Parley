@@ -194,6 +194,14 @@ public sealed class NodeCatalogue
         catalogue = Empty;
         problem = null;
 
+        // A folder where the file should be is something somebody did, never an absent file (review, round 8, PR #122).
+        if (Directory.Exists(path))
+        {
+            problem = $"{path} is a folder, not a file, so it cannot be this machine's Agents registry.";
+
+            return false;
+        }
+
         if (!File.Exists(path))
         {
             return true;
@@ -203,10 +211,39 @@ public sealed class NodeCatalogue
         {
             using var document = StrictJson.Document(StrictJson.ReadFile(path));
 
-            if (!document.RootElement.TryGetProperty("agents", out var agents)
-                || agents.ValueKind != JsonValueKind.Object)
+            // **Every shape the writer refuses is unreadable here too, and never read as empty** (review, round 8, PR
+            // #122). A root that is not an object threw from TryGetProperty past this method's catch, which crashed every
+            // reader; an `agents` that is not an object, or one spelled another way, read as a machine with no agents.
+            if (document.RootElement.ValueKind != JsonValueKind.Object)
+            {
+                problem = $"{path} does not hold a JSON object, so it cannot be read as this machine's Agents registry.";
+
+                return false;
+            }
+
+            foreach (var member in document.RootElement.EnumerateObject())
+            {
+                if (!string.Equals(member.Name, "agents", StringComparison.Ordinal)
+                    && string.Equals(member.Name, "agents", StringComparison.OrdinalIgnoreCase))
+                {
+                    problem = $"{path} has \"{member.Name}\" where Parley reads \"agents\", so the agents in it cannot be "
+                        + "read. Rename the member \"agents\".";
+
+                    return false;
+                }
+            }
+
+            if (!document.RootElement.TryGetProperty("agents", out var agents))
             {
                 return true;
+            }
+
+            if (agents.ValueKind != JsonValueKind.Object)
+            {
+                problem = $"{path} has an \"agents\" member that is not an object, so it cannot be read as this machine's "
+                    + "Agents registry.";
+
+                return false;
             }
 
             var entries = new Dictionary<AgentIdentity, Entry>();

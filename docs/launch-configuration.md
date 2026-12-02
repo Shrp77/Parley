@@ -222,7 +222,8 @@ parley enroll --move [--apply]                   move repositories from an older
 Enrolling starts nothing by itself. This machine's node starts the agents it holds: `parley up`, with
 no project named, joins every project this machine's agents are in, each at its own broker, as one
 process. Add `--keep-trying` when a broker may not answer yet, such as one reached through a tunnel
-that is still coming up: the node waits for it instead of stopping. On a machine that only runs
+that is still coming up: the node waits for it instead of stopping. It waits the same way for an
+Agents registry it cannot read, offering nothing until the file reads. On a machine that only runs
 agents, `parley autostart install --agent-only` starts that node at every logon.
 
 The terminal's Add an agent and Enroll agents from folders, and the web console's Register an

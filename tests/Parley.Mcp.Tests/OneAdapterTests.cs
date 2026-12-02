@@ -130,13 +130,19 @@ public sealed class OneAdapterTests : IDisposable
         await AssertEveryToolSaysAsync(options, "could not be read");
     }
 
-    [Fact]
-    public async Task An_unreadable_registry_starts_with_no_name_and_every_tool_names_the_file()
+    [Theory]
+    [InlineData("{ not json")]
+    [InlineData("[]")]
+    [InlineData("null")]
+    [InlineData("\"x\"")]
+    [InlineData("""{ "agents": [] }""")]
+    public async Task An_unreadable_registry_starts_with_no_name_and_every_tool_names_the_file(string text)
     {
-        // Never a fallback to the repository's file: the agent is told which file, and nothing attaches.
+        // Never a fallback to the repository's file: the agent is told which file, and nothing attaches. JSON that is no
+        // registry made the adapter exit 78 instead (review, round 8).
         var (folder, _) = _rig.Checkout("infra");
 
-        File.WriteAllText(_rig.Registry, "{ not json");
+        File.WriteAllText(_rig.Registry, text);
 
         var options = ServerOptions.Read(_rig.Variables, folder);
 

@@ -1454,11 +1454,6 @@ if (verb == "up" && rest.Length == 0
         + "one node.");
 }
 
-foreach (var notice in upNotices)
-{
-    await Console.Error.WriteLineAsync(notice).ConfigureAwait(false);
-}
-
 // **`parley waiting` with no agent asks about the agent this repository is, in every project this machine includes it in**,
 // read from the Agents registry as the adapter reads it (`WaitingHere`). The plugin's waiting hook asks this, because a
 // repository's .mcp.json no longer names its agent or its projects. Answered before a project is chosen, as `up` is: an
@@ -1586,6 +1581,12 @@ catch (InvalidOperationException ex)
 {
     await Console.Error.WriteLineAsync(ex.Message).ConfigureAwait(false);
     return Config;
+}
+
+// Said only once the address has been checked, so a notice never names an address the node then refuses (review, round 8).
+foreach (var notice in upNotices)
+{
+    await Console.Error.WriteLineAsync(notice).ConfigureAwait(false);
 }
 
 // Pinged, as the adapter's connection is: a node waiting on a stream cannot otherwise tell a tunnel that went silent from a quiet
