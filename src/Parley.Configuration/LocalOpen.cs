@@ -360,7 +360,8 @@ public static class LocalOpen
 
     /// <summary>Whether a file held open has since been replaced at its path, so holding it holds nothing.</summary>
     /// <param name="held">The open file.</param>
-    /// <returns>True when what is at the path now is another file.</returns>
+    /// <param name="path">The path it was opened at.</param>
+    /// <returns>True when what is at the path now is another file, or nothing.</returns>
     /// <remarks>
     /// <para>
     /// <b>A lock off Windows is on a file, not a name</b>, and <see cref="Publish"/> replaces a file by renaming another onto
@@ -370,31 +371,36 @@ public static class LocalOpen
     /// holder of the file at the path replaces it.
     /// </para>
     /// <para>
-    /// On Windows a file is opened with its sharing checked in the same step, so nobody can be holding a file another has
-    /// replaced, and this is false. On Linux the kernel says a file it holds open has been unlinked; elsewhere off Windows
-    /// it cannot be asked without the platform's own structures, and this is false, which is the case left open.
+    /// <b>The same file is the same device and inode</b>: those of the descriptor held, from <c>fstat</c>, against those of
+    /// the path, from <c>stat</c>, through the runtime's own native shim, whose status record is laid out alike on every Unix
+    /// it runs on. One way on every Unix, macOS included, rather than Linux's <c>/proc</c> alone (round 18). On Windows a
+    /// file is opened with its sharing checked in the same step, so nobody can be holding a file another has replaced, and
+    /// this is false.
     /// </para>
     /// </remarks>
-    public static bool Replaced(FileStream held)
+    public static bool Replaced(FileStream held, string path)
     {
         ArgumentNullException.ThrowIfNull(held);
+        ArgumentNullException.ThrowIfNull(path);
 
-        if (!OperatingSystem.IsLinux())
+        if (OperatingSystem.IsWindows())
         {
             return false;
         }
 
-        try
-        {
-            var descriptor = held.SafeFileHandle.DangerousGetHandle().ToInt64();
-            var target = new FileInfo($"/proc/self/fd/{descriptor.ToString(System.Globalization.CultureInfo.InvariantCulture)}").LinkTarget;
+        var heldStatus = new byte[StatusBytes];
 
-            return target is not null && target.EndsWith(" (deleted)", StringComparison.Ordinal);
-        }
-        catch (Exception unreadable) when (unreadable is IOException or UnauthorizedAccessException)
+        // A descriptor that cannot be asked about says nothing either way: the hold stands, as it did before this was asked.
+        if (FStat(held.SafeFileHandle, heldStatus) != 0)
         {
             return false;
         }
+
+        var atPath = new byte[StatusBytes];
+
+        return Stat(path, atPath) != 0
+            || BitConverter.ToInt64(heldStatus, DeviceAt) != BitConverter.ToInt64(atPath, DeviceAt)
+            || BitConverter.ToInt64(heldStatus, InodeAt) != BitConverter.ToInt64(atPath, InodeAt);
     }
 
     /// <summary>Puts a file's whole contents at a path in one step: there complete, or not there at all.</summary>
@@ -787,6 +793,12 @@ public static class LocalOpen
     // The shim's FileStatus: Flags, then Mode with the kind in its S_IFMT bits, which are POSIX's everywhere. Its whole
     // size is under 128 bytes; the buffer is larger so a field added at its end is never written past.
     private const int StatusBytes = 512;
+
+    // Where the shim's FileStatus keeps the file's device and inode: after Flags, Mode, Uid and Gid (four 32-bit fields),
+    // Size, then three times of two 64-bit fields each and the birth time's two, comes Dev, then RDev, then Ino. Checked
+    // against coreutils' stat on Linux (round 18); the test that a held file replaced is noticed runs on every Unix.
+    private const int DeviceAt = 88;
+    private const int InodeAt = 104;
     private const int KindMask = 0xF000;
     private const int RegularKind = 0x8000;
     private const int FolderKind = 0x4000;

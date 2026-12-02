@@ -72,9 +72,10 @@ public sealed class NoFileIsSeenHalfWrittenTests : IDisposable
         });
 
     [Fact]
-    public void A_held_file_replaced_at_its_path_says_so_on_linux()
+    public void A_held_file_replaced_at_its_path_or_taken_away_says_so_on_every_unix()
     {
-        Assert.SkipUnless(OperatingSystem.IsLinux(), "Only Linux can say a held file was replaced; elsewhere it cannot happen or is not asked.");
+        // Round 18: by device and inode, on Linux and macOS alike. On Windows nobody can hold a file another has replaced.
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "On Windows a file is opened with its sharing checked in the same step.");
 
         var path = Path.Combine(_root, "held.json");
 
@@ -86,11 +87,24 @@ public sealed class NoFileIsSeenHalfWrittenTests : IDisposable
 
         using (held)
         {
-            Assert.False(LocalOpen.Replaced(held!));
+            Assert.False(LocalOpen.Replaced(held!, path));
 
             LocalOpen.Publish(path, System.Text.Encoding.UTF8.GetBytes(Contents), held);
 
-            Assert.True(LocalOpen.Replaced(held!));
+            Assert.True(LocalOpen.Replaced(held!, path));
+        }
+
+        var (again, reopened) = LocalOpen.File(path, FileAccess.ReadWrite, FileShare.None);
+
+        Assert.Equal(LocalOpenStatus.Opened, again);
+
+        using (reopened)
+        {
+            Assert.False(LocalOpen.Replaced(reopened!, path));
+
+            File.Delete(path);
+
+            Assert.True(LocalOpen.Replaced(reopened!, path));
         }
     }
 

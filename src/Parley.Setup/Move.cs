@@ -1197,7 +1197,7 @@ internal static partial class Move
             var (status, stream) = LocalOpen.File(path, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
 
             // Replaced by an enrolment's publish since it was opened: what it holds is old (LocalOpen.Replaced).
-            if (status == LocalOpenStatus.Opened && LocalOpen.Replaced(stream!))
+            if (status == LocalOpenStatus.Opened && LocalOpen.Replaced(stream!, path))
             {
                 stream!.Dispose();
                 status = LocalOpenStatus.Busy;
