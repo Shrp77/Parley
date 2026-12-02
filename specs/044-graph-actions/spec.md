@@ -254,8 +254,9 @@ each exchange with its conversation, number, ask and wait, and each link goes to
   reading when the request is cancelled. A broker that answers with a value the console cannot take (an agent name
   outside the grammar, a time that does not parse) is that project's problem, said neutralised and cut short, and every
   other project is still drawn; only the mapping of a broker's answer is read this way, so Parley's own failures are never
-  blamed on a broker. While a project could not be read, an empty view says nothing is held up, or nothing is under way,
-  only in what could be read.
+  blamed on a broker. While a project could not be read, or one or more were left out of the list of projects, an empty
+  view says nothing is held up, or nothing is under way, only in what could be read; and where projects were left out, the
+  graph, Held-up work and the agents grid each say so in one line, without a path, pointing to the Projects view.
 - **FR-021**: The conversations list MUST lay out by its own width, so a name is never squeezed to one letter a line.
 - **FR-022**: A line whose Request the person sent MUST also offer Close without answering, which submits the Inbox's
   existing Close form (`close_request`, SPEC.md §10.2) with that line's project and exchange and asks nothing more than

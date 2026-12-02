@@ -21,7 +21,7 @@ In the order they are drawn:
 | Start it | `/Projects/Act?project=P&action=start&subject=A` | `AgentOffers.Start` names P (R8) |
 | Stop after its turn | `/Projects/Act?project=P&action=stop&subject=A` | `AgentOffers.Stop` names P |
 | Restart after its turn | `/Projects/Act?project=P&action=restart&subject=A` | `AgentOffers.Restart` names P |
-| `<project> could not be read, so a freeze there is not known. See its page` | `/Projects/Agent?project=P&agent=A` | Start or Restart was withheld because a registry could not be read or a project could not be listed |
+| `<project> could not be read, so a freeze there is not known. See its page`; `A project, or more than one, could not be listed, so a freeze there is not known. See its page`; or both together, `<project> could not be read and a project, or more than one, could not be listed, so a freeze there is not known. See its page` | `/Projects/Agent?project=P&agent=A` | Start or Restart was withheld because a registry could not be read or a project could not be listed |
 | Freeze / Unfreeze (in P, one per project served) | `/Projects/Act?project=P&action=freeze|unfreeze&subject=A` | always; Unfreeze where P's row is frozen |
 | What it is responsible for | `/Projects/Ownership?project=P#agent-A` | always |
 | Its conversations | `/Projects/Agents?project=P&participant=A` | always |
@@ -30,8 +30,8 @@ Every act is decided once for the agent across every project that serves it, wha
 (`WorkingAgent.Offers`, data-model.md); only Freeze and Unfreeze read one project's row, as a freeze is kept per project.
 Start, Stop and Restart act in the project the decision names. While any project's registry could not be read, or a
 project could not be listed, neither Start nor Restart is offered. An agent that would otherwise have been offered one
-gets one line instead, `<project> could not be read, so a freeze there is not known. See its page` (or `A project could
-not be listed, ...`), linking to the agent's page; the Held-up card, which offers no Restart, says the same only where Start was withheld. A bounded or failed read of work
+gets one line instead, `<project> could not be read, so a freeze there is not known. See its page` (or `A project, or more
+than one, could not be listed, so a freeze there is not known. See its page`, or both joined by "and"), linking to the agent's page; the Held-up card, which offers no Restart, says the same only where Start was withheld. A bounded or failed read of work
 withholds nothing. The links act in the agent's home
 (`AgentOffers.Home`): a project the filter left, chosen in this order: working there, then the best presence rank, then
 where it owes the most, then by name. Where the agent serves several projects, each of these entries ends `in P`.

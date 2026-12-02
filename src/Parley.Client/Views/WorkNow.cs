@@ -521,6 +521,23 @@ public static class WorkNow
         return Shorten(HistoryText.Neutralised(ask.Split('\n', 2)[0]).Trim(), AskShown);
     }
 
+    /// <summary>The most characters of what a broker said about a project that could not be read that are drawn.</summary>
+    public const int ProblemShown = 500;
+
+    /// <summary>What a broker, or a read, said about a project that could not be read, as it is drawn.</summary>
+    /// <param name="problem">What was said.</param>
+    /// <returns>It cut at <see cref="ProblemShown"/> characters with an ellipsis, and each unprintable character a space.</returns>
+    /// <remarks>A broker's refusal is somebody else's text, and an entity-encoded direction override is still applied by a
+    /// browser, so it is neutralised; and a refusal of any length is drawn on every refresh, so it is cut.</remarks>
+    public static string ProblemLine(string problem)
+    {
+        ArgumentNullException.ThrowIfNull(problem);
+
+        var cut = HistoryText.Cut(problem, ProblemShown);
+
+        return HistoryText.Neutralised(cut.Length < problem.Length ? cut + "…" : cut);
+    }
+
     /// <summary>Cuts a name to what fits on a box.</summary>
     /// <param name="name">An agent's or a conversation's name.</param>
     /// <returns>The name, cut at <see cref="NameShown"/> characters with an ellipsis.</returns>

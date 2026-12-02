@@ -767,6 +767,29 @@ public sealed class AnAgentsActsAreDecidedAcrossProjectsTests
     }
 
     [Fact]
+    public async Task A_brokers_long_refusal_is_drawn_plain_and_cut_short_on_the_grid_held_up_work_and_the_graph()
+    {
+        // warehouse's broker refuses the registry read with a long text holding a direction override. Every page drawing it
+        // makes it plain and cuts it short (lens 2 on PR 120).
+        using var console = new TwoProjectConsole();
+        console.Warehouse.FailsOn = "DescribeRegistry";
+        console.Warehouse.RefusesWith = "no" + (char)0x202E + "access " + new string('x', 3000);
+        using var client = console.CreateClient();
+
+        var table = await client.GetStringAsync(new Uri("/?tab=agents&handler=AgentTable", UriKind.Relative), Ct);
+        var held = await client.GetStringAsync(new Uri("/?tab=agents&by=held&handler=HeldUp", UriKind.Relative), Ct);
+        var graph = await GraphAsync(console, "");
+
+        foreach (var drawn in new[] { table, held, graph })
+        {
+            Assert.Contains("no access", WebUtility.HtmlDecode(drawn), StringComparison.Ordinal);
+            Assert.DoesNotContain((char)0x202E, drawn);
+            Assert.DoesNotContain("&#x202E;", drawn, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain(new string('x', Parley.Client.Views.WorkNow.ProblemShown), drawn, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
     public async Task A_root_that_could_not_be_read_is_never_called_a_machine_with_no_projects_on_the_agents_tab()
     {
         // No project could be listed at all. The Agents tab's grid and Held-up work must not say none are named, and the grid's

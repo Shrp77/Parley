@@ -92,7 +92,9 @@ strip under the top bar.
   lists every stalled agent and each exchange it owes: where it is, who asked, what, and how long
   ago. Some work may no longer matter, so each piece offers its conversation, moving it, or
   closing its conversation, and on a request you sent, *Close without answering*. A switch also
-  lists the calm cases. *By state* shows a *N held up* link to it when anything is held up.
+  lists the calm cases. *By state* shows a *N held up* link to it when anything is held up. Where
+  a project could not be listed, the agents grid and Held-up work say so in one line, and the
+  *Projects* view says why.
 - **Inbox** is everything that involves you, across projects (below).
 
 Open a project and its own pages appear under its name:
@@ -172,8 +174,9 @@ phone it is under *More*.
   (somebody opened it themselves) or left running by a node that is gone. Start is not offered
   while it is running in any project. Neither is offered while any project's registry could not
   be read, or a project could not be listed, because a freeze there would not be known; the menu
-  of an agent that would otherwise have them then says which project and points to the agent's
-  page. Freeze or Unfreeze is offered once for each project. Where it serves more
+  of an agent that would otherwise have them then says why and points to the agent's page. It
+  names a project whose registry could not be read, and where a project could not be listed it
+  says "a project, or more than one", since an unlisted project has no name to give. Freeze or Unfreeze is offered once for each project. Where it serves more
   than one project, each link says which project it opens in. For a piece of work it is its
   conversation at that exchange, moving it, or a new conversation spun off from it. A background
   task offers the link the agent gave and the agent's page; Parley's own box offers the Inbox
@@ -195,7 +198,9 @@ While it is open, it refreshes every fifteen seconds, and skips a refresh while 
 still being read, so a project whose broker is slow to answer does not pile reads up. Anything you
 change (a filter, a fold) asks afresh at once and drops the read under way. Held-up work refreshes
 the same way (its switch is the change you make). The *N held up* link only skips a refresh while
-its last one is still being read; nothing you do replaces it.
+its last one is still being read; nothing you do replaces it. Where a project on this machine, or
+more than one, could not be listed, the graph says so in one line and does not read it; the
+*Projects* view says why.
 
 ### The Inbox
 

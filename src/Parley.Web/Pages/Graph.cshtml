@@ -103,13 +103,13 @@
 
     @foreach (var problem in picture.Problems)
     {
-        <p class="pg-note" role="status"><strong>@problem.Project</strong> @(problem.Unreachable ? "project, unreachable." : "project, could not be read in full.") @Parley.Core.HistoryText.Neutralised(problem.Problem)</p>
+        <p class="pg-note" role="status"><strong>@problem.Project</strong> @(problem.Unreachable ? "project, unreachable." : "project, could not be read in full.") @WorkNow.ProblemLine(problem.Problem)</p>
     }
 
     @if (Model.Unlisted)
     {
-        @* Without its path: the Projects tab on All Agents says why. *@
-        <p class="pg-note" role="status" data-unlisted>A project on this machine, or more than one, could not be listed and was not read.</p>
+        @* Without its path: the Projects view says why. *@
+        <p class="pg-note" role="status" data-unlisted>A project on this machine, or more than one, could not be listed and was not read. The Projects view says why.</p>
     }
 
     @if (picture.Working.Count == 0)

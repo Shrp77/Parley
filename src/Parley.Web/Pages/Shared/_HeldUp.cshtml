@@ -16,12 +16,12 @@
 }
 @if (Model.Unlisted)
 {
-    <p class="held-problem" data-unlisted role="alert">A project on this machine, or more than one, could not be listed and was not read.</p>
+    <p class="held-problem" data-unlisted role="alert">A project on this machine, or more than one, could not be listed and was not read. The Projects view says why.</p>
 }
 @foreach (var problem in Model.Problems)
 {
     <p class="held-problem" data-unread="@problem.Project" role="alert"><span class="alarm">@problem.Project:</span>
-        @(problem.Unreachable ? "its agents could not be read." : "not everything it owes could be read.") @Parley.Core.HistoryText.Neutralised(problem.Problem)</p>
+        @(problem.Unreachable ? "its agents could not be read." : "not everything it owes could be read.") @Parley.Client.Views.WorkNow.ProblemLine(problem.Problem)</p>
 }
 @if (alarmed.Count == 0)
 {
