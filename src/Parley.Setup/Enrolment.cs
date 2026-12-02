@@ -237,22 +237,88 @@ public static class Enrolment
 
     private const string UnreadableTarget = "something Parley does not follow";
 
-    /// <summary>Takes the launch configuration for the length of a read-modify-write.</summary>
-    /// <param name="path">The launch configuration.</param>
+    /// <summary>Takes this machine's registry for writing, by its lock file, for a whole read-modify-publish.</summary>
+    /// <param name="registry">The Agents registry.</param>
     /// <param name="cancellationToken">Stops the waiting.</param>
-    /// <returns>The handle, or null when there is no file to hold yet.</returns>
-    /// <exception cref="IOException">Somebody else held it throughout.</exception>
+    /// <returns>The lock, which the caller disposes when its last write is published.</returns>
+    /// <exception cref="IOException">Another run held it throughout, or the lock file is a link or not a file.</exception>
     /// <remarks>
     /// <para>
-    /// <b>An exclusive handle rather than a lock file or a named mutex.</b> A lock file would leave
-    /// something behind in somebody's repository the first time a process died holding it, and a
-    /// named mutex is a second mechanism to reason about on two platforms. <c>FileShare.None</c> is
-    /// what the operating system already offers, and .NET honours it between processes on both.
+    /// <b>A lock file beside the registry, never renamed and never deleted</b>, so the lock is always on the same file. A
+    /// writer publishes the registry by renaming a new file onto its name (<see cref="LocalOpen.Publish"/>), and a lock taken
+    /// on the registry itself was on a file the next publish replaced: a writer that opened it just before took the lock once
+    /// the publisher let go, read the old contents and published them over the new (review, round 17, PR #122). Deleting the
+    /// lock file on release would let a second run make a new one under the same name while the first still held the old.
     /// </para>
     /// <para>
-    /// <b>It waits rather than failing at once.</b> A collision here is two ordinary runs passing
-    /// each other, not contention worth reporting — but it waits a bounded time and then throws,
-    /// because a wait with no end is a tool that hangs, and this one is often run from a script.
+    /// <b>It also covers what a writer writes into a repository while it holds it.</b> Every writer of a launch
+    /// configuration, an instructions file or a client's approvals takes this first (an enrolment, the move for its whole
+    /// run), so a lock file of its own in a checkout, which would show in somebody's working tree, is not needed. Readers
+    /// take nothing: each publish is a rename, so a reader sees the old file or the new one, whole.
+    /// </para>
+    /// <para>
+    /// Opened through <see cref="LocalOpen"/>, so a link planted at its name is refused, never followed. It waits a bounded
+    /// time, because a wait with no end is a tool that hangs, and this one is often run from a script.
+    /// </para>
+    /// </remarks>
+    internal static async Task<IDisposable> LockAsync(string registry, CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(registry);
+
+        var lockPath = registry + ".lock";
+
+        _ = Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(lockPath))!);
+
+        for (var attempt = 0; ; attempt++)
+        {
+            var (status, held) = LocalOpen.File(lockPath, FileAccess.ReadWrite, FileShare.None);
+
+            switch (status)
+            {
+                case LocalOpenStatus.Opened:
+                    return held!;
+                case LocalOpenStatus.Missing:
+                    try
+                    {
+                        // Empty is what a lock file holds, so one left empty by a create that lost its lock is still one.
+                        return LocalOpen.Create(lockPath);
+                    }
+                    catch (IOException) when (attempt < 40)
+                    {
+                        // Made by another run between the look and the create: look again.
+                        break;
+                    }
+
+                case LocalOpenStatus.Changed or LocalOpenStatus.OffThisMachine:
+                    throw new IOException($"{lockPath} is a link, and Parley does not hold a lock through one.");
+                case LocalOpenStatus.NotAFile:
+                    throw new IOException(LocalOpen.NotAFileProblem(lockPath));
+                default:
+                    if (attempt >= 40)
+                    {
+                        throw new IOException($"{lockPath} is held by another run changing this machine's registry.");
+                    }
+
+                    break;
+            }
+
+            await Task.Delay(50, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>Opens a file a writer is about to read and publish, under the registry's lock.</summary>
+    /// <param name="path">The file: the registry, a launch configuration or an instructions file.</param>
+    /// <param name="cancellationToken">Stops the waiting.</param>
+    /// <returns>The open file, or null when there is no file yet.</returns>
+    /// <exception cref="IOException">Another program held it throughout, or it is not a file.</exception>
+    /// <remarks>
+    /// <para>
+    /// <b>Not a lock: the caller holds the registry's (<see cref="LockAsync"/>)</b>, which every writer takes first, so this
+    /// only opens the file, sharing it, for the read and for the publish that replaces it (<see cref="LocalOpen.Publish"/>
+    /// needs the replaced file shared for delete on Windows, and keeps its mode from this handle).
+    /// </para>
+    /// <para>
+    /// <b>It waits rather than failing at once</b> on a file another program holds unshared, a bounded time, and then throws.
     /// </para>
     /// <para>
     /// <b>Null when the file does not exist, and it is not created here.</b> Opening
@@ -277,17 +343,7 @@ public static class Enrolment
         // host (review, lens 2 round 13).
         for (var attempt = 0; ; attempt++)
         {
-            // Shared for delete on Windows only, which lets the publish replace the file under this hold and shares nothing a
-            // reader or another writer asks for (LocalOpen.Publish); elsewhere a lock is taken only for an unshared open.
-            var (status, stream) = LocalOpen.File(
-                path, FileAccess.ReadWrite, OperatingSystem.IsWindows() ? FileShare.Delete : FileShare.None);
-
-            // Replaced since it was opened: holding it would hold nothing, and what it holds is old (LocalOpen.Replaced).
-            if (status == LocalOpenStatus.Opened && LocalOpen.Replaced(stream!, path))
-            {
-                stream!.Dispose();
-                status = LocalOpenStatus.Busy;
-            }
+            var (status, stream) = LocalOpen.File(path, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
 
             switch (status)
             {
@@ -715,6 +771,7 @@ public static class Enrolment
         // same read-modify-write shape as the launch configuration and a commoner collision: six
         // repositories joining one project is what setting a deployment up looks like. Catalogue before
         // launch, so two runs cannot each hold the half the other is waiting for.
+        using var registryLock = await LockAsync(catalogueFile, cancellationToken).ConfigureAwait(false);
         using var catalogueHeld = await HoldAsync(catalogueFile, cancellationToken).ConfigureAwait(false);
 
         var catalogueText = catalogueHeld is null
@@ -1010,6 +1067,18 @@ public static class Enrolment
         }
 
         FileStream? held;
+        IDisposable registryLock;
+
+        try
+        {
+            registryLock = await LockAsync(registry, cancellationToken).ConfigureAwait(false);
+        }
+        catch (IOException busy)
+        {
+            return Said($"{registry} could not be taken: {busy.Message} It was not taken out of the project here.");
+        }
+
+        using var locked = registryLock;
 
         try
         {
@@ -1264,6 +1333,7 @@ public static class Enrolment
         // Held, read and written as every other registry writer does it: opened through LocalOpen, so a link at the name is
         // refused rather than followed, and written by the one writer, which keeps the file's shape and refuses a file too
         // large to read (review, lens 2, round 3, PR #122).
+        using var registryLock = await LockAsync(path, cancellationToken).ConfigureAwait(false);
         using var held = await HoldAsync(path, cancellationToken).ConfigureAwait(false);
 
         var original = held is null ? null : await ReadHeldAsync(held, cancellationToken).ConfigureAwait(false);

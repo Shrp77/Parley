@@ -118,6 +118,18 @@ public static class OwnershipLine
         }
 
         FileStream? held;
+        IDisposable registryLock;
+
+        try
+        {
+            registryLock = await Enrolment.LockAsync(registry, cancellationToken).ConfigureAwait(false);
+        }
+        catch (IOException busy)
+        {
+            return $"could not take {registry}: {busy.Message} Nothing has been written.";
+        }
+
+        using var locked = registryLock;
 
         try
         {

@@ -72,40 +72,71 @@ public sealed class NoFileIsSeenHalfWrittenTests : IDisposable
         });
 
     [Fact]
-    public void A_held_file_replaced_at_its_path_or_taken_away_says_so_on_every_unix()
+    public async Task Two_writers_take_the_registry_one_at_a_time_by_its_lock_file_across_a_publish()
     {
-        // Round 18: by device and inode, on Linux and macOS alike. On Windows nobody can hold a file another has replaced.
-        Assert.SkipWhen(OperatingSystem.IsWindows(), "On Windows a file is opened with its sharing checked in the same step.");
+        // Round 19: the lock is on a file never replaced, so a publish of the registry under it leaves the second writer
+        // still waiting, and it gets in only when the first lets go.
+        var registry = Path.Combine(_root, "node.json");
 
-        var path = Path.Combine(_root, "held.json");
+        File.WriteAllText(registry, Contents);
 
-        File.WriteAllText(path, Contents);
+        var first = await Enrolment.LockAsync(registry, Ct);
+        Task<IDisposable> second;
 
-        var (status, held) = LocalOpen.File(path, FileAccess.ReadWrite, FileShare.None);
-
-        Assert.Equal(LocalOpenStatus.Opened, status);
-
-        using (held)
+        try
         {
-            Assert.False(LocalOpen.Replaced(held!, path));
+            using (var held = await Enrolment.HoldAsync(registry, Ct))
+            {
+                await Enrolment.OverwriteHeldAsync(held, registry, """{ "agents": { } }""", Ct);
+            }
 
-            LocalOpen.Publish(path, System.Text.Encoding.UTF8.GetBytes(Contents), held);
+            second = Task.Run(() => Enrolment.LockAsync(registry, Ct), Ct);
 
-            Assert.True(LocalOpen.Replaced(held!, path));
+            await Task.Delay(TimeSpan.FromMilliseconds(500), Ct);
+
+            Assert.False(second.IsCompleted, "a second writer took the registry while the first held its lock");
+        }
+        finally
+        {
+            first.Dispose();
         }
 
-        var (again, reopened) = LocalOpen.File(path, FileAccess.ReadWrite, FileShare.None);
-
-        Assert.Equal(LocalOpenStatus.Opened, again);
-
-        using (reopened)
+        using (await second.WaitAsync(TimeSpan.FromSeconds(10), Ct))
         {
-            Assert.False(LocalOpen.Replaced(reopened!, path));
-
-            File.Delete(path);
-
-            Assert.True(LocalOpen.Replaced(reopened!, path));
+            Assert.True(File.Exists(registry + ".lock"));
         }
+    }
+
+    [Fact]
+    public async Task Writers_reading_and_publishing_the_registry_at_once_lose_no_update()
+    {
+        // Round 19: each writer reads a count, adds one and publishes it, as an enrolment adds its entry. Under the lock file
+        // every one of them is counted, on every platform, whatever a publish does to the registry's own file.
+        const int Writers = 8;
+        const int Each = 25;
+
+        var registry = Path.Combine(_root, "counted.json");
+
+        File.WriteAllText(registry, "0");
+
+        await Task.WhenAll(Enumerable.Range(0, Writers).Select(_ => Task.Run(
+            async () =>
+            {
+                for (var step = 0; step < Each; step++)
+                {
+                    using var locked = await Enrolment.LockAsync(registry, Ct);
+                    using var held = await Enrolment.HoldAsync(registry, Ct);
+
+                    var count = int.Parse(await Enrolment.ReadHeldAsync(held!, Ct), System.Globalization.CultureInfo.InvariantCulture);
+
+                    await Enrolment.OverwriteHeldAsync(
+                        held, registry, (count + 1).ToString(System.Globalization.CultureInfo.InvariantCulture), Ct);
+                }
+            },
+            Ct)));
+
+        Assert.Equal(Writers * Each, int.Parse(File.ReadAllText(registry), System.Globalization.CultureInfo.InvariantCulture));
+        Assert.DoesNotContain(Directory.GetFiles(_root), file => file.EndsWith(".writing", StringComparison.Ordinal));
     }
 
     [Fact]

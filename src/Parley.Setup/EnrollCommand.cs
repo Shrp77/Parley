@@ -1056,6 +1056,7 @@ public static class EnrollCommand
         // **Held from the read to the write, which is the whole run.** Without a hold two runs sharing
         // one registry each read it, each added their own agent, and the later write dropped the earlier
         // one's -- an agent told its enrolment had succeeded and missing from the file that makes it startable.
+        using var nodeLock = await Enrolment.LockAsync(nodePath, cancellationToken).ConfigureAwait(false);
         using var nodeHeld = await Enrolment.HoldAsync(nodePath, cancellationToken).ConfigureAwait(false);
 
         JsonObject? node;
@@ -1639,6 +1640,7 @@ public static class EnrollCommand
 
         var nodePath = ResolveNodeConfig(nodeConfig.Value);
 
+        using var nodeLock = await Enrolment.LockAsync(nodePath, cancellationToken).ConfigureAwait(false);
         using var held = await Enrolment.HoldAsync(nodePath, cancellationToken).ConfigureAwait(false);
 
         JsonObject? node;

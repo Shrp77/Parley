@@ -123,7 +123,10 @@ a named pipe, which an ordinary open waits on for ever, so Parley opens only ord
 tells you it skipped one that is not.
 
 **Silent damage to your files.** Project files are written atomically, preserve what they do not
-understand, and refuse to write when anything was left out of a read. Nothing is kept on a synced cloud
+understand, and refuse to write when anything was left out of a read. This machine's Agents registry, and
+the `.mcp.json` and instructions files an enrolment or the move writes, are written whole beside the old file
+and renamed into place, while the writer holds a lock file beside the registry (`node.json.lock`) that is never
+renamed, so two writers at once never lose each other's change and a reader never sees half a file. Nothing is kept on a synced cloud
 folder, a network drive or a virtual file system (a FUSE mount such as rclone or sshfs on Linux and macOS; on Windows, any drive that is not a
 local disk volume): the deployment's folder and every repository must be on
 this machine's own disks, so no sync client copies a store while it is being written.

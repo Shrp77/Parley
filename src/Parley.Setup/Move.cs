@@ -137,20 +137,24 @@ internal static partial class Move
             return Usage;
         }
 
-        // Held for the whole run when it writes, as every enrolment holds it, so an enrolment cannot interleave with a move.
-        // A machine with no root has no gate, so a move holds one beside the registry instead: two moves at once would
-        // each plan from what the other was about to change (review, lens 1, PR #122).
+        // Held for the whole run when it writes, as every enrolment holds them, so an enrolment cannot interleave with a move:
+        // the machine's root gate when there is one, and the registry's lock file always, which every writer of the registry
+        // and of what a writer writes into a repository takes (Enrolment.LockAsync). Two moves at once would each plan from
+        // what the other was about to change (review, lens 1, PR #122).
         IDisposable? gate = null;
+        IDisposable? registryLock = null;
 
         if (apply)
         {
             try
             {
-                gate = await Catalogues.GateAsync(manifestPath, cancellationToken).ConfigureAwait(false)
-                    ?? await MoveHoldAsync(registryPath, cancellationToken).ConfigureAwait(false);
+                gate = await Catalogues.GateAsync(manifestPath, cancellationToken).ConfigureAwait(false);
+                registryLock = await Enrolment.LockAsync(registryPath, cancellationToken).ConfigureAwait(false);
             }
             catch (IOException held)
             {
+                gate?.Dispose();
+
                 await error.WriteLineAsync(
                     $"Another enrolment or move is changing this machine's registry ({OneSentence(held.Message)}) Wait for it "
                     + "to finish, then run this again. Nothing was changed.").ConfigureAwait(false);
@@ -160,6 +164,7 @@ internal static partial class Move
         }
 
         using var gated = gate;
+        using var locked = registryLock;
 
         await output.WriteLineAsync($"node catalogue: {registryPath}").ConfigureAwait(false);
 
@@ -1076,61 +1081,6 @@ internal static partial class Move
         return null;
     }
 
-    /// <summary>Takes the move's own hold, for a machine with no root to take the enrolment gate in.</summary>
-    /// <param name="registryPath">This machine's Agents registry.</param>
-    /// <param name="cancellationToken">Stops the waiting.</param>
-    /// <returns>The hold, until it is disposed.</returns>
-    /// <exception cref="IOException">Another move held it throughout.</exception>
-    /// <remarks>
-    /// A lock file beside the registry rather than the registry itself: the move replaces the registry by renaming a new
-    /// file over it, which an exclusive handle on it would refuse. The file is left in place, as every lock file here is,
-    /// because deleting one on release lets a second run open a new file under the same name while the first still holds
-    /// the old.
-    /// </remarks>
-    private static async Task<IDisposable> MoveHoldAsync(string registryPath, CancellationToken cancellationToken)
-    {
-        var lockPath = registryPath + ".lock";
-
-        _ = Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(lockPath))!);
-
-        // Through LocalOpen, as every other file here is opened: a link planted at the lock's name is refused, never followed
-        // to wherever it points (review, lens 2, round 2, PR #122). Opened if it is there, made if it is not.
-        for (var attempt = 0; ; attempt++)
-        {
-            var (status, held) = LocalOpen.File(lockPath, FileAccess.ReadWrite, FileShare.None);
-
-            switch (status)
-            {
-                case LocalOpenStatus.Opened:
-                    return held!;
-                case LocalOpenStatus.Missing:
-                    try
-                    {
-                        return LocalOpen.Create(lockPath);
-                    }
-                    catch (IOException) when (attempt < 40)
-                    {
-                        // Made by another run between the look and the create: look again.
-                        break;
-                    }
-
-                case LocalOpenStatus.Changed or LocalOpenStatus.OffThisMachine:
-                    throw new IOException($"{lockPath} is a link, and Parley does not hold a lock through one");
-                case LocalOpenStatus.NotAFile:
-                    throw new IOException(LocalOpen.NotAFileProblem(lockPath));
-                default:
-                    if (attempt >= 40)
-                    {
-                        throw new IOException($"{lockPath} is held by another run.");
-                    }
-
-                    break;
-            }
-
-            await Task.Delay(50, cancellationToken).ConfigureAwait(false);
-        }
-    }
-
     /// <summary>Asks each broker an old entry gave an address for whether it serves that project.</summary>
     /// <param name="plan">One repository's move.</param>
     /// <param name="cancellationToken">Stops the asking.</param>
@@ -1195,13 +1145,6 @@ internal static partial class Move
         for (var attempt = 0; ; attempt++)
         {
             var (status, stream) = LocalOpen.File(path, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-
-            // Replaced by an enrolment's publish since it was opened: what it holds is old (LocalOpen.Replaced).
-            if (status == LocalOpenStatus.Opened && LocalOpen.Replaced(stream!, path))
-            {
-                stream!.Dispose();
-                status = LocalOpenStatus.Busy;
-            }
 
             switch (status)
             {

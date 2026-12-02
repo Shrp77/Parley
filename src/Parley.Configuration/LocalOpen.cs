@@ -358,51 +358,6 @@ public static class LocalOpen
         }
     }
 
-    /// <summary>Whether a file held open has since been replaced at its path, so holding it holds nothing.</summary>
-    /// <param name="held">The open file.</param>
-    /// <param name="path">The path it was opened at.</param>
-    /// <returns>True when what is at the path now is another file, or nothing.</returns>
-    /// <remarks>
-    /// <para>
-    /// <b>A lock off Windows is on a file, not a name</b>, and <see cref="Publish"/> replaces a file by renaming another onto
-    /// its name. A writer that opened the file just before the rename took its lock once the publisher let go, read the old
-    /// contents, and published them over the new: six enrolments at once lost five (review, round 17, PR #122). So a hold
-    /// asks this once it has its lock, and opens again when it is true. Asked after the lock, it cannot be wrong: only the
-    /// holder of the file at the path replaces it.
-    /// </para>
-    /// <para>
-    /// <b>The same file is the same device and inode</b>: those of the descriptor held, from <c>fstat</c>, against those of
-    /// the path, from <c>stat</c>, through the runtime's own native shim, whose status record is laid out alike on every Unix
-    /// it runs on. One way on every Unix, macOS included, rather than Linux's <c>/proc</c> alone (round 18). On Windows a
-    /// file is opened with its sharing checked in the same step, so nobody can be holding a file another has replaced, and
-    /// this is false.
-    /// </para>
-    /// </remarks>
-    public static bool Replaced(FileStream held, string path)
-    {
-        ArgumentNullException.ThrowIfNull(held);
-        ArgumentNullException.ThrowIfNull(path);
-
-        if (OperatingSystem.IsWindows())
-        {
-            return false;
-        }
-
-        var heldStatus = new byte[StatusBytes];
-
-        // A descriptor that cannot be asked about says nothing either way: the hold stands, as it did before this was asked.
-        if (FStat(held.SafeFileHandle, heldStatus) != 0)
-        {
-            return false;
-        }
-
-        var atPath = new byte[StatusBytes];
-
-        return Stat(path, atPath) != 0
-            || BitConverter.ToInt64(heldStatus, DeviceAt) != BitConverter.ToInt64(atPath, DeviceAt)
-            || BitConverter.ToInt64(heldStatus, InodeAt) != BitConverter.ToInt64(atPath, InodeAt);
-    }
-
     /// <summary>Puts a file's whole contents at a path in one step: there complete, or not there at all.</summary>
     /// <param name="path">The file.</param>
     /// <param name="bytes">Everything it should hold.</param>
@@ -422,8 +377,9 @@ public static class LocalOpen
     /// the path: a new file with no replacing, so one created meanwhile is never overwritten; a held one by replacing it.
     /// </para>
     /// <para>
-    /// The replace is by path, as it has to be: a file is renamed onto a name, not a handle. A held file on Windows must be
-    /// held sharing delete for this, which shares nothing a reader or another writer asks for.
+    /// The replace is by path, as it has to be: a file is renamed onto a name, not a handle, so a lock on the file itself
+    /// would be on a file the next publish replaces. Writers therefore serialise on a lock file that is never replaced, and
+    /// hold the file only open, shared for delete so Windows lets it be replaced (the registry's, Enrolment.LockAsync).
     /// </para>
     /// </remarks>
     public static void Publish(string path, byte[] bytes, FileStream? held)
@@ -793,12 +749,6 @@ public static class LocalOpen
     // The shim's FileStatus: Flags, then Mode with the kind in its S_IFMT bits, which are POSIX's everywhere. Its whole
     // size is under 128 bytes; the buffer is larger so a field added at its end is never written past.
     private const int StatusBytes = 512;
-
-    // Where the shim's FileStatus keeps the file's device and inode: after Flags, Mode, Uid and Gid (four 32-bit fields),
-    // Size, then three times of two 64-bit fields each and the birth time's two, comes Dev, then RDev, then Ino. Checked
-    // against coreutils' stat on Linux (round 18); the test that a held file replaced is noticed runs on every Unix.
-    private const int DeviceAt = 88;
-    private const int InodeAt = 104;
     private const int KindMask = 0xF000;
     private const int RegularKind = 0x8000;
     private const int FolderKind = 0x4000;

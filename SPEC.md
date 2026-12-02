@@ -294,6 +294,7 @@ transport endpoint:
 ```
 <root>/
 ├── node.json                     this machine's Agents registry (§4.1.2)
+├── node.json.lock                what every writer of the registry holds, never renamed or removed
 ├── ports.json                    which port each project was handed
 └── projects/
     ├── alpha/   project.json → endpoint A   parley.db   (22 agents)
@@ -495,6 +496,13 @@ holds at most 1 MiB, as every file Parley reads does: a change that would make i
 written, whichever program is writing. An ownership line long enough to do it is not applied, and one Auto Accept
 would have made waits for a person with that reason. A move that would do it leaves that repository's `.mcp.json`
 as it was and says why, and an enrolment that would do it writes no repository at all.
+
+**The registry is never seen half-written.** A writer holds `node.json.lock` beside it for the whole read, change
+and write, a file that is never renamed or removed, and the files it writes into a repository meanwhile (a
+`.mcp.json`, an instructions file, a client's approvals) are covered by the same lock, so no lock file lands in a
+checkout. Every write is a complete file put beside the old one and renamed onto its name, so a reader, which takes
+no lock, sees the old file or the new one, whole, and a process killed part way leaves the old one. A new file is
+put only where nothing is, so two writers creating one never both succeed.
 
 **The registry is the only source of inclusions.** Nothing in a repository, and no environment variable set by
 a server entry, can add one, remove one or change where one connects. A `.mcp.json` whose entries name a project
