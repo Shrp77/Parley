@@ -96,11 +96,16 @@ const string Help = """
       parley up [--node-config <path>]                 run this machine's node: report it to
                 [--keep-trying]                        each project's broker and start the
                 [--log <path> [--hidden]]              agents on it when a question arrives.
+                [--project <name> [--broker <address>]]
                                                        With no project named it joins every
                                                        project this machine's agents are in,
-                                                       each at its own broker, as one process;
-                                                       --project joins one. --keep-trying
-                                                       waits for a broker it cannot reach
+                                                       each at its own broker, as one process.
+                                                       --project joins one this machine
+                                                       describes; with --broker, one another
+                                                       machine's broker serves, offering the
+                                                       agents included there at that address.
+                                                       --keep-trying waits for a broker it
+                                                       cannot reach
 
       parley enroll <folder> [--name <role>]           enrol a checkout on this machine, in no
                                                        project; --name says what it is called here
@@ -1469,6 +1474,20 @@ var projectFromRepository = RepositoryProjects.Read(Environment.CurrentDirectory
 // narrows every command, so it names the project as --project does (review, round 3). Decided before the selection, so it
 // holds on a machine with no project of its own as on one with others.
 var namedForUp = string.IsNullOrWhiteSpace(projectName) ? projectFromVariable : projectName;
+
+// A name that cannot be a project is said to be one, rather than sent round to the address it was given with.
+if (verb == "up"
+    && !string.IsNullOrWhiteSpace(brokerAddress)
+    && !string.IsNullOrWhiteSpace(namedForUp)
+    && !ProjectName.IsValid(namedForUp))
+{
+    await Console.Error.WriteLineAsync(
+        $"'{Inert.Line(namedForUp)}' is not a project name. Names are lowercase letters, digits and hyphens, starting "
+        + $"with a letter, at most {ProjectName.MaxLength} characters.")
+        .ConfigureAwait(false);
+
+    return Usage;
+}
 
 var upProjectByAddress = verb == "up"
     && !string.IsNullOrWhiteSpace(brokerAddress)

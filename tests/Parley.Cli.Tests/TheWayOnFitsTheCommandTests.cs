@@ -79,6 +79,15 @@ public sealed class TheWayOnFitsTheCommandTests : IDisposable
     }
 
     [Fact]
+    public void Up_given_a_name_that_cannot_be_a_project_and_an_address_is_told_so()
+    {
+        var said = Run("up", "--project", "Bad Name", "--broker", Dead);
+
+        Assert.Contains("'Bad Name' is not a project name", said, StringComparison.Ordinal);
+        Assert.DoesNotContain(ProjectResolution.ByAddress, said, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Up_given_a_project_it_lacks_and_its_address_runs_that_loop()
     {
         // The 034 plan, Phase 8: --project or an address runs the one loop it names.

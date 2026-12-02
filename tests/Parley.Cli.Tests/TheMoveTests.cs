@@ -480,7 +480,7 @@ public sealed class TheMoveTests : IDisposable
             });
 
         Assert.True(code == 78, output.ToString());
-        Assert.Contains($"its {changed} changed since the plan. Run the plan again", output.ToString(), StringComparison.Ordinal);
+        Assert.Contains($"its {changed} changed since the plan. Run the move again", output.ToString(), StringComparison.Ordinal);
         Assert.Equal(after, Snapshot());
     }
 

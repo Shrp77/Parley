@@ -556,7 +556,10 @@ separate act, refused while it is still included anywhere.
 
 **A machine runs one node, with one loop per project in its registry, sharing one table of running agents.** A
 node offers in each project exactly the agents the registry includes there. A checkout therefore stays one process
-per machine, whichever projects asked for it (§11.7, §12).
+per machine, whichever projects asked for it (§11.7, §12). A node a person points at one project by address offers
+only the agents whose inclusion there records that address. One pointed at an address with no project named is
+the exception: no project is named for it to offer the agents of, so it offers every agent the registry includes
+in any project, and the broker it reaches decides which it asks for.
 
 ### 4.2 Nothing waits
 

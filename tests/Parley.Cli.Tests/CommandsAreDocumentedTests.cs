@@ -109,6 +109,40 @@ public sealed partial class CommandsAreDocumentedTests
     }
 
     [Fact]
+    public void Every_option_up_takes_is_in_the_command_reference_and_its_by_address_form_is_where_the_tunnel_is_described()
+    {
+        // `up --project <name> --broker <address>` was built and documented nowhere, while the help said "--project joins
+        // one", which a machine reaching its projects through a tunnel refuses (review, lens 3, round 3, PR #122). The
+        // options are read from the help's own `parley up` block, so one added there is held here without a list.
+        var help = Help.ReplaceLineEndings("\n").Split('\n');
+        var at = Array.FindIndex(help, line => line.TrimStart().StartsWith("parley up [", StringComparison.Ordinal));
+
+        Assert.True(at >= 0, "the help has no `parley up` block");
+
+        var block = help.Skip(at).TakeWhile(line => line.Trim().Length > 0);
+        var options = block.SelectMany(line => FlagPattern().Matches(line).Select(flag => flag.Value))
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+
+        Assert.Contains("--keep-trying", options);
+        Assert.Contains("--broker", options);
+
+        var reference = RepositoryFile.Read(OptionsPage);
+
+        foreach (var option in options)
+        {
+            Assert.True(Names(reference, option), $"{OptionsPage} does not mention `parley up {option}`");
+        }
+
+        foreach (var page in new[] { "README.md", "docs/configuration.md", OptionsPage, "plugins/parley/commands/setup.md" })
+        {
+            Assert.True(
+                Regex.IsMatch(RepositoryFile.Read(page), @"parley up --project \S+\s+--broker"),
+                $"{page} does not show `parley up --project <name> --broker <address>`");
+        }
+    }
+
+    [Fact]
     public void The_install_options_that_move_repositories_are_declared_and_on_every_setup_page()
     {
         var declared = Declared("install.ps1").Concat(Declared("install.sh")).ToHashSet(StringComparer.Ordinal);

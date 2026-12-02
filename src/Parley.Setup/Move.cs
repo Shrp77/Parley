@@ -974,7 +974,7 @@ internal static partial class Move
 
         if (plan.Identity != planned.Identity)
         {
-            return "its identity changed since the plan. Run the plan again";
+            return "its identity changed since the plan. Run the move again";
         }
 
         if (plan.State is not MoveState.Movable)
@@ -984,7 +984,7 @@ internal static partial class Move
 
         if (!string.Equals(plan.Name, planned.Name, StringComparison.Ordinal))
         {
-            return "its name changed since the plan. Run the plan again";
+            return "its name changed since the plan. Run the move again";
         }
 
         // Only the addresses asked about may be recorded (FR-016). Re-planned under the hold, the file may now hold an address

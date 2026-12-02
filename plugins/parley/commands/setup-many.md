@@ -113,7 +113,8 @@ Enrolment prints this, and it is the part that has to be done in order:
    `node.json` sits beside the projects at the root, and this machine's one node starts every
    project's agents from it. A machine with agents and no broker of its own runs
    `parley autostart install --agent-only` instead, which starts `parley up --keep-trying` at
-   logon: one node that joins every project its agents are in.
+   logon: one node that joins every project its agents are in. `parley up --project <project>
+   --broker <address>` runs the agents of one project another machine's broker serves, alone.
 2. Each repository started by the enrolment, and **registered**. Enrolment starts them itself and
    reports which ones registered - one reported as *not registered yet* has not failed, it simply had not
    registered by the time the command stopped waiting. A session already open in a repository

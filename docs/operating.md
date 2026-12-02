@@ -710,8 +710,11 @@ repository file.
 A machine with no broker of its own runs its agents with `parley up`. With no project named, it
 is this machine's one node: it joins every project its agents are in, each at its own broker, as
 one process, so a checkout in two projects is still one running agent. `--project` joins one
-alone, and `--keep-trying` waits for a broker it cannot reach yet, such as one behind a tunnel
-that comes up later.
+project this machine describes, alone. For a project another machine's broker serves, name it and
+give the address: `parley up --project <name> --broker <address>`. That offers only the agents
+whose inclusion in that project records the same address, and names the ones it leaves out.
+`--keep-trying` waits for a broker it cannot reach yet, such as one behind a tunnel that comes up
+later. `--node-config <path>` reads a different Agents registry, as `PARLEY_NODE_CONFIG` does.
 
 `parley autostart install --agent-only` starts that node when you log in, as `parley up
 --keep-trying`. `parley autostart remove --agent-only` takes that entry away, and `parley

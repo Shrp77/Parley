@@ -208,10 +208,10 @@ public static class NodeCommand
                     ReportsTurns = true,
                 };
 
-                // **What this node can start for this project, which the repositories decide.**
-                // A catalogue entry says how to start a checkout and nothing about projects; each catalogued
-                // workspace declares what it answers to, and a name two of them claim is announced by
-                // neither.
+                // **What this node can start for this project, which this machine's Agents registry decides.**
+                // Each entry names the agent and the projects it is included in (SPEC.md §4.1.2), and a name two
+                // entries claim is announced by neither. A project joined at an address a person gave has already
+                // been narrowed to the inclusions that record it (OnlyAt).
                 var announceable = catalogue.Announceable(project);
 
                 request.StartableRoles.AddRange(announceable.Names);
