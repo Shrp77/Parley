@@ -1177,6 +1177,51 @@ public sealed class AnAgentsActsAreDecidedAcrossProjectsTests
     }
 
     [Fact]
+    public async Task Held_up_work_inside_a_project_left_out_of_the_list_stays_that_projects_and_never_lists_another()
+    {
+        // The page opens inside warehouse, whose project.json breaks after that first look. shop's orders is stalled. The
+        // refresh must not widen to every project and list orders under warehouse's name; it says warehouse was left out, and
+        // the link draws nothing (lens 1, pass 3 on PR 120).
+        using var console = new TwoProjectConsole { BreaksAfterFirstLook = true };
+        var now = DateTimeOffset.UtcNow;
+        console.Shop.Registry.Add(Row("orders@pc", now, Wire.AgentPresence.Startable));
+        Owe(console.Shop, 1, "billing@pc", "orders@pc", "refunds", now.AddMinutes(-30));
+        using var client = console.CreateClient();
+
+        await client.GetStringAsync(new Uri("/?tab=agents&project=warehouse&by=held", UriKind.Relative), Ct);
+        var held = WebUtility.HtmlDecode(await client.GetStringAsync(new Uri("/?tab=agents&project=warehouse&by=held&handler=HeldUp", UriKind.Relative), Ct));
+        var link = await client.GetStringAsync(new Uri("/?tab=agents&project=warehouse&by=held&handler=HeldCount", UriKind.Relative), Ct);
+
+        Assert.DoesNotContain("data-held-agent=\"orders@pc\"", held, StringComparison.Ordinal);
+        Assert.Contains("data-unlisted", held, StringComparison.Ordinal);
+        Assert.Contains("Nothing is held up in what could be read. Not every project could be read, so work there is not known.", held, StringComparison.Ordinal);
+        Assert.DoesNotContain("No held-up work matches these filters", held, StringComparison.Ordinal);
+        Assert.Equal(string.Empty, link.Trim());
+
+        // shop's own view still lists it, so the agent is there to be listed.
+        Assert.Contains("data-held-agent=\"orders@pc\"",
+            await client.GetStringAsync(new Uri("/?tab=agents&project=shop&by=held&handler=HeldUp", UriKind.Relative), Ct), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Held_up_work_inside_a_project_that_is_gone_says_so_and_never_lists_another()
+    {
+        using var console = new TwoProjectConsole();
+        var now = DateTimeOffset.UtcNow;
+        console.Shop.Registry.Add(Row("orders@pc", now, Wire.AgentPresence.Startable));
+        Owe(console.Shop, 1, "billing@pc", "orders@pc", "refunds", now.AddMinutes(-30));
+        using var client = console.CreateClient();
+
+        var held = WebUtility.HtmlDecode(await client.GetStringAsync(new Uri("/?tab=agents&project=gone&by=held&handler=HeldUp", UriKind.Relative), Ct));
+        var link = await client.GetStringAsync(new Uri("/?tab=agents&project=gone&by=held&handler=HeldCount", UriKind.Relative), Ct);
+
+        Assert.DoesNotContain("data-held-agent=\"orders@pc\"", held, StringComparison.Ordinal);
+        Assert.Contains("gone is not on this machine any more, so nothing is held up there.", held, StringComparison.Ordinal);
+        Assert.DoesNotContain("Every exchange an agent owes is being worked on", held, StringComparison.Ordinal);
+        Assert.Equal(string.Empty, link.Trim());
+    }
+
+    [Fact]
     public async Task Held_up_work_opened_inside_a_project_with_nothing_held_up_says_nothing_is_held_up()
     {
         // The project the page is in is where it is, not a filter the person chose.

@@ -176,7 +176,12 @@ public sealed record AgentOffers(
 
 /// <summary>Why an agent that owes work is drawn though nothing runs for it (feature 044).</summary>
 /// <param name="Owes">How many open exchanges wait on it, across the projects drawn.</param>
-/// <param name="Reason">Why nothing is doing them, as the console says it: <c>frozen</c>, <c>not running</c>, <c>idle</c>.</param>
+/// <param name="Reason">Why nothing is doing them, as the console says it, in the order they are tried: <c>left running by a
+/// node that is gone, Parley cannot tell whether it is working</c> and <c>open outside Parley, Parley cannot tell whether it is
+/// working</c> (each led by <c>frozen, </c> where a row is frozen), <c>frozen</c>, <c>stranded, its machine's node is gone</c>,
+/// <c>stopped, N permissions refused</c> (<c>1 permission</c> for one), <c>waiting on R</c> or <c>waiting on you</c> (with
+/// <c> and N more</c> for several), <c>running, whether it is working is not known</c>, <c>idle</c> and <c>not running</c>.
+/// Alarmed: frozen, stranded, stopped, idle and not running.</param>
 /// <param name="Mark">The console's mark for that state.</param>
 /// <param name="Alarm">Whether nothing will move the work on its own, so it is drawn as a stall and first. False for an agent
 /// waiting on somebody else, which is doing what it should, and for one whose turns nobody reports, which is not known.</param>

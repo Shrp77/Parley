@@ -119,9 +119,11 @@ public sealed record HeldUpAgent(WorkingAgent Agent, IReadOnlyList<HeldUpLine> L
 /// <param name="Unlisted">Whether the look at the projects that chose what to read left one out because it could not be read.</param>
 /// <param name="Outside">The projects outside the view's project that could not be read, or not in full. Whether an agent is
 /// stalled is decided across every project it serves, so one of them can change what the view lists.</param>
+/// <param name="NotFound">The project the view was opened inside when it is no longer found on this machine: left out of the
+/// list of projects, or gone. Null otherwise.</param>
 public sealed record HeldUpView(
     IReadOnlyList<HeldUpAgent> Agents, IReadOnlyList<ProjectProblem> Problems, DateTimeOffset Now, bool Filtered, bool Calm = false, bool Unlisted = false,
-    IReadOnlyList<ProjectProblem>? Outside = null)
+    IReadOnlyList<ProjectProblem>? Outside = null, string? NotFound = null)
 {
     /// <summary>The projects outside the view's project that could not be read, or not in full.</summary>
     public IReadOnlyList<ProjectProblem> NotReadOutside => Outside ?? [];
@@ -226,6 +228,10 @@ public sealed class IndexModel(BrokerDirectory directory, SeatBook seats) : Page
     /// it the view is every project's agents, to look at and filter.
     /// </remarks>
     public ProjectSettings? InProject { get; private set; }
+
+    /// <summary>The project Held-up work was opened inside when it is no longer found on this machine, left out of the list
+    /// of projects or gone; null otherwise.</summary>
+    public string? NotFoundProject { get; private set; }
 
     /// <summary>The projects the text filter leaves in.</summary>
     public IReadOnlyList<ProjectSettings> ShownProjects => [.. Projects.Where(Matches)];
@@ -582,9 +588,9 @@ public sealed class IndexModel(BrokerDirectory directory, SeatBook seats) : Page
 
         // Opened inside a project, the scope is where the page is, not a filter the person chose, so an empty view there says
         // nothing is held up rather than that nothing matches.
-        var filtered = (InProject is null && !string.IsNullOrEmpty(Scope)) || !string.IsNullOrWhiteSpace(Q);
+        var filtered = (InProject is null && NotFoundProject is null && !string.IsNullOrEmpty(Scope)) || !string.IsNullOrWhiteSpace(Q);
 
-        return Partial("_HeldUp", new HeldUpView(agents, problems, now, filtered, calm, unlisted, outside));
+        return Partial("_HeldUp", new HeldUpView(agents, problems, now, filtered, calm, unlisted, outside, NotFoundProject));
     }
 
     /// <summary>How many agents are holding up work, for the By state view's link to Held-up work.</summary>
@@ -600,7 +606,8 @@ public sealed class IndexModel(BrokerDirectory directory, SeatBook seats) : Page
         var (agents, problems, outside, _, unlisted) = await HeldUpAsync(calm: false).ConfigureAwait(false);
         var unread = problems.Count > 0 || outside.Count > 0 || unlisted;
 
-        if (agents.Count == 0)
+        // A project no longer found has nothing of its own to count, and a link would open a view of no project.
+        if (agents.Count == 0 || NotFoundProject is not null)
         {
             return Content(string.Empty, "text/html");
         }
@@ -634,6 +641,15 @@ public sealed class IndexModel(BrokerDirectory directory, SeatBook seats) : Page
     private async Task<(List<HeldUpAgent> Agents, List<ProjectProblem> Problems, List<ProjectProblem> Outside, DateTimeOffset Now, bool Unlisted)> HeldUpAsync(bool calm)
     {
         ScopeToTheProjectItIsIn();
+
+        // Opened inside a project that is no longer found, left out of the list or gone, the view stays that project's, as the
+        // graph keeps a chosen project that was left out: widening to every project would list other projects' work under its
+        // name (lens 1, pass 3 on PR 120). Only a name in the grammar is kept, so nothing else is ever drawn as one.
+        if (AgentsTab && InProject is null && ProjectName.TryCreate(Request.Query["project"].ToString(), out var asked))
+        {
+            NotFoundProject = asked.Value;
+            Scope = asked.Value;
+        }
 
         var now = DateTimeOffset.UtcNow;
         var (inputs, unlisted) = await WorkReading.ReadAsync(directory, now, HttpContext.RequestAborted).ConfigureAwait(false);

@@ -32,7 +32,13 @@
         ? $"A project outside this view, {names}, could not be read, so this view may be missing work."
         : $"Projects outside this view, {names}, could not be read, so this view may be missing work.")</p>
 }
-@if (alarmed.Count == 0)
+@if (Model.NotFound is { } gone && !Model.Unlisted)
+{
+    @* Opened inside a project that is simply gone: nothing can be held up there, and nothing of another project is listed in
+       its place. *@
+    <p class="held-none" role="status" data-held-none data-held-gone>@Parley.Client.Views.WorkNow.ProblemLine(gone) is not on this machine any more, so nothing is held up there.</p>
+}
+else if (alarmed.Count == 0)
 {
     @* With a project that could not be read, or one the list of projects left out, nothing can be said of it: the sentence
        speaks only of what was read, filtered or not. *@
