@@ -233,8 +233,8 @@ For each repository, enrolling:
 
 1. Mints `parleyAgentId` if the file has none, and adds the plain `parley` entry if it has none,
    leaving every other server as it was. A file that already has both is not written. A `parley`
-   entry that runs the adapter with anything extra (arguments, other settings in `env`, or another
-   program) is replaced by the plain entry, and a `PARLEY_` setting the adapter refuses is taken out.
+   entry that runs the adapter with anything extra (arguments or other settings in `env`) is
+   replaced by the plain entry, and a `PARLEY_` setting the adapter refuses is taken out.
    The plan says so before anything is written. This keeps the entry from starting something you
    did not enrol.
 2. Records the agent in this machine's registry, under one name. That is the consent to start it:

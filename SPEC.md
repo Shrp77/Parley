@@ -545,10 +545,15 @@ project and no words. A project that is not one of this agent's is refused. `pro
 never says who the caller is.
 
 **One project's failure stays in that project.** A broker that is down, refuses the agent or has retired it stops
-that connection. Acts there are refused with the reason, and the agent's other projects carry on.
+that connection. Acts there are refused with the reason, and the agent's other projects carry on. A connection
+the broker refused or retired is asked again once a minute, so an agent a person reinstates rejoins with no restart.
 
 **A change to the registry reaches a running adapter within a minute**, with no restart: a new inclusion connects,
-a withdrawn one disconnects, and a changed line reattaches that one connection. Withdrawing removes only this
+a withdrawn one disconnects, and a changed line reattaches that one connection. The new connection attaches before
+the old one closes, and the old one closes only once every act that chose it has answered, so the broker never sees
+the agent with no session there (which would hand back the work it had collected) and no act is cut off. A project
+whose own file on this machine cannot be read keeps the connection it has until the file reads; no other project
+waits for it. Withdrawing removes only this
 machine's inclusion in that project and holds until a person adds it again. Work the agent still owes there stays
 open and is flagged to the person as for any agent that has gone away (§6); nothing times out. Added again, it is the
 same agent with the same conversations.
@@ -3602,6 +3607,9 @@ never says who the caller is.
 - **A project whose connection has stopped** (its broker cannot be reached, the agent is retired there, or this machine
   withdrew it) is refused with that reason. The caller's other projects are unaffected, and a collection or a listing
   reports the stopped project beside what the others returned.
+- **A call whose connection was lost after it went** is reported as `outcomeunknown`, never as nothing sent: the
+  broker may have recorded it, so the caller looks before sending it again. A call that never reached the broker sent
+  nothing and says so.
 
 **One collection carries one project's messages.** `inbox()` with no project drains the first project in turn that has
 messages, and asks each of the others how much is waiting without taking any of it. Each broker bounds what one

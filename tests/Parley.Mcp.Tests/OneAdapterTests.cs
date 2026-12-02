@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Text.Json.Nodes;
 using Microsoft.Data.Sqlite;
 using Parley.Broker;
@@ -781,6 +782,268 @@ public sealed class OneAdapterTests : IDisposable
         Assert.Equal("beta", refused["project"]!.GetValue<string>());
     }
 
+    // ---- a link the registry moves on from (review, round 10, PR #122) ----
+
+    [Fact]
+    public async Task A_changed_line_hands_back_none_of_the_work_the_agent_already_collected()
+    {
+        // The old link was stopped before the new one attached, so the broker saw no session and handed back every exchange
+        // collected and not answered: ten rounds out of ten. Now the new one attaches first.
+        await using var acme = await LoopbackBroker.StartAsync();
+        var options = Included(("acme", acme.Address, "Line 0."));
+
+        await using var links = await AdapterLinks.StartAsync(options, Look, Ct);
+        await using var ordersInAcme = await OrdersAsync(acme, "acme");
+
+        await new ParleyTools(ordersInAcme, OrdersOptions).RequestAsync(Infra.Value, "Which subnet?", cancellationToken: Ct);
+
+        Assert.Equal(1, MessagesIn(await new ParleyTools(links).InboxAsync(cancellationToken: Ct)));
+
+        for (var round = 1; round <= 10; round++)
+        {
+            var line = $"Line {round}.";
+
+            _rig.Include(options.Identity, "acme", acme.Address, line);
+
+            await Eventually(() => acme.OwnsOf(Infra) == line && acme.Runtime.SessionsFor(Infra) == 1);
+
+            Assert.Equal(0, links.Projects.Single().Link!.Attached.ExchangesRedelivered);
+            Assert.Equal(0, MessagesIn(await new ParleyTools(links).InboxAsync(cancellationToken: Ct)));
+        }
+    }
+
+    [Fact]
+    public async Task Requests_under_way_while_a_line_changes_each_go_once_and_say_so()
+    {
+        // The old link was disposed under calls in flight: requests the broker recorded were reported as not sent, and some
+        // met no link at all. Every act now finishes on the link it chose, and none meets a moment with none.
+        await using var acme = await LoopbackBroker.StartAsync();
+        var options = Included(("acme", acme.Address, "Line 0."));
+
+        await using var links = await AdapterLinks.StartAsync(options, Look, Ct);
+        await using var ordersInAcme = await OrdersAsync(acme, "acme");
+
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+        var replies = new ConcurrentBag<JsonNode>();
+        var asked = 0;
+
+        var workers = Enumerable.Range(0, 8).Select(_ => Task.Run(
+            async () =>
+            {
+                while (!stop.IsCancellationRequested)
+                {
+                    replies.Add(await new ParleyTools(links).RequestAsync(
+                        OrdersOptions.Agent.Value, $"Which subnet, {Interlocked.Increment(ref asked)}?", cancellationToken: Ct));
+                }
+            },
+            Ct)).ToList();
+
+        for (var round = 1; round <= 5; round++)
+        {
+            var line = $"Line {round}.";
+
+            _rig.Include(options.Identity, "acme", acme.Address, line);
+
+            await Eventually(() => acme.OwnsOf(Infra) == line);
+        }
+
+        await stop.CancelAsync();
+        await Task.WhenAll(workers);
+
+        Assert.NotEmpty(replies);
+        Assert.All(replies, reply => Assert.True(reply["ok"]!.GetValue<bool>(), reply.ToJsonString()));
+        Assert.Equal(replies.Count, acme.MessageCount());
+    }
+
+    [Fact]
+    public async Task Collections_under_way_while_a_line_changes_lose_nothing()
+    {
+        // A collection whose drain had taken the messages threw when its link closed under the count that follows, and the
+        // messages were lost. Every message sent reaches the agent.
+        await using var acme = await LoopbackBroker.StartAsync();
+        var options = Included(("acme", acme.Address, "Line 0."));
+
+        await using var links = await AdapterLinks.StartAsync(options, Look, Ct);
+        await using var ordersInAcme = await OrdersAsync(acme, "acme");
+
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+        var sent = new ConcurrentBag<long>();
+        var asked = 0;
+        var received = new ConcurrentDictionary<long, bool>();
+
+        async Task CollectAsync()
+        {
+            var said = await new ParleyTools(links).InboxAsync(cancellationToken: Ct);
+
+            Assert.True(said["refused"] is null, said.ToJsonString());
+
+            foreach (var message in said["messages"]?.AsArray() ?? [])
+            {
+                received[message!["exchange_id"]!.GetValue<long>()] = true;
+            }
+        }
+
+        var sending = Task.Run(
+            async () =>
+            {
+                while (!stop.IsCancellationRequested)
+                {
+                    var request = await new ParleyTools(ordersInAcme, OrdersOptions).RequestAsync(
+                        Infra.Value, $"Which subnet, {Interlocked.Increment(ref asked)}?", cancellationToken: Ct);
+
+                    sent.Add(request["exchange_id"]!.GetValue<long>());
+                }
+            },
+            Ct);
+
+        var collecting = Enumerable.Range(0, 4).Select(_ => Task.Run(
+            async () =>
+            {
+                while (!stop.IsCancellationRequested)
+                {
+                    await CollectAsync();
+                }
+            },
+            Ct)).ToList();
+
+        for (var round = 1; round <= 5; round++)
+        {
+            var line = $"Line {round}.";
+
+            _rig.Include(options.Identity, "acme", acme.Address, line);
+
+            await Eventually(() => acme.OwnsOf(Infra) == line);
+        }
+
+        await stop.CancelAsync();
+        await Task.WhenAll([sending, .. collecting]);
+
+        await Eventually(() => acme.Runtime.SessionsFor(Infra) == 1);
+        await CollectAsync();
+
+        Assert.NotEmpty(sent);
+        Assert.Equal(sent.Order(), received.Keys.Order());
+    }
+
+    [Fact]
+    public async Task A_collection_whose_link_closed_after_its_drain_still_hands_over_what_it_took()
+    {
+        // The count after a drain caught only a transport failure, so a link closed under it threw and the drained messages
+        // never reached the agent.
+        await using var acme = await LoopbackBroker.StartAsync();
+        var link = await BrokerLink.StartAsync(OrdersOptions, new LinkTarget("acme", acme.Address, null), Ct);
+        var told = 0;
+
+        link.Collected += (_, _) => told++;
+
+        await link.DisposeAsync();
+        await link.CollectedAsync(Ct);
+        await link.CollectedAsync(new CancellationToken(canceled: true));
+
+        Assert.Equal(2, told);
+        Assert.Equal(0, link.Waiting.MessagesWaiting);
+    }
+
+    [Fact]
+    public async Task A_send_cut_off_before_its_answer_is_not_said_to_have_sent_nothing()
+    {
+        // Whether a call that went and was cut off was recorded is not known, so the agent is told to look, never that
+        // nothing was sent.
+        await using var acme = await LoopbackBroker.StartAsync();
+        var options = Included(("acme", acme.Address, null));
+
+        await using var links = await AdapterLinks.StartAsync(options, Look, Ct);
+        await using var ordersInAcme = await OrdersAsync(acme, "acme");
+
+        var said = await new ParleyTools(links).RequestAsync(
+            OrdersOptions.Agent.Value, "Which subnet?", cancellationToken: new CancellationToken(canceled: true));
+
+        Assert.Equal("outcomeunknown", said["refused"]!.GetValue<string>());
+        Assert.DoesNotContain("othing was sent", said["why"]!.GetValue<string>(), StringComparison.Ordinal);
+        Assert.Contains("not known", said["why"]!.GetValue<string>(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task An_agent_reinstated_after_its_retirement_rejoins_without_a_restart()
+    {
+        // A retired or refused project was never asked again, though its reason told the agent a person reinstates it.
+        await using var acme = await LoopbackBroker.StartAsync();
+        var options = Included(("acme", acme.Address, null));
+
+        await acme.RegisterAndRetireAsync(options, "acme");
+
+        await using var links = await AdapterLinks.StartAsync(options, Look, Ct);
+
+        var retired = links.Projects.Single();
+
+        Assert.Equal(LinkState.Retired, retired.State);
+        Assert.Contains("asks again every", retired.Reason, StringComparison.Ordinal);
+
+        await acme.ReinstateAsync(Infra);
+
+        await Eventually(() => links.Projects.Single().State == LinkState.Attached);
+        Assert.Equal(1, acme.Runtime.SessionsFor(Infra));
+    }
+
+    [Fact]
+    public async Task A_broken_folder_elsewhere_under_the_projects_holds_back_no_change_to_this_agents_projects()
+    {
+        // Any folder left out of the projects directory made the whole read unclean, and the adapter stopped following the
+        // registry for every project. Only a project whose own file does not read is held back.
+        await using var acme = await LoopbackBroker.StartAsync();
+        await using var beta = await LoopbackBroker.StartAsync();
+        await using var gamma = await LoopbackBroker.StartAsync();
+
+        _rig.Name("acme", acme.Address);
+        _rig.Name("beta", beta.Address);
+        _rig.Name("gamma", gamma.Address);
+
+        var stray = Directory.CreateDirectory(Path.Combine(ProjectFolder.ProjectsIn(_rig.Root), "Not_A_Name")).FullName;
+
+        File.WriteAllText(Path.Combine(stray, ProjectFolder.ConfigurationFileName), "{}");
+
+        var options = Included(("acme", null, null), ("beta", null, null));
+
+        await using var links = await AdapterLinks.StartAsync(options, Look, Ct);
+
+        Assert.All(links.Projects, project => Assert.Equal(LinkState.Attached, project.State));
+
+        _rig.Withdraw(options.Identity, "beta");
+
+        await Eventually(() => links.Projects.All(project => project.Project != "beta") && beta.Runtime.SessionsFor(Infra) == 0);
+
+        _rig.Include(options.Identity, "gamma", null);
+
+        await Eventually(() => gamma.Runtime.SessionsFor(Infra) == 1);
+        Assert.Equal(1, acme.Runtime.SessionsFor(Infra));
+    }
+
+    [Fact]
+    public async Task A_project_whose_own_file_does_not_read_keeps_its_link_and_the_others_follow_the_registry()
+    {
+        await using var acme = await LoopbackBroker.StartAsync();
+        await using var beta = await LoopbackBroker.StartAsync();
+
+        _rig.Name("acme", acme.Address);
+        _rig.Name("beta", beta.Address);
+
+        var options = Included(("acme", null, null), ("beta", null, null));
+
+        await using var links = await AdapterLinks.StartAsync(options, Look, Ct);
+        var held = links.Projects.Single(project => project.Project == "acme").Link;
+
+        // acme's own file, half-written; beta withdrawn meanwhile.
+        File.WriteAllText(Path.Combine(ProjectFolder.ProjectsIn(_rig.Root), "acme", ProjectFolder.ConfigurationFileName), "{ half");
+        _rig.Withdraw(options.Identity, "beta");
+
+        await Eventually(() => beta.Runtime.SessionsFor(Infra) == 0);
+
+        Assert.Same(held, links.Projects.Single(project => project.Project == "acme").Link);
+        Assert.Equal(1, acme.Runtime.SessionsFor(Infra));
+    }
+
+    private static int MessagesIn(JsonNode said) => said["messages"]?.AsArray().Count ?? 0;
+
     private static ServerOptions OrdersOptions => new(AgentName.Create("orders@" + TestMachine.Name), "test-model", null);
 
     /// <summary>Attaches another agent, orders, in one project, as its own adapter would.</summary>
@@ -863,10 +1126,13 @@ public sealed class OneAdapterTests : IDisposable
         public async Task RetireAsync(AgentName agent) =>
             Assert.Equal(1, await new AgentRepository(_connection).RetireAsync(agent, Ct));
 
+        public async Task ReinstateAsync(AgentName agent) =>
+            Assert.Equal(1, await new AgentRepository(_connection).ReinstateAsync(agent, Ct));
+
         /// <summary>Attaches the agent once, so it has a row here, then retires it, as a person would.</summary>
-        public async Task RegisterAndRetireAsync(ServerOptions options)
+        public async Task RegisterAndRetireAsync(ServerOptions options, string project = "beta")
         {
-            await using (await BrokerLink.StartAsync(options, new LinkTarget("beta", Address, null), Ct))
+            await using (await BrokerLink.StartAsync(options, new LinkTarget(project, Address, null), Ct))
             {
             }
 

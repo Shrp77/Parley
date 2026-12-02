@@ -96,13 +96,13 @@ public sealed class ParleyTools
 
     /// <summary>Chooses the one project an act goes to, from what the agent named.</summary>
     /// <param name="project">The tool's <c>project</c> argument.</param>
-    /// <returns>The project and its link, or why there is none.</returns>
+    /// <returns>The project and its link, or why there is none; held until disposed, which every tool does when it answers.</returns>
     private LinkChoice Choose(string? project) => _links.Choose(project);
 
     /// <summary>Chooses every project a collection or a listing reads, from what the agent named.</summary>
     /// <param name="project">The tool's <c>project</c> argument.</param>
-    /// <returns>One choice per project read.</returns>
-    private IReadOnlyList<LinkChoice> ChooseEach(string? project) => _links.ChooseEach(project);
+    /// <returns>One choice per project read, held as <see cref="Choose"/>'s is.</returns>
+    private LinkChoices ChooseEach(string? project) => _links.ChooseEach(project);
 
     /// <summary>Says the project a result belongs to, first, unless it already says.</summary>
     /// <param name="choice">The project chosen.</param>
@@ -191,7 +191,7 @@ public sealed class ParleyTools
         [Description(ProjectArgument)] string? project = null,
         CancellationToken cancellationToken = default)
     {
-        var choice = Choose(project);
+        using var choice = Choose(project);
 
         return choice.Link is { } link
             ? Named(choice, await RequestInAsync(link, to, ask, conversation_id, responder_model, cancellationToken).ConfigureAwait(false))
@@ -300,7 +300,7 @@ public sealed class ParleyTools
         [Description(ProjectArgument)] string? project = null,
         CancellationToken cancellationToken = default)
     {
-        var choice = Choose(project);
+        using var choice = Choose(project);
 
         return choice.Link is { } link
             ? Named(choice, await ClarifyInAsync(link, exchange_id, text, responder_model, settles, cancellationToken).ConfigureAwait(false))
@@ -414,7 +414,7 @@ public sealed class ParleyTools
         [Description(ProjectArgument)] string? project = null,
         CancellationToken cancellationToken = default)
     {
-        var choice = Choose(project);
+        using var choice = Choose(project);
 
         return choice.Link is { } link
             ? Named(
@@ -632,7 +632,7 @@ public sealed class ParleyTools
         [Description(EveryProjectArgument)] string? project = null,
         CancellationToken cancellationToken = default)
     {
-        var choices = ChooseEach(project);
+        using var choices = ChooseEach(project);
 
         if (choices is [{ Link: null } only])
         {
@@ -759,7 +759,7 @@ public sealed class ParleyTools
         [Description(ProjectArgument)] string? project = null,
         CancellationToken cancellationToken = default)
     {
-        var choice = Choose(project);
+        using var choice = Choose(project);
 
         return choice.Link is { } link
             ? Named(choice, await ProposeRoadmapInAsync(link, title, items, conversation_id, revises, cancellationToken).ConfigureAwait(false))
@@ -875,7 +875,7 @@ public sealed class ParleyTools
         [Description(BackgroundProjectArgument)] string? project = null,
         CancellationToken cancellationToken = default)
     {
-        var choice = Choose(project);
+        using var choice = Choose(project);
 
         return choice.Link is { } through
             ? Named(choice, await DescribeBackgroundInAsync(through, task_id, name, description, link, cancellationToken).ConfigureAwait(false))
@@ -958,7 +958,7 @@ public sealed class ParleyTools
         [Description(EveryProjectArgument)] string? project = null,
         CancellationToken cancellationToken = default)
     {
-        var choices = ChooseEach(project);
+        using var choices = ChooseEach(project);
 
         if (choices is [var only])
         {
@@ -1074,7 +1074,7 @@ public sealed class ParleyTools
         [Description(ProjectArgument)] string? project = null,
         CancellationToken cancellationToken = default)
     {
-        var choice = Choose(project);
+        using var choice = Choose(project);
 
         return choice.Link is { } link
             ? Named(choice, await ReadExchangeInAsync(link, exchange_id, after, cancellationToken).ConfigureAwait(false))
@@ -1189,7 +1189,7 @@ public sealed class ParleyTools
         [Description(ProjectArgument)] string? project = null,
         CancellationToken cancellationToken = default)
     {
-        var choice = Choose(project);
+        using var choice = Choose(project);
 
         return choice.Link is { } link
             ? Named(
@@ -1337,7 +1337,7 @@ public sealed class ParleyTools
         [Description(ProjectArgument)] string? project = null,
         CancellationToken cancellationToken = default)
     {
-        var choice = Choose(project);
+        using var choice = Choose(project);
 
         return choice.Link is { } link
             ? Named(choice, await FilePlaceInAsync(link, path, name, conversation_id, cancellationToken).ConfigureAwait(false))
@@ -1572,7 +1572,7 @@ public sealed class ParleyTools
         [Description(ProjectArgument)] string? project = null,
         CancellationToken cancellationToken = default)
     {
-        var choice = Choose(project);
+        using var choice = Choose(project);
 
         return choice.Link is { } link
             ? Named(
@@ -1837,7 +1837,7 @@ public sealed class ParleyTools
         [Description(ProjectArgument)] string? project = null,
         CancellationToken cancellationToken = default)
     {
-        var choice = Choose(project);
+        using var choice = Choose(project);
 
         return choice.Link is { } link
             ? Named(choice, await FileListInAsync(link, conversation_id, page_size, page_token, cancellationToken).ConfigureAwait(false))
@@ -1923,7 +1923,7 @@ public sealed class ParleyTools
         [Description(ProjectArgument)] string? project = null,
         CancellationToken cancellationToken = default)
     {
-        var choice = Choose(project);
+        using var choice = Choose(project);
 
         return choice.Link is { } link
             ? Named(choice, await FileRemoveInAsync(link, names, conversation_id, cancellationToken).ConfigureAwait(false))
@@ -1996,7 +1996,7 @@ public sealed class ParleyTools
         [Description(ProjectArgument)] string? project = null,
         CancellationToken cancellationToken = default)
     {
-        var choice = Choose(project);
+        using var choice = Choose(project);
 
         return choice.Link is { } link
             ? Named(choice, await ConcludeInAsync(link, conversation_id, finished, cancellationToken).ConfigureAwait(false))
@@ -2237,8 +2237,65 @@ public sealed class ParleyTools
     /// Internal counts as unreachable because the broker never sets it: a connection torn down during the
     /// handshake resolves to Internal, and what the client has to say about a socket is not for an agent.
     /// </para>
+    /// <para>
+    /// <b>"Nothing was sent" only when it is known.</b> A call that never reached the broker sent nothing. One cut off after
+    /// it went, cancelled or timed out or its connection lost, may have been recorded, so it is said to be unknown and the
+    /// agent is told to look before sending it again: the reviewer saw requests reported as not sent that the broker had
+    /// recorded (review, round 10, PR #122).
+    /// </para>
     /// </remarks>
     private static JsonNode Unreachable(RpcException failure, bool sends = true) =>
+        sends && OutcomeUnknown(failure)
+            ? new JsonObject
+            {
+                ["ok"] = false,
+                ["refused"] = "outcomeunknown",
+                ["why"] =
+                    "The connection to Parley's broker ended before it answered, so whether this was done is not known. " +
+                    "Look before doing it again: parley_inbox and parley_search_history show what you have sent and what " +
+                    "came back, and sending it again without looking may send it twice."
+            }
+            : Answered(failure, sends);
+
+    /// <summary>Whether a call may have reached the broker and been acted on, though no answer came back.</summary>
+    /// <param name="failure">What the transport said.</param>
+    /// <returns>True unless the broker answered with a refusal, or the call is known never to have left this machine.</returns>
+    private static bool OutcomeUnknown(RpcException failure) =>
+        failure.StatusCode is StatusCode.Cancelled or StatusCode.DeadlineExceeded or StatusCode.Unknown
+            or StatusCode.Aborted or StatusCode.DataLoss or StatusCode.Internal or StatusCode.Unavailable
+        && !NeverConnected(failure);
+
+    /// <summary>Whether a failure is a connection that was never made, so the call never left this machine.</summary>
+    /// <param name="failure">What the transport said.</param>
+    /// <returns>True when the transport could not connect at all.</returns>
+    /// <remarks>
+    /// The client says so in three ways: its balancer's "Error connecting to subchannel.", which it gives only for a
+    /// connection that was not made; a socket refusing; or the connect timing out.
+    /// </remarks>
+    private static bool NeverConnected(RpcException failure)
+    {
+        if (string.Equals(failure.Status.Detail, "Error connecting to subchannel.", StringComparison.Ordinal))
+        {
+            return true;
+        }
+
+        for (var cause = failure.Status.DebugException; cause is not null; cause = cause.InnerException)
+        {
+            if (cause is System.Net.Sockets.SocketException or TimeoutException
+                || cause is System.Net.Http.HttpRequestException { HttpRequestError: System.Net.Http.HttpRequestError.ConnectionError })
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>The broker's own refusal, or that it could not be reached at all.</summary>
+    /// <param name="failure">What the transport said.</param>
+    /// <param name="sends">Whether the call sends something.</param>
+    /// <returns>The refusal.</returns>
+    private static JsonNode Answered(RpcException failure, bool sends) =>
         failure.StatusCode is StatusCode.Unavailable or StatusCode.Internal || string.IsNullOrWhiteSpace(failure.Status.Detail)
             ? new JsonObject
             {

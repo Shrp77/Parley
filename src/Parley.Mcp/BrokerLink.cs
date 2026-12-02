@@ -57,8 +57,15 @@ public sealed class BrokerLink : IAsyncDisposable
     private readonly Wire.AttachRequest _request;
     private readonly Task _pump;
 
+    private readonly Lock _using = new();
+
     private AsyncServerStreamingCall<Wire.Event> _stream;
     private int _disposed;
+
+    // Acts that chose this link and have not finished, and whether it is to close once they have. Under _using.
+    private int _acts;
+    private bool _retiring;
+    private TaskCompletionSource? _idle;
 
     private BrokerLink(
         GrpcChannel channel,
@@ -145,9 +152,16 @@ public sealed class BrokerLink : IAsyncDisposable
     /// <param name="cancellationToken">Cancels the read.</param>
     /// <returns>A task that completes when <see cref="Collected"/> has been raised.</returns>
     /// <remarks>
+    /// <para>
     /// Best effort. The read is one more call to a broker that has just answered the drain; if it fails, the counts are
     /// taken as empty rather than left as they were, because a stale count read as new mail is a turn spent finding
     /// nothing, and the broker's next notice corrects either.
+    /// </para>
+    /// <para>
+    /// <b>Never throws for the count</b>, whatever stops it: a link closed under it, or the call cancelled. The drain before
+    /// it has already taken the messages, so a throw here lost them; they reach the agent without the count instead
+    /// (review, round 10, PR #122).
+    /// </para>
     /// </remarks>
     public async Task CollectedAsync(CancellationToken cancellationToken = default)
     {
@@ -157,12 +171,79 @@ public sealed class BrokerLink : IAsyncDisposable
                 new Wire.WaitingRequest { Agent = Agent.Value }, cancellationToken: cancellationToken)
                 .ConfigureAwait(false);
         }
-        catch (RpcException)
+        catch (Exception uncounted) when (uncounted is RpcException or ObjectDisposedException
+                                              or OperationCanceledException or InvalidOperationException)
         {
             Waiting = new Wire.Notice();
         }
 
         Collected?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>Notes one more act going through this link, unless it is closing.</summary>
+    /// <returns>True when the act may go through it; false once <see cref="RetireAsync"/> has begun.</returns>
+    /// <remarks>Called by <see cref="AdapterLinks.Choose"/> under its own lock, while the link is still its project's.</remarks>
+    internal bool Enter()
+    {
+        lock (_using)
+        {
+            if (_retiring)
+            {
+                return false;
+            }
+
+            _acts++;
+
+            return true;
+        }
+    }
+
+    /// <summary>Notes that one act <see cref="Enter"/> let through has finished.</summary>
+    internal void Leave()
+    {
+        TaskCompletionSource? idle = null;
+
+        lock (_using)
+        {
+            _acts--;
+
+            if (_retiring && _acts == 0)
+            {
+                idle = _idle;
+            }
+        }
+
+        _ = idle?.TrySetResult();
+    }
+
+    /// <summary>Closes this link once every act that chose it has finished, letting no new one choose it.</summary>
+    /// <returns>A task that completes when it is closed.</returns>
+    /// <remarks>
+    /// <b>A call is never cut off by its own adapter.</b> Closing a link under a call made the broker record a request the
+    /// agent was told was not sent, and lost what a collection had just taken (review, round 10, PR #122). What the registry
+    /// moved on from waits here, so the act finishes on the link it began on.
+    /// </remarks>
+    public async Task RetireAsync()
+    {
+        Task idle;
+
+        lock (_using)
+        {
+            _retiring = true;
+
+            if (_acts == 0)
+            {
+                idle = Task.CompletedTask;
+            }
+            else
+            {
+                _idle ??= new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                idle = _idle.Task;
+            }
+        }
+
+        await idle.ConfigureAwait(false);
+        await DisposeAsync().ConfigureAwait(false);
     }
 
     /// <summary>
