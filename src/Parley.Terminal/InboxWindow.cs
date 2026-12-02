@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.Globalization;
 using Parley.Client.Rendering;
 using Parley.Client.Seating;
+using Parley.Core;
 using Terminal.Gui.App;
 using Terminal.Gui.Input;
 using Terminal.Gui.ViewBase;
@@ -40,6 +41,9 @@ internal sealed class InboxWindow : TableDialog<InboxWindow>, IKeyTable<InboxWin
 
     private readonly ListView _list = Lists.Filling();
 
+    /// <summary>The rows under the list that say what marking a to-do done sends and agrees to.</summary>
+    private const int HintRows = 4;
+
     internal InboxWindow(string project, InboxReading reading)
     {
         ArgumentNullException.ThrowIfNull(reading);
@@ -56,6 +60,7 @@ internal sealed class InboxWindow : TableDialog<InboxWindow>, IKeyTable<InboxWin
         }
 
         _list.SetSource(_lines);
+        _list.Height = Dim.Fill(HintRows);
         _list.Accepting += (_, args) =>
         {
             args.Handled = true;
@@ -66,7 +71,21 @@ internal sealed class InboxWindow : TableDialog<InboxWindow>, IKeyTable<InboxWin
             }
         };
 
-        Add(_list);
+        // Alt+d sends at once, with no list to describe it, so what it sends and what it agrees to are said here, before the
+        // press: on the last thing the person owes there it is their yes to a vote to close (SPEC.md §5.0). The vote comes
+        // first and the whole fits its rows at sixty columns, so a narrow terminal cuts nothing a person must read.
+        var hint = new Plain
+        {
+            Text = $"{ResultTodos.AgreesToCloseShort} {Table.Label(MarkDoneTitle)}",
+            X = 0,
+            Y = Pos.AnchorEnd(HintRows),
+            Width = Dim.Fill(),
+            Height = HintRows,
+        };
+
+        hint.TextFormatter.WordWrap = true;
+
+        Add(_list, hint);
     }
 
     /// <summary>Raised with the row Enter was pressed on.</summary>
@@ -74,6 +93,12 @@ internal sealed class InboxWindow : TableDialog<InboxWindow>, IKeyTable<InboxWin
 
     /// <summary>Raised with the row a follow-up is asked for on.</summary>
     internal event EventHandler<InboxRow>? FollowingUp;
+
+    /// <summary>Raised with the to-do row the person marks done.</summary>
+    internal event EventHandler<InboxRow>? MarkingDone;
+
+    /// <summary>The mark-done command's name here, saying what it sends, since there is no list to say it.</summary>
+    internal static readonly string MarkDoneTitle = $"Mark this to-do done (sends “{ResultTodos.DoneWords}”)";
 
     /// <summary>Every line this dialog shows.</summary>
     internal IReadOnlyList<string> Shown => _lines;
@@ -126,7 +151,9 @@ internal sealed class InboxWindow : TableDialog<InboxWindow>, IKeyTable<InboxWin
     {
         var where = row.Standing is { } standing
             ? standing.Chip + (standing.FlagWords is { } flag ? $", {flag}" : string.Empty)
-            : row.Ended is { } ended ? ended.Words : "owes you an answer";
+            : row.Ended is { } ended ? ended.Words
+            : row.TodoFrom is { } raisedBy ? $"to do for you, from the Result of exchange #{raisedBy.ToString(CultureInfo.InvariantCulture)}"
+            : "owes you an answer";
 
         var said = row.Last is { } last ? Preview(last.PayloadJson) : "its words were removed by retention";
         var when = row.MovedUtc.ToLocalTime().ToString("d MMM HH:mm", CultureInfo.InvariantCulture);
@@ -166,6 +193,18 @@ internal sealed class InboxWindow : TableDialog<InboxWindow>, IKeyTable<InboxWin
                     }
                 }),
                 dialog => dialog.Selected is { FollowUp: true }),
+            new(
+                KeyContext.InboxDialog,
+                Shell.MarkDoneKey,
+                MarkDoneTitle,
+                KeyCommand.Doing<InboxWindow>(dialog =>
+                {
+                    if (dialog.Selected is { CanMarkDone: true } row)
+                    {
+                        dialog.MarkingDone?.Invoke(dialog, row);
+                    }
+                }),
+                dialog => dialog.Selected is { CanMarkDone: true }),
         ],
         [
             new(KeyContext.InboxDialog, Key.Enter, "open its conversation"),

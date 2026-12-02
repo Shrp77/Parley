@@ -810,11 +810,15 @@ public sealed partial class ConversationMoveRepository(SqliteConnection connecti
                 transaction,
                 cancellationToken: cancellationToken)).ConfigureAwait(false)).ToList();
 
-    /// <summary>What was given, with every other member of any group among it.</summary>
+    /// <summary>What was given, with every other member of any Request to a role among it.</summary>
+    /// <remarks>
+    /// Only a role's group binds (<see cref="RequestGroups.IsRole"/>): the to-dos one Result handed the person share a group
+    /// and move one at a time (SPEC.md §5.0, §5.3).
+    /// </remarks>
     private async Task<List<ExchangeFacts>> ExpandGroupsAsync(
         string source, List<ExchangeFacts> rows, SqliteTransaction? transaction, CancellationToken cancellationToken)
     {
-        var groups = rows.Where(r => r.RequestGroup is not null).Select(r => r.RequestGroup!).Distinct(StringComparer.Ordinal).ToList();
+        var groups = rows.Where(r => RequestGroups.IsRole(r.RequestGroup)).Select(r => r.RequestGroup!).Distinct(StringComparer.Ordinal).ToList();
 
         if (groups.Count == 0)
         {

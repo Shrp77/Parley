@@ -19,6 +19,19 @@ namespace Parley.Client.Seating;
 /// </remarks>
 public sealed record Delivered(Message Message)
 {
+    /// <summary>For a to-do (SPEC.md §5.3), the exchange whose Result handed it to the person; null otherwise.</summary>
+    /// <value>Read from the broker's record of the exchange, never from the message's words.</value>
+    /// <remarks>Set only where what is owed is read from the conversation; mail just collected does not say.</remarks>
+    public long? TodoFrom { get; init; }
+
+    /// <summary>Gets a value indicating whether Mark done is offered: a to-do the person still owes.</summary>
+    /// <value><see langword="true"/> for an open to-do.</value>
+    /// <remarks>
+    /// Whether the agent's latest word on it is the to-do or a reply to the person asking back, the person is its receiver
+    /// and owes the move, so a Result from them is always theirs to send.
+    /// </remarks>
+    public bool CanMarkDone => TodoFrom is not null;
+
     /// <summary>Gets a value indicating whether this is a Request the person now owes a Result for.</summary>
     /// <value><see langword="true"/> for a Request.</value>
     /// <remarks>It decides whether a Result form is offered, and offering one for anything else invites a refusal.</remarks>

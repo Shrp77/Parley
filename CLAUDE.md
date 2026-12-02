@@ -10,14 +10,14 @@ Read `SPEC.md` before changing protocol behaviour. Open design questions live in
 
 ## State
 
-- Version 0.66.1, protocol 0.22, schema 11. Nothing has been released, but **live stores hold work
+- Version 0.67.0, protocol 0.23, schema 11. Nothing has been released, but **live stores hold work
   in flight and are kept**: schema 1 is fixed (`SchemaOneIsFrozenTests` pins what
   `001_initial.sql` creates), and every schema change is a new migration, `002_…` onwards, that
   upgrades a store in place and keeps its rows. A new build is installed with `install.ps1 -Force
   -Hidden`, never `-Reset`. `-Force` ends the broker and every `parley-mcp`, so every tool on a
   machine is one build: **the wire, enums and protocol still change freely**, with no
   compatibility caveats.
-- Features 019–026, 028–032 and 035–043 are merged (035–041 together in #106, 042 and 043 together in #115).
+- Features 019–026, 028–032 and 035–044 are merged (035–041 together in #106, 042 and 043 together in #115, 044 in #120).
 - Feature 035, Material 3 across the web console, is merged: `specs/035-material-3-web-ui/`, with its audit
   of every page and control in `audit.md`.
   Feature 027, session-owned delivery, is not committed yet; its plan predates the rule above and must move its schema
@@ -54,9 +54,15 @@ Read `SPEC.md` before changing protocol behaviour. Open design questions live in
   the graph drawing an agent that owes work nothing is doing, first and in the error colours; Start it on a stalled agent;
   and All Agents' Held-up work, every stalled agent and what it owes, by `WorkNow.Stalled`, the graph's one rule, with
   Close without answering on the person's own Request, a remembered switch for the calm cases and a "N held up" link on
-  By state), is on branch `044-graph-actions`: `specs/044-graph-actions/`. Nothing new posts: every entry is a page that
+  By state), is merged (#120): `specs/044-graph-actions/`. Nothing new posts: every entry is a page that
   already asks, and Close without answering submits the Inbox's own Close form.
-Current plan: `specs/044-graph-actions/plan.md`
+- Feature 045, a Result handing the person things to do (`todos` on `parley_result`, each opened as an exchange from the
+  agent to the person in group `todo-<N>`, shown as *to do* under Waiting on you and marked done by the person's own done
+  Result: *Mark done* on the web, Alt+d in the terminal), is on branch `045-result-todos`: `specs/045-result-todos/`. No
+  migration (SPEC.md §5.3). Marking done the last thing the person owes or is owed in a conversation is their yes to a
+  closure poll there waiting on them, in the Result's transaction (SPEC.md §5.0). A to-do admission refuses never costs
+  the Result: the reply names it with why.
+Current plan: `specs/045-result-todos/plan.md`
 <!-- SPECKIT END -->
 - A person speaks to an agent only with a Request. An agent's row menu in the terminal has one
   ownership entry, *What this agent is responsible for* (`Alt+n`).

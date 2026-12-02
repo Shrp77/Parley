@@ -50,6 +50,11 @@
                             @foreach (var question in on.Questions)
                             {
                                 <li>
+                                    @* ResultTodos.Tag's one word, as on the Inbox (FR-007). *@
+                                    @if (question.TodoFrom is not null)
+                                    {
+                                        <span class="tag todo">@Parley.Core.ResultTodos.Tag</span>
+                                    }
                                     @if (question.At is { } at)
                                     {
                                         <a href="@($"#m{at}")" target="_self" data-waiting>@Parley.Web.Pages.Conversations.DetailModel.Start(question)</a>

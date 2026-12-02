@@ -24,7 +24,7 @@
     <div class="view-title">
         <h1>Waiting on you</h1>
         <p class="as-of" role="status">
-            Results to send and questions to answer, across every project.
+            Results to send, questions to answer and things to do, across every project.
         </p>
     </div>
 
@@ -232,11 +232,21 @@
                             <strong class="name" title="@item.Message.From.Value">@item.Message.From.Role</strong>
                             <span class="faint from-machine">@@@item.Message.From.Machine</span>
                         </span>
-                        <span role="cell"><span class="tag">@item.Message.Type.ToString().ToLowerInvariant()</span></span>
+                        @* A to-do is known from the broker's record of its exchange (SPEC.md §5.3), never from its words. *@
+                        <span role="cell">
+                            @if (item.CanMarkDone)
+                            {
+                                <span class="tag todo">@ResultTodos.Tag</span>
+                            }
+                            else
+                            {
+                                <span class="tag">@item.Message.Type.ToString().ToLowerInvariant()</span>
+                            }
+                        </span>
                         <span role="cell">@projectName</span>
                         <span role="cell" class="faint">@(item.Message.ConversationId is { Length: > 0 } c ? c : "")</span>
                         <span role="cell" class="faint">@item.Message.CreatedUtc.ToLocalTime().ToString("d MMM HH:mm", System.Globalization.CultureInfo.InvariantCulture)</span>
-                        <span role="cell" class="alarm">@(item.OwesResult ? "Owes a result" : "Owes a reply")</span>
+                        <span role="cell" class="alarm">@(item.CanMarkDone ? "For you to do" : item.OwesResult ? "Owes a result" : "Owes a reply")</span>
                     </summary>
 
                     <div class="dgrid-detail">
@@ -255,6 +265,27 @@
                             </p>
 
                             <partial name="_MessageBody" model="payload" />
+
+                            @if (item.TodoFrom is { } raisedBy)
+                            {
+                                @* **One press for the common case** (spec 045): the person did the thing, and says so. It is a Result
+                                   from them, so the words it sends are said beside the button, before the press. Answering in words
+                                   stays below, for a to-do that is really a question or that could not be done. *@
+                                <form method="post" asp-page-handler="Done" class="reply mark-done">
+                                    <input type="hidden" name="For" value="@projectName" />
+                                    <input type="hidden" name="Exchange" value="@item.Message.ExchangeId" />
+                                    <p class="todo-origin">
+                                        @* The exchange opens in place, as every exchange reference on the console does (_Layout's script). *@
+                                        <span>Handed to you with the Result of exchange <button type="button" class="exchange-ref" data-exchange="@raisedBy" aria-expanded="false" title="Show exchange #@raisedBy here">#@raisedBy</button>@if (item.Message.ConversationId is { Length: > 0 } origin)
+                                        {
+                                            <text>, in <a href="/Conversations/Detail?project=@Uri.EscapeDataString(projectName)&amp;id=@Uri.EscapeDataString(origin)">its conversation</a></text>
+                                        }.</span>
+                                    </p>
+                                    <button type="submit"><span class="icon" aria-hidden="true">check</span> Mark done</button>
+                                    <p class="composer-note">Sends “@ResultTodos.DoneWords” to @item.Message.From.Role under your name, and closes it. @ResultTodos.AgreesToClose</p>
+                                </form>
+                                <p class="todo-or">Or answer in words</p>
+                            }
 
                             @if (item.OwesResult && owed.Count > 0)
                             {

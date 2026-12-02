@@ -29,6 +29,8 @@ namespace Parley.Core;
 /// running, which no node now holds; the adapter says which process hosts it, and a node ends it after checking it is the
 /// agent's own kind. A node lists each background task by its runner's id and label, and an agent may give a task of its
 /// own a name, a description and a link, which only the person sees.
+/// A Result may hand the person things to do, one line each, and the broker opens each as its own exchange from the
+/// agent to the person.
 /// </para>
 /// <para>
 /// Kept here rather than read from the document at run time, so an implementation that ships without
@@ -38,5 +40,5 @@ namespace Parley.Core;
 public static class ProtocolVersion
 {
     /// <summary>The protocol version, as SPEC.md declares it.</summary>
-    public const string Current = "0.22";
+    public const string Current = "0.23";
 }

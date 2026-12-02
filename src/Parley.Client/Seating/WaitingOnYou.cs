@@ -7,7 +7,10 @@ namespace Parley.Client.Seating;
 /// <param name="AskedUtc">When the latest thing the agent said in it was written.</param>
 /// <param name="At">That message, which is what a surface shows when the question is chosen; null when none is held.</param>
 /// <param name="Asked">What it says, in the agent's words, whole; a surface cuts it to the room it has.</param>
-public sealed record WaitingQuestion(long Exchange, DateTimeOffset AskedUtc, long? At, string Asked);
+/// <param name="TodoFrom">
+/// For a to-do (SPEC.md §5.3), the exchange whose Result handed it over, from the broker's record; null for a question.
+/// </param>
+public sealed record WaitingQuestion(long Exchange, DateTimeOffset AskedUtc, long? At, string Asked, long? TodoFrom = null);
 
 /// <summary>One agent and every question of its waiting on the person in a conversation.</summary>
 /// <param name="Peer">The agent.</param>
@@ -77,6 +80,7 @@ public static class WaitingOnYou
             exchange.ExchangeId,
             said?.CreatedUtc ?? exchange.OpenedUtc,
             said?.Id,
-            said is null ? string.Empty : PayloadShape.Spoken(said.PayloadJson));
+            said is null ? string.Empty : PayloadShape.Spoken(said.PayloadJson),
+            ResultTodos.RaisedBy(exchange.RequestGroup));
     }
 }

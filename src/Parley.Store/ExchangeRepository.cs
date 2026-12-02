@@ -121,6 +121,49 @@ public sealed class ExchangeRepository(SqliteConnection connection)
         return [.. rows.Select(r => r.ToDomain())];
     }
 
+    /// <summary>
+    /// The conversation a to-do closed in, when it was the last thing the person owed or was owed there (SPEC.md §5.0, §5.3);
+    /// null otherwise.
+    /// </summary>
+    /// <param name="exchangeId">The exchange a Result has just closed.</param>
+    /// <param name="person">The person, who closed it.</param>
+    /// <param name="transaction">The Result's transaction, so the read sees its own close.</param>
+    /// <param name="cancellationToken">Cancels the read.</param>
+    /// <returns>
+    /// The conversation, or null when the exchange is no to-do or the person is still party to another open exchange there.
+    /// </returns>
+    /// <remarks>
+    /// <para>
+    /// Known as a to-do from the group the broker writes, never from a payload (§13).
+    /// </para>
+    /// <para>
+    /// <b>Any open exchange the person is party to, in either direction, holds the vote back</b> (owner, 2026-12-01, after lens
+    /// 2 found it): a Request of theirs still unanswered, a question an agent asked them, another to-do. Agreement closes
+    /// every exchange still open, so a yes cast while one of those stood would end it with no answer. Every other to-do is
+    /// one of these, since the person receives each.
+    /// </para>
+    /// </remarks>
+    public async Task<string?> ConversationOfLastTodoAsync(
+        long exchangeId,
+        AgentName person,
+        SqliteTransaction transaction,
+        CancellationToken cancellationToken = default) =>
+        await _connection.ExecuteScalarAsync<string?>(
+            new CommandDefinition(
+                """
+                SELECT this.conversation_id
+                  FROM exchanges AS this
+                 WHERE this.id = @Exchange
+                   AND substr(this.request_group, 1, length(@Todo)) = @Todo
+                   AND NOT EXISTS (SELECT 1 FROM exchanges AS other
+                                    WHERE other.conversation_id = this.conversation_id
+                                      AND other.state = 'OPEN'
+                                      AND (other.requester = @Person OR other.receiver = @Person));
+                """,
+                new { Exchange = exchangeId, Todo = ResultTodos.GroupPrefix, Person = person.Value },
+                transaction,
+                cancellationToken: cancellationToken)).ConfigureAwait(false);
+
     /// <summary>Loads the open exchanges a participant owes the next move on.</summary>
     /// <param name="agent">The participant.</param>
     /// <param name="cancellationToken">Cancels the read.</param>
@@ -677,7 +720,11 @@ public sealed class ExchangeRepository(SqliteConnection connection)
     /// <param name="exchangeId">One member's exchange.</param>
     /// <param name="cancellationToken">Cancels the read.</param>
     /// <returns>How many members it has and how many a Result closed, or null when the exchange is no role's member.</returns>
-    /// <remarks>Answered is read from how each member closed, so retention pruning a Result's words keeps it counted.</remarks>
+    /// <remarks>
+    /// Answered is read from how each member closed, so retention pruning a Result's words keeps it counted. The to-dos one
+    /// Result handed the person share a group too (<see cref="ResultTodos"/>), and are no role's members: counted, the
+    /// person marking one done would tell the agent "1 of 2 answered" about a Request it never sent to a role.
+    /// </remarks>
     public async Task<RoleRequestProgress?> GetRoleProgressAsync(long exchangeId, CancellationToken cancellationToken = default)
     {
         var row = await _connection.QuerySingleOrDefaultAsync<ProgressRow>(
@@ -688,9 +735,10 @@ public sealed class ExchangeRepository(SqliteConnection connection)
                   FROM exchanges AS this
                   JOIN exchanges AS member ON member.request_group = this.request_group
                  WHERE this.id = @Exchange AND this.request_group IS NOT NULL
+                   AND substr(this.request_group, 1, length(@Todo)) <> @Todo
                 HAVING COUNT(*) > 0;
                 """,
-                new { Exchange = exchangeId },
+                new { Exchange = exchangeId, Todo = ResultTodos.GroupPrefix },
                 cancellationToken: cancellationToken)).ConfigureAwait(false);
 
         return row is null ? null : new RoleRequestProgress((int)row.Asked, (int)row.Answered);

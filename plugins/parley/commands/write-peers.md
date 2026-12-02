@@ -96,14 +96,18 @@ To hand over a file, place it with `parley_file_place` and name it and its sha25
 request; fetch a file you are sent with `parley_file_fetch`. Only `.md`, `.txt` and image files can be
 placed, so code travels as `Name.cs.txt`.
 
+When the person must do something - merge a pull request, approve a deployment - list each step in
+`parley_result`'s `todos`, or send them a `parley_request`. Never leave it only in a Result's text: a
+Result closes its exchange, so the step reads as finished.
+
 - `billing` says it owns invoicing and tax. This repository computes a net order total and
   does not apply VAT.
 - `inventory` says it owns stock levels and reservations. This repository does not decide
   whether an order can be fulfilled.
 
 **Do not guess at what these repositories do, and do not edit them.** When you need work done
-in one, or something it knows, send its agent a `parley_request` saying why and what done looks
-like. Do the work other agents request of this repository.
+in one, or something it knows, send its agent a `parley_request` saying why and what done
+looks like. Do the work other agents request of this repository.
 ```
 
 Keep it to a line per peer. This block is in context for every turn of every session, so it is

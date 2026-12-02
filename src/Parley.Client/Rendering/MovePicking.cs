@@ -70,7 +70,8 @@ public static class MovePicking
         ArgumentNullException.ThrowIfNull(export);
 
         var whole = new HashSet<long>(WithSendsToSeveral(export.Messages, picked));
-        var groups = export.Exchanges.Where(e => e.RequestGroup is not null && whole.Contains(e.ExchangeId)).Select(e => e.RequestGroup).ToHashSet();
+        // Only a Request to a role goes whole; a Result's to-dos share a group and move one at a time (SPEC.md §5.0, §5.3).
+        var groups = export.Exchanges.Where(e => RequestGroups.IsRole(e.RequestGroup) && whole.Contains(e.ExchangeId)).Select(e => e.RequestGroup).ToHashSet();
 
         whole.UnionWith(export.Exchanges.Where(e => groups.Contains(e.RequestGroup)).Select(e => e.ExchangeId));
 

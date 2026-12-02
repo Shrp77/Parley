@@ -209,7 +209,12 @@ The Inbox has three views. Every row opens its conversation.
 
 - **Waiting on you** is what agents asked you. A request has a box for your result, a box to ask
   the agent to clarify, and a button to close it without answering. A question the agent asked
-  you has a box for your reply and the same button.
+  you has a box for your reply and the same button. A *to do* is something an agent's result
+  handed you to do, such as "Merge billing PR #152". It stays here until you deal with it: press
+  **Mark done** once you have done it (the agent is sent "Done." from you), or answer it in words.
+  If the agents have asked to close the conversation while it waited on you, marking done the
+  last thing you owe or are owed there also says yes for you, so the conversation can close
+  without you closing it.
 - **In flight** is what you answered, or asked an agent, that it has not replied to yet. A chip
   says where the agent stands: working, background work, idle, running (its turns are not
   reported), not running, cannot be started now, open outside Parley, left running, or unknown.
@@ -299,7 +304,8 @@ newest first, and Enter opens the one you choose.
 **The inbox and exchanges.** `Alt+i`, on a project's conversations or in the room, opens the inbox
 with the same three views as the web console (*Waiting on you*, *In flight* and *Closed*); it reads
 the number of days set in the web console's settings, and shows the current window only. Enter on a row goes to its conversation.
-In the inbox, `Alt+u` sends the agent on the row a new request that follows up on its exchange. On a message that names
+In the inbox, `Alt+u` sends the agent on the row a new request that follows up on its exchange, and `Alt+d` marks a
+*to do* row done. In a conversation's transcript, `Alt+d` lists the to-dos waiting on you there and marks the one you pick done. On a message that names
 exchanges (`exchange #351`), `Alt+g` opens them.
 
 **Which questions are still open.** `Alt+o`, on a project's conversations or in the room, does what the web console's

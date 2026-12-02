@@ -243,6 +243,7 @@ public sealed class ParleyTools(BrokerLink link, ServerOptions options)
     /// <param name="sources">The agents whose Results were relied on.</param>
     /// <param name="responder_model">What produced this, if the caller says.</param>
     /// <param name="settles">On a reply to the person, the agent's own questions to them that this settles.</param>
+    /// <param name="todos">Things the person must do, one line each.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>Confirmation, or the refusal.</returns>
     /// <remarks>
@@ -275,6 +276,12 @@ public sealed class ParleyTools(BrokerLink link, ServerOptions options)
         A request from the person may answer questions you asked them earlier, which your inbox lists beside
         it. Name the ones their words answered or made moot in settles, and say so in your text; leave the
         rest open. A person asking you to explain a question has not answered it.
+
+        When the person must do something before the work is finished - merge a pull request, approve a
+        deployment, sign in somewhere - put each act in todos, one short line each, verb first: "Merge
+        billing PR #152". Each waits on the person until they mark it done or answer it, and you are told
+        when they do. Never leave such a step only in text: a Result closes its exchange, so a step written
+        only there reads as finished. For anything you need answered first, send the person a parley_request.
         """)]
     public async Task<JsonNode> ResultAsync(
         [Description("The exchange id, from your inbox.")] long exchange_id,
@@ -290,6 +297,12 @@ public sealed class ParleyTools(BrokerLink link, ServerOptions options)
             "handed back to you instead, and you then answer it with parley_result. Asking you to explain a question " +
             "does not settle it. Say in your reply which ones you settled.")]
         long[]? settles = null,
+        [Description(
+            "Optional. Things the person (human-user) must do themselves, one short line each, verb first, for example " +
+            "\"Merge billing PR #152\". Each opens its own exchange waiting on the person, in this conversation, until they " +
+            "mark it done or answer it. At most 10, each one line of at most 300 characters. One that cannot be opened is " +
+            "named in the reply with not_opened and why; your Result is sent either way.")]
+        string[]? todos = null,
         CancellationToken cancellationToken = default)
     {
         try
@@ -297,6 +310,12 @@ public sealed class ParleyTools(BrokerLink link, ServerOptions options)
             if (BadResponder(responder_model) is { } badResponder)
             {
                 return badResponder;
+            }
+
+            // Checked here as the broker checks it, so a bad line is refused before anything is sent and says which.
+            if (!ResultTodos.TryRead(todos, out _, out var todoProblem))
+            {
+                return Malformed(todoProblem!);
             }
 
             var answer = new ItemOutcome(PayloadShape.WholeRequest, outcome, text, blocker, sources);
@@ -311,14 +330,16 @@ public sealed class ParleyTools(BrokerLink link, ServerOptions options)
                 return badSources;
             }
 
-            var sent = await SendResultAsync([answer], exchange_id, responder_model, settles, cancellationToken)
+            var sent = await SendResultAsync([answer], exchange_id, responder_model, settles, todos, cancellationToken)
                 .ConfigureAwait(false);
 
             return Held(
                 sent.Reply?.Waited == true,
                 sent.Refused
                 ?? (sent.Reply!.Ok
-                    ? Noted(sent.Characters, WithSettled(new JsonObject { ["ok"] = true, ["closed"] = true }, sent.Reply))
+                    ? Noted(
+                        sent.Characters,
+                        WithTodos(WithSettled(new JsonObject { ["ok"] = true, ["closed"] = true }, sent.Reply), sent.Reply))
                     : Refusal(sent.Reply)));
         }
         catch (RpcException failure)
@@ -332,6 +353,7 @@ public sealed class ParleyTools(BrokerLink link, ServerOptions options)
     /// <param name="exchangeId">The exchange being closed.</param>
     /// <param name="responderModel">What produced this.</param>
     /// <param name="settles">The person's questions it says were settled, if any.</param>
+    /// <param name="todos">What it hands the person to do, if anything.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>The broker's reply, or the refusal that stopped it being sent at all.</returns>
     private async Task<(Wire.SayReply? Reply, JsonNode? Refused, int Characters)> SendResultAsync(
@@ -339,6 +361,7 @@ public sealed class ParleyTools(BrokerLink link, ServerOptions options)
         long exchangeId,
         string? responderModel,
         long[]? settles,
+        string[]? todos,
         CancellationToken cancellationToken)
     {
         var json = Framed(outcomes);
@@ -357,6 +380,7 @@ public sealed class ParleyTools(BrokerLink link, ServerOptions options)
         };
 
         request.Settles.AddRange(settles ?? []);
+        request.Todos.AddRange(todos ?? []);
 
         var reply = await _link.Agents.ResultAsync(request, cancellationToken: cancellationToken);
 
@@ -427,6 +451,47 @@ public sealed class ParleyTools(BrokerLink link, ServerOptions options)
                 "These are the person's requests you had asked back about. They are open and yours again: answer each "
                 + "with parley_result.";
         }
+
+        return confirmation;
+    }
+
+    /// <summary>Adds what a Result handed the person to do to its confirmation (SPEC.md §5.3).</summary>
+    /// <param name="confirmation">The confirmation.</param>
+    /// <param name="reply">The broker's reply.</param>
+    /// <returns>The confirmation.</returns>
+    /// <remarks>
+    /// The exchanges are said so the agent can name them, and what happens next is said so it does not chase them: the
+    /// person's answer arrives in its inbox like any Result.
+    /// </remarks>
+    private static JsonObject WithTodos(JsonObject confirmation, Wire.SayReply reply)
+    {
+        if (reply.Todos.Count == 0)
+        {
+            return confirmation;
+        }
+
+        confirmation["todos_for_the_person"] = new JsonArray([.. reply.Todos.Select(t =>
+        {
+            if (t.NotOpened.Length > 0)
+            {
+                return (JsonNode?)new JsonObject { ["todo"] = t.Line, ["not_opened"] = t.NotOpened };
+            }
+
+            var entry = new JsonObject { ["exchange_id"] = t.ExchangeId, ["todo"] = t.Line };
+
+            if (t.AlreadyOpen)
+            {
+                entry["already_open"] = true;
+            }
+
+            return (JsonNode?)entry;
+        })]);
+        confirmation["todos_note"] =
+            "Your Result was sent. An entry with an exchange_id is open and waiting on the person; when they mark one done "
+            + "or answer it, their Result arrives in your inbox with the to-do attached. One marked already_open was already "
+            + "waiting on them, so it was not opened again. An entry with not_opened instead is not waiting on them, and says "
+            + "why: you_are_retired, conversation_closed, too_many_open (a cap on open requests between two, which no deployment sets today) or "
+            + "refused; send what the person must still do as a parley_request when you can.";
 
         return confirmation;
     }

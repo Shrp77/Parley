@@ -543,6 +543,54 @@ public sealed class InboxModel(
         return Page();
     }
 
+    /// <summary>Marks a to-do an agent handed the person done (SPEC.md §5.3).</summary>
+    /// <returns>The page, saying what happened.</returns>
+    /// <remarks>
+    /// <para>
+    /// A Result from the person, outcome done, with the fixed words the button says it sends (<see cref="SeatVoice.MarkDoneAsync"/>).
+    /// No box, because nothing is written: a to-do that needs words is answered by the row's Result or reply.
+    /// </para>
+    /// <para>
+    /// <b>Only on a to-do</b>, read again from the broker: a form naming any other exchange would put "Done." under the
+    /// person's name on a question they never chose to answer that way.
+    /// </para>
+    /// </remarks>
+    public async Task<IActionResult> OnPostDoneAsync()
+    {
+        var (seat, hold, voice, why) = await SeatedAsync().ConfigureAwait(false);
+
+        if (seat is null || hold is null || voice is null || directory.Find(For) is not { } project)
+        {
+            return await NotSeatedAsync(followUp: false, "marked done", why ?? "Your seat in that project could not be taken.").ConfigureAwait(false);
+        }
+
+        var owed = await BrokerDirectory
+            .ReadAsync(async () => await OwedAsync(project, seat.Name, HttpContext.RequestAborted).ConfigureAwait(false))
+            .ConfigureAwait(false);
+
+        if (owed.Problem is { } problem)
+        {
+            Outcome = $"Nothing was marked done. {problem}";
+        }
+        else if (owed.Value?.Any(item => item.Message.ExchangeId == Exchange && item.CanMarkDone) != true)
+        {
+            Outcome = "That is not a to-do still waiting on you, so nothing was sent.";
+        }
+        else
+        {
+            var sent = await voice.MarkDoneAsync(hold, Exchange, HttpContext.RequestAborted).ConfigureAwait(false);
+
+            Outcome = sent.Says;
+            notices.Add(For ?? string.Empty, null, "Inbox", sent.Says, sent.Closed);
+        }
+
+        Me = seat;
+
+        await LoadAsync().ConfigureAwait(false);
+
+        return Page();
+    }
+
     /// <summary>Asks for a clarification on one exchange, or replies to one.</summary>
     /// <returns>The page, saying what happened.</returns>
     /// <remarks>

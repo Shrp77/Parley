@@ -259,10 +259,25 @@ public sealed class AgentsService : Wire.Agents.AgentsBase
         var (outcome, waited) = await Send(
             from,
             (broker, now, ct) => broker.ResultAsync(
-                request.ExchangeId, from, request.ResponderModel, request.PayloadJson, now, ct, [.. request.Settles]),
+                request.ExchangeId, from, request.ResponderModel, request.PayloadJson, now, ct, [.. request.Settles],
+                [.. request.Todos]),
             context).ConfigureAwait(false);
 
         await WakeRecipientAsync(outcome, context).ConfigureAwait(false);
+
+        // What it handed the person to do is a Request to them, and a surface they have open is told, as for any (§5.4). Once,
+        // however many: one asking covers everything waiting.
+        if (outcome is { Stored: true } && outcome.Todos.Any(t => !t.AlreadyOpen && t.NotOpened is null))
+        {
+            var person = await _runtime.UseConnectionAsync(
+                async (connection, _, ct) => await new AgentRepository(connection).PersonAsync(cancellationToken: ct).ConfigureAwait(false),
+                context.CancellationToken).ConfigureAwait(false);
+
+            if (person is { } seat && outcome.Message is { To: var to } && to != seat)
+            {
+                _ = await WakeAsync(seat, $"{from.Value} handed it something to do", context).ConfigureAwait(false);
+            }
+        }
 
         // The Result may have closed the last work a poll was waiting behind.
         if (outcome is { Message: { } result, Stored: true })
@@ -838,6 +853,13 @@ public sealed class AgentsService : Wire.Agents.AgentsBase
         }));
         reply.Settled.AddRange(outcome.Settled);
         reply.HandedBack.AddRange(outcome.HandedBack);
+        reply.Todos.AddRange(outcome.Todos.Select(t => new Wire.TodoOpened
+        {
+            ExchangeId = t.ExchangeId,
+            Line = t.Line,
+            AlreadyOpen = t.AlreadyOpen,
+            NotOpened = t.NotOpened ?? string.Empty
+        }));
         return reply;
     }
 

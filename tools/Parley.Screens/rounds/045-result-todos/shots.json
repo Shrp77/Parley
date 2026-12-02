@@ -1,0 +1,50 @@
+// Feature 045: to-dos under Waiting on you, opened with Mark done, and beneath their Requests in the conversation.
+{
+  "theme": "light",
+  "scale": 1,
+  "maximumBytes": 0,
+  "shots": [
+    {
+      "file": "inbox-todos-light.png",
+      "width": 1440,
+      "height": 900,
+      "path": "/Inbox",
+      "shows": "Waiting on you: two to-dos from billing beside its question, each tagged to do.",
+      "actions": [ { "pause": 600 } ]
+    },
+    {
+      "file": "inbox-todo-open-light.png",
+      "width": 1440,
+      "height": 1000,
+      "path": "/Inbox",
+      "shows": "A to-do opened: the line, which Result it came with, Mark done and what it sends, then the ways to answer in words.",
+      "actions": [ { "click": "details.dgrid-row:has(.tag.todo) > summary >> nth=0" }, { "pause": 600 } ]
+    },
+    {
+      "file": "inbox-todo-open-dark.png",
+      "width": 1440,
+      "height": 1000,
+      "theme": "dark",
+      "path": "/Inbox",
+      "shows": "The same in the dark theme.",
+      "actions": [ { "click": "details.dgrid-row:has(.tag.todo) > summary >> nth=0" }, { "pause": 600 } ]
+    },
+    {
+      "file": "inbox-todo-phone-light.png",
+      "width": 390,
+      "height": 844,
+      "path": "/Inbox",
+      "shows": "A to-do opened on a phone.",
+      "actions": [ { "click": "details.dgrid-row:has(.tag.todo) > summary >> nth=0" }, { "pause": 600 } ]
+    },
+    {
+      "file": "conversation-todos-light.png",
+      "width": 1440,
+      "height": 1000,
+      "path": "/Conversations/Detail?project={project}&id=invoice-rounding",
+      "shows": "The conversation: billing's Result, then each to-do with the line saying it is one and which Result handed it over.",
+      "storage": { "parley-convo-composer": "closed" },
+      "actions": [ { "pause": 600 } ]
+    }
+  ]
+}
