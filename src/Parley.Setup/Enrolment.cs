@@ -619,7 +619,27 @@ public static class Enrolment
             return null;
         }
 
-        return Refused(agents[identity.ToString()]?["workspace"]?.GetValue<string>(), workspace);
+        return Refused(WorkspaceOf(agents, identity), workspace);
+    }
+
+    /// <summary>The folder this registry lists an agent at, or null when its entry is missing, not an object, or names none.</summary>
+    /// <param name="agents">The registry's <c>agents</c> object.</param>
+    /// <param name="identity">Which agent.</param>
+    /// <returns>The folder, or null.</returns>
+    /// <remarks>
+    /// Read without trusting the shape: an entry somebody edited into a number or a string, or a <c>workspace</c> that is not
+    /// text, threw from the indexer or from <c>GetValue</c> and crashed the enrolment (review, round 9, PR #122). Such an
+    /// entry is then refused in words by <see cref="AgentsRegistry.EnrolRefusal"/>.
+    /// </remarks>
+    internal static string? WorkspaceOf(JsonObject agents, AgentIdentity identity)
+    {
+        ArgumentNullException.ThrowIfNull(agents);
+
+        return agents[identity.ToString()] is JsonObject entry
+            && entry["workspace"] is JsonValue where
+            && where.TryGetValue<string>(out var path)
+                ? path
+                : null;
     }
 
     /// <summary>Reads a repository's launch configuration, or null when there is none to read.</summary>
@@ -759,7 +779,7 @@ public static class Enrolment
                     }
 
                     var key = identity.ToString();
-                    var listed = agents[key]?["workspace"]?.GetValue<string>();
+                    var listed = WorkspaceOf(agents, identity);
 
                     RefuseACopy(listed, entry.Workspace);
 
@@ -990,6 +1010,11 @@ public static class Enrolment
             try
             {
                 text = await ReadHeldAsync(held, cancellationToken).ConfigureAwait(false);
+                if (NodeCatalogue.Problem(registry, text) is { } shape)
+                {
+                    throw new InvalidDataException(shape);
+                }
+
                 root = StrictJson.Parse(text) as JsonObject
                        ?? throw new InvalidDataException("the file is not a JSON object.");
                 agents = AgentsOf(root, registry);
@@ -1053,24 +1078,14 @@ public static class Enrolment
     /// </remarks>
     private static JsonObject ParseCatalogue(string text, string path)
     {
-        if (string.IsNullOrWhiteSpace(text))
+        // The reader's rule (NodeCatalogue.Problem): a file that is there and empty, or any shape the reader refuses, is
+        // refused here too, and never read as empty and written over (review, round 9, PR #122).
+        if (NodeCatalogue.Problem(path, text) is { } problem)
         {
-            return [];
+            throw new InvalidDataException(problem);
         }
 
-        try
-        {
-            if (StrictJson.Parse(text) is JsonObject catalogue)
-            {
-                return catalogue;
-            }
-        }
-        catch (System.Text.Json.JsonException ex)
-        {
-            throw new InvalidDataException($"{path} is not readable JSON: {ex.Message}", ex);
-        }
-
-        throw new InvalidDataException($"{path} is not a JSON object");
+        return StrictJson.Parse(text) as JsonObject ?? throw new InvalidDataException(NodeCatalogue.Problem(path, "null"));
     }
 
     /// <summary>The catalogue's agents, refusing a shape that writing over would destroy.</summary>
@@ -1095,16 +1110,13 @@ public static class Enrolment
                 !string.Equals(key, "agents", StringComparison.Ordinal)
                 && string.Equals(key, "agents", StringComparison.OrdinalIgnoreCase)) is { } misspelled)
         {
-            throw new InvalidDataException(
-                $"{path} has \"{misspelled}\" where Parley reads \"agents\", so the agents in it cannot be read. Rename "
-                + "the member \"agents\".");
+            throw new InvalidDataException(NodeCatalogue.MisspelledAgents(path, misspelled));
         }
 
-        if (catalogue["agents"] is not null and not JsonObject)
+        // `"agents": null` included: the reader refuses it, so a writer must not read it as absent (review, round 9).
+        if (catalogue.ContainsKey("agents") && catalogue["agents"] is not JsonObject)
         {
-            throw new InvalidDataException(
-                $"{path} has an \"agents\" entry that is not an object. Fix or move it first: " +
-                "writing here would replace it.");
+            throw new InvalidDataException(NodeCatalogue.AgentsNotAnObject(path));
         }
 
         if (catalogue["agents"] is not JsonObject agents)
@@ -1199,6 +1211,12 @@ public static class Enrolment
         using var held = await HoldAsync(path, cancellationToken).ConfigureAwait(false);
 
         var original = held is null ? null : await ReadHeldAsync(held, cancellationToken).ConfigureAwait(false);
+
+        // A file that is there and cannot be read is not written over: it is somebody's registry (NodeCatalogue.Problem).
+        if (held is not null && NodeCatalogue.Problem(path, original) is { } problem)
+        {
+            throw new InvalidDataException(problem);
+        }
 
         await OverwriteRegistryAsync(held, path, catalogue, original, cancellationToken).ConfigureAwait(false);
     }

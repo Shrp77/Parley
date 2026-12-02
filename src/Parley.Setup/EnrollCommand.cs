@@ -1061,6 +1061,7 @@ public static class EnrollCommand
         JsonObject? node;
 
         string? nodeText = null;
+        string? nodeProblem;
 
         try
         {
@@ -1069,12 +1070,13 @@ public static class EnrollCommand
                 nodeText = await Enrolment.ReadHeldAsync(nodeHeld, cancellationToken).ConfigureAwait(false);
             }
 
-            node = nodeHeld is null ? ReadNode(nodePath) : ReadNodeText(nodeText!);
+            node = ReadNode(nodePath, nodeText, out nodeProblem);
         }
-        catch (InvalidDataException)
+        catch (InvalidDataException unreadableNode)
         {
             // Too large to read, which is unreadable like any other.
             node = null;
+            nodeProblem = unreadableNode.Message;
         }
 
         if (node is null)
@@ -1082,9 +1084,8 @@ public static class EnrollCommand
             // Refused before any repository is touched, and refused even when nothing here would
             // have written to it — because the file is not recoverable once overwritten.
             await error.WriteLineAsync(
-                $"{nodePath} exists but is not readable JSON. Fix or move it first: enrolling would\n" +
-                "replace it, and it is the only record of which repositories may run unattended.")
-                .ConfigureAwait(false);
+                $"{nodeProblem} Fix or move it first: enrolling would replace it, and it is the only record of which "
+                + "repositories may run unattended.").ConfigureAwait(false);
 
             return Config;
         }
@@ -1642,6 +1643,7 @@ public static class EnrollCommand
 
         JsonObject? node;
         string? original = null;
+        string? problem;
 
         try
         {
@@ -1650,11 +1652,12 @@ public static class EnrollCommand
                 original = await Enrolment.ReadHeldAsync(held, cancellationToken).ConfigureAwait(false);
             }
 
-            node = held is null ? ReadNode(nodePath) : ReadNodeText(original!);
+            node = ReadNode(nodePath, original, out problem);
         }
-        catch (InvalidDataException)
+        catch (InvalidDataException tooLarge)
         {
             node = null;
+            problem = tooLarge.Message;
         }
 
         JsonObject agents;
@@ -1662,13 +1665,14 @@ public static class EnrollCommand
         try
         {
             agents = node is null
-                ? throw new InvalidDataException("not readable JSON")
+                ? throw new InvalidDataException(problem)
                 : Enrolment.AgentsOf(node, nodePath);
         }
-        catch (InvalidDataException)
+        catch (InvalidDataException unreadableRegistry)
         {
+            // Said as the registry being unreadable, naming it, never as the checkout not being enrolled (round 9).
             await error.WriteLineAsync(
-                $"{nodePath} cannot be read as this machine's registry. Fix or move it first. Nothing was changed.")
+                $"This machine's Agents registry cannot be read: {unreadableRegistry.Message} Fix or move it first. Nothing was changed.")
                 .ConfigureAwait(false);
 
             return Config;
@@ -1738,54 +1742,42 @@ public static class EnrollCommand
         return string.IsNullOrWhiteSpace(configured) ? NodeCatalogue.DefaultFileName : configured;
     }
 
-    /// <summary>The registry a held handle holds, or null when it cannot be read.</summary>
-    /// <param name="text">What the file holds.</param>
-    /// <returns>The registry, an empty one for an empty file, or null when it is not readable.</returns>
-    /// <remarks>
-    /// Split from <see cref="ReadNode"/> so that a read through an exclusive handle answers exactly
-    /// what a read by path answers. Two parsers agree until one of them is edited.
-    /// </remarks>
-    private static JsonObject? ReadNodeText(string text)
-    {
-        if (string.IsNullOrWhiteSpace(text))
-        {
-            return [];
-        }
-
-        try
-        {
-            // A root that is not an object, JSON null included, is refused as the reader refuses it (review, round 8).
-            return StrictJson.Parse(text) as JsonObject;
-        }
-        catch (Exception ex) when (ex is JsonException or InvalidOperationException)
-        {
-            return null;
-        }
-    }
-
-    /// <summary>
-    /// Reads the registry, refusing rather than starting from blank.
-    /// </summary>
+    /// <summary>Reads the registry for writing, refusing rather than starting from blank.</summary>
     /// <param name="path">The registry file.</param>
-    /// <returns>The registry, or null when the file is there and cannot be read.</returns>
+    /// <param name="held">What its hold read, or null when it was not held: then it is read by path, if it is there.</param>
+    /// <param name="problem">Why it cannot be read, in the reader's own words, when the result is null.</param>
+    /// <returns>The registry, an empty one when there is no file, or null when it is there and cannot be read.</returns>
     /// <remarks>
-    /// An unreadable file is not an empty one, and treating it as one destroys it: the registry is the
-    /// operator's only record of which repositories may be started with nobody watching.
-    /// <see cref="NodeCatalogue"/> returns empty on a parse failure because it only reads; this writes.
+    /// <para>
+    /// An unreadable file is not an empty one, and treating it as one destroys it: the registry is the operator's only
+    /// record of which repositories may be started with nobody watching.
+    /// </para>
+    /// <para>
+    /// <b>One reading for a held file and one by path, asked of the reader's own rule</b>
+    /// (<see cref="NodeCatalogue.Problem"/>; review, round 9, PR #122). The two parsers this replaced disagreed with the
+    /// reader: an empty file, whitespace, a byte-order mark alone and JSON <c>null</c> read as empty here and were
+    /// written over, and a folder at the path read as no file at all.
+    /// </para>
     /// </remarks>
-    private static JsonObject? ReadNode(string path)
+    private static JsonObject? ReadNode(string path, string? held, out string? problem)
     {
-        if (!File.Exists(path))
-        {
-            return [];
-        }
-
         try
         {
-            return StrictJson.Parse(StrictJson.ReadFile(path)) as JsonObject;
+            var text = held ?? (File.Exists(path) ? StrictJson.ReadFile(path) : null);
+
+            problem = NodeCatalogue.Problem(path, text);
+
+            if (problem is not null)
+            {
+                return null;
+            }
+
+            return text is null ? [] : StrictJson.Parse(text) as JsonObject;
         }
-        catch (Exception ex) when (ex is IOException or JsonException or InvalidOperationException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException)
         {
+            problem = $"{path} could not be read: {ex.Message}";
+
             return null;
         }
     }

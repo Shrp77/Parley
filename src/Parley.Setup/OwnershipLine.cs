@@ -152,6 +152,12 @@ public static class OwnershipLine
                 // any other unreadable one, never a throw through the facilitator's pass.
                 text = await Enrolment.ReadHeldAsync(held, cancellationToken).ConfigureAwait(false);
 
+                // The reader's rule, so a file every reader refuses is refused here in the same words (round 9).
+                if (NodeCatalogue.Problem(registry, text) is { } shape)
+                {
+                    throw new InvalidDataException(shape);
+                }
+
                 root = StrictJson.Parse(text) as JsonObject
                        ?? throw new InvalidDataException("the file is not a JSON object.");
                 agents = Enrolment.AgentsOf(root, registry);

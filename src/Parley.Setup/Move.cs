@@ -948,7 +948,14 @@ internal static partial class Move
             ? string.Empty
             : await Enrolment.ReadHeldAsync(registryHeld, cancellationToken).ConfigureAwait(false);
 
-        var node = string.IsNullOrWhiteSpace(registryText)
+        // The reader's rule: a registry that is there and empty, or any shape the reader refuses, is not moved into and
+        // written over (NodeCatalogue.Problem; review, round 9, PR #122). Only a file that is not there starts empty.
+        if (NodeCatalogue.Problem(registryPath, registryHeld is null ? null : registryText) is { } unusable)
+        {
+            throw new InvalidDataException(unusable);
+        }
+
+        var node = registryHeld is null
             ? []
             : StrictJson.Parse(registryText) as JsonObject ?? throw new InvalidDataException($"{registryPath} is not an object");
 
@@ -1288,6 +1295,13 @@ internal static partial class Move
     /// <summary>The registry's agents, or null when the file is there and cannot be read as a registry.</summary>
     private static JsonObject? ReadRegistry(string path)
     {
+        // A folder at the path is unreadable, never no file: the move said it was "already moved on another machine"
+        // (review, round 9, PR #122).
+        if (NodeCatalogue.Problem(path, null) is not null)
+        {
+            return null;
+        }
+
         if (!File.Exists(path))
         {
             return [];
@@ -1297,9 +1311,10 @@ internal static partial class Move
         {
             var text = StrictJson.ReadFile(path);
 
-            if (string.IsNullOrWhiteSpace(text))
+            // The reader's rule, so an empty file is unreadable here too, never a registry with nothing in it.
+            if (NodeCatalogue.Problem(path, text) is not null)
             {
-                return [];
+                return null;
             }
 
             return StrictJson.Parse(text) is JsonObject root ? Enrolment.AgentsOf(root, path) : null;
