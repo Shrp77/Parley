@@ -32,6 +32,7 @@ public static class EnrollCommand
     private const int Usage = 64;          // EX_USAGE
     private const int Config = 78;         // EX_CONFIG
     private const int IoError = 74;        // EX_IOERR
+    private const int Busy = 75;           // EX_TEMPFAIL: another run holds the machine's gate or the registry's lock
 
     // Marks a refusal from this machine's Agents registry, which is said apart from a file that cannot be merged into.
     private const string RegistryRefused = "parley.registry-refused";
@@ -823,6 +824,14 @@ public static class EnrollCommand
         return name.Length == 0 ? "agent" : name;
     }
 
+    /// <summary>What a run is told when another holds the machine's gate or the registry's lock throughout its wait.</summary>
+    /// <param name="busy">What the wait said.</param>
+    /// <returns>One sentence, and what to do.</returns>
+    /// <remarks>Said, never thrown: a stack trace and exit 134 told a person nothing (review, round 19, PR #122).</remarks>
+    private static string Held(Exception busy) =>
+        $"Another enrolment or move is changing this machine's registry ({busy.Message.TrimEnd('.')}). Wait for it to "
+        + "finish, then run this again. Nothing was changed.";
+
     /// <summary>Starts each agent just included in a project, so that it registers itself there.</summary>
     /// <param name="project">The project they were included in, or null when none was named.</param>
     /// <param name="enrolled">The roles written, in the order they were written.</param>
@@ -965,9 +974,22 @@ public static class EnrollCommand
         EnrolmentOutcome? outcome = null,
         string? byAddress = null)
     {
-        // Held for the whole run: validation and writing are far apart by design (everything is refused
-        // before anything is written), so a gate spanning only one of them would leave a window.
-        using var gate = await Catalogues.GateAsync(projectManifest, cancellationToken).ConfigureAwait(false);
+        // Held from validation to the registry's write: they are far apart by design (everything is refused before
+        // anything is written), so a gate spanning only one of them would leave a window. Let go before the starts.
+        IDisposable? taken;
+
+        try
+        {
+            taken = await Catalogues.GateAsync(projectManifest, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception busy) when (busy is IOException or UnauthorizedAccessException)
+        {
+            await error.WriteLineAsync(Held(busy)).ConfigureAwait(false);
+
+            return Busy;
+        }
+
+        using var gate = taken;
 
         // The registry is the file this command records consent to run unattended in, and naming
         // it is what stops a run writing ten repositories where nothing reads them. The provenance
@@ -1053,11 +1075,39 @@ public static class EnrollCommand
 
         var nodePath = ResolveNodeConfig(nodeConfig.Value);
 
-        // **Held from the read to the write, which is the whole run.** Without a hold two runs sharing
-        // one registry each read it, each added their own agent, and the later write dropped the earlier
-        // one's -- an agent told its enrolment had succeeded and missing from the file that makes it startable.
-        using var nodeLock = await Enrolment.LockAsync(nodePath, cancellationToken).ConfigureAwait(false);
-        using var nodeHeld = await Enrolment.HoldAsync(nodePath, cancellationToken).ConfigureAwait(false);
+        // **Held from the read to the write.** Without a hold two runs sharing one registry each read it, each added
+        // their own agent, and the later write dropped the earlier one's -- an agent told its enrolment had succeeded and
+        // missing from the file that makes it startable.
+        IDisposable lockTaken;
+        FileStream? heldTaken;
+
+        try
+        {
+            lockTaken = await Enrolment.LockAsync(nodePath, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception busy) when (busy is IOException or UnauthorizedAccessException)
+        {
+            await error.WriteLineAsync(Held(busy)).ConfigureAwait(false);
+
+            return Busy;
+        }
+
+        using var nodeLock = lockTaken;
+
+        try
+        {
+            heldTaken = await Enrolment.HoldAsync(nodePath, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception unopened) when (unopened is IOException or UnauthorizedAccessException or InvalidDataException)
+        {
+            await error.WriteLineAsync(
+                $"This machine's Agents registry could not be opened: {unopened.Message} Nothing was changed.")
+                .ConfigureAwait(false);
+
+            return unopened is InvalidDataException ? Config : Busy;
+        }
+
+        using var nodeHeld = heldTaken;
 
         JsonObject? node;
 
@@ -1172,6 +1222,9 @@ public static class EnrollCommand
             {
                 await Enrolment.OverwriteRegistryAsync(nodeHeld, nodePath, node, nodeText, cancellationToken)
                     .ConfigureAwait(false);
+
+                // Counted: an include changes only the registry, and the summary said "0 files written" (round 19).
+                written++;
 
                 await output.WriteLineAsync($"\nUpdated {nodePath}").ConfigureAwait(false);
 
@@ -1394,13 +1447,13 @@ public static class EnrollCommand
             return IoError;
         }
 
-        // **Let go before waiting on the node.** The hold above stops two runs losing each other's agent, and it is
-        // over now the registry is written. Kept through the starts, it left the node reading "used by another process",
-        // and every start timing out -- the node learns a new inclusion by reading this very file. The registry's lock goes
-        // with it: kept through the starts, it refused every other writer, Auto Accept included, for up to half a minute an
-        // agent (review, round 18, PR #122).
+        // **Let go before waiting on the node.** The registry is written, so nothing here needs it any more. The file was
+        // only open, shared, by now, so it was never what kept the node from reading it; the registry's lock and the
+        // machine's gate were what every other writer waited on, Auto Accept included, for up to half a minute an agent,
+        // and an enrolment, a --leave or a move then failed (review, rounds 18 and 19, PR #122).
         nodeHeld?.Dispose();
         nodeLock.Dispose();
+        gate?.Dispose();
 
         // **Including is not finished until each agent has registered**, and it cannot register itself without
         // running once: §12.3 makes registration the adapter's own act on attach. Last, after the registry: a start
@@ -1639,12 +1692,52 @@ public static class EnrollCommand
             return Config;
         }
 
-        using var gate = await Catalogues.GateAsync(manifestPath, cancellationToken).ConfigureAwait(false);
+        IDisposable? gateTaken;
+        IDisposable lockTaken;
 
         var nodePath = ResolveNodeConfig(nodeConfig.Value);
 
-        using var nodeLock = await Enrolment.LockAsync(nodePath, cancellationToken).ConfigureAwait(false);
-        using var held = await Enrolment.HoldAsync(nodePath, cancellationToken).ConfigureAwait(false);
+        try
+        {
+            gateTaken = await Catalogues.GateAsync(manifestPath, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception busy) when (busy is IOException or UnauthorizedAccessException)
+        {
+            await error.WriteLineAsync(Held(busy)).ConfigureAwait(false);
+
+            return Busy;
+        }
+
+        using var gate = gateTaken;
+
+        try
+        {
+            lockTaken = await Enrolment.LockAsync(nodePath, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception busy) when (busy is IOException or UnauthorizedAccessException)
+        {
+            await error.WriteLineAsync(Held(busy)).ConfigureAwait(false);
+
+            return Busy;
+        }
+
+        using var nodeLock = lockTaken;
+        FileStream? heldTaken;
+
+        try
+        {
+            heldTaken = await Enrolment.HoldAsync(nodePath, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception unopened) when (unopened is IOException or UnauthorizedAccessException or InvalidDataException)
+        {
+            await error.WriteLineAsync(
+                $"This machine's Agents registry could not be opened: {unopened.Message} Nothing was changed.")
+                .ConfigureAwait(false);
+
+            return unopened is InvalidDataException ? Config : Busy;
+        }
+
+        using var held = heldTaken;
 
         JsonObject? node;
         string? original = null;

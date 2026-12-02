@@ -412,7 +412,7 @@ public static class LocalOpen
 
         // After the create, which looked at the folder as this class looks: a folder that leads off this machine was refused
         // there, and is never listed here (review, round 18).
-        SweepLeftovers(path);
+        SweepLeftovers(path, pending);
 
         try
         {
@@ -446,12 +446,13 @@ public static class LocalOpen
 
     /// <summary>Removes what an earlier publish of this file left beside it when its process was killed part way.</summary>
     /// <param name="path">The file about to be published.</param>
+    /// <param name="own">This publish's own pending file, which is never removed here, however its clock reads.</param>
     /// <remarks>
     /// Only this file's own leftovers (<c>{path}.{pid}.{id}.writing</c>), and only those over a minute old: every publish is
     /// made by a writer holding the registry's lock, so none of a running writer's can be this old, and the rest belong to
     /// a run that is gone (review, round 18, PR #122). Never a reason the publish fails: one that cannot be removed is left.
     /// </remarks>
-    private static void SweepLeftovers(string path)
+    private static void SweepLeftovers(string path, string own)
     {
         try
         {
@@ -468,7 +469,8 @@ public static class LocalOpen
             {
                 try
                 {
-                    if (System.IO.File.GetLastWriteTimeUtc(left) < before)
+                    if (!string.Equals(Path.GetFullPath(left), Path.GetFullPath(own), StringComparison.Ordinal)
+                        && System.IO.File.GetLastWriteTimeUtc(left) < before)
                     {
                         System.IO.File.Delete(left);
                     }

@@ -43,28 +43,67 @@ public sealed class TheRegistryLockIsHeldOnlyWhileWritingTests : IDisposable
     [Fact]
     public async Task Another_writer_takes_the_registry_while_an_enrolment_waits_on_its_starts()
     {
-        // The enrolment let go of the registry's file before the starts and kept its lock, so every other writer, Auto
-        // Accept included, was refused for up to half a minute an agent. The lock is taken here the moment the starts
-        // begin.
-        // A broker that answers, as an enrolment into a project asks one before it writes; its seat names the project test.
+        // The enrolment let go of the registry's file before the starts and kept its lock, and the machine's gate, so every
+        // other writer, Auto Accept and a --leave included, was refused for up to half a minute an agent, or failed with a
+        // stack trace (review, rounds 18 and 19). Several repositories are enrolled with --all, and the moment the starts
+        // begin the gate and the lock are taken as another writer would, and a --leave is run.
         using var store = ParleyDatabase.OpenInMemory();
         await using var broker = LoopbackOperator.Start(store);
 
+        var checkouts = Path.Combine(_root, "checkouts");
+        var orders = Path.Combine(checkouts, "orders");
+
+        Directory.CreateDirectory(Path.Combine(orders, ".git"));
+        Directory.CreateDirectory(Path.Combine(checkouts, "billing", ".git"));
+
         var registry = Path.Combine(_root, "node.json");
-        var output = new TakesTheLockWhenStartsBegin(registry);
+        IReadOnlyList<ProjectSettings> projects =
+            [new ProjectSettings(ProjectName.Create("test"), Path.Combine(_root, "test.db"), broker.Address, null)];
+
+        var output = new TakesTheRegistryWhenStartsBegin(_root, registry, orders, projects);
         var error = new StringWriter();
 
         var code = await EnrollCommand.RunAsync(
-            [Checkout("orders"), "--into", "test"],
-            selectAll: null,
+            [checkouts, "--into", "test"],
+            selectAll: true,
             new Resolved(registry, ValueSource.Argument),
             output,
             error,
             Ct,
-            [new ProjectSettings(ProjectName.Create("test"), Path.Combine(_root, "test.db"), broker.Address, null)]);
+            projects,
+            manifestPath: _root);
 
         Assert.True(output.Reached, $"the starts never began (exit {code}):\n{output}\n{error}");
         Assert.True(output.Took, $"another writer could not take the registry while the starts ran: {output.Refused}");
+        Assert.True(output.Left == 0, $"a --leave during the starts exited {output.Left}: {output.LeaveSaid}");
+    }
+
+    [Fact]
+    public async Task A_run_that_finds_the_registry_held_throughout_says_so_and_exits_without_a_trace()
+    {
+        // Round 19: a --leave, a --rename or a --forget that found the gate held threw, and exited 134 with a stack trace.
+        var checkout = Checkout("orders");
+        var registry = Path.Combine(_root, "node.json");
+        var said = new StringWriter();
+
+        await Enrolment.AddAsync(
+            new EnrollmentEntry(checkout, "orders", null, Unattended: true) { Enroll = true },
+            "test",
+            registry,
+            Path.Combine(checkout, "CLAUDE.md"),
+            Ct);
+
+        using (await Catalogues.GateAsync(_root, Ct))
+        {
+            var code = await EnrollCommand.RunAsync(
+                [checkout, "--leave", "test"], null, new Resolved(registry, ValueSource.Argument), said, said, Ct,
+                manifestPath: _root);
+
+            Assert.Equal(75, code);
+        }
+
+        Assert.Contains("Another enrolment or move is changing this machine's registry", said.ToString(), StringComparison.Ordinal);
+        Assert.DoesNotContain("   at ", said.ToString(), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -111,14 +150,23 @@ public sealed class TheRegistryLockIsHeldOnlyWhileWritingTests : IDisposable
         Assert.Equal(before, await File.ReadAllBytesAsync(registry, Ct));
     }
 
-    /// <summary>Takes the registry's lock as another writer would, the moment an enrolment says its starts are beginning.</summary>
-    private sealed class TakesTheLockWhenStartsBegin(string registry) : StringWriter(System.Globalization.CultureInfo.InvariantCulture)
+    /// <summary>
+    /// The moment an enrolment says its starts are beginning, takes the machine's gate and the registry's lock as another
+    /// writer would, then runs a --leave as a person would.
+    /// </summary>
+    private sealed class TakesTheRegistryWhenStartsBegin(
+        string root, string registry, string leaving, IReadOnlyList<ProjectSettings> projects)
+        : StringWriter(System.Globalization.CultureInfo.InvariantCulture)
     {
         public bool Reached { get; private set; }
 
         public bool Took { get; private set; }
 
         public string? Refused { get; private set; }
+
+        public int Left { get; private set; } = -1;
+
+        public string LeaveSaid { get; private set; } = string.Empty;
 
         public override async Task WriteLineAsync(string? value)
         {
@@ -128,6 +176,7 @@ public sealed class TheRegistryLockIsHeldOnlyWhileWritingTests : IDisposable
 
                 try
                 {
+                    using (await Catalogues.GateAsync(root, CancellationToken.None))
                     using (await Enrolment.LockAsync(registry, CancellationToken.None))
                     {
                         Took = true;
@@ -137,6 +186,19 @@ public sealed class TheRegistryLockIsHeldOnlyWhileWritingTests : IDisposable
                 {
                     Refused = refused.Message;
                 }
+
+                var said = new StringWriter();
+
+                Left = await EnrollCommand.RunAsync(
+                    [leaving, "--leave", "test"],
+                    selectAll: null,
+                    new Resolved(registry, ValueSource.Argument),
+                    said,
+                    said,
+                    CancellationToken.None,
+                    projects,
+                    manifestPath: root);
+                LeaveSaid = said.ToString();
             }
 
             await base.WriteLineAsync(value);

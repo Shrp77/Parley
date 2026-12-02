@@ -1098,7 +1098,7 @@ public static class Enrolment
         {
             registryLock = await LockAsync(registry, cancellationToken).ConfigureAwait(false);
         }
-        catch (IOException busy)
+        catch (Exception busy) when (busy is IOException or UnauthorizedAccessException)
         {
             return Said($"{registry} could not be taken: {busy.Message} It was not taken out of the project here.");
         }
@@ -1109,7 +1109,7 @@ public static class Enrolment
         {
             held = await HoldAsync(registry, cancellationToken).ConfigureAwait(false);
         }
-        catch (IOException busy)
+        catch (Exception busy) when (busy is IOException or UnauthorizedAccessException)
         {
             return Said($"{registry} could not be taken: {busy.Message} It was not taken out of the project here.");
         }
