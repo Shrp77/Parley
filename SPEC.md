@@ -3626,14 +3626,15 @@ never says who the caller is.
 messages, and asks each of the others how much is waiting without taking any of it. Each broker bounds what one
 collection hands over and cannot be asked for less, so draining a second project after the first had carried messages
 could double what a collection brings (principle 2.2). The reply counts what was left per project, in
-`messages_waiting_in`, beside the total in `messages_waiting`; closure polls and file notices in a project not drained
-are counted the same way and listed when that project is. The next collection starts after the project last drained,
+`messages_waiting_in`, beside the total in `messages_waiting`; closure polls, file notices, roadmap notices and move
+notices in a project not drained are counted the same way and listed when that project is. The next collection starts after the project last drained,
 so a project with a steady stream of mail cannot keep another's waiting for good.
 
 Besides attaching (§4.0) and reporting a completed fetch (in `file_fetch` above), two calls on the
 agents' service are not operations an agent makes, so they have no row. An adapter
 asks how much is waiting without taking any of it, for a caller that holds no stream (an editor
-hook saying work is waiting before a turn), and marks nothing delivered. The same answer counts the
+hook saying work is waiting before a turn), and marks nothing delivered. The same answer counts the move
+notices waiting for the agent (§5.0), and the
 open exchanges whose `owed_by` is the agent (§6): not one whose message it has not collected, not the
 facilitator's question, and not one in a conversation where the agent has a request of its own open to
 an agent a person has frozen (§14), as the broker honours the freeze now, which nothing can answer

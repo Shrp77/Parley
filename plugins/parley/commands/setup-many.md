@@ -73,7 +73,8 @@ because leaving a working agent unticked is how one quietly stops being offered.
 **Repositories set up before the Agents registry** have `.mcp.json` entries named
 `parley-<project>`. Enrolling refuses those and says to move them instead: `parley enroll --move`
 shows the plan for every one this machine lists, and `parley enroll --move --apply` does it. It
-keeps each agent's name, projects and ownership lines, and lists the Claude Code settings the person
+keeps each agent's name, projects and ownership lines (except a line for a project whose broker did not answer,
+which is printed for the person to keep), and lists the Claude Code settings the person
 must change (tool permissions become `mcp__parley__*`). An install can do the move too:
 `install.ps1 -Migrate -Yes` on Windows, or `install.sh --migrate --yes` on Linux and macOS. See
 `/parley:setup` step 3.

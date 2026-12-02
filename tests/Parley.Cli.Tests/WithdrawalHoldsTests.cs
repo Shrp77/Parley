@@ -400,6 +400,83 @@ public sealed class WithdrawalHoldsTests : IAsyncDisposable
         Assert.False(File.Exists(Registry));
     }
 
+    // ---- a row's name another checkout holds since a rename (review, pass 2 of round 13, PR #122) ----
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Withdrawing_a_row_whose_name_another_checkout_now_holds_takes_out_the_rows_own_checkout(bool purges)
+    {
+        // A enrolled as orders and attached in acme; renamed here to orders-old; B then enrolled as orders. Retiring or
+        // purging orders@machine, A's row, found B by its name and took it out, and A stayed in.
+        StartBrokers();
+        var a = await EnrolAsAsync("a", "orders", "acme");
+
+        await RegisterAsync(_acmeStore, Orders, a);
+        await RenameHereAsync(a, "orders-old");
+
+        var b = await EnrolAsAsync("b", "orders", "acme");
+        var acme = new BrokerClient(_acme!.Operators);
+
+        var said = purges
+            ? await AgentWithdrawal.PurgeAsync(acme, Orders, "acme", Registry, Ct)
+            : await AgentWithdrawal.RetireAsync(acme, Orders, "acme", Registry, Ct);
+
+        Assert.Contains($"Took '{Orders.Value}' out of", said, StringComparison.Ordinal);
+        Assert.Empty(ProjectsOf(a));
+        Assert.Equal(["acme"], ProjectsOf(b));
+    }
+
+    [Fact]
+    public async Task Retiring_a_row_under_the_name_it_had_before_a_rename_takes_that_checkout_out()
+    {
+        // The registry calls it orders-old now and the broker's row still orders@machine: found by name, it was not
+        // enrolled, and it stayed in the project it was retired from.
+        StartBrokers();
+        var a = await EnrolAsAsync("a", "orders", "acme");
+
+        await RegisterAsync(_acmeStore, Orders, a);
+        await RenameHereAsync(a, "orders-old");
+
+        var said = await AgentWithdrawal.RetireAsync(new BrokerClient(_acme!.Operators), Orders, "acme", Registry, Ct);
+
+        Assert.Contains($"Took '{Orders.Value}' out of", said, StringComparison.Ordinal);
+        Assert.Empty(ProjectsOf(a));
+    }
+
+    private static readonly AgentName Orders = AgentName.Create("orders@" + NodeCatalogue.Machine);
+
+    /// <summary>Enrols a checkout of its own under a name, into one project, and returns its identity.</summary>
+    private async Task<AgentIdentity> EnrolAsAsync(string folder, string name, string project)
+    {
+        var workspace = Path.Combine(_root, folder);
+
+        Directory.CreateDirectory(Path.Combine(workspace, ".git"));
+
+        await Enrolment.AddAsync(
+            new EnrollmentEntry(workspace, name, null, Unattended: true) { Enroll = true },
+            project,
+            Registry,
+            Path.Combine(workspace, "CLAUDE.md"),
+            Ct);
+
+        return AssertDeclared(workspace);
+    }
+
+    /// <summary>Gives an enrolled checkout a new name in this machine's registry, as a rename does.</summary>
+    private async Task RenameHereAsync(AgentIdentity identity, string name)
+    {
+        var node = JsonNode.Parse(await File.ReadAllTextAsync(Registry, Ct))!.AsObject();
+
+        node["agents"]![identity.ToString()]!["name"] = name;
+
+        await File.WriteAllTextAsync(Registry, node.ToJsonString(), Ct);
+    }
+
+    private static Task RegisterAsync(SqliteConnection store, AgentName agent, AgentIdentity identity) =>
+        new AgentRepository(store).UpsertAsync(
+            new AgentRecord(agent, "mcp", AgentTier.Full, null, null, null, false, AgentStatus.Active, Identity: identity), Ct);
+
     // ---- the rig ----
 
     private void StartBrokers()

@@ -161,7 +161,7 @@ A person installs this version on a machine with enrolled repositories and live 
 - **FR-010**: One project's failure MUST NOT affect another's: a broker that is down, refuses the agent, or has retired the agent stops that project only, and the adapter says so.
 - **FR-011**: A checkout MUST remain one running process and one launch per machine (SPEC §11.7, §12), whichever projects asked for it.
 - **FR-012**: Changes to the record MUST reach a running adapter within one minute, with no restart: a new membership connects, and a withdrawn one disconnects.
-- **FR-012a**: Accepting an ownership line MUST NOT restart an agent. The change reaches peers through FR-012's reattach, so the node's restart after a first line accepted automatically is removed. This is the one wire change of this feature, and it names no project.
+- **FR-012a**: Accepting an ownership line MUST NOT restart an agent. The change reaches peers through FR-012's reattach, so the node's restart after a first line accepted automatically is removed. This is one of the two wire changes of this feature; the other is the count of move notices in the answer to how much is waiting, so a collection across projects can say how many wait in a project it did not drain. Neither names a project.
 - **FR-013**: A checkout in no project on this machine MUST still start its adapter, which tells the agent in words that it is in none and how a person enrols it.
 
 **Enrolling and withdrawing**

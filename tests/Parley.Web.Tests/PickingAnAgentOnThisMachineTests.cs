@@ -147,7 +147,7 @@ public sealed class PickingAnAgentOnThisMachineTests : IDisposable
         var page = await GetAsync(client, $"/Projects/Enrol?project=alpha&agent={Network}");
 
         Assert.Contains("Include network in alpha", page, StringComparison.Ordinal);
-        Assert.Contains("No file in it changes.", page, StringComparison.Ordinal);
+        Assert.Contains("No file in it changes, unless its", page, StringComparison.Ordinal);
         Assert.Contains("Include it and start it", page, StringComparison.Ordinal);
 
         // The form carries the identity and the project, and nothing the registry holds: name and folder are read again

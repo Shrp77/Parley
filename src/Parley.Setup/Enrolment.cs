@@ -920,8 +920,8 @@ public static class Enrolment
     /// one, so nothing but adding it to this project brings it back.
     /// </para>
     /// <para>
-    /// <b>Found by name, never by an identity a broker reports.</b> That identity is what the agent said about itself, so
-    /// trusting it would let one agent have another taken out of a project (<see cref="AgentsRegistry.Named"/>).
+    /// <b>Found by name only for a row with no identity.</b> See <see cref="WithdrawAsync(string?, string?, AgentName, AgentIdentity, CancellationToken)"/>,
+    /// which a surface acting on a broker's row calls with that row's identity.
     /// </para>
     /// <para>
     /// Returns what happened rather than throwing for anything a person can read and act on: an agent of another machine,
@@ -934,12 +934,41 @@ public static class Enrolment
         string? project,
         AgentName agent,
         CancellationToken cancellationToken) =>
-        WithdrawAsync(registry, project, agent, MachineName.Current, cancellationToken);
+        WithdrawAsync(registry, project, agent, default, MachineName.Current, cancellationToken);
+
+    /// <summary>As <see cref="WithdrawAsync(string?, string?, AgentName, CancellationToken)"/>, finding the agent by the identity its broker row carries.</summary>
+    /// <param name="registry">This machine's Agents registry, or null when it could not be found.</param>
+    /// <param name="project">The project it leaves, by its own name, never a window's.</param>
+    /// <param name="agent">The agent, as the project's broker names it.</param>
+    /// <param name="identity">The repository identifier the broker's row carries, or the default when it carries none.</param>
+    /// <param name="cancellationToken">Stops the read and the write.</param>
+    /// <returns>What was done, and the registry when it was written.</returns>
+    /// <remarks>
+    /// <para>
+    /// <b>By identity, because a name moves.</b> After a rename the broker's row keeps the old name while this machine's
+    /// registry gives it, later, to another checkout; found by name, retiring or purging the old row took the other
+    /// checkout out of the project, and a purged agent came back under its new name (review, pass 2 of round 13, PR #122).
+    /// </para>
+    /// <para>
+    /// <b>Trusted for this machine's own entries.</b> The identity is what an adapter reported, and an adapter takes a name
+    /// only from the entry whose folder is its own checkout (an identity enrolled from another folder takes none), so on
+    /// this machine only that checkout can attach under it. A row with no identity, an older adapter's, is found by name;
+    /// a name that belongs to an entry of another identity is never the row's agent, and is refused.
+    /// </para>
+    /// </remarks>
+    public static Task<Outcome> WithdrawAsync(
+        string? registry,
+        string? project,
+        AgentName agent,
+        AgentIdentity identity,
+        CancellationToken cancellationToken) =>
+        WithdrawAsync(registry, project, agent, identity, MachineName.Current, cancellationToken);
 
     /// <summary>As <see cref="WithdrawAsync(string?, string?, AgentName, CancellationToken)"/>, as a named machine.</summary>
     /// <param name="registry">That machine's Agents registry, or null.</param>
     /// <param name="project">The project it leaves.</param>
     /// <param name="agent">The agent.</param>
+    /// <param name="identity">The identity its broker row carries, or the default.</param>
     /// <param name="here">The machine this is.</param>
     /// <param name="cancellationToken">Stops the read and the write.</param>
     /// <returns>What was done, and the registry when it was written.</returns>
@@ -951,6 +980,7 @@ public static class Enrolment
         string? registry,
         string? project,
         AgentName agent,
+        AgentIdentity identity,
         string here,
         CancellationToken cancellationToken)
     {
@@ -1026,14 +1056,34 @@ public static class Enrolment
                     + "as it was and the agent was not taken out of the project here.");
             }
 
-            if (AgentsRegistry.Named(agents, agent.Role) is not { } identity)
+            AgentIdentity whose;
+
+            if (identity.Known)
+            {
+                if (!AgentsRegistry.Holds(agents, identity))
+                {
+                    return Said(
+                        $"'{agent.Value}' is not enrolled on this machine (its repository's identifier is not in this "
+                        + "machine's Agents registry), so the registry was left as it was"
+                        + (AgentsRegistry.Named(agents, agent.Role) is not null
+                            ? $". The name '{agent.Role}' belongs to another checkout here now, which was not touched."
+                            : "."));
+                }
+
+                whose = identity;
+            }
+            else if (AgentsRegistry.Named(agents, agent.Role) is { } named)
+            {
+                whose = named;
+            }
+            else
             {
                 return Said(
                     $"'{agent.Role}' is not enrolled on this machine under that name, so this machine's Agents registry was "
                     + "left as it was.");
             }
 
-            if (!AgentsRegistry.Exclude(agents, identity, leaving))
+            if (!AgentsRegistry.Exclude(agents, whose, leaving))
             {
                 return Said($"'{agent.Value}' was not in {Quoting.Quoted(leaving.Value)} on this machine.");
             }

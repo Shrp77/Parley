@@ -350,7 +350,8 @@ internal static class Adding
             + $"{Safe.Text(agent.Row?.Workspace)}.{Environment.NewLine}{Environment.NewLine}"
             + $"{Safe.Text(registryFile)}{Environment.NewLine}"
             + $"    a line saying it is in '{Safe.Text(project)}', so this machine may start it when a question arrives "
-            + $"for it there{Environment.NewLine}{Environment.NewLine}No file in the repository changes. {Starts}";
+            + $"for it there{Environment.NewLine}{Environment.NewLine}No file in the repository changes, unless its parley entry was "
+            + $"edited by hand to start more than the plain adapter: that entry is put back to the plain one. {Starts}";
     }
 
     /// <summary>Asks before including a picked agent, and includes it through the same enrolment as the command line.</summary>

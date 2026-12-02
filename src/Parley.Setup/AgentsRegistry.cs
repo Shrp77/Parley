@@ -317,6 +317,17 @@ internal static class AgentsRegistry
         return true;
     }
 
+    /// <summary>Whether this registry enrols an agent, by its identity however its key is spelled.</summary>
+    /// <param name="agents">The registry's <c>agents</c> object.</param>
+    /// <param name="identity">Which agent.</param>
+    /// <returns>True when an entry is keyed by it.</returns>
+    public static bool Holds(JsonObject agents, AgentIdentity identity)
+    {
+        ArgumentNullException.ThrowIfNull(agents);
+
+        return agents.Any(pair => AgentIdentity.TryRead(pair.Key, out var listed) && listed == identity);
+    }
+
     /// <summary>Takes an agent out of one project on this machine, leaving the rest of it alone.</summary>
     /// <param name="agents">The registry's <c>agents</c> object.</param>
     /// <param name="identity">Which agent.</param>
@@ -396,10 +407,10 @@ internal static class AgentsRegistry
     /// <returns>The identity, or null.</returns>
     /// <remarks>
     /// <b>By name, because a name is unique on a machine</b> and is what the agent attaches under: a broker's
-    /// <c>role@machine</c> is this registry's name on this machine. The identity a broker holds is what the agent said
-    /// about itself, a label and never authority (SPEC.md §4.1.1), so a surface acting on a broker's row finds the entry
-    /// here by the name. Two entries holding one name is a hand edit, and choosing one of them would be choosing which
-    /// agent to change.
+    /// <c>role@machine</c> is this registry's name on this machine. A surface acting on a broker's row finds the entry by
+    /// the identity the row carries, and by this only for a row that carries none (<see cref="Enrolment.WithdrawAsync(string?, string?, AgentName, AgentIdentity, CancellationToken)"/>):
+    /// a name moves to another checkout after a rename. Two entries holding one name is a hand edit, and choosing one of
+    /// them would be choosing which agent to change.
     /// </remarks>
     public static AgentIdentity? Named(JsonObject agents, string role)
     {

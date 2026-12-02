@@ -178,7 +178,7 @@ internal static partial class Move
 
         foreach (var (workspace, listedAs) in candidates)
         {
-            plans.Add(PlanFor(workspace, listedAs, agents, folder is not null ? name : null, projects, home));
+            plans.Add(PlanFor(workspace, listedAs, agents, folder is not null ? name : null, projects, home, clientState));
         }
 
         plans = [.. Clashes(plans, agents)];
@@ -222,7 +222,7 @@ internal static partial class Move
 
             await output.WriteLineAsync(
                 movable > 0
-                    ? "Nothing was changed. Run 'parley enroll --move --apply' to do it."
+                    ? $"Nothing was changed. Run '{ApplyCommand(folder, name)}' to do it."
                     : "Nothing was changed.").ConfigureAwait(false);
 
             return PlanHasWork;
@@ -252,7 +252,7 @@ internal static partial class Move
             try
             {
                 failed = await ApplyAsync(
-                    plan, registryPath, projects, home, cancellationToken, betweenWrites,
+                    plan, registryPath, projects, home, clientState, cancellationToken, betweenWrites,
                     unconfirmed.Select(refusal => refusal.Project).ToHashSet(), applied).ConfigureAwait(false);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or JsonException)
@@ -302,7 +302,7 @@ internal static partial class Move
         {
             await output.WriteLineAsync(
                 "The others were left as they were, and their agents stay unenrolled until they move. Fix what each says "
-                + "and run 'parley enroll --move --apply' again: a repository already moved is not changed twice.")
+                + $"and run '{ApplyCommand(folder, name)}' again: a repository already moved is not changed twice.")
                 .ConfigureAwait(false);
 
             return Config;
@@ -352,7 +352,8 @@ internal static partial class Move
         JsonObject agents,
         string? name,
         IReadOnlyList<ProjectSettings> projects,
-        SettingsFindings? home)
+        SettingsFindings? home,
+        string? clientState)
     {
         var launchPath = Path.Combine(workspace, LaunchConfiguration.FileName);
         string? text;
@@ -376,7 +377,7 @@ internal static partial class Move
         }
 
         return Plan(
-            workspace, listedAs, agents, text, problem, Repository(workspace), home, name, projects, NodeCatalogue.Machine);
+            workspace, listedAs, agents, text, problem, Repository(workspace, clientState), home, name, projects, NodeCatalogue.Machine);
     }
 
     /// <summary>Decides what the move does for one repository, from its file's text and the registry as they stand.</summary>
@@ -934,6 +935,7 @@ internal static partial class Move
         string registryPath,
         IReadOnlyList<ProjectSettings> projects,
         SettingsFindings? home,
+        string? clientState,
         CancellationToken cancellationToken,
         Func<string, Task>? betweenWrites,
         IReadOnlySet<ProjectName> unconfirmed,
@@ -972,7 +974,7 @@ internal static partial class Move
             agents,
             launchText,
             null,
-            Repository(planned.Workspace),
+            Repository(planned.Workspace, clientState),
             home,
             planned.Chosen,
             projects,
@@ -1321,6 +1323,76 @@ internal static partial class Move
         }
         catch (Exception unreadable)
             when (unreadable is IOException or UnauthorizedAccessException or JsonException or InvalidDataException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>The command that applies this plan: the same folder and name it was asked with, and <c>--apply</c>.</summary>
+    /// <param name="folder">The folder the move was asked for, or null for every one on this machine.</param>
+    /// <param name="name">The name chosen with <c>--name</c>, or null.</param>
+    /// <returns>The command, for a person to type.</returns>
+    /// <remarks>
+    /// The stop that asks for a name says to run the move again for that folder with <c>--name</c>; a plan that then said
+    /// to run <c>parley enroll --move --apply</c> dropped both, and the person was stopped again (review, pass 2 of round
+    /// 13, PR #122).
+    /// </remarks>
+    internal static string ApplyCommand(string? folder, string? name) =>
+        "parley enroll"
+        + (folder is null ? string.Empty : " " + (folder.Contains(' ', StringComparison.Ordinal) ? $"\"{folder}\"" : folder))
+        + " --move"
+        + (folder is not null && name is not null ? " --name " + name : string.Empty)
+        + " --apply";
+
+    /// <summary>What one repository's own client settings, and this folder's entry in the person's client state, say.</summary>
+    /// <param name="workspace">The checkout.</param>
+    /// <param name="clientState">The person's <c>~/.claude.json</c>, or null to look at none.</param>
+    /// <returns>Every finding across its <c>.claude/settings*.json</c>, and a stop that folder entry makes.</returns>
+    /// <remarks>
+    /// <b>The folder's entry turns <c>parley</c> off as surely as a settings file</b>, and Claude Code records a person's
+    /// refusals there. An entry refusing <c>parley</c> beside an approved old name moved into an agent switched off, so the
+    /// move stops on it as it does on a settings file and as the upgrade guide says (review, pass 2 of round 13, PR #122).
+    /// </remarks>
+    private static SettingsFindings Repository(string workspace, string? clientState)
+    {
+        var own = Repository(workspace);
+
+        return own.Stops is null && FolderEntryStops(workspace, clientState) is { } stops ? own with { Stops = stops } : own;
+    }
+
+    /// <summary>Why this folder's entry in the person's client state stops the move, or null when it does not.</summary>
+    /// <param name="workspace">The checkout.</param>
+    /// <param name="clientState">The person's <c>~/.claude.json</c>, or null.</param>
+    /// <returns>The stop, or null.</returns>
+    /// <remarks>A file that cannot be read cleanly stops nothing here: the approvals' own line says it was left as it is.</remarks>
+    private static string? FolderEntryStops(string workspace, string? clientState)
+    {
+        if (string.IsNullOrWhiteSpace(clientState))
+        {
+            return null;
+        }
+
+        try
+        {
+            var (status, text) = LocalOpen.ReadText(clientState, json: true);
+
+            if (status != LocalOpenStatus.Opened || string.IsNullOrWhiteSpace(text)
+                || StrictJson.Parse(text) is not JsonObject { } root || root["projects"] is not JsonObject projects)
+            {
+                return null;
+            }
+
+            var entries = projects.Where(pair => WorkspacePath.SameRepository(pair.Key, workspace)).ToList();
+
+            return entries is [{ Value: JsonObject entry }]
+                && entry["disabledMcpjsonServers"] is JsonArray refused
+                && refused.Any(server => server is JsonValue value && value.TryGetValue<string>(out var named)
+                    && string.Equals(named, LaunchConfiguration.EntryKey, StringComparison.Ordinal))
+                    ? $"{Quoting.Flat(clientState)} (this folder's entry) disables the {LaunchConfiguration.EntryKey} server, so "
+                      + "the moved entry would never start. Take it out of disabledMcpjsonServers first"
+                    : null;
+        }
+        catch (Exception unreadable) when (unreadable is IOException or UnauthorizedAccessException or JsonException)
         {
             return null;
         }

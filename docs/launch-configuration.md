@@ -69,6 +69,7 @@ A plan looks like this:
 C:/src/infra  parley-acme, parley-beta -> one entry
     records: infra, in acme and beta, with their lines
     will ask http://127.0.0.1:19240 whether it serves beta, and include it there only if it does
+    upgrades this machine's line for it in node.json, keeping its command
     will edit: .mcp.json (uncommitted until you commit it)
     will edit: .claude/settings.local.json, enabledMcpjsonServers: parley-acme, parley-beta -> parley
     you must: re-allow mcp__parley-acme__* in .claude/settings.json as mcp__parley__*
@@ -89,6 +90,9 @@ What each line means:
   address, the move asks that broker whether it serves the project. If it does not answer, or
   serves another project, the agent is not added to that project, and the move prints the
   `parley enroll <folder> --into <project> --broker <address>` command to run once it does.
+- **`upgrades this machine's line`**: this machine's registry already had a line for the agent, from
+  before the move, with how to start it and nothing else. The move fills it in and keeps the
+  command.
 - **`will edit: .mcp.json`**: the move rewrites the repository's file. The change is not
   committed; you commit it yourself, like any other change.
 - **`will edit:` a settings file**: your server approvals, renamed to `parley`. See step 3.
@@ -101,6 +105,13 @@ because an agent now has one name on a machine. Choose the name with `--name`:
 
 ```text
 parley enroll C:/src/orders --move --name orders
+```
+
+That prints the plan for that checkout alone, and its last line says how to apply it, with the
+same folder and name:
+
+```text
+parley enroll C:/src/orders --move --name orders --apply
 ```
 
 The same form, without `--name`, moves one checkout on its own, even one this machine has never

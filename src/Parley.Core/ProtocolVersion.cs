@@ -31,7 +31,8 @@ namespace Parley.Core;
 /// own a name, a description and a link, which only the person sees. The broker never asks a node to restart an agent
 /// for its ownership line: a line accepted reaches peers when the agent's adapter next attaches.
 /// The answer to how much is waiting also counts the open exchanges whose next word is the agent's, so a session
-/// about to end its turn can be told it still owes one.
+/// about to end its turn can be told it still owes one, and the notices of exchanges of the agent's that the person
+/// moved, so a collection across projects can say how many wait in a project it did not drain.
 /// </para>
 /// <para>
 /// Kept here rather than read from the document at run time, so an implementation that ships without

@@ -1203,6 +1203,36 @@ public sealed class TheMoveTests : IDisposable
     }
 
     [Fact]
+    public async Task A_plan_asked_for_one_folder_and_a_name_says_to_apply_it_with_both()
+    {
+        // The stop says to run the move for the folder with --name, and the plan that follows said to run it with neither
+        // (review, pass 2 of round 13).
+        Fixture();
+
+        var (_, said, _) = await MoveAsync(Orders, "--name", "orders");
+
+        Assert.Contains($"Run 'parley enroll {Orders} --move --name orders --apply' to do it.", said, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_folder_the_persons_client_state_disables_parley_for_is_stopped()
+    {
+        // The billing case (review, pass 2 of round 13): the folder's entry in ~/.claude.json approved the old entry and
+        // refused parley, and the move took the approval away and left the refusal, switching off an agent that worked.
+        Fixture();
+        Write(ClientState, StateWith("""{ "enabledMcpjsonServers": ["parley-acme"], "disabledMcpjsonServers": ["parley"] }"""));
+
+        var launch = File.ReadAllBytes(Path.Combine(Orders, ".mcp.json"));
+        var state = File.ReadAllBytes(ClientState);
+        var (_, said, _) = await MoveAsync("--apply");
+
+        Assert.Contains("(this folder's entry) disables the parley server, so the moved entry would never start", said, StringComparison.Ordinal);
+        Assert.Equal(launch, File.ReadAllBytes(Path.Combine(Orders, ".mcp.json")));
+        Assert.Equal(state, File.ReadAllBytes(ClientState));
+        Assert.Null(ReadRegistry().NameOf(Id(OrdersId)));
+    }
+
+    [Fact]
     public async Task The_persons_own_rules_are_reported_once_and_never_edited()
     {
         Fixture();

@@ -134,15 +134,16 @@ public static class AgentWithdrawal
     {
         ArgumentNullException.ThrowIfNull(broker);
 
-        // Asked before the act, while the broker's seat is certainly there to say which project a window is.
-        var leaving = await ProjectOfAsync(broker, project, cancellationToken).ConfigureAwait(false);
+        // Asked before the act, while the broker's seat is certainly there to say which project a window is, and while the
+        // agent's row is there to say which repository it is.
+        var (leaving, identity) = await BeforeAsync(broker, agent, project, cancellationToken).ConfigureAwait(false);
         var changed = await broker.RetireAsync(agent, cancellationToken).ConfigureAwait(false);
 
         var said = new List<string> { changed ? $"Retired '{agent.Value}'." : $"'{agent.Value}' was not registered." };
 
         if (changed)
         {
-            await WithdrawAsync(agent, leaving, registry, said, cancellationToken).ConfigureAwait(false);
+            await WithdrawAsync(agent, identity, leaving, registry, said, cancellationToken).ConfigureAwait(false);
         }
 
         return Sentences(said);
@@ -164,7 +165,7 @@ public static class AgentWithdrawal
     {
         ArgumentNullException.ThrowIfNull(broker);
 
-        var leaving = await ProjectOfAsync(broker, project, cancellationToken).ConfigureAwait(false);
+        var (leaving, identity) = await BeforeAsync(broker, agent, project, cancellationToken).ConfigureAwait(false);
         var outcome = await broker.PurgeAsync(agent, cancellationToken).ConfigureAwait(false);
         var gone = outcome.Verdict == PurgeVerdict.Gone;
 
@@ -176,7 +177,7 @@ public static class AgentWithdrawal
 
         if (gone)
         {
-            await WithdrawAsync(agent, leaving, registry, said, cancellationToken).ConfigureAwait(false);
+            await WithdrawAsync(agent, identity, leaving, registry, said, cancellationToken).ConfigureAwait(false);
         }
 
         return Sentences(said);
@@ -211,36 +212,52 @@ public static class AgentWithdrawal
                 .Select(part => part[^1] is '.' or '!' or '?' or ':' ? part : part + "."));
     }
 
-    /// <summary>The project a withdrawal takes the agent out of: its own name, even when a surface shows a window.</summary>
+    /// <summary>
+    /// The project a withdrawal takes the agent out of, its own name even when a surface shows a window, and the identity
+    /// the agent's row carries.
+    /// </summary>
     /// <param name="broker">The project's broker.</param>
+    /// <param name="agent">The agent.</param>
     /// <param name="shown">What the surface calls the project.</param>
     /// <param name="cancellationToken">Stops the read.</param>
-    /// <returns>The project's name, or what was shown when the broker cannot say.</returns>
+    /// <returns>The project's name, or what was shown when the broker cannot say; and the identity, or the default.</returns>
     /// <remarks>
+    /// <para>
     /// <b>A window onto a broker is no project's name</b> (<see cref="BrokerProject.ForWritingAsync"/>). The agent's
     /// inclusion is under the project's real name, which that broker's own seat says; taking out an inclusion under the
     /// window's name would find none, and the agent would stay in the project it was withdrawn from. A broker that cannot
     /// be read keeps the window's name, which no inclusion holds, so nothing is taken and the person is told.
+    /// </para>
+    /// <para>
+    /// <b>And the agent's identity, from its row</b>, read before the act because a purge takes the row away. The registry's
+    /// entry is found by it, never by the name alone, which another checkout may hold since a rename (review, pass 2 of round
+    /// 13, PR #122). A broker that cannot be read gives none, and the entry is then found by name.
+    /// </para>
     /// </remarks>
-    private static async Task<string?> ProjectOfAsync(
-        IParleyBrokerClient broker, string? shown, CancellationToken cancellationToken)
+    private static async Task<(string? Project, AgentIdentity Identity)> BeforeAsync(
+        IParleyBrokerClient broker, AgentName agent, string? shown, CancellationToken cancellationToken)
     {
+        IReadOnlyList<AgentRecord> rows;
+
         try
         {
-            return await BrokerProject.ForWritingAsync(
-                shown,
-                async () => (await broker.RegistryAsync(cancellationToken).ConfigureAwait(false)).Select(row => row.Name.Value))
-                .ConfigureAwait(false);
+            rows = await broker.RegistryAsync(cancellationToken).ConfigureAwait(false);
         }
         catch (Exception unread) when (unread is not OperationCanceledException)
         {
-            return shown;
+            return (shown, default);
         }
+
+        var project = await BrokerProject.ForWritingAsync(shown, () => Task.FromResult(rows.Select(row => row.Name.Value)))
+            .ConfigureAwait(false);
+
+        return (project, rows.FirstOrDefault(row => row.Name == agent)?.Identity ?? default);
     }
 
     /// <summary>Takes the agent out of the project in this machine's Agents registry, and lists what was done.</summary>
     private static async Task WithdrawAsync(
         AgentName agent,
+        AgentIdentity identity,
         string? project,
         string? registry,
         List<string> said,
@@ -248,7 +265,7 @@ public static class AgentWithdrawal
     {
         try
         {
-            var outcome = await Enrolment.WithdrawAsync(registry, project, agent, cancellationToken).ConfigureAwait(false);
+            var outcome = await Enrolment.WithdrawAsync(registry, project, agent, identity, cancellationToken).ConfigureAwait(false);
 
             said.AddRange(outcome.Notes);
         }
