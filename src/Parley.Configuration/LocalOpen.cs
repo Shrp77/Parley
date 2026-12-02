@@ -358,6 +358,83 @@ public static class LocalOpen
         }
     }
 
+    /// <summary>Puts a file's whole contents at a path in one step: there complete, or not there at all.</summary>
+    /// <param name="path">The file.</param>
+    /// <param name="bytes">Everything it should hold.</param>
+    /// <param name="held">
+    /// The file as it is now, held by the caller, whose mode the new one keeps and which it replaces; or null when there is
+    /// none yet, and then nothing may have appeared there meanwhile.
+    /// </param>
+    /// <exception cref="IOException">The write or the replace failed; nothing is left behind, and the file is as it was.</exception>
+    /// <exception cref="InvalidDataException">The folder leads off this machine.</exception>
+    /// <remarks>
+    /// <para>
+    /// <b>The one way Parley writes a file somebody else may be opening.</b> Off Windows, <see cref="Create"/>'s
+    /// <c>CreateNew</c> with <c>FileShare.None</c> is two steps, the create and then a lock; another opener's lock between them
+    /// made the create throw and left an empty file, which every reader and writer then refused, for good (review, round 17,
+    /// PR #122). And a rewrite in place, truncate and then write, left an empty or a partial file when the process was killed
+    /// between. So the contents go to a sibling of a name nobody else uses, flushed to the disk, and that is then moved to
+    /// the path: a new file with no replacing, so one created meanwhile is never overwritten; a held one by replacing it.
+    /// </para>
+    /// <para>
+    /// The replace is by path, as it has to be: a file is renamed onto a name, not a handle. A held file on Windows must be
+    /// held sharing delete for this, which shares nothing a reader or another writer asks for.
+    /// </para>
+    /// </remarks>
+    public static void Publish(string path, byte[] bytes, FileStream? held)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        ArgumentNullException.ThrowIfNull(bytes);
+
+        var pending = $"{path}.{Environment.ProcessId}.{Guid.NewGuid():N}.writing";
+
+        using (var created = Create(pending))
+        {
+            try
+            {
+                // Off Windows the new file would otherwise have the default mode, and a 0600 file become 0644.
+                if (held is not null)
+                {
+                    KeptMode.Copy(held.SafeFileHandle, created.SafeFileHandle);
+                }
+
+                created.Write(bytes);
+                created.Flush(flushToDisk: true);
+            }
+            catch
+            {
+                Discard(created, pending);
+
+                throw;
+            }
+        }
+
+        try
+        {
+            if (held is null)
+            {
+                System.IO.File.Move(pending, path, overwrite: false);
+            }
+            else
+            {
+                System.IO.File.Replace(pending, path, destinationBackupFileName: null);
+            }
+        }
+        catch
+        {
+            try
+            {
+                System.IO.File.Delete(pending);
+            }
+            catch (Exception cleanup) when (cleanup is IOException or UnauthorizedAccessException)
+            {
+                // The publish already failed, and the caller is about to say so.
+            }
+
+            throw;
+        }
+    }
+
     /// <summary>Removes a file <see cref="Create"/> made, through its own handle, and closes it.</summary>
     /// <param name="created">The file <see cref="Create"/> returned.</param>
     /// <param name="path">Its path, used only off Windows.</param>

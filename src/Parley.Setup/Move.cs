@@ -1236,7 +1236,6 @@ internal static partial class Move
     /// </remarks>
     private static void ReplaceWhole(FileStream? held, string path, string text, bool mark)
     {
-        var pending = $"{path}.{Environment.ProcessId}.{Guid.NewGuid():N}.moving";
         var body = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false).GetBytes(text);
         byte[] bytes = mark ? [0xEF, 0xBB, 0xBF, .. body] : body;
 
@@ -1247,51 +1246,7 @@ internal static partial class Move
             _ = Directory.CreateDirectory(directory);
         }
 
-        using (var created = LocalOpen.Create(pending))
-        {
-            try
-            {
-                // Off Windows the new file would otherwise have the default mode, and a 0600 file become 0644.
-                if (held is not null)
-                {
-                    KeptMode.Copy(held.SafeFileHandle, created.SafeFileHandle);
-                }
-
-                created.Write(bytes);
-                created.Flush(flushToDisk: true);
-            }
-            catch
-            {
-                LocalOpen.Discard(created, pending);
-
-                throw;
-            }
-        }
-
-        try
-        {
-            if (held is null)
-            {
-                File.Move(pending, path, overwrite: false);
-            }
-            else
-            {
-                File.Replace(pending, path, destinationBackupFileName: null);
-            }
-        }
-        catch
-        {
-            try
-            {
-                File.Delete(pending);
-            }
-            catch (Exception cleanup) when (cleanup is IOException or UnauthorizedAccessException)
-            {
-                // The replace already failed, and the caller is about to say so.
-            }
-
-            throw;
-        }
+        LocalOpen.Publish(path, bytes, held);
     }
 
     /// <summary>The registry's agents, or null when the file is there and cannot be read as a registry.</summary>

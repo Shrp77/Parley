@@ -159,9 +159,12 @@ const string Help = """
                                                        await it, and with --with-owed how many open
                                                        exchanges wait on its next word; a bare role
                                                        means that role on this machine
-      parley waiting [--with-files] [--with-owed]      the same for the agent the repository this
+      parley waiting [--with-files] [--with-owed] [--with-reach]
+                                                       the same for the agent the repository this
                                                        runs in is, added across every project this
-                                                       machine includes it in; --project asks one
+                                                       machine includes it in; --project asks one,
+                                                       and --with-reach adds a line naming any
+                                                       project whose broker did not answer
 
 
       parley --version                                 this build, and the protocol it speaks
@@ -323,6 +326,7 @@ var applyMove = TakeFlag("--apply");
 var agentOnly = TakeFlag("--agent-only");
 var withFiles = TakeFlag("--with-files");
 var withOwed = TakeFlag("--with-owed");
+var withReach = TakeFlag("--with-reach");
 var shellName = TakeOption("--shell", null);
 var clearProject = TakeFlag("--clear");
 
@@ -460,6 +464,16 @@ if (withOwed && verb != "waiting")
     await Console.Error.WriteLineAsync(
         $"--with-owed is only for `parley waiting`, where it adds the open exchanges waiting on the agent's next word "
         + $"as the last count. `parley {verb}` has no count to add it to.").ConfigureAwait(false);
+
+    return Usage;
+}
+
+if (withReach && (verb != "waiting" || rest.Length > 0))
+{
+    await Console.Error.WriteLineAsync(
+        "--with-reach is only for `parley waiting` with no agent named, where it adds a line after the counts naming any "
+        + "project whose broker did not answer. One agent named asks one broker, which answers or fails on its own.")
+        .ConfigureAwait(false);
 
     return Usage;
 }
@@ -1475,7 +1489,7 @@ if (verb == "waiting" && rest.Length == 0)
         Environment.CurrentDirectory, resolvedNodeConfig.Value, configuredProjects, out var notHere);
 
     return await WaitingHere.RunAsync(
-        here, notHere, projectName, withFiles, withOwed, Console.Out, Console.Error).ConfigureAwait(false);
+        here, notHere, projectName, withFiles, withOwed, Console.Out, Console.Error, withReach).ConfigureAwait(false);
 }
 
 // **The project a command acts on comes from its context**, in this order: --project; PARLEY_PROJECT, which `parley use`

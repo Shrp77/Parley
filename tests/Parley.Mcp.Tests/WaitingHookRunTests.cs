@@ -475,8 +475,9 @@ public sealed class WaitingHookRunTests : IAsyncDisposable
     /// <param name="answer">What it prints otherwise.</param>
     /// <param name="slowSeconds">How long it takes over every call before it answers, or refuses.</param>
     /// <param name="then">A second line it prints after the answer, or null.</param>
+    /// <param name="refusesReach">Exits 64, as a tool older than <c>--with-reach</c> does, when asked for it.</param>
     /// <returns>The directory holding it, to put first on the hook's PATH.</returns>
-    private string FakeTool(bool refusesOwed, string answer, int slowSeconds = 0, string? then = null)
+    private string FakeTool(bool refusesOwed, string answer, int slowSeconds = 0, string? then = null, bool refusesReach = false)
     {
         var tools = Path.Combine(_workspace, "fake-tools");
 
@@ -489,6 +490,7 @@ public sealed class WaitingHookRunTests : IAsyncDisposable
                 "@echo off\r\n"
                 + (slowSeconds > 0 ? $"ping -n {slowSeconds + 1} 127.0.0.1 >nul\r\n" : string.Empty)
                 + (refusesOwed ? "echo %* | findstr /C:\"--with-owed\" >nul && exit /b 64\r\n" : string.Empty)
+                + (refusesReach ? "echo %* | findstr /C:\"--with-reach\" >nul && exit /b 64\r\n" : string.Empty)
                 + $"echo {answer}\r\n"
                 + (then is null ? string.Empty : $"echo {then}\r\n"));
         }
@@ -501,6 +503,7 @@ public sealed class WaitingHookRunTests : IAsyncDisposable
                 "#!/bin/sh\n"
                 + (slowSeconds > 0 ? $"sleep {slowSeconds}\n" : string.Empty)
                 + (refusesOwed ? "case \" $* \" in *\" --with-owed \"*) exit 64;; esac\n" : string.Empty)
+                + (refusesReach ? "case \" $* \" in *\" --with-reach \"*) exit 64;; esac\n" : string.Empty)
                 + $"echo \"{answer}\"\n"
                 + (then is null ? string.Empty : $"echo \"{then}\"\n"));
             File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
@@ -551,6 +554,20 @@ public sealed class WaitingHookRunTests : IAsyncDisposable
 
         Assert.Contains("2 uncollected messages", told, StringComparison.Ordinal);
         Assert.Contains("Not every project's broker answered, so there may be more.", told, StringComparison.Ordinal);
+    }
+
+    [Slow]
+    [Fact]
+    public void A_tool_older_than_with_reach_still_has_its_mail_and_work_told()
+    {
+        // Round 17: --with-reach is asked for first, and a tool that refuses it is asked again without it.
+        EnrolledNowhereListening();
+
+        var told = Context(
+            Run("Stop", null, FakeTool(refusesOwed: false, answer: "2 0 0 1", refusesReach: true)), "Stop");
+
+        Assert.Contains("2 uncollected messages", told, StringComparison.Ordinal);
+        Assert.Contains("1 exchange still waits", told, StringComparison.Ordinal);
     }
 
     [Slow]

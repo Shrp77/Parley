@@ -78,6 +78,33 @@ public sealed class OneAdapterTests : IDisposable
     }
 
     [Fact]
+    public async Task On_windows_sessions_opened_from_two_spellings_attach_under_the_registrys_one()
+    {
+        // Round 17: the session reported its own spelling, and the broker, comparing by spelling as it must, read the
+        // second as another repository and refused it. Both now report the registry's.
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Windows' paths ignore case; elsewhere the case is the path's.");
+
+        await using var acme = await LoopbackBroker.StartAsync();
+        var (folder, identity) = _rig.Checkout("infra");
+
+        _rig.Enrol(identity, "infra", folder);
+        _rig.Include(identity, "acme", acme.Address);
+
+        var respelled = char.ToLowerInvariant(folder[0]) + folder[1..].ToLowerInvariant();
+        var first = ServerOptions.Read(_rig.Variables, folder);
+        var second = ServerOptions.Read(_rig.Variables, respelled);
+
+        Assert.Equal(folder, second.Workspace);
+
+        await using var one = await AdapterLinks.StartAsync(first, Look, Ct);
+        await using var other = await AdapterLinks.StartAsync(second, Look, Ct);
+
+        Assert.Equal(LinkState.Attached, one.Projects.Single().State);
+        Assert.Equal(LinkState.Attached, other.Projects.Single().State);
+        Assert.Equal(2, acme.Runtime.SessionsFor(Infra));
+    }
+
+    [Fact]
     public void A_session_started_in_a_subfolder_finds_its_checkout()
     {
         var (folder, identity) = _rig.Checkout("infra");

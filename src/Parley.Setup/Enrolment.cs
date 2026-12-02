@@ -277,7 +277,10 @@ public static class Enrolment
         // host (review, lens 2 round 13).
         for (var attempt = 0; ; attempt++)
         {
-            var (status, stream) = LocalOpen.File(path, FileAccess.ReadWrite, FileShare.None);
+            // Shared for delete on Windows only, which lets the publish replace the file under this hold and shares nothing a
+            // reader or another writer asks for (LocalOpen.Publish); elsewhere a lock is taken only for an unshared open.
+            var (status, stream) = LocalOpen.File(
+                path, FileAccess.ReadWrite, OperatingSystem.IsWindows() ? FileShare.Delete : FileShare.None);
 
             switch (status)
             {
@@ -503,10 +506,18 @@ public static class Enrolment
     /// <param name="cancellationToken">Stops the write.</param>
     /// <param name="encoding">How to encode it, or null for UTF-8 with no mark.</param>
     /// <remarks>
+    /// <para>
     /// <b>The create arm is exclusive too, and has to be.</b> Two runs both finding no file and both
-    /// creating one is the same lost update at a different moment; <c>CreateNew</c> means the second
+    /// creating one is the same lost update at a different moment; publishing without replacing means the second
     /// is refused rather than silently overwriting the first — and refused loudly, since a caller
     /// that meant to add a second entry has just been told the file appeared underneath it.
+    /// </para>
+    /// <para>
+    /// <b>Either way the file is there whole or as it was</b> (<see cref="LocalOpen.Publish"/>). A create made the file
+    /// visible empty, and off Windows another opener's lock in that moment left it empty for good, which every reader and
+    /// writer then refused; a rewrite in place left it empty or partial when the process was killed between the truncate
+    /// and the write (review, round 17, PR #122). The held handle is replaced, so this is the last write under its hold.
+    /// </para>
     /// </remarks>
     internal static Task OverwriteHeldAsync(
         FileStream? stream,
@@ -530,39 +541,11 @@ public static class Enrolment
         var preamble = chosen.GetPreamble();
         var bytes = preamble.Length == 0 ? body : [.. preamble, .. body];
 
-        if (stream is null)
-        {
-            // Created only where nothing is, so a link cannot be followed here: a link whose target exists is
-            // itself an existing path, and one whose target does not is still a directory entry this refuses to
-            // write over. Made relative to the folder opened part by part (LocalOpen.Create), so a folder swapped
-            // for a link to a share since the hold found no file is not followed either (lens 3 round 13).
-            var created = LocalOpen.Create(path);
-
-            try
-            {
-                // Flushed inside the try: a short write sits in the buffer until then, and a full disk found at the
-                // close skipped the clean-up and left an empty file (review, lens 1 round 16).
-                created.Write(bytes);
-                created.Flush();
-            }
-            catch
-            {
-                // Only ever a file this call created a line ago, removed through its own handle so a folder swapped
-                // since cannot redirect the delete (LocalOpen.Discard).
-                LocalOpen.Discard(created, path);
-
-                throw;
-            }
-
-            created.Dispose();
-
-            return Task.CompletedTask;
-        }
-
-        stream.Position = 0;
-        stream.SetLength(0);
-        stream.Write(bytes);
-        stream.Flush();
+        // A new file is put only where nothing is, so a link cannot be followed here: a link is itself a directory entry the
+        // publish refuses to write over. Its contents are written beside it first, created relative to the folder opened part
+        // by part (LocalOpen.Create), so a folder swapped for a link to a share since the hold found no file is not followed
+        // either (lens 3 round 13).
+        LocalOpen.Publish(path, bytes, stream);
 
         return Task.CompletedTask;
     }

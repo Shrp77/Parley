@@ -275,12 +275,17 @@ def waiting(root: Path, budget: float = TIMEOUT) -> tuple[int, int, int, int, bo
         except (subprocess.TimeoutExpired, OSError):
             return None
 
-    finished = ask(command + ["--with-files", "--with-owed"])
+    # --with-reach asks the tool to name, on a line after the counts, a project whose broker did not answer. Only asked
+    # for, because a hook older than this one reads every word the tool prints as a count (review, round 17, PR #122).
+    finished = ask(command + ["--with-files", "--with-owed", "--with-reach"])
     told = 4
 
-    # The plugin and the tool are installed apart, so a tool older than this file refuses `--with-owed` as a usage
-    # error (64). Asked again without it, within what is left of the same budget, the mail is still told; only the
-    # work owed goes unsaid.
+    # The plugin and the tool are installed apart, so a tool older than this file refuses `--with-reach`, or `--with-owed`,
+    # as a usage error (64). Asked again without each, within what is left of the same budget, the mail is still told;
+    # only what the tool does not know goes unsaid.
+    if finished is not None and finished.returncode == USAGE:
+        finished = ask(command + ["--with-files", "--with-owed"])
+
     if finished is not None and finished.returncode == USAGE:
         finished = ask(command + ["--with-files"])
         told = 3

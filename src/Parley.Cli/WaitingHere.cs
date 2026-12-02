@@ -22,8 +22,9 @@ namespace Parley.Cli;
 /// <b>Each project is asked at once, and each within <see cref="Within"/>.</b> A broker that accepts a connection and never
 /// answers costs that long and is dropped, and the others' counts are still printed: one project slow to answer must not
 /// silence the mail in the rest. The bound is under the hook's own five seconds, so a warm tool answers inside it. A project
-/// that could not be asked is named on standard error, so a person running this sees which, and on a line after the counts
-/// on standard output, which is all the hook reads, so counts missing a project never read as complete.
+/// that could not be asked is named on standard error, so a person running this sees which, and, with <c>--with-reach</c>,
+/// on a line after the counts on standard output, which is all the hook reads, so counts missing a project never read as
+/// complete.
 /// </para>
 /// <para>
 /// The counts are printed as <c>parley waiting &lt;agent&gt;</c> prints them, so a reader of one reads the other. Nothing is
@@ -46,6 +47,7 @@ internal static class WaitingHere
     /// <param name="withOwed">Whether to add the exchanges owed as the last count.</param>
     /// <param name="output">Where the counts go.</param>
     /// <param name="error">Where a refusal, or a project that could not be asked, goes.</param>
+    /// <param name="withReach">Whether to name a project that could not be asked on a line after the counts as well.</param>
     /// <returns>0 when something answered or nothing needed asking; 78 when this is not an agent here, or the project
     /// named is not one of its; 69 when no project's broker answered.</returns>
     public static async Task<int> RunAsync(
@@ -55,7 +57,8 @@ internal static class WaitingHere
         bool withFiles,
         bool withOwed,
         TextWriter output,
-        TextWriter error)
+        TextWriter error,
+        bool withReach = false)
     {
         ArgumentNullException.ThrowIfNull(output);
         ArgumentNullException.ThrowIfNull(error);
@@ -132,10 +135,11 @@ internal static class WaitingHere
 
         await output.WriteLineAsync(line).ConfigureAwait(false);
 
-        // **Said beside the counts as well**, on a line of its own after them, because the hook reads only standard output:
-        // without it, counts missing a project read as complete (review, round 16, PR #122). The counts stay the first
-        // line, alone, so a reader of them reads them as before.
-        if (missed.Count > 0)
+        // **Said beside the counts as well, when asked**, on a line of its own after them, because the hook reads only
+        // standard output: without it, counts missing a project read as complete (review, round 16, PR #122). Only with
+        // --with-reach, because an older hook reads every word on standard output as a count, and a line it did not ask for
+        // made it read the whole answer as nothing waiting (round 17).
+        if (withReach && missed.Count > 0)
         {
             await output.WriteLineAsync("not reached: " + string.Join("; ", missed)).ConfigureAwait(false);
         }

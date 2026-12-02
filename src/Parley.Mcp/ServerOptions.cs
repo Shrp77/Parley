@@ -280,7 +280,14 @@ public sealed record ServerOptions(
                 $"Parley cannot start: '{role}' and this machine ({MachineName.Current}) do not make an agent's name.");
         }
 
-        return new ServerOptions(agent, responder, folder, token, identity) { Registry = registry, Root = root };
+        // **The registry's spelling of the folder, never the session's**, is what the broker is told. They are one folder on
+        // this machine (LocalFolder), but the broker compares as it compares any machine's, by spelling, and a second
+        // spelling read as another repository and refused the attach (review, round 17, PR #122).
+        return new ServerOptions(agent, responder, catalogue.WorkspaceFor(identity) ?? folder, token, identity)
+        {
+            Registry = registry,
+            Root = root,
+        };
     }
 
     /// <summary>Reads the responder this server attributes messages to.</summary>

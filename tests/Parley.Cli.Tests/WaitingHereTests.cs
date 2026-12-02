@@ -34,7 +34,7 @@ public sealed class WaitingHereTests
         var output = new StringWriter();
         var error = new StringWriter();
 
-        var code = await WaitingHere.RunAsync(here, string.Empty, null, withFiles: true, withOwed: true, output, error);
+        var code = await WaitingHere.RunAsync(here, string.Empty, null, withFiles: true, withOwed: true, output, error, withReach: true);
 
         Assert.Equal(0, code);
 
@@ -43,6 +43,26 @@ public sealed class WaitingHereTests
         Assert.Equal(2, lines.Length);
         Assert.Equal("0 0 0 0", lines[0]);
         Assert.StartsWith("not reached: beta (", lines[1], StringComparison.Ordinal);
+        Assert.Contains("beta: ", error.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Without_the_flag_a_project_not_reached_adds_nothing_to_standard_output()
+    {
+        // Round 17: an older hook reads every word on standard output as a count, so the line is printed only when asked.
+        using var store = ParleyDatabase.OpenInMemory();
+
+        await new AgentRepository(store).UpsertAsync(
+            new AgentRecord(Orders, "mcp", AgentTier.Full, null, null, null, false, AgentStatus.Active), Ct);
+
+        await using var acme = LoopbackOperator.Start(store);
+
+        var here = new RepositoryAgent(Orders, [new RepositoryInclusion("acme", acme.Address), new RepositoryInclusion("beta", "http://127.0.0.1:1")]);
+        var output = new StringWriter();
+        var error = new StringWriter();
+
+        Assert.Equal(0, await WaitingHere.RunAsync(here, string.Empty, null, true, true, output, error));
+        Assert.Equal("0 0 0 0", output.ToString().Trim());
         Assert.Contains("beta: ", error.ToString(), StringComparison.Ordinal);
     }
 
