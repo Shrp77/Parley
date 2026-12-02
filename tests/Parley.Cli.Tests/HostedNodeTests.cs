@@ -253,8 +253,9 @@ public sealed class HostedNodeTests : IDisposable
         Assert.DoesNotContain("ReadFromConfiguredPath", node, StringComparison.Ordinal);
 
         // And is handed one: a node that resolved nothing and was given nothing would read the
-        // same either way.
-        Assert.Contains("NodeCatalogue.ReadFrom(catalogueFile)", node, StringComparison.Ordinal);
+        // same either way. Read with the reader that says when it fails, so an unreadable file stops
+        // the node rather than reading as empty (review, round 6, PR #122).
+        Assert.Contains("NodeCatalogue.TryReadFrom(catalogueFile, out var catalogue, out var unreadable)", node, StringComparison.Ordinal);
     }
 
     [Fact]
