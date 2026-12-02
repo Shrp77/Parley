@@ -185,19 +185,29 @@ public sealed class ProbeTwoTests
         // `PathFrom` is where the adapter finds the file, the same answer the node and the person's tools reach, and
         // `ProblemOf` is why one agent's entry cannot be used, which the adapter says when it takes no name.
         // `Included` is every project an agent here is in and the addresses given for it, which the one node joins.
+        // `Problem` is the one rule for a registry the reader refuses, and `AgentsNotAnObject` and `MisspelledAgents` its
+        // words, which every writer in Parley.Setup says too, so a writer never reads as empty what the reader refuses (PR
+        // #122, review round 9). `OnlyAt` is the registry as a node joining a project at one address sees it, only the
+        // inclusions there that record that address, and `ElsewhereIn` names the agents it leaves out because theirs records
+        // another (`parley up --project --broker`; PR #122, review round 3).
         Assert.Equal(
             [
+                "AgentsNotAnObject",
                 "Announceable",
                 "CommandFor",
                 "DefaultFileName",
+                "ElsewhereIn",
                 "Empty",
                 "Identities",
                 "Included",
                 "Machine",
+                "MisspelledAgents",
                 "NameOf",
                 "NamesIn",
+                "OnlyAt",
                 "PathFrom",
                 "PathVariable",
+                "Problem",
                 "ProblemOf",
                 "ProjectsOf",
                 "ReadFrom",
