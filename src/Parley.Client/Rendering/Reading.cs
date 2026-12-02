@@ -253,10 +253,16 @@ public static class Reading
         return lines;
     }
 
-    /// <summary>Where a Request to a role stands, beneath the first of its Requests in the conversation (SPEC.md §5.5).</summary>
+    /// <summary>
+    /// The line beneath a Request that belongs to a group: where a Request to a role stands, beneath the first of its
+    /// Requests (SPEC.md §5.5), or that a Request is a to-do and which Result handed it over (§5.3).
+    /// </summary>
     /// <param name="message">A message in the conversation.</param>
     /// <param name="export">The conversation.</param>
-    /// <returns>The sentence, or <see langword="null"/> for any message but the first Request of a Request to a role.</returns>
+    /// <returns>
+    /// The sentence, or <see langword="null"/> for any message but the first Request of a Request to a role; beneath a
+    /// to-do's Request, <see cref="TodoLine"/> instead.
+    /// </returns>
     /// <remarks>
     /// Counted from how each member's exchange closed, not from the messages present, so a Result whose words retention
     /// pruned still counts as an answer. Said once per Request, beneath its first member, since every member's Request
@@ -269,6 +275,17 @@ public static class Reading
 
         if (message.Type != MessageType.Request
             || export.Exchanges.FirstOrDefault(e => e.ExchangeId == message.ExchangeId)?.RequestGroup is not { } group)
+        {
+            return null;
+        }
+
+        // The to-dos one Result handed the person share a group too, and are no Request to a role (SPEC.md §5.3).
+        if (ResultTodos.RaisedBy(group) is { } raisedBy)
+        {
+            return TodoLine(raisedBy);
+        }
+
+        if (!RequestGroups.IsRole(group))
         {
             return null;
         }
@@ -294,6 +311,16 @@ public static class Reading
     /// <returns>The sentence.</returns>
     public static string RoleRequestLine(string role, int asked, int answered) =>
         $"Sent to every agent in role {role} ({asked}): {answered} of {asked} answered.";
+
+    /// <summary>What a to-do is, as one sentence beneath its Request (SPEC.md §5.3).</summary>
+    /// <param name="raisedBy">The exchange whose Result handed it over.</param>
+    /// <returns>The sentence, naming that exchange in the form a surface draws as something to open.</returns>
+    /// <remarks>
+    /// Said from the broker's record of the exchange, so a Request that merely reads like a task never gets it, and one
+    /// whose words retention pruned still does.
+    /// </remarks>
+    public static string TodoLine(long raisedBy) =>
+        string.Create(CultureInfo.InvariantCulture, $"To do for the person, handed over with the Result of exchange #{raisedBy}.");
 
     /// <summary>Who read an exchange, as one sentence beneath its first message (SPEC.md §5.8).</summary>
     /// <param name="reads">What the export carries of what agents read.</param>

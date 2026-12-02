@@ -72,7 +72,88 @@ public sealed record UnreadProject(string Project, string? Problem);
 /// <param name="Lines">The agents the filters leave in.</param>
 /// <param name="Unread">The projects whose registry could not be read, so their agents are not known.</param>
 /// <param name="ByName">Whether to list them A to Z rather than grouped by what they are doing.</param>
-public sealed record AgentTable(IReadOnlyList<AgentLine> Lines, IReadOnlyList<UnreadProject> Unread, bool ByName = false);
+/// <param name="Unlisted">Whether the look at the projects that chose which to read left one or more out because they could not
+/// be read, taken from the same look as the projects read.</param>
+public sealed record AgentTable(IReadOnlyList<AgentLine> Lines, IReadOnlyList<UnreadProject> Unread, bool ByName = false, bool Unlisted = false);
+
+/// <summary>One exchange a stalled agent owes, as Held-up work lists it.</summary>
+/// <param name="Item">The exchange.</param>
+/// <param name="Collected">Whether the agent has collected what it owes an answer to.</param>
+public sealed record HeldUpLine(WorkItem Item, bool Collected);
+
+/// <summary>One agent holding up work, and each exchange it owes that was read, oldest first.</summary>
+/// <param name="Agent">The agent, as the graph draws it.</param>
+/// <param name="Lines">What it owes that was read and the filters leave in.</param>
+public sealed record HeldUpAgent(WorkingAgent Agent, IReadOnlyList<HeldUpLine> Lines)
+{
+    /// <summary>The agent, with what it holds and what waits for it as one list, oldest first.</summary>
+    /// <param name="agent">A stalled agent.</param>
+    /// <returns>Its lines.</returns>
+    /// <remarks>One list rather than the graph's two, because the person is judging each piece by its age and its ask; the
+    /// line says whether it was collected.</remarks>
+    public static HeldUpAgent Of(WorkingAgent agent)
+    {
+        ArgumentNullException.ThrowIfNull(agent);
+
+        return new HeldUpAgent(
+            agent,
+            [.. agent.Current.Select(item => new HeldUpLine(item, true))
+                .Concat(agent.Queued.Select(item => new HeldUpLine(item, false)))
+                .OrderBy(line => line.Item.Sent)
+                .ThenBy(line => line.Item.Exchange)]);
+    }
+
+    /// <summary>How many it owes that are not listed: past the bound of what is read, or in a conversation that could not
+    /// be read, or left out by a filter.</summary>
+    public int NotListed => Math.Max(0, (Agent.Stalled?.Owes ?? 0) - Lines.Count);
+}
+
+/// <summary>All Agents' Held-up work: every agent holding up work, and the projects that could not be read.</summary>
+/// <param name="Agents">The stalled agents the filters leave in, alarmed first, and the calm ones after them when
+/// <paramref name="Calm"/> is on.</param>
+/// <param name="Problems">Each project that could not be read, or not in full.</param>
+/// <param name="Now">When it was read, for how long each exchange has waited.</param>
+/// <param name="Filtered">Whether a filter is on, so an empty view says no match rather than nothing held up.</param>
+/// <param name="Calm">Whether the person asked for the calm cases too: work owed by an agent waiting on somebody else, or
+/// one Parley cannot tell is working (the owner, exchange #71).</param>
+/// <param name="Unlisted">Whether the look at the projects that chose what to read left one out because it could not be read.</param>
+/// <param name="Outside">The projects outside the view's project that could not be read, or not in full. Whether an agent is
+/// stalled is decided across every project it serves, so one of them can change what the view lists.</param>
+/// <param name="NotFound">The project the view was opened inside when it is no longer found on this machine: left out of the
+/// list of projects, or gone. Null otherwise.</param>
+public sealed record HeldUpView(
+    IReadOnlyList<HeldUpAgent> Agents, IReadOnlyList<ProjectProblem> Problems, DateTimeOffset Now, bool Filtered, bool Calm = false, bool Unlisted = false,
+    IReadOnlyList<ProjectProblem>? Outside = null, string? NotFound = null)
+{
+    /// <summary>The projects outside the view's project that could not be read, or not in full.</summary>
+    public IReadOnlyList<ProjectProblem> NotReadOutside => Outside ?? [];
+
+    /// <summary>The agents holding up work: nothing will move it on its own.</summary>
+    public IReadOnlyList<HeldUpAgent> Alarmed => [.. Agents.Where(a => a.Agent.Stalled is { Alarm: true })];
+
+    /// <summary>The agents that owe work and are waiting, or are not known to be working: listed only when
+    /// <see cref="Calm"/> is on, and never called stalled.</summary>
+    public IReadOnlyList<HeldUpAgent> Waiting => [.. Agents.Where(a => a.Agent.Stalled is { Alarm: false })];
+
+    /// <summary>Whether something was not read: a project unreachable or read only in part, or one the list of projects left
+    /// out. The one value every empty sentence is decided from, so none claims all was read when it was not.</summary>
+    public bool SomethingUnread => Problems.Count > 0 || NotReadOutside.Count > 0 || Unlisted;
+}
+
+/// <summary>One agent's card on Held-up work.</summary>
+/// <param name="Held">The agent and the exchanges it owes.</param>
+/// <param name="Head">The id of its heading, which names the card to a screen reader.</param>
+/// <param name="Now">When it was read, for how long each exchange has waited.</param>
+/// <remarks>Its own partial so the alarmed cards and the calm ones are drawn by one piece of markup, and cannot come to offer
+/// different things for the same exchange.</remarks>
+public sealed record HeldUpCard(HeldUpAgent Held, string Head, DateTimeOffset Now);
+
+/// <summary>How many agents are holding up work, for the link to Held-up work on All Agents' By state view.</summary>
+/// <param name="Agents">How many agents the filters leave in whose work nothing will move on its own.</param>
+/// <param name="Href">The Held-up work view, with the same project and search.</param>
+/// <param name="SomethingUnread">Whether a project, in the view or outside it, could not be read or listed, so who is held up
+/// is not fully known.</param>
+public sealed record HeldUpCount(int Agents, string Href, bool SomethingUnread = false);
 
 /// <summary>
 /// The projects this machine is configured for.
@@ -138,12 +219,19 @@ public sealed class IndexModel(BrokerDirectory directory, SeatBook seats) : Page
     /// <summary>Whether the agents are listed A to Z rather than grouped by state.</summary>
     public bool ByName => string.Equals(By, "name", StringComparison.Ordinal);
 
+    /// <summary>Whether the view is Held-up work: every agent holding up work, and what that work is (feature 044).</summary>
+    public bool ByHeld => string.Equals(By, "held", StringComparison.Ordinal);
+
     /// <summary>The project the agents view is inside, when it is: the one named by <c>project</c>, as every project page names it.</summary>
     /// <remarks>
     /// Registering an agent is done in the context of a project, so the register form is offered only here. Without
     /// it the view is every project's agents, to look at and filter.
     /// </remarks>
     public ProjectSettings? InProject { get; private set; }
+
+    /// <summary>The project Held-up work was opened inside when it is no longer found on this machine, left out of the list
+    /// of projects or gone; null otherwise.</summary>
+    public string? NotFoundProject { get; private set; }
 
     /// <summary>The projects the text filter leaves in.</summary>
     public IReadOnlyList<ProjectSettings> ShownProjects => [.. Projects.Where(Matches)];
@@ -226,8 +314,10 @@ public sealed class IndexModel(BrokerDirectory directory, SeatBook seats) : Page
     /// </remarks>
     public void OnGet()
     {
-        Projects = directory.Projects;
-        ManifestProblem = directory.ManifestProblem;
+        // The projects and why any were left out, from one look, so the two cannot disagree.
+        var look = directory.Read();
+        Projects = look.Projects;
+        ManifestProblem = look.Problem;
         AsOf = DateTimeOffset.Now;
 
         ScopeToTheProjectItIsIn();
@@ -458,7 +548,9 @@ public sealed class IndexModel(BrokerDirectory directory, SeatBook seats) : Page
 
         ScopeToTheProjectItIsIn();
 
-        var scoped = directory.Projects.Where(project => string.IsNullOrEmpty(Scope) || Scope == project.Name.Value);
+        // One look at the projects: which are read and whether any was left out, so the fragment says what it read.
+        var look = directory.Read();
+        var scoped = look.Projects.Where(project => string.IsNullOrEmpty(Scope) || Scope == project.Name.Value);
 
         var reads = await Task.WhenAll(scoped.Select(async project =>
         {
@@ -491,7 +583,137 @@ public sealed class IndexModel(BrokerDirectory directory, SeatBook seats) : Page
         return Partial("_AgentLines", new AgentTable(
             lines,
             [.. reads.Where(read => read.Read.Value is null).Select(read => new UnreadProject(read.Project, read.Read.Problem))],
-            ByName));
+            ByName,
+            look.Problem is not null));
+    }
+
+    /// <summary>Reads every project and lists every agent holding up work, with each exchange it owes.</summary>
+    /// <returns>The view's cards, as a fragment the page puts in place and refreshes.</returns>
+    /// <remarks>
+    /// <para>
+    /// <b>Stalled is the graph's rule</b> (<see cref="WorkNow.Stalled"/>), read through the graph's own reading
+    /// (<see cref="WorkReading"/>), and always from every project: an agent at work in one project is not holding up what it
+    /// owes in another, so the project filter narrows what is listed, never who counts as stalled.
+    /// </para>
+    /// <para>
+    /// <b>Reading changes nothing</b>, as the graph's does, and the view offers only links and one button: every act keeps
+    /// the confirmation of the page it leads to (the owner, exchange #71). The button is Close without answering, on the
+    /// person's own Request, which submits the Inbox's own form for it (SPEC.md §10.2's <c>close_request</c>).
+    /// </para>
+    /// <para>
+    /// <b>The calm cases only when asked for</b> (the owner, exchange #71): an agent waiting on somebody else, open outside
+    /// Parley, left running by a node that is gone, or whose turns nobody reports, owes work that something may yet move, so it
+    /// is listed only with <paramref name="calm"/> on, the switch the person's browser remembers, and drawn as calm.
+    /// </para>
+    /// </remarks>
+    /// <param name="calm">Whether to list the calm cases too.</param>
+    public async Task<IActionResult> OnGetHeldUpAsync([FromQuery] bool calm = false)
+    {
+        var (agents, problems, outside, now, unlisted) = await HeldUpAsync(calm).ConfigureAwait(false);
+
+        // Opened inside a project, the scope is where the page is, not a filter the person chose, so an empty view there says
+        // nothing is held up rather than that nothing matches.
+        var filtered = (InProject is null && NotFoundProject is null && !string.IsNullOrEmpty(Scope)) || !string.IsNullOrWhiteSpace(Q);
+
+        return Partial("_HeldUp", new HeldUpView(agents, problems, now, filtered, calm, unlisted, outside, NotFoundProject));
+    }
+
+    /// <summary>How many agents are holding up work, for the By state view's link to Held-up work.</summary>
+    /// <returns>The link, as a fragment the page puts in place; empty when nothing is held up.</returns>
+    /// <remarks>
+    /// <b>Held up is the view's own count</b> (the owner, exchange #71): the agents Held-up work lists with its switch off,
+    /// under the same project and search, so the link never promises more or less than the view it opens. Nothing at all is
+    /// drawn when nothing is held up, so a calm deployment has nothing to read past (FR-024). Where a project, in the view or
+    /// outside it, could not be read, the link's accessible name says the count may be short (lens 1, round 17 on PR 120).
+    /// </remarks>
+    public async Task<IActionResult> OnGetHeldCountAsync()
+    {
+        var (agents, problems, outside, _, unlisted) = await HeldUpAsync(calm: false).ConfigureAwait(false);
+        var unread = problems.Count > 0 || outside.Count > 0 || unlisted;
+
+        // A project no longer found has nothing of its own to count, and a link would open a view of no project.
+        if (agents.Count == 0 || NotFoundProject is not null)
+        {
+            return Content(string.Empty, "text/html");
+        }
+
+        var query = new List<KeyValuePair<string, string?>> { new("tab", "agents") };
+
+        if (InProject is { } inside)
+        {
+            query.Add(new("project", inside.Name.Value));
+        }
+
+        query.Add(new("by", "held"));
+
+        if (InProject is null && !string.IsNullOrEmpty(Scope))
+        {
+            query.Add(new("scope", Scope));
+        }
+
+        if (!string.IsNullOrWhiteSpace(Q))
+        {
+            query.Add(new("q", Q));
+        }
+
+        return Partial("_HeldLink", new HeldUpCount(agents.Count, "/" + QueryString.Create(query), unread));
+    }
+
+    /// <summary>Reads every project and decides, by the graph's rule, who is holding up work, as the filters leave them.</summary>
+    /// <param name="calm">Whether the calm cases are kept as well as the alarmed ones.</param>
+    /// <returns>The agents, the projects in the view and outside it not read in full, when, and whether the list of projects
+    /// left one out.</returns>
+    private async Task<(List<HeldUpAgent> Agents, List<ProjectProblem> Problems, List<ProjectProblem> Outside, DateTimeOffset Now, bool Unlisted)> HeldUpAsync(bool calm)
+    {
+        ScopeToTheProjectItIsIn();
+
+        // Opened inside a project that is no longer found, left out of the list or gone, the view stays that project's, as the
+        // graph keeps a chosen project that was left out: widening to every project would list other projects' work under its
+        // name (lens 1, pass 3 on PR 120). Only a name in the grammar is kept, so nothing else is ever drawn as one.
+        if (AgentsTab && InProject is null && ProjectName.TryCreate(Request.Query["project"].ToString(), out var asked))
+        {
+            NotFoundProject = asked.Value;
+            Scope = asked.Value;
+        }
+
+        var now = DateTimeOffset.UtcNow;
+        var (inputs, unlisted) = await WorkReading.ReadAsync(directory, now, HttpContext.RequestAborted).ConfigureAwait(false);
+        var q = Q?.Trim() ?? string.Empty;
+
+        // The project filter is the graph's own: an agent is kept only when it owes work in that project, counted there.
+        // A project the list of projects left out could not be read at all, so a freeze in it is not known (FR-025); taken
+        // from the look that chose what to read, never asked again.
+        var agents = WorkNow.Stalled(inputs, now, string.IsNullOrEmpty(Scope) ? null : [Scope], unlisted)
+            .Where(agent => calm || agent.Stalled is { Alarm: true })
+            .Select(HeldUpAgent.Of)
+            .Select(agent => Searched(agent, q))
+            .OfType<HeldUpAgent>()
+            .ToList();
+
+        // Every project's problem counts, not only the view's: who is stalled is decided across every project an agent serves,
+        // so a project outside the view that could not be read can change what the view lists.
+        var all = inputs
+            .Where(i => i.Problem is not null)
+            .Select(i => new ProjectProblem(i.Project, i.Problem!, i.Agents is null))
+            .ToList();
+        bool InView(ProjectProblem p) => string.IsNullOrEmpty(Scope) || Scope == p.Project;
+
+        return (agents, [.. all.Where(InView)], [.. all.Where(p => !InView(p))], now, unlisted);
+    }
+
+    /// <summary>An agent's card as the search leaves it, or null when it leaves nothing of it.</summary>
+    /// <remarks>The search keeps every line of an agent whose name matches, else the lines whose project, conversation or ask
+    /// does. The project filter was applied when the agents were chosen.</remarks>
+    private static HeldUpAgent? Searched(HeldUpAgent agent, string q)
+    {
+        if (q.Length == 0 || agent.Agent.Posts.Any(p => Contains(p.Name, q)))
+        {
+            return agent;
+        }
+
+        List<HeldUpLine> lines = [.. agent.Lines.Where(l => Contains(l.Item.Project, q) || Contains(l.Item.Conversation, q) || Contains(l.Item.Whole, q))];
+
+        return lines.Count == 0 ? null : agent with { Lines = lines };
     }
 
     /// <summary>Names a new project on this machine.</summary>

@@ -100,7 +100,10 @@ internal static class Participation
         var payload = Payload.Read(owed.Message.PayloadJson);
         var said = payload.Raw is { Length: > 0 } raw ? raw : payload.Said;
 
-        return Safe.Text($"{owed.Message.From.Value}: {Shorten(said, 60)}");
+        // A to-do is marked, in the Inbox's word (spec 045, FR-007).
+        var mark = owed.TodoFrom is null ? string.Empty : $" ({ResultTodos.Tag})";
+
+        return Safe.Text($"{owed.Message.From.Value}{mark}: {Shorten(said, 60)}");
     }
 
     /// <summary>The Result form's label for an item's outcome.</summary>

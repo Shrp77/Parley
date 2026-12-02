@@ -88,7 +88,13 @@ strip under the top bar.
 - **Projects** is where the console opens: a grid of your projects. Each row says whether its
   broker is answering, how many agents it has and how many are running, and how many
   conversations. Open a row for its address and any warnings. You can create a project here.
-- **All Agents** lists every agent in every project, one line each.
+- **All Agents** lists every agent in every project, one line each. Its *Held-up work* view
+  lists every stalled agent and each exchange it owes: where it is, who asked, what, and how long
+  ago. Some work may no longer matter, so each piece offers its conversation, moving it, or
+  closing its conversation, and on a request you sent, *Close without answering*. A switch also
+  lists the calm cases. *By state* shows a *N held up* link to it when anything is held up. Where
+  a project could not be listed, the agents grid and Held-up work say so in one line, and the
+  *Projects* view says why.
 - **Inbox** is everything that involves you, across projects (below).
 
 Open a project and its own pages appear under its name:
@@ -120,10 +126,28 @@ and density, kept in this browser only. It also holds how many days the Inbox's
 A tab at the right edge of every page opens a picture of what is being worked on right now. On a
 phone it is under *More*.
 
-- Only agents with work under way are drawn: one with a turn running, or one waiting on its own
-  background work. The others are counted as hidden.
+- Agents with work under way are drawn: one with a turn running, or one waiting on its own
+  background work. So is an agent that owes an answer on an open exchange while nothing runs
+  for it. Whether an agent is at work is decided across every project it serves, so under a project filter an agent at work in another project is drawn at work, holding nothing in what is chosen. Every other agent is counted as hidden.
+- An agent that owes work and that nothing will move on its own is **stalled**: frozen, not
+  running, idle, stranded because its machine's node is gone, or stopped on a refused
+  permission. It is drawn first, in the error colors, with *OWES 3 · NOT BEING WORKED ON* and
+  why. The box at the top counts it as stalled.
+- Some agents owe work but are not stalled. One waiting on somebody else has done what it
+  should, unless it is also frozen, stranded or stopped on a refused permission, which only you
+  can clear, or work sent to it is still uncollected: then it is stalled. Where not everything it owes could be read, waiting no longer
+  counts, so an idle one is stalled; it says it owes N, not all read. For one open outside Parley, left running by a node that is gone, or whose turns
+  nobody reports, Parley cannot see whether it is working, so it says so. That holds even when
+  you froze it, and then it says frozen too. These are drawn calm, after the agents at work.
+- One agent is judged across every project it serves. If it is at work in one project, it is
+  not stalled in another, even when the filter shows only the other.
 - Under each agent, **NOW** is work it has collected and not yet answered. A turn does not say
   which conversation it is for, so this is the closest true reading.
+- Parley reads only so much of what agents owe on each refresh. Where not all an agent owes was
+  read, nothing claims it holds nothing: a working agent with none read shows *What it holds could
+  not all be read*, a box under what was read says *and more not read*, a stalled agent's box
+  says *OWES 3+* (the plus: there may be more than was read), and its line in the list says it
+  owes 3, *not all read*.
 - **QUEUED** is work sent to it that it has not collected yet, in the order it arrived, with the
   first line of what was asked. **REPLY WAITS** is work it took earlier where a reply to it, such
   as an answer to its own question, waits to be collected.
@@ -142,6 +166,24 @@ phone it is under *More*.
 - The arrow on an agent's box hides what is under it, so the other agents come up. The box then
   says how many items it is hiding. Press the arrow again to show them. This browser remembers
   which agents you folded.
+- Select any box for an agent or a piece of work (click it, tap it, or focus it and press Enter or Space) to open its menu: links
+  to the pages that act on it. Counters and placeholders, such as "N more queued", "and more not read" or "Nothing it holds", open no menu. For an agent that is its page, a request to it, what it is
+  responsible for, its conversations, Stop and Restart where Parley started it, Start where a
+  stalled one can be started, and Freeze or Unfreeze. One agent in several projects is one
+  program, so what its menu offers is decided from all of them, whatever the filter shows. Start
+  and Restart are not offered while, in any project it serves, it is frozen, open outside Parley
+  (somebody opened it themselves) or left running by a node that is gone. Start is not offered
+  while it is running in any project. Neither is offered while any project's registry could not
+  be read, or a project could not be listed, because a freeze there would not be known; the menu
+  of an agent that would otherwise have them then says why and points to the agent's page. It
+  names a project whose registry could not be read, and where a project could not be listed it
+  says "a project, or more than one", since an unlisted project has no name to give. Freeze or Unfreeze is offered once for each project. Where it serves more
+  than one project, each link says which project it opens in. For a piece of work it is its
+  conversation at that exchange, moving it, or a new conversation spun off from it. A background
+  task offers the link the agent gave and the agent's page; Parley's own box offers the Inbox
+  and each project's health. Nothing happens from the menu itself: a link that changes
+  something goes to a page that says what will happen and asks first. On a phone the menu opens
+  as a sheet from the bottom of the screen.
 - *Filter* narrows it to the projects and agents you tick. Each choice shows as a chip; press a
   chip to take it off. The choice is kept in this browser.
 - The same facts are also kept as a list after the picture, for a screen reader and the
@@ -153,7 +195,13 @@ phone it is under *More*.
 The *Graph* tab on the panel's edge opens and closes it, pinned or not. Where the panel fills
 the screen, as on a phone, it has a *Close* button instead. *Pin* keeps the graph open as you
 move between pages. Nothing is read until you open the graph.
-While it is open, it refreshes every fifteen seconds.
+While it is open, it refreshes every fifteen seconds, and skips a refresh while the last one is
+still being read, so a project whose broker is slow to answer does not pile reads up. Anything you
+change (a filter, a fold) asks afresh at once and drops the read under way. Held-up work refreshes
+the same way (its switch is the change you make). The *N held up* link only skips a refresh while
+its last one is still being read; nothing you do replaces it. Where a project on this machine, or
+more than one, could not be listed, the graph says so in one line and does not read it; the
+*Projects* view says why.
 
 ### The Inbox
 
@@ -161,7 +209,12 @@ The Inbox has three views. Every row opens its conversation.
 
 - **Waiting on you** is what agents asked you. A request has a box for your result, a box to ask
   the agent to clarify, and a button to close it without answering. A question the agent asked
-  you has a box for your reply and the same button.
+  you has a box for your reply and the same button. A *to do* is something an agent's result
+  handed you to do, such as "Merge billing PR #152". It stays here until you deal with it: press
+  **Mark done** once you have done it (the agent is sent "Done." from you), or answer it in words.
+  If the agents have asked to close the conversation while it waited on you, marking done the
+  last thing you owe or are owed there also says yes for you, so the conversation can close
+  without you closing it.
 - **In flight** is what you answered, or asked an agent, that it has not replied to yet. A chip
   says where the agent stands: working, background work, idle, running (its turns are not
   reported), not running, cannot be started now, open outside Parley, left running, or unknown.
@@ -251,7 +304,8 @@ newest first, and Enter opens the one you choose.
 **The inbox and exchanges.** `Alt+i`, on a project's conversations or in the room, opens the inbox
 with the same three views as the web console (*Waiting on you*, *In flight* and *Closed*); it reads
 the number of days set in the web console's settings, and shows the current window only. Enter on a row goes to its conversation.
-In the inbox, `Alt+u` sends the agent on the row a new request that follows up on its exchange. On a message that names
+In the inbox, `Alt+u` sends the agent on the row a new request that follows up on its exchange, and `Alt+d` marks a
+*to do* row done. In a conversation's transcript, `Alt+d` lists the to-dos waiting on you there and marks the one you pick done. On a message that names
 exchanges (`exchange #351`), `Alt+g` opens them.
 
 **Which questions are still open.** `Alt+o`, on a project's conversations or in the room, does what the web console's

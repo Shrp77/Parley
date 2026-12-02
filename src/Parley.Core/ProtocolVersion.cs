@@ -33,6 +33,8 @@ namespace Parley.Core;
 /// The answer to how much is waiting also counts the open exchanges whose next word is the agent's, so a session
 /// about to end its turn can be told it still owes one, and the notices of exchanges of the agent's that the person
 /// moved, so a collection across projects can say how many wait in a project it did not drain.
+/// A Result may hand the person things to do, one line each, and the broker opens each as its own exchange from the
+/// agent to the person.
 /// </para>
 /// <para>
 /// Kept here rather than read from the document at run time, so an implementation that ships without
@@ -42,5 +44,5 @@ namespace Parley.Core;
 public static class ProtocolVersion
 {
     /// <summary>The protocol version, as SPEC.md declares it.</summary>
-    public const string Current = "0.23";
+    public const string Current = "0.24";
 }

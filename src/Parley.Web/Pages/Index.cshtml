@@ -16,7 +16,7 @@
     var filters = new List<(string Says, string Key)>();
     if (Model.Q is { Length: > 0 } searched) { filters.Add(($"Search: {searched}", "q")); }
     if (Model.Scope is { Length: > 0 } scoped) { filters.Add(($"Project: {scoped}", "scope")); }
-    if (Model.State is { Length: > 0 } inState) { filters.Add(($"State: {inState}", "state")); }
+    if (Model.State is { Length: > 0 } inState && !Model.ByHeld) { filters.Add(($"State: {inState}", "state")); }
     if (Model.Status is { Length: > 0 } status) { filters.Add(($"Status: {(status == "up" ? "Answering" : "Not answering")}", "status")); }
 }
 
@@ -45,9 +45,9 @@
             <summary class="button tonal"><span class="icon" aria-hidden="true">tune</span> Filter</summary>
         <form method="get" class="view-card view-filters" aria-label="Filter the agents">
             <input type="hidden" name="tab" value="agents" />
-            @if (Model.ByName)
+            @if (Model.ByName || Model.ByHeld)
             {
-                <input type="hidden" name="by" value="name" />
+                <input type="hidden" name="by" value="@Model.By" />
             }
             @if (Model.InProject is { } inside)
             {
@@ -70,7 +70,8 @@
                 </select>
             </div>
             }
-            <div class="field">
+            @* Held-up work is one state already, so it has no state to choose. *@
+            <div class="field" hidden="@(Model.ByHeld ? "hidden" : null)">
                 <label for="f-state">State</label>
                 <select id="f-state" name="state">
                     <option value="">Any state</option>
@@ -81,23 +82,72 @@
                 </select>
             </div>
             <button type="submit">Filter</button>
-            <a class="button quiet" href="/?tab=agents@(Model.InProject is { } cleared ? "&amp;project=" + Uri.EscapeDataString(cleared.Name.Value) : "")@(Model.ByName ? "&amp;by=name" : "")">Clear</a>
+            <a class="button quiet" href="/?tab=agents@(Model.InProject is { } cleared ? "&amp;project=" + Uri.EscapeDataString(cleared.Name.Value) : "")@(Model.ByName || Model.ByHeld ? "&amp;by=" + Model.By : "")">Clear</a>
         </form>
         </details>
         <partial name="_FilterChips" model="filters" />
         @* By state or A to Z (the person's feedback on feature 042), as links, so it works with no script and the page's
            refresh keeps it. *@
+        @* Held-up work (feature 044, the owner in exchange #71) is the third way to look at them: every agent holding up work
+           and what that work is, to judge what was overtaken by events. *@
         @{
             var byState = Parley.Web.Pages.Shared.FilterChips.Without(ViewContext.HttpContext.Request, "by");
-            var byName = byState + (byState.Contains('?', StringComparison.Ordinal) ? "&" : "?") + "by=name";
+            var joiner = byState.Contains('?', StringComparison.Ordinal) ? "&" : "?";
+            var byName = byState + joiner + "by=name";
+            var byHeld = byState + joiner + "by=held";
         }
         <nav class="view-toggle" aria-label="List the agents">
-            <a href="@byState" aria-current="@(Model.ByName ? null : "page")">By state</a>
+            <a href="@byState" aria-current="@(Model.ByName || Model.ByHeld ? null : "page")">By state</a>
             <a href="@byName" aria-current="@(Model.ByName ? "page" : null)">A–Z</a>
+            <a href="@byHeld" aria-current="@(Model.ByHeld ? "page" : null)">Held-up work</a>
         </nav>
+        @if (!Model.ByName && !Model.ByHeld)
+        {
+            @* How many agents are holding up work, as a link to Held-up work (the owner, exchange #71), filled and refreshed by
+               the page, and empty when nothing is held up. *@
+            <span class="held-link-slot" data-held-link></span>
+        }
         <span class="tally" id="tally" role="status"></span>
         </div>
 
+        @* A project the list of projects left out is said by each fragment the page refreshes, from that fragment's own look,
+           never from this page's load: a project that drops out later, or comes back, is said as it is now. *@
+
+        @if (Model.ByHeld)
+        {
+            @* Drawn before any broker is asked, as the grid is; the page fills it and refreshes it in place. Links only: each
+               act is done on the page it leads to, which says what it does and asks first. *@
+            <section class="held" data-load="held" aria-labelledby="held-head">
+                <h2 id="held-head" class="visually-hidden">Held-up work</h2>
+                @* Off by default; this browser remembers it, as it remembers the graph's and the menu's choices (the owner,
+                   exchange #71). A switch rather than a fourth view, because the calm cases are context for the held-up
+                   ones, not a list of their own. *@
+                <div class="held-options">
+                    <label class="switch" for="held-calm">
+                        <input type="checkbox" role="switch" id="held-calm" data-held-calm aria-describedby="held-calm-note" />
+                        <span>Also list work that is waiting</span>
+                    </label>
+                    <p class="held-note" id="held-calm-note">On somebody else, or on an agent open outside Parley, left running by a node that is gone, or whose turns nobody reports. None of it is stalled.</p>
+                </div>
+                <div class="held-body" data-held-view>
+                    <p class="faint" role="status">Reading what is held up…</p>
+                </div>
+                @* None named only when the projects were read: a root that could not be read is said by the view itself. *@
+                @if (Model.Projects.Count == 0 && Model.ManifestProblem is not { Length: > 0 })
+                {
+                    <p>No projects are named on this machine yet. Create one on the Projects view.</p>
+                }
+            </section>
+            @* Submitted by Close without answering on the person's own Request: the Inbox's own form for it, so the act and its
+               words are the Inbox's (SPEC.md §10.2, close_request). Outside the region the page refreshes, because a form's
+               antiforgery token differs at every render. It lands on the Inbox's Closed view, which shows what was closed. *@
+            <form method="post" id="held-close" asp-page="/Inbox" asp-page-handler="Close" asp-route-view="closed" hidden>
+                <input type="hidden" name="For" value="" />
+                <input type="hidden" name="Exchange" value="" />
+            </form>
+        }
+        else
+        {
         <section class="view-card dgrid" data-load="agents" style="--cols: minmax(9rem, 1.2fr) minmax(6rem, 0.7fr) minmax(7rem, 0.9fr) minmax(13rem, 1.6fr); --min: 38rem;" aria-label="Agents">
             <div class="dgrid-inner" role="table">
                 <div class="dgrid-head" role="row">
@@ -114,7 +164,9 @@
                     <p class="dgrid-empty faint" role="status">Reading the agents…</p>
                 </div>
 
-                @if (Model.Projects.Count == 0)
+                @* As on Held-up work: none named only when the projects were read; otherwise the grid's own fragment says a
+                   project could not be listed. *@
+                @if (Model.Projects.Count == 0 && Model.ManifestProblem is not { Length: > 0 })
                 {
                     <p class="dgrid-empty">No projects are named on this machine yet. Create one on the Projects view.</p>
                 }
@@ -197,6 +249,7 @@
                     }
                 </ul>
             </section>
+            }
         }
     }
     else
@@ -351,6 +404,101 @@
                     }).catch(function () { });
                 });
             }, 30000);
+        } else if (kind === 'held') {
+            // Held-up work is read as the graph is read, so it is refreshed less often than the grid; swapped only when it
+            // changed, keeping the scroll, so a refresh that changes nothing changes nothing on screen.
+            var view = grid.querySelector('[data-held-view]');
+            var heldAsOf = document.querySelector('.as-of');
+            var heldLast = null;
+
+            // Held up counts only the stalls; work that is waiting is said apart, so the switch never inflates the count. What
+            // is owed is counted as each card says it, not the lines listed, so the tally never says fewer than a card.
+            var heldCount = function () {
+                var stalls = grid.querySelectorAll('.held-alarm[data-held-agent]');
+                var agents = stalls.length;
+                var lines = Array.prototype.reduce.call(stalls, function (sum, card) { return sum + (parseInt(card.getAttribute('data-held-owes'), 10) || 0); }, 0);
+                var calmAgents = grid.querySelectorAll('.held-calm[data-held-agent]').length;
+                var said = agents === 0 ? '' : agents + (agents === 1 ? ' agent, ' : ' agents, ') + lines + (lines === 1 ? ' exchange' : ' exchanges');
+                if (calmAgents > 0) { said += (said ? ' · ' : '') + calmAgents + ' waiting'; }
+                tally.textContent = said;
+            };
+
+            // The calm cases are listed only when the person asks, and this browser remembers it as it remembers the graph's
+            // and the menu's choices. Off when storage cannot be read.
+            var calm = document.querySelector('[data-held-calm]');
+            var calmKey = 'parley.held.calm';
+            try { calm.checked = localStorage.getItem(calmKey) === 'on'; } catch (e) { calm.checked = false; }
+            calm.addEventListener('change', function () {
+                try { if (calm.checked) { localStorage.setItem(calmKey, 'on'); } else { localStorage.removeItem(calmKey); } } catch (e) { }
+                heldRefresh(true);
+            });
+
+            // Close without answering on the person's own Request submits the Inbox's form for it, which sits outside the
+            // refreshed region. Delegated, because the region is replaced as it refreshes.
+            var closer = document.getElementById('held-close');
+            view.addEventListener('click', function (e) {
+                var button = e.target.closest ? e.target.closest('button[data-held-close]') : null;
+                if (!button || !closer) { return; }
+                closer.elements['For'].value = button.getAttribute('data-project');
+                closer.elements['Exchange'].value = button.getAttribute('data-exchange');
+                button.disabled = true;
+                closer.submit();
+            });
+
+            // Each read is numbered, as the graph's are, so an older answer that lands after a newer one (the switch flipped
+            // twice in quick succession) is dropped rather than drawn last. The timer never starts a read while one is under
+            // way: one project's broker that never answers makes a read longer than two ticks, and a newer read every tick
+            // would drop every answer and pile reads up on the server (lens 1 on PR 120). Only something the person changed
+            // replaces a read under way, and cancels it, so the server stops reading too.
+            var heldAsked = 0;
+            var heldInFlight = null;
+            var heldRefresh = function (replace) {
+                if (heldInFlight) { if (!replace) { return; } heldInFlight.abort(); }
+                var mine = ++heldAsked;
+                var stop = new AbortController();
+                heldInFlight = stop;
+                var q = new URLSearchParams(location.search);
+                q.set('handler', 'HeldUp');
+                if (calm.checked) { q.set('calm', 'true'); } else { q.delete('calm'); }
+
+                fetch(location.pathname + '?' + q.toString(), { cache: 'no-store', credentials: 'same-origin', signal: stop.signal })
+                    .then(function (r) { if (!r.ok) { throw new Error(r.status); } return r.text(); })
+                    .then(function (text) {
+                        if (mine !== heldAsked) { return; }
+                        if (heldAsOf) { heldAsOf.textContent = 'As of ' + new Date().toLocaleTimeString([], { hour12: false }) + '.'; }
+                        if (text === heldLast) { return; }
+                        heldLast = text;
+                        // Focus inside the view is put back on the same link after the swap, so a keyboard reader is not
+                        // thrown to the top of the page by a refresh.
+                        var which = function (el) {
+                            return el.hasAttribute('data-held-close')
+                                ? 'close:' + el.getAttribute('data-project') + ':' + el.getAttribute('data-exchange')
+                                : el.getAttribute('href');
+                        };
+                        var focused = document.activeElement && view.contains(document.activeElement) ? which(document.activeElement) : null;
+                        var top = grid.scrollTop;
+                        view.replaceChildren(parse(text));
+                        grid.scrollTop = top;
+                        if (focused) {
+                            var again = Array.prototype.find.call(view.querySelectorAll('a[href], button[data-held-close]'), function (a) { return which(a) === focused; });
+                            if (again) { again.focus({ preventScroll: true }); }
+                        }
+                        heldCount();
+                    })
+                    .catch(function () {
+                        if (mine !== heldAsked) { return; }
+                        if (heldLast === null) {
+                            var p = document.createElement('p');
+                            p.setAttribute('role', 'alert');
+                            p.textContent = 'What is held up could not be read. This page tries again in a few seconds.';
+                            view.replaceChildren(p);
+                        }
+                    })
+                    .then(function () { if (heldInFlight === stop) { heldInFlight = null; } });
+            };
+
+            heldRefresh(true);
+            setInterval(function () { heldRefresh(false); }, 15000);
         } else {
             var holder = grid.querySelector('[data-agent-table]');
             var asOf = document.querySelector('.as-of');
@@ -359,7 +507,8 @@
             var count = function () {
                 var rows = grid.querySelectorAll('[data-agent]').length;
                 tally.textContent = rows + (rows === 1 ? ' agent' : ' agents');
-                if (none) { none.hidden = !(rows === 0 && !grid.querySelector('[data-unread]')); }
+                // A project unread, or one the list of projects left out, is said by its own line, so "no agents" would be untrue.
+                if (none) { none.hidden = !(rows === 0 && !grid.querySelector('[data-unread], [data-unlisted]')); }
             };
 
             // Refreshed in place: the lines are swapped only when they differ from what is drawn, and what the person had
@@ -409,6 +558,35 @@
 
             refresh();
             setInterval(refresh, 10000);
+
+            // By state says how many agents are holding up work, as a link to Held-up work, and nothing when nothing is.
+            // Read as Held-up work is read, so as often as that view refreshes, and swapped only when it changed.
+            var heldSlot = document.querySelector('[data-held-link]');
+            if (heldSlot) {
+                var heldSaid = null;
+                // Read as Held-up work is, so never twice at once: a broker that never answers would otherwise pile reads up.
+                var heldLinkInFlight = false;
+                var heldLink = function () {
+                    if (heldLinkInFlight) { return; }
+                    heldLinkInFlight = true;
+                    var q = new URLSearchParams(location.search);
+                    q.set('handler', 'HeldCount');
+                    fetch(location.pathname + '?' + q.toString(), { cache: 'no-store', credentials: 'same-origin' })
+                        .then(function (r) { if (!r.ok) { throw new Error(r.status); } return r.text(); })
+                        .then(function (text) {
+                            if (text === heldSaid) { return; }
+                            heldSaid = text;
+                            var had = heldSlot.contains(document.activeElement);
+                            heldSlot.replaceChildren(parse(text));
+                            var link = heldSlot.querySelector('a');
+                            if (had && link) { link.focus({ preventScroll: true }); }
+                        })
+                        .catch(function () { })
+                        .then(function () { heldLinkInFlight = false; });
+                };
+                heldLink();
+                setInterval(heldLink, 15000);
+            }
         }
     })();
 </script>

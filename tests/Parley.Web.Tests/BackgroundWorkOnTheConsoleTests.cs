@@ -55,10 +55,12 @@ public sealed class BackgroundWorkOnTheConsoleTests
             fragment,
             StringComparison.Ordinal);
 
-        // What is followed is the link, drawn as where it goes, never the name the agent chose.
+        // What is followed is the link, in the task's menu (feature 044), drawn as where it goes, never the name the agent
+        // chose; the box's tag says where too.
         Assert.Matches(
-            """<a href="https://tickets\.example\.com/SHOP-12" target="_blank" rel="noopener noreferrer"><text [^>]*class="pg-tag">BACKGROUND (·|&#xB7;) tickets\.example\.com</text></a>""",
+            """<a class="pg-menu-item" href="https://tickets\.example\.com/SHOP-12" target="_blank" rel="noopener noreferrer"><span class="icon" aria-hidden="true">chevron_right</span><span>Open tickets\.example\.com""",
             fragment);
+        Assert.Matches("""<text [^>]*class="pg-tag">BACKGROUND (·|&#xB7;) tickets\.example\.com</text>""", fragment);
 
         // A markdown link in a name is text, not a link.
         Assert.DoesNotContain("href=\"https://evil.example", fragment, StringComparison.Ordinal);
@@ -254,10 +256,11 @@ public sealed class BackgroundWorkOnTheConsoleTests
 
         var fragment = await client.GetStringAsync(new Uri("/Graph", UriKind.Relative), Ct);
 
-        // The box's tag and the list's line both follow it, to the task's row on the agent's page, where the exchange is shown.
-        Assert.Matches(
-            """<a href="/Projects/Agent\?project=alpha&amp;agent=billing%40pc&amp;tasks=1#task-a1"><text [^>]*class="pg-tag">BACKGROUND (·|&#xB7;) """,
-            fragment);
+        // The box's menu and the list's line both follow it, to the task's row on the agent's page, where the exchange is shown.
+        Assert.Contains(
+            "<a class=\"pg-menu-item\" href=\"/Projects/Agent?project=alpha&amp;agent=billing%40pc&amp;tasks=1#task-a1\">",
+            fragment,
+            StringComparison.Ordinal);
         Assert.Equal(2, System.Text.RegularExpressions.Regex.Count(fragment, "href=\"/Projects/Agent\\?project=alpha&amp;agent=billing%40pc&amp;tasks=1#task-a1\""));
     }
 

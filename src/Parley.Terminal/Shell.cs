@@ -4225,6 +4225,25 @@ internal sealed partial class Shell : Window
             ? null
             : new SeatVoice(_directory.AgentsFor(project), Held.Seat);
 
+    /// <summary>The person's voice and seat in one project, asked for when it is used.</summary>
+    /// <param name="project">The project the act was chosen in.</param>
+    /// <returns>The voice and the seat, or null when no seat is held there now.</returns>
+    /// <remarks>
+    /// <para>
+    /// <b>The project is the one the person chose in, the seat is asked for at the send.</b> Work queued from a dialog runs
+    /// after the person may have moved to another project, and <see cref="Voice"/> follows the project in view, so an act
+    /// chosen in one project went to the exchange of the same number in another (lens 2, 8 runs in 8).
+    /// </para>
+    /// <para>
+    /// The seat is still asked for now rather than captured, because a dialog is open as long as a person takes and the
+    /// idle sweep can release a seat meanwhile: a captured one would speak under a name already let go.
+    /// </para>
+    /// </remarks>
+    private (SeatVoice Speaking, SeatHold Holding)? VoiceIn(ProjectSettings project) =>
+        Seats?.Held(project.Name.Value) is { } projectHeld
+            ? (new SeatVoice(_directory.AgentsFor(project), projectHeld.Seat), projectHeld)
+            : null;
+
     /// <summary>
     /// Said when a seat is held and no project can be resolved to speak into — a state this surface
     /// should never be in.
@@ -4252,7 +4271,7 @@ internal sealed partial class Shell : Window
     /// </remarks>
     internal Task SendResult()
     {
-        if (App is not { } app || Held is not { } hold || Voice() is not { } voice)
+        if (App is not { } app || Held is not { } hold || Voice() is not { } voice || Current is not { } project)
         {
             return Task.CompletedTask;
         }
@@ -4295,14 +4314,14 @@ internal sealed partial class Shell : Window
             // open for as long as a person takes to choose, and the idle sweep runs on every draw.
             Queue(cancellationToken =>
             {
-                if (Voice() is not { } speaking || Held is not { } holding)
+                if (VoiceIn(project) is not { } seat)
                 {
                     Said = Participation.Gone;
 
                     return Task.CompletedTask;
                 }
 
-                return ResolveAsync(app, speaking, holding, chosen, exchange, cancellationToken);
+                return ResolveAsync(app, project, seat.Holding, chosen, exchange, cancellationToken);
             });
         };
 
@@ -5007,6 +5026,7 @@ internal sealed partial class Shell : Window
             };
 
             view.FollowingUp += (_, row) => FollowUp(app, project, row);
+            view.MarkingDone += (_, row) => MarkDone(app, project, row, session);
         });
 
         return Task.CompletedTask;
@@ -5309,8 +5329,17 @@ internal sealed partial class Shell : Window
     /// </remarks>
     internal Task Clarify()
     {
-        if (App is not { } app || Held is not { } hold || Voice() is null)
+        if (App is not { } app || Held is not { } hold || Voice() is null || Current is not { } project)
         {
+            return Task.CompletedTask;
+        }
+
+        var waiting = Room.Snapshot;
+
+        if (waiting.Items.Count > 0 && !ReadFor(waiting, project))
+        {
+            Said = RoomFromElsewhere;
+
             return Task.CompletedTask;
         }
 
@@ -5319,12 +5348,12 @@ internal sealed partial class Shell : Window
             .Select(one => (Label: Participation.Label(one), Exchange: one.Message.ExchangeId, Shown: Participation.Asked(one)))
             .ToList();
 
-        foreach (var item in Room.Outstanding)
+        foreach (var item in waiting.Items)
         {
             foreach (var question in item.Questions.Where(q => choices.All(c => c.Exchange != q.Exchange)))
             {
                 choices.Add((
-                    Safe.Text($"{item.Peer.Value} (waiting): {Cut(question.Asked)}"),
+                    Safe.Text($"{item.Peer.Value} ({Waiting(question)}): {Cut(question.Asked)}"),
                     question.Exchange,
                     $"From {Safe.Text(item.Peer.Value)}:{Environment.NewLine}{Safe.Text(question.Asked)}"));
             }
@@ -5374,23 +5403,22 @@ internal sealed partial class Shell : Window
 
                 Queue(async cancellationToken =>
                 {
-                    if (Voice() is not { } speaking || Held is not { } holding)
+                    // The project the question was chosen in, never whatever is in view when this runs: an exchange's
+                    // number means something else in another project (lens 2).
+                    if (VoiceIn(project) is not { } seat)
                     {
                         Said = Participation.Gone;
 
                         return;
                     }
 
-                    var sent = await speaking
-                        .ClarifyAsync(holding, chosen.Exchange, text, cancellationToken)
+                    var sent = await seat.Speaking
+                        .ClarifyAsync(seat.Holding, chosen.Exchange, text, cancellationToken)
                         .ConfigureAwait(false);
 
                     Said = sent.Says;
 
-                    if (Current is { } project)
-                    {
-                        await SelectAsync(project, cancellationToken).ConfigureAwait(false);
-                    }
+                    await SelectAsync(project, cancellationToken).ConfigureAwait(false);
                 });
             };
         };
@@ -5604,6 +5632,18 @@ internal sealed partial class Shell : Window
         return Task.CompletedTask;
     }
 
+    /// <summary>What waits on the person in one project, read from that project's broker now.</summary>
+    /// <param name="project">The project.</param>
+    /// <param name="me">The person's seat there.</param>
+    /// <param name="cancellationToken">Stops the read.</param>
+    /// <returns>The read, or why it could not be made.</returns>
+    /// <remarks>Here because only the shell builds an operator client: a partial elsewhere asks for this read instead.</remarks>
+    private Task<ProjectRead<IReadOnlyList<Delivered>>> OwedNowAsync(
+        ProjectSettings project, AgentName me, CancellationToken cancellationToken) =>
+        BrokerDirectory.ReadAsync(async () =>
+            await WaitingOnThePerson.ReadAsync(new BrokerClient(_directory.ClientFor(project)), me, cancellationToken)
+                .ConfigureAwait(false));
+
     /// <summary>Closes a Request waiting on the person, without answering it.</summary>
     /// <returns>When the dialog has been opened.</returns>
     /// <remarks>
@@ -5617,16 +5657,27 @@ internal sealed partial class Shell : Window
             return Task.CompletedTask;
         }
 
+        // The room's list is drawn from a read that can land after the person moved on, and closing from it closed another
+        // project's exchange of the same number (lens 2): act on it only when it was read for what is open now.
+        var waiting = Room.Snapshot;
+
+        if (waiting.Items.Count > 0 && !ReadFor(waiting, project))
+        {
+            Said = RoomFromElsewhere;
+
+            return Task.CompletedTask;
+        }
+
         var choices = hold.Delivered
             .Where(one => one.Owes)
             .Select(one => (Label: Participation.Label(one), Exchange: one.Message.ExchangeId))
             .ToList();
 
-        foreach (var item in Room.Outstanding)
+        foreach (var item in waiting.Items)
         {
             foreach (var question in item.Questions.Where(q => choices.All(c => c.Exchange != q.Exchange)))
             {
-                choices.Add((Safe.Text($"{item.Peer.Value} (waiting): {Cut(question.Asked)}"), question.Exchange));
+                choices.Add((Safe.Text($"{item.Peer.Value} ({Waiting(question)}): {Cut(question.Asked)}"), question.Exchange));
             }
         }
 
@@ -5863,7 +5914,9 @@ internal sealed partial class Shell : Window
             Drafting.Recipients,
             activity,
             now: null,
-            others: RoomRoster.NotInIt(registry.Value, pairs.Select(pair => pair.Peer), hold.Seat.Name));
+            others: RoomRoster.NotInIt(registry.Value, pairs.Select(pair => pair.Peer), hold.Seat.Name),
+            project: project.Name.Value,
+            conversation: conversationId);
         Line.Show(Drafting, seated: true, Near());
     }
 
@@ -5920,10 +5973,12 @@ internal sealed partial class Shell : Window
             return;
         }
 
+        // A to-do is marked in the list, in the Inbox's word (spec 045, FR-007).
         var entries = item.Questions
             .Select((question, at) => (
                 Question: question,
-                Label: $"{at + 1}. {LocalTime.Write(question.AskedUtc)[..16]}  {Safe.Text(Cut(question.Asked))}"))
+                Label: $"{at + 1}. {LocalTime.Write(question.AskedUtc)[..16]}  {Safe.Text(Cut(question.Asked))}"
+                    + (question.TodoFrom is null ? string.Empty : $" ({ResultTodos.Tag})")))
             .ToList();
 
         var dialog = Prompting.Choose(
@@ -6084,7 +6139,7 @@ internal sealed partial class Shell : Window
 
     /// <summary>Collects one outcome and one text, then sends them as the Result.</summary>
     /// <param name="app">The application the dialogs open in.</param>
-    /// <param name="voice">The person's own participant operations.</param>
+    /// <param name="project">The project the Request was chosen in, which the Result goes to whatever is in view by then.</param>
     /// <param name="hold">The seat holding the Request.</param>
     /// <param name="owed">The delivered Request.</param>
     /// <param name="exchange">The exchange it belongs to.</param>
@@ -6095,7 +6150,7 @@ internal sealed partial class Shell : Window
     /// </remarks>
     private Task ResolveAsync(
         IApplication app,
-        SeatVoice voice,
+        ProjectSettings project,
         SeatHold hold,
         Delivered owed,
         long exchange,
@@ -6132,7 +6187,7 @@ internal sealed partial class Shell : Window
                 // **Asked for again here too.** The outer dialog picks a question and this one takes the words, so
                 // the seat can go while somebody writes the answer. The rule is "at the send" rather than
                 // "at the composer".
-                if (Voice() is not { } speaking || Held is not { } holding)
+                if (VoiceIn(project) is not { } seat)
                 {
                     Said = Participation.Gone;
 
@@ -6141,16 +6196,13 @@ internal sealed partial class Shell : Window
 
                 // Through the overload that settles the seat as well, so this surface never strikes
                 // a Request off its own list while the broker still believes it open.
-                var answered = await speaking
-                    .ResultAsync(holding, exchange, resolutions, token2)
+                var answered = await seat.Speaking
+                    .ResultAsync(seat.Holding, exchange, resolutions, token2)
                     .ConfigureAwait(false);
 
                 Said = answered.Says;
 
-                if ((Current ?? Projects.Selected) is { } project)
-                {
-                    await SelectAsync(project, token2).ConfigureAwait(false);
-                }
+                await SelectAsync(project, token2).ConfigureAwait(false);
             });
         };
 
@@ -6309,12 +6361,15 @@ internal sealed partial class Shell : Window
             // a transcript row attributed to somebody who had left.
             Queue(async cancellationToken =>
             {
-                if (Voice() is not { } speaking || Held is not { } holding)
+                // In the project the form was opened in: the conversation it names is that project's (lens 2).
+                if (VoiceIn(project) is not { } seat)
                 {
                     Said = Participation.Gone;
 
                     return;
                 }
+
+                var (speaking, holding) = seat;
 
                 Said = (all, peer) switch
                 {

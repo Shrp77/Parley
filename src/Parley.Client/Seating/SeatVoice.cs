@@ -682,6 +682,31 @@ public sealed class SeatVoice(Wire.Agents.AgentsClient agents, Seat seat)
         return answered;
     }
 
+    /// <summary>Marks a to-do an agent handed the person done (SPEC.md §5.3).</summary>
+    /// <param name="hold">The seat this is sent under.</param>
+    /// <param name="exchangeId">The to-do's exchange.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>What happened, said as marking it done.</returns>
+    /// <remarks>
+    /// <para>
+    /// <b>An ordinary Result from the person</b>, outcome <c>done</c> with the words <see cref="ResultTodos.DoneWords"/>,
+    /// so the agent collects it as it collects any Result, with the to-do attached, and no surface needs an operation of
+    /// its own. The words go under the person's name, which is why every surface's button says what it sends.
+    /// </para>
+    /// <para>
+    /// The broker checks the exchange, so a to-do already answered elsewhere is refused in its words, not here.
+    /// </para>
+    /// </remarks>
+    public async Task<Answered> MarkDoneAsync(SeatHold hold, long exchangeId, CancellationToken cancellationToken = default)
+    {
+        var answered = await ResultAsync(
+            hold, exchangeId, [(PayloadShape.WholeRequest, ResultTodos.DoneWords, "done")], cancellationToken).ConfigureAwait(false);
+
+        return answered.Closed
+            ? answered with { Says = "Marked done, and the agent is told." }
+            : answered;
+    }
+
     /// <summary>Sends the Result of a Request this person was asked.</summary>
     /// <param name="exchangeId">The exchange being closed.</param>
     /// <param name="outcomes">One entry per item: its id, what came of it, and an outcome from <see cref="Outcomes"/>.</param>

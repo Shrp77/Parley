@@ -10,14 +10,14 @@ Read `SPEC.md` before changing protocol behaviour. Open design questions live in
 
 ## State
 
-- Version 0.67.0, protocol 0.23, schema 11. Nothing has been released, but **live stores hold work
+- Version 0.68.0, protocol 0.24, schema 11. Nothing has been released, but **live stores hold work
   in flight and are kept**: schema 1 is fixed (`SchemaOneIsFrozenTests` pins what
   `001_initial.sql` creates), and every schema change is a new migration, `002_…` onwards, that
   upgrades a store in place and keeps its rows. A new build is installed with `install.ps1 -Force
   -Hidden`, never `-Reset`. `-Force` ends the broker and every `parley-mcp`, so every tool on a
   machine is one build: **the wire, enums and protocol still change freely**, with no
   compatibility caveats.
-- Features 019–026, 028–032 and 035–041 are merged (035–041 together in #106).
+- Features 019–026, 028–032 and 035–044 are merged (035–041 together in #106, 042 and 043 together in #115, 044 in #120).
 - Feature 035, Material 3 across the web console, is merged: `specs/035-material-3-web-ui/`, with its audit
   of every page and control in `audit.md`.
   Feature 027, session-owned delivery, is not committed yet; its plan predates the rule above and must move its schema
@@ -45,11 +45,23 @@ Read `SPEC.md` before changing protocol behaviour. Open design questions live in
 - Feature 042, the web console's theme and layout refresh (the Frost look and palettes the person picks, and a layout for
   phone, tablet and desktop on the Material 3 base: a bottom bar and More on a phone, each page's commands in the menu, agents
   grouped by state with an A to Z view, Add files and Choose recipients in every message box, and the graph panel showing
-  work under way with a filter by project and agent), is in PR #115 with 043:
+  work under way with a filter by project and agent), is merged (#115, with 043):
   `specs/042-theme-and-layout-refresh/`. The person's inspiration images are in the git-ignored `artifacts/inspiration/`.
 - Feature 043, named background tasks (each task an agent runs in the background shown to the person by name, with a
-  description and a link the agent gives through `parley_describe_background`), is in PR #115 on top of 042:
+  description and a link the agent gives through `parley_describe_background`), is merged (#115, with 042):
   `specs/043-background-task-names/`. Nothing is stored: the broker holds names in memory beside the count (SPEC.md §11.6).
+- Feature 044, graph actions and stalled work (a menu of links on every node of the graph, a bottom sheet on a phone, and
+  the graph drawing an agent that owes work nothing is doing, first and in the error colours; Start it on a stalled agent;
+  and All Agents' Held-up work, every stalled agent and what it owes, by `WorkNow.Stalled`, the graph's one rule, with
+  Close without answering on the person's own Request, a remembered switch for the calm cases and a "N held up" link on
+  By state), is merged (#120): `specs/044-graph-actions/`. Nothing new posts: every entry is a page that
+  already asks, and Close without answering submits the Inbox's own Close form.
+- Feature 045, a Result handing the person things to do (`todos` on `parley_result`, each opened as an exchange from the
+  agent to the person in group `todo-<N>`, shown as *to do* under Waiting on you and marked done by the person's own done
+  Result: *Mark done* on the web, Alt+d in the terminal), is merged (#121): `specs/045-result-todos/`. No
+  migration (SPEC.md §5.3). Marking done the last thing the person owes or is owed in a conversation is their yes to a
+  closure poll there waiting on them, in the Result's transaction (SPEC.md §5.0). A to-do admission refuses never costs
+  the Result: the reply names it with why.
 - Feature 034, project membership leaving `.mcp.json` for one Agents registry per machine that projects include agents from,
   is built on its own branch up to its review (`specs/034-membership-out-of-launch-config/`, phases 3 to 10). It changes
   `node.json` and no store schema. A repository from before it is moved with `parley enroll --move`, then `--apply`, or by
@@ -169,7 +181,9 @@ The command line keeps `serve`, `up`, `autostart`,
   other page embeds.
 - A POST-only `[BindProperty]` is `[FromForm]`, and an `OnPost` parameter names its source (`[FromQuery]` only on
   purpose, as Files' Open). Forms post back to their own page and an agent's message renders as live links, so a
-  field a form left out would otherwise come from the link. `FormBindingTests` holds it.
+  field a form left out would otherwise come from the link. `FormBindingTests` holds it. One form posts elsewhere: All
+  Agents' Close without answering submits the Inbox's own Close form (`asp-page="/Inbox"`), so the act and its words are
+  the Inbox's; it is safe because the Inbox's `For` and `Exchange` are `[FromForm]`, so a link cannot fill them.
 - Project membership belongs to the machine (§4.1.2). A repository's `.mcp.json` holds `parleyAgentId`
   and one `parley` entry with no settings, and no surface writes a project, broker address, machine,
   role or ownership line to a repository. Each machine's Agents registry (`node.json`) is keyed by the

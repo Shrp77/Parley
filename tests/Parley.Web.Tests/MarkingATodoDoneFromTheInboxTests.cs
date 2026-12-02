@@ -1,0 +1,145 @@
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using Parley.Core;
+using Xunit;
+using Wire = Parley.Transport;
+
+namespace Parley.Web.Tests;
+
+/// <summary>A to-do an agent's Result handed the person (SPEC.md §5.3): labelled on the Inbox, and marked done in one press.</summary>
+/// <remarks>
+/// The to-do is known from its exchange's group, as the broker reports it, so the same row with no group is a question
+/// with no Mark done, and a form naming it sends nothing.
+/// </remarks>
+[Integration]
+public sealed partial class MarkingATodoDoneFromTheInboxTests
+{
+    private const string Billing = "billing@test";
+    private const string Person = "human-user@" + RoadmapConsole.Project;
+    private const long Exchange = 41;
+    private const long RaisedBy = 40;
+
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    [GeneratedRegex("""name="__RequestVerificationToken"[^>]*value="([^"]+)""")]
+    private static partial Regex Token();
+
+    private static RoadmapConsole Waiting(string? group)
+    {
+        var console = new RoadmapConsole();
+
+        console.Broker.Seats = true;
+        console.Broker.Registry.Add(new Wire.RegistryRow
+        {
+            Name = Person,
+            Adapter = "parley-console",
+            Tier = Wire.AgentTier.Full,
+            Status = Wire.AgentStatus.Active,
+        });
+        console.Broker.Conversations.Add(new Wire.ConversationSummary { ConversationId = "shared", HasOpenExchange = true });
+        console.Broker.ExportMessages.Add(new Wire.Message
+        {
+            Id = 410,
+            ExchangeId = Exchange,
+            Type = Wire.MessageType.Request,
+            From = Billing,
+            To = Person,
+            ResponderModel = "test",
+            PayloadJson = "{\"ask\":" + JsonSerializer.Serialize("Merge billing PR #152") + "}",
+            ConversationId = "shared",
+            CreatedUtc = "2026-12-01T10:00:00Z",
+        });
+        console.Broker.ExportExchanges.Add(new Wire.ExchangeSnapshot
+        {
+            ExchangeId = Exchange,
+            State = Wire.ExchangeState.Open,
+            OpenedUtc = "2026-12-01T10:00:00Z",
+            RequestGroup = group ?? string.Empty,
+        });
+        console.Broker.Edges.Add(new Wire.WaitingEdge { Waiter = Billing, WaitedOn = Person, ExchangeId = Exchange });
+
+        return console;
+    }
+
+    private static FormUrlEncodedContent Done(string page) => new(
+    [
+        new("__RequestVerificationToken", Token().Match(page).Groups[1].Value),
+        new("For", RoadmapConsole.Project),
+        new("Exchange", Exchange.ToString(System.Globalization.CultureInfo.InvariantCulture)),
+    ]);
+
+    [Fact]
+    public async Task A_todo_is_labelled_names_the_result_it_came_with_and_offers_mark_done()
+    {
+        using var console = Waiting(ResultTodos.GroupFor(RaisedBy));
+        using var client = console.CreateClient();
+
+        var page = await client.GetStringAsync(new Uri("/Inbox", UriKind.Relative), Ct);
+
+        Assert.Contains("Merge billing PR #152", page, StringComparison.Ordinal);
+        Assert.Contains("class=\"tag todo\"", page, StringComparison.Ordinal);
+        Assert.Contains("For you to do", page, StringComparison.Ordinal);
+        // Opens in place, as every other exchange reference on the console does.
+        Assert.Contains($"class=\"exchange-ref\" data-exchange=\"{RaisedBy}\"", page, StringComparison.Ordinal);
+        Assert.Contains("?handler=Done", page, StringComparison.Ordinal);
+        Assert.Contains("Mark done", page, StringComparison.Ordinal);
+
+        // Marking the last one done can close the conversation (SPEC.md §5.0), so the button says so before it is pressed.
+        Assert.Contains(System.Net.WebUtility.HtmlEncode(ResultTodos.AgreesToClose), page, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Mark_done_sends_the_persons_done_result_and_says_so()
+    {
+        using var console = Waiting(ResultTodos.GroupFor(RaisedBy));
+        using var client = console.CreateClient();
+
+        var before = await client.GetStringAsync(new Uri("/Inbox", UriKind.Relative), Ct);
+
+        using var form = Done(before);
+        using var response = await client.PostAsync(new Uri("/Inbox?handler=Done", UriKind.Relative), form, Ct);
+        var after = await response.Content.ReadAsStringAsync(Ct);
+
+        var sent = Assert.Single(console.Broker.Resulted, one => one.ExchangeId == Exchange);
+        var outcome = JsonDocument.Parse(sent.PayloadJson).RootElement.GetProperty("outcomes")[0];
+
+        Assert.Equal("done", outcome.GetProperty("outcome").GetString());
+        Assert.Equal(ResultTodos.DoneWords, outcome.GetProperty("text").GetString());
+        Assert.Equal(Person, sent.From);
+        Assert.Contains("Marked done", after, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_question_is_offered_no_mark_done_and_a_form_naming_it_sends_nothing()
+    {
+        using var console = Waiting(group: null);
+        using var client = console.CreateClient();
+
+        var page = await client.GetStringAsync(new Uri("/Inbox", UriKind.Relative), Ct);
+
+        Assert.DoesNotContain("?handler=Done", page, StringComparison.Ordinal);
+
+        using var form = Done(page);
+        using var response = await client.PostAsync(new Uri("/Inbox?handler=Done", UriKind.Relative), form, Ct);
+
+        Assert.Empty(console.Broker.Resulted);
+        Assert.Contains("not a to-do", await response.Content.ReadAsStringAsync(Ct), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task The_conversation_pages_waiting_panel_tags_a_todo_and_not_a_question()
+    {
+        // ResultTodos.Tag's word on every list of what waits on the person, the conversation page's panel included (lens 3).
+        foreach (var (group, tagged) in new[] { (ResultTodos.GroupFor(RaisedBy), true), ((string?)null, false) })
+        {
+            using var console = Waiting(group);
+            using var client = console.CreateClient();
+
+            var page = await client.GetStringAsync(
+                new Uri($"/Conversations/Detail?project={RoadmapConsole.Project}&id=shared", UriKind.Relative), Ct);
+            var panel = page[page.IndexOf("id=\"waiting-where\"", StringComparison.Ordinal)..];
+
+            Assert.Equal(tagged, panel.Contains($"<span class=\"tag todo\">{ResultTodos.Tag}</span>", StringComparison.Ordinal));
+        }
+    }
+}
