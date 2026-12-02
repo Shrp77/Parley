@@ -1,0 +1,212 @@
+// Feature 044: stalled agents drawn first, the menu each node opens, and All Agents' Held-up work, on a desktop, a tablet
+// and a phone.
+{
+  "theme": "light",
+  "scale": 1,
+  "maximumBytes": 0,
+  "shots": [
+    {
+      "file": "graph-stalled-desktop.png",
+      "width": 1440,
+      "height": 1000,
+      "path": "/Projects/Agents?project={project}",
+      "shows": "The graph pinned open beside the conversations list: billing (not running) and inventory (frozen) owe work nothing is doing, drawn first in the error colours. The list keeps its names whole beside the panel.",
+      "graph": true,
+      "actions": [ { "pause": 1200 } ]
+    },
+    {
+      "file": "graph-agent-menu-desktop.png",
+      "width": 1440,
+      "height": 1000,
+      "path": "/Projects/Agents?project={project}",
+      "shows": "billing's menu open beside it: its page, a Request, Start it (a stalled agent only), Freeze, ownership, conversations.",
+      "graph": true,
+      "actions": [ { "pause": 1200 }, { "click": "[data-pg-node='a:billing@devbox']" }, { "pause": 300 } ]
+    },
+    {
+      "file": "graph-work-menu-desktop.png",
+      "width": 1440,
+      "height": 1000,
+      "path": "/Projects/Agents?project={project}",
+      "shows": "A queued exchange's menu: open it at the exchange, move it, spin off from it.",
+      "graph": true,
+      "actions": [ { "pause": 1200 }, { "click": "[data-pg-node^='x:shop:'] >> nth=0" }, { "pause": 300 } ]
+    },
+    {
+      "file": "graph-request-desktop.png",
+      "width": 1440,
+      "height": 1000,
+      "path": "/Projects/Agents?project={project}",
+      "shows": "Send it a Request opened in billing's menu: name the conversation, then Start opens it with billing ticked.",
+      "graph": true,
+      "actions": [ { "pause": 1200 }, { "click": "[data-pg-node='a:billing@devbox']" }, { "click": ".pg-menu:not([hidden]) .pg-ask > summary" }, { "pause": 300 } ]
+    },
+    {
+      "file": "graph-stalled-phone.png",
+      "width": 390,
+      "height": 844,
+      "path": "/Projects/Agents?project={project}",
+      "shows": "The graph on a phone: the stalled agents first.",
+      "graph": false,
+      "actions": [ { "click": ".rail-more > summary" }, { "click": "[data-pg-open]" }, { "pause": 1200 } ]
+    },
+    {
+      "file": "graph-agent-sheet-phone.png",
+      "width": 390,
+      "height": 844,
+      "path": "/Projects/Agents?project={project}",
+      "shows": "inventory tapped on a phone: its menu as a bottom sheet, Unfreeze and no Stop or Start.",
+      "graph": false,
+      "actions": [ { "click": ".rail-more > summary" }, { "click": "[data-pg-open]" }, { "pause": 1200 }, { "click": "[data-pg-node='a:inventory@devbox']" }, { "pause": 300 } ]
+    },
+    {
+      "file": "graph-start-sheet-phone.png",
+      "width": 390,
+      "height": 844,
+      "path": "/Projects/Agents?project={project}",
+      "shows": "billing tapped on a phone: Start it in its bottom sheet.",
+      "graph": false,
+      "actions": [ { "click": ".rail-more > summary" }, { "click": "[data-pg-open]" }, { "pause": 1200 }, { "click": "[data-pg-node='a:billing@devbox']" }, { "pause": 300 } ]
+    },
+    {
+      "file": "held-up-desktop.png",
+      "width": 1440,
+      "height": 1000,
+      "path": "/?tab=agents&by=held",
+      "shows": "All Agents, Held-up work: billing and inventory, each exchange with its project, conversation, number, asker, ask and wait, and Open, Move and Close its conversation; Start it for billing, Unfreeze for inventory.",
+      "graph": false,
+      "actions": [ { "pause": 1500 } ]
+    },
+    {
+      "file": "held-up-desktop-graph.png",
+      "width": 1440,
+      "height": 1000,
+      "path": "/?tab=agents&by=held",
+      "shows": "Held-up work beside the pinned graph: each card's links wrap under its facts.",
+      "graph": true,
+      "actions": [ { "pause": 1500 } ]
+    },
+    {
+      "file": "held-up-tablet.png",
+      "width": 820,
+      "height": 1180,
+      "path": "/?tab=agents&by=held",
+      "shows": "Held-up work on a tablet held upright.",
+      "graph": false,
+      "actions": [ { "pause": 1500 } ]
+    },
+    {
+      "file": "held-up-phone.png",
+      "width": 390,
+      "height": 844,
+      "path": "/?tab=agents&by=held",
+      "shows": "Held-up work on a phone: facts first, links under them, each 48px tall.",
+      "graph": false,
+      "actions": [ { "pause": 1500 } ]
+    },
+    {
+      "file": "held-up-phone-scrolled.png",
+      "width": 390,
+      "height": 844,
+      "path": "/?tab=agents&by=held",
+      "shows": "Held-up work on a phone, scrolled to inventory's card.",
+      "graph": false,
+      "actions": [ { "pause": 1500 }, { "scroll": "[data-held-agent='inventory@devbox']" }, { "pause": 300 } ]
+    },
+    {
+      "file": "held-close-desktop.png",
+      "width": 1440,
+      "height": 1000,
+      "path": "/?tab=agents&by=held",
+      "shows": "The person's own requests (returns, price-feed) offer Close without answering beside Close its conversation; orders' basket-tax request to billing does not.",
+      "graph": false,
+      "actions": [ { "pause": 1500 }, { "scroll": "[data-held-close] >> nth=0" }, { "pause": 300 } ]
+    },
+    {
+      "file": "held-calm-desktop.png",
+      "width": 1440,
+      "height": 1000,
+      "path": "/?tab=agents&by=held",
+      "shows": "The switch on, remembered by this browser: website, open outside Parley, listed after the stalls under Waiting, not stalled, edged in the outline colour.",
+      "graph": false,
+      "storage": { "parley.held.calm": "on" },
+      "actions": [ { "pause": 1500 }, { "scroll": "[data-held-waiting]" }, { "pause": 300 } ]
+    },
+    {
+      "file": "held-calm-tablet.png",
+      "width": 820,
+      "height": 1180,
+      "path": "/?tab=agents&by=held",
+      "shows": "The switch and the calm card on a tablet.",
+      "graph": false,
+      "storage": { "parley.held.calm": "on" },
+      "actions": [ { "pause": 1500 }, { "scroll": "[data-held-waiting]" }, { "pause": 300 } ]
+    },
+    {
+      "file": "held-calm-phone.png",
+      "width": 390,
+      "height": 844,
+      "path": "/?tab=agents&by=held",
+      "shows": "The switch on a phone, 48px tall, then the calm card.",
+      "graph": false,
+      "storage": { "parley.held.calm": "on" },
+      "actions": [ { "pause": 1500 }, { "scroll": "[data-held-waiting]" }, { "pause": 300 } ]
+    },
+    {
+      "file": "held-switch-phone.png",
+      "width": 390,
+      "height": 844,
+      "path": "/?tab=agents&by=held",
+      "shows": "The top of Held-up work on a phone with the switch off: the switch and what it adds.",
+      "graph": false,
+      "actions": [ { "pause": 1500 } ]
+    },
+    {
+      "file": "by-state-held-link-desktop.png",
+      "width": 1440,
+      "height": 1000,
+      "path": "/?tab=agents",
+      "shows": "By state with the 2 held up link beside the view toggle; website, which is waiting, is not counted.",
+      "graph": false,
+      "actions": [ { "wait": "a.held-link" }, { "pause": 300 } ]
+    },
+    {
+      "file": "by-state-held-link-tablet.png",
+      "width": 820,
+      "height": 1180,
+      "path": "/?tab=agents",
+      "shows": "By state on a tablet with the held up link.",
+      "graph": false,
+      "actions": [ { "wait": "a.held-link" }, { "pause": 300 } ]
+    },
+    {
+      "file": "by-state-held-link-phone.png",
+      "width": 390,
+      "height": 844,
+      "path": "/?tab=agents",
+      "shows": "By state on a phone: the held up link wraps under the toggle, 48px tall.",
+      "graph": false,
+      "actions": [ { "wait": "a.held-link" }, { "pause": 300 } ]
+    },
+    {
+      "file": "held-switch-on-phone.png",
+      "width": 390,
+      "height": 844,
+      "path": "/?tab=agents&by=held",
+      "shows": "The top of Held-up work on a phone with the switch on, as this browser remembered it; the tally adds 1 waiting.",
+      "graph": false,
+      "storage": { "parley.held.calm": "on" },
+      "actions": [ { "pause": 1500 } ]
+    },
+    {
+      "file": "held-closed-inbox-desktop.png",
+      "width": 1440,
+      "height": 1000,
+      "path": "/?tab=agents&by=held",
+      "shows": "Close without answering pressed on website's holiday-banner request: the Inbox's Close did it and its Closed view shows it. Last, because it changes the deployment.",
+      "graph": false,
+      "storage": { "parley.held.calm": "on" },
+      "actions": [ { "pause": 1500 }, { "click": "[data-held-agent='website@devbox'] [data-held-close]" }, { "wait": "p[role='status']:has-text('Closed, and they have been told')" }, { "pause": 300 } ]
+    }
+  ]
+}

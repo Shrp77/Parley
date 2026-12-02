@@ -177,9 +177,13 @@ public sealed class WorkNowTests
         var byAgent = WorkNow.Build(inputs, Now, agents: ["billing@pc"]);
         Assert.Equal("billing@pc", Assert.Single(byAgent.Working).Name);
 
+        // billing is at work in shop, and at work is decided across every project it serves, so filtered to storefront it is
+        // drawn at work holding nothing there, never counted as not working; orders is not in storefront at all.
         var byProject = WorkNow.Build(inputs, Now, projects: ["storefront"]);
-        Assert.Empty(byProject.Working);
-        Assert.Equal(1, byProject.Hidden);
+        var drawn = Assert.Single(byProject.Working);
+        Assert.Equal("billing@pc", drawn.Name);
+        Assert.True(drawn.FilterHidesRows);
+        Assert.Equal(0, byProject.Hidden);
 
         // Both lists offered stay whole, so a choice can always be taken back.
         Assert.Equal(["shop", "storefront"], byProject.Projects);

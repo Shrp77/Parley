@@ -1,0 +1,96 @@
+@model Parley.Web.Pages.HeldUpView
+@using Parley.Web.Pages
+@* All Agents' Held-up work (feature 044, the owner in exchange #71): every agent the graph draws as stalled, across every
+   project, and each exchange it owes, with enough to judge whether it was overtaken by events: where it is, who asked, what
+   they asked and how long it has waited. Each card is _HeldUpCard.
+
+   With the person's switch on, the calm cases follow under their own heading: work owed by an agent waiting on somebody
+   else, or one Parley cannot tell is working. They are drawn as calm, never as stalled, and never counted as held up. *@
+@{
+    string Plural(int n, string one, string many) => n == 1 ? $"1 {one}" : $"{n} {many}";
+    var alarmed = Model.Alarmed;
+    var waiting = Model.Waiting;
+    // What is owed, as each card says it, not only the lines listed: a card may say "owes 3" with fewer read or searched in.
+    var exchanges = alarmed.Sum(a => a.Agent.Stalled?.Owes ?? 0);
+    var a = 0;
+}
+@if (Model.Unlisted)
+{
+    <p class="held-problem" data-unlisted role="alert">A project on this machine, or more than one, could not be listed and was not read. The Projects view says why.</p>
+}
+@foreach (var problem in Model.Problems)
+{
+    <p class="held-problem" data-unread="@problem.Project" role="alert"><span class="alarm">@problem.Project:</span>
+        @(problem.Unreachable ? "its agents could not be read." : "not everything it owes could be read.") @Parley.Client.Views.WorkNow.ProblemLine(problem.Problem)</p>
+}
+@if (Model.NotReadOutside.Count > 0)
+{
+    @* Who is stalled is decided across every project an agent serves, so a project outside this one that could not be read can
+       hide work here. One line names each, neutralised; why it failed is said in its own view. *@
+    var names = string.Join(", ", Model.NotReadOutside.Select(p => Parley.Client.Views.WorkNow.ProblemLine(p.Project)));
+    <p class="held-problem" data-unread-outside role="alert">@(Model.NotReadOutside.Count == 1
+        ? $"A project outside this view, {names}, could not be read, so this view may be missing work."
+        : $"Projects outside this view, {names}, could not be read, so this view may be missing work.")</p>
+}
+@if (Model.NotFound is { } gone && !Model.Unlisted)
+{
+    @* Opened inside a project that is simply gone: nothing can be held up there, and nothing of another project is listed in
+       its place. *@
+    <p class="held-none" role="status" data-held-none data-held-gone>@Parley.Client.Views.WorkNow.ProblemLine(gone) is not on this machine any more, so nothing is held up there.</p>
+}
+else if (alarmed.Count == 0)
+{
+    @* With a project that could not be read, or one the list of projects left out, nothing can be said of it: the sentence
+       speaks only of what was read, filtered or not. *@
+    <p class="held-none" role="status" data-held-none>@(Model.Filtered
+        ? Model.SomethingUnread
+            ? "No held-up work matches these filters in what could be read. Not every project could be read, so work there is not known."
+            : "No held-up work matches these filters."
+        : Model.SomethingUnread
+            ? "Nothing is held up in what could be read. Not every project could be read, so work there is not known."
+            : "Nothing is held up. Every exchange an agent owes is being worked on, or waits on something that can move it.")</p>
+}
+else
+{
+    <p class="held-intro">
+        @Plural(alarmed.Count, "agent is", "agents are") holding up @Plural(exchanges, "exchange", "exchanges") that nothing is
+        working on. Some may have been overtaken by events: open one to judge it, then move it, close it or its conversation,
+        or start its agent. Each asks first or says what it did.
+    </p>
+    <p class="held-intro held-note">
+        Closing a conversation closes every open exchange in it. To close one alone, move it to a new conversation first. A
+        request you sent can be closed on its own, without an answer.
+    </p>
+    foreach (var held in alarmed)
+    {
+        <partial name="_HeldUpCard" model="@(new HeldUpCard(held, $"held-a{a++}", Model.Now))" />
+    }
+}
+@if (Model.Calm)
+{
+    <section class="held-waiting" aria-labelledby="held-waiting-head" data-held-waiting>
+        <h3 id="held-waiting-head" class="held-waiting-head"><span class="icon" aria-hidden="true">info</span>Waiting, not stalled</h3>
+        @if (waiting.Count == 0)
+        {
+            @* Decided as the held-up sentence is: a filter, or something not read, is said, never "no agent" of what was not
+               looked at. *@
+            <p class="held-intro held-note" data-held-waiting-none>@(Model.Filtered
+                ? "No waiting work matches these filters" + (Model.SomethingUnread ? " in what could be read." : ".")
+                : Model.SomethingUnread
+                    ? "In what could be read, no agent owes work while it waits on somebody else, or while Parley cannot tell whether it is working."
+                    : "No agent owes work while it waits on somebody else, or while Parley cannot tell whether it is working.")</p>
+        }
+        else
+        {
+            <p class="held-intro held-note">
+                @Plural(waiting.Count, "agent owes", "agents owe") work that is not stalled: each is waiting on somebody else,
+                or Parley cannot tell whether it is working. Each may still move on its own, or once whoever it waits on
+                answers, which may be you.
+            </p>
+            foreach (var held in waiting)
+            {
+                <partial name="_HeldUpCard" model="@(new HeldUpCard(held, $"held-a{a++}", Model.Now))" />
+            }
+        }
+    </section>
+}

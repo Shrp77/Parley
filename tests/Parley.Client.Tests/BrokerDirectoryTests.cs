@@ -17,6 +17,60 @@ public sealed class BrokerDirectoryTests
     private static GrpcChannel Fake(string endpoint) => GrpcChannel.ForAddress(endpoint);
 
     [Fact]
+    public void The_projects_and_what_was_left_out_of_them_come_from_one_look()
+    {
+        // Each look finds the folder in another state, as one repaired between looks does: a project left out, then not.
+        ProjectSettings[] both = [Project("shop", "http://127.0.0.1:5405"), Project("warehouse", "http://127.0.0.1:5406")];
+        var looks = 0;
+        using var directory = new BrokerDirectory(
+            () => ++looks % 2 == 1 ? new ProjectsRead([both[0]], "warehouse could not be read") : new ProjectsRead(both, null),
+            Fake);
+
+        for (var i = 0; i < 4; i++)
+        {
+            var read = directory.Read();
+
+            // Never the short list without its problem, nor the problem beside the whole list.
+            Assert.Equal(read.Projects.Count == 1, read.Problem is not null);
+        }
+
+        Assert.Equal(4, looks);
+    }
+
+    [Fact]
+    public async Task A_value_a_brokers_answer_carries_that_cannot_be_taken_is_that_projects_problem_neutralised_and_bounded()
+    {
+        // A broker that answers with an agent name outside the grammar, or a time that does not parse: the read fails as that
+        // project's problem, never as every project's page, and what it sent is drawn plain and cut short.
+        var said = "bad" + (char)0x202E + "value" + new string('x', 2000);
+        var outcome = await BrokerDirectory.ReadAsync<int>(() => throw new BrokerAnswerUnreadable(said));
+
+        Assert.False(outcome.Reachable);
+        Assert.Contains("bad value", outcome.Problem, StringComparison.Ordinal);
+        Assert.DoesNotContain((char)0x202E, outcome.Problem!);
+        Assert.True(outcome.Problem!.Length < BrokerAnswerUnreadable.MostSaid + 100, $"{outcome.Problem.Length} characters.");
+    }
+
+    [Theory]
+    [InlineData("argument")]
+    [InlineData("format")]
+    public async Task Parleys_own_failure_inside_a_read_is_never_reported_as_the_brokers(string kind)
+    {
+        // An argument check, or a parse, in Parley's own code fails as it would anywhere: blaming the broker would hide
+        // Parley's bug behind a broker that did nothing wrong (lens 1 on PR 120).
+        Task<int> Read() => kind == "argument" ? throw new ArgumentException("Parley's own check") : throw new FormatException("Parley's own parse");
+
+        if (kind == "argument")
+        {
+            await Assert.ThrowsAsync<ArgumentException>(() => BrokerDirectory.ReadAsync(Read));
+        }
+        else
+        {
+            await Assert.ThrowsAsync<FormatException>(() => BrokerDirectory.ReadAsync(Read));
+        }
+    }
+
+    [Fact]
     public async Task An_unreachable_broker_does_not_fail_the_read()
     {
         var outcome = await BrokerDirectory.ReadAsync<int>(

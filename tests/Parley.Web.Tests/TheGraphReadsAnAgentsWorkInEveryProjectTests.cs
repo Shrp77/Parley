@@ -55,6 +55,31 @@ public sealed class TheGraphReadsAnAgentsWorkInEveryProjectTests
     }
 
     [Fact]
+    public async Task A_project_filter_draws_an_agent_by_what_it_left_uncollected_in_a_project_left_out()
+    {
+        // billing is idle in both. In shop it owes exchange 9 and waits on orders, which alone would be calm; in warehouse
+        // work sent to it waits uncollected, which waiting does not explain. Filtered to shop, the graph must still read
+        // warehouse and draw the stall Held-up work lists.
+        using var console = new TwoProjectConsole();
+        var now = DateTimeOffset.UtcNow;
+        var identity = AgentIdentity.Mint().ToString();
+
+        console.Shop.Registry.Add(Row("billing@pc", identity, now, running: false));
+        console.Warehouse.Registry.Add(Row("billing@pc", identity, now, running: false));
+        Owes(console.Shop, "billing@pc", "Price the new range", now);
+        console.Shop.Messages[0].DeliveredUtc = Utc(now.AddMinutes(-1));
+        console.Shop.Edges.Add(new Wire.WaitingEdge { Waiter = "billing@pc", WaitedOn = "orders@pc", ExchangeId = 4 });
+        Owes(console.Warehouse, "billing@pc", "Count the pallets", now);
+
+        using var client = console.CreateClient();
+        var fragment = System.Net.WebUtility.HtmlDecode(await client.GetStringAsync(new Uri("/Graph?project=shop", UriKind.Relative), Ct));
+
+        Assert.Contains("idle — owes 1 exchange, not being worked on", fragment, StringComparison.Ordinal);
+        Assert.Contains("Price the new range", fragment, StringComparison.Ordinal);
+        Assert.DoesNotContain("Count the pallets", fragment, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task One_checkout_enrolled_under_another_name_in_each_project_is_one_agent_whose_work_is_read_in_both()
     {
         // One repository may be enrolled in several projects under different names: it is one agent by its identity and
@@ -94,7 +119,8 @@ public sealed class TheGraphReadsAnAgentsWorkInEveryProjectTests
         var fragment = await GraphAsync(console);
 
         Assert.Contains(">Task 1</text>", fragment, StringComparison.Ordinal);
-        Assert.Contains("<a href=\"/Projects/Agent?project=shop&amp;agent=billing%40pc\"><text", fragment, StringComparison.Ordinal);
+        // The agent's page is its menu's first entry (feature 044), in the project it is busiest in.
+        Assert.Contains("<a class=\"pg-menu-item\" href=\"/Projects/Agent?project=shop&amp;agent=billing%40pc\">", fragment, StringComparison.Ordinal);
 
         const string There = "href=\"/Projects/Agent?project=warehouse&amp;agent=billing%40pc#background-work\"";
 
@@ -135,6 +161,52 @@ public sealed class TheGraphReadsAnAgentsWorkInEveryProjectTests
 
         Assert.Contains("subject=checkout%40pc\">Freeze checkout@pc in warehouse</a>", fragment, StringComparison.Ordinal);
         Assert.Contains("subject=billing%40pc\">Freeze in shop</a>", fragment, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("/Graph")]
+    [InlineData("/Graph?project=shop")]
+    public async Task An_agent_frozen_in_one_project_is_never_offered_start_in_another_and_is_offered_its_unfreeze(string graph)
+    {
+        // billing serves shop and warehouse as one process. It owes work in shop, where its row is startable, and a person
+        // froze it in warehouse. Shop's broker would allow a start, and it would launch the one process against the freeze
+        // (SPEC.md §14). With the filter on shop the menu still says frozen, so it must offer the Unfreeze that lifts it.
+        using var console = new TwoProjectConsole();
+        var now = DateTimeOffset.UtcNow;
+        var identity = AgentIdentity.Mint().ToString();
+        var here = Row("billing@pc", identity, now, running: false);
+        here.Presence = Wire.AgentPresence.Startable;
+        here.Connected = false;
+        var there = Row("billing@pc", identity, now, running: false);
+        there.Presence = Wire.AgentPresence.Startable;
+        there.Connected = false;
+        there.FrozenUtc = Utc(now.AddMinutes(-5));
+        console.Shop.Registry.Add(here);
+        console.Warehouse.Registry.Add(there);
+        Owes(console.Shop, "billing@pc", "Price the new range", now);
+
+        using var client = console.CreateClient();
+        var fragment = System.Net.WebUtility.HtmlDecode(await client.GetStringAsync(new Uri(graph, UriKind.Relative), Ct));
+
+        Assert.Contains("frozen — owes 1 exchange, not being worked on", fragment, StringComparison.Ordinal);
+        Assert.DoesNotContain("action=start", fragment, StringComparison.Ordinal);
+        Assert.Contains("href=\"/Projects/Act?project=warehouse&action=unfreeze&subject=billing%40pc\">Unfreeze in warehouse</a>", fragment, StringComparison.Ordinal);
+        Assert.Contains(">Freeze in shop</a>", fragment, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task What_a_broker_says_when_it_refuses_a_read_is_drawn_with_its_control_characters_neutralised()
+    {
+        using var console = new TwoProjectConsole();
+        console.Shop.Registry.Add(Row("billing@pc", AgentIdentity.Mint().ToString(), DateTimeOffset.UtcNow, running: true));
+        console.Warehouse.FailsOn = "DescribeRegistry";
+        console.Warehouse.RefusesWith = "store " + (char)0x202E + "locked" + (char)0x1B + "[31m";
+
+        var said = System.Net.WebUtility.HtmlDecode(await GraphAsync(console));
+
+        Assert.Contains("This project's broker refused the read: store  locked [31m", said, StringComparison.Ordinal);
+        Assert.DoesNotContain(((char)0x202E).ToString(), said, StringComparison.Ordinal);
+        Assert.DoesNotContain(((char)0x1B).ToString(), said, StringComparison.Ordinal);
     }
 
     private static Wire.RegistryRow Row(string name, string identity, DateTimeOffset now, bool running)

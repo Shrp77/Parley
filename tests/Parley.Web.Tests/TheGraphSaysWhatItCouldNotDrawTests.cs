@@ -108,7 +108,7 @@ public sealed class TheGraphSaysWhatItCouldNotDrawTests
 
         var fragment = await GraphAsync(console);
 
-        Assert.Contains("Only the oldest 100 of 101 exchanges its working agents owe are shown.", fragment, StringComparison.Ordinal);
+        Assert.Contains("Only 100 of the 101 exchanges its agents owe are shown: those of agents whose state depends on them first, then other agents not at work, then agents at work, so some agents may show none of their work.", fragment, StringComparison.Ordinal);
         Assert.Contains("could not be read in full.", fragment, StringComparison.Ordinal);
     }
 
@@ -170,7 +170,7 @@ public sealed class TheGraphSaysWhatItCouldNotDrawTests
 
         var fragment = await GraphAsync(console);
 
-        Assert.Contains("Only the first 30 conversations its working agents owe work in are shown.", fragment, StringComparison.Ordinal);
+        Assert.Contains("Only 30 of the conversations its agents owe work in are shown, in the same order as their exchanges.", fragment, StringComparison.Ordinal);
         Assert.Equal(30, console.Broker.Exports);
     }
 
