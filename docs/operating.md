@@ -166,8 +166,8 @@ phone it is under *More*.
 - The arrow on an agent's box hides what is under it, so the other agents come up. The box then
   says how many items it is hiding. Press the arrow again to show them. This browser remembers
   which agents you folded.
-- Select any box (click it, tap it, or focus it and press Enter or Space) to open its menu: links
-  to the pages that act on it. For an agent that is its page, a request to it, what it is
+- Select any box for an agent or a piece of work (click it, tap it, or focus it and press Enter or Space) to open its menu: links
+  to the pages that act on it. Counters and placeholders, such as "N more queued", "and more not read" or "Nothing it holds", open no menu. For an agent that is its page, a request to it, what it is
   responsible for, its conversations, Stop and Restart where Parley started it, Start where a
   stalled one can be started, and Freeze or Unfreeze. One agent in several projects is one
   program, so what its menu offers is decided from all of them, whatever the filter shows. Start

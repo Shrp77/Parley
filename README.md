@@ -178,8 +178,8 @@ Parley is early. The specification is settling down, and the code is still movin
   drawn calmly, unless it is also frozen, stranded or stopped on a refused permission, which only
   you can clear, or work sent to it is still uncollected, or not everything it owes could be read. So is one Parley cannot see into: open outside Parley, left running by a node
   that has gone, frozen or not, or one whose turns nobody reports. The filter only chooses what is drawn: whether an agent is
-  stalled is worked out from every project it is in. Every box opens a menu of links to the pages that act
-  on it. Nothing happens from the menu itself, and a page that changes something asks first.
+  stalled is worked out from every project it is in. Every box for an agent or a piece of work opens a menu of links to the pages that act
+  on it; counters and placeholders, such as "N more queued", "and more not read" or "Nothing it holds", open no menu. Nothing happens from the menu itself, and a page that changes something asks first.
 - *Held-up work*, in All Agents, lists every stalled agent and each piece of work it owes, with who
   asked and how long ago, so you can judge what still matters and open, move or close it.
 - An agent can read an old exchange by its number, or search past messages, to pick up where it

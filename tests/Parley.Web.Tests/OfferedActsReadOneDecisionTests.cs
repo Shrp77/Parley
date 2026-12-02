@@ -464,11 +464,15 @@ public sealed partial class OfferedActsReadOneDecisionTests
 
     /// <summary>The C# files a project under <paramref name="root"/> compiles from outside its folder: every
     /// <c>Compile Include</c> in its project file, as <c>src/InboxCollection.cs</c> is linked into Parley.Client.</summary>
+    /// <remarks>MSBuild reads a backslash in an item path as a separator on every platform, so it is turned into this one's:
+    /// on Linux and macOS a backslash is an ordinary character in a file name, and every linked file went unread there.</remarks>
     private static IEnumerable<string> Linked(string root) =>
         Directory.GetFiles(root, "*.csproj")
             .SelectMany(project => System.Xml.Linq.XDocument.Load(project).Descendants()
                 .Where(e => e.Name.LocalName == "Compile" && e.Attribute("Include") is not null)
-                .Select(e => Path.GetFullPath(Path.Combine(root, e.Attribute("Include")!.Value.Replace("$(MSBuildThisFileDirectory)", "", StringComparison.Ordinal)))))
+                .Select(e => Path.GetFullPath(Path.Combine(root, e.Attribute("Include")!.Value
+                    .Replace("$(MSBuildThisFileDirectory)", "", StringComparison.Ordinal)
+                    .Replace('\\', Path.DirectorySeparatorChar)))))
             .Where(File.Exists);
 
     [Fact]
