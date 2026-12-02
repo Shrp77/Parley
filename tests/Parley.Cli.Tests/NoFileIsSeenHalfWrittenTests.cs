@@ -71,6 +71,67 @@ public sealed class NoFileIsSeenHalfWrittenTests : IDisposable
             }
         });
 
+    [Fact]
+    public void A_held_file_replaced_at_its_path_says_so_on_linux()
+    {
+        Assert.SkipUnless(OperatingSystem.IsLinux(), "Only Linux can say a held file was replaced; elsewhere it cannot happen or is not asked.");
+
+        var path = Path.Combine(_root, "held.json");
+
+        File.WriteAllText(path, Contents);
+
+        var (status, held) = LocalOpen.File(path, FileAccess.ReadWrite, FileShare.None);
+
+        Assert.Equal(LocalOpenStatus.Opened, status);
+
+        using (held)
+        {
+            Assert.False(LocalOpen.Replaced(held!));
+
+            LocalOpen.Publish(path, System.Text.Encoding.UTF8.GetBytes(Contents), held);
+
+            Assert.True(LocalOpen.Replaced(held!));
+        }
+    }
+
+    [Fact]
+    public async Task Of_several_writers_creating_one_file_at_once_only_one_succeeds()
+    {
+        // The second creator must be refused, never let overwrite the first: an enrolment told it succeeded whose entry
+        // another creator then replaced is a lost update (review, round 17).
+        for (var round = 0; round < Rounds; round++)
+        {
+            var path = Path.Combine(_root, $"created-{round.ToString(System.Globalization.CultureInfo.InvariantCulture)}.json");
+            using var start = new ManualResetEventSlim();
+
+            var creating = Enumerable.Range(0, 6).Select(writer => Task.Run(
+                () =>
+                {
+                    start.Wait(Ct);
+
+                    try
+                    {
+                        LocalOpen.Publish(path, System.Text.Encoding.UTF8.GetBytes(writer.ToString(System.Globalization.CultureInfo.InvariantCulture)), null);
+
+                        return writer;
+                    }
+                    catch (IOException)
+                    {
+                        return -1;
+                    }
+                },
+                Ct)).ToArray();
+
+            start.Set();
+
+            var won = (await Task.WhenAll(creating)).Where(writer => writer >= 0).ToArray();
+
+            var winner = Assert.Single(won);
+
+            Assert.Equal(winner.ToString(System.Globalization.CultureInfo.InvariantCulture), File.ReadAllText(path));
+        }
+    }
+
     /// <summary>Creates a file each round while another opener opens it as fast as it can, and checks what is left.</summary>
     private async Task RaceAsync(Action<string> opener)
     {

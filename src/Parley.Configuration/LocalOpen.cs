@@ -358,6 +358,45 @@ public static class LocalOpen
         }
     }
 
+    /// <summary>Whether a file held open has since been replaced at its path, so holding it holds nothing.</summary>
+    /// <param name="held">The open file.</param>
+    /// <returns>True when what is at the path now is another file.</returns>
+    /// <remarks>
+    /// <para>
+    /// <b>A lock off Windows is on a file, not a name</b>, and <see cref="Publish"/> replaces a file by renaming another onto
+    /// its name. A writer that opened the file just before the rename took its lock once the publisher let go, read the old
+    /// contents, and published them over the new: six enrolments at once lost five (review, round 17, PR #122). So a hold
+    /// asks this once it has its lock, and opens again when it is true. Asked after the lock, it cannot be wrong: only the
+    /// holder of the file at the path replaces it.
+    /// </para>
+    /// <para>
+    /// On Windows a file is opened with its sharing checked in the same step, so nobody can be holding a file another has
+    /// replaced, and this is false. On Linux the kernel says a file it holds open has been unlinked; elsewhere off Windows
+    /// it cannot be asked without the platform's own structures, and this is false, which is the case left open.
+    /// </para>
+    /// </remarks>
+    public static bool Replaced(FileStream held)
+    {
+        ArgumentNullException.ThrowIfNull(held);
+
+        if (!OperatingSystem.IsLinux())
+        {
+            return false;
+        }
+
+        try
+        {
+            var descriptor = held.SafeFileHandle.DangerousGetHandle().ToInt64();
+            var target = new FileInfo($"/proc/self/fd/{descriptor.ToString(System.Globalization.CultureInfo.InvariantCulture)}").LinkTarget;
+
+            return target is not null && target.EndsWith(" (deleted)", StringComparison.Ordinal);
+        }
+        catch (Exception unreadable) when (unreadable is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
     /// <summary>Puts a file's whole contents at a path in one step: there complete, or not there at all.</summary>
     /// <param name="path">The file.</param>
     /// <param name="bytes">Everything it should hold.</param>
@@ -411,13 +450,17 @@ public static class LocalOpen
 
         try
         {
-            if (held is null)
+            if (held is not null)
+            {
+                System.IO.File.Replace(pending, path, destinationBackupFileName: null);
+            }
+            else if (OperatingSystem.IsWindows())
             {
                 System.IO.File.Move(pending, path, overwrite: false);
             }
             else
             {
-                System.IO.File.Replace(pending, path, destinationBackupFileName: null);
+                PublishNew(pending, path);
             }
         }
         catch
@@ -432,6 +475,48 @@ public static class LocalOpen
             }
 
             throw;
+        }
+    }
+
+    /// <summary>Puts a complete file at a path off Windows, only where nothing is, in one step.</summary>
+    /// <param name="pending">The complete file, beside the path.</param>
+    /// <param name="path">Where it goes.</param>
+    /// <exception cref="IOException">Something is already at the path, or the file could not be put there.</exception>
+    /// <remarks>
+    /// <b>Not <c>File.Move</c> with no replacing</b>, which off Windows looks whether the path is taken and then renames: two
+    /// creators between the look and the rename both succeeded, and the second replaced the first, so an enrolment told it
+    /// was recorded was not (review, round 17, PR #122). <c>link</c> refuses atomically when the name is taken. A filesystem
+    /// that makes no hard links is moved onto as .NET moves, which is the case left open there.
+    /// </remarks>
+    private static void PublishNew(string pending, string path)
+    {
+        if (LinkNative(pending, path) != 0)
+        {
+            var error = Marshal.GetLastPInvokeError();
+
+            if (error == AlreadyThere)
+            {
+                throw new IOException($"{path} already exists.");
+            }
+
+            if (!MakesNoLinks(error))
+            {
+                throw new IOException(string.Create(
+                    System.Globalization.CultureInfo.InvariantCulture, $"{path} could not be made (error {error})."));
+            }
+
+            System.IO.File.Move(pending, path, overwrite: false);
+
+            return;
+        }
+
+        try
+        {
+            System.IO.File.Delete(pending);
+        }
+        catch (Exception left) when (left is IOException or UnauthorizedAccessException)
+        {
+            // The file is published under its name; the second name is only clutter, and nothing reads it.
         }
     }
 
@@ -715,6 +800,21 @@ public static class LocalOpen
     [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
     [DllImport("libc", EntryPoint = "flock", SetLastError = true)]
     private static extern int Flock(SafeFileHandle handle, int operation);
+
+    // `link` gives a file a second name, and refuses if anything at all is at that name: the one step off Windows that puts
+    // a new file at a path only where nothing is.
+    [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+    [DllImport("libc", EntryPoint = "link", SetLastError = true)]
+    private static extern int LinkNative(
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string existing, [MarshalAs(UnmanagedType.LPUTF8Str)] string created);
+
+    private const int AlreadyThere = 17;
+    private const int NotPermitted = 1;
+    private const int AcrossDevices = 18;
+
+    private static bool MakesNoLinks(int error) =>
+        error is NotPermitted or AcrossDevices
+        || (OperatingSystem.IsMacOS() ? error is 45 or 102 : error == 95);
 
     [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
     [DllImport("libSystem.Native", EntryPoint = "SystemNative_FStat", SetLastError = true)]

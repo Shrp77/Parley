@@ -282,6 +282,13 @@ public static class Enrolment
             var (status, stream) = LocalOpen.File(
                 path, FileAccess.ReadWrite, OperatingSystem.IsWindows() ? FileShare.Delete : FileShare.None);
 
+            // Replaced since it was opened: holding it would hold nothing, and what it holds is old (LocalOpen.Replaced).
+            if (status == LocalOpenStatus.Opened && LocalOpen.Replaced(stream!))
+            {
+                stream!.Dispose();
+                status = LocalOpenStatus.Busy;
+            }
+
             switch (status)
             {
                 case LocalOpenStatus.Opened:
