@@ -23,6 +23,15 @@
     <p class="held-problem" data-unread="@problem.Project" role="alert"><span class="alarm">@problem.Project:</span>
         @(problem.Unreachable ? "its agents could not be read." : "not everything it owes could be read.") @Parley.Client.Views.WorkNow.ProblemLine(problem.Problem)</p>
 }
+@if (Model.NotReadOutside.Count > 0)
+{
+    @* Who is stalled is decided across every project an agent serves, so a project outside this one that could not be read can
+       hide work here. One line names each, neutralised; why it failed is said in its own view. *@
+    var names = string.Join(", ", Model.NotReadOutside.Select(p => Parley.Client.Views.WorkNow.ProblemLine(p.Project)));
+    <p class="held-problem" data-unread-outside role="alert">@(Model.NotReadOutside.Count == 1
+        ? $"A project outside this view, {names}, could not be read, so this view may be missing work."
+        : $"Projects outside this view, {names}, could not be read, so this view may be missing work.")</p>
+}
 @if (alarmed.Count == 0)
 {
     @* With a project that could not be read, or one the list of projects left out, nothing can be said of it: the sentence

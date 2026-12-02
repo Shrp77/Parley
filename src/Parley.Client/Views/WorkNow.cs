@@ -300,7 +300,8 @@ public sealed record ProjectProblem(string Project, string Problem, bool Unreach
 /// <summary>The picture of what is being worked on now.</summary>
 /// <param name="Working">The agents drawn: stalled ones first, then those at work, then those that owe work and are waiting
 /// on somebody or not known to be working.</param>
-/// <param name="Hidden">How many agents are neither at work nor owe anything, and are left out.</param>
+/// <param name="Hidden">How many agents the filters leave in are at work in no project and owe nothing in what is chosen,
+/// and are left out.</param>
 /// <param name="Projects">Every project the console serves, for the filter.</param>
 /// <param name="Agents">Every agent name that could be at work, for the filter.</param>
 /// <param name="Problems">Each project that could not be read, or not in full.</param>
@@ -446,8 +447,10 @@ public static class WorkNow
             var atWork = all.Any(s => AtWork(s.Now));
             var owes = standings.Sum(s => Owes(s.Input.Waiting, s.Agent.Name));
 
-            // Drawn for what the filter leaves: work under way in a chosen project, or work owed in one.
-            if (!standings.Any(s => AtWork(s.Now)) && owes == 0)
+            // Drawn for what the filter leaves: an agent at work, decided across every project it serves as at work is, so
+            // one at work in a project the filter leaves out is drawn at work rather than counted as not working; or work
+            // owed in a chosen project.
+            if (!atWork && owes == 0)
             {
                 hidden++;
 

@@ -77,7 +77,7 @@
                     <legend>Agents</legend>
                     @if (picture.Agents.Count == 0)
                     {
-                        <p class="hint">@(Model.SomethingUnread ? "No agent could be listed: not every project could be read." : "No agent is registered yet.")</p>
+                        <p class="hint">@(Model.AgentsUnlisted ? "No agent could be listed: not every project could be read." : "No agent is registered yet.")</p>
                     }
                     @foreach (var name in picture.Agents)
                     {

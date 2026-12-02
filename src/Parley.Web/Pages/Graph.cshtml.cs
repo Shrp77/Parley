@@ -40,6 +40,12 @@ public sealed class GraphModel(BrokerDirectory directory) : PageModel
     /// out. The one value the picture's and the list's empty sentences are decided from.</summary>
     public bool SomethingUnread => Picture.Problems.Count > 0 || Unlisted;
 
+    /// <summary>Whether a project's agents could not be listed: its registry could not be read, or the list of projects left
+    /// it out.</summary>
+    /// <remarks>Narrower than <see cref="SomethingUnread"/>: a project whose registry was read but whose owed work was read
+    /// only in part has listed every agent, so the filter's empty agent list is not hedged for it.</remarks>
+    public bool AgentsUnlisted => Picture.Problems.Any(p => p.Unreachable) || Unlisted;
+
     /// <summary>The projects chosen in the filter.</summary>
     public IReadOnlyList<string> ChosenProjects { get; private set; } = [];
 

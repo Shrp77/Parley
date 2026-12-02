@@ -343,6 +343,28 @@ public sealed class WorkNowStallTests
     }
 
     [Fact]
+    public void An_agent_at_work_in_a_project_the_filter_leaves_out_is_drawn_at_work_never_counted_as_not_working()
+    {
+        // orders is one process serving alpha and beta; its turn runs in beta. Filtered to alpha, where it owes nothing, it is
+        // at work all the same: drawn so, holding nothing in what is chosen, and never in the count of agents not working
+        // (lens 3, round 17 on PR 120).
+        var identity = AgentIdentity.Mint();
+        var inputs = new[]
+        {
+            new WorkInput("alpha", [Agent("orders@pc", Idle) with { Identity = identity }, Agent("stock@pc", Idle)], [], null, []),
+            new WorkInput("beta", [Agent("orders@pc", Working) with { Identity = identity }], [], null, []),
+        };
+
+        var picture = WorkNow.Build(inputs, Now, projects: ["alpha"]);
+        var drawn = Assert.Single(picture.Working);
+
+        Assert.Equal("orders@pc", drawn.Name);
+        Assert.Null(drawn.Stalled);
+        Assert.True(drawn.FilterHidesRows);
+        Assert.Equal(1, picture.Hidden);
+    }
+
+    [Fact]
     public void An_agent_at_work_under_another_name_is_not_a_stall_where_the_agent_filter_names_it()
     {
         var identity = AgentIdentity.Mint();

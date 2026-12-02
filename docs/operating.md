@@ -128,7 +128,7 @@ phone it is under *More*.
 
 - Agents with work under way are drawn: one with a turn running, or one waiting on its own
   background work. So is an agent that owes an answer on an open exchange while nothing runs
-  for it. Every other agent is counted as hidden.
+  for it. Whether an agent is at work is decided across every project it serves, so under a project filter an agent at work in another project is drawn at work, holding nothing in what is chosen. Every other agent is counted as hidden.
 - An agent that owes work and that nothing will move on its own is **stalled**: frozen, not
   running, idle, stranded because its machine's node is gone, or stopped on a refused
   permission. It is drawn first, in the error colors, with *OWES 3 · NOT BEING WORKED ON* and

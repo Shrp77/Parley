@@ -794,7 +794,8 @@ public sealed class AnAgentsActsAreDecidedAcrossProjectsTests
         var identity = AgentIdentity.Mint().ToString();
         var inShop = Row("billing@pc", now, Wire.AgentPresence.Running, working: true);
         inShop.Identity = identity;
-        var inWarehouse = Row("billing@pc", now, Wire.AgentPresence.Running, working: true);
+        // Its turn is reported where it runs, in shop; warehouse's row says only that it is running.
+        var inWarehouse = Row("billing@pc", now, Wire.AgentPresence.Running);
         inWarehouse.Identity = identity;
         console.Shop.Registry.Add(inShop);
         console.Warehouse.Registry.Add(inWarehouse);
@@ -822,6 +823,21 @@ public sealed class AnAgentsActsAreDecidedAcrossProjectsTests
 
         Assert.DoesNotContain("No agent is registered yet.", fragment, StringComparison.Ordinal);
         Assert.Contains("No agent could be listed: not every project could be read.", fragment, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task The_graph_filter_says_no_agent_is_registered_when_every_registry_was_read_though_a_wait_for_graph_was_not()
+    {
+        // shop's wait-for graph cannot be read, but every registry was, and none lists an agent: that much is known (lens 1,
+        // round 17 on PR 120).
+        using var console = new TwoProjectConsole();
+        console.Shop.FailsOn = "DescribeWaiting";
+
+        var fragment = WebUtility.HtmlDecode(await GraphAsync(console, ""));
+
+        Assert.Contains("No agent is registered yet.", fragment, StringComparison.Ordinal);
+        Assert.DoesNotContain("No agent could be listed", fragment, StringComparison.Ordinal);
+        Assert.Contains("Not every project could be read", fragment, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -1119,6 +1135,45 @@ public sealed class AnAgentsActsAreDecidedAcrossProjectsTests
         var waiting = held.IndexOf("data-held-waiting", StringComparison.Ordinal);
         Assert.True(waiting >= 0 && at > waiting, "orders is not listed as waiting.");
         Assert.DoesNotContain("action=start", held[at..], StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("/?tab=agents&project=shop&by=held")]
+    [InlineData("/?tab=agents&by=held&scope=shop")]
+    public async Task Held_up_work_in_one_project_says_a_project_outside_it_could_not_be_read(string view)
+    {
+        // orders owes work in shop and is frozen in warehouse, whose registry cannot be read. Whether orders is stalled is
+        // decided across both, so warehouse's failure can change what shop's view lists: the view never says all was read,
+        // and names the project outside it that was not (lens 1, round 17 on PR 120).
+        using var console = new TwoProjectConsole();
+        Script(console, Wire.AgentPresence.Startable);
+        console.Warehouse.FailsOn = "DescribeRegistry";
+        using var client = console.CreateClient();
+
+        var held = WebUtility.HtmlDecode(await client.GetStringAsync(new Uri(view + "&handler=HeldUp", UriKind.Relative), Ct));
+        var link = WebUtility.HtmlDecode(await client.GetStringAsync(new Uri(view + "&handler=HeldCount", UriKind.Relative), Ct));
+
+        Assert.DoesNotContain("Every exchange an agent owes is being worked on", held, StringComparison.Ordinal);
+        Assert.DoesNotContain("No held-up work matches these filters.", held, StringComparison.Ordinal);
+        Assert.Contains("A project outside this view, warehouse, could not be read, so this view may be missing work.", held, StringComparison.Ordinal);
+        Assert.Contains("data-unread-outside", held, StringComparison.Ordinal);
+        Assert.Contains("data-held-count", link, StringComparison.Ordinal);
+        Assert.Contains("not every project could be read", link, StringComparison.OrdinalIgnoreCase);
+
+        // Unscoped, warehouse is in the view and has its own line.
+        var whole = WebUtility.HtmlDecode(await client.GetStringAsync(new Uri("/?tab=agents&by=held&handler=HeldUp", UriKind.Relative), Ct));
+        Assert.Contains("data-unread=\"warehouse\"", whole, StringComparison.Ordinal);
+        Assert.DoesNotContain("data-unread-outside", whole, StringComparison.Ordinal);
+
+        // With nothing listed in shop, the empty sentence speaks only of what could be read; the link is not drawn, as FR-024
+        // has it when nothing is held up.
+        using var quiet = new TwoProjectConsole();
+        quiet.Warehouse.FailsOn = "DescribeRegistry";
+        using var quietClient = quiet.CreateClient();
+        var empty = WebUtility.HtmlDecode(await quietClient.GetStringAsync(new Uri(view + "&handler=HeldUp", UriKind.Relative), Ct));
+        var emptyLink = WebUtility.HtmlDecode(await quietClient.GetStringAsync(new Uri(view + "&handler=HeldCount", UriKind.Relative), Ct));
+        Assert.Contains("in what could be read. Not every project could be read, so work there is not known.", empty, StringComparison.Ordinal);
+        Assert.DoesNotContain("held-link", emptyLink, StringComparison.Ordinal);
     }
 
     [Fact]

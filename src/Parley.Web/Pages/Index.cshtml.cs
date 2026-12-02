@@ -117,9 +117,15 @@ public sealed record HeldUpAgent(WorkingAgent Agent, IReadOnlyList<HeldUpLine> L
 /// <param name="Calm">Whether the person asked for the calm cases too: work owed by an agent waiting on somebody else, or
 /// one Parley cannot tell is working (the owner, exchange #71).</param>
 /// <param name="Unlisted">Whether the look at the projects that chose what to read left one out because it could not be read.</param>
+/// <param name="Outside">The projects outside the view's project that could not be read, or not in full. Whether an agent is
+/// stalled is decided across every project it serves, so one of them can change what the view lists.</param>
 public sealed record HeldUpView(
-    IReadOnlyList<HeldUpAgent> Agents, IReadOnlyList<ProjectProblem> Problems, DateTimeOffset Now, bool Filtered, bool Calm = false, bool Unlisted = false)
+    IReadOnlyList<HeldUpAgent> Agents, IReadOnlyList<ProjectProblem> Problems, DateTimeOffset Now, bool Filtered, bool Calm = false, bool Unlisted = false,
+    IReadOnlyList<ProjectProblem>? Outside = null)
 {
+    /// <summary>The projects outside the view's project that could not be read, or not in full.</summary>
+    public IReadOnlyList<ProjectProblem> NotReadOutside => Outside ?? [];
+
     /// <summary>The agents holding up work: nothing will move it on its own.</summary>
     public IReadOnlyList<HeldUpAgent> Alarmed => [.. Agents.Where(a => a.Agent.Stalled is { Alarm: true })];
 
@@ -129,7 +135,7 @@ public sealed record HeldUpView(
 
     /// <summary>Whether something was not read: a project unreachable or read only in part, or one the list of projects left
     /// out. The one value every empty sentence is decided from, so none claims all was read when it was not.</summary>
-    public bool SomethingUnread => Problems.Count > 0 || Unlisted;
+    public bool SomethingUnread => Problems.Count > 0 || NotReadOutside.Count > 0 || Unlisted;
 }
 
 /// <summary>One agent's card on Held-up work.</summary>
@@ -143,7 +149,9 @@ public sealed record HeldUpCard(HeldUpAgent Held, string Head, DateTimeOffset No
 /// <summary>How many agents are holding up work, for the link to Held-up work on All Agents' By state view.</summary>
 /// <param name="Agents">How many agents the filters leave in whose work nothing will move on its own.</param>
 /// <param name="Href">The Held-up work view, with the same project and search.</param>
-public sealed record HeldUpCount(int Agents, string Href);
+/// <param name="SomethingUnread">Whether a project, in the view or outside it, could not be read or listed, so who is held up
+/// is not fully known.</param>
+public sealed record HeldUpCount(int Agents, string Href, bool SomethingUnread = false);
 
 /// <summary>
 /// The projects this machine is configured for.
@@ -570,13 +578,13 @@ public sealed class IndexModel(BrokerDirectory directory, SeatBook seats) : Page
     /// <param name="calm">Whether to list the calm cases too.</param>
     public async Task<IActionResult> OnGetHeldUpAsync([FromQuery] bool calm = false)
     {
-        var (agents, problems, now, unlisted) = await HeldUpAsync(calm).ConfigureAwait(false);
+        var (agents, problems, outside, now, unlisted) = await HeldUpAsync(calm).ConfigureAwait(false);
 
         // Opened inside a project, the scope is where the page is, not a filter the person chose, so an empty view there says
         // nothing is held up rather than that nothing matches.
         var filtered = (InProject is null && !string.IsNullOrEmpty(Scope)) || !string.IsNullOrWhiteSpace(Q);
 
-        return Partial("_HeldUp", new HeldUpView(agents, problems, now, filtered, calm, unlisted));
+        return Partial("_HeldUp", new HeldUpView(agents, problems, now, filtered, calm, unlisted, outside));
     }
 
     /// <summary>How many agents are holding up work, for the By state view's link to Held-up work.</summary>
@@ -584,11 +592,13 @@ public sealed class IndexModel(BrokerDirectory directory, SeatBook seats) : Page
     /// <remarks>
     /// <b>Held up is the view's own count</b> (the owner, exchange #71): the agents Held-up work lists with its switch off,
     /// under the same project and search, so the link never promises more or less than the view it opens. Nothing at all is
-    /// drawn when nothing is held up, so a calm deployment has nothing to read past.
+    /// drawn when nothing is held up, so a calm deployment has nothing to read past (FR-024). Where a project, in the view or
+    /// outside it, could not be read, the link's accessible name says the count may be short (lens 1, round 17 on PR 120).
     /// </remarks>
     public async Task<IActionResult> OnGetHeldCountAsync()
     {
-        var (agents, _, _, _) = await HeldUpAsync(calm: false).ConfigureAwait(false);
+        var (agents, problems, outside, _, unlisted) = await HeldUpAsync(calm: false).ConfigureAwait(false);
+        var unread = problems.Count > 0 || outside.Count > 0 || unlisted;
 
         if (agents.Count == 0)
         {
@@ -614,13 +624,14 @@ public sealed class IndexModel(BrokerDirectory directory, SeatBook seats) : Page
             query.Add(new("q", Q));
         }
 
-        return Partial("_HeldLink", new HeldUpCount(agents.Count, "/" + QueryString.Create(query)));
+        return Partial("_HeldLink", new HeldUpCount(agents.Count, "/" + QueryString.Create(query), unread));
     }
 
     /// <summary>Reads every project and decides, by the graph's rule, who is holding up work, as the filters leave them.</summary>
     /// <param name="calm">Whether the calm cases are kept as well as the alarmed ones.</param>
-    /// <returns>The agents, the projects not read in full, when, and whether the list of projects left one out.</returns>
-    private async Task<(List<HeldUpAgent> Agents, List<ProjectProblem> Problems, DateTimeOffset Now, bool Unlisted)> HeldUpAsync(bool calm)
+    /// <returns>The agents, the projects in the view and outside it not read in full, when, and whether the list of projects
+    /// left one out.</returns>
+    private async Task<(List<HeldUpAgent> Agents, List<ProjectProblem> Problems, List<ProjectProblem> Outside, DateTimeOffset Now, bool Unlisted)> HeldUpAsync(bool calm)
     {
         ScopeToTheProjectItIsIn();
 
@@ -638,12 +649,15 @@ public sealed class IndexModel(BrokerDirectory directory, SeatBook seats) : Page
             .OfType<HeldUpAgent>()
             .ToList();
 
-        var problems = inputs
-            .Where(i => i.Problem is not null && (string.IsNullOrEmpty(Scope) || Scope == i.Project))
+        // Every project's problem counts, not only the view's: who is stalled is decided across every project an agent serves,
+        // so a project outside the view that could not be read can change what the view lists.
+        var all = inputs
+            .Where(i => i.Problem is not null)
             .Select(i => new ProjectProblem(i.Project, i.Problem!, i.Agents is null))
             .ToList();
+        bool InView(ProjectProblem p) => string.IsNullOrEmpty(Scope) || Scope == p.Project;
 
-        return (agents, problems, now, unlisted);
+        return (agents, [.. all.Where(InView)], [.. all.Where(p => !InView(p))], now, unlisted);
     }
 
     /// <summary>An agent's card as the search leaves it, or null when it leaves nothing of it.</summary>
