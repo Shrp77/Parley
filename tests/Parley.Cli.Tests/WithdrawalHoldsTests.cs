@@ -412,7 +412,7 @@ public sealed class WithdrawalHoldsTests : IAsyncDisposable
         StartBrokers();
         var a = await EnrolAsAsync("a", "orders", "acme");
 
-        await RegisterAsync(_acmeStore, Orders, a);
+        await RegisterAsync(_acmeStore, Orders, a, Path.Combine(_root, "a"));
         await RenameHereAsync(a, "orders-old");
 
         var b = await EnrolAsAsync("b", "orders", "acme");
@@ -435,7 +435,7 @@ public sealed class WithdrawalHoldsTests : IAsyncDisposable
         StartBrokers();
         var a = await EnrolAsAsync("a", "orders", "acme");
 
-        await RegisterAsync(_acmeStore, Orders, a);
+        await RegisterAsync(_acmeStore, Orders, a, Path.Combine(_root, "a"));
         await RenameHereAsync(a, "orders-old");
 
         var said = await AgentWithdrawal.RetireAsync(new BrokerClient(_acme!.Operators), Orders, "acme", Registry, Ct);
@@ -473,9 +473,10 @@ public sealed class WithdrawalHoldsTests : IAsyncDisposable
         await File.WriteAllTextAsync(Registry, node.ToJsonString(), Ct);
     }
 
-    private static Task RegisterAsync(SqliteConnection store, AgentName agent, AgentIdentity identity) =>
+    /// <summary>Registers an agent as its adapter's attach would, saying its repository's identifier and folder.</summary>
+    private static Task RegisterAsync(SqliteConnection store, AgentName agent, AgentIdentity identity, string workspace) =>
         new AgentRepository(store).UpsertAsync(
-            new AgentRecord(agent, "mcp", AgentTier.Full, null, null, null, false, AgentStatus.Active, Identity: identity), Ct);
+            new AgentRecord(agent, "mcp", AgentTier.Full, workspace, null, null, false, AgentStatus.Active, Identity: identity), Ct);
 
     // ---- the rig ----
 
