@@ -265,7 +265,7 @@ public sealed record ServerOptions(
 
         // The defence against a commit that changes the identity to another agent's on this machine (research R6): that
         // agent's entry names its own folder, not this one, so this process takes no name.
-        if (!WorkspacePath.SameRepository(catalogue.WorkspaceFor(identity), folder))
+        if (!LocalFolder.Same(catalogue.WorkspaceFor(identity), folder))
         {
             return Unnamed(
                 folder, identity,

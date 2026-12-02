@@ -474,8 +474,9 @@ public sealed class WaitingHookRunTests : IAsyncDisposable
     /// <param name="refusesOwed">Exits 64, as a tool older than the hook does, when asked for <c>--with-owed</c>.</param>
     /// <param name="answer">What it prints otherwise.</param>
     /// <param name="slowSeconds">How long it takes over every call before it answers, or refuses.</param>
+    /// <param name="then">A second line it prints after the answer, or null.</param>
     /// <returns>The directory holding it, to put first on the hook's PATH.</returns>
-    private string FakeTool(bool refusesOwed, string answer, int slowSeconds = 0)
+    private string FakeTool(bool refusesOwed, string answer, int slowSeconds = 0, string? then = null)
     {
         var tools = Path.Combine(_workspace, "fake-tools");
 
@@ -488,7 +489,8 @@ public sealed class WaitingHookRunTests : IAsyncDisposable
                 "@echo off\r\n"
                 + (slowSeconds > 0 ? $"ping -n {slowSeconds + 1} 127.0.0.1 >nul\r\n" : string.Empty)
                 + (refusesOwed ? "echo %* | findstr /C:\"--with-owed\" >nul && exit /b 64\r\n" : string.Empty)
-                + $"echo {answer}\r\n");
+                + $"echo {answer}\r\n"
+                + (then is null ? string.Empty : $"echo {then}\r\n"));
         }
         else
         {
@@ -499,7 +501,8 @@ public sealed class WaitingHookRunTests : IAsyncDisposable
                 "#!/bin/sh\n"
                 + (slowSeconds > 0 ? $"sleep {slowSeconds}\n" : string.Empty)
                 + (refusesOwed ? "case \" $* \" in *\" --with-owed \"*) exit 64;; esac\n" : string.Empty)
-                + $"echo \"{answer}\"\n");
+                + $"echo \"{answer}\"\n"
+                + (then is null ? string.Empty : $"echo \"{then}\"\n"));
             File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
         }
 
@@ -533,6 +536,21 @@ public sealed class WaitingHookRunTests : IAsyncDisposable
         EnrolledNowhereListening();
 
         Assert.Empty(Run("PostToolBatch", null, FakeTool(refusesOwed: true, answer: "2 0 0", slowSeconds: 4)));
+    }
+
+    [Slow]
+    [Fact]
+    public void Counts_missing_a_project_whose_broker_did_not_answer_say_so()
+    {
+        // Review, round 16: the tool names a project it could not ask on a line after the counts, and the hook, reading
+        // only standard output, says the counts may be short rather than reading them as complete.
+        EnrolledNowhereListening();
+
+        var told = Context(
+            Run("PostToolBatch", null, FakeTool(refusesOwed: false, answer: "2 0 0 0", then: "not reached: beta")), "PostToolBatch");
+
+        Assert.Contains("2 uncollected messages", told, StringComparison.Ordinal);
+        Assert.Contains("Not every project's broker answered, so there may be more.", told, StringComparison.Ordinal);
     }
 
     [Slow]

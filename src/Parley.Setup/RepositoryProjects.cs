@@ -1,5 +1,4 @@
 using Parley.Configuration;
-using Parley.Core;
 
 namespace Parley.Setup;
 
@@ -63,7 +62,7 @@ public static class RepositoryProjects
             return [];
         }
 
-        if (!WorkspacePath.SameRepository(registry.WorkspaceFor(declared.Identity), directory.FullName))
+        if (!LocalFolder.Same(registry.WorkspaceFor(declared.Identity), directory.FullName))
         {
             return [];
         }

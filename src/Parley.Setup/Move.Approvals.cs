@@ -1,7 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Parley.Configuration;
-using Parley.Core;
 
 namespace Parley.Setup;
 
@@ -233,7 +232,7 @@ internal static partial class Move
 
             if (root["projects"] is JsonObject projects)
             {
-                var matches = projects.Where(pair => WorkspacePath.SameRepository(pair.Key, workspace)).ToList();
+                var matches = projects.Where(pair => LocalFolder.Same(pair.Key, workspace)).ToList();
 
                 if (matches.Count > 1)
                 {

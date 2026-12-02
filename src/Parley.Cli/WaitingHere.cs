@@ -22,8 +22,8 @@ namespace Parley.Cli;
 /// <b>Each project is asked at once, and each within <see cref="Within"/>.</b> A broker that accepts a connection and never
 /// answers costs that long and is dropped, and the others' counts are still printed: one project slow to answer must not
 /// silence the mail in the rest. The bound is under the hook's own five seconds, so a warm tool answers inside it. A project
-/// that could not be asked is named on standard error, so a person running this sees which; the hook reads only standard
-/// output.
+/// that could not be asked is named on standard error, so a person running this sees which, and on a line after the counts
+/// on standard output, which is all the hook reads, so counts missing a project never read as complete.
 /// </para>
 /// <para>
 /// The counts are printed as <c>parley waiting &lt;agent&gt;</c> prints them, so a reader of one reads the other. Nothing is
@@ -92,12 +92,14 @@ internal static class WaitingHere
 
         long messages = 0, polls = 0, notices = 0, owed = 0;
         var answered = 0;
+        var missed = new List<string>();
 
         foreach (var (inclusion, notice, problem) in answers)
         {
             if (notice is null)
             {
                 await error.WriteLineAsync($"{inclusion.Project}: {problem}").ConfigureAwait(false);
+                missed.Add($"{inclusion.Project} ({problem})");
 
                 continue;
             }
@@ -129,6 +131,14 @@ internal static class WaitingHere
         }
 
         await output.WriteLineAsync(line).ConfigureAwait(false);
+
+        // **Said beside the counts as well**, on a line of its own after them, because the hook reads only standard output:
+        // without it, counts missing a project read as complete (review, round 16, PR #122). The counts stay the first
+        // line, alone, so a reader of them reads them as before.
+        if (missed.Count > 0)
+        {
+            await output.WriteLineAsync("not reached: " + string.Join("; ", missed)).ConfigureAwait(false);
+        }
 
         return 0;
     }

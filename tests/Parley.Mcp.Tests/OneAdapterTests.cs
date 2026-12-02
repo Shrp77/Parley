@@ -60,6 +60,24 @@ public sealed class OneAdapterTests : IDisposable
     }
 
     [Fact]
+    public void On_windows_a_session_started_from_the_folder_spelled_in_another_case_is_named()
+    {
+        // Review, round 16: enrolled from c:\..., opened from C:\..., the adapter said the identity was enrolled from
+        // another folder and took no name. They are one folder on this machine.
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Windows' paths ignore case; elsewhere the case is the path's.");
+
+        var (folder, identity) = _rig.Checkout("infra");
+        var respelled = char.ToLowerInvariant(folder[0]) + folder[1..].ToUpperInvariant() + Path.DirectorySeparatorChar;
+
+        _rig.Enrol(identity, "infra", respelled);
+
+        var options = ServerOptions.Read(_rig.Variables, folder);
+
+        Assert.Null(options.NotEnrolled);
+        Assert.Equal(Infra, options.Agent);
+    }
+
+    [Fact]
     public void A_session_started_in_a_subfolder_finds_its_checkout()
     {
         var (folder, identity) = _rig.Checkout("infra");

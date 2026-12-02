@@ -104,7 +104,7 @@ public sealed record RepositoryAgent(AgentName Agent, IReadOnlyList<RepositoryIn
         var identity = declared.Identity;
 
         if (registry.NameOf(identity) is not { } role
-            || !WorkspacePath.SameRepository(registry.WorkspaceFor(identity), folder)
+            || !LocalFolder.Same(registry.WorkspaceFor(identity), folder)
             || !MachineName.TryNameHere(role, out var agent))
         {
             why = $"This checkout ({folder}) is not an agent enrolled on this machine.";

@@ -735,7 +735,9 @@ one project's broker, chosen as above.
 Run in a repository with no agent named, `parley waiting` asks about the agent that repository is
 on this machine. It finds the agent from the repository's identifier and this machine's Agents
 registry, asks every project the machine includes it in, and adds the counts together. A project
-whose broker does not answer within a few seconds is left out, and named on the error output.
+whose broker does not answer within a few seconds is left out, and named on the error output and,
+after the counts, on a line of its own that starts `not reached:`, so the hook can say the counts may
+be short.
 `--project` asks one of its projects only. `--broker` is refused here, because the registry says
 which brokers to ask. It exits 78 when the folder is not an agent enrolled on this machine, and 69
 when no project's broker answered. This is what the Claude Code plugin's hook runs.

@@ -469,7 +469,7 @@ public static class EnrollmentPlan
         // nothing or somebody else's checkout.
         var stale = nodeAlreadyLists
             && nodeWorkspace is { Length: > 0 }
-            && !WorkspacePath.SameRepository(nodeWorkspace, entry.Workspace);
+            && !LocalFolder.Same(nodeWorkspace, entry.Workspace);
 
         var addsNode = entry.Unattended && (!nodeAlreadyLists || stale);
 

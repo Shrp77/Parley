@@ -223,8 +223,9 @@ def enrolled(start: Path) -> Path | None:
     return None
 
 
-def waiting(root: Path, budget: float = TIMEOUT) -> tuple[int, int, int, int]:
-    """Ask the broker what is waiting: uncollected messages, polls owed a vote, file gone notices, and work owed."""
+def waiting(root: Path, budget: float = TIMEOUT) -> tuple[int, int, int, int, bool]:
+    """Ask the broker what is waiting: uncollected messages, polls owed a vote, file gone notices, work owed, and whether
+    some project's broker did not answer, so the counts may be short."""
     # Asked rather than read. One process owns the store (SPEC.md section 4), it
     # may be on another machine entirely, and SQLite in WAL mode needs coherent
     # shared memory between everything touching it -- so a hook reaching for the
@@ -236,7 +237,7 @@ def waiting(root: Path, budget: float = TIMEOUT) -> tuple[int, int, int, int]:
     tool = shutil.which("parley")
 
     if tool is None:
-        return 0, 0, 0, 0
+        return 0, 0, 0, 0, False
 
     # No agent is named: `parley waiting` alone asks about the agent the
     # repository it runs in is, in every project this machine includes it in, and
@@ -285,20 +286,24 @@ def waiting(root: Path, budget: float = TIMEOUT) -> tuple[int, int, int, int]:
         told = 3
 
     if finished is None or finished.returncode != 0:
-        return 0, 0, 0, 0
+        return 0, 0, 0, 0, False
 
     # Counts, or nothing at all: a tool answering something this cannot read must
     # not take the whole check down with it.
     try:
         # Never below nothing: a count is how many, and a tool that says less than none has said nothing usable.
-        counts = [max(0, int(count)) for count in finished.stdout.split()]
+        # The counts are the first line. A line after it names a project whose broker did not answer, so what was
+        # counted is short by that project's (review, round 16, PR #122).
+        lines = finished.stdout.splitlines()
+        counts = [max(0, int(count)) for count in (lines[0].split() if lines else [])]
+        partial = any(line.startswith("not reached:") for line in lines[1:])
 
         if len(counts) != told:
-            return 0, 0, 0, 0
+            return 0, 0, 0, 0, False
 
-        return counts[0], counts[1], counts[2], counts[3] if told == 4 else 0
+        return counts[0], counts[1], counts[2], counts[3] if told == 4 else 0, partial
     except (IndexError, ValueError):
-        return 0, 0, 0, 0
+        return 0, 0, 0, 0, False
 
 
 def tally(unread: int, owed: int, notices: int = 0) -> str:
@@ -432,7 +437,7 @@ def main() -> int:
     #
     # Added across projects by the tool: an agent in two projects has one inbox
     # in each, and mail in either is mail this session has to collect.
-    unread, owed, notices, work = waiting(folder)
+    unread, owed, notices, work, partial = waiting(folder)
 
     # A gone notice wakes nothing (SPEC.md 9.5): it is told at the next inbox
     # check and never asks for a turn. Holding a turn open at Stop is asking for
@@ -449,6 +454,10 @@ def main() -> int:
     # Mail first, because collecting it may answer or add to the work; the work owed is told only at Stop.
     if event == "Stop" and work:
         said.append(unfinished(work, alone=not said))
+
+    # Said only beside something to say: a project not reached is not mail, and silence stays the safe direction.
+    if said and partial:
+        said.append("Not every project's broker answered, so there may be more.")
 
     if said:
         print(render(" ".join(said), event))

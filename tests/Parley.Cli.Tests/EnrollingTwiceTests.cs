@@ -187,6 +187,24 @@ public sealed class EnrollingTwiceTests : IDisposable
     }
 
     [Fact]
+    public async Task On_windows_the_same_folder_spelled_in_another_case_is_not_a_copy()
+    {
+        // Review, round 16: enrolled from c:\..., enrolled again from C:\... on the same machine was refused as a copy,
+        // because the folders were compared as the broker compares other machines', ordinally. They are one folder here.
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Windows' paths ignore case; elsewhere the case is the path's.");
+
+        var original = Checkout("inventory");
+        var respelled = char.ToLowerInvariant(original[0]) + original[1..].ToUpperInvariant() + Path.DirectorySeparatorChar;
+
+        await EnrolAsync(respelled, "stock", "alpha");
+
+        var again = await EnrolAsync(original, "stock", "beta");
+
+        Assert.DoesNotContain(again.Notes, note => note.Contains("copy", StringComparison.OrdinalIgnoreCase));
+        Assert.Equal([IdentityOf(original).ToString()], Catalogued().Keys);
+    }
+
+    [Fact]
     public async Task A_second_checkout_that_re_mints_is_a_second_agent()
     {
         // The deliberate act the refusal points at. Somebody who genuinely wants two checkouts as two

@@ -487,7 +487,7 @@ internal static partial class Move
         var oldLine = entry is not null && !entry.ContainsKey("name") && !entry.ContainsKey("projects");
 
         if (entry?["workspace"] is JsonValue at && at.TryGetValue<string>(out var listedAt)
-            && !WorkspacePath.SameRepository(listedAt, workspace))
+            && !LocalFolder.Same(listedAt, workspace))
         {
             return Stop(
                 $"this machine lists that agent at {Quoting.Flat(listedAt)}. One agent is one checkout: enrol this one "
@@ -1431,7 +1431,7 @@ internal static partial class Move
 
             // Every entry that is this folder, however Claude Code spelled its key: one of them refusing parley is enough.
             var refuses = projects
-                .Where(pair => SameFolderKey(pair.Key, workspace))
+                .Where(pair => LocalFolder.Same(pair.Key, workspace))
                 .Select(pair => pair.Value)
                 .OfType<JsonObject>()
                 .Any(entry => entry["disabledMcpjsonServers"] is JsonArray refused
@@ -1447,32 +1447,6 @@ internal static partial class Move
         {
             return null;
         }
-    }
-
-    /// <summary>Whether a folder key in the person's client state is this checkout.</summary>
-    /// <param name="key">The key.</param>
-    /// <param name="workspace">The checkout.</param>
-    /// <returns>True when it names the same folder.</returns>
-    /// <remarks>
-    /// On Windows the key may differ from the checkout's path in case or in a trailing separator, since a person may open
-    /// the folder however they typed it and Windows' paths ignore case (review, round 15, PR #122). Elsewhere a path's case is
-    /// the path's, so <see cref="WorkspacePath.SameRepository"/> decides.
-    /// </remarks>
-    internal static bool SameFolderKey(string key, string workspace)
-    {
-        if (WorkspacePath.SameRepository(key, workspace))
-        {
-            return true;
-        }
-
-        if (!OperatingSystem.IsWindows())
-        {
-            return false;
-        }
-
-        static string Plain(string path) => path.Replace('/', '\\').TrimEnd('\\');
-
-        return string.Equals(Plain(key), Plain(workspace), StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>What one repository's own client settings say about old rules.</summary>

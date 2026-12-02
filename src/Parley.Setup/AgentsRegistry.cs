@@ -475,6 +475,34 @@ internal static class AgentsRegistry
         return projects;
     }
 
+    /// <summary>An agent's entry, found by its identity however its key is spelled, changing nothing.</summary>
+    /// <param name="agents">The registry's <c>agents</c> object, read and never changed.</param>
+    /// <param name="identity">Which agent.</param>
+    /// <returns>The entry, or null when there is none or it is not an object.</returns>
+    /// <remarks>
+    /// For readers: <see cref="KeyOf"/> rewrites a key spelled another way, which a writer about to save the file wants and a
+    /// read that only looks must not do (review, round 16, PR #122).
+    /// </remarks>
+    internal static JsonObject? EntryOf(JsonObject agents, AgentIdentity identity)
+    {
+        ArgumentNullException.ThrowIfNull(agents);
+
+        if (agents[identity.ToString()] is JsonObject canonical)
+        {
+            return canonical;
+        }
+
+        foreach (var (key, value) in agents)
+        {
+            if (AgentIdentity.TryRead(key, out var spelled) && spelled == identity)
+            {
+                return value as JsonObject;
+            }
+        }
+
+        return null;
+    }
+
     /// <summary>The key an agent's entry is under, rewritten to the identity's one spelling where it stands.</summary>
     /// <param name="agents">The registry's <c>agents</c> object, changed in place when a key is spelled another way.</param>
     /// <param name="identity">Which agent.</param>

@@ -635,7 +635,7 @@ public static class Enrolment
     {
         ArgumentNullException.ThrowIfNull(agents);
 
-        return agents[AgentsRegistry.KeyOf(agents, identity)] is JsonObject entry
+        return AgentsRegistry.EntryOf(agents, identity) is { } entry
             && entry["workspace"] is JsonValue where
             && where.TryGetValue<string>(out var path)
                 ? path
@@ -667,7 +667,7 @@ public static class Enrolment
     /// <returns>The refusal, or null.</returns>
     private static string? Refused(string? catalogued, string offered) =>
         catalogued is { Length: > 0 }
-        && !WorkspacePath.SameRepository(catalogued, offered)
+        && !LocalFolder.Same(catalogued, offered)
         && LocalOpen.FolderThere(catalogued)
             ? Catalogues.Copied(catalogued, offered)
             : null;
@@ -1071,7 +1071,7 @@ public static class Enrolment
             if (identity.Known
                 && workspace is { Length: > 0 }
                 && WorkspaceOf(agents, identity) is { } listed
-                && WorkspacePath.SameRepository(listed, workspace))
+                && LocalFolder.Same(listed, workspace))
             {
                 // The row's own checkout, whatever it is called here now.
                 whose = identity;

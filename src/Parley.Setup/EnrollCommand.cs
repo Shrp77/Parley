@@ -1688,7 +1688,7 @@ public static class EnrollCommand
 
         if (entry["workspace"] is JsonValue listedAt
             && listedAt.TryGetValue<string>(out var elsewhere)
-            && !WorkspacePath.SameRepository(elsewhere, folder))
+            && !LocalFolder.Same(elsewhere, folder))
         {
             await error.WriteLineAsync(
                 $"this agent is enrolled from {Quoting.Flat(elsewhere)}, not {Quoting.Flat(folder)}. Enrol this folder "
