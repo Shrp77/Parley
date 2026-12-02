@@ -574,7 +574,7 @@ separate act, refused while it is still included anywhere.
 |---|---|---|
 | Included | Active | Attaches and can be started |
 | Included | Retired | The attach is refused. Only that project stops |
-| Included | No row | The attach registers a new row. A person who purged it and wants it gone also withdraws it |
+| Included | No row | The attach registers a new row. A surface's purge also withdraws it on this machine; only the broker's purge operation on its own leaves the inclusion, and then it comes back |
 | Not included | Anything | Never connects, so a purged agent cannot come back |
 
 **A machine runs one node, with one loop per project in its registry, sharing one table of running agents.** A

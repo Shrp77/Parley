@@ -485,7 +485,7 @@ internal static class AgentsRegistry
     /// (review, lens 1 and lens 2, round 2, PR #122). <see cref="Enrolment.Canonicalise"/> does the same for a whole file
     /// as a writer reads it; this holds when a caller hands in an object that did not come through there.
     /// </remarks>
-    private static string KeyOf(JsonObject agents, AgentIdentity identity)
+    internal static string KeyOf(JsonObject agents, AgentIdentity identity)
     {
         var canonical = identity.ToString();
 

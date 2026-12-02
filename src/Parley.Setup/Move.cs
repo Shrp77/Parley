@@ -1339,10 +1339,57 @@ internal static partial class Move
     /// </remarks>
     internal static string ApplyCommand(string? folder, string? name) =>
         "parley enroll"
-        + (folder is null ? string.Empty : " " + (folder.Contains(' ', StringComparison.Ordinal) ? $"\"{folder}\"" : folder))
+        + (folder is null ? string.Empty : " " + ShellWord(folder, OperatingSystem.IsWindows()))
         + " --move"
-        + (folder is not null && name is not null ? " --name " + name : string.Empty)
+        + (folder is not null && name is not null ? " --name " + ShellWord(name, OperatingSystem.IsWindows()) : string.Empty)
         + " --apply";
+
+    /// <summary>One word of a command, as the platform's shell reads it back: quoted unless every character is safe.</summary>
+    /// <param name="value">The word.</param>
+    /// <param name="powerShell">Whether it is for PowerShell, Windows' shell, rather than a POSIX one.</param>
+    /// <returns>The word, with each control or format character shown as <c>?</c>, quoted when it needs to be.</returns>
+    /// <remarks>
+    /// A folder is somebody's, and may hold a space, a quote, a <c>$</c> or a semicolon; pasted as it is, the command did
+    /// something else, or two things (review, round 15, PR #122). Single quotes take everything literally in both shells,
+    /// so only the quote itself needs saying again: doubled in PowerShell, which also reads the typographic single quotes as
+    /// quotes, and closed, escaped and reopened in a POSIX shell. Control characters are replaced one for one, never
+    /// dropped, so the person sees where they were.
+    /// </remarks>
+    internal static string ShellWord(string value, bool powerShell)
+    {
+        ArgumentNullException.ThrowIfNull(value);
+
+        var shown = new StringBuilder(value.Length);
+
+        foreach (var rune in value.EnumerateRunes())
+        {
+            _ = PrintableLine.Breaks(rune) ? shown.Append('?') : shown.Append(rune.ToString());
+        }
+
+        var word = shown.ToString();
+
+        // A backslash is a separator to PowerShell and an escape to a POSIX shell.
+        if (word.Length > 0 && word.All(c => char.IsAsciiLetterOrDigit(c)
+                || c is '/' or '.' or '_' or '-' or ':' or '+' or ',' or '@' or '='
+                || (c == '\\' && powerShell)))
+        {
+            return word;
+        }
+
+        if (!powerShell)
+        {
+            return "'" + word.Replace("'", "'\\''", StringComparison.Ordinal) + "'";
+        }
+
+        var quoted = new StringBuilder(word.Length + 2).Append('\'');
+
+        foreach (var c in word)
+        {
+            _ = c is '\'' or '\u2018' or '\u2019' or '\u201A' or '\u201B' ? quoted.Append(c).Append(c) : quoted.Append(c);
+        }
+
+        return quoted.Append('\'').ToString();
+    }
 
     /// <summary>What one repository's own client settings, and this folder's entry in the person's client state, say.</summary>
     /// <param name="workspace">The checkout.</param>
@@ -1382,20 +1429,50 @@ internal static partial class Move
                 return null;
             }
 
-            var entries = projects.Where(pair => WorkspacePath.SameRepository(pair.Key, workspace)).ToList();
+            // Every entry that is this folder, however Claude Code spelled its key: one of them refusing parley is enough.
+            var refuses = projects
+                .Where(pair => SameFolderKey(pair.Key, workspace))
+                .Select(pair => pair.Value)
+                .OfType<JsonObject>()
+                .Any(entry => entry["disabledMcpjsonServers"] is JsonArray refused
+                    && refused.Any(server => server is JsonValue value && value.TryGetValue<string>(out var named)
+                        && string.Equals(named, LaunchConfiguration.EntryKey, StringComparison.Ordinal)));
 
-            return entries is [{ Value: JsonObject entry }]
-                && entry["disabledMcpjsonServers"] is JsonArray refused
-                && refused.Any(server => server is JsonValue value && value.TryGetValue<string>(out var named)
-                    && string.Equals(named, LaunchConfiguration.EntryKey, StringComparison.Ordinal))
-                    ? $"{Quoting.Flat(clientState)} (this folder's entry) disables the {LaunchConfiguration.EntryKey} server, so "
-                      + "the moved entry would never start. Take it out of disabledMcpjsonServers first"
-                    : null;
+            return refuses
+                ? $"{Quoting.Flat(clientState)} (this folder's entry) disables the {LaunchConfiguration.EntryKey} server, so "
+                  + "the moved entry would never start. Take it out of disabledMcpjsonServers first"
+                : null;
         }
         catch (Exception unreadable) when (unreadable is IOException or UnauthorizedAccessException or JsonException)
         {
             return null;
         }
+    }
+
+    /// <summary>Whether a folder key in the person's client state is this checkout.</summary>
+    /// <param name="key">The key.</param>
+    /// <param name="workspace">The checkout.</param>
+    /// <returns>True when it names the same folder.</returns>
+    /// <remarks>
+    /// On Windows the key may differ from the checkout's path in case or in a trailing separator, since a person may open
+    /// the folder however they typed it and Windows' paths ignore case (review, round 15, PR #122). Elsewhere a path's case is
+    /// the path's, so <see cref="WorkspacePath.SameRepository"/> decides.
+    /// </remarks>
+    internal static bool SameFolderKey(string key, string workspace)
+    {
+        if (WorkspacePath.SameRepository(key, workspace))
+        {
+            return true;
+        }
+
+        if (!OperatingSystem.IsWindows())
+        {
+            return false;
+        }
+
+        static string Plain(string path) => path.Replace('/', '\\').TrimEnd('\\');
+
+        return string.Equals(Plain(key), Plain(workspace), StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>What one repository's own client settings say about old rules.</summary>

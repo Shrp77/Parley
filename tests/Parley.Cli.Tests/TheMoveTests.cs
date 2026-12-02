@@ -1233,6 +1233,27 @@ public sealed class TheMoveTests : IDisposable
     }
 
     [Fact]
+    public async Task A_folder_key_spelled_another_way_on_windows_that_disables_parley_still_stops_the_move()
+    {
+        // Claude Code's key may differ from the checkout's path in case or a trailing separator on Windows, and two keys may
+        // name the folder; any of them refusing parley stops the move (review, round 15).
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Windows' paths ignore case; elsewhere the case is the path's.");
+
+        Fixture();
+
+        var spelled = JsonValue.Create(Orders.ToUpperInvariant() + "\\").ToJsonString();
+
+        Write(ClientState, StateWith("""{ "enabledMcpjsonServers": ["parley-acme"] }""").Replace(
+            "\"projects\": {", $"\"projects\": {{ {spelled}: {{ \"disabledMcpjsonServers\": [\"parley\"] }},", StringComparison.Ordinal));
+
+        var launch = File.ReadAllBytes(Path.Combine(Orders, ".mcp.json"));
+        var (_, said, _) = await MoveAsync("--apply");
+
+        Assert.Contains("(this folder's entry) disables the parley server", said, StringComparison.Ordinal);
+        Assert.Equal(launch, File.ReadAllBytes(Path.Combine(Orders, ".mcp.json")));
+    }
+
+    [Fact]
     public async Task The_persons_own_rules_are_reported_once_and_never_edited()
     {
         Fixture();

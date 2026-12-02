@@ -635,7 +635,7 @@ public static class Enrolment
     {
         ArgumentNullException.ThrowIfNull(agents);
 
-        return agents[identity.ToString()] is JsonObject entry
+        return agents[AgentsRegistry.KeyOf(agents, identity)] is JsonObject entry
             && entry["workspace"] is JsonValue where
             && where.TryGetValue<string>(out var path)
                 ? path
@@ -957,6 +957,11 @@ public static class Enrolment
     /// is followed only when the entry it names is at the folder the row reports, which a rename keeps and a row borrowing
     /// another's identity does not; a row with neither, an older adapter's, is found by name.
     /// </para>
+    /// <para>
+    /// <b>And never to another agent.</b> A row whose identity is known and is not the identity of the entry holding its name
+    /// is for another agent, one forgotten here or repointed and renamed, or one borrowing an identity: nobody is taken out,
+    /// and the person is told how to withdraw one by hand (review, round 15, PR #122). The broker's act still happened.
+    /// </para>
     /// </remarks>
     public static Task<Outcome> WithdrawAsync(
         string? registry,
@@ -1073,6 +1078,18 @@ public static class Enrolment
             }
             else if (AgentsRegistry.Named(agents, agent.Role) is { } named)
             {
+                // **A row for another agent than the one this machine now calls that** takes nobody out (review, round 15,
+                // PR #122): the agent the row was for was forgotten here, or repointed and renamed, and another checkout took
+                // its name. Taking that one out was the wrong agent, recorded as the right one.
+                if (identity.Known && named != identity)
+                {
+                    return Said(
+                        $"'{agent.Value}' in this project is a different agent from the one this machine now calls "
+                        + $"'{agent.Role}' (their repository identifiers differ), so this machine's Agents registry was left as "
+                        + $"it was and that one stays in {Quoting.Quoted(leaving.Value)}. To take an agent out of it here by "
+                        + $"hand, run 'parley enroll <its folder> --leave {leaving.Value}'.");
+                }
+
                 whose = named;
             }
             else

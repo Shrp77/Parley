@@ -139,11 +139,12 @@ public sealed class WithdrawingTests : IAsyncDisposable
     }
 
     [Fact]
-    public async Task Retiring_an_agent_the_broker_knows_by_another_agents_identity_takes_only_its_own_inclusion()
+    public async Task Retiring_an_agent_the_broker_knows_by_another_agents_identity_takes_nobody_out_and_says_so()
     {
         // The broker's row carries the identity of another agent on this machine: what an agent reports about itself is a
-        // label, never authority (SPEC.md §4.1.1). The entry is found by the name it attached under, so the other agent
-        // stays in the project.
+        // label, never authority (SPEC.md §4.1.1), so the other agent stays in the project. Nor is the checkout that holds
+        // the name taken out: a row whose identity is not that entry's is for another agent (review, round 15, PR #122). The
+        // retirement still happens, and the person is told how to withdraw one by hand.
         var other = AgentIdentity.Mint();
 
         using var driving = Driving.Open();
@@ -153,13 +154,15 @@ public sealed class WithdrawingTests : IAsyncDisposable
 
         await Choose(driving, shell, Withdrawing.Retire, "orders@test");
 
-        Assert.Empty(ProjectsOf(Catalogued));
+        Assert.Equal(["acme"], ProjectsOf(Catalogued));
         Assert.Equal(["acme"], ProjectsOf(other));
+        Assert.Contains("is a different agent from the one this machine now calls 'orders'", shell.Said, StringComparison.Ordinal);
+        Assert.Contains("--leave acme", shell.Said, StringComparison.Ordinal);
         Assert.Equal(LaunchText, await File.ReadAllTextAsync(LaunchFile, TestContext.Current.CancellationToken));
     }
 
     [Fact]
-    public async Task Purging_an_agent_the_broker_knows_by_another_agents_identity_takes_only_its_own_inclusion()
+    public async Task Purging_an_agent_the_broker_knows_by_another_agents_identity_takes_nobody_out_and_says_so()
     {
         // As retiring, and the row and its identity go with the act.
         var other = AgentIdentity.Mint();
@@ -171,8 +174,9 @@ public sealed class WithdrawingTests : IAsyncDisposable
 
         await Choose(driving, shell, Withdrawing.Purge, "orders@test");
 
-        Assert.Empty(ProjectsOf(Catalogued));
+        Assert.Equal(["acme"], ProjectsOf(Catalogued));
         Assert.Equal(["acme"], ProjectsOf(other));
+        Assert.Contains("is a different agent from the one this machine now calls 'orders'", shell.Said, StringComparison.Ordinal);
         Assert.Equal(LaunchText, await File.ReadAllTextAsync(LaunchFile, TestContext.Current.CancellationToken));
     }
 

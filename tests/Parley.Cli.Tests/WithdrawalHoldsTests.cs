@@ -444,6 +444,71 @@ public sealed class WithdrawalHoldsTests : IAsyncDisposable
         Assert.Empty(ProjectsOf(a));
     }
 
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task A_row_for_an_agent_this_machine_no_longer_holds_under_that_name_takes_nobody_out(bool repointed, bool purges)
+    {
+        // Review, round 15: A is forgotten here (or repointed to another folder and renamed), B then takes the name orders,
+        // and A's old row is retired or purged. Falling back to the name took B out, and the surface said A had gone.
+        StartBrokers();
+        var a = await EnrolAsAsync("a", "orders", "acme");
+
+        await RegisterAsync(_acmeStore, Orders, a, Path.Combine(_root, "a"));
+
+        if (repointed)
+        {
+            await EditEntryAsync(a, entry =>
+            {
+                entry["workspace"] = Path.Combine(_root, "a-moved");
+                entry["name"] = "orders-old";
+            });
+        }
+        else
+        {
+            await ForgetHereAsync(a);
+        }
+
+        var b = await EnrolAsAsync("b", "orders", "acme");
+        var acme = new BrokerClient(_acme!.Operators);
+
+        var said = purges
+            ? await AgentWithdrawal.PurgeAsync(acme, Orders, "acme", Registry, Ct)
+            : await AgentWithdrawal.RetireAsync(acme, Orders, "acme", Registry, Ct);
+
+        Assert.Contains("is a different agent from the one this machine now calls 'orders'", said, StringComparison.Ordinal);
+        Assert.Contains("'parley enroll <its folder> --leave acme'", said, StringComparison.Ordinal);
+        Assert.DoesNotContain("Took ", said, StringComparison.Ordinal);
+        Assert.Equal(["acme"], ProjectsOf(b));
+
+        if (repointed)
+        {
+            Assert.Equal(["acme"], ProjectsOf(a));
+        }
+    }
+
+    /// <summary>Takes an entry out of this machine's registry, as forgetting a checkout does.</summary>
+    private async Task ForgetHereAsync(AgentIdentity identity)
+    {
+        var node = JsonNode.Parse(await File.ReadAllTextAsync(Registry, Ct))!.AsObject();
+
+        node["agents"]!.AsObject().Remove(identity.ToString());
+
+        await File.WriteAllTextAsync(Registry, node.ToJsonString(), Ct);
+    }
+
+    /// <summary>Edits an entry in this machine's registry by hand.</summary>
+    private async Task EditEntryAsync(AgentIdentity identity, Action<JsonObject> edit)
+    {
+        var node = JsonNode.Parse(await File.ReadAllTextAsync(Registry, Ct))!.AsObject();
+
+        edit(node["agents"]![identity.ToString()]!.AsObject());
+
+        await File.WriteAllTextAsync(Registry, node.ToJsonString(), Ct);
+    }
+
     private static readonly AgentName Orders = AgentName.Create("orders@" + NodeCatalogue.Machine);
 
     /// <summary>Enrols a checkout of its own under a name, into one project, and returns its identity.</summary>
