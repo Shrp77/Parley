@@ -26,7 +26,7 @@ public sealed class TheGraphsMenusOpenAndCloseTests
         Assert.Contains("p.taken = true; dragged = true; shut(false);", Script, StringComparison.Ordinal);
 
         // Closing the panel closes its menu, so a menu left open cannot hold every later read.
-        Assert.Contains("if (!state.open) { held = false; shut(false); }", Script, StringComparison.Ordinal);
+        Assert.Contains("if (!state.open) { held = false; shut(false); pointers = {}; spread = 0; grip = null; }", Script, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -36,6 +36,27 @@ public sealed class TheGraphsMenusOpenAndCloseTests
         Assert.Contains("if (Math.hypot(e.clientX - p.x0, e.clientY - p.y0) < 4 && Object.keys(pointers).length < 2) { return; }", Script, StringComparison.Ordinal);
         Assert.DoesNotContain("try { c.setPointerCapture(e.pointerId); } catch (x) { }", Script, StringComparison.Ordinal);
         Assert.Contains("if (hit) { if (!dragged) { show(hit); } dragged = false; return; }", Script, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_touch_drag_and_a_pinch_survive_taking_the_pointer_and_a_refresh_waits_for_the_drag()
+    {
+        // A touch is captured by what is under the finger, so taking it for the canvas fires lostpointercapture at once;
+        // ending the drag there stopped every touch drag and pinch as it began (the owner, exchange #92).
+        Assert.DoesNotContain("lostpointercapture", Script, StringComparison.Ordinal);
+        Assert.Contains("document.addEventListener(\"pointerup\", lift);", Script, StringComparison.Ordinal);
+        Assert.Contains("document.addEventListener(\"pointercancel\", lift);", Script, StringComparison.Ordinal);
+
+        // The timer's read, and an answer that lands, wait while the picture is being moved, and run once it is let go.
+        Assert.Contains("if (tick === true && moving()) { held = true; return; }", Script, StringComparison.Ordinal);
+        Assert.Matches(@"if \(opened\) \{ held = true; return; \}\s*if \(moving\(\)\) \{ held = true; return; \}[\s\S]{0,4000}?body\.innerHTML = html;", Script);
+        Assert.Contains("if (held && !moving() && !opened) { held = false; read(); }", Script, StringComparison.Ordinal);
+
+        // A drag may begin on a link, and does not follow it when it ends.
+        Assert.Contains("e.target.closest(\"[data-pg-fold]\")) { return; }", Script, StringComparison.Ordinal);
+        Assert.Contains("if (dragged && e.detail > 0 && e.target.closest(\".pg-canvas a\")) { e.preventDefault(); dragged = false; return; }", Script, StringComparison.Ordinal);
+        Assert.Contains("window.addEventListener(\"blur\", letGo);", Script, StringComparison.Ordinal);
+        Assert.Contains("if (!state.open) { held = false; shut(false); pointers = {}; spread = 0; grip = null; }", Script, StringComparison.Ordinal);
     }
 
     [Fact]
