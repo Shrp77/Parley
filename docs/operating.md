@@ -636,6 +636,16 @@ are removed. It also settles the other proposals waiting to revise that roadmap,
 read them all. If a removed item's work is still open, you are told so
 before anything is saved, because the agent holding it is not told.
 
+**Archiving a roadmap you no longer want.** If you confirmed a proposal as a new roadmap when you meant it to revise an
+existing one, or a roadmap is finished with, archive it. On the web, open the roadmap and choose *Archive*; a page says what
+archiving does before you confirm. The roadmap leaves the list of roadmaps and nothing else changes: its items'
+conversations stay, any work in them carries on, and no agent is told. The list then links to *Archived roadmaps*. An
+archived roadmap opens read-only, with *Restore*, which puts it back exactly as it was, and *Delete for good*. Deleting asks
+you to type the roadmap's title. It removes the roadmap and its items, and never a conversation: what the items began stays
+as ordinary conversations. If you sent a check whose answers have not been merged yet, the page names it, because deleting
+the roadmap means that merge is never sent. A deleted roadmap's number is never used again. To edit, check or start an item
+of an archived roadmap, restore it first.
+
 ## Files
 
 Placed files live in a folder beside the broker's store, with one folder per conversation. A file
