@@ -160,7 +160,21 @@
             <button type="reset" form="agent-pick" class="quiet" data-pick-clear>Clear</button>
         </div>
 
-        <section class="view-card dgrid" data-load="agents" style="--cols: 2.25rem minmax(9rem, 1.2fr) minmax(6rem, 0.7fr) minmax(7rem, 0.9fr) minmax(13rem, 1.6fr); --min: 40rem;" aria-label="Agents">
+        @* The project's Agents grid has a Coordinator column (the owner's request, 2026-12-03): the coordinator is the
+           project's, so it is chosen here with one click. Its buttons are in the rows the page refreshes and belong to this
+           form by name, which sits outside them because a form's antiforgery token differs at every render. *@
+        @if (Model.InProject is { } coordinated)
+        {
+            <form method="post" id="coordinator-pick" asp-page="/Index" asp-page-handler="Coordinator" hidden>
+                <input type="hidden" name="CoordinatorProject" value="@coordinated.Name.Value" />
+                @* The filters, so the grid comes back as the person left it. *@
+                <input type="hidden" name="q" value="@Model.Q" />
+                <input type="hidden" name="state" value="@Model.State" />
+                <input type="hidden" name="by" value="@Model.By" />
+            </form>
+        }
+
+        <section class="view-card dgrid" data-load="agents" style="--cols: 2.25rem minmax(9rem, 1.2fr) minmax(6rem, 0.7fr) minmax(7rem, 0.9fr) minmax(13rem, 1.6fr)@(Model.InProject is null ? "" : " 6.5rem"); --min: @(Model.InProject is null ? "40rem" : "46rem");" aria-label="Agents">
             <div class="dgrid-inner" role="table">
                 <div class="dgrid-head" role="row">
                     <span role="columnheader" class="pick-cell"><input type="checkbox" data-pick-all aria-label="Tick every agent shown" hidden /></span>
@@ -168,6 +182,10 @@
                     <span role="columnheader">Machine</span>
                     <span role="columnheader">Projects</span>
                     <span role="columnheader">State</span>
+                    @if (Model.InProject is not null)
+                    {
+                        <span role="columnheader" title="@Parley.Client.Rendering.CoordinatorWords.WhatItDoes One per project; click the check on an agent's row to choose it, or on the coordinator's to stop it being one.">Coordinator</span>
+                    }
                 </div>
 
                 @* The page is drawn before any broker is asked, with one place held for the lines. The page fills it when the

@@ -87,13 +87,19 @@ public sealed record LocalAgent(AgentName Name, IReadOnlyList<string> Projects);
 /// be read, taken from the same look as the projects read.</param>
 /// <param name="Local">This machine's enrolled agents that no broker read lists, which the filters leave in.</param>
 /// <param name="Unusable">Each entry in this machine's registry that cannot be used, with why.</param>
+/// <param name="CoordinatorOf">The project whose Agents grid this is, which draws a Coordinator column for it; null on All
+/// Agents, where a coordinator belongs to no one project the grid shows.</param>
+/// <param name="CoordinatorKnown">Whether that project's coordinator was read. A column drawn from a failed read would offer to
+/// name one with nobody marked, hiding who it is, so its cells then say it could not be read and offer nothing.</param>
 public sealed record AgentTable(
     IReadOnlyList<AgentLine> Lines,
     IReadOnlyList<UnreadProject> Unread,
     bool ByName = false,
     bool Unlisted = false,
     IReadOnlyList<LocalAgent>? Local = null,
-    IReadOnlyList<RegisteredAgent>? Unusable = null)
+    IReadOnlyList<RegisteredAgent>? Unusable = null,
+    string? CoordinatorOf = null,
+    bool CoordinatorKnown = false)
 {
     /// <summary>Every row, in the order the grid draws them: by state, then name; or A to Z.</summary>
     /// <remarks>
@@ -597,15 +603,16 @@ public sealed class IndexModel(BrokerDirectory directory, SeatBook seats) : Page
                 // Who merges this project's roadmap checks (SPEC.md §5.7), marked on its row; unread, nobody is marked.
                 var coordinator = read.Value is null
                     ? null
-                    : (await BrokerDirectory.ReadAsync(async () =>
-                        await client.CoordinatorAsync(limit.Token).ConfigureAwait(false)).ConfigureAwait(false)).Value;
+                    : await BrokerDirectory.ReadAsync(async () =>
+                        await client.CoordinatorAsync(limit.Token).ConfigureAwait(false)).ConfigureAwait(false);
 
-                return (Project: project.Name.Value, Read: read, Coordinator: coordinator);
+                return (Project: project.Name.Value, Read: read, Coordinator: coordinator?.Value,
+                    CoordinatorRead: coordinator?.Reachable ?? false);
             }
             catch (OperationCanceledException) when (!token.IsCancellationRequested)
             {
                 return (Project: project.Name.Value, Read: ProjectRead<IReadOnlyList<AgentRecord>>.Unreachable("Its broker did not answer in time."),
-                    Coordinator: (AgentName?)null);
+                    Coordinator: (AgentName?)null, CoordinatorRead: false);
             }
         })).ConfigureAwait(false);
 
@@ -633,7 +640,9 @@ public sealed class IndexModel(BrokerDirectory directory, SeatBook seats) : Page
             ByName,
             look.Problem is not null,
             [.. LocalOnly(registered, listed).Where(Matches)],
-            [.. registered.Where(agent => agent.Row is null)]));
+            [.. registered.Where(agent => agent.Row is null)],
+            InProject?.Name.Value,
+            InProject is { } inside && reads.Any(read => read.Project == inside.Name.Value && read.CoordinatorRead)));
     }
 
     /// <summary>This machine's usable agents that no broker read lists, each by the name it has here.</summary>
@@ -839,5 +848,74 @@ public sealed class IndexModel(BrokerDirectory directory, SeatBook seats) : Page
         }
 
         return RedirectToPage("/Index");
+    }
+
+    /// <summary>The project whose coordinator the Agents grid's Coordinator column changes.</summary>
+    [BindProperty, FromForm]
+    public string? CoordinatorProject { get; set; }
+
+    /// <summary>The agent a click in the Coordinator column names, when it was not the coordinator.</summary>
+    [BindProperty, FromForm]
+    public string? Coordinate { get; set; }
+
+    /// <summary>The agent a click in the Coordinator column stops being coordinator, when it was.</summary>
+    [BindProperty, FromForm]
+    public string? Uncoordinate { get; set; }
+
+    /// <summary>Names or clears the project's coordinator from the Coordinator column of its Agents grid.</summary>
+    /// <returns>The project's Agents grid again, saying what happened.</returns>
+    /// <remarks>
+    /// <para>
+    /// <b>One click, as the person asked</b> (the owner's request, 2026-12-03): the coordinator is the project's, so it is chosen
+    /// in the project's list of agents. Not destructive: it changes who is sent a roadmap check's answers to merge and gives
+    /// the agent nothing it may do (SPEC.md §5.7), and a second click undoes it. The column's heading and each cell's label
+    /// say what a click does before it is clicked.
+    /// </para>
+    /// <para>
+    /// The cell says which way it goes (<see cref="Coordinate"/> or <see cref="Uncoordinate"/>) rather than toggling what the
+    /// broker holds, so a page drawn before somebody else changed it cannot turn a click into the opposite act.
+    /// </para>
+    /// </remarks>
+    public async Task<IActionResult> OnPostCoordinatorAsync()
+    {
+        var project = directory.Find(CoordinatorProject);
+
+        if (project is null)
+        {
+            Refused = true;
+            Outcome = "That project is not on this machine. Nothing changed.";
+
+            return RedirectToPage("/Index", new { tab = "agents" });
+        }
+
+        var naming = Coordinate is { Length: > 0 };
+        var subject = naming ? Coordinate : Uncoordinate;
+
+        if (!AgentName.TryCreate(subject, out var agent))
+        {
+            Refused = true;
+            // Not repeated back: it is whatever the form carried, of any length.
+            Outcome = "That is not a name an agent can have. Nothing changed.";
+        }
+        else
+        {
+            var broker = new BrokerClient(directory.ClientFor(project));
+            var token = HttpContext.RequestAborted;
+
+            var read = await BrokerDirectory.ReadAsync(async () => naming
+                ? await CoordinatorActs.NameAsync(broker, agent, token).ConfigureAwait(false)
+                : await CoordinatorActs.ClearAsync(broker, agent, token).ConfigureAwait(false)).ConfigureAwait(false);
+
+            (Outcome, Refused) = read.Reachable ? read.Value : (read.Problem ?? "Its broker did not answer. Nothing changed.", true);
+        }
+
+        return RedirectToPage("/Index", new
+        {
+            tab = "agents",
+            project = project.Name.Value,
+            q = string.IsNullOrEmpty(Q) ? null : Q,
+            state = string.IsNullOrEmpty(State) ? null : State,
+            by = string.IsNullOrEmpty(By) ? null : By,
+        });
     }
 }

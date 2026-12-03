@@ -596,8 +596,11 @@ sets a state by hand. To change what an item says, edit the roadmap. To resolve 
 send the agent a further request in its conversation. While that request is open the item reads
 as waiting on that agent until it collects the request, then in progress, and still names the blocker; the blocker goes when that agent answers with anything but `blocked`:
 `done`, `answered` or `acknowledged`.
-**A coordinator merges the answers for you.** You can name one agent in a project as its *coordinator*: *Make coordinator* on
-the agent's page on the web, or *Roadmap coordinator...* in the agent's row menu in the terminal. When you ask the agents
+**A coordinator merges the answers for you.** You can name one agent in a project as its *coordinator*: on the web, open
+the project's *Agents* list and click the round check on the agent's row, in the *Coordinator* column (a filled check marks
+the coordinator; click it again to stop it being one), or choose *Make coordinator* on the agent's own page; in the terminal, *Roadmap coordinator...* in the
+agent's row menu. Each project has its own coordinator, so an agent can coordinate one project and be an ordinary member of
+another. When you ask the agents
 about a roadmap, the coordinator is then sent all their answers once everyone has replied, and it proposes one revised
 roadmap. You see the words it will be sent before you ask, and you can turn the merge off for one check. You do not see the
 answers before they go, but you can read them in the check's conversation. Nothing changes until you confirm the proposal.
