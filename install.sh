@@ -992,8 +992,9 @@ if [ "$installing_parley" = "1" ] && [ "$migrate" = "1" ]; then
 
         if [ "$apply" = "1" ]; then
             if ! "$parley_command" enroll --move --apply; then
-                echo "warning: some repositories were left as they were, and are named above. Their agents stay" >&2
-                echo "unenrolled until they move: fix what each says and run  parley enroll --move --apply" >&2
+                echo "warning: not every repository moved; each is named above with what happened. Their agents" >&2
+                echo "stay unenrolled until they move: fix what each says and run  parley enroll --move --apply" >&2
+                echo "which also finishes any that stopped part-way." >&2
             fi
         else
             echo "warning: nothing was moved. Until it is, the agents above are not enrolled. To move them:" >&2

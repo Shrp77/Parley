@@ -129,7 +129,7 @@ or, for one checkout, `parley enroll <folder> --move --apply`.
 
 For each repository the move writes this machine's registry first, and then the repository's
 `.mcp.json`. If something stops it half way, for example a file another program had open, just
-run the same command again. It picks up where it stopped, and nothing is done twice, also for a
+run the same command again, with the same `--name` if you gave one. It picks up where it stopped, and nothing is done twice, also for a
 `.mcp.json` that had no `parleyAgentId` yet. A repository it could not change is named, with the
 reason. If the registry was written and the `.mcp.json` was not, it says so, and the same command
 finishes it; otherwise the repository was left exactly as it was.

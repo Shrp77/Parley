@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -241,6 +242,7 @@ internal static partial class Move
         await output.WriteLineAsync().ConfigureAwait(false);
 
         var moved = 0;
+        var stoppedPartWay = 0;
 
         foreach (var plan in needing.Where(plan => plan.State is MoveState.Movable))
         {
@@ -248,6 +250,7 @@ internal static partial class Move
 
             string? failed;
             var applied = new List<MovedInclusion>();
+            var partWay = new StrongBox<bool>();
 
             // Asked before the repository's files are held, so a broker slow to answer holds no other writer of them up. The
             // run's gate is held throughout, which keeps another enrolment or move out while it waits. The apply records only
@@ -263,7 +266,7 @@ internal static partial class Move
             {
                 failed = await ApplyAsync(
                     plan, registryPath, projects, home, clientState, cancellationToken, betweenWrites,
-                    unconfirmed.Select(refusal => refusal.Project).ToHashSet(), applied).ConfigureAwait(false);
+                    unconfirmed.Select(refusal => refusal.Project).ToHashSet(), applied, partWay).ConfigureAwait(false);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or JsonException)
             {
@@ -302,6 +305,11 @@ internal static partial class Move
             }
             else
             {
+                if (partWay.Value)
+                {
+                    stoppedPartWay++;
+                }
+
                 await error.WriteLineAsync($"{Quoting.Flat(plan.Workspace)}  {Left(failed)}").ConfigureAwait(false);
             }
         }
@@ -310,10 +318,22 @@ internal static partial class Move
 
         if (moved < needing.Count)
         {
-            await output.WriteLineAsync(
-                "The others were left as they were, and their agents stay unenrolled until they move. Fix what each says "
-                + $"and run '{ApplyCommand(folder, name)}' again: a repository already moved is not changed twice.")
-                .ConfigureAwait(false);
+            // Said as what happened (review, round 22, PR #122): one stopped after its registry write was not left as it was.
+            if (stoppedPartWay > 0)
+            {
+                await output.WriteLineAsync(
+                    $"{stoppedPartWay} stopped part-way: this machine's registry was changed and the .mcp.json was not. Run "
+                    + $"'{ApplyCommand(folder, name)}' again to finish them.").ConfigureAwait(false);
+            }
+
+            if (needing.Count - moved - stoppedPartWay > 0)
+            {
+                await output.WriteLineAsync(
+                    (stoppedPartWay > 0 ? "The rest" : "The others")
+                    + " were left as they were, and their agents stay unenrolled until they move. Fix what each says "
+                    + $"and run '{ApplyCommand(folder, name)}' again: a repository already moved is not changed twice.")
+                    .ConfigureAwait(false);
+            }
 
             return Config;
         }
@@ -480,8 +500,10 @@ internal static partial class Move
 
         // **A move stopped between its two writes is finished by running it again** (review, round 21, PR #122). With no
         // identity in the file, the first write gave this checkout a new one in the registry and the second, which would
-        // have put it in the file, never happened: the entry at this same folder is this checkout's own, kept if the file
-        // names it (checked below), and reused rather than refused or doubled.
+        // have put it in the file, never happened. The entry this version wrote at this same folder is taken as this
+        // checkout's own, and its identity reused rather than refused or doubled, but only under a name the old file gives or
+        // the person typed with --name (checked below), and never for a file that names no project, which has no old
+        // entries to say what it was called (review, round 22).
         var resumed = declared.Known ? null : Resumed(agents, workspace, listedAs);
 
         if (listedAs is not null && !declared.Known && resumed is null)
@@ -521,6 +543,17 @@ internal static partial class Move
 
         if (!LaunchConfiguration.NamesProjects(launchText))
         {
+            if (resumed is not null)
+            {
+                // A plain entry and no identity, beside an entry at this folder: nothing in the file says it is that agent,
+                // and the file still lacks its identity, so it is not moved and is not taken (review, round 22, PR #122).
+                return Stop(
+                    $"its .mcp.json holds no {LaunchConfiguration.IdentityMember} and names no project, and this machine "
+                    + $"lists an agent at this folder as {Quoting.Quoted(registryName ?? identity.ToString())}. If this "
+                    + $"checkout is that agent, put \"{LaunchConfiguration.IdentityMember}\": \"{identity}\" in its .mcp.json "
+                    + "by hand", identity);
+            }
+
             if (entry is not null && !oldLine)
             {
                 return new RepositoryMove(
@@ -697,10 +730,13 @@ internal static partial class Move
             notes.Add($"its entries set {string.Join(", ", dropped)}, which Parley refuses in an entry: the move takes it out");
         }
 
-        if (resumed is not null && (registryName is null || !names.Contains(registryName)))
+        if (resumed is not null
+            && (registryName is null
+                || (!names.Contains(registryName) && !string.Equals(registryName, name, StringComparison.Ordinal))))
         {
-            // Only the entry the stopped move wrote: one at this folder under a name the file never gave is not known to be
-            // this checkout's, and is left for a person rather than taken.
+            // Only the entry the stopped move wrote: one at this folder under a name the file never gave, and the person did
+            // not type, is not known to be this checkout's, and is left for a person rather than taken. A run stopped after
+            // writing the name given with --name is finished by the same command (review, round 22, PR #122).
             return Stop(
                 $"this machine lists an agent at this folder as {Quoting.Quoted(registryName ?? resumed.Value.ToString())}, "
                 + $"and its .mcp.json holds no {LaunchConfiguration.IdentityMember} and names "
@@ -710,7 +746,7 @@ internal static partial class Move
 
         if (resumed is not null)
         {
-            notes.Add($"finishes a move that stopped part-way: this machine already lists it as {identity}");
+            notes.Add($"takes this machine's existing entry for this folder, {identity}, and gives .mcp.json that identity");
         }
 
         if (registryName is not null)
@@ -1009,7 +1045,8 @@ internal static partial class Move
         CancellationToken cancellationToken,
         Func<string, Task>? betweenWrites,
         IReadOnlySet<ProjectName> unconfirmed,
-        List<MovedInclusion> applied)
+        List<MovedInclusion> applied,
+        StrongBox<bool> partWay)
     {
         var launchPath = Path.Combine(planned.Workspace, LaunchConfiguration.FileName);
 
@@ -1148,8 +1185,10 @@ internal static partial class Move
 
             ReplaceWhole(launchHeld, launchPath, plan.LaunchText!, Enrolment.HeldHasByteOrderMark(launchHeld));
         }
-        catch (Exception failed) when (registryChanged && failed is IOException or UnauthorizedAccessException)
+        catch (Exception failed) when (registryChanged && failed is IOException or UnauthorizedAccessException or InvalidDataException)
         {
+            partWay.Value = true;
+
             // Said as what happened: the registry holds the move and the file does not yet, which the same command finishes
             // (review, round 21, PR #122). "Left as it is" was untrue once the registry had changed.
             return $"this machine's registry was changed, but its .mcp.json could not be written ({OneSentence(failed.Message).TrimEnd('.')}): "

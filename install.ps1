@@ -1154,7 +1154,7 @@ if ($installingParley -and $Migrate) {
             & $parley enroll --move --apply
 
             if ($LASTEXITCODE -ne 0) {
-                Write-Warning 'Some repositories were left as they were, and are named above. Their agents stay unenrolled until they move: fix what each says and run  parley enroll --move --apply'
+                Write-Warning 'Not every repository moved; each is named above with what happened. Their agents stay unenrolled until they move: fix what each says and run  parley enroll --move --apply  which also finishes any that stopped part-way.'
             }
         }
         else {

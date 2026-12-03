@@ -856,8 +856,9 @@ the restart with no time spent unenrolled.
 - Without `-Yes` (`--yes`) the move shows its plan and asks before it changes anything.
 - With nobody there to answer (`-Hidden`, or no terminal) and no `-Yes`, the plan is shown and
   nothing is changed.
-- A repository the move cannot change is left exactly as it was and named, and the install still
-  finishes.
+- A repository the move cannot change is named, with what happened, and the install still finishes.
+  Usually it was left exactly as it was. If the move stopped after writing this machine's registry
+  and before its `.mcp.json`, it says so, and running `parley enroll --move --apply` again finishes it.
 - Without `-Migrate` no repository is touched. If any repository needs the move, the install says
   so and names the command to run.
 

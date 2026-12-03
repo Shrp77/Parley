@@ -1149,6 +1149,68 @@ public sealed class TheMoveTests : IDisposable
         Assert.Single(StrictJson.Parse(File.ReadAllText(Registry))!["agents"]!.AsObject());
     }
 
+    [Theory]
+    [InlineData("io")]
+    [InlineData("data")]
+    public async Task A_run_whose_file_write_fails_after_the_registry_says_so_in_its_summary(string kind)
+    {
+        // Review, round 22: the summary said every repository not moved was left as it was, under the line saying this one's
+        // registry had changed. And a file write refused as leading off the machine was said as left as it is.
+        Orders_("""{ "parley-acme": { "command": "parley-mcp", "env": { "PARLEY_AGENT": "orders" } } }""", identity: false);
+        File.WriteAllText(Registry, """{ "agents": {} }""");
+
+        var output = new StringWriter();
+        var error = new StringWriter();
+
+        var code = await Move.RunAsync(
+            Orders, null, apply: true, Registry, Projects, null, null, output, error, Ct,
+            betweenWrites: _ => throw (kind == "io"
+                ? new IOException("The disk is full.")
+                : new InvalidDataException("the folder leads to another machine")));
+
+        Assert.NotEqual(0, code);
+        Assert.Contains("this machine's registry was changed, but its .mcp.json could not be written", error.ToString(), StringComparison.Ordinal);
+        Assert.Contains("1 stopped part-way: this machine's registry was changed and the .mcp.json was not.", output.ToString(), StringComparison.Ordinal);
+        Assert.DoesNotContain("left as they were", output.ToString(), StringComparison.Ordinal);
+        Assert.DoesNotContain("left as it is", error.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_run_given_a_name_and_stopped_between_its_writes_is_finished_by_the_same_command()
+    {
+        // Review, round 22: the stopped run wrote the name given with --name, which the old file never gave, and the same
+        // command, which the failure line named, was then refused.
+        Orders_("""{ "parley-acme": { "command": "parley-mcp", "env": { "PARLEY_AGENT": "orders" } } }""", identity: false);
+        File.WriteAllText(Registry, """{ "agents": {} }""");
+
+        var output = new StringWriter();
+
+        await Assert.ThrowsAsync<Killed>(() => Move.RunAsync(
+            Orders, "sales", apply: true, Registry, Projects, null, null, output, output, Ct,
+            betweenWrites: _ => throw new Killed()));
+
+        var first = Assert.Single(StrictJson.Parse(File.ReadAllText(Registry))!["agents"]!.AsObject());
+        Assert.Equal("sales", first.Value!["name"]!.GetValue<string>());
+
+        var (code, said, complained) = await MoveAsync(Orders, "--name", "sales", "--apply");
+
+        Assert.True(code == 0, $"exit {code}\n{complained}\n{said}");
+
+        var after = Assert.Single(StrictJson.Parse(File.ReadAllText(Registry))!["agents"]!.AsObject());
+        Assert.Equal(first.Key, after.Key);
+        Assert.Equal(first.Key, Launch(Orders)[LaunchConfiguration.IdentityMember]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task A_plain_file_with_no_identity_beside_an_entry_at_its_folder_stops_and_names_the_identity()
+    {
+        // Review, round 22: it read as nothing needing the move, and the file was left with no identity.
+        Orders_("""{ "parley": { "command": "parley-mcp" } }""", identity: false);
+        File.WriteAllText(Registry, $$"""{ "agents": { "{{OrdersId}}": { "name": "orders", "command": "claude", "workspace": {{JsonValue.Create(Orders).ToJsonString()}}, "projects": {} } } }""");
+
+        await AssertStoppedAsync($"\"parleyAgentId\": \"{OrdersId}\" in its .mcp.json by hand");
+    }
+
     private sealed class Killed : Exception;
 
     // ---- step 6: a second machine pulls the moved file ----
