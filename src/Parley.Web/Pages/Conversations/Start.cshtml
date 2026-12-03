@@ -18,6 +18,11 @@ else
 {
     <p>With @string.Join(", ", Model.Names.Select(name => name.Value)).</p>
 
+    @if (Model.Taken is { } taken)
+    {
+        <p class="unreachable" role="alert">@taken</p>
+    }
+
     @foreach (var unread in Model.Unread)
     {
         <p class="unreachable" role="alert">@unread could not be read, so it is not offered.</p>

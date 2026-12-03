@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc.RazorPages;
 using Parley.Client;
 using Parley.Core;
 using Parley.Setup;
+using Parley.Web.Pages.Shared;
 
 namespace Parley.Web.Pages.Projects;
 
@@ -33,9 +34,6 @@ public sealed record IncludePick(string Name, RegisteredAgent? Agent, string? Wh
 /// <param name="runs">Enrolments in progress, which the Enrol page watches.</param>
 public sealed class IncludeManyModel(BrokerDirectory directory, EnrolmentRuns runs) : PageModel
 {
-    /// <summary>The most agents one page takes, so a long address cannot make the page look up without end.</summary>
-    public const int MostAgents = 200;
-
     /// <summary>The project they join, once chosen.</summary>
     [BindProperty(SupportsGet = true)]
     public string? Project { get; set; }
@@ -64,6 +62,9 @@ public sealed class IncludeManyModel(BrokerDirectory directory, EnrolmentRuns ru
 
     /// <summary>Why nothing can be done, when nothing can.</summary>
     public string? Problem { get; private set; }
+
+    /// <summary>What to say when not every agent ticked was taken, or null when all were.</summary>
+    public string? Taken { get; private set; }
 
     /// <summary>Says what including the agents would do. Nothing is written.</summary>
     /// <returns>The page.</returns>
@@ -102,16 +103,14 @@ public sealed class IncludeManyModel(BrokerDirectory directory, EnrolmentRuns ru
         Found = directory.Find(Project);
         Catalogue = WebCatalogue.Path(directory) ?? string.Empty;
 
-        var names = Agent
-            .Where(name => !string.IsNullOrWhiteSpace(name))
-            .Select(name => name.Trim())
-            .Distinct(StringComparer.Ordinal)
-            .Take(MostAgents)
-            .ToList();
+        var ticked = TickedAgents.Read(Agent);
+        var names = ticked.Names;
+
+        Taken = ticked.Taken;
 
         if (names.Count == 0)
         {
-            Problem = "No agent was ticked. Tick the agents on All Agents first.";
+            Problem = TickedAgents.NoneTicked;
 
             return;
         }

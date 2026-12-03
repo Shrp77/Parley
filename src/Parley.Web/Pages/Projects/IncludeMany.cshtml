@@ -15,6 +15,11 @@
 }
 else
 {
+    @if (Model.Taken is { } taken)
+    {
+        <p class="unreachable" role="alert">@taken</p>
+    }
+
     @* The project is chosen by asking for this page again, so the list below is always about the project shown. *@
     <form method="get" class="view-card include-many-choose">
         @foreach (var pick in Model.Picks)

@@ -602,16 +602,20 @@ public sealed class IndexModel(BrokerDirectory directory, SeatBook seats) : Page
 
         var now = DateTimeOffset.UtcNow;
 
-        var lines = AgentLine.Group(reads
+        var rows = reads
             .Where(read => read.Read.Value is not null)
             .SelectMany(read => read.Read.Value!
                 .Where(agent => !agent.Facilitator && agent.Name.Role != "human-user")
                 .Select(agent => new AgentRow(read.Project, agent, Roster.State(agent), Parley.Client.Views.Activities.Now(agent, now))))
-            .Where(Matches));
+            .ToList();
+
+        var lines = AgentLine.Group(rows.Where(Matches));
 
         // This machine's own registry, for the agents no broker lists: each is a row too, so it can be ticked and included.
+        // Every name a broker listed counts, filtered out or not, so an agent a filter hides is never drawn as only this
+        // machine's.
         var registered = WebCatalogue.Path(directory) is { } registry ? EnrollCommand.Registered(registry) : [];
-        var listed = lines.Select(line => line.Name.Value).ToHashSet(StringComparer.Ordinal);
+        var listed = rows.Select(row => row.Agent.Name.Value).ToHashSet(StringComparer.Ordinal);
 
         return Partial("_AgentLines", new AgentTable(
             lines,

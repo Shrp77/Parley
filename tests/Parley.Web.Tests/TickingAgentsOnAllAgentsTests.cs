@@ -128,6 +128,40 @@ public sealed partial class TickingAgentsOnAllAgentsTests : IDisposable
     }
 
     [Fact]
+    public async Task An_agent_a_broker_lists_is_never_drawn_as_only_this_machines_when_a_filter_hides_it()
+    {
+        // This machine includes it in beta, and only alpha's broker lists it. A search for "beta" leaves alpha's row out, and
+        // the registry's row must not stand in for it: a broker lists it, so it is not only this machine's. (A project
+        // filter reads only that project's broker, so there an agent it does not list is rightly not started there.)
+        var registry = JsonNode.Parse(await File.ReadAllTextAsync(Registry, Ct))!;
+        registry["agents"]![Network]!["projects"] = new JsonObject { ["beta"] = new JsonObject() };
+        await File.WriteAllTextAsync(Registry, registry.ToJsonString(), Ct);
+
+        using var console = new TwoProjects(_root);
+        console.Alpha.Registry.Add(Row("network@" + Here));
+        using var client = console.CreateClient();
+
+        var searched = await GetAsync(client, "/?tab=agents&q=beta&handler=AgentTable");
+
+        Assert.Empty(Boxes(searched));
+        Assert.DoesNotContain("data-local", searched, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_page_that_takes_fewer_than_were_ticked_says_how_many_it_took()
+    {
+        using var console = new TwoProjects(_root);
+        using var client = console.CreateClient();
+
+        var query = string.Join('&', Enumerable.Range(0, Parley.Web.Pages.Shared.TickedAgents.Most + 1).Select(i => $"agent=a{i}@pc"));
+        var taken = $"{Parley.Web.Pages.Shared.TickedAgents.Most} of {Parley.Web.Pages.Shared.TickedAgents.Most + 1} taken";
+
+        Assert.Contains(taken, await GetAsync(client, "/Conversations/Start?" + query), StringComparison.Ordinal);
+        Assert.Contains(taken, await GetAsync(client, "/Projects/IncludeMany?" + query), StringComparison.Ordinal);
+        Assert.DoesNotMatch(TakenLine(), await GetAsync(client, "/Conversations/Start?agent=a1@pc"));
+    }
+
+    [Fact]
     public async Task An_agent_only_this_machine_knows_is_left_out_by_a_state_filter()
     {
         using var console = new TwoProjects(_root);
@@ -377,6 +411,9 @@ public sealed partial class TickingAgentsOnAllAgentsTests : IDisposable
 
     [GeneratedRegex("run=([^&]+)")]
     private static partial Regex RunId();
+
+    [GeneratedRegex(@"\d+ of \d+ taken")]
+    private static partial Regex TakenLine();
 
     /// <summary>A console following this test's root, with a scripted broker for each of its two projects.</summary>
     private sealed class TwoProjects(string root) : WebApplicationFactory<Program>

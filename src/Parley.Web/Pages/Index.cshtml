@@ -482,10 +482,18 @@
                     var row = box.closest('[data-agent]');
                     if (row) { row.classList.toggle('picked', box.checked); }
                 });
-                picked.forEach(function (name) { if (!shown.has(name)) { picked.delete(name); } });
-                var n = picked.size;
+                // Forgotten only when every project was read: a project whose broker did not answer this time drops its
+                // rows, and the person's ticks on them come back with them.
+                var partial = holder.querySelector('[data-unread], [data-unlisted]');
+                if (!partial) {
+                    picked.forEach(function (name) { if (!shown.has(name)) { picked.delete(name); } });
+                }
+                var n = 0;
+                picked.forEach(function (name) { if (shown.has(name)) { n++; } });
+                var away = picked.size - n;
                 if (bar) { bar.hidden = n === 0; }
-                if (said) { said.textContent = n + ' selected'; }
+                // Only the ticked rows shown are sent, so only they are counted; the rest are said apart.
+                if (said) { said.textContent = n + ' selected' + (away > 0 ? ' (' + away + ' more kept, not shown now)' : ''); }
                 if (all) {
                     all.checked = n > 0 && n === boxes.length;
                     all.indeterminate = n > 0 && n < boxes.length;

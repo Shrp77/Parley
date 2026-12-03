@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Parley.Client;
 using Parley.Core;
+using Parley.Web.Pages.Shared;
 
 namespace Parley.Web.Pages.Conversations;
 
@@ -23,9 +24,6 @@ namespace Parley.Web.Pages.Conversations;
 /// <param name="directory">The projects and their brokers.</param>
 public sealed class StartModel(BrokerDirectory directory) : PageModel
 {
-    /// <summary>The most agents one page takes.</summary>
-    public const int MostAgents = 200;
-
     /// <summary>The longest one project's broker is waited for, so one that is down delays the page by no more than this.</summary>
     private static readonly TimeSpan BrokerPatience = TimeSpan.FromSeconds(6);
 
@@ -48,26 +46,31 @@ public sealed class StartModel(BrokerDirectory directory) : PageModel
     /// <summary>Why nothing can be offered, when nothing can.</summary>
     public string? Problem { get; private set; }
 
+    /// <summary>What to say when not every agent ticked was taken, or null when all were.</summary>
+    public string? Taken { get; private set; }
+
     /// <summary>Reads who is in each project and offers the ones the agents share.</summary>
     /// <returns>The page.</returns>
     public async Task<IActionResult> OnGetAsync()
     {
         var token = HttpContext.RequestAborted;
 
+        var ticked = TickedAgents.Read(Agent);
+
+        Taken = ticked.Taken;
+
+        // Only agents: a name that is not one, the person's seat and Parley are never in a conversation this starts.
         Names =
         [
-            .. Agent
-                .Where(name => !string.IsNullOrWhiteSpace(name))
-                .Select(name => AgentName.TryCreate(name.Trim(), out var agent) ? agent : (AgentName?)null)
+            .. ticked.Names
+                .Select(name => AgentName.TryCreate(name, out var agent) ? agent : (AgentName?)null)
                 .OfType<AgentName>()
                 .Where(agent => !PersonSeat.Is(agent) && !Facilitation.Is(agent))
-                .DistinctBy(agent => agent.Value, StringComparer.Ordinal)
-                .Take(MostAgents)
         ];
 
         if (Names.Count == 0)
         {
-            Problem = "No agent was ticked. Tick the agents on All Agents first.";
+            Problem = TickedAgents.NoneTicked;
 
             return Page();
         }
