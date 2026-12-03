@@ -240,7 +240,7 @@ Agents registry it cannot read, offering nothing until the file reads. On a mach
 agents, `parley autostart install --agent-only` starts that node at every logon.
 
 The terminal's Add an agent and Enroll agents from folders, and the web console's Register an
-agent, Pick an agent already on this machine and Include in a project, run the same enrolment.
+agent, Pick an agent already on this machine and All Agents' Add to project, run the same enrolment.
 
 For each repository, enrolling:
 

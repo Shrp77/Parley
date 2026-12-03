@@ -220,12 +220,31 @@ public sealed class EnrolModel(BrokerDirectory directory, EnrolmentRuns runs) : 
             return Page();
         }
 
-        var manifest = directory.ManifestPath;
-        var project = Found;
+        var id = StartRun(runs, directory.ManifestPath, Found!, wanted, "Nothing was enrolled.");
 
-        // Begun here and finished beyond this request: each agent is started and waited for in turn, and a page that said
-        // nothing until the end left a browser's tab spinner as the only sign anything was happening.
-        var id = runs.Start(
+        // A redirect, so reloading the page asks about the run again rather than enrolling a second time.
+        return RedirectToPage(new { handler = "Running", run = id, project = Found!.Name.Value });
+    }
+
+    /// <summary>Begins enrolling the entries in a project, for this page to watch.</summary>
+    /// <param name="runs">Enrolments in progress.</param>
+    /// <param name="manifest">This machine's manifest, which says where its Agents registry is.</param>
+    /// <param name="project">The project they join.</param>
+    /// <param name="wanted">What to enrol, read from the folder or the registry on this request, never from the browser.</param>
+    /// <param name="nothing">What the run says when nothing was enrolled.</param>
+    /// <returns>The run's id, for <see cref="OnGetRunning"/>.</returns>
+    /// <remarks>
+    /// Begun here and finished beyond the request: each agent is started and waited for in turn, and a page that said
+    /// nothing until the end left a browser's tab spinner as the only sign anything was happening. One place, because All
+    /// Agents' Add to project runs the same enrolment for several agents and is watched on this page.
+    /// </remarks>
+    internal static string StartRun(
+        EnrolmentRuns runs, string? manifest, ProjectSettings project, IReadOnlyList<EnrollmentEntry> wanted, string nothing)
+    {
+        ArgumentNullException.ThrowIfNull(runs);
+        ArgumentNullException.ThrowIfNull(wanted);
+
+        return runs.Start(
             wanted.Select(entry => entry.Agent),
             async outcome =>
             {
@@ -233,7 +252,7 @@ public sealed class EnrolModel(BrokerDirectory directory, EnrolmentRuns runs) : 
                 var complained = new StringWriter();
 
                 var code = await EnrollCommand.EnrolAsync(
-                    wanted,
+                    [.. wanted],
                     describe: false,
                     ProjectResolution.NodeConfig(null, Environment.GetEnvironmentVariable, manifest),
                     said,
@@ -250,14 +269,11 @@ public sealed class EnrolModel(BrokerDirectory directory, EnrolmentRuns runs) : 
 
                 if (code != 0 || outcome.EnrolledAgents.Count == 0)
                 {
-                    lines.Add("Nothing was enrolled.");
+                    lines.Add(nothing);
                 }
 
                 return lines;
             });
-
-        // A redirect, so reloading the page asks about the run again rather than enrolling a second time.
-        return RedirectToPage(new { handler = "Running", run = id, project = Found!.Name.Value });
     }
 
     /// <summary>The page an enrolment is watched from while it runs.</summary>

@@ -226,7 +226,7 @@ parley enroll <folder of checkouts> [--into <project>] [--all | --none]
 ```
 
 The terminal's **Add an agent** and **Enroll agents from folders**, and the web console's **Register
-an agent** and **Include in a project**, do the same.
+an agent** and All Agents' **Add to project**, do the same.
 
 **An agent is enrolled once and added to projects as often as you like.** A checkout in two
 projects is still one agent and one process on this machine, with one name. Its ownership line can

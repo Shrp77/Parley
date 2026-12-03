@@ -1,8 +1,9 @@
 @model Parley.Web.Pages.AgentTable
 @using Parley.Web.Pages.Shared
-@* The agents grid, one line for each agent (spec 041 follow-up). An agent is the repository somebody opened, so the one agent
-   that several projects list is one line with each of its projects on it. A project that cannot be read is said, not drawn
-   as no agents: unreachable is not empty, and none here would read as a project somebody has emptied. *@
+@* The agents grid: every agent one row with a box to tick (the owner, exchange #91), in one flat list, by state or A to Z. An
+   agent is the repository somebody opened, so the one agent that several projects list is one row with each of its projects
+   on it, and an agent this machine enrolled that no broker lists is a row too. A project that cannot be read is said, not
+   drawn as no agents: unreachable is not empty. *@
 @if (Model.Unlisted)
 {
     @* From this fragment's own look at the projects, so it is true at every refresh; without the path, which the Projects
@@ -16,14 +17,23 @@
         <a href="/Projects/Settings?project=@unread.Project">Open its settings</a></p>
 }
 
-@* Grouped by state, the first section already says who is working; A to Z, it is said here. *@
+@* By state, the order already says who is working; A to Z, it is said here. *@
 @if (Model.ByName && Model.Lines.Where(line => line.Rows.Any(r => r.Now.Working)).Select(line => line.Name.Role).ToList() is { Count: > 0 } working)
 {
     <p class="dgrid-empty" data-working role="status"><strong>Working now:</strong> @string.Join(", ", working)</p>
 }
 
 @{
-    // One agent's line, drawn A to Z or within its state's section.
+    // The box that picks the agent. Its name and value are what the bar's pages read, by the form beside the grid, which sits
+    // outside what the page refreshes. The value is the agent's whole name: never a folder or an identity, so the pages it
+    // leads to look the agent up again themselves.
+    void Pick(Parley.Core.AgentName who)
+    {
+        <span role="cell" class="pick-cell">
+            <input type="checkbox" name="agent" value="@who.Value" form="agent-pick" data-pick aria-label="Tick @who.Value" />
+        </span>
+    }
+
     void Line(AgentLine line)
     {
         var who = line.Name;
@@ -32,8 +42,9 @@
 
         <details class="dgrid-row slot-@Palette.SlotFor(who)" role="row" data-agent="@who.Value">
         <summary class="dgrid-line">
+            @{ Pick(who); }
             <span role="cell">
-                <span class="who" aria-hidden="true" style="display:inline-grid;vertical-align:middle;margin-right:0.5rem;width:1.6rem;height:1.6rem;font-size:0.58rem;">@Palette.BadgeFor(who)</span>
+                <span class="who" aria-hidden="true">@Palette.BadgeFor(who)</span>
                 <a class="name" title="@who.Value" href="/Projects/Agent?project=@best.Project&amp;agent=@who.Value">@who.Role</a>
             </span>
             <span role="cell">@@@who.Machine</span>
@@ -46,8 +57,8 @@
                         {<span class="visually-hidden">, retired</span><span aria-hidden="true"> (retired)</span>}</a>
                 }
             </span>
-            @* The state as a mark in a badge, its words the tooltip and what a screen reader says. Tapped on a touch screen, the
-               row opens, and its detail says the state in words. *@
+            @* The state as a mark in a badge, its words beside it. On a phone the words are the badge's tooltip, and the row
+               opens to say the state in words. *@
             <span role="cell" class="state-cell"><span class="state-mark @AgentStateMark.Tint(mark)" title="@words" aria-hidden="true">@mark</span><span class="state-words">@words</span></span>
         </summary>
         <div class="dgrid-detail">
@@ -71,29 +82,57 @@
         </details>
     }
 
-    // What each state's section is called: what the console's legend says its mark means.
-    var named = AgentStateMark.Legend.ToDictionary(entry => entry.Mark, entry => entry.Means, StringComparer.Ordinal);
+    // An agent only this machine's registry knows: no broker lists it, so it has no page and no state to draw.
+    void Local(LocalAgent agent)
+    {
+        var who = agent.Name;
+        var words = agent.Projects.Count == 0 ? "In no project yet" : "Not started yet";
+
+        <div class="dgrid-row dgrid-local slot-@Palette.SlotFor(who)" role="row" data-agent="@who.Value" data-local>
+        <div class="dgrid-line">
+            @{ Pick(who); }
+            <span role="cell">
+                <span class="who" aria-hidden="true">@Palette.BadgeFor(who)</span>
+                <span class="name" title="@who.Value">@who.Role</span>
+            </span>
+            <span role="cell">@@@who.Machine</span>
+            <span role="cell">
+                @if (agent.Projects.Count == 0)
+                {
+                    <span class="faint">None</span>
+                }
+                @foreach (var project in agent.Projects)
+                {
+                    <span class="project-chip">@project</span>
+                }
+            </span>
+            <span role="cell" class="state-cell"><span class="state-mark" title="@words" aria-hidden="true">–</span><span class="state-words">@words</span></span>
+        </div>
+        </div>
+    }
 }
-@if (Model.ByName)
+@foreach (var (line, local) in Model.Rows)
 {
-    foreach (var line in Model.Lines.OrderBy(line => line.Name.Role, StringComparer.Ordinal).ThenBy(line => line.Name.Machine, StringComparer.Ordinal))
+    if (line is not null)
     {
         Line(line);
     }
-}
-else
-{
-    @* Grouped by what each is doing, each state a section that opens, in the order the list ranks them: working first, then
-       stopped, then the rest (the person's feedback on feature 042). *@
-    foreach (var group in Model.Lines.GroupBy(line => line.Best.Now.Mark, StringComparer.Ordinal).OrderBy(group => group.Min(line => line.Best.Now.Rank)).ThenBy(group => AgentStateMark.Order(group.Key)))
+    else if (local is not null)
     {
-        var heading = named.GetValueOrDefault(group.Key, "other");
-        <details class="state-group" open data-state-group="@group.Key">
-            <summary class="state-group-head"><span class="state-mark @AgentStateMark.Tint(group.Key)" aria-hidden="true">@group.Key</span><span class="state-group-name">@(char.ToUpperInvariant(heading[0]) + heading[1..])</span><span class="count">@group.Count()<span class="visually-hidden"> @(group.Count() == 1 ? "agent" : "agents")</span></span></summary>
-            @foreach (var line in group)
-            {
-                Line(line);
-            }
-        </details>
+        Local(local);
     }
+}
+
+@* An entry in this machine's registry that cannot be used is said under the rows, with why, rather than left out. *@
+@if (Model.Unusable is { Count: > 0 } unusable)
+{
+    <div class="dgrid-empty dgrid-unusable" data-unusable role="note">
+        <p><strong>@unusable.Count @(unusable.Count == 1 ? "entry" : "entries") in this machine's agent list cannot be used:</strong></p>
+        <ul>
+            @foreach (var entry in unusable)
+            {
+                <li><code>@(entry.Identity.Known ? entry.Identity.ToString() : "An entry")</code>: @entry.Problem</li>
+            }
+        </ul>
+    </div>
 }

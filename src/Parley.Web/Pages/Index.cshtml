@@ -148,9 +148,22 @@
         }
         else
         {
-        <section class="view-card dgrid" data-load="agents" style="--cols: minmax(9rem, 1.2fr) minmax(6rem, 0.7fr) minmax(7rem, 0.9fr) minmax(13rem, 1.6fr); --min: 38rem;" aria-label="Agents">
+        @* What the ticked agents are for (the owner, exchange #91). The boxes are in the rows the page refreshes, so they belong
+           to this form by name rather than by being inside it. Both pages it leads to are GETs that say what would happen and
+           change nothing; the form carries only the agents' names. With script the bar shows once a box is ticked; without,
+           it is always there. *@
+        <form id="agent-pick" method="get" action="/Conversations/Start" hidden></form>
+        <div class="pick-bar" data-pick-bar role="region" aria-label="Ticked agents">
+            <span class="pick-count" data-pick-count aria-live="polite">Tick agents, then:</span>
+            <button type="submit" form="agent-pick" formaction="/Projects/IncludeMany" class="tonal"><span class="icon" aria-hidden="true">add</span> Add to project</button>
+            <button type="submit" form="agent-pick" formaction="/Conversations/Start" class="tonal"><span class="icon" aria-hidden="true">chat_bubble</span> Start a conversation</button>
+            <button type="reset" form="agent-pick" class="quiet" data-pick-clear>Clear</button>
+        </div>
+
+        <section class="view-card dgrid" data-load="agents" style="--cols: 2.25rem minmax(9rem, 1.2fr) minmax(6rem, 0.7fr) minmax(7rem, 0.9fr) minmax(13rem, 1.6fr); --min: 40rem;" aria-label="Agents">
             <div class="dgrid-inner" role="table">
                 <div class="dgrid-head" role="row">
+                    <span role="columnheader" class="pick-cell"><input type="checkbox" data-pick-all aria-label="Tick every agent shown" hidden /></span>
                     <span role="columnheader">Agent</span>
                     <span role="columnheader">Machine</span>
                     <span role="columnheader">Projects</span>
@@ -178,9 +191,9 @@
         </section>
 
         @* What each badge means, said once beside the list (the person's feedback on feature 042): the console's own legend,
-           so it cannot fall out of step with the marks the list draws. *@
-        <section class="view-card state-legend" aria-labelledby="state-legend-head">
-            <h2 id="state-legend-head">What the badges mean</h2>
+           so it cannot fall out of step with the marks the list draws. Folded, because the row says each state in words. *@
+        <details class="view-card state-legend">
+            <summary>What the badges mean</summary>
             <ul>
                 @foreach (var (mark, means) in Parley.Web.Pages.Shared.AgentStateMark.Legend)
                 {
@@ -188,68 +201,7 @@
                 }
                 <li><span class="state-mark" aria-hidden="true">❄</span> @Parley.Client.Views.Standing.Frozen</li>
             </ul>
-        </section>
-
-        @* Every agent enrolled on this machine, in any project or in none, each offering to be included in a project it is
-           not in yet (the owner's request of 2026-11-30). Picking a project leads to the Enrol page, which says what would
-           be written and writes nothing until it is confirmed; it runs the same enrolment as `parley enroll --into`. *@
-        @if (Model.InProject is null && Model.OnThisMachine.Count > 0)
-        {
-            <section class="view-card machine-agents" aria-labelledby="machine-agents-head">
-                <h2 id="machine-agents-head">On this machine</h2>
-                <p class="composer-note">Agents enrolled here. Each has one name on this machine, in every project it is in.</p>
-                <ul>
-                    @foreach (var agent in Model.OnThisMachine)
-                    {
-                        @if (agent.Row is { } row)
-                        {
-                            var open = Model.NotYetIn(agent);
-
-                            <li>
-                                <div class="machine-agent">
-                                    <strong>@agent.Name</strong>
-                                    <span class="path">@row.Workspace</span>
-                                    <span class="machine-agent-projects">
-                                        @if (agent.Projects.Count == 0)
-                                        {
-                                            <span class="chip-state">In no project</span>
-                                        }
-                                        @foreach (var inside in agent.Projects)
-                                        {
-                                            <span class="chip-state">@inside</span>
-                                        }
-                                    </span>
-                                </div>
-                                @if (open.Count > 0)
-                                {
-                                    <form method="get" action="/Projects/Enrol" class="machine-agent-include">
-                                        <input type="hidden" name="agent" value="@agent.Identity" />
-                                        <label class="visually-hidden" for="include-@agent.Identity">Project to include @agent.Name in</label>
-                                        <select id="include-@agent.Identity" name="project">
-                                            @foreach (var project in open)
-                                            {
-                                                <option value="@project.Name.Value">@project.Name.Value</option>
-                                            }
-                                        </select>
-                                        <button type="submit" class="tonal"><span class="icon" aria-hidden="true">add</span> Include in a project</button>
-                                    </form>
-                                }
-                            </li>
-                        }
-                        else
-                        {
-                            <li class="machine-agent-unusable">
-                                <div class="machine-agent">
-                                    <strong>@(agent.Identity.Known ? agent.Identity.ToString() : "An entry")</strong>
-                                    <span class="chip-state flag">Cannot be used</span>
-                                </div>
-                                <p class="composer-note">@agent.Problem</p>
-                            </li>
-                        }
-                    }
-                </ul>
-            </section>
-            }
+        </details>
         }
     }
     else
@@ -511,8 +463,74 @@
                 if (none) { none.hidden = !(rows === 0 && !grid.querySelector('[data-unread], [data-unlisted]')); }
             };
 
+            // The ticked agents, by name, kept here rather than in the boxes: the refresh below replaces every row, and a tick
+            // must outlive it (the owner, exchange #91). An agent that is no longer shown is no longer ticked, since the
+            // form could not send it. The bar shows only once something is ticked.
+            var picked = new Set();
+            var bar = document.querySelector('[data-pick-bar]');
+            var said = document.querySelector('[data-pick-count]');
+            var all = grid.querySelector('[data-pick-all]');
+            var pickForm = document.getElementById('agent-pick');
+            if (all) { all.hidden = false; }
+
+            var picks = function () {
+                var boxes = holder.querySelectorAll('input[data-pick]');
+                var shown = new Set();
+                boxes.forEach(function (box) {
+                    shown.add(box.value);
+                    box.checked = picked.has(box.value);
+                    var row = box.closest('[data-agent]');
+                    if (row) { row.classList.toggle('picked', box.checked); }
+                });
+                // Forgotten only when every project was read: a project whose broker did not answer this time drops its
+                // rows, and the person's ticks on them come back with them.
+                var partial = holder.querySelector('[data-unread], [data-unlisted]');
+                if (!partial) {
+                    picked.forEach(function (name) { if (!shown.has(name)) { picked.delete(name); } });
+                }
+                var n = 0;
+                picked.forEach(function (name) { if (shown.has(name)) { n++; } });
+                var away = picked.size - n;
+                if (bar) { bar.hidden = n === 0; }
+                // Only the ticked rows shown are sent, so only they are counted; the rest are said apart.
+                if (said) { said.textContent = n + ' selected' + (away > 0 ? ' (' + away + ' more kept, not shown now)' : ''); }
+                if (all) {
+                    all.checked = n > 0 && n === boxes.length;
+                    all.indeterminate = n > 0 && n < boxes.length;
+                }
+            };
+
+            holder.addEventListener('change', function (e) {
+                var box = e.target;
+                if (!box.matches || !box.matches('input[data-pick]')) { return; }
+                if (box.checked) { picked.add(box.value); } else { picked.delete(box.value); }
+                picks();
+            });
+            // A click on the box ticks it and never opens or closes the row it sits in. The box is the click's own target, so
+            // a browser should not toggle the row; one that does is put back as it was.
+            holder.addEventListener('click', function (e) {
+                if (!e.target.matches || !e.target.matches('input[data-pick]')) { return; }
+                var row = e.target.closest('details[data-agent]');
+                if (!row) { return; }
+                var was = row.open;
+                setTimeout(function () { if (row.open !== was) { row.open = was; } }, 0);
+            });
+            if (all) {
+                all.addEventListener('change', function () {
+                    holder.querySelectorAll('input[data-pick]').forEach(function (box) {
+                        if (all.checked) { picked.add(box.value); } else { picked.delete(box.value); }
+                    });
+                    picks();
+                });
+            }
+            if (pickForm) {
+                // Clear is the form's own reset, so it works with no script; here it also forgets the ticks.
+                pickForm.addEventListener('reset', function () { picked.clear(); setTimeout(picks, 0); });
+            }
+            picks();
+
             // Refreshed in place: the lines are swapped only when they differ from what is drawn, and what the person had
-            // opened and where they had scrolled to are put back, so a refresh that changes nothing changes nothing on screen.
+            // opened, ticked and where they had scrolled to are put back, so a refresh that changes nothing changes nothing.
             var refresh = function () {
                 var q = new URLSearchParams(location.search);
                 q.set('handler', 'AgentTable');
@@ -526,22 +544,17 @@
 
                         var opened = Array.prototype.map.call(holder.querySelectorAll('details[open][data-agent]'),
                             function (d) { return d.getAttribute('data-agent'); });
-                        // A state's section the person folded stays folded.
-                        var folded = Array.prototype.map.call(holder.querySelectorAll('details[data-state-group]:not([open])'),
-                            function (d) { return d.getAttribute('data-state-group'); });
                         var top = grid.scrollTop;
                         var fresh = parse(text);
 
                         fresh.querySelectorAll('details[data-agent]').forEach(function (d) {
                             if (opened.indexOf(d.getAttribute('data-agent')) >= 0) { d.open = true; }
                         });
-                        fresh.querySelectorAll('details[data-state-group]').forEach(function (d) {
-                            if (folded.indexOf(d.getAttribute('data-state-group')) >= 0) { d.open = false; }
-                        });
 
                         holder.replaceChildren(fresh);
                         grid.scrollTop = top;
                         count();
+                        picks();
                     })
                     .catch(function () {
                         // Said only when nothing has been drawn yet; a refresh that fails leaves the last lines where they are.
@@ -552,6 +565,7 @@
                             p.textContent = 'The agents could not be asked. This page tries again in a few seconds.';
                             holder.replaceChildren(p);
                             count();
+                            picks();
                         }
                     });
             };

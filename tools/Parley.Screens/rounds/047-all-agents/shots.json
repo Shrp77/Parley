@@ -1,0 +1,66 @@
+// Feature 047: All Agents as one row per agent with a box, the bar that shows once boxes are ticked, and the two pages
+// the bar leads to, on a desktop and a phone.
+{
+  "theme": "light",
+  "scale": 1,
+  "maximumBytes": 0,
+  "shots": [
+    {
+      "file": "all-agents-desktop.png",
+      "width": 1440,
+      "height": 900,
+      "path": "/?tab=agents",
+      "shows": "Every agent one row with a box, by state, in one flat list. Nothing is ticked, so no bar shows.",
+      "actions": [ { "pause": 1500 } ]
+    },
+    {
+      "file": "all-agents-ticked-desktop.png",
+      "width": 1440,
+      "height": 900,
+      "path": "/?tab=agents",
+      "shows": "orders and billing ticked: the bar over the grid says 2 selected and offers Add to project, Start a conversation and Clear.",
+      "actions": [ { "pause": 1500 }, { "click": "input[data-pick][value='orders@devbox']" }, { "click": "input[data-pick][value='billing@devbox']" }, { "pause": 300 } ]
+    },
+    {
+      "file": "all-agents-ticked-dark.png",
+      "theme": "dark",
+      "width": 1440,
+      "height": 900,
+      "path": "/?tab=agents",
+      "shows": "The same, in the dark theme.",
+      "actions": [ { "pause": 1500 }, { "click": "input[data-pick][value='orders@devbox']" }, { "click": "input[data-pick][value='billing@devbox']" }, { "pause": 300 } ]
+    },
+    {
+      "file": "all-agents-phone.png",
+      "width": 412,
+      "height": 915,
+      "path": "/?tab=agents",
+      "shows": "On a phone: each agent a card with its box at the left.",
+      "actions": [ { "pause": 1500 } ]
+    },
+    {
+      "file": "all-agents-ticked-phone.png",
+      "width": 412,
+      "height": 915,
+      "path": "/?tab=agents",
+      "shows": "On a phone with two ticked: the bar wraps above the cards.",
+      "actions": [ { "pause": 1500 }, { "click": "input[data-pick][value='orders@devbox']" }, { "click": "input[data-pick][value='billing@devbox']" }, { "pause": 300 } ]
+    },
+    {
+      "file": "start-a-conversation-desktop.png",
+      "width": 1440,
+      "height": 900,
+      "path": "/Conversations/Start?agent=orders@devbox&agent=billing@devbox",
+      "shows": "Start a conversation with the two: only the project both are in is offered, and the conversation is named here.",
+      "actions": [ { "pause": 500 } ]
+    },
+    {
+      "file": "add-to-project-desktop.png",
+      "width": 1440,
+      "height": 900,
+      "path": "/Projects/IncludeMany?project={project}&agent=orders@devbox&agent=billing@devbox",
+      "shows": "Add to project with the two: each says what would happen or why it is left out. This console's machine is not devbox, so both are left out.",
+      "actions": [ { "pause": 500 } ]
+    }
+  ]
+}

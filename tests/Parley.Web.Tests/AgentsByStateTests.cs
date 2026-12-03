@@ -3,10 +3,10 @@ using Wire = Parley.Transport;
 
 namespace Parley.Web.Tests;
 
-/// <summary>The agents are grouped by what they are doing, or listed A to Z, and a legend says what each badge means.</summary>
+/// <summary>The agents are one flat list of rows, by state or A to Z, and a folded legend says what each badge means.</summary>
 /// <remarks>
-/// Feature 042, the person's feedback: each state a section that opens, with a toggle beside the filter for A to Z, and
-/// every badge explained once beside the list. The choice is in the address, so it works with no script and the page's
+/// Feature 042 grouped them into sections by state; the owner asked in exchange #91 for every agent to be a row with a box,
+/// so by state is now an order and nothing more. The choice is in the address, so it works with no script and the page's
 /// own refresh, which asks for the lines with the same address, keeps it.
 /// </remarks>
 [Integration]
@@ -14,32 +14,28 @@ public sealed class AgentsByStateTests
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    [Fact]
-    public async Task By_default_each_state_is_a_section_holding_its_agents()
+    [Theory]
+    [InlineData("/?tab=agents&handler=AgentTable")]
+    [InlineData("/?tab=agents&by=name&handler=AgentTable")]
+    public async Task Either_order_is_one_flat_list_with_a_box_on_each_row(string path)
     {
-        var lines = await LinesAsync("/?tab=agents&handler=AgentTable");
-
-        Assert.Contains("<details class=\"state-group\" open data-state-group=", lines, StringComparison.Ordinal);
-        Assert.Contains("data-agent=\"orders@beta\"", lines, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public async Task A_to_Z_lists_the_agents_with_no_sections()
-    {
-        var lines = await LinesAsync("/?tab=agents&by=name&handler=AgentTable");
+        var lines = await LinesAsync(path);
 
         Assert.DoesNotContain("data-state-group", lines, StringComparison.Ordinal);
+        Assert.DoesNotContain("state-group", lines, StringComparison.Ordinal);
         Assert.Contains("data-agent=\"orders@beta\"", lines, StringComparison.Ordinal);
+        Assert.Contains("name=\"agent\" value=\"orders@beta\" form=\"agent-pick\"", lines, StringComparison.Ordinal);
     }
 
     [Fact]
-    public async Task The_page_offers_both_and_says_what_every_badge_means()
+    public async Task The_page_offers_both_orders_and_a_folded_legend_of_every_badge()
     {
         var page = await LinesAsync("/?tab=agents");
 
         Assert.Contains(">By state</a>", page, StringComparison.Ordinal);
         Assert.Contains("by=name\">A–Z</a>", page.Replace("&amp;", "&", StringComparison.Ordinal), StringComparison.Ordinal);
-        Assert.Contains("What the badges mean", page, StringComparison.Ordinal);
+        Assert.Contains("<details class=\"view-card state-legend\">", page, StringComparison.Ordinal);
+        Assert.Contains("<summary>What the badges mean</summary>", page, StringComparison.Ordinal);
 
         foreach (var (_, means) in Parley.Web.Pages.Shared.AgentStateMark.Legend)
         {
