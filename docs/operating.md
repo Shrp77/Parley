@@ -287,7 +287,7 @@ where each agent stands, in these words: *never run yet, can be started* means i
 startable and has not registered yet, and *not running, and only runs when somebody opens it* means
 nothing will start it for you.
 
-**Every action is Alt and a letter, or a function key** (F1, F3, F4, F5, F8; F10 opens the menus), in dialogs too (for example `Alt+a` and `Alt+n` to tick all
+**Every action is Alt and a letter, or a function key** (F1, F3, F4, F5, F7, F8; F10 opens the menus), in dialogs too (for example `Alt+a` and `Alt+n` to tick all
 or none, `Alt+c`, `Alt+e` and `Alt+d` on a proposed roadmap). A few keys act alone where they say so: `Enter`
 opens or does what the highlighted row is for (and sends from the box), `Space` ticks a row or includes a
 participant in the room, `Esc` goes back or closes a dialog, and in a list of ticks the page and arrow keys
@@ -644,7 +644,8 @@ archived roadmap opens read-only, with *Restore*, which puts it back exactly as 
 you to type the roadmap's title. It removes the roadmap and its items, and never a conversation: what the items began stays
 as ordinary conversations. If you sent a check whose answers have not been merged yet, the page names it, because deleting
 the roadmap means that merge is never sent. A deleted roadmap's number is never used again. To edit, check or start an item
-of an archived roadmap, restore it first.
+of an archived roadmap, restore it first. In the terminal, *Archive* is `Alt+v` in a roadmap's view, and *Archived
+roadmaps* is `F7` anywhere in a project; an archived roadmap opens read-only there with *Restore* and *Delete*.
 
 ## Files
 
