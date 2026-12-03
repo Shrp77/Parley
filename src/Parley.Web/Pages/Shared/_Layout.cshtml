@@ -1417,8 +1417,9 @@
                 }
                 function pan(dx, dy) { var c = canvas(); if (!c) { return; } var v = view || fit(c); view = { x: v.x - (dx / v.s), y: v.y - (dy / v.s), s: v.s }; place(); }
 
-                // Each node's menu (feature 044): which is open, by its node's key and the menu's id, and whether a refresh
-                // was held back while it was. Below a phone's width it is a sheet from the bottom of the screen.
+                // Each node's menu (feature 044): which is open, by its node's key and the menu's id. Below a phone's width it
+                // is a sheet from the bottom of the screen. held: a refresh was held back, while a menu was open or the picture
+                // was being moved; closing the menu (shut) or letting go (lift) reads it, each only once the other is done too.
                 var opened = null;
                 var held = false;
                 var sheet = window.matchMedia("(max-width: 37.5rem)");
@@ -1479,8 +1480,9 @@
                 body.addEventListener("pointerdown", function (e) {
                     if (e.pointerType === "mouse" && e.button !== 0) { return; }
                     if (e.target.closest("[data-pg-grip]")) { e.preventDefault(); grip = { id: e.pointerId, x: e.clientX, y: e.clientY }; return; }
-                    // A link or a fold button is pressed, not dragged.
-                    var c = canvas(); if (!c || !c.contains(e.target) || e.target.closest("a, [data-pg-fold]")) { return; }
+                    // A fold button is pressed, not dragged. A link may start a drag, since on a phone the picture is mostly
+                    // links: a press that stays put is still a click on it, and one that moves is taken for the canvas.
+                    var c = canvas(); if (!c || !c.contains(e.target) || e.target.closest("[data-pg-fold]")) { return; }
                     dragged = false;
                     // The pointer is taken only once it has moved, so a press that stays put is a click on the node under it:
                     // taken at once, the click would go to the canvas.
@@ -1509,12 +1511,28 @@
                     shift(grip.x - e.clientX, e.clientY - grip.y);
                     grip.x = e.clientX; grip.y = e.clientY;
                 });
-                // A refresh that replaces the handle mid-drag takes its capture away; only letting go ends moving it.
-                function lift(e) { delete pointers[e.pointerId]; spread = 0; if (grip && e.pointerId === grip.id && e.type !== "lostpointercapture") { grip = null; save(); } }
-                // On the document, not the panel: a refresh that replaces the canvas mid-drag sends the release elsewhere.
+                // Whether the person is moving the picture or the zoom buttons: a refresh waits until they let go, because
+                // swapping the canvas out from under a finger or the mouse ends the drag (the owner, exchange #92).
+                function moving() { return grip !== null || Object.keys(pointers).some(function (k) { return pointers[k].taken; }); }
+                // Only letting go, or the system taking the pointer away (pointercancel), ends a drag. Losing the capture does
+                // not: a touch is captured by the element under the finger, so taking it for the canvas fires
+                // lostpointercapture at once, and ending the drag there stopped every touch drag and every pinch as it began.
+                function lift(e) {
+                    delete pointers[e.pointerId]; spread = 0;
+                    if (grip && e.pointerId === grip.id) { grip = null; save(); }
+                    // What the timer asked for while the picture was being moved is read now, so it catches up.
+                    if (held && !moving() && !opened) { held = false; read(); }
+                }
+                // On the document, not the panel, so a release outside the panel is still heard.
                 document.addEventListener("pointerup", lift);
                 document.addEventListener("pointercancel", lift);
-                document.addEventListener("lostpointercapture", lift, true);
+                // A link in the picture is moved by dragging the picture, never dragged out as a link by the browser, whose
+                // own drag would cancel the pointer and end the move.
+                body.addEventListener("dragstart", function (e) { if (e.target.closest && e.target.closest(".pg-canvas a")) { e.preventDefault(); } });
+                // Leaving the window mid-drag can lose the release, which would hold every refresh until the next one: what
+                // was being moved is let go of, and the held read runs.
+                function letGo() { pointers = {}; spread = 0; if (grip) { grip = null; save(); } if (held && !opened) { held = false; read(); } }
+                window.addEventListener("blur", letGo);
                 body.addEventListener("wheel", function (e) {
                     var c = canvas(); if (!c || !c.contains(e.target)) { return; }
                     e.preventDefault();
@@ -1554,6 +1572,9 @@
                     if (done) { e.preventDefault(); }
                 });
                 body.addEventListener("click", function (e) {
+                    // A drag that began on a link in the picture does not follow the link when it ends. Only a pointer's click
+                    // (detail above zero): Enter on a link is never a drag.
+                    if (dragged && e.detail > 0 && e.target.closest(".pg-canvas a")) { e.preventDefault(); dragged = false; return; }
                     if (e.target.closest("[data-pg-close]")) { shut(true); return; }
                     if (e.target.closest("[data-pg-scrim]")) { shut(false); return; }
                     var hit = e.target.closest("[data-pg-node]");
@@ -1613,6 +1634,9 @@
                 function read(tick) {
                     // An open menu is not swapped out from under the person: the read waits until it closes.
                     if (opened) { held = true; return; }
+                    // Nor is the picture swapped while the person is moving it. Only the timer waits: a read the person asked
+                    // for (a fold, a filter) starts, and its answer waits below until they let go.
+                    if (tick === true && moving()) { held = true; return; }
                     if (inFlight) { if (tick === true) { return; } inFlight.abort(); }
                     var mine = ++asked;
                     var stop = new AbortController();
@@ -1625,6 +1649,8 @@
                             if (mine !== asked) { return; }
                             // A menu opened while this was being read is not swapped out from under the person either.
                             if (opened) { held = true; return; }
+                            // Nor one that lands while the picture is being moved: it is read again when they let go.
+                            if (moving()) { held = true; return; }
 
                             var same = html.replace(/data-asof="[^"]*"/, "");
 
@@ -1653,7 +1679,8 @@
                             }
                             var top = body.scrollTop;
 
-                            // A drag under way belonged to the canvas being replaced, so it ends here.
+                            // No drag is under way here (moving() held the swap); a press that had not moved yet was on the
+                            // canvas being replaced, so it is let go of.
                             pointers = {}; spread = 0;
                             body.innerHTML = html;
                             drawn = same;
@@ -1682,7 +1709,7 @@
 
                 function draw() {
                     // A panel closed closes its menu, which would otherwise hold every read once it opens again.
-                    if (!state.open) { held = false; shut(false); }
+                    if (!state.open) { held = false; shut(false); pointers = {}; spread = 0; grip = null; }
                     panel.hidden = !state.open;
                     // The tab stays on the panel's edge, laid over the page or pinned beside it, and closes it from there (the
                     // person's feedback on feature 042): one control opens and closes it. Only where the panel fills the window

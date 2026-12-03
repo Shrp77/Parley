@@ -1,0 +1,36 @@
+// Feature 047: All Agents as rows to tick, from the 044 sample. Every name and fact here is invented.
+// billing ends its turn with two requests waiting and then leaves (not running, owing work, so its menu offers Start it);
+// inventory is frozen with one waiting; orders works, with two background tasks; website is open outside Parley with one
+// waiting, the calm case Held-up work lists only with its switch on.
+{
+  "project": "shop",
+  "machine": "devbox",
+  "description": "The online shop: checkout, billing and stock.",
+  "agents": [
+    { "role": "orders", "owns": "Order flow and pricing rules for checkout.", "started": "node", "model": "claude-opus-5-5" },
+    { "role": "billing", "owns": "Invoices, tax, refunds and the payment provider integration.", "started": "node", "model": "claude-opus-5-5" },
+    { "role": "inventory", "owns": "Stock levels and the supplier price feed.", "started": "node", "model": "claude-opus-5-5" },
+    { "role": "website", "owns": "The storefront pages.", "started": "outside", "model": "claude-opus-5-5" }
+  ],
+  "steps": [
+    { "do": "turn", "agent": "billing", "phase": "working" },
+    { "do": "turn", "agent": "billing", "phase": "ended" },
+    { "do": "request", "from": "person", "to": "billing", "conversation": "returns",
+      "text": "Refund order 1042 to store credit, as decided for expired cards." },
+    { "do": "request", "from": "orders", "to": "billing", "conversation": "basket-tax",
+      "text": "Should the basket page show the tax on its own line, or only inside each price?" },
+    { "do": "request", "from": "person", "to": "inventory", "conversation": "price-feed",
+      "text": "The supplier price feed was a day late twice this week. Can you find out why?" },
+    { "do": "freeze", "agent": "inventory" },
+    { "do": "request", "from": "person", "to": "website", "conversation": "holiday-banner",
+      "text": "Put the holiday opening hours in the banner on every page." },
+    { "do": "request", "from": "person", "to": "orders", "conversation": "checkout-repricing",
+      "text": "Can checkout re-price a basket when the supplier feed changes mid-session?" },
+    { "do": "turn", "agent": "orders", "phase": "working" },
+    { "do": "turn", "agent": "orders", "phase": "ended" },
+    { "do": "turn", "agent": "orders", "phase": "background", "tasks": 2, "labels": ["Run tax tests", "Draft reply"] },
+    { "do": "describe", "agent": "orders", "task": "t1", "name": "Running the tax tests",
+      "text": "The checkout tax suite, against the new rounding rule.", "link": "https://tickets.example.com/browse/SHOP-142" },
+    { "do": "leave", "agent": "billing" }
+  ]
+}
