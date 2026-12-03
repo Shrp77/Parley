@@ -5,7 +5,7 @@
 ## Phase 1: Foundation (blocks every story)
 
 - [ ] T001 Migration `src/Parley.Store/Migrations/013_roadmap_archive.sql`: `roadmaps.archived_utc`,
-  `deleted_roadmap_numbers`, trigger refusing a deleted number.
+  `deleted_roadmaps`, trigger refusing a deleted number.
 - [ ] T002 [P] `Parley.Core`: `RoadmapSummary` and `Roadmap` gain `ArchivedUtc`; `IParleyBrokerClient` gains
   `ListRoadmapsAsync(archived)`, `ArchiveRoadmapAsync`, `RestoreRoadmapAsync`, `DeleteRoadmapAsync`.
 - [ ] T003 `RoadmapRepository`: list switch, `ArchiveAsync`, `RestoreAsync`, `DeleteAsync`; number from both tables;

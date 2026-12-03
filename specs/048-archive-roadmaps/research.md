@@ -10,8 +10,10 @@
 
 ## R2. A deleted roadmap's number is never reused
 
-- **Decision**: a table `deleted_roadmap_numbers(number PRIMARY KEY, deleted_utc)`, written in the delete's
-  transaction; a new roadmap's number is `MAX` over both tables plus one.
+- **Decision**: a table `deleted_roadmaps(number PRIMARY KEY, roadmap_id UNIQUE, deleted_utc)`, written in the
+  delete's transaction; a new roadmap's number and identifier are each `MAX` over both tables plus one. The identifier too
+  (lens 2): SQLite gives a rowid table's next row the largest id plus one, so a stale page's edit at revision 1 would land
+  on a new roadmap that took a deleted one's id.
 - **Rationale**: today's `COALESCE(MAX(number), 0) + 1` reuses the number of a deleted newest roadmap, and an item's
   conversation name `rm<n>-<k>` derives from it (§5.7: "never reused"). A trigger refuses a roadmap inserted at a
   deleted number, for a writer that forgets.
@@ -29,7 +31,7 @@
 ## R4. Typed title checked by the broker too
 
 - **Decision**: `delete_roadmap(id, revision, confirm_title)`; refused unless `confirm_title` is the roadmap's title,
-  compared ordinally after trimming.
+  compared ordinally and whole, as every typed name on the surfaces is.
 - **Rationale**: the destructive-act rule is otherwise held only by surfaces; a second check where the act happens
   costs one comparison.
 

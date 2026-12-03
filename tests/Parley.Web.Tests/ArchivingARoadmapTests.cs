@@ -151,6 +151,20 @@ public sealed class ArchivingARoadmapTests
         Assert.Equal("Billing export, again", sent.ConfirmTitle);
     }
 
+    [Theory]
+    [InlineData("Check")]
+    [InlineData("Edit")]
+    public async Task An_archived_roadmap_is_neither_checked_nor_edited_and_the_page_says_to_restore_it(string page)
+    {
+        using var console = With(archived: true);
+        using var client = console.CreateClient();
+
+        var shown = await client.GetStringAsync(Page(page, 3), Ct);
+
+        Assert.Contains("Restore it first", shown, StringComparison.Ordinal);
+        Assert.DoesNotContain("<form method=\"post\"", shown, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task A_roadmap_in_the_list_is_not_offered_for_deletion()
     {

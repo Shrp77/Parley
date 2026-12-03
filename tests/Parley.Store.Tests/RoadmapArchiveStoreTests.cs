@@ -56,7 +56,7 @@ public sealed class RoadmapArchiveStoreTests : IDisposable
         Assert.True(change.Done, change.Problem);
         Assert.Equal([kept], (await Repository.ListAsync(Ct)).Select(r => r.Id));
 
-        var archived = Assert.Single(await Repository.ListAsync(Ct, archived: true));
+        var archived = Assert.Single(await Repository.ListArchivedAsync(Ct));
         Assert.Equal(mistake, archived.Id);
         Assert.Equal(Now.AddMinutes(1), archived.ArchivedUtc);
         Assert.True((await Repository.GetAsync(mistake, Ct))!.Archived);
@@ -146,7 +146,7 @@ public sealed class RoadmapArchiveStoreTests : IDisposable
         Assert.Equal(0L, _store.Count("SELECT count(*) FROM roadmap_item_conversations;"));
         Assert.Equal(0L, _store.Count("SELECT count(*) FROM roadmap_checks;"));
         Assert.Equal(2L, _store.Count("SELECT count(*) FROM conversations WHERE id IN ('rm1-1', 'check-1');"));
-        Assert.Empty(await Repository.ListAsync(Ct, archived: true));
+        Assert.Empty(await Repository.ListArchivedAsync(Ct));
     }
 
     [Fact]
@@ -182,6 +182,43 @@ public sealed class RoadmapArchiveStoreTests : IDisposable
     }
 
     [Fact]
+    public async Task A_deleted_roadmaps_identifier_is_never_given_out_again_so_a_stale_edit_lands_on_nothing()
+    {
+        _ = await ConfirmedAsync("Billing export");
+        var newest = await ConfirmedAsync("Billing export, again");
+        var revision = await RevisionAsync(newest);
+
+        Assert.True((await Repository.ArchiveAsync(newest, revision, Now, cancellationToken: Ct)).Done);
+        Assert.True((await Repository.DeleteAsync(newest, revision, "Billing export, again", Now, cancellationToken: Ct)).Done);
+
+        var next = await ConfirmedAsync("Third");
+
+        Assert.NotEqual(newest, next);
+
+        // A page still holding the deleted roadmap at revision 1 posts its edit: nothing is there to change.
+        var stale = await Repository.EditAsync(newest, revision, Content("Billing export, again", "Only item"), Now, cancellationToken: Ct);
+
+        Assert.False(stale.Done);
+        Assert.Equal("Third", (await Repository.GetAsync(next, Ct))!.Title);
+    }
+
+    [Fact]
+    public async Task Storage_refuses_a_roadmap_at_a_deleted_identifier()
+    {
+        var roadmap = await ConfirmedAsync("Billing export");
+        var revision = await RevisionAsync(roadmap);
+        Assert.True((await Repository.ArchiveAsync(roadmap, revision, Now, cancellationToken: Ct)).Done);
+        Assert.True((await Repository.DeleteAsync(roadmap, revision, "Billing export", Now, cancellationToken: Ct)).Done);
+
+        var refused = Assert.Throws<SqliteException>(() => _store.Execute($"""
+            INSERT INTO roadmaps (id, number, title, origin, created_utc, updated_utc)
+            VALUES ({roadmap}, 7, 'Again', 'proposed', '{FacilitatorStore.Stamp}', '{FacilitatorStore.Stamp}');
+            """));
+
+        Assert.Contains("never used again", refused.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Storage_refuses_a_roadmap_at_a_deleted_number()
     {
         var roadmap = await ConfirmedAsync("Billing export");
@@ -208,8 +245,8 @@ public sealed class RoadmapArchiveStoreTests : IDisposable
         using (var command = connection.CreateCommand())
         {
             command.CommandText = $"""
-                DROP TRIGGER tr_a_deleted_roadmap_number_is_not_reused;
-                DROP TABLE deleted_roadmap_numbers;
+                DROP TRIGGER tr_a_deleted_roadmap_is_not_reused;
+                DROP TABLE deleted_roadmaps;
                 ALTER TABLE roadmaps DROP COLUMN archived_utc;
                 PRAGMA user_version = 12;
                 INSERT INTO roadmaps (number, title, origin, created_utc, updated_utc)

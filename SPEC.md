@@ -1235,18 +1235,20 @@ gives how many only when it has read them all.
 **The person may archive a roadmap, restore it, and delete an archived one for good.** Confirming a proposal as a new
 roadmap when it was meant as a revision leaves two, and an edit cannot empty one, so a roadmap needs a way out of the
 person's list. **Archiving** (`archive_roadmap`) takes it out of the project's list of roadmaps (`roadmaps()`) into a list
-of archived ones and changes nothing else: its items, their conversations and any work in them stay as they are, a check
+of archived ones (`archived_roadmaps()`) and changes nothing else: its items, their conversations and any work in them stay as they are, a check
 already sent goes on and still merges, and no agent is told, since no agent reads a roadmap. It needs the revision the person
 read, as an edit does, and no typed name, because **restoring** (`restore_roadmap`) undoes it and returns the roadmap exactly
 as it was; neither moves the revision. An archived roadmap is read whole, so the person can decide, but it is not edited,
-revised, checked or started from: each is refused, saying to restore it first, and a proposal's title is matched only against
+revised or checked: each is refused, saying to restore it first. A surface does not offer to start one of its items,
+though a conversation already open on one is not stopped; and a proposal's title is matched only against
 roadmaps in the list, so a proposal is never shown as revising one that is archived. **Deleting** (`delete_roadmap`) is
 offered only for an archived roadmap, so it always follows a step that could be undone, and is a destructive act (§10.2): a
 surface says what goes and what stays and asks for the title typed, and the broker compares the typed title again, ordinally
 and whole. It removes the roadmap, its items, their needs and reservations and its record of checks, so a check whose merge
 was not sent is never sent, which the surface names first. It never removes, closes or changes a conversation, an exchange,
-a message or a file: what the items began stays as ordinary conversations. **A deleted roadmap's number is never used
-again**, because every item's conversation name is derived from it; storage keeps the number and refuses a roadmap at it
+a message or a file: what the items began stays as ordinary conversations. **A deleted roadmap's number and identifier are never
+used again**: every item's conversation name is derived from the number, and a surface still holding the roadmap open names
+it by identifier, so a stale edit could otherwise land on a new roadmap; storage keeps both and refuses a roadmap at either
 (§9.2).
 
 **Where an item stands is derived, never stored.** A surface reads the roadmap, which returns for each
@@ -3324,18 +3326,20 @@ BEGIN
   SELECT RAISE(ABORT, 'a roadmap check asks only with the person''s Requests');
 END;
 
--- The numbers of deleted roadmaps (§5.7). A new roadmap's number is one more than the largest a roadmap has had, here or
--- in this table, because every item's conversation name is derived from it.
-CREATE TABLE deleted_roadmap_numbers (
+-- Each deleted roadmap's number and identifier (§5.7), neither given out again: the number because every item's
+-- conversation name is derived from it, the identifier because a surface still holding the roadmap open names it by
+-- identifier and revision. A new roadmap's number and identifier are each one more than the largest a roadmap has had.
+CREATE TABLE deleted_roadmaps (
   number       INTEGER PRIMARY KEY CHECK (number >= 1),
+  roadmap_id   INTEGER NOT NULL UNIQUE CHECK (roadmap_id >= 1),
   deleted_utc  TEXT    NOT NULL CHECK (unixepoch(deleted_utc) IS NOT NULL)
 ) STRICT;
 
-CREATE TRIGGER tr_a_deleted_roadmap_number_is_not_reused
+CREATE TRIGGER tr_a_deleted_roadmap_is_not_reused
 BEFORE INSERT ON roadmaps
-WHEN EXISTS (SELECT 1 FROM deleted_roadmap_numbers WHERE number = NEW.number)
+WHEN EXISTS (SELECT 1 FROM deleted_roadmaps WHERE number = NEW.number OR roadmap_id = NEW.id)
 BEGIN
-  SELECT RAISE(ABORT, 'a deleted roadmap''s number is never used again');
+  SELECT RAISE(ABORT, 'a deleted roadmap''s number and identifier are never used again');
 END;
 ```
 
@@ -3478,7 +3482,11 @@ timestamps as plain strings and still be correct.
   `tr_a_need_is_live_and_earlier` holds the same for a confirmed roadmap, naming only live items of one
   roadmap. A reorder is not an insert, so the broker also validates whole final content (§5.7).
 - **Items are never deleted, and two live items never share a place.** `removed_rev` marks one removed, and
-  `ux_live_item_position` is a partial unique index over the live ones.
+  `ux_live_item_position` is a partial unique index over the live ones. Only the person's delete of an archived roadmap
+  takes its items, with it.
+- **A deleted roadmap's number and identifier are never used again.** `deleted_roadmaps` keeps both, and
+  `tr_a_deleted_roadmap_is_not_reused` refuses a roadmap at either, so no item's conversation name is derived twice and a
+  surface still holding a deleted roadmap open cannot reach another by its identifier.
 - **No stored status.** A roadmap and its items carry none; a document check asserts the schema has no
   such column, so state cannot be written by one route and derived by another.
 - **An item's conversation is opened by the person.** `tr_a_reserved_conversation_opens_with_the_person`
@@ -3988,7 +3996,8 @@ other could.
 | `read_shared_file(conversation_id, name, expect_sha256?)` | One conversation's file, streamed as `file_fetch` streams it: its size, hash and placer, then its bytes, or a refusal. Records nothing: no fetch, no notice, no delivery, so viewing is not an act on the deployment. What lets a surface show an image wherever it runs (§9.5), and open a copy of a file whose location is on another machine. Named apart from §10.1's `file_fetch`, which an agent's fetch records. |
 | `list_file_problems(include_dismissed?)` | What sweeps found and could not leave as it was (§9.5): files moved to quarantine and entries it could not read, move or delete, those waiting first, with the machine and the absolute path of the quarantine directory. Each path is text nothing checked, drawn as somebody else's. |
 | `dismiss_file_problem(id)` | Dismiss a problem the person has seen, saying whether a waiting one was dismissed. Deletes nothing on disk. |
-| `roadmaps(archived?)` | The project's roadmaps: identifier, title, revision, and how many live items each has and how many have conversations. The list a person reaches roadmaps from. Without `archived` it lists the roadmaps not archived; with it, only the archived ones, each with when it was archived (§5.7). |
+| `roadmaps()` | The project's roadmaps: identifier, title, revision, and how many live items each has and how many have conversations. The list a person reaches roadmaps from. Leaves out the roadmaps the person archived (§5.7). |
+| `archived_roadmaps()` | The roadmaps the person archived, as `roadmaps()` lists them, each with when it was archived (§5.7). Its own operation rather than a flag, so a list that names no flag can never show an archived roadmap as one to work from. |
 | `roadmap(id)` | One roadmap whole: its items in order, with each one's text, intended agent, needs and reserved conversation name, removed ones marked, and for each live item the facts the broker holds (§5.7): whether its conversation exists, how many exchanges are open, whether every open request was collected, how many closed exchanges ended complete and how many of the person's requests were closed with no Result, how many agents' latest answer on the person's requests was blocked and the blocker one of those named, who closed the conversation, whether it was destroyed, whether its text was edited after its first request was sent, and the identifiers of its open exchanges, so a surface can join them to `waiting()`. **It returns facts and never states**: a surface derives *not started*, *in progress*, *blocked* and the rest from these, `waiting()` and `registry()`, so a view costs three reads however many items there are. |
 | `proposals(state?, headings?)` | The proposals agents have made, in the state named or every state when none is (the surfaces name `waiting`): the proposer, where it came from, the title hint it would revise, every item in full, and its size. Asked for **headings**, only the newest 200 come, each with its title and title hint cut to 200 characters, its item count and no items, so a list costs the same whatever an agent wrote and however often it proposed. Waiting ones are work waiting on the person (§6). |
 | `proposal_count(state?)` | How many proposals are in the state named, or in every state when none is, reading none of them: what a surface shows on every refresh, since nothing bounds how many an agent makes. |

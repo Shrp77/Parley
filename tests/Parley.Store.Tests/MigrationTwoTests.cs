@@ -163,7 +163,7 @@ public sealed class MigrationTwoTests : IDisposable
 
                 -- This build's repository numbers a roadmap past every deleted number too (migration 013). An empty
                 -- stand-in, dropped before the upgrade, numbers as schema 1's build did.
-                CREATE TEMP TABLE deleted_roadmap_numbers (number INTEGER);
+                CREATE TEMP TABLE deleted_roadmaps (number INTEGER, roadmap_id INTEGER);
                 """;
             seed.ExecuteNonQuery();
         }
@@ -173,7 +173,7 @@ public sealed class MigrationTwoTests : IDisposable
 
     private int Upgrade()
     {
-        Execute("DROP TABLE IF EXISTS temp.deleted_roadmap_numbers;");
+        Execute("DROP TABLE IF EXISTS temp.deleted_roadmaps;");
 
         return SchemaMigrator.Migrate(_connection);
     }

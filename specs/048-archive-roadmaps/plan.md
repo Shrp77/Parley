@@ -53,7 +53,7 @@ specs/048-archive-roadmaps/
 ### Source Code (repository root)
 
 ```text
-src/Parley.Store/Migrations/013_roadmap_archive.sql   archived_utc column, deleted_roadmap_numbers table
+src/Parley.Store/Migrations/013_roadmap_archive.sql   archived_utc column, deleted_roadmaps table
 src/Parley.Store/RoadmapRepository.cs                 Archive/Restore/Delete; refusals in Edit, Confirm; list switch
 src/Parley.Store/RoadmapCheckRepository.cs            begin refuses an archived roadmap
 src/Parley.Core/                                      RoadmapSummary/Roadmap gain ArchivedUtc; IParleyBrokerClient +3

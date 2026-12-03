@@ -54,6 +54,7 @@ public sealed class RoadmapArchiveOverTheWireTests
         var edit = await operators.EditRoadmapAsync(
             new Wire.EditRoadmapRequest { Id = mistake, Revision = 1, Content = Plan("Renamed") }, cancellationToken: Ct);
         Assert.False(edit.Done);
+        Assert.Contains("Restore it first", edit.Problem, StringComparison.Ordinal);
 
         var restored = await operators.RestoreRoadmapAsync(new Wire.RoadmapRequest { Id = mistake }, cancellationToken: Ct);
         Assert.True(restored.Done, restored.Problem);

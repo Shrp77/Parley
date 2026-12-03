@@ -38,13 +38,13 @@ public abstract class RoadmapActModel(BrokerDirectory directory) : PageModel
     public Roadmap? Roadmap { get; private set; }
 
     /// <summary>Why the roadmap could not be read, or cannot take this act, so no form is offered.</summary>
-    public string? Problem { get; protected set; }
+    public string? Problem { get; private set; }
 
     /// <summary>Why the broker refused the act, shown above the form so the person can try again.</summary>
-    public string? Refusal { get; protected set; }
+    public string? Refusal { get; private set; }
 
     /// <summary>What happened, once it has.</summary>
-    public string? Outcome { get; protected set; }
+    public string? Outcome { get; private set; }
 
     /// <summary>The project's broker, for the act.</summary>
     protected BrokerDirectory Directory { get; } = directory;
@@ -116,6 +116,7 @@ public abstract class RoadmapActModel(BrokerDirectory directory) : PageModel
         if (!outcome.Value!.Done)
         {
             Refusal = outcome.Value.Problem;
+            Revision = roadmap.Revision;
 
             return Page();
         }
@@ -158,6 +159,8 @@ public abstract class RoadmapActModel(BrokerDirectory directory) : PageModel
         }
         else
         {
+            // On a GET, and again once a POST is refused: the page then shows the roadmap as it is now, so the revision
+            // it posts next is that one, as Edit does, rather than the stale one refused again and again.
             if (HttpMethods.IsGet(Request.Method))
             {
                 Revision = Roadmap.Revision;

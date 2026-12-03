@@ -332,13 +332,14 @@ public sealed class RoadmapRepository(SqliteConnection connection)
 
             origin = SameWords(proposal.Content, final) ? RoadmapOrigin.Proposed : RoadmapOrigin.Edited;
 
-            var number = await _connection.ExecuteScalarAsync<int>(
+            // Never a number or an identifier a roadmap has had, deleted or not (SPEC.md §5.7): every item's conversation
+            // name is derived from the number, and a surface holding a deleted roadmap open still names its identifier.
+            var (number, newId) = await _connection.QuerySingleAsync<(int Number, long Id)>(
                 new CommandDefinition(
-                    // Never a number a roadmap has had, deleted or not (SPEC.md §5.7): every item's conversation name is
-                    // derived from it.
                     """
-                    SELECT COALESCE(MAX(number), 0) + 1
-                      FROM (SELECT number FROM roadmaps UNION ALL SELECT number FROM deleted_roadmap_numbers);
+                    SELECT COALESCE(MAX(number), 0) + 1, COALESCE(MAX(id), 0) + 1
+                      FROM (SELECT number, id FROM roadmaps
+                            UNION ALL SELECT number, roadmap_id FROM deleted_roadmaps);
                     """,
                     transaction: scope.Transaction,
                     cancellationToken: cancellationToken)).ConfigureAwait(false);
@@ -346,12 +347,13 @@ public sealed class RoadmapRepository(SqliteConnection connection)
             roadmapId = await _connection.ExecuteScalarAsync<long>(
                 new CommandDefinition(
                     """
-                    INSERT INTO roadmaps (number, title, origin, proposer, origin_proposal, revision, created_utc, updated_utc)
-                    VALUES (@Number, @Title, @Origin, @Proposer, @Proposal, 1, @When, @When);
+                    INSERT INTO roadmaps (id, number, title, origin, proposer, origin_proposal, revision, created_utc, updated_utc)
+                    VALUES (@Id, @Number, @Title, @Origin, @Proposer, @Proposal, 1, @When, @When);
                     SELECT last_insert_rowid();
                     """,
                     new
                     {
+                        Id = newId,
                         Number = number,
                         final.Title,
                         Origin = OriginText(origin),
@@ -584,15 +586,20 @@ public sealed class RoadmapRepository(SqliteConnection connection)
         return new RoadmapChange(true, null, id, (int)current.Revision + 1, RoadmapOrigin.Edited);
     }
 
-    /// <summary>Lists the project's roadmaps.</summary>
+    /// <summary>Lists the project's roadmaps, leaving out the ones the person archived.</summary>
     /// <param name="cancellationToken">Cancels the read.</param>
-    /// <param name="archived">
-    /// Whether to list the archived ones instead. Left out, a list holds only roadmaps in the project's list, so a
-    /// proposal's title is never shown matching an archived one (SPEC.md §5.7).
-    /// </param>
     /// <returns>One summary per roadmap, in the order they were made.</returns>
-    public async Task<IReadOnlyList<RoadmapSummary>> ListAsync(
-        CancellationToken cancellationToken = default, bool archived = false) =>
+    /// <remarks>Archived ones are left out so a proposal's title is never shown matching one (SPEC.md §5.7).</remarks>
+    public Task<IReadOnlyList<RoadmapSummary>> ListAsync(CancellationToken cancellationToken = default) =>
+        ListCoreAsync(archived: false, cancellationToken);
+
+    /// <summary>Lists the roadmaps the person archived.</summary>
+    /// <param name="cancellationToken">Cancels the read.</param>
+    /// <returns>One summary per archived roadmap, in the order they were made.</returns>
+    public Task<IReadOnlyList<RoadmapSummary>> ListArchivedAsync(CancellationToken cancellationToken = default) =>
+        ListCoreAsync(archived: true, cancellationToken);
+
+    private async Task<IReadOnlyList<RoadmapSummary>> ListCoreAsync(bool archived, CancellationToken cancellationToken) =>
         [.. (await _connection.QueryAsync<SummaryRow>(
             new CommandDefinition(
                 """
@@ -717,7 +724,8 @@ public sealed class RoadmapRepository(SqliteConnection connection)
     /// <para>
     /// <b>One transaction.</b> Its checks go first, because <c>roadmap_checks</c> holds the roadmap without a cascade; a
     /// check whose merge was not sent is never sent, and the surface says so before the title is typed. The roadmap's
-    /// number is written to <c>deleted_roadmap_numbers</c>, so no later roadmap is given it and no item's conversation name
+    /// number and identifier are written to <c>deleted_roadmaps</c>, so no later roadmap is given either (a stale page's edit
+    /// would otherwise land on a new roadmap at the same identifier) and no item's conversation name
     /// is derived again. The items' reservations go with them; the conversations they began stay as ordinary ones.
     /// </para>
     /// </remarks>
@@ -769,7 +777,7 @@ public sealed class RoadmapRepository(SqliteConnection connection)
             new CommandDefinition(
                 """
                 DELETE FROM roadmap_checks WHERE roadmap_id = @Id;
-                INSERT INTO deleted_roadmap_numbers (number, deleted_utc) VALUES (@Number, @When);
+                INSERT INTO deleted_roadmaps (number, roadmap_id, deleted_utc) VALUES (@Number, @Id, @When);
                 DELETE FROM roadmaps WHERE id = @Id;
                 """,
                 new { Id = id, current.Number, When = ExchangeRow.FormatTimestamp(nowUtc) },

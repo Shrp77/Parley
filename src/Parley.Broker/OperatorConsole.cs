@@ -585,7 +585,7 @@ public sealed class OperatorConsole
     /// <param name="cancellationToken">Cancels the read.</param>
     /// <returns>One summary per archived roadmap.</returns>
     public Task<IReadOnlyList<RoadmapSummary>> ListArchivedRoadmapsAsync(CancellationToken cancellationToken = default) =>
-        _roadmaps.ListAsync(cancellationToken, archived: true);
+        _roadmaps.ListArchivedAsync(cancellationToken);
 
     /// <summary>Archives a roadmap (§10.2's <c>archive_roadmap</c>).</summary>
     /// <param name="id">The roadmap.</param>

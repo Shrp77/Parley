@@ -9,17 +9,21 @@
 ALTER TABLE roadmaps ADD COLUMN archived_utc TEXT
   CHECK (archived_utc IS NULL OR unixepoch(archived_utc) IS NOT NULL);
 
--- The numbers of deleted roadmaps. A roadmap's number is never reused (SPEC.md 5.7), because every item's conversation name
--- is derived from it, and a new roadmap's number is one more than the largest a roadmap has had, here or in this table.
-CREATE TABLE deleted_roadmap_numbers (
+-- Each deleted roadmap's number and identifier. Neither is given out again (SPEC.md 5.7). The number, because every item's
+-- conversation name is derived from it. The identifier, because a surface still holding the deleted roadmap open names it by
+-- identifier and revision, and a new roadmap at that identifier starts at revision 1 too, so a stale edit, revision or archive
+-- would land on it; SQLite gives a rowid table's next row the largest identifier plus one, which a delete of the newest frees.
+-- A new roadmap's number and identifier are each one more than the largest a roadmap has had, here or in this table.
+CREATE TABLE deleted_roadmaps (
   number       INTEGER PRIMARY KEY CHECK (number >= 1),
+  roadmap_id   INTEGER NOT NULL UNIQUE CHECK (roadmap_id >= 1),
   deleted_utc  TEXT    NOT NULL CHECK (unixepoch(deleted_utc) IS NOT NULL)
 ) STRICT;
 
--- For a writer that forgets: a deleted roadmap's number is never given to another.
-CREATE TRIGGER tr_a_deleted_roadmap_number_is_not_reused
+-- For a writer that forgets: a deleted roadmap's number or identifier is never given to another.
+CREATE TRIGGER tr_a_deleted_roadmap_is_not_reused
 BEFORE INSERT ON roadmaps
-WHEN EXISTS (SELECT 1 FROM deleted_roadmap_numbers WHERE number = NEW.number)
+WHEN EXISTS (SELECT 1 FROM deleted_roadmaps WHERE number = NEW.number OR roadmap_id = NEW.id)
 BEGIN
-  SELECT RAISE(ABORT, 'a deleted roadmap''s number is never used again');
+  SELECT RAISE(ABORT, 'a deleted roadmap''s number and identifier are never used again');
 END;
