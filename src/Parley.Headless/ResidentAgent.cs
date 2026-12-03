@@ -122,6 +122,48 @@ public sealed class ResidentAgent : IAsyncDisposable
     public BackgroundSnapshot Background => _background;
 
 
+    /// <summary>How many results the agent has given, of any turn: what <see cref="TurnSettledAsync"/> counts from.</summary>
+    public long ResultsGiven
+    {
+        get
+        {
+            lock (_ownLock)
+            {
+                return _results;
+            }
+        }
+    }
+
+    /// <summary>Waits until the agent gives a result after <paramref name="seen"/>, or its process ends.</summary>
+    /// <param name="seen">How many results it had given, from <see cref="ResultsGiven"/>, before the turn began.</param>
+    /// <param name="cancellationToken">Stops waiting.</param>
+    /// <returns>A task that completes when the agent has finished something since, or is gone.</returns>
+    /// <remarks>
+    /// <b>A turn that ran past its time is still running</b> (SPEC.md §11.6). The node stops waiting for its reply so
+    /// the stream stays in step, but the agent is left at work, and saying the turn had ended then read as the agent idle
+    /// while it worked: the person's graph hid it among the agents not working. Its end is said once this completes, when
+    /// the agent has answered or gone. No time bound: nothing times out, and a turn that never ends is still shown as one.
+    /// </remarks>
+    public async Task TurnSettledAsync(long seen, CancellationToken cancellationToken = default)
+    {
+        while (true)
+        {
+            Task changed;
+
+            lock (_ownLock)
+            {
+                if (_results > seen || _outputEnded)
+                {
+                    return;
+                }
+
+                changed = _owedChanged.Task;
+            }
+
+            await changed.WaitAsync(cancellationToken).ConfigureAwait(false);
+        }
+    }
+
     /// <summary>How long a turn the agent began on its own is waited for before it is reported timed out.</summary>
     /// <remarks>The node's patience with a turn it gave; a node sets it to the same.</remarks>
     public TimeSpan OwnTurnPatience { get; set; } = TimeSpan.FromMinutes(20);
@@ -817,6 +859,9 @@ public sealed class ResidentAgent : IAsyncDisposable
         {
             _results++;
 
+            // Whoever waits for the agent to finish a turn that ran out of time is woken by every result (TurnSettledAsync).
+            OwedChanged();
+
             if (_reply is { } reply && (!own || _initWhileHeld))
             {
                 // The waiting given turn's reply, or the turn of the agent's own its prompt was folded into. Read here
@@ -914,6 +959,9 @@ public sealed class ResidentAgent : IAsyncDisposable
 
         try
         {
+            // What its end is counted from, should it run past the patience (TurnSettledAsync).
+            var seen = ResultsGiven;
+
             Notify(w => w.TurnBegan(began));
 
             TurnOutcome outcome;
@@ -930,6 +978,14 @@ public sealed class ResidentAgent : IAsyncDisposable
                     Completed: false, IsError: false, StopReason: null,
                     _clock.GetElapsedTime(started), CostUsd: 0, ModelTurns: 0,
                     PermissionDenials: 0, TimedOut: true, ProcessDied: false);
+
+                // The agent is let go so a given turn is not held up behind it, but it is still at work: its end is said once
+                // its result comes or its process ends, never at the patience (TurnSettledAsync's remarks).
+                // Not on this turn's own ending, which nothing completes once the agent is let go and another turn holds it: on
+                // the next result the agent gives, whichever turn it ends, or its process's end.
+                _ = EndWhenSettledAsync(seen, began, outcome);
+
+                return;
             }
 
             Notify(w => w.TurnEnded(began, outcome));
@@ -965,6 +1021,18 @@ public sealed class ResidentAgent : IAsyncDisposable
                 }
             }
         }
+    }
+
+    /// <summary>Says a turn of the agent's own that ran past the patience has ended, once the agent has finished.</summary>
+    /// <param name="seen">The results it had given when the turn began.</param>
+    /// <param name="began">When the turn began, which pairs the end with its start.</param>
+    /// <param name="outcome">How it is reported: timed out.</param>
+    /// <returns>A task that completes when the end has been queued.</returns>
+    private async Task EndWhenSettledAsync(long seen, DateTimeOffset began, TurnOutcome outcome)
+    {
+        await TurnSettledAsync(seen).ConfigureAwait(false);
+
+        Notify(w => w.TurnEnded(began, outcome));
     }
 
     /// <summary>Queues one call to whoever watches, so calls are made in order and never on the pump.</summary>

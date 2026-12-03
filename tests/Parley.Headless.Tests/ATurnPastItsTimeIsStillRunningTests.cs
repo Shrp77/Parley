@@ -1,0 +1,103 @@
+using Parley.Core;
+using Xunit;
+
+namespace Parley.Headless.Tests;
+
+/// <summary>
+/// A turn that runs past the node's patience is still the agent at work, so its end is said once the agent answers or goes,
+/// never at the patience (SPEC.md §11.6).
+/// </summary>
+/// <remarks>
+/// Said at the patience, the broker read the agent as idle while it worked, and the person's graph hid it among the agents
+/// not working (exchange #104 in the project's own history).
+/// </remarks>
+[Integration]
+public sealed class ATurnPastItsTimeIsStillRunningTests : IDisposable
+{
+    private static readonly TimeSpan Short = TimeSpan.FromSeconds(20);
+
+    private const string Init = """{"type":"system","subtype":"init","session_id":"s"}""";
+
+    private const string Started = """{"type":"result","subtype":"success","is_error":false,"result":"STARTED","num_turns":1,"total_cost_usd":1,"permission_denials":[]}""";
+
+    private const string PeerDone = """{"type":"result","subtype":"success","is_error":false,"result":"PEER","num_turns":1,"total_cost_usd":2,"permission_denials":[],"origin":{"kind":"peer","from":"a1","name":"general-purpose"}}""";
+
+    private readonly string _workspace =
+        Path.Combine(Path.GetTempPath(), "parley-overrun-" + Guid.NewGuid().ToString("N"));
+
+    public ATurnPastItsTimeIsStillRunningTests() => Directory.CreateDirectory(_workspace);
+
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    public void Dispose()
+    {
+        try
+        {
+            Directory.Delete(_workspace, recursive: true);
+        }
+        catch (IOException)
+        {
+        }
+    }
+
+    [Fact]
+    public async Task A_turn_of_the_agents_own_past_its_patience_is_said_to_end_only_when_its_result_comes()
+    {
+        // A sub-agent hands back and the runner begins a turn of its own, which runs for five seconds against one of patience.
+        var template = StubRunner.Scripted(_workspace, [Started, StubRunner.Pause(1), Init, StubRunner.Pause(5), PeerDone]);
+
+        var began = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var ended = new TaskCompletionSource<TurnOutcome>(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        await using var agent = ResidentAgent.Start(
+            AgentName.Create("billing@test"), InvocationCommand.Parse(template), _workspace, TimeProvider.System);
+
+        agent.OwnTurnPatience = TimeSpan.FromSeconds(1);
+        agent.Watch(new OwnWork(
+            _ =>
+            {
+                began.TrySetResult();
+                return Task.CompletedTask;
+            },
+            (_, outcome) =>
+            {
+                ended.TrySetResult(outcome);
+                return Task.CompletedTask;
+            },
+            _ => Task.CompletedTask));
+
+        Assert.Equal("STARTED", (await agent.TakeTurnAsync("1", Short, Ct)).Reply);
+
+        await began.Task.WaitAsync(Short, Ct);
+
+        // Well past the patience, and well before the result: still running.
+        await Task.Delay(TimeSpan.FromSeconds(3), Ct);
+        Assert.False(ended.Task.IsCompleted, "the turn was said to end at the patience while the agent still worked");
+
+        var own = await ended.Task.WaitAsync(Short, Ct);
+
+        Assert.True(own.TimedOut, own.Describe());
+    }
+
+    [Fact]
+    public async Task A_given_turn_past_its_time_settles_when_the_late_reply_comes()
+    {
+        await using var agent = ResidentAgent.Start(
+            AgentName.Create("billing@test"),
+            InvocationCommand.Parse(StubRunner.Answering(_workspace, delaySeconds: 4)),
+            _workspace,
+            TimeProvider.System);
+
+        var seen = agent.ResultsGiven;
+        var abandoned = await agent.TakeTurnAsync("go", TimeSpan.FromMilliseconds(300), Ct);
+
+        Assert.True(abandoned.TimedOut, abandoned.Describe());
+
+        var settled = agent.TurnSettledAsync(seen, Ct);
+
+        await Task.Delay(TimeSpan.FromSeconds(1), Ct);
+        Assert.False(settled.IsCompleted, "the turn settled before the agent answered");
+
+        await settled.WaitAsync(Short, Ct);
+    }
+}

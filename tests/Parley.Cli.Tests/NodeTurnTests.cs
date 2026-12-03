@@ -112,6 +112,30 @@ public sealed class NodeTurnTests : IDisposable
         // It is launched with the protocol's own arguments appended, which `dotnet --info` will
         // not accept, so it exits at once. All this test needs of it is that it has stopped. "At once" is the time a
         // dotnet host takes to start, which on a busy runner has exceeded five seconds, so up to thirty are allowed.
+        for (var i = 0; i < 100 && dead.IsAlive; i++)
+        {
+            await Task.Delay(50, Ct);
+        }
+
+        // Ended from outside when it has not gone by itself, which is what a process that died is: twice a loaded Windows
+        // runner kept the host up past thirty seconds (PR #123, PR #127), and waiting longer only moves the line.
+        if (dead.IsAlive)
+        {
+            try
+            {
+                using var process = System.Diagnostics.Process.GetProcessById(dead.ProcessId);
+                process.Kill(entireProcessTree: true);
+            }
+            catch (ArgumentException)
+            {
+                // It went between the look and the kill.
+            }
+            catch (InvalidOperationException)
+            {
+                // The same, seen by the process object.
+            }
+        }
+
         for (var i = 0; i < 600 && dead.IsAlive; i++)
         {
             await Task.Delay(50, Ct);
