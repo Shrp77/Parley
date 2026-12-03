@@ -54,7 +54,8 @@ public static class CoordinatorWords
     /// <summary>What the check page says with no coordinator named.</summary>
     public const string NoCoordinator =
         "This project has no coordinator, so the answers are not merged by themselves. Merge them by hand from the check, "
-        + "or name a coordinator on an agent's page.";
+        + "or name a coordinator: on the web, in the Coordinator column of the project's Agents list; in the terminal, from an "
+        + "agent's row menu.";
 
     /// <summary>How a check stands, in one line.</summary>
     /// <param name="check">The check.</param>

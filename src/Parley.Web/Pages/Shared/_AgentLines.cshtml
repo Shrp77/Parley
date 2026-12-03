@@ -34,6 +34,40 @@
         </span>
     }
 
+    // The project's Agents grid only: one click names this agent the project's coordinator, or, on the coordinator's own
+    // row, stops it being one (the owner's request, 2026-12-03). The buttons belong to the form beside the grid, which
+    // sits outside what the page refreshes, because a form's antiforgery token differs at every render. Each says which way
+    // it goes, so a page drawn before somebody else changed the coordinator cannot turn a click into the opposite act.
+    void Coordinator(Parley.Core.AgentName who, AgentRow? row, string project)
+    {
+        <span role="cell" class="coordinator-cell">
+            @if (!Model.CoordinatorKnown)
+            {
+                <span class="faint" title="The coordinator could not be read, so it cannot be changed here.">?</span>
+            }
+            else if (row is null)
+            {
+                @* Only this machine knows it, or it is in other projects only: nothing to name here. *@
+            }
+            else if (row.Coordinates)
+            {
+                <button type="submit" form="coordinator-pick" name="Uncoordinate" value="@who.Value" class="coordinator-on"
+                        title="@who.Role is the coordinator of @project. Click to stop it being one."
+                        aria-label="@who.Role is the coordinator of @project. Stop it being one">
+                    <span class="icon" aria-hidden="true">check</span>
+                </button>
+            }
+            else if (row.Agent.Status != Parley.Core.AgentStatus.Retired)
+            {
+                <button type="submit" form="coordinator-pick" name="Coordinate" value="@who.Value" class="coordinator-off"
+                        title="Make @who.Role the coordinator of @project. @Parley.Client.Rendering.CoordinatorWords.WhatItDoes"
+                        aria-label="Make @who.Role the coordinator of @project">
+                    <span class="icon" aria-hidden="true">check</span>
+                </button>
+            }
+        </span>
+    }
+
     void Line(AgentLine line)
     {
         var who = line.Name;
@@ -61,6 +95,10 @@
             @* The state as a mark in a badge, its words beside it. On a phone the words are the badge's tooltip, and the row
                opens to say the state in words. *@
             <span role="cell" class="state-cell"><span class="state-mark @AgentStateMark.Tint(mark)" title="@words" aria-hidden="true">@mark</span><span class="state-words">@words</span></span>
+            @if (Model.CoordinatorOf is { } project)
+            {
+                Coordinator(who, line.Rows.FirstOrDefault(row => string.Equals(row.Project, project, StringComparison.Ordinal)), project);
+            }
         </summary>
         <div class="dgrid-detail">
             <dl class="facts">
@@ -108,6 +146,11 @@
                 }
             </span>
             <span role="cell" class="state-cell"><span class="state-mark" title="@words" aria-hidden="true">–</span><span class="state-words">@words</span></span>
+            @if (Model.CoordinatorOf is not null)
+            {
+                @* No broker lists it, so it cannot be named. *@
+                <span role="cell" class="coordinator-cell"></span>
+            }
         </div>
         </div>
     }

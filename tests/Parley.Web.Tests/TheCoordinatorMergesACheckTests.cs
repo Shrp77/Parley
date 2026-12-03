@@ -359,6 +359,88 @@ public sealed class TheCoordinatorMergesACheckTests
         Assert.True(orders < billing ? mark > orders && mark < billing : mark > orders, "the mark is not on orders' row");
     }
 
+    private static readonly Uri ProjectAgents = new($"/?tab=agents&project={RoadmapConsole.Project}", UriKind.Relative);
+
+    private static readonly Uri ProjectAgentTable =
+        new($"/?tab=agents&project={RoadmapConsole.Project}&handler=AgentTable", UriKind.Relative);
+
+    private static readonly Uri CoordinatorPost = new("/?handler=Coordinator", UriKind.Relative);
+
+    [Fact]
+    public async Task The_projects_Agents_grid_has_a_Coordinator_column_that_names_or_clears_with_one_click()
+    {
+        using var console = Console(coordinator: "orders@test");
+        using var client = console.CreateClient();
+
+        var page = await client.GetStringAsync(ProjectAgents, Ct);
+        var table = await client.GetStringAsync(ProjectAgentTable, Ct);
+
+        Assert.Contains(">Coordinator</span>", page, StringComparison.Ordinal);
+        Assert.Contains("id=\"coordinator-pick\"", page, StringComparison.Ordinal);
+        Assert.Contains($"name=\"CoordinatorProject\" value=\"{RoadmapConsole.Project}\"", page, StringComparison.Ordinal);
+
+        // Each cell says which way it goes: the coordinator's row clears, every other agent's row names.
+        Assert.Contains("form=\"coordinator-pick\" name=\"Uncoordinate\" value=\"orders@test\"", table, StringComparison.Ordinal);
+        Assert.Contains("form=\"coordinator-pick\" name=\"Coordinate\" value=\"billing@test\"", table, StringComparison.Ordinal);
+        Assert.DoesNotContain("name=\"Coordinate\" value=\"orders@test\"", table, StringComparison.Ordinal);
+        Assert.Empty(console.Broker.CoordinatorsSet);
+    }
+
+    [Fact]
+    public async Task All_Agents_has_no_Coordinator_column_because_a_coordinator_is_one_projects()
+    {
+        using var console = Console(coordinator: "orders@test");
+        using var client = console.CreateClient();
+
+        var page = await client.GetStringAsync(new Uri("/?tab=agents", UriKind.Relative), Ct);
+        var table = await client.GetStringAsync(new Uri("/?tab=agents&handler=AgentTable", UriKind.Relative), Ct);
+
+        Assert.DoesNotContain("coordinator-pick", page, StringComparison.Ordinal);
+        Assert.DoesNotContain("coordinator-pick", table, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_click_in_the_Coordinator_column_names_the_agent_and_returns_to_the_projects_Agents()
+    {
+        using var console = Console(coordinator: "orders@test");
+        using var client = console.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+
+        using var posted = await client.PostAsync(
+            CoordinatorPost,
+            new FormUrlEncodedContent(new Dictionary<string, string>
+            {
+                ["__RequestVerificationToken"] = TokenIn(await client.GetStringAsync(ProjectAgents, Ct)),
+                ["CoordinatorProject"] = RoadmapConsole.Project,
+                ["Coordinate"] = "billing@test",
+            }),
+            Ct);
+
+        Assert.Equal(HttpStatusCode.Redirect, posted.StatusCode);
+        Assert.Contains($"project={RoadmapConsole.Project}", posted.Headers.Location?.OriginalString, StringComparison.Ordinal);
+        Assert.Equal("billing@test", Assert.Single(console.Broker.CoordinatorsSet).Agent);
+    }
+
+    [Fact]
+    public async Task A_click_on_a_check_drawn_before_somebody_else_was_named_unnames_nobody()
+    {
+        using var console = Console(coordinator: "billing@test");
+        using var client = console.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+
+        using var posted = await client.PostAsync(
+            CoordinatorPost,
+            new FormUrlEncodedContent(new Dictionary<string, string>
+            {
+                ["__RequestVerificationToken"] = TokenIn(await client.GetStringAsync(ProjectAgents, Ct)),
+                ["CoordinatorProject"] = RoadmapConsole.Project,
+                ["Uncoordinate"] = "orders@test",
+            }),
+            Ct);
+
+        Assert.Equal(HttpStatusCode.Redirect, posted.StatusCode);
+        Assert.Empty(console.Broker.CoordinatorsSet);
+        Assert.Equal("billing@test", console.Broker.Coordinator);
+    }
+
     [Fact]
     public async Task Clearing_it_clears_only_the_agent_the_page_named()
     {
