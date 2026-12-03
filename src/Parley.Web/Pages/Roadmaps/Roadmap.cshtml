@@ -43,10 +43,8 @@ else if (Model.Roadmap is { } roadmap && Model.Standing is { } standing)
                         {
                             <span class="between">@(check.HasOpenExchange ? "some have not answered yet" : "everyone asked has answered")</span>
                         }
-                        @if (held is not { MergedExchange: not null })
-                        {
-                            <a class="button quiet" href="/Roadmaps/Merge?project=@Model.Project&amp;id=@roadmap.Id&amp;from=@check.Id">Turn the answers into a proposal</a>
-                        }
+                        @* Offered whatever the coordinator did: the person may always merge by hand, with any agent (FR-013). *@
+                        <a class="button quiet" href="/Roadmaps/Merge?project=@Model.Project&amp;id=@roadmap.Id&amp;from=@check.Id">Turn the answers into a proposal</a>
                     </li>
                 }
             </ul>

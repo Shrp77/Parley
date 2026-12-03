@@ -202,7 +202,9 @@ public sealed class TheCoordinatorMergesACheckTests
 
         Assert.DoesNotContain("the answers now", merge, StringComparison.Ordinal);
         Assert.Contains("exchange #40", roadmap, StringComparison.Ordinal);
-        Assert.DoesNotContain($"from={Check}", roadmap, StringComparison.Ordinal);
+
+        // Merging by hand, with any agent, stays offered.
+        Assert.Contains($"from={Check}", roadmap, StringComparison.Ordinal);
     }
 
     [Fact]
