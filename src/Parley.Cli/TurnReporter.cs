@@ -77,9 +77,20 @@ internal sealed class TurnReporter(Wire.Nodes.NodesClient nodes, string machine,
     /// same agent would otherwise be reported as starting early, and its end — the start plus the time it ran — would
     /// land before the work it took, so a stop on a refused permission would never be flagged. A
     /// turn that never began, cancelled while it queued, is reported not at all.
+    /// <para>
+    /// <b>A turn that ran out of time is reported ended only once <paramref name="settled"/> says the agent finished</b>
+    /// (SPEC.md §11.6). The node stops waiting for its reply, but the agent is still at work; reporting the end then read
+    /// as the agent idle while it worked, and the person's graph hid it among the agents not working.
+    /// </para>
     /// </remarks>
+    /// <param name="settled">
+    /// For a turn that ran out of time, a task that completes once the agent has really finished, or null to report the end
+    /// at once.
+    /// </param>
     internal async Task<TurnOutcome> RunAsync(
-        Parley.Core.AgentName agent, Func<Func<Task>, Task<TurnOutcome>> turn)
+        Parley.Core.AgentName agent,
+        Func<Func<Task>, Task<TurnOutcome>> turn,
+        Func<TurnOutcome, Task?>? settled = null)
     {
         ArgumentNullException.ThrowIfNull(turn);
 
@@ -109,6 +120,18 @@ internal sealed class TurnReporter(Wire.Nodes.NodesClient nodes, string machine,
         {
             if (began is { } started)
             {
+                if (outcome is { TimedOut: true } late && settled?.Invoke(late) is { } settling)
+                {
+                    try
+                    {
+                        await settling.ConfigureAwait(false);
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        // The node is stopping: the end is said now, as it was before, rather than never.
+                    }
+                }
+
                 await ReportEndAsync(agent, started, outcome).ConfigureAwait(false);
             }
         }
@@ -381,10 +404,14 @@ internal sealed class TurnReporter(Wire.Nodes.NodesClient nodes, string machine,
     /// <param name="reporter">The reporter, or null.</param>
     /// <param name="asked">The name the asking project gave the agent, which the turn is reported under.</param>
     /// <param name="turn">The turn, handed what to call once it actually begins.</param>
+    /// <param name="settled">For a turn that ran out of time, what completes once the agent has really finished.</param>
     /// <returns>What the turn came to.</returns>
     internal static Task<TurnOutcome> Run(
-        TurnReporter? reporter, Parley.Core.AgentName asked, Func<Func<Task>, Task<TurnOutcome>> turn) =>
-        reporter is null ? turn(static () => Task.CompletedTask) : reporter.RunAsync(asked, turn);
+        TurnReporter? reporter,
+        Parley.Core.AgentName asked,
+        Func<Func<Task>, Task<TurnOutcome>> turn,
+        Func<TurnOutcome, Task?>? settled = null) =>
+        reporter is null ? turn(static () => Task.CompletedTask) : reporter.RunAsync(asked, turn, settled);
 
     private static string Stamp(DateTimeOffset value) =>
         value.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture);
