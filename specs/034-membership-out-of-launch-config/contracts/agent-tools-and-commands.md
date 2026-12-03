@@ -1,6 +1,6 @@
 # Contract: what agents and people see
 
-No wire message names a project (FR-007). The only wire change here removes `RefreshAgent` (FR-012a), which takes protocol 0.14.
+No wire message names a project (FR-007). The wire changes twice here (FR-012a): `RefreshAgent` is removed, and the waiting answer's `Notice` gains `move_notices_waiting`. The protocol is 0.24.
 
 ## Agent tools
 
@@ -10,7 +10,8 @@ Every tool below gains an optional `project`.
 |---|---|---|
 | `parley_inbox` | That project | Collects from each, up to one collection's limit in all. What did not fit stays waiting and is counted |
 | `parley_agents` | That project | Lists each, labelled |
-| `parley_request`, `parley_clarify`, `parley_result`, `parley_conclude`, `parley_propose_roadmap` | That project | Refused |
+| `parley_request`, `parley_clarify`, `parley_result`, `parley_conclude`, `parley_propose_roadmap`, `parley_describe_background` | That project | Refused |
+| `parley_read_exchange`, `parley_search_history` | That project | Refused |
 | `parley_file_place`, `_fetch`, `_list`, `_remove` | That project | Refused |
 
 Rules:
@@ -33,7 +34,7 @@ parley enroll <folder> [--name <role>]              Enrol a checkout. No project
 parley enroll <folder> --into <project>             Add to a project. Enrols first if not enrolled.
            [--broker <address>]                     Reached by address; its registry must agree.
 parley enroll <folder> --leave <project>            Withdraw this machine from one project.
-parley enroll --rename <folder> --name <role>       Rename in the registry. Effective at next attach.
+parley enroll --rename <folder> --name <role>       Rename in the registry. Effective at next start.
 parley enroll --forget <folder>                     Remove from the registry; refused while included.
 parley enroll --move                                Show the plan for this machine. Changes nothing.
 parley enroll --move --apply                        Do it.

@@ -49,7 +49,7 @@ A person enrols a checkout once, which gives the agent one name and puts it in t
 1. **Given** a checkout, **When** a person enrols it, **Then** it is in the registry, in no project, and no project had to be named.
 2. **Given** an enrolled agent, **When** a person adds it to a project, **Then** they pick it from the registry and are not asked for its name or folder.
 3. **Given** an agent in two projects, **When** either project's roster is read, **Then** it has the same name in both.
-4. **Given** a person renames the agent in the registry, **When** it next attaches to each of its projects, **Then** it is renamed in each, with nothing it said or was asked lost.
+4. **Given** a person renames the agent in the registry, **When** it next starts and attaches to each of its projects, **Then** it is renamed in each, with nothing it said or was asked lost.
 5. **Given** a name another checkout on this machine holds in the registry, **When** a person enrols with that name, **Then** it is refused and names the holder.
 6. **Given** an agent is removed from one project, **When** the registry is read, **Then** it is still enrolled and still in its other projects.
 

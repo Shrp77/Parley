@@ -4,7 +4,7 @@ Evidence labels: **measured** was run or counted, **read** comes from this repos
 
 ## R1. A renamed server entry in the client
 
-**Decision**: The entry is named `parley`. The move scans each repository's `.claude/settings.json` and `.claude/settings.local.json`, and the person's `~/.claude/settings.json`, for rules and approvals naming old entries. It reports them and does not edit them. It stops a repository's move if `parley` is listed in `disabledMcpjsonServers`.
+**Decision**: The entry is named `parley`. The move scans each repository's `.claude/settings*.json` and the person's `~/.claude/settings.json` for permission rules naming old entries, and reports them without editing them. Server approvals are different: the move renames them in the repository's `.claude/settings.local.json` and in the folder's entry in `~/.claude.json` (the owner, 2026-12-01; see R10, "Server approvals are renamed"). Approvals in any other settings file are reported, not edited. It stops a repository's move if `parley` is listed in `disabledMcpjsonServers`.
 
 **Rationale**:
 - **docs**: Permission rules match by server name (`mcp__<server>__*`), so a rule for `parley-acme` stops matching. `mcp__parley*` is not a documented allow form, so old rules cannot be written to survive.
@@ -39,7 +39,7 @@ The design stands: a node-started agent loads its tools from one plain entry.
 
 ## R3. What a project's store row must hold
 
-**Decision**: No schema change. The row stays as it is at schema 6, and nothing is enrolled through it. This is plainer than "short row", the phrase given to the owner when choosing where the registry lives, and it should be corrected with them.
+**Decision**: No schema change. The row stays as it is (schema 11 today), and nothing is enrolled through it. This is plainer than "short row", the phrase given to the owner when choosing where the registry lives, and it should be corrected with them.
 
 **Rationale** (**read**, `001_initial.sql` and later migrations):
 
@@ -56,7 +56,7 @@ The design stands: a node-started agent loads its tools from one plain entry.
 
 Dropping a column is a table rebuild on live stores to save a few text fields, so it is not worth doing here. What goes away is real anyway: enrolment no longer writes per-project names and lines into repositories, and nothing reads a project's row to learn how to start an agent.
 
-**Alternatives**: migration 007 dropping `workspace`, `session_ref` and `adapter_config` (rejected here; can follow by itself).
+**Alternatives**: a later migration dropping `workspace`, `session_ref` and `adapter_config` (rejected here; can follow by itself).
 
 ## R4. Node shape
 
@@ -149,7 +149,8 @@ exits 3 when something needs moving, so the install scripts can tell without rea
 command, the installed one, after the version check and before anything starts again.
 
 **How it writes** (**read**, `Move.cs`): for one repository, under the root's lock, it holds the registry and then the file
-with a shared handle, which every other writer's exclusive hold is refused by on both platforms, decides again from what
+with a shared handle (`ReadWrite` and `Delete` sharing, as every hold here is), after taking the registry's lock file
+(`Enrolment.LockAsync`, the one exclusive open, which is what keeps every other writer out), decides again from what
 the two hold, writes the registry by writing a sibling and replacing it, and then the file the same way. A move stopped
 between the two is finished by a rerun: the file still names projects, the registry already holds them, and an inclusion
 the registry holds is kept as it is, so nothing is doubled and a line accepted in between survives

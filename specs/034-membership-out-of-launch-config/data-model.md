@@ -1,6 +1,6 @@
 # Data model: Project membership leaves the launch configuration
 
-Nothing changes in a project's store: schema 6 stays (`research.md` R3). Everything here is in files.
+Nothing changes in a project's store: schema 11 stays (`research.md` R3). Everything here is in files.
 
 ## A repository's `.mcp.json`
 

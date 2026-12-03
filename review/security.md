@@ -73,7 +73,7 @@ Check a change against each; a new page or a new path lookup must keep all of th
   with the folder flipping to a link to a share during the create, Windows itself (pid 4) still dialled the share in
   three runs of four, most likely a file-system filter resolving the new file's name again by path (2026-11-09;
   owner, 2026-11-10: recorded, not blocking; staging the file in Parley's own folder and moving it into place, with the
-  other remaining check-then-lookup places, is a follow-up feature after 035). The walk refuses a relative link reached after a junction, since Windows
+  other remaining check-then-lookup places, is a follow-up feature after 035). Feature 034 adds two of the same class, recorded low: `LocalOpen.Publish`, after its handle-relative create of a new file, lists the folder for leftovers and moves the file into place by path, so a folder flipped to a link to a share mid-publish can dial (one call in about 20,000 did); and the move lists a repository's `.claude` folder by path after checking it, though every file it then reads goes through the opener. A file `Publish` replaces while it is held is safe: Windows will not rename a folder with a file open inside it. The walk refuses a relative link reached after a junction, since Windows
   resolves it from the path as reached. Each part's long name is read from its handle,
   so a short (8.3) spelling is judged as the folder it is. Off Windows a share is a
   mount and following a link to one offers no sign-in, so the walk is kept and the open is ordinary, except that a file
