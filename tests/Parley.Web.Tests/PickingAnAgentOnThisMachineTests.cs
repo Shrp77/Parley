@@ -13,7 +13,7 @@ namespace Parley.Web.Tests;
 
 /// <summary>
 /// Including an agent already on this machine in a project, from the web console (feature 034, T035 and T035a): All Agents
-/// offers each one <i>Include in a project</i>, and a project's Register panel offers <i>Pick an agent already on this
+/// draws each one as a row to tick and add to a project, and a project's Register panel offers <i>Pick an agent already on this
 /// machine</i>.
 /// </summary>
 /// <remarks>
@@ -87,33 +87,25 @@ public sealed class PickingAnAgentOnThisMachineTests : IDisposable
         client.GetStringAsync(new Uri(path, UriKind.Relative), TestContext.Current.CancellationToken);
 
     [Fact]
-    public async Task All_agents_offers_each_one_on_this_machine_to_include_in_a_project_it_is_not_in()
+    public async Task All_agents_draws_each_one_on_this_machine_as_a_row_to_tick()
     {
         var registry = await File.ReadAllTextAsync(Registry, TestContext.Current.CancellationToken);
 
         using var console = new RootConsole(_root);
         using var client = console.CreateClient();
 
-        var page = await GetAsync(client, "/?tab=agents");
+        // No broker lists it, so it is this machine's row: ticked, it can be added to a project from the bar.
+        var lines = await GetAsync(client, "/?tab=agents&handler=AgentTable");
+        var name = "network@" + MachineName.Current;
 
-        Assert.Contains("On this machine", page, StringComparison.Ordinal);
-        Assert.Contains("network", page, StringComparison.Ordinal);
-        Assert.Contains("Include in a project", page, StringComparison.Ordinal);
-        Assert.Contains($"name=\"agent\" value=\"{Network}\"", page, StringComparison.Ordinal);
+        Assert.Contains($"data-agent=\"{name}\" data-local", lines, StringComparison.Ordinal);
+        Assert.Contains($"name=\"agent\" value=\"{name}\" form=\"agent-pick\"", lines, StringComparison.Ordinal);
+        Assert.Contains("<span class=\"project-chip\">beta</span>", lines, StringComparison.Ordinal);
+        Assert.Contains("Not started yet", lines, StringComparison.Ordinal);
 
-        // Only the project it is not in already is offered. Read from its own chooser: the page's filter lists every project.
-        var from = page.IndexOf($"id=\"include-{Network}\"", StringComparison.Ordinal);
-
-        Assert.True(from >= 0, "no project chooser for the agent");
-
-        var chooser = page[from..page.IndexOf("</select>", from, StringComparison.Ordinal)];
-
-        Assert.Contains("<option value=\"alpha\">", chooser, StringComparison.Ordinal);
-        Assert.DoesNotContain("<option value=\"beta\">", chooser, StringComparison.Ordinal);
-
-        // An entry that cannot be used is a row naming its identity and why, never a gap.
-        Assert.Contains(Broken, page, StringComparison.Ordinal);
-        Assert.Contains("Cannot be used", page, StringComparison.Ordinal);
+        // An entry that cannot be used is said with its identity and why, never a gap.
+        Assert.Contains(Broken, lines, StringComparison.Ordinal);
+        Assert.Contains("cannot be used", lines, StringComparison.Ordinal);
 
         Assert.Equal(registry, await File.ReadAllTextAsync(Registry, TestContext.Current.CancellationToken));
     }

@@ -7,6 +7,7 @@ using Parley.Client.Rendering;
 using Parley.Client.Seating;
 using Parley.Client.Views;
 using Parley.Setup;
+using Parley.Web.Pages.Shared;
 using Parley.Web.Seating;
 
 namespace Parley.Web.Pages;
@@ -68,13 +69,55 @@ public sealed record AgentLine(AgentName Name, IReadOnlyList<AgentRow> Rows)
 /// <param name="Problem">Why, in the broker's own words.</param>
 public sealed record UnreadProject(string Project, string? Problem);
 
+/// <summary>An agent enrolled on this machine that no project's broker lists: in no project yet, or not started in one.</summary>
+/// <param name="Name">Its name, the role this machine's registry gives it at this machine.</param>
+/// <param name="Projects">The projects this machine's registry includes it in, which may be none.</param>
+/// <remarks>
+/// A row of the grid like any other (the owner, exchange #91: every agent a row), so it can be ticked and included in a
+/// project from the same bar. It has no state a broker reported, so it is never drawn with one.
+/// </remarks>
+public sealed record LocalAgent(AgentName Name, IReadOnlyList<string> Projects);
+
 /// <summary>The agents grid: a line for each agent, and the projects that could not be read.</summary>
 /// <param name="Lines">The agents the filters leave in.</param>
 /// <param name="Unread">The projects whose registry could not be read, so their agents are not known.</param>
-/// <param name="ByName">Whether to list them A to Z rather than grouped by what they are doing.</param>
+/// <param name="ByName">Whether to list them A to Z rather than by what they are doing.</param>
 /// <param name="Unlisted">Whether the look at the projects that chose which to read left one or more out because they could not
 /// be read, taken from the same look as the projects read.</param>
-public sealed record AgentTable(IReadOnlyList<AgentLine> Lines, IReadOnlyList<UnreadProject> Unread, bool ByName = false, bool Unlisted = false);
+/// <param name="Local">This machine's enrolled agents that no broker read lists, which the filters leave in.</param>
+/// <param name="Unusable">Each entry in this machine's registry that cannot be used, with why.</param>
+public sealed record AgentTable(
+    IReadOnlyList<AgentLine> Lines,
+    IReadOnlyList<UnreadProject> Unread,
+    bool ByName = false,
+    bool Unlisted = false,
+    IReadOnlyList<LocalAgent>? Local = null,
+    IReadOnlyList<RegisteredAgent>? Unusable = null)
+{
+    /// <summary>Every row, in the order the grid draws them: by state, then name; or A to Z.</summary>
+    /// <remarks>
+    /// One flat list (the owner, exchange #91): by state is an order, not sections. An agent only this machine knows has no
+    /// reported state, so by state it comes last.
+    /// </remarks>
+    public IReadOnlyList<(AgentLine? Line, LocalAgent? Local)> Rows
+    {
+        get
+        {
+            var local = (Local ?? []).Select(agent => (Line: (AgentLine?)null, Local: (LocalAgent?)agent, Rank: int.MaxValue, Name: agent.Name));
+            var lines = Lines.Select(line => (Line: (AgentLine?)line, Local: (LocalAgent?)null, Rank: line.Best.Now.Rank, line.Name));
+            var all = lines.Concat(local);
+
+            var ordered = ByName
+                ? all.OrderBy(row => row.Name.Role, StringComparer.Ordinal).ThenBy(row => row.Name.Machine, StringComparer.Ordinal)
+                : all.OrderBy(row => row.Rank)
+                    .ThenBy(row => row.Line is { } line ? AgentStateMark.Order(line.Best.Now.Mark) : int.MaxValue)
+                    .ThenBy(row => row.Name.Role, StringComparer.Ordinal)
+                    .ThenBy(row => row.Name.Machine, StringComparer.Ordinal);
+
+            return [.. ordered.Select(row => (row.Line, row.Local))];
+        }
+    }
+}
 
 /// <summary>One exchange a stalled agent owes, as Held-up work lists it.</summary>
 /// <param name="Item">The exchange.</param>
@@ -207,11 +250,11 @@ public sealed class IndexModel(BrokerDirectory directory, SeatBook seats) : Page
     [BindProperty(SupportsGet = true)]
     public string? State { get; set; }
 
-    /// <summary>Agents: <c>name</c> to list them A to Z; anything else groups them by what they are doing.</summary>
+    /// <summary>Agents: <c>name</c> to list them A to Z; anything else orders them by what they are doing.</summary>
     /// <remarks>
-    /// Feature 042, the person's feedback: grouped by state, each state a section that opens, is how somebody sees at a
-    /// glance what is working and what is stopped; A to Z is how they find one. In the address, so it works with no script
-    /// and the page's own refresh keeps it.
+    /// Feature 042, the person's feedback: by state is how somebody sees at a glance what is working and what is stopped;
+    /// A to Z is how they find one. Both are one flat list of rows (the owner, exchange #91). In the address, so it works
+    /// with no script and the page's own refresh keeps it.
     /// </remarks>
     [BindProperty(SupportsGet = true)]
     public string? By { get; set; }
@@ -331,22 +374,8 @@ public sealed class IndexModel(BrokerDirectory directory, SeatBook seats) : Page
         }
     }
 
-    /// <summary>The agents in this machine's Agents registry, usable or not, for the page to offer for a project.</summary>
-    /// <remarks>
-    /// An entry that cannot be used is listed with its problem rather than left out, so a person looking for an agent is
-    /// told why it is not offered.
-    /// </remarks>
+    /// <summary>The agents in this machine's Agents registry, usable or not, for a project's Register panel to offer.</summary>
     public IReadOnlyList<RegisteredAgent> OnThisMachine { get; private set; } = [];
-
-    /// <summary>The projects an agent on this machine is not in yet, which is where it may be included.</summary>
-    /// <param name="agent">The agent.</param>
-    /// <returns>The projects this machine names that the agent is not in.</returns>
-    public IReadOnlyList<ProjectSettings> NotYetIn(RegisteredAgent agent)
-    {
-        ArgumentNullException.ThrowIfNull(agent);
-
-        return [.. Projects.Where(project => !agent.Projects.Contains(project.Name.Value, StringComparer.Ordinal))];
-    }
 
     /// <summary>Holds the agents tab to the project it was opened inside, when the address names one.</summary>
     /// <remarks>
@@ -580,11 +609,46 @@ public sealed class IndexModel(BrokerDirectory directory, SeatBook seats) : Page
                 .Select(agent => new AgentRow(read.Project, agent, Roster.State(agent), Parley.Client.Views.Activities.Now(agent, now))))
             .Where(Matches));
 
+        // This machine's own registry, for the agents no broker lists: each is a row too, so it can be ticked and included.
+        var registered = WebCatalogue.Path(directory) is { } registry ? EnrollCommand.Registered(registry) : [];
+        var listed = lines.Select(line => line.Name.Value).ToHashSet(StringComparer.Ordinal);
+
         return Partial("_AgentLines", new AgentTable(
             lines,
             [.. reads.Where(read => read.Read.Value is null).Select(read => new UnreadProject(read.Project, read.Read.Problem))],
             ByName,
-            look.Problem is not null));
+            look.Problem is not null,
+            [.. LocalOnly(registered, listed).Where(Matches)],
+            [.. registered.Where(agent => agent.Row is null)]));
+    }
+
+    /// <summary>This machine's usable agents that no broker read lists, each by the name it has here.</summary>
+    /// <param name="registered">This machine's registry.</param>
+    /// <param name="listed">The names the brokers listed.</param>
+    /// <returns>The rest.</returns>
+    private static IEnumerable<LocalAgent> LocalOnly(IReadOnlyList<RegisteredAgent> registered, HashSet<string> listed) =>
+        registered
+            .Where(agent => agent.Row is not null && agent.Problem is null)
+            .Select(agent => MachineName.TryNameHere(agent.Name, out var name) ? new LocalAgent(name, agent.Projects) : null)
+            .OfType<LocalAgent>()
+            .Where(agent => !listed.Contains(agent.Name.Value));
+
+    /// <summary>Whether the filters leave in an agent only this machine knows.</summary>
+    /// <remarks>It has no state, so a state filter leaves it out; a project filter keeps it only when it is included there.</remarks>
+    private bool Matches(LocalAgent agent)
+    {
+        if (!string.IsNullOrEmpty(State))
+        {
+            return false;
+        }
+
+        if (!string.IsNullOrEmpty(Scope) && !agent.Projects.Contains(Scope, StringComparer.Ordinal))
+        {
+            return false;
+        }
+
+        return string.IsNullOrWhiteSpace(Q)
+               || Contains(agent.Name.Value, Q.Trim()) || agent.Projects.Any(project => Contains(project, Q.Trim()));
     }
 
     /// <summary>Reads every project and lists every agent holding up work, with each exchange it owes.</summary>

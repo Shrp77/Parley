@@ -1,0 +1,89 @@
+@page
+@model Parley.Web.Pages.Projects.IncludeManyModel
+@{
+    ViewData["Title"] = Model.Found is { } titled ? $"Add agents to {titled.Name.Value}" : "Add agents to a project";
+}
+
+@* The agents ticked on All Agents (the owner, exchange #91): choose a project, see what would happen to each, then include
+   them. Nothing is written until Include is pressed. *@
+<h1>@(Model.Found is { } heading ? $"Add agents to {heading.Name.Value}" : "Add agents to a project")</h1>
+
+@if (Model.Problem is { Length: > 0 } problem)
+{
+    <p class="unreachable" role="alert">@problem</p>
+    <p>Nothing was written. <a href="/?tab=agents">Back to All Agents</a>.</p>
+}
+else
+{
+    @* The project is chosen by asking for this page again, so the list below is always about the project shown. *@
+    <form method="get" class="view-card include-many-choose">
+        @foreach (var pick in Model.Picks)
+        {
+            <input type="hidden" name="agent" value="@pick.Name" />
+        }
+        <div class="pick-field">
+            <label for="include-project">Project</label>
+            <select id="include-project" name="project">
+                @if (Model.Found is null)
+                {
+                    <option value="" selected>Choose a project</option>
+                }
+                @foreach (var project in Model.Projects)
+                {
+                    <option value="@project.Name.Value" selected="@(Model.Found?.Name.Value == project.Name.Value ? "selected" : null)">@project.Name.Value</option>
+                }
+            </select>
+        </div>
+        <button type="submit" class="tonal">Show what happens</button>
+    </form>
+
+    <section class="view-card include-many-list" aria-labelledby="include-list-head">
+        <h2 id="include-list-head">@Model.Picks.Count @(Model.Picks.Count == 1 ? "agent" : "agents") ticked</h2>
+        <ul>
+            @foreach (var pick in Model.Picks)
+            {
+                <li class="@(pick.Why is null ? "can" : "cannot")">
+                    <span class="icon" aria-hidden="true">@(pick.Why is null ? "check" : "remove")</span>
+                    <div>
+                        <strong>@pick.Name</strong>
+                        @if (pick.Why is { } why)
+                        {
+                            <p class="why">Left out. @why</p>
+                        }
+                        else if (pick.Agent?.Row is { } row)
+                        {
+                            <p class="why">Joins under the name it has on this machine. No file in <span class="path">@row.Workspace</span> changes, unless its <code>parley</code> entry was edited by hand: that entry is put back to the plain one.</p>
+                        }
+                    </div>
+                </li>
+            }
+        </ul>
+    </section>
+
+    @if (Model.Found is { } project && Model.Includable.Count > 0)
+    {
+        <form method="post" asp-page-handler="Apply" class="view-card include-card">
+            <input type="hidden" name="Project" value="@project.Name.Value" />
+            @foreach (var pick in Model.Includable)
+            {
+                <input type="hidden" name="Agent" value="@pick.Name" />
+            }
+            <p>
+                This machine's agent list, <span class="path">@Model.CatalogueShown</span>, gains a line for each saying it is in @project.Name.Value.
+                Each is then started once so that it registers there. That can take up to a minute for each.
+            </p>
+            <p class="actions">
+                <button type="submit">Include @Model.Includable.Count @(Model.Includable.Count == 1 ? "agent" : "agents") in @project.Name.Value</button>
+                <a class="button quiet" href="/?tab=agents">Not now</a>
+            </p>
+        </form>
+    }
+    else if (Model.Found is { } chosen)
+    {
+        <p>None of these can be added to @chosen.Name.Value, so there is nothing to do. <a href="/?tab=agents">Back to All Agents</a>.</p>
+    }
+    else
+    {
+        <p>Choose a project to see what would happen. Nothing has been written.</p>
+    }
+}

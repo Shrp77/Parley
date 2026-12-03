@@ -351,14 +351,21 @@ plain letters, so a look-alike name shows as what it is.
 - **In the terminal** it groups agents under *working* (with how long), *stopped on a refused
   permission*, *idle* and the rest, and updates every few seconds.
 - **In the web console**, *All Agents* covers every project and a project's *Agents* page covers
-  that project. Agents are grouped by what they are doing, one section per state, each with its
-  badge, a name and a count: working first, then stopped, then the rest. An agent waiting on its
-  own background work sorts with the working ones. *What the badges mean*, beside the list, says
-  what each badge stands for. *A–Z* lists them by name instead, with a *Working now* line at the
-  top naming who is working, and *By state* goes back. In *All Agents* each agent has one line, naming every
-  project that lists it, because one repository can be in several projects. Open the line to see
-  how it stands in each.
-  The page refreshes itself every 10 seconds without reloading, and a line you opened stays open.
+  that project. Every agent is one row with a box to tick. *By state* puts them in order of what
+  they are doing: working first, then stopped, then the rest. An agent waiting on its own background
+  work sorts with the working ones. *A–Z* lists them by name instead, with a *Working now* line at
+  the top naming who is working. *What the badges mean*, folded under the list, says what each badge
+  stands for. In *All Agents* each agent has one row, naming every project that lists it, because one
+  repository can be in several projects. Open the row to see how it stands in each. An agent enrolled
+  on this machine that no project lists yet is a row too, saying *In no project yet*.
+- **Tick agents to act on several at once.** Once a box is ticked, a bar over the list says how many
+  and offers **Add to project** and **Start a conversation**. *Add to project* asks which project,
+  shows what happens to each agent, and includes them only when you press *Include*. An agent on
+  another machine is left out: add it from that machine. *Start a conversation* offers only a
+  project every ticked agent is in, asks for the conversation's name, and opens it with them ticked.
+  Nothing is sent until you send. *Clear* unticks them all.
+  The page refreshes itself every 10 seconds without reloading, and a row you opened or ticked stays
+  that way.
 
 *Idle* means attached with no turn and no background work running. *Running* on its own means
 attached, and nobody reports whether it is in a turn, so Parley will not guess. *Frozen* means you

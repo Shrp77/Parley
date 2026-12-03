@@ -1,0 +1,73 @@
+@page
+@model Parley.Web.Pages.Conversations.StartModel
+@using Parley.Client
+@{
+    ViewData["Title"] = "Start a conversation";
+}
+
+@* The agents ticked on All Agents (the owner, exchange #91). The person picks a project they share and names the
+   conversation; the conversation page then opens with them ticked, and nothing is sent until the person sends there. *@
+<h1>Start a conversation</h1>
+
+@if (Model.Problem is { Length: > 0 } problem)
+{
+    <p class="unreachable" role="alert">@problem</p>
+    <p><a href="/?tab=agents">Back to All Agents</a></p>
+}
+else
+{
+    <p>With @string.Join(", ", Model.Names.Select(name => name.Value)).</p>
+
+    @foreach (var unread in Model.Unread)
+    {
+        <p class="unreachable" role="alert">@unread could not be read, so it is not offered.</p>
+    }
+
+    @if (Model.Shared.Count == 0)
+    {
+        @* Said plainly, with where each agent is, so the person can untick the one that does not fit. *@
+        <section class="view-card start-none" aria-labelledby="start-none-head">
+            <h2 id="start-none-head">These agents share no project</h2>
+            <p>A conversation lives in one project, so every agent in it must be in that project.</p>
+            <ul>
+                @foreach (var name in Model.Names)
+                {
+                    var projects = Model.In[name.Value];
+                    <li><strong>@name.Value</strong>: @(projects.Count == 0 ? "in no project" : "in " + string.Join(", ", projects))</li>
+                }
+            </ul>
+            <p><a class="button quiet" href="/?tab=agents">Back to All Agents</a></p>
+        </section>
+    }
+    else
+    {
+        <form method="get" action="/Conversations/Detail" class="view-card start-form">
+            @foreach (var name in Model.Names)
+            {
+                <input type="hidden" name="With" value="@name.Value" />
+            }
+            <div class="pick-field">
+                <label for="start-project">Project</label>
+                <select id="start-project" name="project">
+                    @foreach (var project in Model.Shared)
+                    {
+                        <option value="@project">@project</option>
+                    }
+                </select>
+            </div>
+            <div class="pick-field wide">
+                <label for="start-name">Call the conversation</label>
+                <input id="start-name" name="id" placeholder="what-it-is-about" required
+                       maxlength="@ConversationName.Longest" pattern="@ConversationName.Pattern"
+                       data-correct="@ConversationName.Allowed"
+                       autocomplete="off" spellcheck="false" aria-describedby="start-name-rule" />
+            </div>
+            <p id="start-name-rule" class="composer-note">@ConversationName.Rule</p>
+            <p class="actions">
+                <button type="submit">Open the conversation</button>
+                <a class="button quiet" href="/?tab=agents">Not now</a>
+            </p>
+            <p class="composer-note">Nothing is sent yet. You write and send on the next page, and can untick anybody first.</p>
+        </form>
+    }
+}

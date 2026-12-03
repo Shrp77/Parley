@@ -7,13 +7,13 @@ using Wire = Parley.Transport;
 namespace Parley.Web.Tests;
 
 /// <summary>
-/// The agents page as drawn: grouped by state, each state a section in the list's order with its heading and how many it
-/// holds; A to Z, every agent in name order with who is working said above them; and the toggle marking the view shown.
+/// The agents page as drawn: by state, every agent in the list's order of states and by name within one; A to Z, every agent
+/// in name order with who is working said above them; and the toggle marking the view shown.
 /// </summary>
 /// <remarks>
-/// <b>Feature 042, the person's feedback.</b> <see cref="AgentsByStateTests"/> holds that sections exist and that A to Z has
-/// none. Found by review: the sections' order, headings and counts, the A to Z order, the line saying who is working, the
-/// toggle's mark and what the address must say for A to Z could each be changed and every test passed.
+/// <b>Feature 042, the person's feedback, and exchange #91.</b> <see cref="AgentsByStateTests"/> holds that both are one
+/// flat list. Found by review: the order, the A to Z order, the line saying who is working, the toggle's mark and what the
+/// address must say for A to Z could each be changed and every test passed.
 /// </remarks>
 [Integration]
 public sealed partial class TheAgentsListedByStateAndByNameTests
@@ -22,23 +22,18 @@ public sealed partial class TheAgentsListedByStateAndByNameTests
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    [Fact]
-    public async Task By_state_each_state_is_one_section_in_the_lists_order_with_its_heading_and_count()
-    {
-        var sections = Sections(await PageAsync("/?tab=agents&handler=AgentTable"));
+    /// <summary>By state, in order: working and background work first in the legend's order, then stopped, then running and
+    /// open outside Parley in the legend's order, then not running, and by name within a state.</summary>
+    private static readonly string[] ByStateOrder = ["orders", "billing", "dispatch", "shipping", "inventory", "ledger", "refunds"];
 
-        // Working and background work rank first and are taken in the legend's order, then stopped, then running and open
-        // outside Parley in the legend's order, then not running: never the order the agents' names happen to give.
-        Assert.Equal(
-            [
-                "◆ Working on a turn, 1 agent: orders",
-                "◈ Background work running, 1 agent: billing",
-                "■ Stopped, still owes work, 1 agent: dispatch",
-                "● Running, 1 agent: shipping",
-                "◇ Open outside Parley, 1 agent: inventory",
-                "○ Not running, 2 agents: ledger refunds",
-            ],
-            sections);
+    [Fact]
+    public async Task By_state_orders_the_rows_by_what_each_is_doing_then_by_name()
+    {
+        var lines = await PageAsync("/?tab=agents&handler=AgentTable");
+
+        // Never the order the agents' names happen to give, and one flat list (the owner, exchange #91).
+        Assert.Equal(ByStateOrder, Agents(lines));
+        Assert.DoesNotContain("data-state-group", lines, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -73,7 +68,7 @@ public sealed partial class TheAgentsListedByStateAndByNameTests
 
         var lines = await PageAsync("/?tab=agents&by=other&handler=AgentTable");
 
-        Assert.Equal(6, Sections(lines).Count);
+        Assert.Equal(ByStateOrder, Agents(lines));
         Assert.DoesNotContain("data-working", lines, StringComparison.Ordinal);
     }
 
@@ -98,12 +93,6 @@ public sealed partial class TheAgentsListedByStateAndByNameTests
             ["orders@laptop", "orders@pc"],
             Regex.Matches(lines, "data-agent=\"([^\"]+)\"").Select(m => m.Groups[1].Value));
     }
-
-    [GeneratedRegex("<details class=\"state-group\" open data-state-group=\"([^\"]+)\">")]
-    private static partial Regex SectionStart();
-
-    [GeneratedRegex("<span class=\"state-group-name\">([^<]*)</span><span class=\"count\">(\\d+)<span class=\"visually-hidden\"> (agents?)</span>")]
-    private static partial Regex SectionHead();
 
     [GeneratedRegex("data-agent=\"([^\"@]+)@")]
     private static partial Regex AgentLine();
@@ -157,28 +146,6 @@ public sealed partial class TheAgentsListedByStateAndByNameTests
     }
 
     private static string Utc(DateTimeOffset at) => at.UtcDateTime.ToString("O", CultureInfo.InvariantCulture);
-
-    /// <summary>Each section as drawn, in order: its mark, heading and count, then the agents in it.</summary>
-    private static List<string> Sections(string lines)
-    {
-        var starts = SectionStart().Matches(lines);
-        var sections = new List<string>();
-
-        for (var i = 0; i < starts.Count; i++)
-        {
-            var from = starts[i].Index;
-            var to = i + 1 < starts.Count ? starts[i + 1].Index : lines.Length;
-            var section = lines[from..to];
-            var head = SectionHead().Match(section);
-
-            Assert.True(head.Success, $"section {starts[i].Groups[1].Value} has no heading and count");
-            sections.Add(
-                $"{WebUtility.HtmlDecode(starts[i].Groups[1].Value)} {WebUtility.HtmlDecode(head.Groups[1].Value)}, "
-                + $"{head.Groups[2].Value} {head.Groups[3].Value}: {string.Join(' ', Agents(section))}");
-        }
-
-        return sections;
-    }
 
     private static string[] Agents(string drawn) => [.. AgentLine().Matches(drawn).Select(m => m.Groups[1].Value)];
 
