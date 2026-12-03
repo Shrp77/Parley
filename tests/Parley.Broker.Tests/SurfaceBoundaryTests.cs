@@ -212,6 +212,13 @@ public sealed class SurfaceBoundaryTests
             nameof(OperatorConsole.DeclineProposalAsync),
             nameof(OperatorConsole.EditRoadmapAsync),
 
+            // Archiving, restoring and deleting a roadmap, and the list of archived ones (§5.7). A person's: an agent able to
+            // archive one would take a plan out of the person's sight, and one able to delete one would end it for good.
+            nameof(OperatorConsole.ListArchivedRoadmapsAsync),
+            nameof(OperatorConsole.ArchiveRoadmapAsync),
+            nameof(OperatorConsole.RestoreRoadmapAsync),
+            nameof(OperatorConsole.DeleteRoadmapAsync),
+
             // The project's coordinator and the roadmap checks the person sent (§5.7). A person's: an agent able to name
             // itself coordinator would choose who merges what every agent said, and one able to read a check would learn who
             // was asked about a roadmap it is never shown. The coordinator itself gains nothing on the broker's side.

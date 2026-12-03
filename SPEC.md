@@ -3008,10 +3008,13 @@ CREATE TABLE roadmaps (
   origin_proposal INTEGER,
   revision        INTEGER NOT NULL DEFAULT 1 CHECK (revision >= 1),
   created_utc     TEXT    NOT NULL CHECK (unixepoch(created_utc) IS NOT NULL),
-  updated_utc     TEXT    NOT NULL CHECK (unixepoch(updated_utc) IS NOT NULL)
+  updated_utc     TEXT    NOT NULL CHECK (unixepoch(updated_utc) IS NOT NULL),
+  -- When the person archived it, or nothing (§5.7). Archiving and restoring do not move the revision.
+  archived_utc    TEXT    CHECK (archived_utc IS NULL OR unixepoch(archived_utc) IS NOT NULL)
 ) STRICT;
 
--- Items are never deleted, because a removed item's conversation stays and says what it was.
+-- Items are never deleted while their roadmap stands, because a removed item's conversation stays and says what it was.
+-- The person's delete of an archived roadmap takes its items; the conversations they began stay.
 CREATE TABLE roadmap_items (
   id             INTEGER PRIMARY KEY,
   roadmap_id     INTEGER NOT NULL REFERENCES roadmaps(id) ON DELETE CASCADE,
@@ -3302,6 +3305,20 @@ WHEN NOT EXISTS (SELECT 1 FROM exchanges
                     AND substr(requester, 1, instr(requester, '@') - 1) = 'human-user')
 BEGIN
   SELECT RAISE(ABORT, 'a roadmap check asks only with the person''s Requests');
+END;
+
+-- The numbers of deleted roadmaps (§5.7). A new roadmap's number is one more than the largest a roadmap has had, here or
+-- in this table, because every item's conversation name is derived from it.
+CREATE TABLE deleted_roadmap_numbers (
+  number       INTEGER PRIMARY KEY CHECK (number >= 1),
+  deleted_utc  TEXT    NOT NULL CHECK (unixepoch(deleted_utc) IS NOT NULL)
+) STRICT;
+
+CREATE TRIGGER tr_a_deleted_roadmap_number_is_not_reused
+BEFORE INSERT ON roadmaps
+WHEN EXISTS (SELECT 1 FROM deleted_roadmap_numbers WHERE number = NEW.number)
+BEGIN
+  SELECT RAISE(ABORT, 'a deleted roadmap''s number is never used again');
 END;
 ```
 

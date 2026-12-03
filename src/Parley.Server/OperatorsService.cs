@@ -987,6 +987,59 @@ public sealed class OperatorsService : Wire.Operators.OperatorsBase
     }
 
     /// <inheritdoc/>
+    public override async Task<Wire.RoadmapsReply> ArchivedRoadmaps(Wire.Empty request, ServerCallContext context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+
+        var listed = await Console((console, _, ct) => console.ListArchivedRoadmapsAsync(ct), context).ConfigureAwait(false);
+
+        var reply = new Wire.RoadmapsReply();
+        reply.Roadmaps.AddRange(listed.Select(Conversions.Out));
+
+        return reply;
+    }
+
+    /// <inheritdoc/>
+    public override async Task<Wire.RoadmapChangeReply> ArchiveRoadmap(
+        Wire.RoadmapRevisionRequest request, ServerCallContext context)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(context);
+
+        var change = await Console(
+            (console, now, ct) => console.ArchiveRoadmapAsync(request.Id, request.Revision, now, ct), context)
+            .ConfigureAwait(false);
+
+        return Conversions.Out(change);
+    }
+
+    /// <inheritdoc/>
+    public override async Task<Wire.RoadmapChangeReply> RestoreRoadmap(Wire.RoadmapRequest request, ServerCallContext context)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(context);
+
+        var change = await Console((console, _, ct) => console.RestoreRoadmapAsync(request.Id, ct), context)
+            .ConfigureAwait(false);
+
+        return Conversions.Out(change);
+    }
+
+    /// <inheritdoc/>
+    public override async Task<Wire.RoadmapChangeReply> DeleteRoadmap(
+        Wire.DeleteRoadmapRequest request, ServerCallContext context)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(context);
+
+        var change = await Console(
+            (console, now, ct) => console.DeleteRoadmapAsync(request.Id, request.Revision, request.ConfirmTitle, now, ct),
+            context).ConfigureAwait(false);
+
+        return Conversions.Out(change);
+    }
+
+    /// <inheritdoc/>
     public override async Task<Wire.RoadmapReply> Roadmap(Wire.RoadmapRequest request, ServerCallContext context)
     {
         ArgumentNullException.ThrowIfNull(request);
@@ -1065,6 +1118,7 @@ public sealed class OperatorsService : Wire.Operators.OperatorsBase
         {
             Parley.Store.CheckRecordRefusal.AlreadyRecorded => "That conversation already holds a roadmap check.",
             Parley.Store.CheckRecordRefusal.NoSuchRoadmap => "There is no such roadmap in this project.",
+            Parley.Store.CheckRecordRefusal.RoadmapArchived => "That roadmap is archived. Restore it first.",
             Parley.Store.CheckRecordRefusal.NothingAsked => "Nobody was asked in that conversation, so there is no check to record.",
             Parley.Store.CheckRecordRefusal.Opening => "A check merged by the coordinator needs the words to send, and one that is not, none.",
             _ => string.Empty,

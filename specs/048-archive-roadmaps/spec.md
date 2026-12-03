@@ -164,8 +164,9 @@ These are defaults chosen in writing this spec. Each is the owner's to change at
 - An archived roadmap is invisible to proposals' title matching, so a proposal can never revise it by accident; to
   revise it the person restores it first.
 - An archived roadmap's never-started items keep their reserved names until delete, so restoring loses nothing.
-- This needs a schema migration. Migration 013 is reserved for feature 027 (session-owned delivery, not committed), so
-  this feature takes 014 unless the owner swaps them.
+- This needs a schema migration. It takes 013: the migrator applies scripts above a store's version in order, so
+  whichever ships first must take the next number. Feature 027 (session-owned delivery, not committed) moves to 014
+  (research.md R1).
 - It changes SPEC.md §5.7 (a roadmap may be archived, restored and deleted), §9.4 ("Roadmaps are not pruned" stays
   true; delete is the person's act), and §10.2 (three operations, and `roadmaps()` lists archived ones apart).
 - Both surfaces bind the new operations (`DriftTests`); deleting follows the destructive-act rule (description plus

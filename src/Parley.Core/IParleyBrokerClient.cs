@@ -629,4 +629,37 @@ public interface IParleyBrokerClient
     /// <returns>What it came to, with a sentence when it was refused.</returns>
     Task<RoadmapChange> EditRoadmapAsync(
         long id, int revision, RoadmapContent content, CancellationToken cancellationToken = default);
+
+    /// <summary>List the roadmaps the person archived (SPEC.md §10.2 <c>roadmaps(archived)</c>).</summary>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>One summary per archived roadmap, each with when it was archived.</returns>
+    /// <remarks><see cref="RoadmapsAsync"/> leaves these out, so a proposal is never shown matching one.</remarks>
+    Task<IReadOnlyList<RoadmapSummary>> ArchivedRoadmapsAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>Archive a roadmap: take it out of the project's list, changing nothing else (SPEC.md §5.7).</summary>
+    /// <param name="id">The roadmap.</param>
+    /// <param name="revision">The revision the person read, so a roadmap changed since is not archived unseen.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>What it came to, with a sentence when it was refused.</returns>
+    /// <remarks>One act and no typed name, because <see cref="RestoreRoadmapAsync"/> undoes it.</remarks>
+    Task<RoadmapChange> ArchiveRoadmapAsync(long id, int revision, CancellationToken cancellationToken = default);
+
+    /// <summary>Restore an archived roadmap to the project's list, exactly as it was.</summary>
+    /// <param name="id">The roadmap.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>What it came to, with a sentence when it was refused.</returns>
+    Task<RoadmapChange> RestoreRoadmapAsync(long id, CancellationToken cancellationToken = default);
+
+    /// <summary>Delete an archived roadmap for good: it and its items, never a conversation (SPEC.md §5.7).</summary>
+    /// <param name="id">The roadmap.</param>
+    /// <param name="revision">The revision the person read.</param>
+    /// <param name="confirmTitle">The roadmap's title as the person typed it.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>What it came to, with a sentence when it was refused.</returns>
+    /// <remarks>
+    /// The broker compares the typed title as well as the surface, so a surface that forgot its prompt still cannot
+    /// delete. Only an archived roadmap is deleted, so a delete always follows a step that could be undone.
+    /// </remarks>
+    Task<RoadmapChange> DeleteRoadmapAsync(
+        long id, int revision, string confirmTitle, CancellationToken cancellationToken = default);
 }

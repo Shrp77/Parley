@@ -140,6 +140,10 @@ public sealed class AgentsCannotChangeARoadmapTests
     [InlineData("ConfirmProposal")]
     [InlineData("DeclineProposal")]
     [InlineData("EditRoadmap")]
+    [InlineData("ArchivedRoadmaps")]
+    [InlineData("ArchiveRoadmap")]
+    [InlineData("RestoreRoadmap")]
+    [InlineData("DeleteRoadmap")]
     public void The_rest_is_the_persons_and_lives_on_the_operators_service(string operation)
     {
         var operators = typeof(Wire.Operators.OperatorsClient)

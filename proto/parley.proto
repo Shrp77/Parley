@@ -1019,6 +1019,14 @@ service Operators {
   rpc DeclineProposal(ProposalRequest) returns (RoadmapChangeReply);
   rpc EditRoadmap(EditRoadmapRequest) returns (RoadmapChangeReply);
 
+  // A person archives a roadmap, restores it, or deletes an archived one for good (section 5.7). Roadmaps leaves archived ones
+  // out; ArchivedRoadmaps lists only them. Edit, a revision and a check refuse an archived roadmap. Delete takes the title as
+  // the person typed it, compared by the broker, and keeps every conversation.
+  rpc ArchivedRoadmaps(Empty) returns (RoadmapsReply);
+  rpc ArchiveRoadmap(RoadmapRevisionRequest) returns (RoadmapChangeReply);
+  rpc RestoreRoadmap(RoadmapRequest) returns (RoadmapChangeReply);
+  rpc DeleteRoadmap(DeleteRoadmapRequest) returns (RoadmapChangeReply);
+
   // The project's coordinator (section 5.7): the one agent the person named to merge what the agents answered about a
   // roadmap into one proposal. It gains no operation and no permission; the Agents service carries none of these. An empty
   // agent clears it.
@@ -1877,6 +1885,7 @@ message RoadmapSummary {
   int32 revision = 4;
   int32 live_items = 5;
   int32 started_items = 6;
+  string archived_utc = 7;            // empty while it is in the project's list
 }
 
 message RoadmapsReply {
@@ -1922,6 +1931,7 @@ message RoadmapDetail {
   string proposer = 5;                // as text, empty when none
   int32 revision = 6;
   repeated RoadmapItemDetail items = 7;
+  string archived_utc = 8;            // empty while it is in the project's list
 }
 
 message RoadmapReply {
@@ -1963,6 +1973,17 @@ message ConfirmProposalRequest {
   RoadmapContent content = 2;         // the person's final content, which may be the proposal's own
   int64 target_roadmap = 3;           // 0 for a new roadmap
   int32 target_revision = 4;          // the target's revision the caller read; required with a target
+}
+
+message RoadmapRevisionRequest {
+  int64 id = 1;
+  int32 revision = 2;                 // the revision the caller read
+}
+
+message DeleteRoadmapRequest {
+  int64 id = 1;
+  int32 revision = 2;                 // the revision the caller read
+  string confirm_title = 3;           // the roadmap's title as the person typed it
 }
 
 message EditRoadmapRequest {

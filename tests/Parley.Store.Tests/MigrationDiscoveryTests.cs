@@ -36,11 +36,11 @@ public sealed class MigrationDiscoveryTests
     /// <c>005</c> raises a message's limit and records every message's length, <c>006</c> adds conversation links and
     /// moves, <c>007</c> lets images be placed, and <c>008</c> records where a move falls among the messages, and <c>009</c> records what an agent read of the
     /// project's past for the person to see. <c>010</c> indexes how messages are read, and <c>011</c> adds a person's freeze on an agent. <c>012</c> adds the project's
-    /// coordinator and the roadmap checks the person sent. **The next change to the schema is migration 013**, and this
-    /// number moving to 13 is how that is noticed.
+    /// coordinator and the roadmap checks the person sent, and <c>013</c> lets the person archive and delete a roadmap. **The next
+    /// change to the schema is migration 014**, and this number moving to 14 is how that is noticed.
     /// </para>
     /// </remarks>
-    private const int Expected = 12;
+    private const int Expected = 13;
 
     [Fact]
     public void Every_migration_in_the_folder_is_embedded_and_reachable()

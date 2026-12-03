@@ -334,7 +334,12 @@ public sealed class RoadmapRepository(SqliteConnection connection)
 
             var number = await _connection.ExecuteScalarAsync<int>(
                 new CommandDefinition(
-                    "SELECT COALESCE(MAX(number), 0) + 1 FROM roadmaps;",
+                    // Never a number a roadmap has had, deleted or not (SPEC.md §5.7): every item's conversation name is
+                    // derived from it.
+                    """
+                    SELECT COALESCE(MAX(number), 0) + 1
+                      FROM (SELECT number FROM roadmaps UNION ALL SELECT number FROM deleted_roadmap_numbers);
+                    """,
                     transaction: scope.Transaction,
                     cancellationToken: cancellationToken)).ConfigureAwait(false);
 
@@ -371,7 +376,7 @@ public sealed class RoadmapRepository(SqliteConnection connection)
         {
             var existing = await _connection.QuerySingleOrDefaultAsync<NumberAndRevision>(
                 new CommandDefinition(
-                    "SELECT number AS Number, revision AS Revision FROM roadmaps WHERE id = @Id;",
+                    "SELECT number AS Number, revision AS Revision, archived_utc AS ArchivedUtc FROM roadmaps WHERE id = @Id;",
                     new { Id = targetRoadmap.Value },
                     scope.Transaction,
                     cancellationToken: cancellationToken)).ConfigureAwait(false);
@@ -379,6 +384,11 @@ public sealed class RoadmapRepository(SqliteConnection connection)
             if (existing is null)
             {
                 return Refused("There is no such roadmap to revise.");
+            }
+
+            if (existing.ArchivedUtc is not null)
+            {
+                return Refused(ArchivedRefusal);
             }
 
             // As an edit is: a revision chosen against one revision never replaces items saved since.
@@ -531,7 +541,7 @@ public sealed class RoadmapRepository(SqliteConnection connection)
 
         var current = await _connection.QuerySingleOrDefaultAsync<NumberAndRevision>(
             new CommandDefinition(
-                "SELECT number AS Number, revision AS Revision FROM roadmaps WHERE id = @Id;",
+                "SELECT number AS Number, revision AS Revision, archived_utc AS ArchivedUtc FROM roadmaps WHERE id = @Id;",
                 new { Id = id },
                 scope.Transaction,
                 cancellationToken: cancellationToken)).ConfigureAwait(false);
@@ -539,6 +549,11 @@ public sealed class RoadmapRepository(SqliteConnection connection)
         if (current is null)
         {
             return Refused("There is no such roadmap.");
+        }
+
+        if (current.ArchivedUtc is not null)
+        {
+            return Refused(ArchivedRefusal);
         }
 
         if (current.Revision != expectedRevision)
@@ -571,8 +586,13 @@ public sealed class RoadmapRepository(SqliteConnection connection)
 
     /// <summary>Lists the project's roadmaps.</summary>
     /// <param name="cancellationToken">Cancels the read.</param>
+    /// <param name="archived">
+    /// Whether to list the archived ones instead. Left out, a list holds only roadmaps in the project's list, so a
+    /// proposal's title is never shown matching an archived one (SPEC.md §5.7).
+    /// </param>
     /// <returns>One summary per roadmap, in the order they were made.</returns>
-    public async Task<IReadOnlyList<RoadmapSummary>> ListAsync(CancellationToken cancellationToken = default) =>
+    public async Task<IReadOnlyList<RoadmapSummary>> ListAsync(
+        CancellationToken cancellationToken = default, bool archived = false) =>
         [.. (await _connection.QueryAsync<SummaryRow>(
             new CommandDefinition(
                 """
@@ -582,13 +602,192 @@ public sealed class RoadmapRepository(SqliteConnection connection)
                        (SELECT COUNT(*) FROM roadmap_items i
                           JOIN roadmap_item_conversations c ON c.item_id = i.id
                           JOIN conversations v ON v.id = c.conversation_id
-                         WHERE i.roadmap_id = r.id AND i.removed_rev IS NULL) AS StartedItems
+                         WHERE i.roadmap_id = r.id AND i.removed_rev IS NULL) AS StartedItems,
+                       r.archived_utc AS ArchivedUtc
                   FROM roadmaps r
+                 WHERE (r.archived_utc IS NOT NULL) = @Archived
                  ORDER BY r.number;
                 """,
+                new { Archived = archived },
                 cancellationToken: cancellationToken)).ConfigureAwait(false))
             .Select(r => new RoadmapSummary(
-                r.Id, (int)r.Number, r.Title, (int)r.Revision, (int)r.LiveItems, (int)r.StartedItems))];
+                r.Id, (int)r.Number, r.Title, (int)r.Revision, (int)r.LiveItems, (int)r.StartedItems,
+                r.ArchivedUtc is null ? null : ExchangeRow.ParseTimestamp(r.ArchivedUtc)))];
+
+    /// <summary>Archives a roadmap: takes it out of the project's list and changes nothing else (SPEC.md §5.7).</summary>
+    /// <param name="id">The roadmap.</param>
+    /// <param name="expectedRevision">The revision the person read.</param>
+    /// <param name="nowUtc">The current instant.</param>
+    /// <param name="transaction">A transaction to write within, or <see langword="null"/>.</param>
+    /// <param name="cancellationToken">Cancels the write.</param>
+    /// <returns>What it came to.</returns>
+    /// <remarks>
+    /// The revision does not move, so a restored roadmap reads as it did. It is still checked, so a roadmap another surface
+    /// changed since the person read it is not archived unseen.
+    /// </remarks>
+    public async Task<RoadmapChange> ArchiveAsync(
+        long id,
+        int expectedRevision,
+        DateTimeOffset nowUtc,
+        SqliteTransaction? transaction = null,
+        CancellationToken cancellationToken = default)
+    {
+        using var scope = WriteScope.Begin(_connection, transaction);
+
+        var current = await NumberAndRevisionAsync(id, scope.Transaction, cancellationToken).ConfigureAwait(false);
+
+        if (current is null)
+        {
+            return Refused("There is no such roadmap.");
+        }
+
+        if (current.ArchivedUtc is not null)
+        {
+            return Refused("That roadmap is already archived.");
+        }
+
+        if (current.Revision != expectedRevision)
+        {
+            return Refused(
+                $"The roadmap has changed since you read it: it is at revision {current.Revision} and " +
+                $"you read revision {expectedRevision}. Read it again before archiving it.");
+        }
+
+        _ = await _connection.ExecuteAsync(
+            new CommandDefinition(
+                "UPDATE roadmaps SET archived_utc = @When WHERE id = @Id AND archived_utc IS NULL;",
+                new { Id = id, When = ExchangeRow.FormatTimestamp(nowUtc) },
+                scope.Transaction,
+                cancellationToken: cancellationToken)).ConfigureAwait(false);
+
+        scope.Complete();
+
+        return new RoadmapChange(true, null, id, (int)current.Revision);
+    }
+
+    /// <summary>Restores an archived roadmap to the project's list, exactly as it was.</summary>
+    /// <param name="id">The roadmap.</param>
+    /// <param name="transaction">A transaction to write within, or <see langword="null"/>.</param>
+    /// <param name="cancellationToken">Cancels the write.</param>
+    /// <returns>What it came to.</returns>
+    public async Task<RoadmapChange> RestoreAsync(
+        long id,
+        SqliteTransaction? transaction = null,
+        CancellationToken cancellationToken = default)
+    {
+        using var scope = WriteScope.Begin(_connection, transaction);
+
+        var current = await NumberAndRevisionAsync(id, scope.Transaction, cancellationToken).ConfigureAwait(false);
+
+        if (current is null)
+        {
+            return Refused("There is no such roadmap.");
+        }
+
+        if (current.ArchivedUtc is null)
+        {
+            return Refused("That roadmap is not archived.");
+        }
+
+        _ = await _connection.ExecuteAsync(
+            new CommandDefinition(
+                "UPDATE roadmaps SET archived_utc = NULL WHERE id = @Id;",
+                new { Id = id },
+                scope.Transaction,
+                cancellationToken: cancellationToken)).ConfigureAwait(false);
+
+        scope.Complete();
+
+        return new RoadmapChange(true, null, id, (int)current.Revision);
+    }
+
+    /// <summary>Deletes an archived roadmap for good: it, its items and its record of checks, never a conversation.</summary>
+    /// <param name="id">The roadmap.</param>
+    /// <param name="expectedRevision">The revision the person read.</param>
+    /// <param name="confirmTitle">The roadmap's title as the person typed it.</param>
+    /// <param name="nowUtc">The current instant.</param>
+    /// <param name="transaction">A transaction to write within, or <see langword="null"/>.</param>
+    /// <param name="cancellationToken">Cancels the write.</param>
+    /// <returns>What it came to.</returns>
+    /// <remarks>
+    /// <para>
+    /// <b>Only an archived roadmap</b>, so a delete always follows a step the person could undo, and <b>only with its title
+    /// typed</b>, compared here as well as by the surface, so a surface that forgot its prompt still cannot delete.
+    /// </para>
+    /// <para>
+    /// <b>One transaction.</b> Its checks go first, because <c>roadmap_checks</c> holds the roadmap without a cascade; a
+    /// check whose merge was not sent is never sent, and the surface says so before the title is typed. The roadmap's
+    /// number is written to <c>deleted_roadmap_numbers</c>, so no later roadmap is given it and no item's conversation name
+    /// is derived again. The items' reservations go with them; the conversations they began stay as ordinary ones.
+    /// </para>
+    /// </remarks>
+    public async Task<RoadmapChange> DeleteAsync(
+        long id,
+        int expectedRevision,
+        string confirmTitle,
+        DateTimeOffset nowUtc,
+        SqliteTransaction? transaction = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(confirmTitle);
+
+        using var scope = WriteScope.Begin(_connection, transaction);
+
+        var current = await NumberAndRevisionAsync(id, scope.Transaction, cancellationToken).ConfigureAwait(false);
+
+        if (current is null)
+        {
+            return Refused("There is no such roadmap.");
+        }
+
+        if (current.ArchivedUtc is null)
+        {
+            return Refused("Only an archived roadmap can be deleted. Archive it first.");
+        }
+
+        if (current.Revision != expectedRevision)
+        {
+            return Refused(
+                $"The roadmap has changed since you read it: it is at revision {current.Revision} and " +
+                $"you read revision {expectedRevision}. Read it again before deleting it.");
+        }
+
+        var title = await _connection.ExecuteScalarAsync<string>(
+            new CommandDefinition(
+                "SELECT title FROM roadmaps WHERE id = @Id;",
+                new { Id = id },
+                scope.Transaction,
+                cancellationToken: cancellationToken)).ConfigureAwait(false);
+
+        if (!string.Equals(confirmTitle.Trim(), title?.Trim(), StringComparison.Ordinal))
+        {
+            return Refused("The title typed is not the roadmap's title, so nothing was deleted.");
+        }
+
+        _ = await _connection.ExecuteAsync(
+            new CommandDefinition(
+                """
+                DELETE FROM roadmap_checks WHERE roadmap_id = @Id;
+                INSERT INTO deleted_roadmap_numbers (number, deleted_utc) VALUES (@Number, @When);
+                DELETE FROM roadmaps WHERE id = @Id;
+                """,
+                new { Id = id, current.Number, When = ExchangeRow.FormatTimestamp(nowUtc) },
+                scope.Transaction,
+                cancellationToken: cancellationToken)).ConfigureAwait(false);
+
+        scope.Complete();
+
+        return new RoadmapChange(true, null, id);
+    }
+
+    private Task<NumberAndRevision?> NumberAndRevisionAsync(
+        long id, SqliteTransaction? transaction, CancellationToken cancellationToken) =>
+        _connection.QuerySingleOrDefaultAsync<NumberAndRevision>(
+            new CommandDefinition(
+                "SELECT number AS Number, revision AS Revision, archived_utc AS ArchivedUtc FROM roadmaps WHERE id = @Id;",
+                new { Id = id },
+                transaction,
+                cancellationToken: cancellationToken))!;
 
     /// <summary>Reads one roadmap whole, with the facts the store holds about each live item.</summary>
     /// <param name="id">The roadmap.</param>
@@ -600,7 +799,7 @@ public sealed class RoadmapRepository(SqliteConnection connection)
             new CommandDefinition(
                 """
                 SELECT id AS Id, number AS Number, title AS Title, origin AS Origin, proposer AS Proposer,
-                       revision AS Revision
+                       revision AS Revision, archived_utc AS ArchivedUtc
                   FROM roadmaps WHERE id = @Id;
                 """,
                 new { Id = id },
@@ -667,7 +866,8 @@ public sealed class RoadmapRepository(SqliteConnection connection)
             string.Equals(row.Origin, "proposed", StringComparison.Ordinal) ? RoadmapOrigin.Proposed : RoadmapOrigin.Edited,
             row.Proposer,
             (int)row.Revision,
-            result);
+            result,
+            row.ArchivedUtc is null ? null : ExchangeRow.ParseTimestamp(row.ArchivedUtc));
     }
 
     /// <summary>Says which roadmap and item a conversation belongs to, by the reservation.</summary>
@@ -1232,6 +1432,9 @@ public sealed class RoadmapRepository(SqliteConnection connection)
 
     private static RoadmapChange Refused(string problem) => new(false, problem);
 
+    /// <summary>What an edit, a revision or a check of an archived roadmap is told (SPEC.md §5.7).</summary>
+    private const string ArchivedRefusal = "That roadmap is archived. Restore it first.";
+
     private static string OriginText(RoadmapOrigin origin) =>
         origin == RoadmapOrigin.Proposed ? "proposed" : "edited";
 
@@ -1286,13 +1489,14 @@ public sealed class RoadmapRepository(SqliteConnection connection)
     // integer in a row type is a long and is narrowed where it is used.
     private sealed record ProposalItemRow(long Position, string Text, string? IntendedAgent);
 
-    private sealed record RoadmapRow(long Id, long Number, string Title, string Origin, string? Proposer, long Revision);
+    private sealed record RoadmapRow(
+        long Id, long Number, string Title, string Origin, string? Proposer, long Revision, string? ArchivedUtc);
 
     private sealed record ItemRow(
         long Id, long Number, long Position, string Text, string? IntendedAgent, long? RemovedRev, string? Conversation,
         string? EditedUtc);
 
-    private sealed record NumberAndRevision(long Number, long Revision);
+    private sealed record NumberAndRevision(long Number, long Revision, string? ArchivedUtc);
 
     private sealed record IdAndHint(long Id, string Hint);
 
@@ -1319,6 +1523,8 @@ public sealed class RoadmapRepository(SqliteConnection connection)
         public long LiveItems { get; set; }
 
         public long StartedItems { get; set; }
+
+        public string? ArchivedUtc { get; set; }
     }
 
     private sealed record ReservationRow(long RoadmapId, long RoadmapNumber, string Title, long ItemNumber, long Removed);

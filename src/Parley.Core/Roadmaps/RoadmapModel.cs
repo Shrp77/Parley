@@ -110,8 +110,13 @@ public sealed record RoadmapProposal(
 /// <param name="Revision">How many times it has been confirmed or edited.</param>
 /// <param name="LiveItems">How many items it holds that are not removed.</param>
 /// <param name="StartedItems">How many of those have a conversation.</param>
+/// <param name="ArchivedUtc">When the person archived it, or <see langword="null"/> while it is in the project's list.</param>
 public sealed record RoadmapSummary(
-    long Id, int Number, string Title, int Revision, int LiveItems, int StartedItems);
+    long Id, int Number, string Title, int Revision, int LiveItems, int StartedItems, DateTimeOffset? ArchivedUtc = null)
+{
+    /// <summary>Whether the person archived it (SPEC.md §5.7).</summary>
+    public bool Archived => ArchivedUtc is not null;
+}
 
 /// <summary>
 /// What the broker holds about one live item's conversation, from which a surface derives where it stands.
@@ -192,6 +197,11 @@ public sealed record RoadmapItem(
 /// <param name="Proposer">The agent whose proposal it began as, kept as text, or <see langword="null"/>.</param>
 /// <param name="Revision">How many times it has been confirmed or edited.</param>
 /// <param name="Items">Every item in order, with removed ones marked.</param>
+/// <param name="ArchivedUtc">When the person archived it, or <see langword="null"/> while it is in the project's list.</param>
+/// <remarks>
+/// An archived roadmap is read whole, as any is, so the person can decide whether to restore or delete it; it is edited,
+/// revised and checked only once restored (SPEC.md §5.7).
+/// </remarks>
 public sealed record Roadmap(
     long Id,
     int Number,
@@ -199,7 +209,12 @@ public sealed record Roadmap(
     RoadmapOrigin Origin,
     string? Proposer,
     int Revision,
-    IReadOnlyList<RoadmapItem> Items);
+    IReadOnlyList<RoadmapItem> Items,
+    DateTimeOffset? ArchivedUtc = null)
+{
+    /// <summary>Whether the person archived it (SPEC.md §5.7).</summary>
+    public bool Archived => ArchivedUtc is not null;
+}
 
 /// <summary>
 /// The roadmap item a conversation belongs to, as the broker's reservation records it (SPEC.md §5.7).
