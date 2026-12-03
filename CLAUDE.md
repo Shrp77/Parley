@@ -64,7 +64,7 @@ Read `SPEC.md` before changing protocol behaviour. Open design questions live in
   closure poll there waiting on them, in the Result's transaction (SPEC.md §5.0). A to-do the broker refuses never costs
   the Result: the reply names it with why.
 - Feature 034, project membership leaving `.mcp.json` for one Agents registry per machine that projects include agents from,
-  is built on its own branch up to its review (`specs/034-membership-out-of-launch-config/`, phases 3 to 10). It changes
+  has passed its review gate as #122 and waits on the owner's merge (`specs/034-membership-out-of-launch-config/`). It changes
   `node.json` and no store schema. A repository from before it is moved with `parley enroll --move`, then `--apply`, or by
   `install.ps1 -Migrate -Yes`; the plugin's hook finds the agent through `parley waiting` with no agent.
 Current plan: `specs/034-membership-out-of-launch-config/plan.md`
