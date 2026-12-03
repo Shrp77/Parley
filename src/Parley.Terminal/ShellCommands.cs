@@ -455,6 +455,18 @@ internal sealed partial class Shell : IKeyTable<Shell>
             Category: ActionCategory.Project,
             Order: 90),
 
+        // **The roadmaps the person archived** (SPEC.md §5.7), from wherever a project is in view: the Roadmaps pane is not
+        // there when every roadmap is archived, so the way back cannot live on it.
+        new(
+            KeyContext.Everywhere,
+            default,
+            ArchivedRoadmapsTitle,
+            s => s.OpenArchivedRoadmaps(),
+            s => s._place.Viewing is not Viewing.Configuration && (s.Current ?? s.Projects.Selected) is not null,
+            Chord: ArchivedRoadmapsKey,
+            Category: ActionCategory.Project,
+            Order: 92),
+
         // **What sweeps of the file location found**, beside the proposals for the same reason, and offered whether or
         // not any are waiting so the dismissed ones can be read again.
         new(

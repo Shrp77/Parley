@@ -183,11 +183,12 @@ public sealed class RoadmapViewsByKeyboardTests
         var view = new PlanView(Plan(), standing);
         Prompting.Open(driving.App, view);
 
-        var forward = Walk(driving, view, Key.Tab, 10);
+        // Seven buttons since Archive joined them (SPEC.md §5.7), so the walk is one longer.
+        var forward = Walk(driving, view, Key.Tab, 11);
         var all = forward.ToHashSet();
 
         Assert.Equal("list", forward[0]);
-        Assert.True(all.Count(s => s.StartsWith("button:", StringComparison.Ordinal)) == 6, string.Join(" | ", forward));
+        Assert.True(all.Count(s => s.StartsWith("button:", StringComparison.Ordinal)) == 7, string.Join(" | ", forward));
     }
 
     public static TheoryData<int, string> PlanKeys()

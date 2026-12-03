@@ -38,8 +38,8 @@ public sealed class ButtonRowsTests
             var buttons = view.SubViews.OfType<Button>().ToList();
             var inside = new Rectangle(Point.Empty, view.Viewport.Size);
 
-            // A confirmed roadmap also asks the agents how it stands and merges their answers (SPEC.md §5.7).
-            Assert.Equal(dialog == Confirmed ? 6 : 4, buttons.Count);
+            // A confirmed roadmap also asks the agents how it stands, merges their answers, and archives (SPEC.md §5.7).
+            Assert.Equal(dialog == Confirmed ? 7 : 4, buttons.Count);
             Assert.All(buttons, button => Assert.True(inside.Contains(button.Frame), $"{button.Title} at {button.Frame} is outside {inside}"));
 
             foreach (var (one, other) in buttons.SelectMany((one, at) => buttons.Skip(at + 1).Select(other => (one, other))))

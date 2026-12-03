@@ -46,6 +46,15 @@ internal sealed class PlanView : TableDialog<PlanView>, IKeyTable<PlanView>
     /// <summary>The letter, with Alt, that says how the newest check stands and offers its merge.</summary>
     private const char MergeKey = 'm';
 
+    /// <summary>The letter, with Alt, that archives the roadmap (SPEC.md §5.7): ar<i>v</i>, since a and r are taken or read as Restore.</summary>
+    private const char ArchiveKey = 'v';
+
+    /// <summary>What the command and the button that archive the roadmap are called.</summary>
+    private const string ArchiveName = "Archive";
+
+    /// <summary>Said on the button that archives the roadmap, with its key from the table.</summary>
+    private static string ArchiveLabel => Labelled(ArchiveName);
+
     /// <summary>What the command and the button that ask the agents are called.</summary>
     private const string AskName = "Ask agents";
 
@@ -108,8 +117,9 @@ internal sealed class PlanView : TableDialog<PlanView>, IKeyTable<PlanView>
         var edit = new PlainButton { Title = EditLabel };
         var ask = new PlainButton { Title = AskLabel };
         var merge = new PlainButton { Title = MergeLabel };
+        var archive = new PlainButton { Title = ArchiveLabel };
         var close = new PlainButton { Title = CloseLabel };
-        var buttons = new ButtonRows(this, open, next, edit, ask, merge, close);
+        var buttons = new ButtonRows(this, open, next, edit, ask, merge, archive, close);
 
         // What is kept below the item's text: a blank row, the hint, and the buttons in as many rows as the width needs.
         int Footer() => 1 + HintRows + buttons.Height;
@@ -164,9 +174,10 @@ internal sealed class PlanView : TableDialog<PlanView>, IKeyTable<PlanView>
         edit.Accepting += (_, args) => { args.Handled = true; Edit(); };
         ask.Accepting += (_, args) => { args.Handled = true; Ask(); };
         merge.Accepting += (_, args) => { args.Handled = true; Merge(); };
+        archive.Accepting += (_, args) => { args.Handled = true; Archive(); };
         close.Accepting += (_, args) => { args.Handled = true; Closed?.Invoke(this, EventArgs.Empty); };
 
-        Add(heading, itemsLabel, _items, detailHeading, _detail, hint, open, next, edit, ask, merge, close);
+        Add(heading, itemsLabel, _items, detailHeading, _detail, hint, open, next, edit, ask, merge, archive, close);
 
         ShowDetail();
     }
@@ -190,6 +201,9 @@ internal sealed class PlanView : TableDialog<PlanView>, IKeyTable<PlanView>
 
     /// <summary>Raised when the person asks how the newest check stands, to merge its answers.</summary>
     internal event EventHandler? MergeRequested;
+
+    /// <summary>Raised when the person asks to archive the roadmap; the surface says what archiving does first.</summary>
+    internal event EventHandler? ArchiveRequested;
 
     /// <summary>The rows of the list as drawn.</summary>
     internal IReadOnlyList<string> RowTexts => Rows(_standing);
@@ -257,6 +271,7 @@ internal sealed class PlanView : TableDialog<PlanView>, IKeyTable<PlanView>
             new(KeyContext.RoadmapDialog, EditKey, EditName, KeyCommand.Doing<PlanView>(view => view.Edit()), KeyCommand.Always),
             new(KeyContext.RoadmapDialog, AskKey, AskName, KeyCommand.Doing<PlanView>(view => view.Ask()), KeyCommand.Always),
             new(KeyContext.RoadmapDialog, MergeKey, MergeName, KeyCommand.Doing<PlanView>(view => view.Merge()), KeyCommand.Always),
+            new(KeyContext.RoadmapDialog, ArchiveKey, ArchiveName, KeyCommand.Doing<PlanView>(view => view.Archive()), KeyCommand.Always),
             new(KeyContext.RoadmapDialog, default, CloseName, KeyCommand.Doing<PlanView>(view => view.Close()), KeyCommand.Always, Chord: Key.Esc),
         ],
         [
@@ -320,6 +335,10 @@ internal sealed class PlanView : TableDialog<PlanView>, IKeyTable<PlanView>
     /// <summary>Asks how the newest check stands, to merge its answers, as Alt+m does.</summary>
     /// <remarks>Internal so a driven test can ask without a key that starts queued work.</remarks>
     internal void Merge() => MergeRequested?.Invoke(this, EventArgs.Empty);
+
+    /// <summary>Asks to archive the roadmap, as Alt+v does.</summary>
+    /// <remarks>Internal so a driven test can ask without a key that starts queued work.</remarks>
+    internal void Archive() => ArchiveRequested?.Invoke(this, EventArgs.Empty);
 
     /// <summary>Asks to change the roadmap, as Alt+e does.</summary>
     /// <remarks>Internal so a driven test can ask without a key that starts queued work.</remarks>
