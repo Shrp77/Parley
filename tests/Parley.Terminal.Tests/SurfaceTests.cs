@@ -37,6 +37,7 @@ public sealed class SurfaceTests
         "DestroyAsync",
         "ForceConcludeAsync",
         "PruneAsync",
+        "DeleteRoadmapAsync",
     ];
 
     [Fact]
@@ -149,6 +150,10 @@ public sealed class SurfaceTests
     [InlineData("PruneFilesAsync", "FilesPruning.cs", "Type the project's name")]
     [InlineData("DeclineProposalAsync", "Proposing.cs", "Decline a proposed roadmap")]
     [InlineData("EditRoadmapAsync", "Revising.cs", "Remove them and save")]
+    [InlineData("ArchiveRoadmapAsync", "Archiving.cs", "Keep it in the list")]
+    [InlineData("RestoreRoadmapAsync", "Archiving.cs", "Leave it archived")]
+    [InlineData("ArchivedRoadmapsAsync", "Archiving.cs", "Leave it archived")]
+    [InlineData("DeleteRoadmapAsync", "RoadmapDeleting.cs", "Type the roadmap's title")]
     public void The_remaining_operator_operations_happen_in_one_place_behind_their_door(
         string operation, string home, string door)
     {

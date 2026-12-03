@@ -2008,6 +2008,15 @@ internal sealed partial class Shell : Window
                 return;
             }
 
+            // **An archived roadmap is read-only** (SPEC.md §5.7): reached from one of its items' conversations, it opens
+            // where Restore and Delete are, never in the view that edits, asks about or starts it.
+            if (roadmap.Archived)
+            {
+                Archiving.Show(app, client, roadmap.Id, me, Queue, said => RoadmapDoneAsync(project, said));
+
+                return;
+            }
+
             // The wait-for graph says whose move an open exchange is; without it the standing is "could not be read",
             // which is said as that and never as not started.
             var waiting = await BrokerDirectory.ReadAsync(async () =>
@@ -2034,6 +2043,12 @@ internal sealed partial class Shell : Window
             {
                 Prompting.Close(app, open);
                 MergePlanCheck(app, project, client, roadmap);
+            };
+
+            view.ArchiveRequested += (_, _) =>
+            {
+                Prompting.Close(app, open);
+                Archiving.Archive(app, client, roadmap, Queue, said => RoadmapDoneAsync(project, said));
             };
 
             view.ItemChosen += (_, item) =>
@@ -2068,24 +2083,107 @@ internal sealed partial class Shell : Window
         });
     }
 
+    /// <summary>Says what archiving, restoring or deleting a roadmap came to, and reads the project's roadmaps again.</summary>
+    /// <param name="project">The project.</param>
+    /// <param name="said">What to say.</param>
+    /// <returns>When the project has been read again.</returns>
+    private async Task RoadmapDoneAsync(ProjectSettings project, string said)
+    {
+        Said = said;
+
+        // Whatever happened, the pane is true afterwards: an archived roadmap leaves it and a restored one comes back.
+        await SelectAsync(project, CancellationToken.None).ConfigureAwait(false);
+    }
+
+    /// <summary>What the menu calls the list of archived roadmaps.</summary>
+    internal const string ArchivedRoadmapsTitle = Archiving.ListTitle;
+
+    /// <summary>The key that opens the archived roadmaps.</summary>
+    /// <remarks>
+    /// Global, as the proposals are, because the Roadmaps pane is shown only while a roadmap is in the list, and a project
+    /// whose every roadmap is archived must still reach them. F7 rather than F6, which the toolkit takes.
+    /// </remarks>
+    internal static Key ArchivedRoadmapsKey => Key.F7;
+
+    /// <summary>Opens the archived roadmaps of the project in view, or of the one selected in the list.</summary>
+    /// <returns>When the list has been queued.</returns>
+    private Task OpenArchivedRoadmaps()
+    {
+        if (App is not { } app || (Current ?? Projects.Selected) is not { } project)
+        {
+            return Task.CompletedTask;
+        }
+
+        var me = Held?.Seat.Name ?? PersonSeat.On(project.Name);
+
+        _ = Archiving.OpenAsync(app, new BrokerClient(_directory.ClientFor(project)), me, Queue, said => RoadmapDoneAsync(project, said));
+
+        return Settled;
+    }
+
     /// <summary>Opens a confirmed roadmap for editing, and reads the project again once it is saved.</summary>
     /// <param name="app">The application the dialogs open in.</param>
     /// <param name="project">The project.</param>
     /// <param name="client">The operator's client for the project.</param>
     /// <param name="roadmap">The roadmap as read, whose revision the save is checked against.</param>
+    /// <remarks>
+    /// Read again first, because the view it was asked from may have been open while another surface archived it: an
+    /// archived roadmap is refused before the editor opens, not when it is saved (SPEC.md §5.7).
+    /// </remarks>
     private void EditPlan(IApplication app, ProjectSettings project, BrokerClient client, Roadmap roadmap) =>
-        Revising.Edit(
-            app,
-            client,
-            roadmap,
-            Queue,
-            async said =>
+        Queue(async token =>
+        {
+            if (await InTheListAsync(client, roadmap.Id, token).ConfigureAwait(false) is not { } current)
             {
-                Said = said;
+                return;
+            }
 
-                // Whatever happened, the pane is true afterwards.
-                await SelectAsync(project, CancellationToken.None).ConfigureAwait(false);
-            });
+            Revising.Edit(
+                app,
+                client,
+                current,
+                Queue,
+                async said =>
+                {
+                    Said = said;
+
+                    // Whatever happened, the pane is true afterwards.
+                    await SelectAsync(project, CancellationToken.None).ConfigureAwait(false);
+                });
+        });
+
+    /// <summary>Reads a roadmap again, and says why not when it has gone or been archived.</summary>
+    /// <param name="client">The project's broker.</param>
+    /// <param name="roadmapId">The roadmap.</param>
+    /// <param name="cancellationToken">Cancels the read.</param>
+    /// <returns>The roadmap as it is now, or null when it is not in the project's list.</returns>
+    /// <remarks>
+    /// What edits, asks about or merges a roadmap calls first, so an archived one is refused before anything is sent: the
+    /// broker refuses to record a check of one only after its Requests have gone.
+    /// </remarks>
+    private async Task<Roadmap?> InTheListAsync(BrokerClient client, long roadmapId, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(client);
+
+        var read = await BrokerDirectory.ReadAsync(async () =>
+            await client.RoadmapAsync(roadmapId, cancellationToken).ConfigureAwait(false)).ConfigureAwait(false);
+
+        if (read.Value is not { } roadmap)
+        {
+            Said = Safe.Text(read.Problem ?? "That roadmap could not be read; it may have been deleted.");
+
+            return null;
+        }
+
+        if (roadmap.Archived)
+        {
+            Said = Archiving.RestoreFirst;
+
+            return null;
+        }
+
+        return roadmap;
+    }
 
     /// <summary>Reads the roadmap under the cursor and opens it for editing.</summary>
     /// <returns>When the read has been queued.</returns>
