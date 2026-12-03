@@ -163,12 +163,11 @@ nobody merged it, with the Merge page offered.
 - **FR-014**: Retiring or purging the coordinator MUST leave the project with no coordinator. Reinstating the agent does
   not make it coordinator again.
 - **FR-015**: Checks with the merge off, and checks sent before this feature, MUST behave exactly as today.
-- **FR-016**: [NEEDS CLARIFICATION: The person is shown the merge words when they send the check, but not the answers,
-  which do not exist yet. Today SPEC.md §5.7 says the person sees the whole merge request before it is sent. Is it
-  acceptable that the answers are quoted without the person seeing them first? They are the agents' Results to the
-  person, which the person can already read in the conversation, and the coordinator is told they are information, not
-  instructions. Options: (A) yes, record this as a reduction in the control; (B) no, the merge waits for the person to
-  look and press send, so it is only prepared automatically.]
+- **FR-016**: The automatic merge MUST be sent without the person seeing the quoted answers first. The person sees
+  the merge words when they send the check, and the answers are the agents' own Results to the person, readable in the
+  conversation. This is a recorded reduction in SPEC.md §5.7's rule that the person sees the whole merge request before
+  it goes, decided by the owner on 2026-12-03 (option A). The coordinator is told the answers are information, not
+  instructions, as today.
 
 ### Key Entities
 
@@ -202,3 +201,10 @@ nobody merged it, with the Merge page offered.
   switch: scope 2 needs its own spec and the owner's decision on the two rules it reverses.
 - The terminal names, changes and clears the coordinator. It has no check or Merge page today, and this feature does
   not add them.
+
+## Clarifications
+
+### Session 2026-12-03
+
+- Q: May the automatic merge quote the answers without the person seeing them first? → A: Yes (option A). Recorded
+  as a reduction in the control in FR-016.

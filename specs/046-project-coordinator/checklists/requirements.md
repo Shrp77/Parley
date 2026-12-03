@@ -13,7 +13,7 @@
 
 ## Requirement Completeness
 
-- [ ] No [NEEDS CLARIFICATION] markers remain (FR-016, asked of the owner)
+- [x] No [NEEDS CLARIFICATION] markers remain
 - [x] Requirements are testable and unambiguous
 - [x] Success criteria are measurable
 - [x] Success criteria are technology-agnostic (no implementation details)
@@ -31,4 +31,4 @@
 
 ## Notes
 
-- FR-016 (whether quoted answers may be sent without the person seeing them first) waits on the owner, asked of the owner on the request that started this feature.
+- FR-016 settled by the owner on 2026-12-03: option A.
