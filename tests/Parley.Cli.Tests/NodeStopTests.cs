@@ -11,8 +11,8 @@ namespace Parley.Cli.Tests;
 /// What a node does when a person stops or restarts an agent it started (SPEC.md §11.1, the fourth way an agent ends).
 /// </summary>
 /// <remarks>
-/// Driven with a stand-in agent process, as the refresh tests are: the stop goes through the same wait for the turn, so
-/// what is held here is that a stop leaves nothing running and a restart leaves a new process.
+/// Driven with a stand-in agent process. The wait for the turn is held in <c>AStopWaitsForTheTurnTests</c>, so what is
+/// held here is that a stop leaves nothing running and a restart leaves a new process.
 /// </remarks>
 [Integration]
 public sealed class NodeStopTests : IDisposable
@@ -86,6 +86,48 @@ public sealed class NodeStopTests : IDisposable
             Assert.True(residents.TryGetValue(identity, out var now), "nothing is running");
             Assert.NotSame(old, now);
             Assert.True(now.IsAlive);
+        }
+        finally
+        {
+            foreach (var resident in residents.Values)
+            {
+                await resident.DisposeAsync();
+            }
+        }
+    }
+
+    [Fact]
+    public async Task A_restart_starts_the_registry_entry_as_it_is_now()
+    {
+        // SPEC.md §10.2 `restart`: started again with its launch read afresh. The loop's copy of the registry is refreshed
+        // only when the names it announces change, so a new command, which changes no name, was missed (feature 034, T047a).
+        var (catalogue, identity, command) = Catalogued("docs");
+        var residents = new ConcurrentDictionary<AgentIdentity, ResidentAgent>();
+        var old = ResidentAgent.Start(
+            AgentName.Create("docs@alpha"), InvocationCommand.Parse(command), _workspace, TimeProvider.System);
+        residents[identity] = old;
+        var said = new Said();
+        var registry = Path.Combine(_workspace, "node.json");
+        var evidence = Path.Combine(_workspace, "started-afresh.txt");
+
+        var entry = System.Text.Json.Nodes.JsonNode.Parse(await File.ReadAllTextAsync(registry, Ct))!;
+        entry["agents"]![identity.ToString()]!["command"] = StandingAgent.Recording(evidence, "afresh");
+        await File.WriteAllTextAsync(registry, entry.ToJsonString(), Ct);
+
+        try
+        {
+            await NodeCommand.StopAsync(
+                new Wire.StopAgent { Agent = "docs@alpha", Because = "updated", Restart = true },
+                catalogue, "alpha", residents, said.Writer, Ct, catalogueFile: registry);
+
+            await said.UntilAsync("restarted once its turn was over");
+
+            for (var waited = 0; waited < 100 && !File.Exists(evidence); waited++)
+            {
+                await Task.Delay(100, Ct);
+            }
+
+            Assert.True(File.Exists(evidence), $"the restart started the old command. The node said: {said.Text}");
         }
         finally
         {
@@ -235,8 +277,10 @@ public sealed class NodeStopTests : IDisposable
             {
               "agents": {
                 "{{identity}}": {
+                  "name": "{{role}}",
                   "command": {{System.Text.Json.JsonSerializer.Serialize(command)}},
-                  "workspace": {{System.Text.Json.JsonSerializer.Serialize(_workspace)}}
+                  "workspace": {{System.Text.Json.JsonSerializer.Serialize(_workspace)}},
+                  "projects": { "alpha": {} }
                 }
               }
             }

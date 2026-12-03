@@ -358,6 +358,203 @@ public static class LocalOpen
         }
     }
 
+    /// <summary>Puts a file's whole contents at a path in one step: there complete, or not there at all.</summary>
+    /// <param name="path">The file.</param>
+    /// <param name="bytes">Everything it should hold.</param>
+    /// <param name="held">
+    /// The file as it is now, held by the caller, whose mode the new one keeps and which it replaces; or null when there is
+    /// none yet, and then nothing may have appeared there meanwhile.
+    /// </param>
+    /// <exception cref="IOException">The write or the replace failed; nothing is left behind, and the file is as it was.</exception>
+    /// <exception cref="InvalidDataException">The folder leads off this machine.</exception>
+    /// <remarks>
+    /// <para>
+    /// <b>The one way Parley writes a file somebody else may be opening.</b> Off Windows, <see cref="Create"/>'s
+    /// <c>CreateNew</c> with <c>FileShare.None</c> is two steps, the create and then a lock; another opener's lock between them
+    /// made the create throw and left an empty file, which every reader and writer then refused, for good (review, round 17,
+    /// PR #122). And a rewrite in place, truncate and then write, left an empty or a partial file when the process was killed
+    /// between. So the contents go to a sibling of a name nobody else uses, flushed to the disk, and that is then moved to
+    /// the path: a new file with no replacing, so one created meanwhile is never overwritten; a held one by replacing it.
+    /// </para>
+    /// <para>
+    /// The replace is by path, as it has to be: a file is renamed onto a name, not a handle, so a lock on the file itself
+    /// would be on a file the next publish replaces. Writers therefore serialise on a lock file that is never replaced, and
+    /// hold the file only open, shared for delete so Windows lets it be replaced (the registry's, Enrolment.LockAsync).
+    /// </para>
+    /// </remarks>
+    public static void Publish(string path, byte[] bytes, FileStream? held)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        ArgumentNullException.ThrowIfNull(bytes);
+
+        var pending = $"{path}.{Environment.ProcessId}.{Guid.NewGuid():N}.writing";
+
+        using (var created = Create(pending))
+        {
+            try
+            {
+                // Off Windows the new file would otherwise have the default mode, and a 0600 file become 0644.
+                if (held is not null)
+                {
+                    KeptMode.Copy(held.SafeFileHandle, created.SafeFileHandle);
+                }
+
+                created.Write(bytes);
+                created.Flush(flushToDisk: true);
+            }
+            catch
+            {
+                Discard(created, pending);
+
+                throw;
+            }
+        }
+
+        // After the create, which looked at the folder as this class looks: a folder that leads off this machine was refused
+        // there, and is never listed here (review, round 18).
+        SweepLeftovers(path, pending);
+
+        try
+        {
+            if (held is not null)
+            {
+                ReplaceRetrying(pending, path);
+            }
+            else if (OperatingSystem.IsWindows())
+            {
+                System.IO.File.Move(pending, path, overwrite: false);
+            }
+            else
+            {
+                PublishNew(pending, path);
+            }
+        }
+        catch
+        {
+            try
+            {
+                System.IO.File.Delete(pending);
+            }
+            catch (Exception cleanup) when (cleanup is IOException or UnauthorizedAccessException)
+            {
+                // The publish already failed, and the caller is about to say so.
+            }
+
+            throw;
+        }
+    }
+
+    /// <summary>Removes what an earlier publish of this file left beside it when its process was killed part way.</summary>
+    /// <param name="path">The file about to be published.</param>
+    /// <param name="own">This publish's own pending file, which is never removed here, however its clock reads.</param>
+    /// <remarks>
+    /// Only this file's own leftovers (<c>{path}.{pid}.{id}.writing</c>), and only those over a minute old: every publish is
+    /// made by a writer holding the registry's lock, so none of a running writer's can be this old, and the rest belong to
+    /// a run that is gone (review, round 18, PR #122). Never a reason the publish fails: one that cannot be removed is left.
+    /// </remarks>
+    private static void SweepLeftovers(string path, string own)
+    {
+        try
+        {
+            var folder = Path.GetDirectoryName(Path.GetFullPath(path));
+
+            if (string.IsNullOrEmpty(folder))
+            {
+                return;
+            }
+
+            var before = DateTime.UtcNow.AddMinutes(-1);
+
+            foreach (var left in Directory.EnumerateFiles(folder, Path.GetFileName(path) + ".*.writing"))
+            {
+                try
+                {
+                    if (!string.Equals(Path.GetFullPath(left), Path.GetFullPath(own), StringComparison.Ordinal)
+                        && System.IO.File.GetLastWriteTimeUtc(left) < before)
+                    {
+                        System.IO.File.Delete(left);
+                    }
+                }
+                catch (Exception kept) when (kept is IOException or UnauthorizedAccessException)
+                {
+                    // Left for a later publish, or for the person.
+                }
+            }
+        }
+        catch (Exception unlisted) when (unlisted is IOException or UnauthorizedAccessException)
+        {
+            // The folder could not be listed; the publish itself says whatever is wrong with it.
+        }
+    }
+
+    /// <summary>Replaces a file with a complete one beside it, trying again briefly while another program has it open.</summary>
+    /// <param name="pending">The complete file.</param>
+    /// <param name="path">The file it replaces.</param>
+    /// <remarks>
+    /// On Windows a program reading the file without sharing it for delete refuses the replace for as long as it has it open,
+    /// which for a reader is a moment; so the replace is tried again for up to a second before it is refused (review, round
+    /// 18, PR #122). Elsewhere a rename is never refused by a reader, and it is tried once.
+    /// </remarks>
+    private static void ReplaceRetrying(string pending, string path)
+    {
+        for (var attempt = 0; ; attempt++)
+        {
+            try
+            {
+                System.IO.File.Replace(pending, path, destinationBackupFileName: null);
+
+                return;
+            }
+            catch (Exception refused) when (OperatingSystem.IsWindows() && attempt < 20
+                && refused is UnauthorizedAccessException or IOException and not FileNotFoundException)
+            {
+                Thread.Sleep(50);
+            }
+        }
+    }
+
+    /// <summary>Puts a complete file at a path off Windows, only where nothing is, in one step.</summary>
+    /// <param name="pending">The complete file, beside the path.</param>
+    /// <param name="path">Where it goes.</param>
+    /// <exception cref="IOException">Something is already at the path, or the file could not be put there.</exception>
+    /// <remarks>
+    /// <b>Not <c>File.Move</c> with no replacing</b>, which off Windows looks whether the path is taken and then renames: two
+    /// creators between the look and the rename both succeeded, and the second replaced the first, so an enrolment told it
+    /// was recorded was not (review, round 17, PR #122). <c>link</c> refuses atomically when the name is taken. A filesystem
+    /// that makes no hard links is moved onto as .NET moves, which is the case left open there.
+    /// </remarks>
+    private static void PublishNew(string pending, string path)
+    {
+        if (LinkNative(pending, path) != 0)
+        {
+            var error = Marshal.GetLastPInvokeError();
+
+            if (error == AlreadyThere)
+            {
+                throw new IOException($"{path} already exists.");
+            }
+
+            if (!MakesNoLinks(error))
+            {
+                throw new IOException(string.Create(
+                    System.Globalization.CultureInfo.InvariantCulture, $"{path} could not be made (error {error})."));
+            }
+
+            System.IO.File.Move(pending, path, overwrite: false);
+
+            return;
+        }
+
+        try
+        {
+            System.IO.File.Delete(pending);
+        }
+        catch (Exception left) when (left is IOException or UnauthorizedAccessException)
+        {
+            // The file is published under its name; the second name is only clutter, and nothing reads it.
+        }
+    }
+
     /// <summary>Removes a file <see cref="Create"/> made, through its own handle, and closes it.</summary>
     /// <param name="created">The file <see cref="Create"/> returned.</param>
     /// <param name="path">Its path, used only off Windows.</param>
@@ -638,6 +835,21 @@ public static class LocalOpen
     [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
     [DllImport("libc", EntryPoint = "flock", SetLastError = true)]
     private static extern int Flock(SafeFileHandle handle, int operation);
+
+    // `link` gives a file a second name, and refuses if anything at all is at that name: the one step off Windows that puts
+    // a new file at a path only where nothing is.
+    [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+    [DllImport("libc", EntryPoint = "link", SetLastError = true)]
+    private static extern int LinkNative(
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string existing, [MarshalAs(UnmanagedType.LPUTF8Str)] string created);
+
+    private const int AlreadyThere = 17;
+    private const int NotPermitted = 1;
+    private const int AcrossDevices = 18;
+
+    private static bool MakesNoLinks(int error) =>
+        error is NotPermitted or AcrossDevices
+        || (OperatingSystem.IsMacOS() ? error is 45 or 102 : error == 95);
 
     [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
     [DllImport("libSystem.Native", EntryPoint = "SystemNative_FStat", SetLastError = true)]

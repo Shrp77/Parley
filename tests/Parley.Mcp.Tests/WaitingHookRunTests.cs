@@ -152,6 +152,12 @@ public sealed class WaitingHookRunTests : IAsyncDisposable
         return directory;
     }
 
+    /// <summary>This machine's root as the tool sees it: its Agents registry and the projects it names.</summary>
+    private readonly RegistryRig _rig = new();
+
+    /// <summary>The checkout the hook runs in, or null for a folder that has never heard of Parley.</summary>
+    private string? _checkout;
+
     public WaitingHookRunTests() => Directory.CreateDirectory(_workspace);
 
     public async ValueTask DisposeAsync()
@@ -164,6 +170,7 @@ public sealed class WaitingHookRunTests : IAsyncDisposable
         }
 
         _connection?.Dispose();
+        _rig.Dispose();
 
         try
         {
@@ -213,31 +220,35 @@ public sealed class WaitingHookRunTests : IAsyncDisposable
         return null;
     }
 
-    /// <summary>Writes the launch configuration the hook reads its identity from.</summary>
-    /// <param name="agent">The name to write as this repository's agent.</param>
-    private void WriteManifest(string agent)
+    /// <summary>
+    /// Makes a checkout holding the launch configuration enrolment writes, enrols it in this machine's registry, and
+    /// runs the hook in it from then on.
+    /// </summary>
+    /// <param name="role">Its name on this machine, which the tool completes with the machine to make the agent's.</param>
+    /// <param name="inclusions">
+    /// Each project it is in, and that project's address, or null for this machine's own project to say. None means one
+    /// project, <c>alpha</c>, at the served broker's address.
+    /// </param>
+    /// <returns>The checkout's folder.</returns>
+    /// <remarks>
+    /// The broker, never the store: the hook cannot open a database and must not try, because one process owns it, it may
+    /// be on another machine, and SQLite in WAL mode needs coherent shared memory between everything touching the file.
+    /// The file says only which agent the checkout is, so everything else is the registry's.
+    /// </remarks>
+    private string Enrolled(string role, params (string Project, string? Broker)[] inclusions)
     {
-        var manifest = JsonSerializer.Serialize(new
+        var (folder, identity) = _rig.Checkout(role);
+
+        _rig.Enrol(identity, role, folder);
+
+        foreach (var (project, broker) in inclusions.Length == 0 ? [("alpha", _broker!.Addresses[0])] : inclusions)
         {
-            mcpServers = new
-            {
-                parley = new
-                {
-                    env = new Dictionary<string, string>(StringComparer.Ordinal)
-                    {
-                        ["PARLEY_AGENT"] = agent,
+            _rig.Include(identity, project, broker);
+        }
 
-                        // The broker, not the store. The hook cannot open a database any more
-                        // and must not try: one process owns it, it may be on another machine,
-                        // and SQLite in WAL mode needs coherent shared memory between everything
-                        // touching the file.
-                        ["PARLEY_BROKER"] = _broker!.Addresses[0],
-                    },
-                },
-            },
-        });
+        _checkout = folder;
 
-        File.WriteAllText(Path.Combine(_workspace, ".mcp.json"), manifest);
+        return folder;
     }
 
     /// <summary>Builds a store holding one undelivered Request from a peer, and serves it.</summary>
@@ -336,7 +347,7 @@ public sealed class WaitingHookRunTests : IAsyncDisposable
         var fields = new Dictionary<string, object>(StringComparer.Ordinal)
         {
             ["hook_event_name"] = hookEvent,
-            ["cwd"] = _workspace,
+            ["cwd"] = _checkout ?? _workspace,
         };
 
         if (payload is not null)
@@ -371,13 +382,11 @@ public sealed class WaitingHookRunTests : IAsyncDisposable
         start.Environment["PATH"] =
             tools + Path.PathSeparator + Environment.GetEnvironmentVariable("PATH");
 
-        // A test that names projects says which manifest the tool reads; every other one reads none, so the machine
-        // running the suite never lends it a project.
-        start.Environment["PARLEY_CONFIG"] = _projects ?? Path.Combine(_workspace, "never-configured");
-
-        if (_machine is not null)
+        // This rig's registry and projects, and nothing of the machine running the suite: the agent's name and its
+        // projects are the registry's, so a live one inherited here would answer for a live agent.
+        foreach (var (name, value) in Machine())
         {
-            start.Environment["PARLEY_MACHINE"] = _machine;
+            start.Environment[name] = value;
         }
 
         using var process = Process.Start(start)!;
@@ -431,7 +440,7 @@ public sealed class WaitingHookRunTests : IAsyncDisposable
         // whichever direction is silent — a notice the model never sees, or peer-adjacent text
         // on somebody's screen — and from here both look like a working hook.
         await SeedAsync(TestContext.Current.CancellationToken);
-        WriteManifest("orders@test");
+        Enrolled("orders");
 
         var output = Run(hookEvent);
 
@@ -446,7 +455,7 @@ public sealed class WaitingHookRunTests : IAsyncDisposable
         // An agent that stops with work owed gets no further turn until something new arrives, so the work waits for a
         // person to notice unless the session is told before it stops.
         await SeedAsync(TestContext.Current.CancellationToken, collected: true);
-        WriteManifest("orders@test");
+        Enrolled("orders");
 
         var told = Context(Run("Stop"), "Stop");
 
@@ -465,8 +474,10 @@ public sealed class WaitingHookRunTests : IAsyncDisposable
     /// <param name="refusesOwed">Exits 64, as a tool older than the hook does, when asked for <c>--with-owed</c>.</param>
     /// <param name="answer">What it prints otherwise.</param>
     /// <param name="slowSeconds">How long it takes over every call before it answers, or refuses.</param>
+    /// <param name="then">A second line it prints after the answer, or null.</param>
+    /// <param name="refusesReach">Exits 64, as a tool older than <c>--with-reach</c> does, when asked for it.</param>
     /// <returns>The directory holding it, to put first on the hook's PATH.</returns>
-    private string FakeTool(bool refusesOwed, string answer, int slowSeconds = 0)
+    private string FakeTool(bool refusesOwed, string answer, int slowSeconds = 0, string? then = null, bool refusesReach = false)
     {
         var tools = Path.Combine(_workspace, "fake-tools");
 
@@ -479,7 +490,9 @@ public sealed class WaitingHookRunTests : IAsyncDisposable
                 "@echo off\r\n"
                 + (slowSeconds > 0 ? $"ping -n {slowSeconds + 1} 127.0.0.1 >nul\r\n" : string.Empty)
                 + (refusesOwed ? "echo %* | findstr /C:\"--with-owed\" >nul && exit /b 64\r\n" : string.Empty)
-                + $"echo {answer}\r\n");
+                + (refusesReach ? "echo %* | findstr /C:\"--with-reach\" >nul && exit /b 64\r\n" : string.Empty)
+                + $"echo {answer}\r\n"
+                + (then is null ? string.Empty : $"echo {then}\r\n"));
         }
         else
         {
@@ -490,30 +503,24 @@ public sealed class WaitingHookRunTests : IAsyncDisposable
                 "#!/bin/sh\n"
                 + (slowSeconds > 0 ? $"sleep {slowSeconds}\n" : string.Empty)
                 + (refusesOwed ? "case \" $* \" in *\" --with-owed \"*) exit 64;; esac\n" : string.Empty)
-                + $"echo \"{answer}\"\n");
+                + (refusesReach ? "case \" $* \" in *\" --with-reach \"*) exit 64;; esac\n" : string.Empty)
+                + $"echo \"{answer}\"\n"
+                + (then is null ? string.Empty : $"echo \"{then}\"\n"));
             File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
         }
 
         return tools;
     }
 
-    private void WriteManifestTo(string broker) =>
-        File.WriteAllText(
-            Path.Combine(_workspace, ".mcp.json"),
-            JsonSerializer.Serialize(new
-            {
-                mcpServers = new
-                {
-                    parley = new { env = new Dictionary<string, string>(StringComparer.Ordinal) { ["PARLEY_AGENT"] = "orders@test", ["PARLEY_BROKER"] = broker } },
-                },
-            }));
+    /// <summary>Enrols orders in one project nothing listens for, for a test whose stand-in tool answers instead.</summary>
+    private void EnrolledNowhereListening() => Enrolled("orders", ("alpha", "http://127.0.0.1:1"));
 
     [Slow]
     [Fact]
     public void A_tool_older_than_the_hook_still_has_its_mail_told()
     {
         // The plugin and the tool are installed apart, so a tool that refuses --with-owed must not silence the mail too.
-        WriteManifestTo("http://127.0.0.1:1");
+        EnrolledNowhereListening();
 
         var told = Context(Run("PostToolBatch", null, FakeTool(refusesOwed: true, answer: "2 0 0")), "PostToolBatch");
 
@@ -529,16 +536,45 @@ public sealed class WaitingHookRunTests : IAsyncDisposable
         // the mail, and two slow asks would take the hook past the timeout Claude Code gives it. Silence is the
         // evidence; the time is not asserted, because a stand-in script's own child outlives it on Windows and holds
         // the pipe a moment longer, which the real tool, one process, does not.
-        WriteManifestTo("http://127.0.0.1:1");
+        EnrolledNowhereListening();
 
         Assert.Empty(Run("PostToolBatch", null, FakeTool(refusesOwed: true, answer: "2 0 0", slowSeconds: 4)));
     }
 
     [Slow]
     [Fact]
+    public void Counts_missing_a_project_whose_broker_did_not_answer_say_so()
+    {
+        // Review, round 16: the tool names a project it could not ask on a line after the counts, and the hook, reading
+        // only standard output, says the counts may be short rather than reading them as complete.
+        EnrolledNowhereListening();
+
+        var told = Context(
+            Run("PostToolBatch", null, FakeTool(refusesOwed: false, answer: "2 0 0 0", then: "not reached: beta")), "PostToolBatch");
+
+        Assert.Contains("2 uncollected messages", told, StringComparison.Ordinal);
+        Assert.Contains("Not every project's broker answered, so there may be more.", told, StringComparison.Ordinal);
+    }
+
+    [Slow]
+    [Fact]
+    public void A_tool_older_than_with_reach_still_has_its_mail_and_work_told()
+    {
+        // Round 17: --with-reach is asked for first, and a tool that refuses it is asked again without it.
+        EnrolledNowhereListening();
+
+        var told = Context(
+            Run("Stop", null, FakeTool(refusesOwed: false, answer: "2 0 0 1", refusesReach: true)), "Stop");
+
+        Assert.Contains("2 uncollected messages", told, StringComparison.Ordinal);
+        Assert.Contains("1 exchange still waits", told, StringComparison.Ordinal);
+    }
+
+    [Slow]
+    [Fact]
     public void A_count_below_none_is_read_as_none()
     {
-        WriteManifestTo("http://127.0.0.1:1");
+        EnrolledNowhereListening();
 
         Assert.Empty(Run("Stop", null, FakeTool(refusesOwed: false, answer: "0 0 0 -1")));
     }
@@ -547,7 +583,7 @@ public sealed class WaitingHookRunTests : IAsyncDisposable
     [Fact]
     public void Mail_and_work_owed_told_together_say_once_what_to_do_without_the_server()
     {
-        WriteManifestTo("http://127.0.0.1:1");
+        EnrolledNowhereListening();
 
         var told = Context(Run("Stop", null, FakeTool(refusesOwed: false, answer: "2 0 0 1")), "Stop");
 
@@ -561,7 +597,7 @@ public sealed class WaitingHookRunTests : IAsyncDisposable
     public void An_answer_with_the_wrong_number_of_counts_is_read_as_nothing()
     {
         // Five numbers is a tool answering something else; reading the first four would tell counts nobody asked for.
-        WriteManifestTo("http://127.0.0.1:1");
+        EnrolledNowhereListening();
 
         Assert.Empty(Run("Stop", null, FakeTool(refusesOwed: false, answer: "1 1 1 1 1")));
     }
@@ -574,7 +610,7 @@ public sealed class WaitingHookRunTests : IAsyncDisposable
     {
         // In a turn the agent may well be doing the work; only stopping strands it.
         await SeedAsync(TestContext.Current.CancellationToken, collected: true);
-        WriteManifest("orders@test");
+        Enrolled("orders");
 
         Assert.Empty(Run(hookEvent));
     }
@@ -588,7 +624,7 @@ public sealed class WaitingHookRunTests : IAsyncDisposable
         // finish a turn is a far worse outcome than one that missed a message. One extra turn is
         // the whole budget.
         await SeedAsync(TestContext.Current.CancellationToken);
-        WriteManifest("orders@test");
+        Enrolled("orders");
 
         Assert.NotEmpty(Run("Stop", new { stop_hook_active = false }));
         Assert.Empty(Run("Stop", new { stop_hook_active = true }));
@@ -606,7 +642,7 @@ public sealed class WaitingHookRunTests : IAsyncDisposable
         // permanently silent — unread mail turned into destroyed mail, which is worse than the
         // failure the hook exists to fix.
         await SeedAsync(TestContext.Current.CancellationToken);
-        WriteManifest("orders@test");
+        Enrolled("orders");
 
         Assert.Empty(Run(hookEvent, new { agent_id = "sub-1" }));
     }
@@ -621,7 +657,7 @@ public sealed class WaitingHookRunTests : IAsyncDisposable
         // as literal braces rather than parsed. The two shapes are not interchangeable and the
         // wrong one is not an error, just noise.
         await SeedAsync(TestContext.Current.CancellationToken);
-        WriteManifest("orders@test");
+        Enrolled("orders");
 
         var output = Run(hookEvent);
 
@@ -646,7 +682,7 @@ public sealed class WaitingHookRunTests : IAsyncDisposable
         // that it does not come back out. A future change that inlined the message to save the
         // agent a call would pass every grep in WaitingHookTests and fail here.
         await SeedAsync(TestContext.Current.CancellationToken);
-        WriteManifest("orders@test");
+        Enrolled("orders");
 
         var output = Run(hookEvent);
 
@@ -677,7 +713,7 @@ public sealed class WaitingHookRunTests : IAsyncDisposable
         // Deliberately narrow: a session that can collect gets no excuse from this, so the
         // loudness this file exists for is untouched.
         await SeedAsync(TestContext.Current.CancellationToken);
-        WriteManifest("orders@test");
+        Enrolled("orders");
 
         var output = Run(hookEvent);
 
@@ -702,10 +738,10 @@ public sealed class WaitingHookRunTests : IAsyncDisposable
         // here is designed to fail by saying nothing.
         await SeedAsync(TestContext.Current.CancellationToken);
 
-        WriteManifest("orders@test");
+        Enrolled("orders");
         Assert.NotEmpty(Run(hookEvent));
 
-        WriteManifest("inventory@test");
+        Enrolled("inventory");
         Assert.Empty(Run(hookEvent));
     }
 
@@ -719,7 +755,7 @@ public sealed class WaitingHookRunTests : IAsyncDisposable
         // An agent building on a copy that has since changed learns it at its next inbox check, and this is what
         // prompts the check. The name is the placer's choice and stays out, for the reason a payload does.
         await SeedAsync(TestContext.Current.CancellationToken, withFileNotice: true);
-        WriteManifest("inventory@test");
+        Enrolled("inventory");
 
         var output = Run(hookEvent);
 
@@ -734,7 +770,7 @@ public sealed class WaitingHookRunTests : IAsyncDisposable
     {
         // A notice wakes nothing (SPEC.md §9.5). Speaking at Stop continues the turn, which is a turn asked for.
         await SeedAsync(TestContext.Current.CancellationToken, withFileNotice: true);
-        WriteManifest("inventory@test");
+        Enrolled("inventory");
 
         Assert.NotEmpty(Run("PostToolBatch"));
         Assert.Empty(Run("Stop", new { stop_hook_active = false }));
@@ -748,80 +784,164 @@ public sealed class WaitingHookRunTests : IAsyncDisposable
         // shape is unknown. Printing the wrong shape is worse than printing nothing: plain text
         // on a structured event is a parse failure rather than a notice.
         await SeedAsync(TestContext.Current.CancellationToken);
-        WriteManifest("orders@test");
+        Enrolled("orders");
 
         Assert.Empty(Run("SubagentStop", new { stop_hook_active = false }));
         Assert.Empty(Run("TeammateIdle"));
         Assert.Empty(Run("PreToolUse"));
     }
 
-    /// <summary>The project manifest the tool reads in a test that names projects, or null.</summary>
-    private string? _projects;
+    /// <summary>The machine name the tool completes a role with, which the seeded store's agents carry.</summary>
+    private string _machine = "test";
+
+    /// <summary>The variables every process this class starts is given, naming this rig and nothing else.</summary>
+    /// <returns>Each variable and its value.</returns>
+    private IEnumerable<(string Name, string Value)> Machine()
+    {
+        yield return (Parley.Configuration.NodeCatalogue.PathVariable, _rig.Registry);
+        yield return (Parley.Configuration.ProjectManifest.PathVariable, _rig.Root);
+        yield return (MachineName.Variable, _machine);
+    }
 
     /// <summary>
     /// Names two projects on this machine — the served broker as <c>alpha</c>, and a <c>beta</c> nothing listens for —
-    /// so that `parley` refuses to choose when a caller names neither.
+    /// so that `parley` would refuse to choose a project for a caller that named none.
     /// </summary>
     private void NameTwoProjects()
     {
-        // The root, not a manifest file: a project is a folder under it, and its store is derived from
-        // its name rather than chosen here.
-        _projects = _workspace;
-
-        Parley.Configuration.ProjectManifest.Write(
-            _projects,
-            [
-                new ProjectSettings(
-                    ProjectName.Create("alpha"),
-                    Parley.Configuration.ProjectFolder.StoreFor(_projects, ProjectName.Create("alpha")),
-                    _broker!.Addresses[0],
-                    null),
-                new ProjectSettings(
-                    ProjectName.Create("beta"),
-                    Parley.Configuration.ProjectFolder.StoreFor(_projects, ProjectName.Create("beta")),
-                    "http://127.0.0.1:1",
-                    null),
-            ]);
+        _rig.Name("alpha", _broker!.Addresses[0]);
+        _rig.Name("beta", "http://127.0.0.1:1");
     }
 
-    /// <summary>Writes launch entries the way enrolment into named projects writes them.</summary>
-    /// <param name="entries">Each entry's key and environment.</param>
-    private void WriteEntries(params (string Key, Dictionary<string, string> Env)[] entries)
+    /// <summary>Runs the real operator's tool in a folder with this rig's variables, as a person would.</summary>
+    /// <param name="folder">Where it runs.</param>
+    /// <param name="arguments">Its arguments.</param>
+    /// <returns>Its exit code and both outputs.</returns>
+    private (int Code, string Output, string Error) Tool(string folder, params string[] arguments)
     {
-        var servers = entries.ToDictionary(
-            e => e.Key,
-            e => (object)new { command = "parley-mcp", env = e.Env },
-            StringComparer.Ordinal);
+        var start = new ProcessStartInfo(
+            Path.Combine(ToolDirectory.Value, OperatingSystem.IsWindows() ? "parley.exe" : "parley"))
+        {
+            WorkingDirectory = folder,
+            RedirectStandardInput = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+        };
 
-        File.WriteAllText(Path.Combine(_workspace, ".mcp.json"), JsonSerializer.Serialize(new { mcpServers = servers }));
+        foreach (var argument in arguments)
+        {
+            start.ArgumentList.Add(argument);
+        }
+
+        foreach (var name in start.Environment.Keys.Where(key => key.StartsWith("PARLEY_", StringComparison.OrdinalIgnoreCase)).ToList())
+        {
+            start.Environment.Remove(name);
+        }
+
+        foreach (var (name, value) in Machine())
+        {
+            start.Environment[name] = value;
+        }
+
+        // The person's own Claude Code settings are read by the move, never written; these name a folder in the rig, so
+        // the suite's machine lends it nothing.
+        start.Environment["CLAUDE_CONFIG_DIR"] = Path.Combine(_rig.Root, "home");
+
+        using var process = Process.Start(start)!;
+
+        process.StandardInput.Close();
+
+        var output = process.StandardOutput.ReadToEndAsync();
+        var error = process.StandardError.ReadToEndAsync();
+
+        Assert.True(process.WaitForExit(milliseconds: 60_000), $"parley {string.Join(' ', arguments)} did not exit within a minute");
+
+        return (process.ExitCode, output.Result, error.Result);
     }
 
-    [Slow]
     [Theory]
     [InlineData("UserPromptSubmit")]
-    [InlineData("PostToolBatch")]
-    public async Task A_repository_enrolled_into_a_named_project_is_told_its_mail(string hookEvent)
+    [InlineData("Stop")]
+    public async Task A_repository_carried_over_by_the_move_is_still_told_its_mail(string hookEvent)
     {
-        // A hook reading only the `parley` key would miss that enrolment into a
-        // named project writes `parley-<project>` with PARLEY_PROJECT -- so on a machine where every repository was
-        // enrolled that way, every session would be told nothing, and `parley waiting` would have refused to choose anyway.
+        // The failure this exists for: the hook read PARLEY_AGENT from `parley` and `parley-<project>` entries, which a
+        // moved .mcp.json no longer has, so every moved repository was told nothing at all, mail or work owed, with every
+        // indicator quiet. Here a file from before the registry is moved by the real command, and the hook then speaks
+        // for the repository from what the move left: one plain entry and an identity.
         await SeedAsync(TestContext.Current.CancellationToken);
         NameTwoProjects();
-        WriteEntries(("parley-alpha", new Dictionary<string, string>(StringComparer.Ordinal)
-        {
-            ["PARLEY_AGENT"] = "orders@test",
-            ["PARLEY_PROJECT"] = "alpha",
-        }));
+
+        var folder = Path.Combine(_rig.Root, "checkouts", "orders");
+
+        Directory.CreateDirectory(Path.Combine(folder, ".git"));
+        File.WriteAllText(
+            Path.Combine(folder, ".mcp.json"),
+            """{ "mcpServers": { "parley-alpha": { "command": "parley-mcp", "env": { "PARLEY_AGENT": "orders", "PARLEY_PROJECT": "alpha" } } } }""");
+        _checkout = folder;
+
+        // Before the move nothing is asked: the adapter refuses such a file, so its session could not collect.
+        Assert.Empty(Run(hookEvent));
+
+        var (code, said, complained) = Tool(folder, "enroll", folder, "--move", "--apply");
+
+        Assert.True(code == 0, $"the move exited {code}: {said}{complained}");
+
+        var moved = File.ReadAllText(Path.Combine(folder, ".mcp.json"));
+
+        Assert.DoesNotContain("parley-alpha", moved, StringComparison.Ordinal);
+        Assert.DoesNotContain("PARLEY_AGENT", moved, StringComparison.Ordinal);
+        Assert.Contains(Parley.Configuration.LaunchConfiguration.IdentityMember, moved, StringComparison.Ordinal);
 
         Assert.Contains("1 uncollected message", Run(hookEvent), StringComparison.Ordinal);
     }
 
     [Fact]
-    public async Task The_entry_key_names_the_project_when_the_entry_does_not()
+    public async Task A_moved_repository_stopping_with_work_owed_is_held()
     {
-        await SeedAsync(TestContext.Current.CancellationToken);
+        // The work-owed notice is the one a silent hook loses for good: nothing gives an agent another turn once it stops.
+        await SeedAsync(TestContext.Current.CancellationToken, collected: true);
         NameTwoProjects();
-        WriteEntries(("parley-alpha", new Dictionary<string, string>(StringComparer.Ordinal) { ["PARLEY_AGENT"] = "orders@test" }));
+        Enrolled("orders", ("alpha", null));
+
+        Assert.Contains("1 exchange still waits on your next word", Context(Run("Stop"), "Stop"), StringComparison.Ordinal);
+    }
+
+    [Slow]
+    [Fact]
+    public async Task A_copied_launch_configuration_speaks_for_nobody()
+    {
+        // The file says only which agent a checkout is, and a copy says the same. The registry holds the agent at its own
+        // folder, so a copy elsewhere is not that agent and must not be told its mail: collecting there would fail, and
+        // the notice would be about somebody else's inbox.
+        await SeedAsync(TestContext.Current.CancellationToken);
+
+        var original = Enrolled("orders");
+        var copy = Path.Combine(_rig.Root, "elsewhere", "orders");
+
+        Directory.CreateDirectory(Path.Combine(copy, ".git"));
+        File.Copy(Path.Combine(original, ".mcp.json"), Path.Combine(copy, ".mcp.json"));
+
+        Assert.Contains("1 uncollected message", Run("UserPromptSubmit"), StringComparison.Ordinal);
+
+        _checkout = copy;
+
+        Assert.Empty(Run("UserPromptSubmit"));
+    }
+
+    [Slow]
+    [Fact]
+    public async Task A_subfolder_of_the_checkout_is_told_as_its_root_is()
+    {
+        // A session may start in a subfolder; the adapter finds the checkout's file above it inside the repository, and
+        // the hook asks from the same place.
+        await SeedAsync(TestContext.Current.CancellationToken);
+
+        var root = Enrolled("orders");
+        var inside = Path.Combine(root, "src", "billing");
+
+        Directory.CreateDirectory(inside);
+        _checkout = inside;
 
         Assert.Contains("1 uncollected message", Run("UserPromptSubmit"), StringComparison.Ordinal);
     }
@@ -834,75 +954,47 @@ public sealed class WaitingHookRunTests : IAsyncDisposable
         // mail is still reported, rather than the whole check going quiet over one project.
         await SeedAsync(TestContext.Current.CancellationToken);
         NameTwoProjects();
-        WriteEntries(
-            ("parley-beta", new Dictionary<string, string>(StringComparer.Ordinal) { ["PARLEY_AGENT"] = "orders@test", ["PARLEY_PROJECT"] = "beta" }),
-            ("parley-alpha", new Dictionary<string, string>(StringComparer.Ordinal) { ["PARLEY_AGENT"] = "orders@test", ["PARLEY_PROJECT"] = "alpha" }));
+        Enrolled("orders", ("beta", null), ("alpha", null));
 
         Assert.Contains("1 uncollected message", Run("UserPromptSubmit"), StringComparison.Ordinal);
     }
 
     [Slow]
     [Fact]
-    public async Task An_entry_that_connects_by_address_is_asked_on_a_machine_naming_several_projects()
+    public async Task An_inclusion_reached_by_address_is_asked_on_a_machine_naming_several_projects()
     {
-        // The other half of the sweep's finding: `parley --broker <address>` was refused on a machine naming several
-        // projects, so a launch configuration written with PARLEY_BROKER could not be asked either.
+        // A project this machine reaches only by address is in the registry with its address, and `parley` on a machine
+        // naming several projects would refuse to choose one for a command naming none.
         await SeedAsync(TestContext.Current.CancellationToken);
         NameTwoProjects();
-        WriteManifest("orders@test");
-
-        Assert.Contains("1 uncollected message", Run("UserPromptSubmit"), StringComparison.Ordinal);
-    }
-
-    /// <summary>The machine name the hook's own environment carries in a test that sets one, or null.</summary>
-    private string? _machine;
-
-    [Slow]
-    [Fact]
-    public async Task A_launch_configuration_naming_a_role_is_asked_about_that_role_on_this_machine()
-    {
-        // Enrolment writes PARLEY_AGENT as a role and the adapter appends the machine. The hook passed the role as it
-        // stood and `parley waiting` refused it as not an agent name -- every call, in every enrolled repository on the
-        // machine where the sweep found it, so the hook had never spoken there.
-        await SeedAsync(TestContext.Current.CancellationToken);
-        NameTwoProjects();
-        _machine = "test";
-        WriteEntries(("parley-alpha", new Dictionary<string, string>(StringComparer.Ordinal)
-        {
-            ["PARLEY_AGENT"] = "orders",
-            ["PARLEY_PROJECT"] = "alpha",
-        }));
+        Enrolled("orders", ("gamma", _broker!.Addresses[0]));
 
         Assert.Contains("1 uncollected message", Run("UserPromptSubmit"), StringComparison.Ordinal);
     }
 
     [Slow]
     [Fact]
-    public async Task A_machine_the_entry_names_completes_the_role_rather_than_the_hosts_own()
+    public async Task The_role_is_completed_with_this_machine_s_name()
     {
-        // A container names its machine in the entry, because its host name changes at every start, and the adapter
-        // takes that name. The hook's own environment names a different machine here, so only the entry's can find it.
+        // The registry names a role and the adapter appends this machine, as the tool does. On another machine the same
+        // role is another agent, with no mail here.
         await SeedAsync(TestContext.Current.CancellationToken);
-        NameTwoProjects();
+        Enrolled("orders");
+
+        Assert.Contains("1 uncollected message", Run("UserPromptSubmit"), StringComparison.Ordinal);
+
         _machine = "somewhere-else";
-        WriteEntries(("parley-alpha", new Dictionary<string, string>(StringComparer.Ordinal)
-        {
-            ["PARLEY_AGENT"] = "orders",
-            ["PARLEY_PROJECT"] = "alpha",
-            ["PARLEY_MACHINE"] = "test",
-        }));
 
-        Assert.Contains("1 uncollected message", Run("UserPromptSubmit"), StringComparison.Ordinal);
+        Assert.Empty(Run("UserPromptSubmit"));
     }
 
     [Slow]
     [Fact]
     public async Task A_project_whose_broker_never_answers_does_not_silence_the_others()
     {
-        // Asking once per entry must not make every entry's failure the whole run's: a timeout raised out of
-        // `waiting`, out of `main` and into the blanket `except` at the bottom of the hook would leave the
-        // entries after it never asked and discard the counts already gathered. One project slow to
-        // answer must not silence the mail in all the others.
+        // Asking every project must not make one project's failure the whole answer's: the tool asks each within a
+        // bound shorter than the hook's own, and prints what the others said. One project slow to answer must not
+        // silence the mail in all the others.
         //
         // The other unreachable-project test above cannot see it, and that is the point of this one: nothing listens
         // on its address, so the connection is *refused* — back in a moment, non-zero, handled since this file was
@@ -919,18 +1011,7 @@ public sealed class WaitingHookRunTests : IAsyncDisposable
         {
             var held = $"http://127.0.0.1:{((IPEndPoint)blackHole.LocalEndpoint).Port}";
 
-            // Named first, so its entry is asked first and alpha's mail depends on the run surviving it.
-            WriteEntries(
-                ("parley-held", new Dictionary<string, string>(StringComparer.Ordinal)
-                {
-                    ["PARLEY_AGENT"] = "orders@test",
-                    ["PARLEY_BROKER"] = held,
-                }),
-                ("parley-alpha", new Dictionary<string, string>(StringComparer.Ordinal)
-                {
-                    ["PARLEY_AGENT"] = "orders@test",
-                    ["PARLEY_PROJECT"] = "alpha",
-                }));
+            Enrolled("orders", ("held", held), ("alpha", null));
 
             Assert.Contains("1 uncollected message", Run("UserPromptSubmit"), StringComparison.Ordinal);
         }

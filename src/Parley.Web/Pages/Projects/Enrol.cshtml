@@ -100,6 +100,44 @@ else if (Model.Problems.Count > 0 && (!Model.FolderMode || Model.Entries.Count =
 
     <p>Nothing was written. <a href="/?tab=agents&amp;project=@Model.Project">Back to the agents</a>.</p>
 }
+else if (Model.AgentMode && Model.Picked is { Row: { } row } picked)
+{
+    @* An agent already on this machine: its name and folder are this machine's already, so nothing is asked and no file in
+       its repository changes but a hand-edited parley entry, put back to the plain one. Only this machine's registry gains a line, and the agent is started once there. *@
+    <form method="post" asp-page-handler="Apply" class="view-card include-card">
+        <input type="hidden" name="Project" value="@Model.Project" />
+        <input type="hidden" name="Agent" value="@Model.Agent" />
+
+        <h2>Include @picked.Name in @Model.Project</h2>
+        <p>It joins under the name it has on this machine. Nothing has been written yet.</p>
+
+        <dl class="facts">
+            <dt>Agent</dt>
+            <dd><code>@picked.Name</code><span class="why">The same name in every project it is in.</span></dd>
+            <dt>Repository</dt>
+            <dd><span class="path">@row.Workspace</span><span class="why">No file in it changes, unless its <code>parley</code> entry was edited by hand to start more than the plain adapter: that entry is put back to the plain one.</span></dd>
+            <dt>This machine</dt>
+            <dd><span class="path">@Model.CatalogueShown</span><span class="why">Gains a line saying it is in @Model.Project, so this machine may start it when a question arrives there.</span></dd>
+            @if (picked.Projects.Count > 0)
+            {
+                <dt>Already in</dt>
+                <dd>@string.Join(", ", picked.Projects)<span class="why">Those stay as they are.</span></dd>
+            }
+        </dl>
+
+        <p>It is then started once so that it registers in @Model.Project. That runs the repository's own server on this machine and may take up to a minute.</p>
+
+        <p class="actions">
+            <button type="submit">Include it and start it</button>
+            <a class="button quiet" href="/?tab=agents&amp;project=@Model.Project">Not now</a>
+        </p>
+    </form>
+
+    <style>
+        .include-card { padding: 1rem 1.25rem; max-width: 46rem; }
+        .include-card h2 { margin: 0 0 0.5rem; font: var(--md-sys-typescale-title-large); }
+    </style>
+}
 else if (Model.FolderMode)
 {
     @* Nothing starts ticked: a person looking at a list of thirty has not yet said yes to any of them, and a pre-ticked
@@ -158,7 +196,7 @@ else if (Model.FolderMode)
             })();
         </script>
 
-        <p>Enrolling writes into each repository you tick and adds a line for it to <code>@Model.Catalogue</code>, so a peer's request can start it with nobody watching. That spends what the agent costs to run. Each is started once to register, so expect one process each.</p>
+        <p>Enrolling writes into each repository you tick and adds a line for it to <code>@Model.CatalogueShown</code>, so a peer's request can start it with nobody watching. That spends what the agent costs to run. Each is started once to register, so expect one process each.</p>
         <p class="actions">
             <button type="submit">Enrol the ticked repositories</button>
             <a class="button quiet" href="/?tab=agents&amp;project=@Model.Project">Not now</a>
@@ -176,11 +214,11 @@ else
 
         <dl class="facts">
             <dt>Launch</dt>
-            <dd><span class="path">@Enrolment.LaunchPath(Model.Workspace!.Trim())</span><span class="why">Launches this repository as <code>@Model.Role</code> in @Model.Project.</span></dd>
+            <dd><span class="path">@Enrolment.LaunchPath(Model.Workspace!.Trim())</span><span class="why">Says which agent this repository is, and starts Parley's server, if it does not already. It names no project and no name.</span></dd>
             <dt>Instructions</dt>
             <dd><span class="path">@EnrollCommand.InstructionsFile(Model.Workspace!.Trim())</span><span class="why">A <code>@EnrollmentPlan.PeersHeading</code> section, if it has none.</span></dd>
-            <dt>Catalogue</dt>
-            <dd><span class="path">@Model.Catalogue</span><span class="why">Lets this machine start it when a question arrives.</span></dd>
+            <dt>This machine</dt>
+            <dd><span class="path">@Model.CatalogueShown</span><span class="why">Records it as <code>@Model.Role</code>, in @Model.Project, so this machine may start it when a question arrives there.</span></dd>
         </dl>
 
         <p>It is then started once to register. That runs the repository's own server on this machine and may take up to a minute.</p>

@@ -83,50 +83,40 @@ public sealed class ProbeThirtyTwoTests : IDisposable
     }
 
     [Fact]
-    public async Task A_second_repository_taking_a_role_the_first_holds_is_said_out_loud()
+    public async Task A_second_repository_taking_a_role_the_first_holds_is_refused_out_loud()
     {
-        // The collision the manifest rule exists to refuse, assembled one call at a time. Whatever is
-        // decided about the catalogue, the person doing the second enrolment has just given a second
-        // repository a name the deployment already uses, and nothing else will tell them.
+        // The collision the manifest rule exists to refuse, assembled one call at a time. It was once written and noted;
+        // since 034 a machine holds one agent under a name, so the second enrolment is refused before it writes, and
+        // the refusal names where the first is.
         await EnrolAsync(Workspace("first"), "orders");
 
-        var outcome = await EnrolAsync(Workspace("second"), "orders");
+        var refused = await Assert.ThrowsAsync<InvalidDataException>(() => EnrolAsync(Workspace("second"), "orders"));
 
-        Assert.Contains(
-            outcome.Notes,
-            note => note.Contains(Workspace("first"), StringComparison.Ordinal));
+        Assert.Contains(Workspace("first"), refused.Message, StringComparison.Ordinal);
     }
 
     [Fact]
-    public async Task Neither_repository_loses_its_entry_and_neither_is_startable_under_the_name()
+    public async Task The_first_repository_keeps_its_entry_and_the_name_and_the_second_gets_neither()
     {
-        // **This asserted that the catalogue named exactly one of the two, and 018 changed which
-        // answer is right.** Keyed by the role, the second enrolment wrote over the first's entry, so
-        // one of them silently stopped being startable at all and the file was the only record of
-        // which. Keyed by identity they are two entries and neither is disturbed — the collision is
-        // between the *names*, and it is resolved where names are resolved: a node announces neither,
-        // so nothing is started under a name two checkouts claim.
+        // **This asserted two entries, neither startable, and 034 changed which answer is right.** Keyed by identity,
+        // the second enrolment once wrote a second entry under the same name and a node announced neither. Now the
+        // registry refuses the second name, so the first is undisturbed and still answers to it.
         await EnrolAsync(Workspace("first"), "orders");
-        await EnrolAsync(Workspace("second"), "orders");
+        _ = await Assert.ThrowsAsync<InvalidDataException>(() => EnrolAsync(Workspace("second"), "orders"));
 
         var agents = await AgentsAsync();
 
-        Assert.Equal(2, agents.Count);
+        Assert.Single(agents);
 
         Assert.Equal(
             Workspace("first"),
             agents[IdentityOf(Workspace("first")).ToString()]!["workspace"]!.GetValue<string>());
 
-        Assert.Equal(
-            Workspace("second"),
-            agents[IdentityOf(Workspace("second")).ToString()]!["workspace"]!.GetValue<string>());
-
-        // And the half that keeps "two entries" from meaning "either may be started".
         var catalogue = NodeCatalogue.ReadFrom(CataloguePath);
         var (names, contested, _) = catalogue.Announceable("alpha");
 
-        Assert.DoesNotContain("orders", names, StringComparer.Ordinal);
-        Assert.Contains("orders", contested, StringComparer.Ordinal);
+        Assert.Contains("orders", names, StringComparer.Ordinal);
+        Assert.Empty(contested);
     }
 
     [Fact]
@@ -178,7 +168,7 @@ public sealed class ProbeThirtyTwoTests : IDisposable
                 $$"""
                 {
                   "mcpServers": {
-                    "parley-alpha": { "command": "parley-mcp", "env": { "PARLEY_AGENT": "orders" } }
+                    "parley": { "command": "parley-mcp" }
                   },
                   "{{LaunchConfiguration.IdentityMember}}": "{{identity}}"
                 }
@@ -193,8 +183,10 @@ public sealed class ProbeThirtyTwoTests : IDisposable
                     {
                         [identity.ToString()] = new JsonObject
                         {
+                            ["name"] = "orders",
                             ["command"] = "claude",
                             ["workspace"] = hostile,
+                            ["projects"] = new JsonObject { ["alpha"] = new JsonObject() },
                         },
                     },
                 }.ToJsonString(),
@@ -221,15 +213,13 @@ public sealed class ProbeThirtyTwoTests : IDisposable
     [Fact]
     public async Task An_attended_second_claim_is_still_a_second_claim()
     {
-        // The launch configuration is where the name actually lives, so a repository that is never
-        // catalogued still claims the name the moment somebody opens it in an editor. A rule that
-        // only looked at the catalogue would miss the half that does not need a node at all.
+        // An attended enrolment, which a node never starts, is in the registry all the same, and the registry is where
+        // the name lives since 034: a rule that only held for unattended agents would miss the half that needs no node.
         await EnrolAsync(Workspace("first"), "orders");
 
-        var outcome = await EnrolAsync(Workspace("second"), "orders", unattended: false);
+        var refused = await Assert.ThrowsAsync<InvalidDataException>(
+            () => EnrolAsync(Workspace("second"), "orders", unattended: false));
 
-        Assert.Contains(
-            outcome.Notes,
-            note => note.Contains(Workspace("first"), StringComparison.Ordinal));
+        Assert.Contains(Workspace("first"), refused.Message, StringComparison.Ordinal);
     }
 }

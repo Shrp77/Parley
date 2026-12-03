@@ -2079,14 +2079,14 @@ public sealed class BrokerRuntime : IAsyncDisposable
     /// </returns>
     /// <remarks>
     /// <para>
-    /// <b>A name the identity holds is trusted wherever the report comes from.</b> A checkout moved and enrolled again
-    /// in one project keeps its old folder in the others' launch keys, so the folder its agent attaches from there and
-    /// the one its node reports differ, and comparing them left it open outside Parley in every project but one (lens 2
-    /// run 114). Until enrolment is one registry for every project, the identity is the better witness.
+    /// <b>A name the identity holds is trusted wherever the report comes from.</b> The folder an agent attaches from and
+    /// the one its node reports can differ for a checkout that moved, and comparing them left it open outside Parley in
+    /// every project but one (lens 2 run 114). The identity is the better witness: it is what the machine's Agents
+    /// registry is keyed by.
     /// </para>
     /// <para>
     /// <b>A name it does not hold is compared by folder</b>, the comparison an attach makes (§4.1.1): a second checkout
-    /// whose launch key claims another agent's name would otherwise take its token (lens 2 run 111).
+    /// that claims another agent's name would otherwise take its token (lens 2 run 111).
     /// </para>
     /// </remarks>
     internal async Task<AgentName?> NameOfAsync(
@@ -3089,79 +3089,6 @@ public sealed class BrokerRuntime : IAsyncDisposable
         UseConnectionAsync(
             (connection, _, ct) => new Parley.Broker.Facilitator(connection, _options).AutoAcceptAsync(ct),
             cancellationToken);
-
-    /// <summary>
-    /// Asks each agent's node to refresh it, once, after its first line was accepted automatically, when it owes nothing
-    /// (SPEC.md §11.1).
-    /// </summary>
-    /// <param name="cancellationToken">Cancels the pass.</param>
-    /// <returns>The agents a refresh was sent for.</returns>
-    /// <remarks>
-    /// <para>
-    /// <b>Only when the agent owes no open exchange and no turn is on its way to it.</b> The broker cannot see a turn in
-    /// progress, so it sends only when it has no reason to think one is coming, and the node — which
-    /// can see — waits for the turn lock before stopping anything. An agent that is never idle is never refreshed, and
-    /// its line stays pending, visibly.
-    /// </para>
-    /// <para>
-    /// <b>Recorded as sent only once a node took it</b>, so an agent whose node has not joined yet is refreshed when it
-    /// does, rather than never. Once recorded it is never sent again, whatever the node did with it.
-    /// </para>
-    /// </remarks>
-    public async Task<IReadOnlyList<AgentName>> RefreshAsync(CancellationToken cancellationToken = default)
-    {
-        var due = await UseConnectionAsync(
-            async (connection, _, ct) =>
-            {
-                var candidates = await new Parley.Broker.Facilitator(connection, _options).RefreshDueAsync(ct)
-                    .ConfigureAwait(false);
-
-                var idle = new List<(long Question, AgentName Agent)>();
-
-                foreach (var candidate in candidates)
-                {
-                    if (await new ExchangeRepository(connection).CountOwedByAsync(candidate.Agent, ct)
-                            .ConfigureAwait(false) == 0)
-                    {
-                        idle.Add(candidate);
-                    }
-                }
-
-                return idle;
-            },
-            cancellationToken).ConfigureAwait(false);
-
-        var sent = new List<AgentName>();
-
-        foreach (var (question, agent) in due)
-        {
-            if (_pending.TryGetValue(agent.Value, out var claimed) && Live(Clock.GetUtcNow() - claimed))
-            {
-                continue;
-            }
-
-            // A refresh ends the process and starts it again, and nothing starts a frozen agent (SPEC.md §14). It is not
-            // marked sent, so it is due again once the agent is unfrozen.
-            if (_frozen.ContainsKey(agent.Value))
-            {
-                continue;
-            }
-
-            if (!_nodes.TryGetValue(agent.Machine, out var node)
-                || !node.RequestRefresh(agent, IdentityOf(agent), "its first ownership line was accepted automatically"))
-            {
-                continue;
-            }
-
-            await UseConnectionAsync(
-                (connection, _, ct) => new Parley.Broker.Facilitator(connection, _options).RefreshSentAsync(question, ct),
-                cancellationToken).ConfigureAwait(false);
-
-            sent.Add(agent);
-        }
-
-        return sent;
-    }
 
     /// <summary>
     /// Tells an agent that something is waiting, if it is attached.

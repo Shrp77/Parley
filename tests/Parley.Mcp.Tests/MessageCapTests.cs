@@ -293,7 +293,7 @@ public sealed class MessageCapTests
             .WaitAsync(TimeSpan.FromSeconds(15), ct);
 
         // And the session still works afterwards, which is what says the gate was released.
-        var roster = await orders.AgentsAsync(ct).WaitAsync(TimeSpan.FromSeconds(15), ct);
+        var roster = await orders.AgentsAsync(cancellationToken: ct).WaitAsync(TimeSpan.FromSeconds(15), ct);
 
         Assert.NotNull(roster["agents"]);
     }

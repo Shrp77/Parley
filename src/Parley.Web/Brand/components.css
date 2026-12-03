@@ -2684,6 +2684,27 @@ table.registry { display: table; width: 100%; }
 .state-legend ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(15rem, 100%), 1fr)); gap: 0.5rem 1.25rem; margin: 0; padding: 0; list-style: none; }
 .state-legend li { display: flex; align-items: center; gap: 0.6rem; }
 
+/* ---- This machine's agents, to include in a project (feature 034) ------------------------------------------------------
+   On All Agents, a card listing every agent enrolled on this machine with the projects it is in and a project to include
+   it in; in a project's Register panel, the ones not in it yet. Rows stack on a phone: the name and folder over the
+   chooser, which keeps its full width. */
+.machine-agents { padding: 0.9rem 1.2rem; }
+.machine-agents h2 { margin: 0 0 0.25rem; font: var(--md-sys-typescale-title-small); }
+.machine-agents ul { display: grid; gap: 0.5rem; margin: 0.75rem 0 0; padding: 0; list-style: none; }
+.machine-agents li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem 1rem; padding: 0.6rem 0.75rem; border-radius: var(--md-sys-shape-corner-medium); background: var(--md-sys-color-surface-container-low); }
+.machine-agent { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.75rem; min-width: 0; }
+.machine-agent .path, .pick-agent .path { font-family: var(--md-ref-typeface-mono); font-size: 0.85rem; color: var(--ink-soft); overflow-wrap: anywhere; }
+.machine-agent-projects { display: inline-flex; flex-wrap: wrap; gap: 0.25rem; }
+.machine-agent-include { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin: 0; }
+.machine-agent-include select { min-height: 2.5rem; }
+.machine-agent-unusable .composer-note { flex-basis: 100%; margin: 0; }
+.pick-agent h3 { margin: 0 0 0.5rem; font: var(--md-sys-typescale-title-small); }
+.pick-agent ul { display: grid; gap: 0.4rem; margin: 0 0 0.75rem; padding: 0; list-style: none; }
+.pick-agent li { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.6rem; background: none; border: 0; padding: 0; }
+@media (max-width: 599px) {
+    .machine-agent-include, .machine-agent-include select, .machine-agent-include button { width: 100%; }
+}
+
 /* ---- The message box's handle and its recipients (feature 042) --------------------------------------------------------
    The box shows and hides by a narrow bar centered on its top edge, as the menu folds by its handle; it takes the accent
    while the box is hidden with a draft kept. Choosing recipients sits beside who it goes to. */

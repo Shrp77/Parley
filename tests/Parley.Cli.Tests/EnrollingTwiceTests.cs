@@ -114,21 +114,21 @@ public sealed class EnrollingTwiceTests : IDisposable
 
         Assert.Equal([identity.ToString()], Catalogued().Keys);
 
-        await EnrolAsync(workspace, "inventory", "beta");
+        await EnrolAsync(workspace, "stock", "beta");
 
-        // One entry, unmoved: the second project changed what the repository is called there and nothing
-        // about whether this machine can start it.
+        // One entry, unmoved: the second project included the agent and changed nothing about whether this machine
+        // can start it.
         Assert.Equal([identity.ToString()], Catalogued().Keys);
         Assert.Equal(identity, IdentityOf(workspace));
 
-        // And it answers to both names, each in its own project, which is what a node announces from.
-        Assert.True(LaunchConfiguration.TryRead(workspace, out var declared, out _));
+        // And this machine's registry has it in both, under its one name, which is what a node announces from.
+        using var document = JsonDocument.Parse(File.ReadAllText(Catalogue));
+        var agent = document.RootElement.GetProperty("agents").GetProperty(identity.ToString());
 
+        Assert.Equal("stock", agent.GetProperty("name").GetString());
         Assert.Equal(
-            [("alpha", "stock"), ("beta", "inventory")],
-            declared.Memberships
-                .Select(membership => (membership.Project, membership.Name))
-                .OrderBy(pair => pair.Project, StringComparer.Ordinal));
+            ["alpha", "beta"],
+            agent.GetProperty("projects").EnumerateObject().Select(p => p.Name).Order(StringComparer.Ordinal));
     }
 
     [Fact]
@@ -184,6 +184,24 @@ public sealed class EnrollingTwiceTests : IDisposable
         // half-applied enrolment is the state nobody can read afterwards.
         Assert.Equal([IdentityOf(original).ToString()], Catalogued().Keys);
         Assert.Equal(original, Catalogued()[IdentityOf(original).ToString()]);
+    }
+
+    [Fact]
+    public async Task On_windows_the_same_folder_spelled_in_another_case_is_not_a_copy()
+    {
+        // Review, round 16: enrolled from c:\..., enrolled again from C:\... on the same machine was refused as a copy,
+        // because the folders were compared as the broker compares other machines', ordinally. They are one folder here.
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Windows' paths ignore case; elsewhere the case is the path's.");
+
+        var original = Checkout("inventory");
+        var respelled = char.ToLowerInvariant(original[0]) + original[1..].ToUpperInvariant() + Path.DirectorySeparatorChar;
+
+        await EnrolAsync(respelled, "stock", "alpha");
+
+        var again = await EnrolAsync(original, "stock", "beta");
+
+        Assert.DoesNotContain(again.Notes, note => note.Contains("copy", StringComparison.OrdinalIgnoreCase));
+        Assert.Equal([IdentityOf(original).ToString()], Catalogued().Keys);
     }
 
     [Fact]

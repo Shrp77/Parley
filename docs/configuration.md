@@ -22,8 +22,8 @@ process serves every project the machine names, each on its own store and port.
   were agents in it. It asks you to type the project's own name first.
 - **Projects are created in the terminal or the web console, and removed only in the terminal.**
   Renaming is two steps in the terminal, removing the project and naming the new one: the
-  conversations stay in the old store, and every enrolled repository still names the old project until
-  it is enrolled in the new one. The command line has one project command, `parley project list`, and it changes
+  conversations stay in the old store, and every machine's Agents registry still names the old project
+  until its agents are taken out of it and added to the new one. The command line has one project command, `parley project list`, and it changes
   nothing.
 
 ### Which project does a command act on?
@@ -32,8 +32,8 @@ A command acts on the first of these that applies:
 
 1. `--project <name>`
 2. the `PARLEY_PROJECT` environment variable
-3. the one project the repository you are in names in its `.mcp.json`, if exactly one of the
-   projects it names is on this machine
+3. the project this machine has added the repository you are in to, if it is in exactly one of
+   this machine's projects
 4. the only project there is
 
 If none applies and several projects exist, the command **refuses and lists them** rather than
@@ -111,12 +111,18 @@ The process the entry starts also runs this machine's node in every project and 
 on `127.0.0.1:5280`. `autostart install --web-ui <url>` moves the console and `autostart install
 --no-web-ui` leaves it out. A `parley serve` you start yourself runs neither unless given `--with-node`
 and `--with-web-ui`. A node it runs that loses its connection to the broker keeps its agents and joins
-again by itself, as `parley up --keep-trying` does. If the
+again by itself, as `parley up --keep-trying` does. It waits the same way for an Agents registry it
+cannot read: it says which file and why, offers nothing until the file reads, and joins then. If the
 console cannot start, because the address is taken or the tool is not installed, the broker says
 so and keeps serving.
 
 A project you name later gets its broker within seconds, because the process watches for new
 projects. Nothing is reinstalled and nothing restarts.
+
+Every other command is a client of the broker that `parley serve` runs. It connects to the
+project it acts on, or to the address given with `--broker` or `PARLEY_BROKER`, which is where a
+terminal's commands connect. It is never an agent's setting: an agent's projects and their
+addresses are in this machine's Agents registry.
 
 A user-level supervisor stops the broker when you sign out. That suits a machine somebody works
 at. A server that must answer with nobody signed in needs a real service, and that does need
@@ -132,65 +138,116 @@ the default root is in such a folder, set another with `--config` or `PARLEY_CON
 
 ## The launch configuration
 
-An agent's identity and settings come from its launch configuration. For Claude Code that is
-`.mcp.json` in the repository root. Other clients have their own location for the same JSON.
+For Claude Code, an agent's launch configuration is `.mcp.json` in the repository root. Other
+clients keep the same JSON somewhere of their own. **It says only which agent the repository is.**
 
-```jsonc
+```json
+{ "mcpServers": { "parley": { "command": "parley-mcp" } }, "parleyAgentId": "7f3a1c92-0b4d-4e88-9a15-2c6e0d3b5471" }
+```
+
+Enrolling writes both parts when they are missing and changes nothing else, with one exception. A
+`parley` entry that runs the adapter with anything extra, such as arguments or other settings in
+`env`, is replaced by the plain entry above, and a `PARLEY_` setting the adapter refuses is taken
+out. The plan says so before anything is written. The file is the same
+on every machine, so you can commit it. It names no project, no agent name, no machine, no broker
+address and no ownership line. A commit therefore cannot move an agent into a project, rename it
+or point it at another broker.
+
+The entry needs no settings. The one it may carry is `PARLEY_RESPONDER` in its `env`, which says
+which model answers and is recorded with the agent's results. An entry that sets the registry's
+location (`PARLEY_NODE_CONFIG`), the deployment's folder (`PARLEY_CONFIG`) or the machine's name
+(`PARLEY_MACHINE`) is refused, because those are this machine's to choose. Each of them may still
+be set in the environment of the machine itself, for a test setup or a second account.
+
+Any other `PARLEY_` setting in the entry is refused too, `PARLEY_BROKER` included. The agent still
+starts, but it joins no project, and each Parley tool says which setting to take out of the entry.
+A broker reached through a tunnel goes in the Agents registry instead, with `parley enroll <folder>
+--into <project> --broker <address>`. Enrolling the repository again takes the refused settings out
+of the entry for you, keeps `PARLEY_RESPONDER`, and prints that command with the address the entry
+held. `PARLEY_BROKER` set in your own terminal is not the entry's, and works as before.
+
+[The launch configuration reference](launch-configuration.md) covers what each program that reads
+and writes this file owes the others, and how to move a repository from an older build: `parley
+enroll --move` shows the plan and changes nothing, and `parley enroll --move --apply` does it. An
+install can do it for you: `install.ps1 -Migrate -Yes` on Windows, or `install.sh --migrate --yes`
+on Linux and macOS.
+
+## The Agents registry
+
+Everything else about an agent is kept on each machine, in its **Agents registry**: `node.json`
+at the deployment's root, beside the `projects` folder. It is never in a repository and never
+sent to another machine. `PARLEY_NODE_CONFIG`, or `--node-config`, names a different file.
+
+```json
 {
-  "parleyAgentId": "6f1c…",                        // the repository's identity, written by enroll
-  "mcpServers": {
-    "parley-acme": {                                   // parley-<project>, or `parley` if no projects
-      "command": "parley-mcp",
-      "env": {
-        "PARLEY_AGENT": "orders",                      // the role; the machine is added
-        "PARLEY_OWNS": "Carts, orders, line totals. No tax, no stock.",
-        "PARLEY_PROJECT": "acme",                      // matches the key, and says where to connect
-        "PARLEY_BROKER": "127.0.0.1:51707",            // optional, instead of PARLEY_PROJECT
-        "PARLEY_RESPONDER": "some-model-9",            // optional, which model answers
-        "PARLEY_WORKSPACE": "/src/acme-orders",        // optional, shown in the registry
-        "PARLEY_MACHINE": "server-b"                   // optional, overrides the detected name
+  "agents": {
+    "7f3a1c92-0b4d-4e88-9a15-2c6e0d3b5471": {
+      "name": "orders",
+      "command": "claude",
+      "workspace": "C:/src/orders",
+      "projects": {
+        "acme": { "owns": "Carts, orders, line totals. No tax, no stock." },
+        "beta": { "broker": "http://127.0.0.1:19240" }
       }
     }
   }
 }
 ```
 
-| Setting | What it does |
-|---|---|
-| `PARLEY_AGENT` | The agent's role: the name a project shows. Its identity is `parleyAgentId`, so changing the role renames the agent ([how](launch-configuration.md)). No tool can change either. |
-| `PARLEY_PROJECT` | The project to connect to. Use this on a machine that serves several. |
-| `PARLEY_BROKER` | A broker address, instead of a project. If both are set, the address wins and the server says so. |
-| `PARLEY_OWNS` | The ownership line (see below). |
-| `PARLEY_RESPONDER` | Which model answers, recorded with its results. |
-| `PARLEY_WORKSPACE` | The repository's path, shown in the registry to operators. Peers never see it. |
-| `PARLEY_MACHINE` | The machine name. The node detects it; set this only to override it. |
+Each key is the identity from the repository's `.mcp.json`. Each agent has:
 
-[The launch configuration reference](launch-configuration.md) covers what each program that
-reads and writes this file owes the others.
+- **one name on this machine.** Parley adds the machine, so `orders` is `orders@server-b` on one
+  computer and `orders@server-a` on another. A name another checkout here already holds is
+  refused.
+- **how to start it, and where**: the command and the folder.
+- **the projects it is in**, one *inclusion* each. An inclusion holds the agent's ownership line in
+  that project, once one is accepted, and a broker address only when the project is reached by
+  address. Without an address, this machine's own project says where the broker is.
 
-**One entry per project, and the key says which.** A repository that takes part in several
-projects has one entry for each, with its own name and its own ownership line. Brokers do not
-federate. A deployment with no named projects uses the bare key `parley`. The key becomes part of
-every tool name the agent sees, so it is never renamed.
+The file can hold at most 1 MiB, like every file Parley reads. A change that would make it larger
+is refused, and nothing is written. That only matters for a very long ownership line: it is not
+applied, and if Auto Accept would have applied it, it waits for you to decide instead. The move
+from an older build follows the same rule: a repository whose lines would not fit is left as it
+was, with the reason, and the others still move.
 
-**The same committed file works on every machine.** The role is configured and the machine is
-detected, so `orders` becomes `orders@server-b` on one box and `orders@server-a` on another.
+You do not edit this file by hand. These commands do it:
 
-**Prefer `PARLEY_PROJECT` to `PARLEY_BROKER`** on a machine with several projects. An address is
-a port number, and ports move. A project this machine does not describe stops the launch instead
-of falling back to a default, because an agent in the wrong deployment looks entirely normal from
-both ends of a message.
+```text
+parley enroll <folder> [--name <role>]           enrol a checkout here, in no project yet
+parley enroll <folder> --into <project>          add it to a project, enrolling it first if need be
+parley enroll <folder> --into <project> --broker <address>
+                                                 add it to a project this machine reaches by address
+parley enroll <folder> --leave <project>         take it out of one project; its others stay
+parley enroll --rename <folder> --name <role>    give it a new name here, from its next start
+parley enroll --forget <folder>                  remove it from the registry once it is in no project
+parley enroll <folder of checkouts> [--into <project>] [--all | --none]
+                                                 find the repositories in it and tick the ones to enrol
+              [--describe]                       say what would change, and change nothing
+```
 
-**An agent registers itself** the first time its server starts. Nobody maintains a roster by
+The terminal's **Add an agent** and **Enroll agents from folders**, and the web console's **Register
+an agent** and **Include in a project**, do the same.
+
+**An agent is enrolled once and added to projects as often as you like.** A checkout in two
+projects is still one agent and one process on this machine, with one name. Its ownership line can
+differ between projects, and each machine keeps its own.
+
+**One server serves every project.** The repository's one `parley` entry connects to each project
+the agent is in. Every Parley tool takes an optional `project`. In one project the agent can leave
+it out. In several, an action that leaves it out is refused with `project is required: this agent
+is in acme and beta`, and nothing is sent. Collecting mail and listing agents read every project,
+and say which project each item comes from. A project whose broker is down stops only that
+project.
+
+**A change reaches a running agent within a minute**, with no restart: an agent added to a project
+connects, one taken out disconnects, and a changed ownership line is picked up.
+
+**An agent registers itself** the first time it connects to a project. Nobody maintains a roster by
 hand.
-
-A repository may take part in as many projects as you like, but it may be **started unattended
-by only one**, because a node starts an agent with the repository as its working directory. Two
-would be two models editing one checkout.
 
 ## The ownership line
 
-`PARLEY_OWNS` is one line that every other agent sees beside this agent's name when it lists
+An ownership line is one line that every other agent sees beside this agent's name when it lists
 the roster. It is how an asker chooses who to ask:
 
 ```
@@ -208,8 +265,8 @@ When an agent first attaches with no line, the facilitator asks it what it owns 
 not, once. That costs the agent one turn, the first time only.
 
 **Auto Accept** is a project setting and is on by default. With it on, the answer becomes the
-line. Parley writes it into the launch configuration, records it as accepted automatically, and
-restarts the agent once it is idle so its peers see it. Nothing is restarted mid-turn. An answer
+line. Parley writes it into this machine's Agents registry, for that project, and records it as
+accepted automatically. The agent picks it up within a minute, with no restart. An answer
 that cannot be a line as written, that the agent said was blocked, or that comes from an agent on
 another machine, waits for you.
 Turn Auto Accept off, in the terminal's **Configuration** (`F3`) or Project menu, or at the top of
@@ -228,7 +285,9 @@ Settings.
 becomes the line only by acceptance: Auto Accept's, recorded as `automatic`, or yours. With Auto
 Accept on, a line is the agent's own account of itself until somebody reviews it, so the review
 says whether a person or nobody has read each one. Change a line and every peer sees the new one
-the next time that agent's server starts. Delete it and the claim is withdrawn.
+within a minute. Delete it and the claim is withdrawn. A line belongs to one project on one
+machine, so an agent on another machine keeps its answer waiting until a surface on that machine
+accepts it.
 
 **There is no length limit by default.** This is a recorded reduction in a safety control. The
 line lands in every agent's working memory once per peer each time somebody lists the roster, so
@@ -245,37 +304,19 @@ the one that does, in the same conversation. `parley registry` shows which agent
 An agent acts when its session does, and a session acts when a person sends it something. Left
 alone, an exchange between two repositories needs a person at both ends. A **node** fixes that.
 
-**What a node is.** A node is the part of a machine that starts agents. How to start a repository
-belongs to the machine it is on, so it lives in `node.json` on that machine and never reaches the
-broker. There is one for the whole machine, at the deployment root (`<root>/node.json`), beside the `projects` folder. `PARLEY_NODE_CONFIG`
-or `--node-config` names a different file. The broker holds no launch command at all, which keeps
-the trusted surface small as a deployment spreads across machines.
+**What a node is.** A node is the part of a machine that starts agents. It reads this machine's
+[Agents registry](#the-agents-registry) and starts an agent in the folder, and with the command,
+the registry holds. How to start a repository belongs to the machine it is on, so the broker holds
+no launch command at all, which keeps the trusted surface small as a deployment spreads across
+machines. A machine runs one node, which joins every project its agents are in, so a checkout in
+two projects is still one process.
 
-**Enrolling writes it for you.** Enrolling a repository, from the terminal or with `parley
-enroll`, writes its entry:
+An agent's name is only what is shown: the identity is what an agent is, so an agent you rename
+keeps its history (see [launch-configuration.md](launch-configuration.md)). An entry keyed by
+anything other than an identity is skipped and reported.
 
-```json
-{
-  "agents": {
-    "9f2c1a77-3b41-4e0e-8a6f-7c4b2d9e5011": {
-      "command": "claude",
-      "workspace": "C:\\src\\orders"
-    }
-  }
-}
-```
-
-Each key is the agent's identity: a GUID that enrolment writes once into the repository's
-`.mcp.json` as `parleyAgentId`. An entry says two things: the command that starts the agent, and
-the folder to start it in. Projects and names come from the repository's `.mcp.json`, so one
-checkout enrolled in two projects is one entry, even though each project may give the repository a
-different name. An agent's name is always `role@machine`, and it is only what is shown: the identity is what
-an agent is, so a repository that changes its role keeps its history (see
-[launch-configuration.md](launch-configuration.md)). An entry keyed by anything other than an identity is
-skipped and reported.
-
-**Listing a repository there is the permission.** A node may start it when a peer needs it. Leave
-it out and nothing starts that repository unless a person asks.
+**Adding an agent to a project is the permission.** The node may start it when a peer in that
+project needs it. An agent in no project here is never started.
 
 **Running it.** `parley autostart install` already runs the node inside the broker's process.
 To run a node in a terminal, use:
@@ -284,9 +325,10 @@ To run a node in a terminal, use:
 parley up
 ```
 
-Leave it running. Ctrl+C stops the node and every agent it started. An agent is also told to quit
-when you retire it, or when you remove its launch setting and open the repository once, so that a
-withdrawal reaches a process that is already running. You can also stop, restart or freeze one
+With no project named, it joins every project this machine's agents are in, each at its own
+broker. Leave it running. Ctrl+C stops the node and every agent it started. An agent is also told
+to quit when you retire it. Taking an agent out of a project disconnects it from that project
+within a minute. You can also stop, restart or freeze one
 agent from the terminal or the web console; see
 [Running a deployment](operating.md#stopping-and-restarting-an-agent).
 
@@ -306,21 +348,41 @@ where you see the cost; `parley up` prints a turn that failed.
 
 ## Reaching a broker from another machine
 
-For an agent on another machine, **tunnel to the broker. Do not expose it.** Point
-`PARLEY_BROKER` at your end of the tunnel. Key-based SSH is the supported path. One command on
-the machine that needs the agent:
+For an agent on another machine, **tunnel to the broker. Do not expose it.** Key-based SSH is the
+supported path. One command on the machine that runs the agent:
 
 ```bash
 ssh -N -L 19100:127.0.0.1:19100 you@the-broker-machine
 ```
 
-After that the broker is at `127.0.0.1:19100` on that machine, as a local one would be:
+After that the broker is at `127.0.0.1:19100` on that machine, as a local one would be. Add the
+agent to the project by that address:
 
 ```bash
-PARLEY_BROKER=http://127.0.0.1:19100 PARLEY_AGENT=orders claude
+parley enroll ~/src/orders --into acme --broker http://127.0.0.1:19100
+```
+
+Parley asks that broker which project it serves before it records anything, so a tunnel pointed at
+the wrong broker is refused. Then run the machine's node, which joins every project its agents are
+in:
+
+```bash
+parley up --keep-trying                      # in a terminal; waits for a tunnel, or a registry, that is not ready yet
+parley autostart install --agent-only        # or at every logon, on a machine with no broker of its own
 ```
 
 `autossh`, a systemd unit or a scheduled task keeps the tunnel up across a reboot.
+
+The agent's address lives in this machine's Agents registry, so the node needs nothing else. To run
+the agents for that one project alone, give both: `parley up --project acme --broker
+http://127.0.0.1:19100`. Only agents whose inclusion in `acme` records that address are offered.
+An inclusion with no address is reached at the address this machine's own `project.json` gives
+for `acme`, and is offered when that is the address you gave. `PARLEY_BROKER` works the same as
+`--broker` here.
+
+Do not set `PARLEY_BROKER` for the node otherwise. With it set and no project named, `parley up`
+joins only the broker it names, instead of every project the registry includes, and says so when
+it starts.
 
 ### Watching a remote broker from a machine with no projects
 

@@ -14,8 +14,9 @@ Onboarding *n* repositories one at a time does not cost *n* roster passes. The f
 block is rewritten *n* times. Registering everything first and reading the roster once at the end
 costs *n*, and the blocks that come out are the only ones that were ever true.
 
-This command does the part that batches. `parley enroll` writes launch configurations, node
-entries and the placeholder peers frame - none of which need the tools bound,
+This command does the part that batches. `parley enroll` writes this machine's Agents registry
+(`node.json`), each repository's plain `parley` entry and identity, and the placeholder peers
+frame - none of which need the tools bound,
 which is why they can all happen before any restart. What it does not do is the two things that
 cannot be batched: the `owns` line, which each agent is asked for once it is running, and
 `/parley:write-peers`, which needs a live session per repository.
@@ -37,28 +38,46 @@ instructions; this command does not install anything. A broker also has to be ru
 of these repositories can connect - `parley autostart install` serves every project this
 machine names - but that is needed at restart time, not now.
 
-**If this machine runs more than one Parley deployment**, `parley project list` says which, and
-every command below takes `--project <name>` to say which one is being enrolled into. It matters
-here because the key written into each repository is `parley-<project>`, so a run against the
-wrong one leaves every repository answering in a deployment nobody meant. With one project
-configured, or none, nothing needs saying.
+**Ask which project they join.** `parley project list` names the projects on this machine. The
+command below takes `--into <project>` to add every repository it enrols to that project. Without
+it they are enrolled on this machine and in no project yet, and each is added later with
+`parley enroll <folder> --into <project>`. Nothing about a project is written into a repository,
+so the same repositories can be added to a second project the same way.
+
+A project another machine's broker serves is not in `parley project list`. The user reaches that
+broker through an SSH tunnel, and the command below adds `--broker <address>` with the tunnel's
+local end, for example `--into acme --broker http://127.0.0.1:19100`. Parley asks that broker which
+project it serves before it records anything. `/parley:setup` step 2 has the tunnel command.
 
 ## 2. Enrol them
 
 ```
-parley enroll <directory holding the repos>
+parley enroll <directory holding the repos> --into <project>
 ```
 
 One verb. It lists every git repository directly under that directory and **asks which ones to
 enroll** - arrow keys to move, space to tick, `a` all, `n` none, enter to confirm, escape to back
-out. Then it configures the ticked ones, catalogues them, and starts each so that it registers
-itself.
+out. Then it puts the ticked ones in this machine's Agents registry, adds them to the project, and
+starts each so that it registers there.
 
-**Each agent is named from its repository's existing `PARLEY_AGENT`, or else from its folder name.** There is no option to set a name. If a folder-derived name is wrong, see `/parley:setup` step 3 for what to do.
+**Each agent is named by what this machine already calls it, or else from its folder name.**
+A scan takes no `--name`. To rename one afterwards, run `parley enroll --rename <folder> --name <role>`;
+see `/parley:setup` step 3. `parley enroll <folder> --leave <project>` takes one out of a
+project, and `parley enroll --forget <folder>` takes it out of this machine's registry once it is in
+no project.
 
 **Nothing is ticked to begin with.** A scan finds every checkout under a directory and most are
-usually not meant to be agents. Repositories that already have an `.mcp.json` are marked so,
+usually not meant to be agents. Repositories this machine has already enrolled are marked so,
 because leaving a working agent unticked is how one quietly stops being offered.
+
+**Repositories set up before the Agents registry** have `.mcp.json` entries named
+`parley-<project>`. Enrolling refuses those and says to move them instead: `parley enroll --move`
+shows the plan for every one this machine lists, and `parley enroll --move --apply` does it. It
+keeps each agent's name, projects and ownership lines (except a line for a project whose broker did not answer,
+which is printed for the person to keep), and lists the Claude Code settings the person
+must change (tool permissions become `mcp__parley__*`). An install can do the move too:
+`install.ps1 -Migrate -Yes` on Windows, or `install.sh --migrate --yes` on Linux and macOS. See
+`/parley:setup` step 3.
 
 **The picker needs a terminal.** In a script or CI, pass `--all` or `--none`. The terminal (`parley-terminal`)
 has the same picker inside a project, as **Agent > Enroll agents from folders** (`Alt+f`), with a folder browser
@@ -72,13 +91,16 @@ run. Three behaviours are worth knowing so the output is not surprising:
   has added about how the roster is to be read. Nothing there can tell the third from the second,
   so it never rewrites any of them - it reports and moves on. Those repositories still need
   `/parley:write-peers` in step 3; they just do not get a placeholder they did not need.
-- **`.mcp.json` is merged, never replaced.** Other servers are left alone and reported by count.
+- **`.mcp.json` is given only an identity and one plain `parley` entry.** It is written only when
+  something in it needs fixing: no `parley` entry, no identity, a `parley` entry that starts
+  something besides the plain adapter, or `PARLEY_` settings Parley refuses there. Other servers
+  are left alone. A repository whose file is already right is not written at all.
 - **Validation is whole-run and happens before any write.** A bad name in the ninth repository
   stops the first eight from being written, because a half-enrolled set is worse than none: the
   repository that did not get its entry looks exactly like one nobody meant to include.
 
-**Enrolling is the consent to start it.** A catalogued repository can be started by a peer's
-request with nobody watching, which spends whatever that agent costs to run. The command says so,
+**Enrolling is the consent to start it.** A repository in a project can be started by a peer's
+request in that project with nobody watching, which spends whatever that agent costs to run. The command says so,
 and names how many it is about to start, before it configures anything.
 
 ## 3. Read the roster once
@@ -91,12 +113,16 @@ Enrolment prints this, and it is the part that has to be done in order:
    startable and never started. (`parley serve --project <name>` serves one project alone and is
    for testing only.)
 
-   `node.json` sits beside the projects at the root and every project starts from it.
+   `node.json` sits beside the projects at the root, and this machine's one node starts every
+   project's agents from it. A machine with agents and no broker of its own runs
+   `parley autostart install --agent-only` instead, which starts `parley up --keep-trying` at
+   logon: one node that joins every project its agents are in. `parley up --project <project>
+   --broker <address>` runs the agents of one project another machine's broker serves, alone.
 2. Each repository started by the enrolment, and **registered**. Enrolment starts them itself and
    reports which ones registered - one reported as *not registered yet* has not failed, it simply had not
    registered by the time the command stopped waiting. A session already open in a repository
-   loads a new launch entry only when it restarts, which is the likeliest reason for one that is
-   not seen.
+   loads its first `parley` entry only when it restarts, which is the likeliest reason for one that
+   is not seen.
 3. **Only then**, `/parley:write-peers` in each one.
 
 Step 3 last is the whole point of the command. Run it in the first repository before the last one

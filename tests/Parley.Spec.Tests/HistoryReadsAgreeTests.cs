@@ -37,7 +37,7 @@ public sealed class HistoryReadsAgreeTests
     {
         var spec = Read("SPEC.md");
 
-        Assert.Contains("| `read_exchange(exchange_id, after?)` |", spec, StringComparison.Ordinal);
+        Assert.Contains("| `read_exchange(exchange_id, after?, project?)` |", spec, StringComparison.Ordinal);
         Assert.Contains("| `search_history(words, participant?", spec, StringComparison.Ordinal);
     }
 

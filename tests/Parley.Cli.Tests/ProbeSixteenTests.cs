@@ -100,7 +100,7 @@ public sealed class ProbeSixteenTests : IDisposable
             $$"""
             {
               "mcpServers": {
-                "parley-alpha": { "command": "parley-mcp", "env": { "PARLEY_AGENT": "orders" } }
+                "parley": { "command": "parley-mcp" }
               },
               "{{LaunchConfiguration.IdentityMember}}": "{{identity}}"
             }
@@ -108,7 +108,7 @@ public sealed class ProbeSixteenTests : IDisposable
             TestContext.Current.CancellationToken);
 
         var others = beside is { } other
-            ? $$""",{{"\n"}}    "{{other.Agent}}": { "command": "claude", "workspace": "{{other.At}}" }"""
+            ? $$""",{{"\n"}}    "{{other.Agent}}": { "name": "billing", "command": "claude", "workspace": "{{other.At}}", "projects": { "alpha": {} } }"""
             : string.Empty;
 
         await File.WriteAllTextAsync(
@@ -116,7 +116,7 @@ public sealed class ProbeSixteenTests : IDisposable
             $$"""
             {
               "agents": {
-                "{{identity}}": { "command": {{System.Text.Json.JsonSerializer.Serialize(command)}}, "workspace": {{System.Text.Json.JsonSerializer.Serialize(at)}} }{{others}}
+                "{{identity}}": { "name": "orders", "command": {{System.Text.Json.JsonSerializer.Serialize(command)}}, "workspace": {{System.Text.Json.JsonSerializer.Serialize(at)}}, "projects": { "alpha": {} } }{{others}}
               }
             }
             """,
@@ -154,7 +154,7 @@ public sealed class ProbeSixteenTests : IDisposable
             $$"""
             {
               "agents": {
-                "{{billing}}": { "command": "claude --some-flag", "workspace": "/srv/billing" }
+                "{{billing}}": { "name": "billing", "command": "claude --some-flag", "workspace": "/srv/billing", "projects": { "alpha": {} } }
               }
             }
             """,
@@ -188,23 +188,6 @@ public sealed class ProbeSixteenTests : IDisposable
                 outcome.Notes,
                 note => note.Contains("node.json", StringComparison.Ordinal));
         }
-    }
-
-    [Fact]
-    public async Task A_withdrawal_takes_one_line_out_of_the_catalogue_and_no_other()
-    {
-        var billing = AgentIdentity.Mint();
-
-        var orders = await SeedAsync(
-            Workspace("orders"), "claude", Workspace("orders"), (billing, "/srv/billing"));
-
-        await Enrolment.WithdrawAsync(
-            Workspace("orders"), "orders", "alpha", Catalogue, TestContext.Current.CancellationToken);
-
-        var agents = await AgentsAsync();
-
-        Assert.False(agents.ContainsKey(orders.ToString()));
-        Assert.Equal("/srv/billing", agents[billing.ToString()]!["workspace"]!.GetValue<string>());
     }
 
     [Fact]

@@ -112,7 +112,7 @@ Open a project and its own pages appear under its name:
 - **Settings**: the project's own settings. Choose which agents are ticked by default in a new
   conversation (kept in this browser only). Review ownership lines, and ask every agent again
   what it owns. Renaming a project is the terminal's, in two steps: remove it and name the new
-  one. Its conversations stay behind and its repositories must be enrolled again.
+  one. Its conversations stay behind, and each machine's agents must be added to the new project again.
 
 **Settings** at the foot of the menu (under *More* on a phone) is Parley's own. It holds the console's theme (light, dark
 or the system's), its colors (one of the ready-made palettes, or your own from a color you pick)
@@ -376,26 +376,33 @@ nothing on the screen is lost.
 
 ## Adding and removing agents
 
-From a project's agents pane you can **add an agent**. Choose a repository on this machine, and
-it becomes an agent of the project. All of it is shown before any of it happens, because the last
-step runs a process on your machine. The repository gets a launch configuration naming the
-project, its `CLAUDE.md` gains a section about using Parley, a line is added to this machine's
-catalogue, and the agent is started once to register itself.
+From a project's agents pane you can **add an agent**. Pick one this machine has already
+enrolled, or choose a repository on this machine to enrol it first. All of it is shown before any of
+it happens, because the last step runs a process on your machine.
+
+Enrolling a repository happens once per machine. The repository's `.mcp.json` gets one plain
+`parley` entry and an identifier, and only if it has none. Its `CLAUDE.md` gains a section about
+using Parley. This machine's **Agents registry** (`node.json`) records the agent's name and how to
+start it. No project is named in the repository: which projects an agent is in is this machine's
+to say, and the registry holds it. Adding the agent to a project is then a small separate step. It
+asks for nothing the registry already holds, and starts the agent once so it registers there.
 
 A repository may be an agent in several projects. It is still one entry in the machine's
-catalogue, so either project can start it, and two requests arriving at once still start one
-process.
+registry and one running process, whichever project asks, and its tools are the same `parley`
+tools in each. Only this machine's agents are offered, and no surface writes another machine's
+registry.
 
 To **remove** an agent, the screen first describes it: what it is, where it runs, what it owns,
 and any answer it owes right now. It then offers keeping first, retiring second, and purging last.
 Retiring and purging each ask you to type the agent's own name. A purge that would leave somebody
 waiting names them, and says what they will see, before asking.
 
-Retiring or purging an agent that runs on this machine also tidies its repository. Its entry for
-the project leaves the repository's `.mcp.json`, and its line leaves this machine's catalogue, so
-it no longer starts. An agent on another machine keeps those files there. Retiring can be undone
-from the same place, but reinstating writes no file back: add the agent again for it to start.
-Purging cannot be undone.
+Retiring or purging an agent that runs on this machine also takes it out of that one project in
+this machine's Agents registry, so it is no longer started or reached here for that project. Its
+other projects, its name and its repository are left as they were, and no repository file is
+touched. An agent on another machine stays in that machine's registry. Retiring can be undone from
+the same place, but reinstating adds nothing back to the registry: add the agent to the project
+again for it to start. Purging cannot be undone.
 
 In the terminal, retire, reinstate and purge are on the agents pane's own keys (`Alt+r`, `Alt+i`).
 In the web console they are buttons on the agent's page. Both show the same words and ask for the
@@ -407,8 +414,8 @@ Press Enter on a running agent's row in the terminal, or open its page in the we
 choose **Stop** or **Restart**.
 
 - The node lets the current turn finish. It never cuts a turn short.
-- Then it ends the agent's process. For a restart, it starts it again, so the agent reads its
-  launch configuration afresh.
+- Then it ends the agent's process. For a restart, it starts it again, so the agent starts afresh,
+  under the name this machine's Agents registry gives it now.
 - What the agent owes stays owed, and its conversations are untouched. Only what the running
   session had learned is lost.
 
@@ -440,7 +447,7 @@ yourself. To keep it stopped through a logon or a reboot, see the last point in 
 Anything that restarts the broker lifts an ordinary freeze, such as installing a new build, or a
 crash. The broker cannot tell that from a logon.
 
-One agent process serves every project its repository is enrolled in. So a freeze covers the
+One agent process serves every project this machine includes it in. So a freeze covers the
 agent in each project that lists it, even where it goes by another name. Another repository's
 agent with the same name is left alone. The page names those projects before you agree. A project
 that cannot be reached is named and left unfrozen. *Freeze all* says how many agents it froze out
@@ -694,20 +701,102 @@ other operator command exits with a message that names the terminal:
 parley                              open the terminal
 parley serve                        run the broker for every project
 parley up                           run this machine's node, so its agents can be started
-                                    (--keep-trying waits for a broker it cannot reach)
+                                    (--keep-trying waits for a broker it cannot reach,
+                                    and for an Agents registry it cannot read)
 parley autostart install|status|remove
 parley use [<project>]              the project this terminal's commands act on
 parley project list                 the projects this machine names, and who is answering
-parley enroll <folder>              find repositories, choose some, configure and start them
+parley enroll ...                   enrol repositories and add them to projects (below)
 parley registry                     every agent, what it owns, and its workspace
 parley open                         every conversation with an exchange still open
-parley waiting <agent|role>         how many messages and polls await an agent (--with-files: and file notices; --with-owed: and exchanges waiting on it)
+parley waiting [<agent|role>]       how much is waiting for an agent (below)
 parley files place|list|remove|prune|open|folder|problems|dismiss
 parley web-ui [<url>]               the web console
 parley web-ui --open [<url>]        open the console a broker is already serving, in your browser
 parley terminal                     the terminal (the same as `parley` with no arguments)
 parley --help                       the same list
 ```
+
+A command that acts on a project uses the one `--project` names. Failing that, it uses the
+terminal's `PARLEY_PROJECT`, which `parley use <project>` prints the line to set. Failing that, it
+uses the project this machine includes the repository you are standing in, when there is exactly
+one. Failing that, it uses the only project on the machine. Otherwise it refuses and lists the
+projects, rather than guess.
+
+### Enrolling repositories
+
+An agent is enrolled once on a machine, and then added to as many projects as you like.
+
+```
+parley enroll <folder> [--name <role>]           enrol a checkout on this machine, in no project.
+                                                 --name says what it is called here
+parley enroll <folder> --into <project>          add it to a project, enrolling it first if it is
+                                                 not, and start it once there
+parley enroll <folder> --into <project>          add it to a project this machine reaches only by
+              --broker <address>                 address, once that broker says it serves it
+parley enroll <folder> --leave <project>         take this machine's agent out of one project.
+                                                 Its other projects stay
+parley enroll --rename <folder> --name <role>    give it a new name here, from its next start
+parley enroll --forget <folder>                  remove it from this machine's registry. Refused
+                                                 while it is in any project
+parley enroll <dir> [--into <project>]           find the git repositories in a folder and tick
+              [--all | --none] [--describe]      the ones to enrol. --all and --none skip the
+                                                 picker; --describe says what would change and
+                                                 changes nothing
+parley enroll --move [--apply]                   bring this machine's repositories from before
+                                                 the Agents registry up to date (see Upgrading)
+parley enroll <folder> --move [--name <role>]    the same for one checkout. --name keeps that
+              [--apply]                          name when its old entries named it differently
+```
+
+**Enrolling is the consent to start it.** An enrolled checkout can be started by a peer's request
+in a project it is in, with nobody watching, so the command says so and names how many before it
+changes anything. A name is unique on a machine: one another checkout already holds is refused,
+naming the holder. Enrolling never writes what an agent owns: the agent is asked once it
+registers.
+
+`enroll` needs no broker except to add a checkout to a project, when it asks that project's
+broker. A repository's `.mcp.json` is written only when something in it needs fixing: it has
+no `parley` entry, or no identifier, or its `parley` entry starts something besides the plain
+adapter, or sets `PARLEY_` variables Parley refuses there (every one but the responder's).
+Enrolling a repository whose file is already right, again, on another machine, or into
+another project, changes no repository file.
+
+### A machine that only runs agents
+
+A machine with no broker of its own runs its agents with `parley up`. With no project named, it
+is this machine's one node: it joins every project its agents are in, each at its own broker, as
+one process, so a checkout in two projects is still one running agent. `--project` joins one
+project this machine describes, alone. For a project another machine's broker serves, name it and
+give the address: `parley up --project <name> --broker <address>`. That offers only the agents
+whose inclusion in that project records the same address, and names the ones it leaves out.
+`--keep-trying` waits for a broker it cannot reach yet, such as one behind a tunnel that comes up
+later, and for an Agents registry it cannot read, offering nothing until the file reads. Without it,
+a registry that cannot be read stops `parley up` at the start, naming the file and the reason: fix
+the file and start it again. A node that is already running keeps what it announced and joins again
+when the file reads. `--node-config <path>` reads a different Agents registry, as
+`PARLEY_NODE_CONFIG` does.
+
+`parley autostart install --agent-only` starts that node when you log in, as `parley up
+--keep-trying`. `parley autostart remove --agent-only` takes that entry away, and `parley
+autostart remove --all` takes away the broker's entry and the node's.
+
+### How much is waiting
+
+`parley waiting <agent|role>` prints how many messages and closure polls wait for an agent,
+without taking any. `--with-files` adds the file notices waiting for it, and `--with-owed` adds the
+open exchanges waiting on its next word. A bare role means that role on this machine. It asks
+one project's broker, chosen as above.
+
+Run in a repository with no agent named, `parley waiting` asks about the agent that repository is
+on this machine. It finds the agent from the repository's identifier and this machine's Agents
+registry, asks every project the machine includes it in, and adds the counts together. A project
+whose broker does not answer within a few seconds is left out, and named on the error output.
+`--with-reach` also names it after the counts, on a line of its own that starts `not reached:`, so
+the Claude Code plugin's hook, which reads only the counts' output, can say they may be short.
+`--project` asks one of its projects only. `--broker` is refused here, because the registry says
+which brokers to ask. It exits 78 when the folder is not an agent enrolled on this machine, and 69
+when no project's broker answered. This is what the Claude Code plugin's hook runs.
 
 Most of these are clients. They connect to the broker at `--broker`, or `PARLEY_BROKER`, which
 defaults to the local one. **None of them opens a store, and none can be pointed at one.** There
@@ -738,6 +827,44 @@ and closes, with the web server's own account of resets. Use it when a broker st
 nothing says why. Each heartbeat gives the gap since the last one: a gap well over a second means
 the process was starved or paused. The heartbeat makes the log grow by about a line a second per
 project, so turn it off again when you are done.
+
+## Install options
+
+Both install scripts take the same choices, spelled their own way.
+
+| Windows (install.ps1) | Linux and macOS (install.sh) | What it does |
+|---|---|---|
+| `-Uninstall` | `--uninstall` | Remove every Parley tool and the autostart entry, and stop. Stores and repository files are left alone |
+| `-Force` | `--force` | End whatever holds Parley's files (a broker started by hand, the adapter of each editor session with Parley), rather than refusing and naming what to close |
+| `-Hidden` | `--hidden` | Register a logon entry that opens no console window. Everything it would have said goes to the log |
+| `-Shortcut` | - | Windows only: put a "Parley web console" shortcut in the Start menu and on the desktop |
+| `-Surfaces` | `--surfaces` | Which operator surfaces to install: `terminal`, `web-ui`, `both` or `none`. Both on Windows and the web console elsewhere, unless you say |
+| `-Only` | `--only` | Install exactly the tools named, such as `parley-terminal`, and leave every other one alone, so the broker keeps running |
+| `-Reset` | `--reset` | Wipe this machine's Parley first, every project, store and `node.json`, then install. Never use it to upgrade |
+| `-Repositories` | `--repositories` | With reset only: also take the Parley entries out of every checkout's `.mcp.json` under this folder |
+| `-AgentOnly` | `--agent-only` | For a machine that only runs agents and reaches its brokers by a tunnel: `parley`, `parley-mcp` and the terminal, with no broker. Its node, if `parley autostart install --agent-only` registered one, is stopped while the tools are replaced and started again |
+| `-Migrate` | `--migrate` | Move this machine's repositories from before the Agents registry as part of the install (below) |
+| `-Yes` | `--yes` | With migrate only: answer the move's question in advance, so it applies the plan without asking |
+
+### Moving repositories as part of an install
+
+`-Migrate -Yes` on Windows, or `--migrate --yes` elsewhere, does three things in order. It installs
+the new tools. It runs `parley enroll --move` from the build just installed, so there is one way
+the move is done. Then it starts the broker and the node again, so agents attach straight after
+the restart with no time spent unenrolled.
+
+- Without `-Yes` (`--yes`) the move shows its plan and asks before it changes anything.
+- With nobody there to answer (`-Hidden`, or no terminal) and no `-Yes`, the plan is shown and
+  nothing is changed.
+- A repository the move cannot change is named, with what happened, and the install still finishes.
+  Usually it was left exactly as it was. If the move stopped after writing this machine's registry
+  and before its `.mcp.json`, it says so, and running `parley enroll --move --apply` again finishes it.
+- Without `-Migrate` no repository is touched. If any repository needs the move, the install says
+  so and names the command to run.
+
+The steps by hand, what the plan says, and what you do afterwards in Claude Code (approving the
+`parley` server, allowing its tools again) are in
+[Launch configuration](launch-configuration.md#upgrading-from-an-older-build).
 
 ## Upgrading
 

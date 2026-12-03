@@ -87,18 +87,21 @@ public sealed class EnrollmentPlanTests
     }
 
     [Fact]
-    public void An_empty_owns_line_omits_the_key_rather_than_writing_a_placeholder()
+    public void No_owns_line_and_no_name_is_written_into_the_repository()
     {
         // The refusal this whole command is built around. SPEC.md §17 question 10 says the field
         // is worth routing by because a person meant it; a placeholder left behind by tooling is
-        // indistinguishable from a claim somebody made, from the far side of a message.
-        var plan = EnrollmentPlan.Describe(Entry(owns: ""), null, null, false);
+        // indistinguishable from a claim somebody made, from the far side of a message. And since the
+        // Agents registry (SPEC.md §4.1.2) neither the line nor the name belongs in a committed file.
+        foreach (var owns in (string[])["", "Carts and totals."])
+        {
+            var plan = EnrollmentPlan.Describe(Entry(owns: owns), null, null, false);
 
-        var env = JsonNode.Parse(plan.LaunchConfiguration!)!["mcpServers"]!["parley"]!["env"]!;
+            var entry = (JsonObject)JsonNode.Parse(plan.LaunchConfiguration!)!["mcpServers"]!["parley"]!;
 
-        Assert.Null(env["PARLEY_OWNS"]);
-        Assert.Equal("orders", env["PARLEY_AGENT"]!.GetValue<string>());
-        Assert.Contains(plan.Notes, n => n.Contains("no owns line", StringComparison.Ordinal));
+            Assert.False(entry.ContainsKey("env"), $"the entry carries an environment: {entry}");
+            Assert.DoesNotContain("orders", plan.LaunchConfiguration!, StringComparison.Ordinal);
+        }
     }
 
     [Fact]
@@ -217,16 +220,13 @@ public sealed class EnrollmentPlanTests
     }
 
     [Fact]
-    public void The_workspace_is_written_as_an_overridable_default()
+    public void The_workspace_is_this_machine_s_and_never_written_into_the_repository()
     {
-        // .mcp.json is usually committed and the path is machine-specific, so the value has to be
-        // something a teammate overrides with a variable rather than by editing a shared file.
+        // .mcp.json is usually committed and the path is machine-specific, so the path is held in this machine's
+        // registry, where no other machine's copy of the file can see it.
         var plan = EnrollmentPlan.Describe(Entry(), null, null, false);
-        var env = JsonNode.Parse(plan.LaunchConfiguration!)!["mcpServers"]!["parley"]!["env"]!;
 
-        Assert.Equal(
-            "${PARLEY_WORKSPACE:-" + Workspace + "}",
-            env["PARLEY_WORKSPACE"]!.GetValue<string>());
+        Assert.DoesNotContain(Workspace, plan.LaunchConfiguration!, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -420,109 +420,144 @@ public sealed class EnrollmentPlanTests
         Assert.Equal(EnrollmentPlan.NameLimit, suggestion.Length);
     }
 
-    [Fact]
-    public void Naming_a_project_writes_it_into_the_launch_environment()
+    [Theory]
+    [InlineData("""{ "mcpServers": { "parley-acme": { "command": "parley-mcp" } } }""")]
+    [InlineData("""{ "mcpServers": { "parley": { "command": "parley-mcp", "env": { "PARLEY_PROJECT": "acme" } } } }""")]
+    [InlineData("""{ "mcpServers": { "parley": { "command": "parley-mcp", "env": { "PARLEY_AGENT": "orders" } } } }""")]
+    public void A_file_that_names_projects_or_a_name_is_refused_for_the_move(string existing)
     {
-        // PARLEY_PROJECT rather than PARLEY_BROKER, because an address goes stale the first time
-        // `parley project set` moves a port and the name does not. The adapter already resolves
-        // this variable through the manifest and refuses to guess when it does not know the name.
-        var plan = EnrollmentPlan.Describe(Entry(), null, null, false, project: "acme");
-        var env = JsonNode.Parse(plan.LaunchConfiguration!)!["mcpServers"]!["parley-acme"]!["env"]!;
+        // A file from before the Agents registry holds this machine's memberships in its keys and its entries'
+        // environments (SPEC.md §4.1.2). Tidying it into the new shape here would drop them with nothing said; the move
+        // is what carries them into the registry.
+        var refusal = Assert.Throws<InvalidDataException>(
+            () => EnrollmentPlan.Describe(Entry(), existing, null, false));
 
-        Assert.Equal("acme", env[EnrollmentPlan.ProjectVariable]!.GetValue<string>());
+        Assert.Contains("parley enroll --move", refusal.Message, StringComparison.Ordinal);
     }
 
     [Fact]
-    public void Naming_no_project_writes_exactly_what_it_wrote_before()
+    public void An_entry_pinned_to_an_address_is_not_correct_and_the_setting_is_taken_out()
     {
-        // An enrolment that names no project writes the `parley` key and no PARLEY_PROJECT.
-        var plan = EnrollmentPlan.Describe(Entry(), null, null, false);
-        var env = (JsonObject)JsonNode.Parse(plan.LaunchConfiguration!)!["mcpServers"]!["parley"]!["env"]!;
-
-        Assert.False(env.ContainsKey(EnrollmentPlan.ProjectVariable));
-    }
-
-    [Fact]
-    public void A_repository_that_is_already_another_project_s_agent_gains_a_second_entry()
-    {
-        // **This test asserted a refusal until 009, and the promise changed deliberately.** The
-        // refusal's reasoning was about *re-pointing* — one identity moving between deployments,
-        // which does lose an agent from a roster — and it caught a second entry beside the first
-        // only because one key could hold one entry. SPEC.md §4.1 has permitted the second
-        // throughout: the protocol has no concept of a project, and names collide freely across
-        // them. What is still refused is the move; what is admitted is the addition.
-        var existing = """
-            {
-              "mcpServers": {
-                "parley": { "command": "parley-mcp", "env": { "PARLEY_PROJECT": "elsewhere" } }
-              }
-            }
-            """;
-
-        var plan = EnrollmentPlan.Describe(Entry(), existing, null, false, project: "acme");
-        var servers = (JsonObject)JsonNode.Parse(plan.LaunchConfiguration!)!["mcpServers"]!;
-
-        Assert.Equal(
-            ["parley", "parley-acme"],
-            servers.Select(pair => pair.Key).OrderBy(key => key, StringComparer.Ordinal));
-
-        // The other deployment's entry is untouched, which is the half the old refusal protected
-        // and the half that still matters.
-        Assert.Equal(
-            "elsewhere",
-            servers["parley"]!["env"]![EnrollmentPlan.ProjectVariable]!.GetValue<string>());
-    }
-
-    [Fact]
-    public void A_repository_already_in_this_project_is_accepted_rather_than_refused()
-    {
-        var existing = """
-            {
-              "mcpServers": {
-                "parley": { "command": "parley-mcp", "env": { "PARLEY_PROJECT": "acme" } }
-              }
-            }
-            """;
-
-        var plan = EnrollmentPlan.Describe(Entry(), existing, null, false, project: "acme");
-
-        Assert.NotNull(plan);
-    }
-
-    [Fact]
-    public void A_repository_already_pinned_to_a_broker_address_is_refused()
-    {
-        // Refused when nothing says whether that address is the project being joined: guessing wrong
-        // in the permissive direction is the move that loses an agent from a roster.
+        // Not a file from before the registry: it names no agent and no project, so there is no inclusion to carry the
+        // address into. The adapter refuses an entry that sets it (SPEC.md §4.1.2), so calling the file correct would
+        // leave an agent that starts with no name; the setting is taken out, and the note says how to reach the address.
         var existing = """
             {
               "mcpServers": {
                 "parley": { "command": "parley-mcp", "env": { "PARLEY_BROKER": "http://127.0.0.1:7777" } }
-              }
+              },
+              "parleyAgentId": "3f2b86d1-9c47-4a05-b8e3-51d0c7a29e64"
             }
             """;
 
-        var refusal = Assert.Throws<InvalidDataException>(
-            () => EnrollmentPlan.Describe(Entry(), existing, null, false, project: "acme"));
+        var plan = EnrollmentPlan.Describe(Entry(), existing, null, false);
+        var entry = JsonNode.Parse(plan.LaunchConfiguration!)!["mcpServers"]!["parley"]!;
 
-        Assert.Contains("127.0.0.1:7777", refusal.Message, StringComparison.Ordinal);
+        Assert.Equal("""{"command":"parley-mcp"}""", entry.ToJsonString());
+        Assert.DoesNotContain(plan.Notes, n => n.Contains("already correct", StringComparison.Ordinal));
+        Assert.Contains(plan.Notes, n => n.Contains("PARLEY_BROKER", StringComparison.Ordinal)
+            && n.Contains("--broker http://127.0.0.1:7777", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("PARLEY_NODE_CONFIG")]
+    [InlineData("PARLEY_OWNS")]
+    [InlineData("PARLEY_LAUNCH_TOKEN")]
+    [InlineData("parley_owns")]
+    [InlineData("Parley_Broker")]
+    public void An_entry_making_any_refused_setting_is_not_correct(string variable)
+    {
+        // The adapter's list (LaunchConfiguration.Refused), so enrolment never calls a file correct that the adapter
+        // refuses to take a name from.
+        var existing = $$"""
+            { "mcpServers": { "parley": { "command": "parley-mcp", "env": { "{{variable}}": "x" } } },
+              "parleyAgentId": "3f2b86d1-9c47-4a05-b8e3-51d0c7a29e64" }
+            """;
+
+        var plan = EnrollmentPlan.Describe(Entry(), existing, null, false);
+
+        Assert.NotNull(plan.LaunchConfiguration);
+        Assert.Null(JsonNode.Parse(plan.LaunchConfiguration)!["mcpServers"]!["parley"]!["env"]);
+        Assert.Contains(plan.Notes, n => n.Contains(variable, StringComparison.Ordinal));
     }
 
     [Fact]
-    public void A_repository_naming_neither_is_re_pointed_and_said()
+    public void An_entry_spelling_the_responder_twice_in_different_case_is_refused()
     {
-        // A change of allegiance in a file that did not record one, so it is said rather than done
-        // quietly.
+        // Which spelling a process sees depends on the machine (review, round 6, PR #122).
         var existing = """
-            {
-              "mcpServers": {
-                "parley": { "command": "parley-mcp", "env": { "PARLEY_AGENT": "orders" } }
-              }
-            }
+            { "mcpServers": { "parley": { "command": "parley-mcp", "env": { "PARLEY_RESPONDER": "a", "parley_responder": "b" } } },
+              "parleyAgentId": "3f2b86d1-9c47-4a05-b8e3-51d0c7a29e64" }
             """;
 
-        var plan = EnrollmentPlan.Describe(Entry(), existing, null, false, project: "acme");
+        var refused = Assert.Throws<InvalidDataException>(() => EnrollmentPlan.Describe(Entry(), existing, null, false));
 
-        Assert.Contains(plan.Notes, n => n.Contains("becomes an agent of 'acme'", StringComparison.Ordinal));
+        Assert.Contains("PARLEY_RESPONDER more than once, in different case", refused.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_lowercase_responder_is_the_responder_and_keeps_its_spelling()
+    {
+        // Windows reads it as PARLEY_RESPONDER, so it is the one setting an entry may make in any case; and it is kept as
+        // the file spelled it, so the move changes nothing a Linux machine reads differently.
+        const string Identity = "3f2b86d1-9c47-4a05-b8e3-51d0c7a29e64";
+        var alone = $$"""
+            { "mcpServers": { "parley": { "command": "parley-mcp", "env": { "parley_responder": "a-model" } } },
+              "parleyAgentId": "{{Identity}}" }
+            """;
+
+        Assert.Null(EnrollmentPlan.Describe(Entry(), alone, null, false).LaunchConfiguration);
+
+        var beside = $$"""
+            { "mcpServers": { "parley": { "command": "parley-mcp",
+                "env": { "PARLEY_BROKER": "http://127.0.0.1:7777", "parley_responder": "a-model" } } },
+              "parleyAgentId": "{{Identity}}" }
+            """;
+
+        var entry = JsonNode.Parse(EnrollmentPlan.Describe(Entry(), beside, null, false).LaunchConfiguration!)!["mcpServers"]!["parley"]!;
+
+        Assert.Equal("""{"command":"parley-mcp","env":{"parley_responder":"a-model"}}""", entry.ToJsonString());
+    }
+
+    [Fact]
+    public void An_entry_that_says_which_model_answers_is_correct_and_keeps_it_when_another_setting_goes()
+    {
+        // The one setting an entry may make. Left alone on its own, and kept when a refused one beside it is taken out.
+        const string Identity = "3f2b86d1-9c47-4a05-b8e3-51d0c7a29e64";
+        var alone = $$"""
+            { "mcpServers": { "parley": { "command": "parley-mcp", "env": { "PARLEY_RESPONDER": "a-model" } } },
+              "parleyAgentId": "{{Identity}}" }
+            """;
+
+        var left = EnrollmentPlan.Describe(Entry(), alone, null, false);
+
+        Assert.Null(left.LaunchConfiguration);
+        Assert.Contains(left.Notes, n => n.Contains("already correct", StringComparison.Ordinal));
+
+        var beside = $$"""
+            { "mcpServers": { "parley": { "command": "parley-mcp",
+                "env": { "PARLEY_BROKER": "http://127.0.0.1:7777", "PARLEY_RESPONDER": "a-model" } } },
+              "parleyAgentId": "{{Identity}}" }
+            """;
+
+        var tidied = EnrollmentPlan.Describe(Entry(), beside, null, false);
+        var entry = JsonNode.Parse(tidied.LaunchConfiguration!)!["mcpServers"]!["parley"]!;
+
+        Assert.Equal("""{"command":"parley-mcp","env":{"PARLEY_RESPONDER":"a-model"}}""", entry.ToJsonString());
+    }
+
+    [Fact]
+    public void An_identity_already_declared_is_kept_and_a_missing_entry_added_beside_it()
+    {
+        var existing = """
+            { "parleyAgentId": "3f2b86d1-9c47-4a05-b8e3-51d0c7a29e64", "mcpServers": { "sqlite": { "command": "mcp-sqlite" } } }
+            """;
+
+        var plan = EnrollmentPlan.Describe(Entry(), existing, null, false);
+        var root = JsonNode.Parse(plan.LaunchConfiguration!)!;
+
+        Assert.Equal("3f2b86d1-9c47-4a05-b8e3-51d0c7a29e64", root["parleyAgentId"]!.GetValue<string>());
+        Assert.Equal("3f2b86d1-9c47-4a05-b8e3-51d0c7a29e64", plan.Identity.ToString());
+        Assert.Equal(["parley", "sqlite"], ((JsonObject)root["mcpServers"]!).Select(pair => pair.Key).Order(StringComparer.Ordinal));
     }
 }

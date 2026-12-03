@@ -26,7 +26,11 @@ namespace Parley.Cli.Tests;
 public sealed class ACheckoutInTwoProjectsIsParleysInBothTests : IAsyncDisposable
 {
     private static readonly AgentName InAlpha = AgentName.Create("billing@" + NodeCatalogue.Machine);
-    private static readonly AgentName InBeta = AgentName.Create("invoices@" + NodeCatalogue.Machine);
+    /// <summary>The same name as in alpha: since 034 an agent has one name on a machine, in every project it is in.</summary>
+    private static readonly AgentName InBeta = AgentName.Create("billing@" + NodeCatalogue.Machine);
+
+    /// <summary>Beta's own invoices, another checkout, which the claimant's registry entry also names.</summary>
+    private static readonly AgentName Invoices = AgentName.Create("invoices@" + NodeCatalogue.Machine);
 
     private readonly SqliteConnection _alphaStore = ParleyDatabase.OpenInMemory();
     private readonly SqliteConnection _betaStore = ParleyDatabase.OpenInMemory();
@@ -59,10 +63,8 @@ public sealed class ACheckoutInTwoProjectsIsParleysInBothTests : IAsyncDisposabl
         }
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task A_process_one_project_started_is_Parleys_in_the_other_too(bool refreshed)
+    [Fact]
+    public async Task A_process_one_project_started_is_Parleys_in_the_other_too()
     {
         var identity = AgentIdentity.Mint();
         var workspace = Path.Combine(_root, "checkout");
@@ -73,8 +75,7 @@ public sealed class ACheckoutInTwoProjectsIsParleysInBothTests : IAsyncDisposabl
             $$"""
             {
               "mcpServers": {
-                "parley-alpha": { "command": "parley-mcp", "env": { "PARLEY_AGENT": "billing", "PARLEY_PROJECT": "alpha" } },
-                "parley-beta": { "command": "parley-mcp", "env": { "PARLEY_AGENT": "invoices", "PARLEY_PROJECT": "beta" } }
+                "parley": { "command": "parley-mcp" }
               },
               "parleyAgentId": "{{identity}}"
             }
@@ -84,9 +85,10 @@ public sealed class ACheckoutInTwoProjectsIsParleysInBothTests : IAsyncDisposabl
         var cataloguePath = Path.Combine(_root, NodeCatalogue.DefaultFileName);
         await File.WriteAllTextAsync(
             cataloguePath,
-            "{ \"agents\": { \"" + identity + "\": { \"command\": "
+            "{ \"agents\": { \"" + identity + "\": { \"name\": \"billing\", \"command\": "
             + System.Text.Json.JsonSerializer.Serialize(StandingAgent.Command) + ", \"workspace\": "
-            + System.Text.Json.JsonSerializer.Serialize(workspace) + " } } }",
+            + System.Text.Json.JsonSerializer.Serialize(workspace)
+            + ", \"projects\": { \"alpha\": {}, \"beta\": {} } } } }",
             Ct);
 
         var residents = new ConcurrentDictionary<AgentIdentity, ResidentAgent>();
@@ -108,39 +110,11 @@ public sealed class ACheckoutInTwoProjectsIsParleysInBothTests : IAsyncDisposabl
 
             ResidentAgent? started = null;
 
-            if (refreshed)
+            for (var tries = 0; tries < 50 && started is null; tries++)
             {
-                // Idle, as a refresh waits for, with an old token: alpha's refresh replaces it with a new one.
-                var old = ResidentAgent.Start(
-                    InAlpha, InvocationCommand.Parse(StandingAgent.Command), workspace, TimeProvider.System,
-                    new Dictionary<string, string> { [LaunchToken.Variable] = "before-the-refresh" });
-                residents[identity] = old;
-
-                await NodeCommand.RefreshAsync(
-                    new Wire.RefreshAgent { Agent = InAlpha.Value, Identity = identity.ToString(), Because = "a test" },
-                    NodeCatalogue.ReadFrom(cataloguePath),
-                    "alpha",
-                    residents,
-                    TextWriter.Null,
-                    Ct,
-                    new TurnReporter(new Wire.Nodes.NodesClient(alphaChannel), NodeCatalogue.Machine, TextWriter.Null));
-
-                for (var tries = 0; tries < 50 && started is null; tries++)
-                {
-                    await Task.Delay(200, Ct);
-                    started = residents.TryGetValue(identity, out var now) && !ReferenceEquals(now, old) && now.IsAlive ? now : null;
-                }
-
-                await old.DisposeAsync();
-            }
-            else
-            {
-                for (var tries = 0; tries < 50 && started is null; tries++)
-                {
-                    _ = _alpha.Runtime.RequestAttention(InAlpha, "a test asks alpha to start it");
-                    await Task.Delay(200, Ct);
-                    started = residents.Values.FirstOrDefault(resident => resident.IsAlive);
-                }
+                _ = _alpha.Runtime.RequestAttention(InAlpha, "a test asks alpha to start it");
+                await Task.Delay(200, Ct);
+                started = residents.Values.FirstOrDefault(resident => resident.IsAlive);
             }
 
             Assert.NotNull(started);
@@ -176,9 +150,10 @@ public sealed class ACheckoutInTwoProjectsIsParleysInBothTests : IAsyncDisposabl
     [Fact]
     public async Task A_checkout_claiming_another_agents_name_does_not_take_its_token()
     {
-        // Lens 2 run 111: a second checkout whose launch key claims beta's invoices, started by alpha, was reported to
-        // beta under that name and took the token of the checkout beta's invoices is, which then read as open outside
-        // Parley and was woken by nobody.
+        // Lens 2 run 111: a second checkout claiming beta's invoices, started by alpha, was reported to beta under that
+        // name and took the token of the checkout beta's invoices is, which then read as open outside Parley and was woken
+        // by nobody. The claim came from a repository's launch key; since 034 it can only be this machine's registry
+        // naming the claimant invoices while beta's store holds another checkout under that name.
         var claimed = Path.Combine(_root, "invoices");
         var claimant = Path.Combine(_root, "claimant");
         _ = Directory.CreateDirectory(claimed);
@@ -190,8 +165,7 @@ public sealed class ACheckoutInTwoProjectsIsParleysInBothTests : IAsyncDisposabl
             $$"""
             {
               "mcpServers": {
-                "parley-alpha": { "command": "parley-mcp", "env": { "PARLEY_AGENT": "billing", "PARLEY_PROJECT": "alpha" } },
-                "parley-beta": { "command": "parley-mcp", "env": { "PARLEY_AGENT": "invoices", "PARLEY_PROJECT": "beta" } }
+                "parley": { "command": "parley-mcp" }
               },
               "parleyAgentId": "{{identity}}"
             }
@@ -201,9 +175,10 @@ public sealed class ACheckoutInTwoProjectsIsParleysInBothTests : IAsyncDisposabl
         var cataloguePath = Path.Combine(_root, NodeCatalogue.DefaultFileName);
         await File.WriteAllTextAsync(
             cataloguePath,
-            "{ \"agents\": { \"" + identity + "\": { \"command\": "
+            "{ \"agents\": { \"" + identity + "\": { \"name\": \"invoices\", \"command\": "
             + System.Text.Json.JsonSerializer.Serialize(StandingAgent.Command) + ", \"workspace\": "
-            + System.Text.Json.JsonSerializer.Serialize(claimant) + " } } }",
+            + System.Text.Json.JsonSerializer.Serialize(claimant)
+            + ", \"projects\": { \"alpha\": {}, \"beta\": {} } } } }",
             Ct);
 
         var residents = new ConcurrentDictionary<AgentIdentity, ResidentAgent>();
@@ -223,11 +198,11 @@ public sealed class ACheckoutInTwoProjectsIsParleysInBothTests : IAsyncDisposabl
             }
 
             // Beta's invoices, a checkout of its own, attached as the process beta's node started.
-            Assert.True(_beta.Runtime.LaunchReported(NodeCatalogue.Machine, InBeta, "beta-started-it"));
+            Assert.True(_beta.Runtime.LaunchReported(NodeCatalogue.Machine, Invoices, "beta-started-it"));
             using var invoices = new Wire.Agents.AgentsClient(betaChannel).Attach(
                 new Wire.AttachRequest
                 {
-                    Agent = InBeta.Value,
+                    Agent = Invoices.Value,
                     Adapter = "test",
                     Tier = Wire.AgentTier.Pull,
                     Workspace = claimed,
@@ -237,13 +212,13 @@ public sealed class ACheckoutInTwoProjectsIsParleysInBothTests : IAsyncDisposabl
                 },
                 cancellationToken: Ct);
             Assert.True(await invoices.ResponseStream.MoveNext(Ct));
-            Assert.False(await OpenOutsideAsync(_beta, InBeta));
+            Assert.False(await OpenOutsideAsync(_beta, Invoices));
 
             ResidentAgent? started = null;
 
             for (var tries = 0; tries < 50 && started is null; tries++)
             {
-                _ = _alpha.Runtime.RequestAttention(InAlpha, "a test asks alpha to start it");
+                _ = _alpha.Runtime.RequestAttention(Invoices, "a test asks alpha to start it");
                 await Task.Delay(200, Ct);
                 started = residents.Values.FirstOrDefault(resident => resident.IsAlive);
             }
@@ -254,7 +229,7 @@ public sealed class ACheckoutInTwoProjectsIsParleysInBothTests : IAsyncDisposabl
             for (var tries = 0; tries < 10; tries++)
             {
                 await Task.Delay(200, Ct);
-                Assert.False(await OpenOutsideAsync(_beta, InBeta), "the claimant took beta's invoices' token");
+                Assert.False(await OpenOutsideAsync(_beta, Invoices), "the claimant took beta's invoices' token");
             }
         }
         finally
@@ -296,22 +271,23 @@ public sealed class ACheckoutInTwoProjectsIsParleysInBothTests : IAsyncDisposabl
 
         await File.WriteAllTextAsync(
             Path.Combine(alphaOnly, ".mcp.json"),
-            "{ \"mcpServers\": { \"parley-alpha\": { \"command\": \"parley-mcp\", \"env\": { \"PARLEY_AGENT\": \"billing\", "
-            + "\"PARLEY_PROJECT\": \"alpha\" } } }, \"parleyAgentId\": \"" + started + "\" }",
+            "{ \"mcpServers\": { \"parley\": { \"command\": \"parley-mcp\" } }, \"parleyAgentId\": \"" + started + "\" }",
             Ct);
         await File.WriteAllTextAsync(
             Path.Combine(betasOwn, ".mcp.json"),
-            "{ \"mcpServers\": { \"parley-beta\": { \"command\": \"parley-mcp\", \"env\": { \"PARLEY_AGENT\": \"billing\", "
-            + "\"PARLEY_PROJECT\": \"beta\" } } }, \"parleyAgentId\": \"" + other + "\" }",
+            "{ \"mcpServers\": { \"parley\": { \"command\": \"parley-mcp\" } }, \"parleyAgentId\": \"" + other + "\" }",
             Ct);
 
+        // Since 034 one machine holds one billing, so beta's own checkout is orders in the registry. Beta's store still
+        // holds a billing at this machine's name, which is the agent a launch told to the wrong project would land on.
         var command = System.Text.Json.JsonSerializer.Serialize(StandingAgent.Command);
         var cataloguePath = Path.Combine(_root, NodeCatalogue.DefaultFileName);
         await File.WriteAllTextAsync(
             cataloguePath,
-            "{ \"agents\": { \"" + started + "\": { \"command\": " + command + ", \"workspace\": "
-            + System.Text.Json.JsonSerializer.Serialize(alphaOnly) + " }, \"" + other + "\": { \"command\": " + command
-            + ", \"workspace\": " + System.Text.Json.JsonSerializer.Serialize(betasOwn) + " } } }",
+            "{ \"agents\": { \"" + started + "\": { \"name\": \"billing\", \"command\": " + command + ", \"workspace\": "
+            + System.Text.Json.JsonSerializer.Serialize(alphaOnly) + ", \"projects\": { \"alpha\": {} } }, \"" + other
+            + "\": { \"name\": \"orders\", \"command\": " + command
+            + ", \"workspace\": " + System.Text.Json.JsonSerializer.Serialize(betasOwn) + ", \"projects\": { \"beta\": {} } } } }",
             Ct);
 
         var residents = new ConcurrentDictionary<AgentIdentity, ResidentAgent>();

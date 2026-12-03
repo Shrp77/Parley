@@ -16,11 +16,9 @@ namespace Parley.Cli.Tests;
 /// directory, and two nodes doing that is two models editing one checkout.
 /// </para>
 /// <para>
-/// <b>That is not the only thing one start starts.</b> The client the node launches reads the
-/// <c>.mcp.json</c> in that directory and brings up <i>every</i> server in it — which is one per
-/// project the repository answers in. So a node acting on alpha's consent also
-/// attaches the repository as beta's agent and gamma's, in projects whose catalogues say nothing about
-/// starting it unattended, and a peer in either can then have it answer with nobody watching.
+/// <b>One start starts the agent in every project it is in.</b> The client the node launches reads the one
+/// <c>parley</c> entry in that directory, and that one adapter serves each project this machine's registry includes the
+/// agent in (SPEC.md §4.1.2). Consent is the machine's, given once when the agent is enrolled.
 /// </para>
 /// <para>
 /// The tooling cannot change what a client loads. What it can do is not let this be discovered
@@ -105,22 +103,6 @@ public sealed class ProbeThirtyFiveTests : IDisposable
     }
 
     [Fact]
-    public async Task Granting_an_unattended_start_says_which_other_projects_it_brings_up()
-    {
-        // The case the feature exists for: one repository several product lines depend on. Two of
-        // them get an attended entry; the third grants the unattended start — and gets all three.
-        await EnrolAsync("alpha", unattended: false);
-        await EnrolAsync("beta", unattended: false);
-
-        var outcome = await EnrolAsync("gamma", unattended: true);
-
-        var said = string.Join(" | ", outcome.Notes);
-
-        Assert.Contains("alpha", said, StringComparison.Ordinal);
-        Assert.Contains("beta", said, StringComparison.Ordinal);
-    }
-
-    [Fact]
     public async Task An_attended_enrolment_beside_an_unattended_one_says_it_too()
     {
         // The other order, and the one that is easier to miss: the checkout was catalogued first and
@@ -154,10 +136,10 @@ public sealed class ProbeThirtyFiveTests : IDisposable
     }
 
     [Fact]
-    public async Task The_entries_really_are_all_in_the_one_file()
+    public async Task Three_projects_are_one_entry_and_three_inclusions()
     {
-        // The fact the warning rests on, asserted rather than assumed: three servers in one
-        // `.mcp.json`, which is what the client in that working directory will read.
+        // The fact one process per checkout rests on (SPEC.md §4.1.2), asserted rather than assumed: one server in the
+        // `.mcp.json` the client in that working directory reads, and the projects in this machine's registry.
         await EnrolAsync("alpha", unattended: false);
         await EnrolAsync("beta", unattended: false);
         await EnrolAsync("gamma", unattended: true);
@@ -165,8 +147,13 @@ public sealed class ProbeThirtyFiveTests : IDisposable
         var servers = (JsonObject)JsonNode.Parse(
             await File.ReadAllTextAsync(LaunchFile, TestContext.Current.CancellationToken))!["mcpServers"]!;
 
+        Assert.Equal(["parley"], servers.Select(pair => pair.Key));
+
+        var agents = (JsonObject)JsonNode.Parse(
+            await File.ReadAllTextAsync(MachineCatalogue, TestContext.Current.CancellationToken))!["agents"]!;
+
         Assert.Equal(
-            ["parley-alpha", "parley-beta", "parley-gamma"],
-            servers.Select(pair => pair.Key).OrderBy(key => key, StringComparer.Ordinal));
+            ["alpha", "beta", "gamma"],
+            ((JsonObject)Assert.Single(agents).Value!["projects"]!).Select(pair => pair.Key).Order(StringComparer.Ordinal));
     }
 }

@@ -109,8 +109,10 @@ public sealed class AFailedTurnLogsNoWordsTests : IDisposable
             {
               "agents": {
                 "{{identity}}": {
+                  "name": "{{role}}",
                   "command": {{System.Text.Json.JsonSerializer.Serialize(command)}},
-                  "workspace": {{System.Text.Json.JsonSerializer.Serialize(_workspace)}}
+                  "workspace": {{System.Text.Json.JsonSerializer.Serialize(_workspace)}},
+                  "projects": { "alpha": {} }
                 }
               }
             }

@@ -225,21 +225,6 @@ public sealed class ExchangeRepository(SqliteConnection connection)
         return [.. rows.Select(r => r.ToDomain())];
     }
 
-    /// <summary>How many open exchanges hold their next move with an agent.</summary>
-    /// <param name="agent">The agent.</param>
-    /// <param name="cancellationToken">Cancels the read.</param>
-    /// <returns>The count.</returns>
-    /// <remarks>
-    /// Whether an agent owes anything right now, which is the broker's half of "idle" before the facilitator asks its
-    /// node to refresh it (SPEC.md §11.1). The node's half — no turn in progress — only the node can see.
-    /// </remarks>
-    public async Task<int> CountOwedByAsync(AgentName agent, CancellationToken cancellationToken = default) =>
-        await _connection.ExecuteScalarAsync<int>(
-            new CommandDefinition(
-                "SELECT count(*) FROM exchanges WHERE state = 'OPEN' AND owed_by = @Agent;",
-                new { Agent = agent.Value },
-                cancellationToken: cancellationToken)).ConfigureAwait(false);
-
     /// <summary>The conversations a participant holds a Request in: received and not yet answered with a Result.</summary>
     /// <param name="agent">The participant.</param>
     /// <param name="transaction">The transaction to read within.</param>

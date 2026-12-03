@@ -108,8 +108,8 @@ public sealed class ARejoiningNodeNamesItsRunningAgentsTests : IAsyncDisposable
             """,
             Ct);
 
-        // The other checkout. When it is enrolled here too, it is billing in the project that started it and orders in
-        // this one (lens 2 run 108): reported under the name it was started with, it took this project's billing's place.
+        // The other checkout, started by another project under the name billing (lens 2 run 108): reported under the name
+        // it was started with, it took this project's billing's place. When it is enrolled here too, it is orders.
         var elsewhereWorkspace = Path.Combine(_root, "other-checkout");
         _ = Directory.CreateDirectory(elsewhereWorkspace);
 
@@ -127,9 +127,11 @@ public sealed class ARejoiningNodeNamesItsRunningAgentsTests : IAsyncDisposable
             Ct);
 
         var command = System.Text.Json.JsonSerializer.Serialize(StandingAgent.Command);
+        // One name per agent on a machine since 034: the other checkout is orders in both projects it is in.
         var alsoHere = otherAlsoHere
-            ? ", \"" + elsewhere + "\": { \"command\": " + command + ", \"workspace\": "
-              + System.Text.Json.JsonSerializer.Serialize(elsewhereWorkspace) + " }"
+            ? ", \"" + elsewhere + "\": { \"name\": \"orders\", \"command\": " + command + ", \"workspace\": "
+              + System.Text.Json.JsonSerializer.Serialize(elsewhereWorkspace)
+              + ", \"projects\": { \"alpha\": {}, \"" + Project + "\": {} } }"
             : string.Empty;
 
         var cataloguePath = Path.Combine(_root, NodeCatalogue.DefaultFileName);
@@ -139,8 +141,10 @@ public sealed class ARejoiningNodeNamesItsRunningAgentsTests : IAsyncDisposable
             {
               "agents": {
                 "{{identity}}": {
+                  "name": "billing",
                   "command": {{command}},
-                  "workspace": {{System.Text.Json.JsonSerializer.Serialize(workspace)}}
+                  "workspace": {{System.Text.Json.JsonSerializer.Serialize(workspace)}},
+                  "projects": { "{{Project}}": {} }
                 }{{alsoHere}}
               }
             }

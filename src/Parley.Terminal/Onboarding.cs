@@ -107,7 +107,9 @@ internal static class Onboarding
         Func<string, Task> done,
         Action<string, string>? saying)
     {
-        var found = EnrollCommand.Find(directory);
+        // Read beside this machine's registry, so a checkout already enrolled is offered under the name it has here.
+        var found = EnrollCommand.Find(
+            directory, ProjectResolution.NodeConfig(null, Environment.GetEnvironmentVariable, manifestPath).Value);
 
         if (found.Count == 0)
         {

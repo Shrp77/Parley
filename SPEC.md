@@ -1,6 +1,6 @@
 ﻿# Parley Protocol Specification
 
-**Version:** 0.23
+**Version:** 0.24
 **Status:** Unstable. Breaking changes expected before 1.0.
 **License:** Apache-2.0
 
@@ -159,6 +159,8 @@ language they are written in.
 | **Roadmap item** | One step of a roadmap: a single line of text, and optionally the agent it is meant for and the earlier items it needs. Its conversation is its own, and where it stands is derived from that conversation, never stored. |
 | **Proposal** | A roadmap an agent has put forward, apart from messages: it opens no exchange and is owed no answer, and it is nothing until a person confirms it. |
 | **Item conversation** | The conversation that belongs to one roadmap item. Its name is reserved when the roadmap is confirmed, and it comes to exist when work on the item starts. |
+| **Agents registry** | One machine's list of its own agents, `node.json`: each one's identifier, name, how to start it, and its inclusions. Never in a repository. A different thing from a broker's registry of the participants attached to one project. See §4.1.2. |
+| **Inclusion** | One agent in one project on one machine, recorded in that machine's Agents registry with its ownership line there and any broker address. See §4.1.2. |
 
 Agent names are `role@machine` (§4.1.1): the role matches `^[a-z][a-z0-9-]{0,31}$`, the machine
 `^[a-z0-9][a-z0-9.-]{0,63}$`. They are **logical names, not repository paths and not session
@@ -291,7 +293,8 @@ transport endpoint:
 
 ```
 <root>/
-├── node.json                     this machine's agents
+├── node.json                     this machine's Agents registry (§4.1.2)
+├── node.json.lock                what every writer of the registry holds, never renamed or removed
 ├── ports.json                    which port each project was handed
 └── projects/
     ├── alpha/   project.json → endpoint A   parley.db   (22 agents)
@@ -327,16 +330,14 @@ which endpoint an agent connects to. There is no group column, no scoped query, 
 is the same argument the schema makes everywhere else — a rule the machine enforces beats
 a rule the code remembers — applied one level up.
 
-It also means agent names collide freely across projects. Two projects may each have an
-`orders` agent, because they are different files. A single shared registry would have
-forced a global naming convention across unrelated codebases, which is exactly the
-coupling §1 exists to prevent.
+It also means a project's names are its own. Two projects may each have an `orders` agent,
+because they are different files. Names meet in one place: a machine's Agents registry (§4.1.2)
+gives each of its agents one name and holds no name twice. Nothing is shared between machines, so
+no naming convention reaches across unrelated codebases, which is the coupling §1 exists to prevent.
 
-**The manifest names stores and endpoints and says nothing about starting anything.** There
-is one catalogue of startable agents per machine, keyed as §12 describes. "Which agents this
-machine can start" is therefore not a per-project fact: one checkout may answer in several
-projects under a different name in each, and a per-project catalogue would leave it startable
-in some and unstartable in others while addressable in all of them.
+**The manifest names stores and endpoints and says nothing about starting anything.** What this
+machine can start, and in which projects, is in its Agents registry (§4.1.2). No project's folder
+holds a list of its own.
 
 **One process may host many brokers.** Separate databases do not imply separate
 processes. A single service constructs one broker per configured project, each with its
@@ -364,7 +365,7 @@ part after `@` is a project name (§4.1), storage records no machine at all (§9
 routes on it: nothing is ever asked to start either (§12.3). A machine that happens to share a
 project's name shares only the spelling.
 
-The role names what the agent is for and is chosen by whoever configures the repository. The
+The role names what the agent is for and is chosen by the person who enrols the checkout on that machine. The
 machine is detected by the node, and a person may override it with the `PARLEY_MACHINE`
 environment variable. Detection is the default because a machine that can be told what it is
 called is a machine that can be told the wrong thing — and two boxes both answering to
@@ -372,12 +373,13 @@ called is a machine that can be told the wrong thing — and two boxes both answ
 mistake.
 
 **The name is `role@machine`, and what the agent is is its identity.** A repository's identifier,
-`parleyAgentId` in its `.mcp.json`, is the agent. The name is only what a project shows for it, so
-one repository may carry a different name in each project it is enrolled in (§4.1), and the
-per-machine catalogue of startable agents (§12) is keyed by the identifier, never by a name.
+`parleyAgentId` in its `.mcp.json`, is the agent. The name is only what is shown for it. A checkout has
+one name on its machine, in every project it is in, held in that machine's Agents registry (§4.1.2), and the
+registry is keyed by the identifier, never by a name. Another machine enrols the same repository for itself and
+may give it another role.
 
 The adapter reports the identifier when it attaches, **as a label and never as authority.** It is not
-a credential, the name still comes from the launch environment, and the broker uses it for one
+a credential, the name still comes from the machine's Agents registry, and the broker uses it for one
 thing: an attach that presents an identifier the project already holds, on the same machine and from
 the same repository (workspaces compared as below), under a name the project does not hold, **renames
 that agent.** Its row and everything that refers to it take the new name, so nothing it said or was
@@ -409,7 +411,8 @@ every agent registered with it — see §5.5.
 
 **Registration refuses a collision.** Two repositories on one machine claiming the same role
 is a mistake, and an invisible one if allowed: both would write to the same registry row and
-silently share an identity. The broker refuses the second and says which node holds the first.
+silently share an identity. The machine's Agents registry refuses the second when it is enrolled, and the
+broker refuses it too, saying which node holds the first, because a file can be edited by hand.
 
 **Two registrations are the same repository when their workspaces match, and matching is
 defined here because two implementations comparing differently would admit different
@@ -434,6 +437,165 @@ broker MUST prefer the refusal.
 description of what happens to be running. A machine that is switched off still has its
 agents in the registry, and asking a role still includes them — see §5.5 for why that is the
 whole point rather than an inconvenience.
+
+### 4.1.2 Membership belongs to the machine
+
+**Which projects an agent is in is a fact about a machine, and no repository holds it.** A repository's
+files are shared by every machine that checks them out and are published with its source. A membership
+kept there would tell everybody what one machine decided, one file could not say what each machine
+decided, and a commit could change what a machine does.
+
+So a repository's `.mcp.json` holds the agent's identifier and one server entry, `parley`, with no settings:
+
+```json
+{
+  "mcpServers": { "parley": { "command": "parley-mcp" } },
+  "parleyAgentId": "7f3a1c92-0b4d-4e88-9a15-2c6e0d3b5471"
+}
+```
+
+It is the same on every machine. Enrolling creates what is missing and changes nothing else in it, with
+one exception: a `parley` entry that starts anything besides the plain adapter (arguments, a member other
+than `command`, `env` or `type`, or a setting in `env` that is not a `PARLEY_` one) is replaced by the
+plain entry, and a `PARLEY_` setting the adapter refuses is taken out of it. The enrolment's plan says so
+before anything is written, and every other server is left as it was. No
+surface writes a project, a broker address, a machine, a role or an ownership line to any file in a
+repository.
+
+**Each machine holds one Agents registry**: `node.json` at its root (§4.1), never in a repository and never
+sent to another machine.
+
+```json
+{
+  "agents": {
+    "7f3a1c92-0b4d-4e88-9a15-2c6e0d3b5471": {
+      "name": "infra",
+      "command": "claude",
+      "workspace": "C:/src/infra",
+      "projects": {
+        "acme": { "owns": "Answers questions about the network." },
+        "beta": { "owns": "Answers questions about DNS.", "broker": "http://127.0.0.1:19240" }
+      }
+    }
+  }
+}
+```
+
+**An agent is enrolled once.** Enrolling puts it in the registry under its identifier, with its one name,
+how to start it and where. It names no project. The file holds no name twice, and a clash is refused naming
+the holder. This Agents registry is a different thing from a broker's registry of its participants (§10.2):
+it says what this machine has, and a broker's says who has attached to that project.
+
+**An inclusion is one agent in one project on one machine.** Adding an enrolled agent to a project is a
+separate act that asks for nothing the registry holds. An inclusion holds the agent's ownership line in that
+project, absent until one is accepted, and a broker address only when the project is reached by address.
+Without one, this machine's own `project.json` says where the project is. An address is recorded only after
+that broker's registry confirms it serves the named project, and §16 still applies: the supported remote path
+is a tunnel. Two projects can hold different lines for one agent, and two machines hold their own. The registry
+holds at most 1 MiB, as every file Parley reads does: a change that would make it larger is refused and nothing is
+written, whichever program is writing. An ownership line long enough to do it is not applied, and one Auto Accept
+would have made waits for a person with that reason. A move that would do it leaves that repository's `.mcp.json`
+as it was and says why, and an enrolment that would do it writes no repository at all.
+
+**The registry is never seen half-written.** A writer holds `node.json.lock` beside it for the whole read, change
+and write, a file that is never renamed or removed, and the files it writes into a repository meanwhile (a
+`.mcp.json`, an instructions file, a client's approvals) are covered by the same lock, so no lock file lands in a
+checkout. Every write is a complete file put beside the old one and renamed onto its name, so a reader, which takes
+no lock, sees the old file or the new one, whole, and a process killed part way leaves the old one. A new file is
+put only where nothing is, so two writers creating one never both succeed.
+
+**The registry is the only source of inclusions.** Nothing in a repository, and no environment variable set by
+a server entry, can add one, remove one or change where one connects. A `.mcp.json` whose entries name a project
+is not obeyed: the adapter attaches nothing and its tools say what a person runs. An unreadable registry is one
+rule for every node. A node a person starts without `--keep-trying` stops at the start, saying which file and why.
+One that keeps trying, or runs with nobody watching (a broker's hosted node, each project's loop in the machine's
+node, the logon entry), never ends for it: it says once which file and why, offers nothing while the file is
+broken, and joins as soon as it reads. A node already running keeps what it announced, says so once, and joins
+again when the file reads. The adapter starts with no name and its tools say what is wrong. Nothing falls back to
+a repository. A surface writes only its own machine's registry, and a machine that nobody has enrolled is in no
+project. A surface acting on a broker's row, to take the agent out of a project or to write a line accepted for it,
+finds its entry by the identifier the row carries when that entry's folder is the row's, and by the name only when the
+row carries no identifier. A name this machine now gives another checkout is another agent, so nothing is written for
+it and the person is told, and a line Auto Accept would have written waits for a person.
+
+**One adapter serves all of a checkout's projects on a machine.** It finds `.mcp.json` from the folder it was
+started in, reads the identifier and looks it up. The entry's workspace must be that folder, or the adapter takes
+no name and says why, so a commit that changes the identifier cannot take another agent's name. **The name is taken
+once and kept for the session.** It is read before the agent's first turn, and a rename takes effect at the next
+start. A session that started with no name, because its checkout was not enrolled yet or its setup was wrong, takes
+the first name the registry gives it, within a minute and with no restart.
+
+**A bad setup starts the adapter anyway.** An old `.mcp.json`, one that cannot be read, a `parley` entry that sets any
+`PARLEY_` setting but `PARLEY_RESPONDER` (which says only which model answers, §11.3), a registry that cannot be read,
+or an entry enrolled from another folder leaves the adapter running with no name and attached to nothing, and every
+tool answers with what is wrong and what a person runs. Refused at the start instead, the agent would have no tools
+and could not say why. One case is still refused at the start: a `parley` entry that sets the registry's location,
+the root or the machine's name itself, because what it set is already in the adapter's environment. Only what the
+entry sets is refused: a variable a person sets in the machine's own environment, such as `PARLEY_BROKER` for a
+tunnel's terminal (§16), is not the entry's. A setting's name is matched in any case, because Windows reads an
+environment variable's name in any case: an entry setting `parley_node_config` sets `PARLEY_NODE_CONFIG`. A checkout in
+no project still starts its adapter, whose tools say so in words and name what a person runs.
+
+The adapter opens one connection to each included project's broker. **Each broker sees an ordinary attach by an
+ordinary agent, and no wire message names a project.** A project appears only between an adapter and its agent.
+
+**The registry is a file on the machine, so it gives no more protection than the file it replaced.** An agent
+that can write there can change its name at its next start, as it could by editing its own `.mcp.json`. What
+has gone is the route through the `parley` entry: a commit to `.mcp.json` no longer decides a machine's name,
+memberships or brokers, and Parley refuses a setting in that entry. What remains is every other committed file
+that already runs code or sets an environment when a client opens the repository, such as a client's committed
+settings (an `env` there reaches the adapter's environment) and its hooks. Those are the client's trust boundary, and
+Parley does not read them as anything but the environment it was started with.
+
+**Each agent tool takes an optional `project`, and each result names one.** Exchange numbers and conversation
+identifiers are per store and repeat across projects, and a recipient's name can exist in two, so none of them
+can pick a project and the adapter never infers one. In one project, `project` may be left out. In several, an
+act that leaves it out is refused, naming the candidates, and nothing is sent; collecting and listing are the
+exceptions, reading every project and labelling what they return. A wake-up notice carries a count per
+project and no words. A project that is not one of this agent's is refused. `project` selects a connection and
+never says who the caller is.
+
+**One project's failure stays in that project.** A broker that is down, refuses the agent or has retired it stops
+that connection. Acts there are refused with the reason, and the agent's other projects carry on. A connection
+the broker refused or retired is asked again a minute after the refusal, so an agent a person reinstates rejoins with
+no restart. A broker that takes the connection and never answers is that project's alone, and is tried again at every
+look rather than after a minute: each project attaches on its own, an attach waits at most ten seconds for the
+broker's answer, and nothing else waits for it. The adapter serves its agent once every project has attached or
+failed, or after three seconds at most, and a project still attaching says so. A listing across projects asks every
+project at once; a collection across projects asks every project what waits there at once, then drains them in turn.
+Each of those calls is given five seconds, and a project that has not answered is reported as not reached this time
+beside what the others returned, which a later project's failure never takes away. A connection that fails on the
+way to an attach is unreachable, tried again at the next look, never a refusal.
+
+**A change to the registry reaches a running adapter within a minute**, with no restart: a new inclusion connects,
+a withdrawn one disconnects, and a changed line reattaches that one connection. The new connection attaches before
+the old one closes (and stays, tried again at every look, while the new one cannot reach its broker), and the old one
+closes only once every act that chose it has answered, so the broker never sees
+the agent with no session there (which would hand back the work it had collected) and no act is cut off. A project
+whose own file on this machine cannot be read keeps the connection it has until the file reads; no other project
+waits for it. Withdrawing removes only this
+machine's inclusion in that project and holds until a person adds it again. Work the agent still owes there stays
+open and is flagged to the person as for any agent that has gone away (§6); nothing times out. Added again, it is the
+same agent with the same conversations.
+
+**Retire, reinstate and purge stay acts on one project** (§10.2). Removing an agent from the registry is a
+separate act, refused while it is still included anywhere.
+
+| Registry | That project's store | What happens |
+|---|---|---|
+| Included | Active | Attaches and can be started |
+| Included | Retired | The attach is refused. Only that project stops |
+| Included | No row | The attach registers a new row. A surface's purge also withdraws it on this machine, unless the broker's row is for another agent than the one this machine holds under that name, which it says; only the broker's purge operation on its own leaves the inclusion, and then it comes back |
+| Not included | Anything | Never connects, so a purged agent cannot come back |
+
+**A machine runs one node, with one loop per project in its registry, sharing one table of running agents.** A
+node offers in each project exactly the agents the registry includes there. A checkout therefore stays one process
+per machine, whichever projects asked for it (§11.7, §12). A node a person points at one project by address, with
+`--broker` or `PARLEY_BROKER`, offers only the agents whose inclusion there records that address; an inclusion with
+no address is reached at the address this machine's own `project.json` gives for the project, and is offered when
+that is the address given. One pointed at an address with no project named is
+the exception: no project is named for it to offer the agents of, so it offers every agent the registry includes
+in any project, and the broker it reaches decides which it asks for.
 
 ### 4.2 Nothing waits
 
@@ -1653,8 +1815,7 @@ CREATE TABLE agents (
   -- keeps that and takes the question's row, and a purge removes it, so a repository attaching under a purged
   -- name is a new agent and is asked. Set by tr_asking_marks_the_agent.
   asked_utc       TEXT    CHECK (asked_utc IS NULL OR unixepoch(asked_utc) IS NOT NULL),
-  -- When its node was first asked to refresh it after a line accepted automatically (§11.1), kept here for the
-  -- same reason. Set by tr_refreshing_marks_the_agent.
+  -- Unused: nothing asks a node to restart an agent (§11.1). Removing the column is a table rebuild, not worth one.
   refreshed_utc   TEXT    CHECK (refreshed_utc IS NULL OR unixepoch(refreshed_utc) IS NOT NULL),
   -- When a person froze this agent (§14); NULL when it is not frozen. Nothing starts a frozen agent: not new
   -- work, not a person's Start or Restart. Only a person writes it. `unfreeze` clears it; the broker's next start lets
@@ -1683,7 +1844,7 @@ CREATE TABLE agents (
              AND substr(name, instr(name, '@') + 1) NOT GLOB '*[^a-z0-9-]*')),
 
   -- Neither owns a repository, so neither has an ownership line. Here rather than in code
-  -- because every attach refreshes `owns` from the launch, and something attaching under the
+  -- because every attach refreshes `owns` from the machine's Agents registry, and something attaching under the
   -- person's name would otherwise put its own line in every agent's roster as the person's
   -- (§12.3). This one holds whoever attaches.
   CHECK (owns IS NULL OR role NOT IN ('human-user', 'parley-facilitator')),
@@ -1764,8 +1925,8 @@ CREATE TABLE agent_ownership_accepted (
   -- What a person agreed this agent owns, and the evidence of how they arrived at it.
   --
   -- SEPARATE FROM agents.owns ON PURPOSE. This is what somebody accepted; agents.owns is what
-  -- peers actually read, and it is filled from the launch environment when the agent attaches
-  -- (§12.3). Until the agent restarts the two differ, and a surface says so by comparing them
+  -- peers actually read, and it is filled from the machine's Agents registry when the agent attaches
+  -- (§12.3). Until it next attaches the two differ, and a surface says so by comparing them
   -- rather than by keeping a third flag somebody has to remember to clear. Both halves are
   -- observations, so the state cannot be wrong.
   agent            TEXT    NOT NULL PRIMARY KEY
@@ -2646,8 +2807,7 @@ CREATE TABLE ownership_questions (
   waiting_because  TEXT    CHECK (waiting_because IS NULL OR length(waiting_because) BETWEEN 1 AND 500),
   asked_utc        TEXT    NOT NULL,
   settled_utc      TEXT,
-  -- Whether the agent's node was asked to refresh it once its first line was accepted automatically
-  -- (§11.1). At most one row per agent ever says so, below.
+  -- Unused, like agents.refreshed_utc, along with the index and trigger below that read it: nothing sets it (§11.1).
   restart_sent     INTEGER NOT NULL DEFAULT 0 CHECK (restart_sent IN (0, 1)),
 
   FOREIGN KEY (exchange_id, conversation_id)
@@ -2669,7 +2829,6 @@ CREATE TABLE ownership_questions (
 CREATE UNIQUE INDEX ux_one_live_question ON ownership_questions(agent)
 WHERE state IN ('asked', 'asked_back', 'answered', 'waiting');
 
--- Refreshed once, ever (§11.1).
 CREATE UNIQUE INDEX ux_one_refresh ON ownership_questions(agent) WHERE restart_sent = 1;
 
 -- A question is the facilitator's own Request to the agent it names, and starts asked. An agent can open
@@ -2717,8 +2876,7 @@ BEGIN
   UPDATE agents SET asked_utc = NEW.asked_utc WHERE name = NEW.agent AND asked_utc IS NULL;
 END;
 
--- Refreshed once, ever (§11.1), on the agent's row for the same reason: a destroy takes the question that said so.
--- A sent refresh is on an accepted question, so it has a settled time.
+-- Unused: nothing sets restart_sent (§11.1).
 CREATE TRIGGER tr_refreshing_marks_the_agent
 AFTER UPDATE OF restart_sent ON ownership_questions
 WHEN NEW.restart_sent = 1
@@ -3081,10 +3239,9 @@ that needed it; an enumeration written as prose has already decayed.
   `tr_question_is_the_facilitators` refuses a question whose exchange Parley did not open — an agent that opened an
   `owns-` conversation itself has asked nobody anything — and refuses a seat or Parley as the one asked.
   `tr_question_accepted_only_with_a_line` and `tr_settled_question_stays_settled` keep a question from claiming an
-  acceptance nothing holds, or reopening an answer somebody discarded. `ux_one_refresh` sends a refresh at most
-  once per agent, ever (§11.1). `tr_asking_marks_the_agent` records the first asking on the agent's row, which a
+  acceptance nothing holds, or reopening an answer somebody discarded. `tr_asking_marks_the_agent` records the first asking on the agent's row, which a
   destroyed question's conversation leaves and a purge takes, so Parley does not ask again by itself after a destroy
-  and does ask a new agent under a purged name. `tr_refreshing_marks_the_agent` keeps the refresh the same way.
+  and does ask a new agent under a purged name.
 - **An accepted line names the discussion it came from, and outlives it.** `tr_accepted_line_names_its_discussion`
   holds that every route but a composed line names its conversation. It is a trigger and not a CHECK because
   destroying that conversation clears the link rather than being refused by it.
@@ -3487,25 +3644,53 @@ as a framed record and nothing more (§5.8). §10.2 is what the person running t
 
 | Operation | Description |
 |---|---|
-| `agents()` | List registered agents: what each one owns (§17 q10), their adapters, and liveness. The project's person seat (§12.3) is listed too, as the person rather than as an agent, with `here` or `away` in place of liveness (§14), so an agent can find who to ask when no agent can help (principle 2.6). |
-| `request(to, ask, conversation_id?)` | Send a Request (§5.1): one ask, and nothing else. `to` is a full name or a bare role (§5.5). Returns, per exchange opened, its identifier and the conversation the broker assigned it to (§5.0), or a refusal (§7.3). Never returns a Result. |
-| `clarify(exchange_id, text, settles?)` | Hand the turn on an open exchange to the other participant: ask what was meant, or answer what you were asked (§5.2). On a Request the person opened, `settles` names exchanges the person's words settled (§5.6). |
-| `result(exchange_id, outcome, text, blocker?, sources?, settles?, todos?)` | Close an exchange you received, with one outcome for its ask (§5.3): `text` is what was done, the answer, or exactly what blocks it; `blocker` is given only with `blocked`; `sources` names the agents whose Results it relied on. `settles` as for `clarify`; the whole call is refused if any exchange named cannot be settled. `todos` are the things the person must do, one line each, each opened as an exchange waiting on the person (§5.3); the reply names each one's exchange, or why it could not be opened, and the Result is kept either way. |
-| `inbox()` | Drain pending messages, debts first (§7.3). One collection carries about 64,000 characters of messages and never fewer than one, or fewer messages when the caller asks for fewer (§7.3); the rest wait for the next and are counted, because a collection too large to arrive would never be delivered (principle 2.2). Delivered only when acknowledged (§6): a collection whose call ends first is handed over again by the next. Results arrive here, carrying the identifier `request` returned and the Request they close (§4.2, §13). Also surfaces the closure polls outstanding for the caller (§5.0), at most 200, oldest first, with a count of the rest, which stay outstanding until answered, and gone and tampered notices about files the caller fetched or placed, at most 200 at once with a count of the rest (§9.5), any open exchanges of the caller's the person moved to another conversation (§5.0), at most 50 with a count of the rest, and what became of the caller's own roadmap proposals, at most 50 at once with a count of the rest — confirmed, declined or superseded, each with the caller's own title cut to 200 characters as a heading is, never waking anybody (§5.7). A Request from the person arrives with the caller's own open questions to the person in that conversation, at most 20 with a count of the rest (§5.6). A Result answering one member of the caller's Request to a role carries how many that Request reached and how many have answered (§5.5). |
-| `read_exchange(exchange_id, after?)` | Read one exchange of this project by number, as a record of the past: its messages in order, each in its own history envelope (§13), its conversation and how it stands. The exchange need not be one the caller took part in; a store is one project, so no read reaches another. One reply carries about 64,000 characters and never fewer than one message; the rest are counted and `after` continues. Changes nothing a participant can observe: nothing is marked delivered, nobody is woken or given a turn, the caller does not become a participant, and no debt or state moves. Refused, with how long to wait, past the rate in §13. A number that names nothing here reads the same whether it never existed, belongs to another project, or was destroyed or pruned, and returns no text. Recorded for the person (§5.8). |
-| `search_history(words, participant?, conversation?, type?, since?, until?, continue_after?)` | Find messages of this project by words, optionally only those from or to one `participant`: every word, at most eight different ones, must occur in the message's text, ignoring the case of the letters A to Z and no other. Words are plain text and no operator is read, and a word with a control, invisible (format or tag) or line-separating character, or that is not well-formed text, is refused. Returns at most 20 matches, newest first, each with its exchange, message, conversation, sender, recipient, kind, time and a snippet of at most 240 characters, never a whole message, and how many more there are; `continue_after` pages. The caller then reads the exchange it needs with `read_exchange`. Changes nothing, as `read_exchange` changes nothing. Recorded for the person with the words and the number of matches (§5.8). |
-| `conclude(conversation_id, finished)` | Say whether you are finished with a discussion. The first call opens a poll; later calls answer one. Saying finished in a roadmap item's conversation is refused, saying only the person closes it (§5.7). |
-| `file_place(path, name?, conversation_id?)` | Place a file from the caller's own repository (`path`; its bytes go to the broker, `name` defaults to the file's own) in a conversation's folder of the file location (§9.5). The conversation is assigned as a Request's is (§5.0), and placing makes the caller a participant. Returns the conversation, the name placed and, when characters outside the set renamed it, the name asked for, the size and the broker's content hash, and whether the file was placed or already current; or a refusal naming, where one exists, the agent that placed the name, or the file a renamed placement collides with. A name the conversation already holds with other content is refused, whoever placed it: a placed file is never changed, and a new version goes under a new name. A connection to the broker lost during the placement is said apart from any refusal, as `connectiondropped`: lost before the whole file was sent, nothing was placed; lost after, it may have been, and the caller lists the conversation's files before placing it again. |
-| `file_fetch(name, to, conversation_id?, expect_sha256?, replace?)` | Write one whole content of a file into the caller's own repository, at `to` (an existing folder keeps the file's name), never over a different file unless `replace` says so. Refused, writing nothing, when the file's hash is not the one expected, and when the destination is not a kind of file that can be placed (`.md`, `.txt`, `.png`, `.jpg`, `.jpeg`, `.gif` or `.webp`), lies under a folder an agent's client reads its configuration from (`.git`, `.claude`, `.github`, `.cursor`, `.codex`, `.gemini`, `.windsurf`, `.clinerules`, `.roo`, `.kiro`, `.amazonq`, `.junie`, `.continue`), or is named as standing instructions (`CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md`, `AGENT.md`, `GEMINI.md`, `CONVENTIONS.md`) at any depth (§13); when it holds a colon, which on Windows names a hidden part of another file; and when it ends in a separator naming a folder that is not there. A file that arrives at the destination while the fetch streams is never written over unless replacing was asked for. Refused as tampered, writing nothing and starting a sweep, when the bytes on disk are not the bytes placed; refused too when the file is held for writing by another program or cannot be read. The adapter verifies what it wrote and reports it, and only then is the fetch recorded, so a gone notice follows if the file later goes (§9.5). Never returns the file's contents. |
-| `file_list(conversation_id?, page_size?, page_token?)` | The files in the location: conversation, name, size, content hash, placer and when, with totals. Paged, and the broker bounds the page whatever is asked for. |
-| `file_remove(files)` | Remove files the caller placed. Every other name is refused, naming its placer, and so is a file whose size or time on disk is not what was placed, which starts a sweep (§9.5), without preventing the rest. |
-| `propose_roadmap(title, items, conversation_id?, revises?)` | Put forward a roadmap (§5.7): a short title and an ordered list of items, each one line with, where known, the agent it is meant for and the earlier items it needs. `conversation_id` says where it came from, and must be a conversation the caller took part in; `revises` names, by title only, a roadmap it would change. Stores a proposal and nothing else: it opens no exchange, writes no message, and creates no roadmap until a person confirms it. Returns the proposal's identifier. Refused, with a sentence the agent can act on, for an empty list, for a line break in the title or an item, for an intended agent that is not in the project or is Parley, which takes no work (an item may be the person's own, and starting it ticks nobody), for a conversation the caller took no part in, with the same sentence whether or not that conversation exists, and for the person seat and Parley, which propose nothing. There is no operation by which an agent reads, changes, reorders, removes or marks done a roadmap, and none may be added (principle 2.12). |
-| `describe_background(task_id, name, description?, link?)` | Say, in the agent's own words, what a background task it started is doing (§11.6), for the person: `task_id` is the runner's id for it, from the tool's result; `name` is what it is doing, verb first, at most 64 characters; `description` one or two plain sentences, at most 300; `link` where the person can read more, one of `exchange #N`, `conversation:<id>`, `file:<name>` for a file placed in Parley, or an `https` address of a named host with a dot in it (no address in numbers, no `localhost` or name under it or under `localdomain`, no user name or password), at most 500 characters both as given and once its host is in punycode and it is escaped as a browser follows it, and kept in that form. The name and description are each cut to their bound and have every character that could break, hide or reorder a line made a space; a link of any other shape is dropped whole. Kept in memory under the caller's name, at most 200 tasks, the oldest going first, and shown only while the caller's node lists that id, so words for a task that has ended, or was never started, are never shown; the words for the tasks a report of none ends go with it, and all of them when a new process is launched under the caller's name. Words said before the broker knew of any launch under the caller's name (a broker that restarted before the node came back) are taken as the next launch's. Returns what was kept: whether the name or description was cut, and why a link was dropped. Refused, with a sentence the agent can act on, for an id the runner could not have given, an empty name, a caller that is not attached, and the person seat and Parley. **Nothing in the answer depends on whether the task is running**, which is turn information an agent does not read. No agent reads what another said, or its own. |
+| `agents(project?)` | List registered agents: what each one owns (§17 q10), their adapters, and liveness. The project's person seat (§12.3) is listed too, as the person rather than as an agent, with `here` or `away` in place of liveness (§14), so an agent can find who to ask when no agent can help (principle 2.6). |
+| `request(to, ask, conversation_id?, project?)` | Send a Request (§5.1): one ask, and nothing else. `to` is a full name or a bare role (§5.5). Returns, per exchange opened, its identifier and the conversation the broker assigned it to (§5.0), or a refusal (§7.3). Never returns a Result. |
+| `clarify(exchange_id, text, settles?, project?)` | Hand the turn on an open exchange to the other participant: ask what was meant, or answer what you were asked (§5.2). On a Request the person opened, `settles` names exchanges the person's words settled (§5.6). |
+| `result(exchange_id, outcome, text, blocker?, sources?, settles?, todos?, project?)` | Close an exchange you received, with one outcome for its ask (§5.3): `text` is what was done, the answer, or exactly what blocks it; `blocker` is given only with `blocked`; `sources` names the agents whose Results it relied on. `settles` as for `clarify`; the whole call is refused if any exchange named cannot be settled. `todos` are the things the person must do, one line each, each opened as an exchange waiting on the person (§5.3); the reply names each one's exchange, or why it could not be opened, and the Result is kept either way. |
+| `inbox(limit?, project?)` | Drain pending messages, debts first (§7.3). One collection carries about 64,000 characters of messages and never fewer than one, or fewer messages when the caller asks for fewer (§7.3); the rest wait for the next and are counted, because a collection too large to arrive would never be delivered (principle 2.2). Delivered only when acknowledged (§6): a collection whose call ends first is handed over again by the next. Results arrive here, carrying the identifier `request` returned and the Request they close (§4.2, §13). Also surfaces the closure polls outstanding for the caller (§5.0), at most 200, oldest first, with a count of the rest, which stay outstanding until answered, and gone and tampered notices about files the caller fetched or placed, at most 200 at once with a count of the rest (§9.5), any open exchanges of the caller's the person moved to another conversation (§5.0), at most 50 with a count of the rest, and what became of the caller's own roadmap proposals, at most 50 at once with a count of the rest — confirmed, declined or superseded, each with the caller's own title cut to 200 characters as a heading is, never waking anybody (§5.7). A Request from the person arrives with the caller's own open questions to the person in that conversation, at most 20 with a count of the rest (§5.6). A Result answering one member of the caller's Request to a role carries how many that Request reached and how many have answered (§5.5). |
+| `read_exchange(exchange_id, after?, project?)` | Read one exchange of this project by number, as a record of the past: its messages in order, each in its own history envelope (§13), its conversation and how it stands. The exchange need not be one the caller took part in; a store is one project, so no read reaches another. One reply carries about 64,000 characters and never fewer than one message; the rest are counted and `after` continues. Changes nothing a participant can observe: nothing is marked delivered, nobody is woken or given a turn, the caller does not become a participant, and no debt or state moves. Refused, with how long to wait, past the rate in §13. A number that names nothing here reads the same whether it never existed, belongs to another project, or was destroyed or pruned, and returns no text. Recorded for the person (§5.8). |
+| `search_history(words, participant?, conversation?, type?, since?, until?, continue_after?, project?)` | Find messages of this project by words, optionally only those from or to one `participant`: every word, at most eight different ones, must occur in the message's text, ignoring the case of the letters A to Z and no other. Words are plain text and no operator is read, and a word with a control, invisible (format or tag) or line-separating character, or that is not well-formed text, is refused. Returns at most 20 matches, newest first, each with its exchange, message, conversation, sender, recipient, kind, time and a snippet of at most 240 characters, never a whole message, and how many more there are; `continue_after` pages. The caller then reads the exchange it needs with `read_exchange`. Changes nothing, as `read_exchange` changes nothing. Recorded for the person with the words and the number of matches (§5.8). |
+| `conclude(conversation_id, finished, project?)` | Say whether you are finished with a discussion. The first call opens a poll; later calls answer one. Saying finished in a roadmap item's conversation is refused, saying only the person closes it (§5.7). |
+| `file_place(path, name?, conversation_id?, project?)` | Place a file from the caller's own repository (`path`; its bytes go to the broker, `name` defaults to the file's own) in a conversation's folder of the file location (§9.5). The conversation is assigned as a Request's is (§5.0), and placing makes the caller a participant. Returns the conversation, the name placed and, when characters outside the set renamed it, the name asked for, the size and the broker's content hash, and whether the file was placed or already current; or a refusal naming, where one exists, the agent that placed the name, or the file a renamed placement collides with. A name the conversation already holds with other content is refused, whoever placed it: a placed file is never changed, and a new version goes under a new name. A connection to the broker lost during the placement is said apart from any refusal, as `connectiondropped`: lost before the whole file was sent, nothing was placed; lost after, it may have been, and the caller lists the conversation's files before placing it again. |
+| `file_fetch(name, to, conversation_id?, expect_sha256?, replace?, project?)` | Write one whole content of a file into the caller's own repository, at `to` (an existing folder keeps the file's name), never over a different file unless `replace` says so. Refused, writing nothing, when the file's hash is not the one expected, and when the destination is not a kind of file that can be placed (`.md`, `.txt`, `.png`, `.jpg`, `.jpeg`, `.gif` or `.webp`), lies under a folder an agent's client reads its configuration from (`.git`, `.claude`, `.github`, `.cursor`, `.codex`, `.gemini`, `.windsurf`, `.clinerules`, `.roo`, `.kiro`, `.amazonq`, `.junie`, `.continue`), or is named as standing instructions (`CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md`, `AGENT.md`, `GEMINI.md`, `CONVENTIONS.md`) at any depth (§13); when it holds a colon, which on Windows names a hidden part of another file; and when it ends in a separator naming a folder that is not there. A file that arrives at the destination while the fetch streams is never written over unless replacing was asked for. Refused as tampered, writing nothing and starting a sweep, when the bytes on disk are not the bytes placed; refused too when the file is held for writing by another program or cannot be read. The adapter verifies what it wrote and reports it, and only then is the fetch recorded, so a gone notice follows if the file later goes (§9.5). Never returns the file's contents. |
+| `file_list(conversation_id?, page_size?, page_token?, project?)` | The files in the location: conversation, name, size, content hash, placer and when, with totals. Paged, and the broker bounds the page whatever is asked for. |
+| `file_remove(files, project?)` | Remove files the caller placed. Every other name is refused, naming its placer, and so is a file whose size or time on disk is not what was placed, which starts a sweep (§9.5), without preventing the rest. |
+| `propose_roadmap(title, items, conversation_id?, revises?, project?)` | Put forward a roadmap (§5.7): a short title and an ordered list of items, each one line with, where known, the agent it is meant for and the earlier items it needs. `conversation_id` says where it came from, and must be a conversation the caller took part in; `revises` names, by title only, a roadmap it would change. Stores a proposal and nothing else: it opens no exchange, writes no message, and creates no roadmap until a person confirms it. Returns the proposal's identifier. Refused, with a sentence the agent can act on, for an empty list, for a line break in the title or an item, for an intended agent that is not in the project or is Parley, which takes no work (an item may be the person's own, and starting it ticks nobody), for a conversation the caller took no part in, with the same sentence whether or not that conversation exists, and for the person seat and Parley, which propose nothing. There is no operation by which an agent reads, changes, reorders, removes or marks done a roadmap, and none may be added (principle 2.12). |
+| `describe_background(task_id, name, description?, link?, project?)` | Say, in the agent's own words, what a background task it started is doing (§11.6), for the person: `task_id` is the runner's id for it, from the tool's result; `name` is what it is doing, verb first, at most 64 characters; `description` one or two plain sentences, at most 300; `link` where the person can read more, one of `exchange #N`, `conversation:<id>`, `file:<name>` for a file placed in Parley, or an `https` address of a named host with a dot in it (no address in numbers, no `localhost` or name under it or under `localdomain`, no user name or password), at most 500 characters both as given and once its host is in punycode and it is escaped as a browser follows it, and kept in that form. The name and description are each cut to their bound and have every character that could break, hide or reorder a line made a space; a link of any other shape is dropped whole. Kept in memory under the caller's name, at most 200 tasks, the oldest going first, and shown only while the caller's node lists that id, so words for a task that has ended, or was never started, are never shown; the words for the tasks a report of none ends go with it, and all of them when a new process is launched under the caller's name. Words said before the broker knew of any launch under the caller's name (a broker that restarted before the node came back) are taken as the next launch's. Returns what was kept: whether the name or description was cut, and why a link was dropped. Refused, with a sentence the agent can act on, for an id the runner could not have given, an empty name, a caller that is not attached, and the person seat and Parley. **Nothing in the answer depends on whether the task is running**, which is turn information an agent does not read. No agent reads what another said, or its own. |
+
+**Every operation takes an optional `project`, and every reply, and every item a collection carries, names the
+project it belongs to** (§4.1.2). Exchange numbers, conversation identifiers and names repeat across projects, so
+nothing else in a call can say which was meant, and the adapter never infers one. `project` chooses a connection; it
+never says who the caller is.
+
+- **In one project**, `project` may be left out.
+- **In several**, an operation that leaves it out is refused, naming the candidates (`project is required: this agent
+  is in acme and beta`), and nothing is sent. `agents()` and `inbox()` are the exceptions: they read every project and
+  label what they return.
+- **A project that is not one of the caller's** is refused, listing the caller's projects, which it was already shown.
+- **A project whose connection has stopped** (its broker cannot be reached, or the agent is retired or refused there)
+  is refused with that reason. The caller's other projects are unaffected, and a collection or a listing reports the
+  stopped project beside what the others returned. A project this machine has just withdrawn the agent from is not
+  one of the caller's, and is refused as such.
+- **A call whose connection was lost after it went** is reported as `outcomeunknown`, never as nothing sent: the
+  broker may have recorded it, so the caller looks before sending it again. A read cut off the same way is told only
+  that nothing came back. A call that never reached the broker, or was cancelled before it left, sent nothing and says
+  so (`cancelled` for the second). The broker's own refusals keep their words whatever their status.
+
+**One collection carries one project's messages.** `inbox()` with no project drains the first project in turn that has
+messages, and asks each of the others how much is waiting without taking any of it. Each broker bounds what one
+collection hands over and cannot be asked for less, so draining a second project after the first had carried messages
+could double what a collection brings (principle 2.2). The reply counts what was left per project, in
+`messages_waiting_in`, beside the total in `messages_waiting`; closure polls, file notices, roadmap notices and move
+notices in a project not drained are counted the same way and listed when that project is. The next collection starts after the project last drained,
+so a project with a steady stream of mail cannot keep another's waiting for good.
 
 Besides attaching (§4.0) and reporting a completed fetch (in `file_fetch` above), two calls on the
 agents' service are not operations an agent makes, so they have no row. An adapter
 asks how much is waiting without taking any of it, for a caller that holds no stream (an editor
-hook saying work is waiting before a turn), and marks nothing delivered. The same answer counts the
+hook saying work is waiting before a turn), and marks nothing delivered. The same answer counts the move
+notices waiting for the agent (§5.0), and the
 open exchanges whose `owed_by` is the agent (§6): not one whose message it has not collected, not the
 facilitator's question, and not one in a conversation where the agent has a request of its own open to
 an agent a person has frozen (§14), as the broker honours the freeze now, which nothing can answer
@@ -3514,7 +3699,10 @@ answer is otherwise not told apart, because which owed exchange a request is for
 an agent rightly waiting says so and finishes. A session about to end its turn can then be told it still owes the
 next word on some. Nothing gives it another turn until something new arrives, a surface shows it stopped
 only when its turns are reported and nothing it started runs on (§11.6), and one opened outside Parley
-reports no turns at all (§11.7). Counts only, never which exchanges or what they say. And it records that it
+reports no turns at all (§11.7). Counts only, never which exchanges or what they say. A machine's own tool asks the same
+for a repository a person has open (`parley waiting` with no agent): it finds the agent the repository is as the
+adapter does, from the repository's identifier and this machine's Agents registry, asks every project the agent is in,
+and adds the counts, so the hook that tells a session its mail never reads a membership itself. And it records that it
 refused to send something for being over the size cap: the length only, never the payload (§8).
 
 An adapter refuses a call naming an argument its tool does not declare, or a field inside one, says
@@ -3620,7 +3808,7 @@ other could.
 
 | Operation | Description |
 |---|---|
-| `registry()` | The whole registry, including the workspace directory each agent works in, and — beside the line each agent states — the line a person has accepted for it, when one has been accepted and differs. Both halves travel because "accepted but not yet read by peers" is those two differing rather than a flag anybody maintains (see `record_ownership` below): an agent's own line is refreshed from its launch environment on every attach (§12.3), so the two agree again on its next start with nothing to clear. A surface showing the line therefore has what it needs to say which is which. Each row's adapter says **whether it is the facilitator** (principle 2.11) — `parley-facilitator`, which storage ties to the reserved role in both directions, so no second field states it — and a surface shows that row as Parley rather than among agents or seats. Each row also says **how the accepted line was arrived at** (`record_ownership`'s source), so a surface can show a line accepted automatically apart from one a person decided. And each row carries the agent's **turn standing** (§11.6): whether its turns are reported at all, whether a turn is running and since when, and how its last turn ended — when, whether cleanly, and how many tool calls were refused for want of permission — so a surface can say *working* only while a turn runs and *stopped* when one ended with work still owed, and says neither for an agent whose turns nobody reports. Each row also says whether a running agent is **open outside Parley** (§11.7), so a surface can say that Parley cannot give it turns, and whether it was **left running** by a node that is gone (§11.1), so a surface does not say somebody opened it. Deliberately not named `agents`: §10.1 has an `agents()` an agent may call, and that one withholds the workspace. Two operations differing only in what they disclose, sharing a name across this boundary, is the mistake this section opens by warning about — so the name differs, as `force_conclude` differs from `conclude`. Each row also says whether a person has frozen the agent in this project and when, and whether that freeze was asked to outlast a start of the broker (§14), so a surface can say frozen and offer unfreeze; how many background tasks its node last reported, and each by name as far as the node listed them, with the agent's own description and link where it gave them (§11.6); and the repository's identifier (§4.1.1), never shown, by which a surface tells a catalogued checkout from an agent already registered under another name. |
+| `registry()` | The whole registry, including the workspace directory each agent works in, and — beside the line each agent states — the line a person has accepted for it, when one has been accepted and differs. Both halves travel because "accepted but not yet read by peers" is those two differing rather than a flag anybody maintains (see `record_ownership` below): an agent's own line is refreshed from its machine's Agents registry on every attach (§12.3), so the two agree again when it next attaches with nothing to clear. A surface showing the line therefore has what it needs to say which is which. Each row's adapter says **whether it is the facilitator** (principle 2.11) — `parley-facilitator`, which storage ties to the reserved role in both directions, so no second field states it — and a surface shows that row as Parley rather than among agents or seats. Each row also says **how the accepted line was arrived at** (`record_ownership`'s source), so a surface can show a line accepted automatically apart from one a person decided. And each row carries the agent's **turn standing** (§11.6): whether its turns are reported at all, whether a turn is running and since when, and how its last turn ended — when, whether cleanly, and how many tool calls were refused for want of permission — so a surface can say *working* only while a turn runs and *stopped* when one ended with work still owed, and says neither for an agent whose turns nobody reports. Each row also says whether a running agent is **open outside Parley** (§11.7), so a surface can say that Parley cannot give it turns, and whether it was **left running** by a node that is gone (§11.1), so a surface does not say somebody opened it. Deliberately not named `agents`: §10.1 has an `agents()` an agent may call, and that one withholds the workspace. Two operations differing only in what they disclose, sharing a name across this boundary, is the mistake this section opens by warning about — so the name differs, as `force_conclude` differs from `conclude`. Each row also says whether a person has frozen the agent in this project and when, and whether that freeze was asked to outlast a start of the broker (§14), so a surface can say frozen and offer unfreeze; how many background tasks its node last reported, and each by name as far as the node listed them, with the agent's own description and link where it gave them (§11.6); and the repository's identifier (§4.1.1), never shown, by which a surface tells a catalogued checkout from an agent already registered under another name. |
 | `implements()` | Which protocol version this broker speaks. First, and asked before anything else: without it a client cannot tell a broker of the wrong version from one that is switched off, and those two want different words in front of a person. It also says **which build is serving** and **how the store it serves differs from the shape that build expects**, because two things the protocol number cannot say are whether the programs on a machine are from one release and whether a store made by an earlier build has what has been added since. Both may be empty, and empty means *not said* and never *fine*; a surface warns about a build whose major and minor differ from its own, and about any difference in the store's shape. |
 | `export(conversation_id)` | Emit every message in a conversation, the state of every exchange those messages belong to, its parent and children, every move in or out of it, any settled pair split across it and another, and where a participant wrote elsewhere straight after this conversation (§5.0). The one query that reads across agents, which is why it is here and not in §10.1. The states travel with the messages rather than in a second call, because a reader wants both at one instant and two calls can disagree. **For a conversation that was destroyed, it returns the record §14 left instead of nothing** — an empty answer cannot be told from a store that lost something, and that is the whole reason the record exists. **It also names the roadmap item the conversation belongs to**, by the broker's reservation and by nothing in any message (§5.7), so a surface holding only a conversation can offer its roadmap. **`latest_only` asks for a summary**: the newest message each sender wrote in each exchange and the newest Result of each, with the same exchange states and nothing else, for a surface that summarises many conversations at once (the Inbox reads every active conversation on each render, and a whole export of each held the broker for every agent and sent the history of all of them). |
 | `conversations(participant?, since?, until?, archived?, page)` | Which conversations this broker holds, most recent activity first: the identifier, the participants derived from their exchanges, how many messages each carries, when it was first and last active, when an exchange in it last closed (which can be later than its last message: an exchange settled by a Request elsewhere closes with no message of its own), whether anything in it is still open, whether it has closed, its parent (§5.0), whether it is archived, and the roadmap item it belongs to when it is a reserved item conversation (§5.7), marked as having belonged to one once the item was removed. Archived ones are omitted unless `archived` asks for them, and the count of those omitted is returned either way — an archived conversation may go on receiving messages, so a caller that could not tell it was there would be hiding traffic rather than filing it. Paged, and the broker bounds the page whatever is asked for. |
@@ -3635,7 +3823,7 @@ other could.
 | `retire(agent)` | Mark an agent `retired`, so it is no longer routed to or listed. See §14. Refused for the person seat, which is never retired (§12.3). |
 | `reinstate(agent)` | Withdraw a retirement. Registration does not, and must not, do this. |
 | `purge(agent)` | Delete an agent and every conversation it was party to, with those conversations' files, freeing its name. Destroys its peers' side of those conversations too, and cannot be undone. See §14. Refused for the person seat: the broker would write it again on its next start, so a purge could only cut the person's words out of every transcript. |
-| `record_ownership(agent, statement, source, proposed_length?, conversation_id?)` | Record that a person accepted a statement of what an agent owns: the statement, which of three ways it was arrived at — the agent's own words, its words edited, or a line composed with no ask — how long the agent's own proposal was, and the conversation it was agreed in. **It does not write `owns`.** What peers read is still filled from the launch environment when the agent attaches (§12.3), so a line takes effect on the agent's next start and this operation returns what peers read *now* beside what was accepted, which is how a surface says the two differ. Named `record_ownership` rather than `accept_ownership` for the reason `registry` is not `agents`: the person did the accepting, and a name claiming this operation did it would describe the wrong actor. **A fourth source, `automatic`, is recorded only by the broker itself** when Auto Accept makes an answer a line (below), and a call passing it is refused: a person's decision is never recorded as the machine's. Refused for the person seat: a person owns no repository, and storage refuses the seat an `owns` line, so one accepted for it would read as pending for ever. See §17 question 10. |
+| `record_ownership(agent, statement, source, proposed_length?, conversation_id?)` | Record that a person accepted a statement of what an agent owns: the statement, which of three ways it was arrived at — the agent's own words, its words edited, or a line composed with no ask — how long the agent's own proposal was, and the conversation it was agreed in. **It does not write `owns`.** What peers read is still filled from the machine's Agents registry when the agent attaches (§12.3), so a line takes effect when the agent next attaches, within a minute if its adapter is running (§4.1.2), and this operation returns what peers read *now* beside what was accepted, which is how a surface says the two differ. Named `record_ownership` rather than `accept_ownership` for the reason `registry` is not `agents`: the person did the accepting, and a name claiming this operation did it would describe the wrong actor. **A fourth source, `automatic`, is recorded only by the broker itself** when Auto Accept makes an answer a line (below), and a call passing it is refused: a person's decision is never recorded as the machine's. Refused for the person seat: a person owns no repository, and storage refuses the seat an `owns` line, so one accepted for it would read as pending for ever. See §17 question 10. |
 | `facilitation()` | The project's Auto Accept switch, and every agent's current ownership question from the facilitator: its state — asked, asked back, answered, waiting, accepted or discarded — the answer as the agent wrote it, the answer with its whitespace collapsed, and why it is waiting when it is. What a surface reviews ownership from. |
 | `set_auto_accept(on)` | Turn the project's Auto Accept switch on or off, and return it as now set. Governs answers that arrive afterwards; answers already waiting stay waiting. |
 | `ask_again(agent)` | Have the facilitator ask an agent what it owns, as a new question. Needs no seat, because the facilitator sends it. Refused for the facilitator, a seat, a retired agent, or an agent whose question is asked, asked back, answered or waiting — asking again then would lose an answer nobody has decided on. |
@@ -3650,10 +3838,10 @@ other could.
 | `archive(conversation)` | Put a conversation out of the way. It stops appearing in `conversations()` unless the caller asks for archived ones, and nothing else about it changes: messages are still delivered, exchanges still open and close, and no agent is told. A view decision, made durable so every operator and every client sees the same one. |
 | `unarchive(conversation)` | Reverse it. |
 | `destroy(conversation)` | Delete a conversation and every message, exchange and file belonging to it, and the record of who read those exchanges (§5.8), for every participant. Destroys its peers' side too and cannot be undone. Leaves the record of §14, which holds facts and no content. Named apart from `purge`, which takes an agent: two operations on different subjects sharing one name is how the wrong one gets bound. |
-| `start(agent)` | Ask a node that can resolve this agent's name to a catalogued checkout (§12) to launch it now, rather than waiting for a question to arrive. Returns whether a node accepted the request. The agent registers itself on attaching, exactly as §12.3 permits — this operation causes a launch and never a registration. Refused for the person seat: nothing starts a person. Refused for an agent open outside Parley (§11.7): a second process in one checkout is two models editing it. Refused for a frozen agent (§14), with a sentence saying to unfreeze it first. |
+| `start(agent)` | Ask a node that can resolve this agent's name to a checkout in its Agents registry (§12) to launch it now, rather than waiting for a question to arrive. Returns whether a node accepted the request. The agent registers itself on attaching, exactly as §12.3 permits — this operation causes a launch and never a registration. Refused for the person seat: nothing starts a person. Refused for an agent open outside Parley (§11.7): a second process in one checkout is two models editing it. Refused for a frozen agent (§14), with a sentence saying to unfreeze it first. |
 | `stop(agent)` | Ask the node that started this agent to stop it once its current turn is over (§11.1). Returns whether a node was asked: false when nothing is running under the name. It ends a process and never work: what the agent owes stays owed, and the next work for it starts it again unless it is frozen (§14): retirement gates routing, and a freeze gates starting. Refused for the person seat and the facilitator, for an agent open outside Parley (§11.7), which is not a process any node holds: an editor's session belongs to whoever opened it, and one a node that is gone left running is ended with `kill`; and for one whose machine has no node joined that can start it. |
 | `restart(agent)` | As `stop`, then started again with its launch configuration read afresh. False, and nothing started, when it is not running: that is `start`'s. Refused where `stop` is, and for a frozen agent (§14), which nothing starts again: a frozen agent whose turn has not ended is already being stopped. |
-| `freeze(agent)` | Put a person's freeze on an agent in this project (§14). Recorded first, in the agent's row (`frozen_utc`, §9), then the node that started it is asked to stop it once its turn is over, as `stop` does. Returns whether it was newly frozen and what became of its process: asked to stop, not running, open outside Parley, left running by a node that is gone (which only `kill` ends), or no node joined. An agent a node had already been asked to start is not running yet; it is stopped when it attaches. While frozen, nothing starts the agent: not new work, not `start`, not `restart`, and for a freeze kept across a start of the broker not the restart wake (§14) either. What it owes stays open, and a message for it is stored and its sender told the receiver is frozen. Takes `keep_frozen`: without it, the next start of the broker lifts the freeze (§14). Never closes, moves or answers anything. Refused for the person seat and the facilitator, and for a name nothing has registered under. It freezes the agent in this project only; a surface that serves several projects freezes it in each project that lists the same agent, because the one process serves them all (§11.6). The same agent is the same repository identifier on the same machine (§4.1.1), never the same name: each project is asked under its own name for the agent, and another repository that holds the name elsewhere is left alone. An agent registered with no identifier is matched by name, which is all there is. The person's alone: the `Agents` service carries no such operation. |
+| `freeze(agent)` | Put a person's freeze on an agent in this project (§14). Recorded first, in the agent's row (`frozen_utc`, §9), then the node that started it is asked to stop it once its turn is over, as `stop` does. Returns whether it was newly frozen and what became of its process: asked to stop, not running, open outside Parley, left running by a node that is gone (which only `kill` ends), or no node joined. An agent a node had already been asked to start is not running yet; it is stopped when it attaches. While frozen, nothing starts the agent: not new work, not `start`, not `restart`, and for a freeze kept across a start of the broker not the restart wake (§14) either. What it owes stays open, and a message for it is stored and its sender told the receiver is frozen. Takes `keep_frozen`: without it, the next start of the broker lifts the freeze (§14). Never closes, moves or answers anything. Refused for the person seat and the facilitator, and for a name nothing has registered under. A freeze is the agent's, not a project's: it halts the agent in every project it is in, so it can be changed and then resumed (§14). A broker records it in this project only, so a surface that serves several projects freezes it in each project that lists the same agent, because the one process serves them all (§11.6), and names any it could not reach, where the agent is not frozen. The same agent is the same repository identifier on the same machine (§4.1.1), never the same name: each project is asked under its own name for the agent, and another repository that holds the name elsewhere is left alone. An agent registered with no identifier is matched by name, which is all there is. The person's alone: the `Agents` service carries no such operation. |
 | `unfreeze(agent)` | Clear a freeze. Returns whether there was one. The agent is then asked to start if it owes open work and the resume policy allows (§14), as after a restart, or if anything is waiting for it that it has not collected (a message, or a closure poll waiting on its vote), whatever the policy: each of those had its wake declined while the agent was frozen. One with nothing to do stays as it is until work arrives. |
 | `kill(agent)` | Ask the node on this agent's machine to end, now, the process a node that is gone left running (§11.1). Returns whether a node was asked. Only for an agent whose attachment presented a launch token no node now holds (§11.7). Refused, with a sentence, for one open in somebody's editor, which has no token, for one a node holds, which `stop` ends once its turn is over, for an adapter that did not say which process hosts it, for the person seat and the facilitator, and where its machine has no node joined. It does not wait for a turn, so what the process was part-way through is lost; what the agent owes stays owed and the next work for it starts it again unless it is frozen (§14): retirement gates routing, and a freeze gates starting. The node checks what it is told to end and ends only a running process named for an agent's own kind (`claude`), never itself and never one it hosts. |
 | `place_persons_file(conversation_id, name, bytes)` | Place a file as the person, into a conversation that exists, under §9.5's rules for a placement: renamed for its characters, refused when the name already holds other content or a file nothing placed, and already current when it is the person's own with the same content. The file is the person's. Named apart from §10.1's `file_place`, which is an agent's. |
@@ -3707,20 +3895,19 @@ person chooses to spend its turn.
 **Auto Accept is per project, held in the project's store, and on by default.** A store that has
 never been set reads as on. With it on, an answer whose collapsed whitespace leaves a valid ownership
 line, from an agent on the broker's own machine that did not say it was blocked, becomes that agent's line with the source
-`automatic`: the launch configuration is written first and the record second, as for every other
+`automatic`: the machine's Agents registry is written first and the record second, as for every other
 route, so a record never claims a line the agent will not carry. Otherwise the answer waits, with its
 reason, for a person to accept, edit or discard it from `facilitation()`. An agent on another machine
-always waits: its launch configuration is a file on that machine, and nothing here may write it.
+always waits: its Agents registry is a file on that machine, and nothing here may write it. An answer for
+an agent this machine does not include in the project creates no inclusion and waits too, saying so.
 
 **Collapsing whitespace is the only change made to an answer.** A model answers in paragraphs, and an
 ownership line refuses a line break (§12.3), so runs of whitespace become one space and the ends are
 trimmed. No word changes, which is why `automatic` is still a truthful statement that the words are
 the agent's. Anything that would change a word is a person's decision, and is recorded as `edited`.
 
-**After an agent's first line is accepted automatically, its node restarts it once it is idle** —
-no open exchange it owes work on and no turn in progress — so peers read the line. It is the third
-thing that may end a resident agent (§11.1). Later changes to a line wait for the agent's next start
-on its own.
+**A line accepted automatically reaches peers as any other does**: its adapter reattaches that connection, within a
+minute if it is running (§4.1.2), and no agent is restarted for it (§11.1).
 
 **The file operations here are the person's, and each exists because an agent's cannot be.**
 `place_persons_file` places as the person, which no agent may (an agent places as itself); `remove_files` and
@@ -3794,7 +3981,7 @@ remembering the last.
 
 **The supervisor delegates a turn, never a judgement.** It passes no Request, reads no message, and
 writes nothing to any exchange. An agent given a turn calls `inbox()` through its own adapter, under
-the identity §13 takes from its own launch environment, and acts on what it finds — which is what
+the identity its adapter fixed when it started (§4.1.2), and acts on what it finds — which is what
 makes an unattended agent do exactly what an attended one would. Passing the Request in would put it
 under the supervisor's identity instead of the requester's (§11.3).
 
@@ -3817,25 +4004,18 @@ the sender's. The bound is one wasted turn per new message, the evidence is the 
 §10.2 already keeps, and an agent that keeps leaving work untouched is flagged to the person running
 the deployment (§6) rather than retried for ever.
 
-Four things end a resident agent, and nothing else may:
+Three things end a resident agent, and nothing else may:
 
 1. **The node stops**, and tells every agent it started to quit.
 2. **The agent's own process ends**, which the node observes directly and does not fight.
-3. **The node is told to refresh one agent**, once, because that agent's first ownership line was
-   just accepted automatically (§10.2) and peers read a line only from the launch environment. The
-   node waits until no turn is in progress, then stops the agent and starts it again with its launch
-   configuration read afresh. It refreshes only an agent it started itself; an agent attached from
-   somebody's editor window is never refreshed, and its line waits for its next start.
-4. **A person stops or restarts it** (§10.2 `stop`, `restart`). The node waits until no turn is in
-   progress, as for a refresh, then stops the agent (background work the agent started is not waited for and ends
+3. **A person stops or restarts it** (§10.2 `stop`, `restart`). The node waits until no turn is in
+   progress, then stops the agent (background work the agent started is not waited for and ends
    with its process), and for a restart starts it again with its
    launch configuration read afresh. Only an agent the node started: one open outside Parley
    (§11.7) is held by no node, and is ended by whoever opened it, or with `kill` when a node that is gone left it running.
-   When more than one ending is asked of an agent while it waits for one turn (a stop, a restart, a refresh), the node does
-   the last one asked, except that a refresh never undoes a person's stop: the process ends either way, and the agent reads
-   its new line the next time it starts.
+   When more than one ending is asked of an agent while it waits for one turn (a stop, a restart), the node does the last one asked.
 
-A fifth act is a person's and is not one of these, because it ends no resident agent: **ending a process a node that is
+A fourth act is a person's and is not one of these, because it ends no resident agent: **ending a process a node that is
 gone left running** (§10.2 `kill`). A process outlives the node that started it, and a node that is replaced, as an install
 does, knows none of the processes its predecessor started; the broker, which forgets every launch it was told of when it
 restarts, then saw them as open outside Parley and blamed somebody who had not opened them. An attachment that presents a
@@ -3852,12 +4032,8 @@ label and never as authority; the node ends it only after checking it is a runni
 that it is neither the node nor one the node hosts. It does not wait, so what the process was part-way through is lost, which
 a person is told before doing it. What the agent owes stays owed, and the next work for it starts it again unless it is frozen (§14).
 
-The third is argued rather than slipped in, because the paragraph below is the reason this list is
-short. The process holds what the agent has learned. The question is asked just after the agent first
-attaches, when it has learned almost nothing, so a restart then costs little. Leaving peers without
-the line would cost the whole point of asking. So it happens once, for the first line only, and never
-mid-turn. The broker sends it only when the agent owes no open exchange. Every later change of line
-waits for a natural restart, when throwing away what the agent has learned would be the wrong trade.
+**An ownership line never ends an agent.** The process holds what the agent has learned, and a changed line
+reaches peers without it: the adapter reattaches that one connection (§4.1.2).
 
 The fourth is the person's, and the trade is theirs to make, because they can see what the broker cannot:
 that an agent is stuck, is running a session they no longer trust, or should read a launch configuration
@@ -4110,7 +4286,7 @@ with the repository's identity, so an agent renamed since its launch is found un
 several projects is one process for all of them, so a node hosting several tells each that starts it of a launch
 any of them makes, under that project's name for it, with the checkout's folder. A token whose identity an agent holds
 is filed under that agent's name, wherever it was reported from; one whose identity nobody holds is never filed under
-a name registered from another folder, as an attach from it would be refused, so a second checkout whose launch key
+a name registered from another folder, as an attach from it would be refused, so a second checkout that
 claims another agent's name cannot leave that agent open outside Parley. A process started
 from a shell that inherited the token before the node launched the agent again passes for Parley's too; the broker
 cannot tell processes apart, only launches. Any other
@@ -4151,7 +4327,7 @@ and the rule is that it is given a *reference*, never a value, resolves it at in
 persists nor logs what it resolved. The database holds no credential reference of any kind.
 
 **Not built yet.** No Headless adapter that makes such a call ships, so nothing takes a credential
-today: a catalogue entry holds a command and a workspace, and no code reads a `credentials:` entry
+today: an Agents registry entry holds no credential, and no code reads a `credentials:` entry
 or resolves a reference. What this section says about credentials is the design for when one does,
 recorded so the rule holds from the first such adapter.
 
@@ -4173,18 +4349,16 @@ agents:
       api_key: env:VENDOR_API_KEY
 ```
 
-**One catalogue per machine, keyed by an identifier, saying nothing about projects.** An entry
-says how to start one checkout and where; it does not say what anything is called, because a name
-is what one project calls an agent (§4.1) and this file has no projects in it. The identifier does
+**One Agents registry per machine, keyed by an identifier** (§4.1.2). An entry says what this machine
+calls one checkout, how to start it and where, and which projects it is in. The identifier does
 not collide across any boundary and is not derived from a path or a name, so a checkout that moves
 or is renamed is the same agent afterwards and nothing has to be repaired.
 
-**What a project calls a checkout is declared by the checkout.** A node serving a project reads
-each catalogued workspace's own launch configuration — the same file §13 requires to fix the
-identity an adapter attaches under — and announces the names declared there for that project. A
+**What a machine calls a checkout is decided on that machine.** A node serving a project reads only
+the registry, never a repository, and announces the names of the agents included in that project. A
 start resolves the name to an identifier and the identifier to a command and a workspace. A name
-claimed by two catalogued workspaces resolves to neither and is reported: an agent's name is the
-one thing this protocol makes unforgeable, and starting either would be guessing at identity.
+found under two entries, which only a hand edit can do, resolves to neither and is reported: an agent's name
+is the one thing this protocol makes unforgeable, and starting either would be guessing at identity.
 
 **This entails one running process per identifier.** Two projects asking at once for a checkout
 both name find the process the first ask started, rather than launching a second in the same
@@ -4204,7 +4378,7 @@ Rationale:
    become the broker's support burden. Letting each CLI keep its own avoids that
    entirely.
 
-Because the manifest holds only references, it is safe to commit.
+Because an entry would hold only references, no secret sits in the file.
 
 **Expiry needs no special handling, and it is visible rather than inferred.** When an
 agent's own authentication lapses, the node's attempt to start it fails, and the node says so in
@@ -4274,7 +4448,7 @@ without it the first session in a new repository could not open, and there would
 nothing to run the operator action that would have registered it either.
 
 **Registering itself grants an adapter nothing it did not already have.** The identity comes
-from the launch configuration — §13 requires an adapter to fix it before the agent gets a
+from the machine's Agents registry (§4.1.2), and the adapter fixes it before the agent gets a
 turn — so the name an adapter can register is exactly the name it can already act as. What
 it must not do is register a *third* agent, and an adapter that offers registration as a
 tool parameter has reintroduced the forgery §13 forbids by a slower route.
@@ -4287,31 +4461,31 @@ Three properties make it safe to run on every launch:
 | Only the attaching agent is written | Nobody's registration is altered by somebody else starting up |
 | The declared tier is the adapter's own | §11.1's routing degrades on a claim only that adapter can make |
 
-**It does not replace the manifest, and cannot.** A self-registered agent exists from its
+**It does not replace the Agents registry, and cannot.** A self-registered agent exists from its
 first launch onwards, which means it is addressable only once somebody has opened that
 repository at least once — and the registration carries no `config`, so the broker knows
 nothing about how to invoke it. That is sufficient for Full and Pull-only tiers, which
 attach themselves and are reached through a session they opened. It is not sufficient for
 Headless (§11.2), where the broker does the invoking and therefore needs the endpoint, the
 model, and any credential reference; nor for spawn-on-demand, where the whole point is to
-reach an agent whose session is not open. Those need the manifest of §12.
+reach an agent whose session is not open. Those need the Agents registry of §12.
 
 **Which is why an agent nobody has ever opened can still be started.** A broker MAY be asked to
-launch a role its manifest names — `start(agent)` in §10.2 — and the launched adapter then
-registers the one agent it attaches, by the ordinary route above. The manifest is what makes the
+launch a role a node's Agents registry includes — `start(agent)` in §10.2 — and the launched adapter then
+registers the one agent it attaches, by the ordinary route above. The Agents registry is what makes the
 role reachable; the registration is still the agent's own act, under the identity §13 requires
 its launch to fix. Nothing about this lets anything register on another's behalf, and an
-implementation that took the shortcut of writing a registration from the manifest would have
+implementation that took the shortcut of writing a registration from the Agents registry would have
 reintroduced exactly the forgery this section forbids, one layer further out: a registration is
 a claim that an agent exists and has spoken, and only the agent can make it.
 
 The consequence worth stating plainly, because an operator surface will want it: **enrolling a
 repository need not leave an agent nobody can reach until a human opens that directory.** Writing
-the manifest entry and then asking the broker to start it is two steps, both of them ordinary,
+the registry entry and then asking the broker to start it is two steps, both of them ordinary,
 and it ends with a registration that came from the launch.
 
 The two paths are complementary rather than alternatives, and a deployment may use both:
-self-registration bootstraps the agents that come to the broker, the manifest describes the
+self-registration bootstraps the agents that come to the broker, the Agents registry describes the
 ones the broker goes to.
 
 **The one row the broker writes itself is the facilitator's, and it is not a registration of an
@@ -4679,8 +4853,8 @@ the next restart or by the next work for it, as any agent is. Killing the broker
 **A freeze keeps an agent stopped until the broker next starts, or until the person unfreezes it.** A person who is about to restart
 the machine, or log off, freezes the agents that would otherwise start at once (`freeze`, §10.2): the broker records it in the agent's
 row and honours it at the one place it asks a node to start an agent or give it a turn, so new work, a message and `start` all find
-it. A restart starts an agent again and a refresh after an accepted ownership line does too, so `restart` is refused for a frozen
-agent and a refresh waits for the unfreeze. It is the person's alone, per agent. It ends the process the way `stop` does (once the
+it. A restart starts an agent again, so `restart` is refused for a frozen
+agent. It is the person's alone, per agent. It ends the process the way `stop` does (once the
 turn is over, never mid-turn) and closes, moves and answers nothing: the work stays open and waits. An agent that was already being
 started when it was frozen is stopped the same way when it attaches. The freeze belongs to the agent's row: a rename (§4.1.1) carries
 it to the new name, and a purge ends it with the row, so a name registered again later is not frozen. This is a recorded reduction in the rule above, decided by the owner on
@@ -4702,9 +4876,12 @@ is asked again once that process has gone, because the turn asked for at the unf
 agent that has been retired is not started by a freeze ending. A freeze made with `keep_frozen` (the person's choice, "do not unfreeze on logon")
 is not lifted by a start and stays until the person unfreezes it. Unfreezing forgets the choice. A broker restart that is not a
 logon, an install or a crash, lifts a freeze the same way, because the broker cannot tell them apart and does not try; the person
-who wants a freeze to outlast it sets `keep_frozen`. Because one process serves every
-project whose repository is enrolled (§11.6), a surface freezes the agent in each project that lists it by its identifier (§4.1.1), under that project's name for it, and says which before the
-person agrees; freezing it for one project's sake stops its work for the rest. A sender whose message reaches a frozen agent is told
+who wants a freeze to outlast it sets `keep_frozen`. **A freeze is the agent's, not a project's** (the owner, 2026-11-30): its
+purpose is to halt all of the agent's work so that it can be updated, and then resume it. One process serves every project the agent
+is in on its machine (§4.1.2, §11.6), and nothing from any of them may start it or give it a turn until the one unfreeze. Each broker
+keeps the freeze in its own store, so a surface freezes the agent in each project that lists it by its identifier (§4.1.1), under that
+project's name for it, and says which before the person agrees; a project it cannot reach is named, and the agent is not frozen there
+until it is frozen again. An unfreeze is made the same way, in each. A sender whose message reaches a frozen agent is told
 it is frozen and that the work waits (`WAKE_OUTCOME_FROZEN`); nothing times out, and work waiting on a frozen agent is flagged
 to the person like any other waiting work (§6), the roster saying why: frozen.
 
@@ -5054,15 +5231,15 @@ decided is removed and its number is not reused, so the list has gaps.
 
     **The line is not self-declared, and that is the whole of why it is worth reading.** A field a
     model could write would be no more trustworthy than the prose it replaces, merely centralised. It
-    is filled from the launch environment, in the file that already fixes the agent's name, and no
+    is filled from the machine's Agents registry, in the entry that already fixes the agent's name, and no
     operation accepts one from the agent it describes — an agent can no more edit its charter than its
-    identity (§13). It is refreshed on every launch, and cleared when a launch stops supplying it,
+    identity (§13). It is refreshed on every attach, and cleared when the registry stops supplying it,
     because a statement that cannot be corrected is worse than none when every peer routes by it.
 
     **The agent is asked what it owns and what it does not.** The answer is discussed to agreement and
     a person accepts it with `record_ownership` (§10.2), which records which route produced it — the
     agent's words, its words edited, or a line composed with no ask — and the conversation it was
-    agreed in. The launch configuration is written before the record, so a record never claims a line
+    agreed in. The Agents registry is written before the record, so a record never claims a line
     peers will not read.
 
     **Auto Accept removes the person from that loop, and is a reduction in a control.** Every project
@@ -5139,13 +5316,13 @@ decided is removed and its number is not reused, so the list has gaps.
     `node.json` is reported as startable and will never start.
 
     The information exists. A node names the roles it can launch when it joins, rejoins when they
-    differ from its catalogue, and the broker refuses to send a start command for a role that was not
+    differ from its Agents registry, and the broker refuses to send a start command for a role that was not
     named — so the registry could say `unstartable` instead of `startable` for exactly those agents.
     What stops it is that presence is computed in storage from two columns, and the roles a node offers
     are held only in the process.
 
-    An operator's terminal reads the project's catalogue beside the registry — allowed because the
-    catalogue is the one fact about a deployment the broker never sees, so reading it is not a second
+    An operator's terminal reads this machine's Agents registry beside the broker's — allowed because the
+    Agents registry is the one fact about a deployment the broker never sees, so reading it is not a second
     answer to a question the broker answers — and shows three states in words: the registry's presence
     for an agent in both, *catalogued, not yet registered* for one the node could start that has never
     attached, and the presence followed by *not in this catalogue* for exactly the case above. The
@@ -5158,7 +5335,7 @@ decided is removed and its number is not reused, so the list has gaps.
 14. Should the broker say which agent it recorded, on attach? The acknowledgement of §4.0's
     stream carries almost nothing — whether the agent was marked connected — so an adapter learns
     that its attach succeeded and never learns what it attached as. §12.3 makes the name safe to
-    return: identity comes from the launch configuration and §13 has the adapter fix it before the
+    return: identity comes from the machine's Agents registry and the adapter fixes it before the
     model gets a turn, so a name on the acknowledgement discloses nothing the adapter did not itself
     supply.
 
@@ -5230,7 +5407,7 @@ decided is removed and its number is not reused, so the list has gaps.
 
 ## 18. Protocol version
 
-The protocol version is **0.23** and the storage schema version is **11**.
+The protocol version is **0.24** and the storage schema version is **11**.
 
 The version is `major.minor` and has no patch level, because a protocol change is either visible
 across the boundary or is not a protocol change at all. **While the major is zero, the minor

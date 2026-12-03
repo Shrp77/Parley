@@ -167,17 +167,18 @@ public sealed class CatalogueJoinTests : IDisposable
     {
         // The probe. Dropping it would hide a hand-edited file's mistake in the one place somebody
         // would look for it, and the node refuses to start it for the same reason — so a surface
-        // that showed nothing would leave them with a role that exists in a file and nowhere else.
+        // that showed nothing would leave them with an agent that exists in a file and nowhere else.
         //
-        // **A repository may still declare one**, which is where names come from since 018; what cannot
-        // happen any more is a catalogue *key* that is not an agent name, and that case is reported
-        // separately as unreadable rather than drawn as a row.
-        var rows = AgentsRegion.Join([], Catalogue("not a name"), Catalogued.Project);
+        // **Since feature 034 the name is the registry's**, which reads an entry with a malformed one as unusable. The row
+        // names the entry by its identity, which is the part of it that is sound, and says why it cannot be used.
+        var machine = Catalogued.Offering("not a name");
+        _machines.Add(machine);
 
-        var row = Assert.Single(rows);
+        var row = Assert.Single(AgentsRegion.Join([], machine.Catalogue, Catalogued.Project));
 
-        Assert.Equal("not a name", row.Name);
-        Assert.Equal(AgentsRegion.CataloguedOnly, row.State);
+        Assert.Equal(machine.Identities["not a name"].ToString(), row.Name);
+        Assert.StartsWith(AgentsRegion.Unusable, row.State, StringComparison.Ordinal);
+        Assert.Contains("name", row.State, StringComparison.Ordinal);
     }
 
     [Fact]

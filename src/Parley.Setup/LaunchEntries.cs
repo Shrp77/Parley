@@ -106,7 +106,9 @@ internal static class LaunchEntries
 
         foreach (var (key, node) in Members(servers))
         {
-            if (!LaunchKey.IsOurs(key))
+            var fromKey = LaunchConfiguration.ProjectOfOldKey(key);
+
+            if (fromKey is null && !string.Equals(key, LaunchConfiguration.EntryKey, StringComparison.Ordinal))
             {
                 continue;
             }
@@ -116,14 +118,17 @@ internal static class LaunchEntries
             // thing to type -- and the caller's next move is to decide whether it may write there, so
             // an exception here is a crash where a refusal was needed.
             var env = (node as JsonObject)?["env"] as JsonObject;
-            var fromKey = LaunchKey.ProjectOf(key);
-            var fromEnv = Text(env, EnrollmentPlan.ProjectVariable);
+            var fromEnv = Text(env, LaunchConfiguration.OldProjectVariable);
+
+            // Read only for its refusal: the responder is the one setting an entry may make, and spelled twice in
+            // different case which one a process sees depends on the platform (review, round 6, PR #122).
+            _ = Text(env, LaunchConfiguration.ResponderVariable);
 
             found.Add(new LaunchEntry(
                 key,
                 fromEnv ?? fromKey,
                 fromEnv,
-                Text(env, EnrollmentPlan.AgentVariable),
+                Text(env, LaunchConfiguration.OldAgentVariable),
                 Text(env, EnrollmentPlan.OwnsVariable),
                 Text(env, EnrollmentPlan.BrokerVariable),
                 (node as JsonObject)?["command"] is JsonValue command
@@ -138,58 +143,45 @@ internal static class LaunchEntries
         return found;
     }
 
-    /// <summary>Where a project's enrolment lands, and what is already there.</summary>
+    /// <summary>The entry in a launch configuration that speaks for a project, and the key it sits under.</summary>
     /// <param name="servers">The <c>mcpServers</c> object, or null.</param>
-    /// <param name="project">The project being enrolled into, or null when none is named.</param>
-    /// <returns>The key to write at, and the entry it would update, or null when it would be new.</returns>
+    /// <param name="project">The project asked about, or null for the plain entry.</param>
+    /// <returns>The key, and the entry there, or null when there is none.</returns>
     /// <remarks>
     /// <para>
-    /// <b>The order is the feature.</b> A repository already in <c>alpha</c> under the key <c>parley</c>
-    /// matches both "update that entry" and "add a project-keyed entry", and the difference between them
-    /// is whether a working agent's tool names change underneath it.
+    /// <b>Only an old file has an entry per project, and this reads one.</b> Enrolment writes the plain
+    /// <see cref="LaunchConfiguration.EntryKey"/> and nothing else; an entry naming a project in its key or its
+    /// environment is a file from before the Agents registry, which no membership is read from: accepting a line and
+    /// withdrawing write only this machine's registry (SPEC.md §4.1.2).
     /// </para>
     /// <list type="number">
-    /// <item>The derived key, if something is there — <b>whatever it says about itself</b>. An entry at
-    /// the key this would write at is the caller's problem to refuse or update, and hiding it here
-    /// would mean writing over it.</item>
-    /// <item>The <c>parley</c> key, when its environment pins this project. <b>Updated where it stands
-    /// and never renamed</b>: the key is a component of every tool name the agent already sees, so a
-    /// rename edits an agent's vocabulary to achieve nothing.</item>
-    /// <item>The <c>parley</c> key, when it pins no project at all and one is being named. It is
-    /// updated where it stands, after the case above so that an unpinned entry cannot swallow an
-    /// enrolment meant to be a second one.</item>
-    /// <item>Nothing, and the derived key is free. An entry at <c>parley</c> that pins another project is
-    /// left alone and the new entry goes beside it.</item>
+    /// <item>An entry whose key or environment names the project. When the key and the environment disagree the entry
+    /// is still returned, flagged <see cref="LaunchEntry.Mismatched"/>, for the caller to refuse.</item>
+    /// <item>The plain entry, when it names no project at all.</item>
+    /// <item>Nothing, and the plain key.</item>
     /// </list>
     /// </remarks>
     public static (string Key, LaunchEntry? Existing) Landing(JsonObject? servers, string? project)
     {
-        var key = LaunchKey.For(project);
         var entries = Read(servers);
 
-        if (entries.FirstOrDefault(entry => string.Equals(entry.Key, key, StringComparison.Ordinal))
-            is { } atKey)
-        {
-            return (key, atKey);
-        }
-
         if (project is not null
             && entries.FirstOrDefault(entry =>
-                string.Equals(entry.Key, LaunchKey.Unnamed, StringComparison.Ordinal)
-                && string.Equals(entry.Project, project, StringComparison.Ordinal)) is { } pinnedHere)
+                string.Equals(LaunchConfiguration.ProjectOfOldKey(entry.Key), project, StringComparison.Ordinal)
+                || (string.Equals(entry.Key, LaunchConfiguration.EntryKey, StringComparison.Ordinal)
+                    && string.Equals(entry.Project, project, StringComparison.Ordinal))) is { } named)
         {
-            return (pinnedHere.Key, pinnedHere);
+            return (named.Key, named);
         }
 
-        if (project is not null
-            && entries.FirstOrDefault(entry =>
-                string.Equals(entry.Key, LaunchKey.Unnamed, StringComparison.Ordinal)
-                && entry.Project is null) is { } unpinned)
+        if (entries.FirstOrDefault(entry =>
+                string.Equals(entry.Key, LaunchConfiguration.EntryKey, StringComparison.Ordinal)
+                && entry.Project is null) is { } plain)
         {
-            return (unpinned.Key, unpinned);
+            return (plain.Key, plain);
         }
 
-        return (key, null);
+        return (LaunchConfiguration.EntryKey, null);
     }
 
     /// <summary>The object's members, refusing a file that names one server twice.</summary>
@@ -219,10 +211,32 @@ internal static class LaunchEntries
     /// <param name="env">The entry's environment, or null.</param>
     /// <param name="name">The variable.</param>
     /// <returns>Its value, or null when it is absent, empty or not a string.</returns>
-    private static string? Text(JsonObject? env, string name) =>
-        env?[name] is JsonValue value
-        && value.TryGetValue<string>(out var text)
-        && !string.IsNullOrWhiteSpace(text)
-            ? text
-            : null;
+    /// <exception cref="InvalidDataException">The entry spells the variable twice, in different case.</exception>
+    /// <remarks>
+    /// Found in any case, because Windows reads a variable's name in any case
+    /// (<see cref="LaunchConfiguration.IsParleyVariable"/>). Two spellings of one name are refused rather than one picked:
+    /// which one a process sees depends on the platform, and a move choosing would be guessing at somebody's agent.
+    /// </remarks>
+    private static string? Text(JsonObject? env, string name)
+    {
+        if (env is null)
+        {
+            return null;
+        }
+
+        var spelled = env.Where(variable => LaunchConfiguration.SameVariable(variable.Key, name)).ToList();
+
+        if (spelled.Count > 1)
+        {
+            throw new InvalidDataException(
+                $"an entry sets {name} more than once, in different case, so this cannot tell which one is meant");
+        }
+
+        return spelled.Count == 1
+            && spelled[0].Value is JsonValue value
+            && value.TryGetValue<string>(out var text)
+            && !string.IsNullOrWhiteSpace(text)
+                ? text
+                : null;
+    }
 }

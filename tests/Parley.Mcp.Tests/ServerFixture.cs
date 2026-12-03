@@ -87,20 +87,21 @@ internal sealed class ServerFixture : IAsyncDisposable
     /// <summary>The broker itself, for a test that has to hold its gate or run a store act through it.</summary>
     public BrokerRuntime Runtime => _server.Runtime;
 
-    /// <summary>Builds the launch configuration for one agent.</summary>
+    /// <summary>Builds who one agent's server speaks for.</summary>
     /// <param name="agent">The agent the server speaks for.</param>
     /// <param name="responder">What to attribute its messages to.</param>
-    /// <param name="owns">What its launch configuration says it owns, if anything.</param>
     /// <returns>The options.</returns>
-    public ServerOptions OptionsFor(
-        string agent, string responder = "test-model", string? owns = null) =>
-        new(Broker,
-            AgentName.Create(agent.Contains('@', StringComparison.Ordinal)
+    public ServerOptions OptionsFor(string agent, string responder = "test-model") =>
+        new(AgentName.Create(agent.Contains('@', StringComparison.Ordinal)
                 ? agent
                 : agent + "@" + MachineName.Current),
             responder,
-            null,
-            owns);
+            null);
+
+    /// <summary>This fixture's broker as the one project an agent is included in.</summary>
+    /// <param name="owns">The agent's line there, if any.</param>
+    /// <returns>The target a link attaches to.</returns>
+    public LinkTarget Target(string? owns = null) => new("test", Broker, owns);
 
     /// <summary>Launches a server for an agent, as its client would.</summary>
     /// <param name="agent">The agent.</param>
@@ -110,8 +111,8 @@ internal sealed class ServerFixture : IAsyncDisposable
     public async Task<(BrokerLink Link, ParleyTools Tools)> LaunchAsync(
         string agent, CancellationToken cancellationToken, string? owns = null)
     {
-        var options = OptionsFor(agent, owns: owns);
-        var link = await BrokerLink.StartAsync(options, cancellationToken);
+        var options = OptionsFor(agent);
+        var link = await BrokerLink.StartAsync(options, Target(owns), cancellationToken);
 
         _links.Add(link);
 
@@ -131,7 +132,7 @@ internal sealed class ServerFixture : IAsyncDisposable
         string agent, string workspace, CancellationToken cancellationToken)
     {
         var options = OptionsFor(agent) with { Workspace = workspace };
-        var link = await BrokerLink.StartAsync(options, cancellationToken);
+        var link = await BrokerLink.StartAsync(options, Target(), cancellationToken);
 
         _links.Add(link);
 

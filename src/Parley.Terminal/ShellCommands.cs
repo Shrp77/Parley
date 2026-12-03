@@ -209,13 +209,15 @@ internal sealed partial class Shell : IKeyTable<Shell>
             'i',
             Withdrawing.ReinstateTitle,
             s => s.Reinstate(),
-            s => s.Agents.Selected is { Seat: false } chosen && chosen.State.Contains("retired", StringComparison.Ordinal)),
+            s => s.Agents.Selected is { } chosen && Withdrawing.Actionable(chosen)
+                && chosen.State.Contains("retired", StringComparison.Ordinal)),
         new(
             KeyContext.Agents,
             'r',
             Withdrawing.Title,
             s => s.Withdraw(),
-            s => s.Agents.Selected is { Seat: false } chosen && !chosen.State.Contains("retired", StringComparison.Ordinal)),
+            s => s.Agents.Selected is { } chosen && Withdrawing.Actionable(chosen)
+                && !chosen.State.Contains("retired", StringComparison.Ordinal)),
 
         // **One page for what an agent is responsible for**: what it has said, the line in a field to change, and
         // asking it to refresh. Never for a seat: an ownership line is how peers decide who to send work to, and a

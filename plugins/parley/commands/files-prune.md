@@ -13,7 +13,7 @@ removes everything, and nothing does it on a schedule.
 
 ## 1. Show what would go
 
-Run, with any `--project <name>` the person gave - and, when this machine names more than one project and they named none, `--project` with the one this repository answers in (the `PARLEY_PROJECT` of its `parley-<project>` entry in `.mcp.json`; ask which if it has several):
+Pass any `--project <name>` the person gave. Run it from this repository: when the person named no project, `parley` takes the one this machine includes this repository in. If it is in more than one here, the command refuses and lists them; ask the person which, and run it again with `--project <name>`. Never read `.mcp.json` for a project: it names none. Then run:
 
 ```
 parley files prune $ARGUMENTS

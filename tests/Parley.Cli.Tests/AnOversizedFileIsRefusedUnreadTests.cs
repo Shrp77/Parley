@@ -91,12 +91,13 @@ public sealed class AnOversizedFileIsRefusedUnreadTests : IDisposable
     }
 
     [Fact]
-    public async Task An_oversized_launch_configuration_is_an_answer_to_the_broker_not_a_throw()
+    public async Task An_oversized_registry_is_an_answer_to_the_broker_not_a_throw()
     {
-        Sized(LaunchConfiguration.FileName, StrictJson.MostBytes + 1);
+        // An accepted line is written into this machine's Agents registry (feature 034), so that is the file read.
+        var registry = Sized("node.json", StrictJson.MostBytes + 1);
 
         var said = await OwnershipLine.WriteAsync(
-            _workspace, null, AgentName.Create("orders@test"), "Owns invoices.", Ct);
+            registry, "acme", AgentName.Create("orders@test"), default, null, "Owns invoices.", Ct);
 
         Assert.NotNull(said);
         Assert.Contains(StrictJson.TooLargeMessage, said, StringComparison.Ordinal);

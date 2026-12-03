@@ -65,14 +65,14 @@ public sealed class ATurnIsReportedUnderTheAskingProjectsNameTests : IAsyncDispo
         var workspace = Path.Combine(_root, "checkout");
         _ = Directory.CreateDirectory(workspace);
 
-        // Billing in the project that started it, orders in this one.
+        // Started as billing by the other project; since 034 an agent has one name on a machine, so the name this project
+        // asks by is the one the registry holds now, after a rename.
         await File.WriteAllTextAsync(
             Path.Combine(workspace, ".mcp.json"),
             $$"""
             {
               "mcpServers": {
-                "parley-alpha": { "command": "parley-mcp", "env": { "PARLEY_AGENT": "billing", "PARLEY_PROJECT": "alpha" } },
-                "parley-{{Project}}": { "command": "parley-mcp", "env": { "PARLEY_AGENT": "orders", "PARLEY_PROJECT": "{{Project}}" } }
+                "parley": { "command": "parley-mcp" }
               },
               "parleyAgentId": "{{identity}}"
             }
@@ -82,9 +82,10 @@ public sealed class ATurnIsReportedUnderTheAskingProjectsNameTests : IAsyncDispo
         var cataloguePath = Path.Combine(_root, NodeCatalogue.DefaultFileName);
         await File.WriteAllTextAsync(
             cataloguePath,
-            "{ \"agents\": { \"" + identity + "\": { \"command\": "
+            "{ \"agents\": { \"" + identity + "\": { \"name\": \"orders\", \"command\": "
             + System.Text.Json.JsonSerializer.Serialize(StandingAgent.Command) + ", \"workspace\": "
-            + System.Text.Json.JsonSerializer.Serialize(workspace) + " } } }",
+            + System.Text.Json.JsonSerializer.Serialize(workspace)
+            + ", \"projects\": { \"alpha\": {}, \"" + Project + "\": {} } } } }",
             Ct);
 
         // The process the other project started, which never answers, so its turn stays running.

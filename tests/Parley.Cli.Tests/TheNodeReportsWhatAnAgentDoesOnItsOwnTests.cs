@@ -41,7 +41,8 @@ public sealed class TheNodeReportsWhatAnAgentDoesOnItsOwnTests : IAsyncDisposabl
     private static readonly TimeSpan Patience = TimeSpan.FromSeconds(30);
 
     private static readonly AgentName InAlpha = AgentName.Create("billing@" + NodeCatalogue.Machine);
-    private static readonly AgentName InBeta = AgentName.Create("invoices@" + NodeCatalogue.Machine);
+    /// <summary>The same name as in alpha: since 034 an agent has one name on a machine, in every project it is in.</summary>
+    private static readonly AgentName InBeta = AgentName.Create("billing@" + NodeCatalogue.Machine);
 
     private readonly SqliteConnection _alphaStore = ParleyDatabase.OpenInMemory();
     private readonly SqliteConnection _betaStore = ParleyDatabase.OpenInMemory();
@@ -86,8 +87,7 @@ public sealed class TheNodeReportsWhatAnAgentDoesOnItsOwnTests : IAsyncDisposabl
             $$"""
             {
               "mcpServers": {
-                "parley-alpha": { "command": "parley-mcp", "env": { "PARLEY_AGENT": "billing", "PARLEY_PROJECT": "alpha" } },
-                "parley-beta": { "command": "parley-mcp", "env": { "PARLEY_AGENT": "invoices", "PARLEY_PROJECT": "beta" } }
+                "parley": { "command": "parley-mcp" }
               },
               "parleyAgentId": "{{identity}}"
             }
@@ -107,9 +107,10 @@ public sealed class TheNodeReportsWhatAnAgentDoesOnItsOwnTests : IAsyncDisposabl
         var cataloguePath = Path.Combine(_root, NodeCatalogue.DefaultFileName);
         await File.WriteAllTextAsync(
             cataloguePath,
-            "{ \"agents\": { \"" + identity + "\": { \"command\": "
+            "{ \"agents\": { \"" + identity + "\": { \"name\": \"billing\", \"command\": "
             + System.Text.Json.JsonSerializer.Serialize(command) + ", \"workspace\": "
-            + System.Text.Json.JsonSerializer.Serialize(workspace) + " } } }",
+            + System.Text.Json.JsonSerializer.Serialize(workspace)
+            + ", \"projects\": { \"alpha\": {}, \"beta\": {} } } } }",
             Ct);
 
         // A report is taken only about an agent the broker knows, and the first comes before anything could attach.

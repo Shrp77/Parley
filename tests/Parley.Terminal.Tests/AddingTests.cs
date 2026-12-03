@@ -82,10 +82,10 @@ public sealed class AddingTests : IAsyncDisposable
         await AddAsync(driving, shell, Workspace, "orders");
 
         var launch = JsonNode.Parse(await File.ReadAllTextAsync(LaunchFile, TestContext.Current.CancellationToken))!;
-        var env = launch["mcpServers"]!["parley-acme"]!["env"]!;
 
-        Assert.Equal("orders", env["PARLEY_AGENT"]!.GetValue<string>());
-        Assert.Equal("acme", env[EnrollmentPlan.ProjectVariable]!.GetValue<string>());
+        // The one plain entry; the name and the project are this machine's registry's (SPEC.md §4.1.2).
+        Assert.True(JsonNode.DeepEquals(
+            new JsonObject { ["command"] = EnrollmentPlan.AdapterCommand }, launch["mcpServers"]![LaunchConfiguration.EntryKey]));
 
         var catalogue = JsonNode.Parse(
             await File.ReadAllTextAsync(CataloguePath, TestContext.Current.CancellationToken))!;
@@ -286,39 +286,29 @@ public sealed class AddingTests : IAsyncDisposable
     }
 
     [Fact]
-    public async Task A_repository_that_already_belongs_to_another_project_keeps_that_entry()
+    public async Task A_repository_whose_file_names_another_project_is_refused_and_left_as_it_was()
     {
-        // **A refusal until 009.** Re-pointing is still refused -- moving an agent out of one
-        // deployment's roster and into another's, from a surface whose person may not know the
-        // first exists. A second entry beside the first moves nothing, and this asserts the thing
-        // the old refusal was really protecting: the other project's entry, unchanged.
-        await File.WriteAllTextAsync(
-            LaunchFile,
-            """
+        // A file naming a project is from before the Agents registry (SPEC.md §4.1.2): the project it names is one of this
+        // machine's memberships until the move carries it into the registry. Adding refuses it, says what to run, and
+        // writes nothing, so that membership is neither lost nor moved by a surface whose person may not know it exists.
+        const string Old = """
             {
               "mcpServers": {
                 "parley": { "command": "parley-mcp", "env": { "PARLEY_PROJECT": "elsewhere" } }
               }
             }
-            """,
-            TestContext.Current.CancellationToken);
+            """;
+
+        await File.WriteAllTextAsync(LaunchFile, Old, TestContext.Current.CancellationToken);
 
         using var driving = Driving.Open();
         using var shell = await OpenAsync(driving, catalogued: true);
 
         await AddAsync(driving, shell, Workspace, "orders");
 
-        var servers = (JsonObject)JsonNode.Parse(
-            await File.ReadAllTextAsync(LaunchFile, TestContext.Current.CancellationToken))!["mcpServers"]!;
-
-        Assert.Equal(
-            ["parley", "parley-acme"],
-            servers.Select(pair => pair.Key).OrderBy(key => key, StringComparer.Ordinal));
-
-        Assert.Equal(
-            "elsewhere",
-            servers["parley"]!["env"]![EnrollmentPlan.ProjectVariable]!.GetValue<string>());
-
+        Assert.Contains("parley enroll --move", shell.Said, StringComparison.Ordinal);
+        Assert.Contains(Adding.NothingWritten, shell.Said, StringComparison.Ordinal);
+        Assert.Equal(Old, await File.ReadAllTextAsync(LaunchFile, TestContext.Current.CancellationToken));
     }
 
     [Fact]

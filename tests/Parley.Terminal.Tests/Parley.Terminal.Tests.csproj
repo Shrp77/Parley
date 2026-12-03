@@ -65,6 +65,7 @@
     -->
     <Compile Include="$(MSBuildThisFileDirectory)..\Parley.Cli.Tests\TestMachine.cs" Link="TestMachine.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)..\Parley.Cli.Tests\FileLocationFixture.cs" Link="FileLocationFixture.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)..\Parley.Cli.Tests\MachineRegistry.cs" Link="MachineRegistry.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)..\ManifestIsolation.cs" Link="ManifestIsolation.cs" />
   </ItemGroup>
 

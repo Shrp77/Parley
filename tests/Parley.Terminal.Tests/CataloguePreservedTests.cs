@@ -142,7 +142,7 @@ public sealed class CataloguePreservedTests : IDisposable
             "something-else",
             launch["mcpServers"]!["other"]!["command"]!.GetValue<string>());
 
-        Assert.NotNull(launch["mcpServers"]!["parley-acme"]);
+        Assert.NotNull(launch["mcpServers"]!["parley"]);
     }
 
     [Fact]
@@ -233,7 +233,7 @@ public sealed class CataloguePreservedTests : IDisposable
 
         foreach (var (agent, workspace) in agents)
         {
-            Enrolment.List(listed, agent, workspace);
+            Assert.Null(AgentsRegistry.Enrol(listed, agent, $"agent-{listed.Count}", workspace));
         }
 
         return File.WriteAllTextAsync(

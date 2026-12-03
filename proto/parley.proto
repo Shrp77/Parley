@@ -177,6 +177,7 @@ message Notice {
   int32 file_notices_waiting = 3;     // section 9.5: counted like the rest, and never waking anything
   int32 roadmap_notices_waiting = 4;  // section 5.7: what became of the agent's own proposals; wakes nothing
   int32 exchanges_owed = 5;           // section 6: open exchanges whose next word is this agent's; wakes nothing
+  int32 move_notices_waiting = 6;     // section 5.0: exchanges of this agent's the person moved; asked, never pushed
 }
 
 message OpenRequest {
@@ -865,6 +866,11 @@ message NodeFacts {
 }
 
 message NodeCommand {
+  // Once a restart the broker asked for after an agent's first ownership line was accepted automatically. Never reused,
+  // so a node of another build cannot read a later command as that one.
+  reserved 4;
+  reserved "refresh";
+
   oneof command {
     // Always first. A stream that says nothing until something happens leaves a node unable to tell
     // "joined, and quiet" from "still connecting" or "refused".
@@ -872,11 +878,6 @@ message NodeCommand {
 
     StartAgent start = 2;
     GiveTurn turn = 3;
-
-    // Restart an agent this node started, once its current turn is over, so it reads its launch configuration afresh.
-    // Sent once, for an agent's first ownership line accepted automatically (section 11.1), and never for an agent the
-    // node did not start.
-    RefreshAgent refresh = 4;
 
     // A person's stop or restart of an agent this node started (section 11.1), once its current turn is over. Never for
     // an agent the node did not start.
@@ -899,12 +900,6 @@ message StopAgent {
   string because = 2;            // for the operator's benefit, never the agent's
   string identity = 3;           // which checkout, when the broker knows; the node finds it by this and not by the name
   bool restart = 4;              // start it again once it has stopped, reading its launch configuration afresh
-}
-
-message RefreshAgent {
-  string agent = 1;
-  string because = 2;            // for the operator's benefit, never the agent's
-  string identity = 3;           // which checkout, when the broker knows; the node finds it by this and not by the name
 }
 
 message Joined {

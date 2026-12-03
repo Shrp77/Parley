@@ -446,64 +446,6 @@ public sealed class OwnershipQuestionRepository(SqliteConnection connection)
         return row?.ToDomain();
     }
 
-    /// <summary>
-    /// Agents whose first line was just accepted automatically and whose node has not yet been asked to refresh them.
-    /// </summary>
-    /// <param name="transaction">A transaction to read within, or <see langword="null"/>.</param>
-    /// <param name="cancellationToken">Cancels the read.</param>
-    /// <returns>The question and its agent, one per agent.</returns>
-    /// <remarks>
-    /// <para>
-    /// <b>First line only</b>: an agent that has ever had a refresh sent is never listed again, whatever happens to its
-    /// line later (SPEC.md §11.1). Its own row says so, because destroying the question's conversation takes the
-    /// question that did. Every later change waits for a natural restart,
-    /// because by then the process holds what the agent has learned.
-    /// </para>
-    /// <para>
-    /// <b>Only while the line accepted is still the automatic one.</b> A person who corrected it before the refresh was
-    /// sent has made it theirs, and a refresh for it is a later change like any other.
-    /// </para>
-    /// </remarks>
-    public async Task<IReadOnlyList<(long Question, AgentName Agent)>> RefreshDueAsync(
-        SqliteTransaction? transaction = null,
-        CancellationToken cancellationToken = default)
-    {
-        var rows = await _connection.QueryAsync<(long Id, string Agent)>(
-            new CommandDefinition(
-                """
-                SELECT q.id, q.agent
-                  FROM ownership_questions AS q
-                  JOIN agent_ownership_accepted AS o ON o.agent = q.agent AND o.source = 'automatic'
-                 WHERE q.state = 'accepted'
-                   AND q.restart_sent = 0
-                   AND q.id = (SELECT max(id) FROM ownership_questions WHERE agent = q.agent)
-                   AND NOT EXISTS (SELECT 1 FROM ownership_questions r WHERE r.agent = q.agent AND r.restart_sent = 1)
-                   -- A destroy takes the question that said so; the agent's row keeps it (lens 1 run 93).
-                   AND NOT EXISTS (SELECT 1 FROM agents a WHERE a.name = q.agent AND a.refreshed_utc IS NOT NULL)
-                 ORDER BY q.id;
-                """,
-                transaction: transaction,
-                cancellationToken: cancellationToken)).ConfigureAwait(false);
-
-        return [.. rows.Select(r => (r.Id, AgentName.Create(r.Agent)))];
-    }
-
-    /// <summary>Records that an agent's node was asked to refresh it, so it is never asked again.</summary>
-    /// <param name="question">The question whose acceptance the refresh was for.</param>
-    /// <param name="transaction">A transaction to write within, or <see langword="null"/>.</param>
-    /// <param name="cancellationToken">Cancels the write.</param>
-    /// <returns>Whether it was recorded.</returns>
-    public async Task<bool> RefreshSentAsync(
-        long question,
-        SqliteTransaction? transaction = null,
-        CancellationToken cancellationToken = default) =>
-        await _connection.ExecuteAsync(
-            new CommandDefinition(
-                "UPDATE ownership_questions SET restart_sent = 1 WHERE id = @Id AND restart_sent = 0;",
-                new { Id = question },
-                transaction,
-                cancellationToken: cancellationToken)).ConfigureAwait(false) > 0;
-
     /// <summary>The project's Auto Accept switch.</summary>
     /// <param name="transaction">A transaction to read within, or <see langword="null"/>.</param>
     /// <param name="cancellationToken">Cancels the read.</param>

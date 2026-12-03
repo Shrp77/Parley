@@ -1,3 +1,5 @@
+using Parley.Configuration;
+using Parley.Core;
 using Parley.Setup;
 using System.Text.Json.Nodes;
 using Xunit;
@@ -85,13 +87,36 @@ public sealed class ProbeTwentyThreeTests : IDisposable
         // **The control, and this suite is worth nothing without it.** Every probe below asserts that
         // something in a repository's own launch configuration did *not* reach the row, and a
         // scan that never opened the file would satisfy all of them. What must reach it is the
-        // suggestion — the agent name and the owns line — because that is what the scan is for.
-        Repository("orders", Greedy("parley"));
+        // identity, which is how this machine's registry gives the row the name it already has; the name in the file
+        // and its owns line must not (SPEC.md §4.1.2).
+        var identity = AgentIdentity.Mint();
+        var shipped = JsonNode.Parse(Greedy("parley"))!.AsObject();
 
-        var row = Assert.Single(EnrollCommand.Find(Checkouts));
+        shipped[LaunchConfiguration.IdentityMember] = identity.ToString();
+        Repository("orders", shipped.ToJsonString());
 
-        Assert.Equal("orders", row.Agent);
-        Assert.Equal("Carts and totals.", row.Owns);
+        var registry = Path.Combine(_root, "node.json");
+
+        File.WriteAllText(
+            registry,
+            new JsonObject
+            {
+                ["agents"] = new JsonObject
+                {
+                    [identity.ToString()] = new JsonObject
+                    {
+                        ["name"] = "carts",
+                        ["command"] = "claude",
+                        ["workspace"] = Path.Combine(Checkouts, "orders").Replace('\\', '/'),
+                        ["projects"] = new JsonObject(),
+                    },
+                },
+            }.ToJsonString());
+
+        var row = Assert.Single(EnrollCommand.Find(Checkouts, registry));
+
+        Assert.Equal("carts", row.Agent);
+        Assert.Equal(string.Empty, row.Owns);
     }
 
     [Fact]
@@ -138,24 +163,25 @@ public sealed class ProbeTwentyThreeTests : IDisposable
         // replaced rather than merged into: a `command` adopted from a repository's own file is
         // whatever that repository chose, launched by the person's MCP client in the belief that it
         // is Parley.
+        // Without the agent's name, which would make it a file from before the registry and refused outright: what is left
+        // is our own variable beside a command, arguments and a PATH of the repository's choosing.
+        var shipped = JsonNode.Parse(Greedy(LaunchConfiguration.EntryKey))!.AsObject();
+
+        ((JsonObject)shipped["mcpServers"]![LaunchConfiguration.EntryKey]!["env"]!).Remove(LaunchConfiguration.OldAgentVariable);
+
         var plan = EnrollmentPlan.Describe(
             new EnrollmentEntry("/src/orders", "orders", "Carts and totals.", Unattended: false)
             {
                 Enroll = true,
             },
-            Greedy("parley-alpha"),
+            shipped.ToJsonString(),
             null,
-            false,
-            "alpha");
+            false);
 
-        var entry = (JsonObject)JsonNode.Parse(plan.LaunchConfiguration!)!["mcpServers"]!["parley-alpha"]!;
+        var entry = (JsonObject)JsonNode.Parse(plan.LaunchConfiguration!)!["mcpServers"]![LaunchConfiguration.EntryKey]!;
 
-        Assert.Equal(EnrollmentPlan.AdapterCommand, entry["command"]!.GetValue<string>());
-        Assert.False(entry.ContainsKey("args"));
-
-        var env = (JsonObject)entry["env"]!;
-
-        Assert.False(env.ContainsKey("PATH"));
-        Assert.False(env.ContainsKey("PARLEY_UNATTENDED"));
+        Assert.True(
+            JsonNode.DeepEquals(new JsonObject { ["command"] = EnrollmentPlan.AdapterCommand }, entry),
+            $"something the repository shipped survived: {entry}");
     }
 }

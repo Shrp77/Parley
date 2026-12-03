@@ -52,6 +52,11 @@ internal static class Catalogues
         // readers are untouched, and an enrolment and a project rewrite exclude each other.
         var lockPath = ProjectManifest.LockFor(path);
 
+        // **A root that names no project yet has no projects folder**, which is every machine that only runs agents: the
+        // lock could not be made there, and the retries below, meant for a lock somebody holds, ran out on a folder that was
+        // never coming. An empty folder names no project, so making it changes nothing a broker serves.
+        _ = Directory.CreateDirectory(Path.GetDirectoryName(lockPath)!);
+
         for (var attempt = 0; ; attempt++)
         {
             try

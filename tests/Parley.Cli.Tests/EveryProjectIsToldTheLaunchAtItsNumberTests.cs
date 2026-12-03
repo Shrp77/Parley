@@ -46,7 +46,8 @@ public sealed class EveryProjectIsToldTheLaunchAtItsNumberTests : IAsyncDisposab
 
     private static readonly TimeSpan Patience = TimeSpan.FromSeconds(30);
 
-    private static readonly string[] Roles = ["billing", "invoices", "inventory"];
+    /// <summary>What each project calls the agent: one name in every project since 034, as the Agents registry holds it.</summary>
+    private static readonly string[] Roles = ["billing", "billing", "billing"];
 
     private static readonly string[] ProjectNames = ["alpha", "beta", "gamma"];
 
@@ -91,13 +92,9 @@ public sealed class EveryProjectIsToldTheLaunchAtItsNumberTests : IAsyncDisposab
         _ = Directory.CreateDirectory(workspace);
         var names = Roles.Select(role => AgentName.Create(role + "@" + NodeCatalogue.Machine)).ToArray();
 
-        var servers = string.Join(
-            ",\n",
-            Roles.Select((role, i) =>
-                $$"""    "parley-{{ProjectNames[i]}}": { "command": "parley-mcp", "env": { "PARLEY_AGENT": "{{role}}", "PARLEY_PROJECT": "{{ProjectNames[i]}}" } }"""));
         await File.WriteAllTextAsync(
             Path.Combine(workspace, ".mcp.json"),
-            "{\n  \"mcpServers\": {\n" + servers + "\n  },\n  \"parleyAgentId\": \"" + identity + "\"\n}\n",
+            "{\n  \"mcpServers\": {\n    \"parley\": { \"command\": \"parley-mcp\" }\n  },\n  \"parleyAgentId\": \"" + identity + "\"\n}\n",
             Ct);
 
         // Every process this command starts says it has one task in the background as soon as it is up, and answers each
@@ -107,9 +104,10 @@ public sealed class EveryProjectIsToldTheLaunchAtItsNumberTests : IAsyncDisposab
         var cataloguePath = Path.Combine(_root, NodeCatalogue.DefaultFileName);
         await File.WriteAllTextAsync(
             cataloguePath,
-            "{ \"agents\": { \"" + identity + "\": { \"command\": "
+            "{ \"agents\": { \"" + identity + "\": { \"name\": \"billing\", \"command\": "
             + System.Text.Json.JsonSerializer.Serialize(command) + ", \"workspace\": "
-            + System.Text.Json.JsonSerializer.Serialize(workspace) + " } } }",
+            + System.Text.Json.JsonSerializer.Serialize(workspace) + ", \"projects\": { "
+            + string.Join(", ", ProjectNames.Select(project => "\"" + project + "\": {}")) + " } } } }",
             Ct);
 
         for (var i = 0; i < _stores.Length; i++)

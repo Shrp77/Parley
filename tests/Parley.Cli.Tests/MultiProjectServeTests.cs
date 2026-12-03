@@ -271,7 +271,7 @@ public sealed class MultiProjectServeTests : IDisposable
         // second is the one that would quietly mislead: "still running" must not read as "working".
         Assert.Contains("Nothing is being served", said, StringComparison.Ordinal);
         Assert.Contains("watching", said, StringComparison.Ordinal);
-        Assert.DoesNotContain("Agents connect with PARLEY_AGENT set", said, StringComparison.Ordinal);
+        Assert.DoesNotContain("Agents connect through", said, StringComparison.Ordinal);
 
         // And the failures were still named individually, with the store each could not open.
         Assert.Contains("orders", error.ToString(), StringComparison.Ordinal);

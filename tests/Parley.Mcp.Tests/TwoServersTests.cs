@@ -50,7 +50,7 @@ public sealed class TwoServersTests
         var (_, orders) = await fixture.LaunchAsync("orders@test", ct);
         await fixture.LaunchAsync("billing@test", ct);
 
-        var roster = await orders.AgentsAsync(ct);
+        var roster = await orders.AgentsAsync(cancellationToken: ct);
         var listed = roster["agents"]!.AsArray();
 
         // Billing, and not orders itself: an agent cannot send itself a request, and listing it
@@ -125,7 +125,7 @@ public sealed class TwoServersTests
         await using var fixture = new ServerFixture(T0);
 
         var options = fixture.OptionsFor("billing@test", responder: "script:contracts-lookup");
-        var link = await BrokerLink.StartAsync(options, ct);
+        var link = await BrokerLink.StartAsync(options, fixture.Target(), ct);
 
         await using (link)
         {

@@ -1,5 +1,4 @@
-﻿using System.Diagnostics;
-using System.Text.Json.Nodes;
+﻿using System.Text.Json.Nodes;
 using Xunit;
 
 namespace Parley.Mcp.Tests;
@@ -43,9 +42,8 @@ public sealed class ServerInstructionsTests : IDisposable
     /// <summary>Launches the server and performs the initialize handshake.</summary>
     /// <returns>The <c>result</c> object of the initialize response.</returns>
     /// <remarks>
-    /// A broker has to be running: the server is a client, and a client
-    /// with nothing to connect to exits rather than serving — so a test about what the server
-    /// says at initialize has to give it something to attach to first.
+    /// A broker is running and the checkout included in its project, so the handshake is the one an attached agent's
+    /// client has; a checkout in no project serves the same instructions, but that is not the case worth holding.
     /// </remarks>
     private JsonNode Initialize()
     {
@@ -61,26 +59,15 @@ public sealed class ServerInstructionsTests : IDisposable
                 ? new Disposer(served)
                 : throw new InvalidOperationException("unreachable");
 
-        var (fileName, argument) = ConcurrentLaunchTests.ServerBinary();
+        // Enrolled on a machine of the test's own, in one project: this broker. Started in its checkout, never in this
+        // repository, whose own launch configuration is the developer's.
+        using var rig = new RegistryRig();
+        var (folder, identity) = rig.Checkout("orders");
 
-        var start = new ProcessStartInfo(fileName)
-        {
-            RedirectStandardInput = true,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            UseShellExecute = false
-        };
+        rig.Enrol(identity, "orders", folder);
+        rig.Include(identity, "test", broker.Server.Addresses[0]);
 
-        if (argument is not null)
-        {
-            start.ArgumentList.Add(argument);
-        }
-
-        start.Environment["PARLEY_BROKER"] = broker.Server.Addresses[0];
-        start.Environment["PARLEY_AGENT"] = "orders@test";
-        start.Environment["PARLEY_RESPONDER"] = "some-model-9";
-
-        using var process = Process.Start(start)!;
+        using var process = ConcurrentLaunchTests.Launch(ConcurrentLaunchTests.ServerBinary(), rig, folder);
 
         process.StandardInput.WriteLine(
             """
@@ -199,6 +186,24 @@ public sealed class ServerInstructionsTests : IDisposable
             ParleyInstructions.Text.Length <= Parley.Core.MessageLimits.MaxPayloadCharacters,
             $"the instructions are {ParleyInstructions.Text.Length} characters, over the " +
             $"{Parley.Core.MessageLimits.MaxPayloadCharacters} a message is allowed");
+    }
+
+    [Theory]
+    [InlineData("and send a parley_result")]
+    [InlineData("Call parley_inbox when you start work")]
+    [InlineData("it carries only counts")]
+    [InlineData("so stopping silently strands the work.")]
+    public void What_an_agent_most_needs_is_within_what_claude_code_shows(string phrase)
+    {
+        // Claude Code shows only the first 4096 characters of a server's instructions. 034's multi-project bullet, put
+        // first, pushed the inbox and the "do not end your turn" bullets past that, cutting the second mid-sentence
+        // (review, lens 3, round 2, PR #122). Measured with CRLF, the longest the text is on any machine.
+        const int Shown = 4096;
+        var text = ParleyInstructions.Text.ReplaceLineEndings("\r\n");
+        var at = text.IndexOf(phrase, StringComparison.Ordinal);
+
+        Assert.True(at >= 0, $"the instructions no longer say '{phrase}'");
+        Assert.True(at + phrase.Length <= Shown, $"'{phrase}' ends at character {at + phrase.Length}, past the {Shown} Claude Code shows");
     }
 
     [Fact]

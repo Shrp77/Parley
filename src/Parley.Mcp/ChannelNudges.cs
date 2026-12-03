@@ -24,7 +24,8 @@ namespace Parley.Mcp;
 /// arrive the way they always have.
 /// </para>
 /// <para>
-/// <b>Once per rise.</b> An event is sent when the count of messages and closure polls waiting goes up, and not again
+/// <b>Once per rise.</b> An event is sent when the count of messages and closure polls waiting in any one project goes up
+/// (each project is counted apart, so a fall in one cannot hide a rise in another), and not again
 /// until it has gone down — which only a collection does. Claude Code queues events that arrive while it is busy and
 /// hands them over together, so this bounds the events and the queue bounds the turns: sixty Requests in a burst are
 /// one event, which is §5.4's coalescing reached from the other side. File notices never count: §9.5 says a notice
@@ -42,7 +43,7 @@ namespace Parley.Mcp;
 /// looks again every few seconds, so a count that rose before the session was ready is still told once it is.
 /// </para>
 /// </remarks>
-public sealed partial class ChannelNudges(BrokerLink link, McpServer server, ILogger<ChannelNudges> logger)
+public sealed partial class ChannelNudges(AdapterLinks links, McpServer server, ILogger<ChannelNudges> logger)
     : BackgroundService
 {
     /// <summary>The Claude Code notification that pushes an event into a session.</summary>
@@ -54,12 +55,13 @@ public sealed partial class ChannelNudges(BrokerLink link, McpServer server, ILo
     /// <summary>How long the loop waits for a notice before looking again.</summary>
     public static readonly TimeSpan LookAgainEvery = TimeSpan.FromSeconds(5);
 
-    private readonly BrokerLink _link = link ?? throw new ArgumentNullException(nameof(link));
+    // Every project's link, each counted on its own (SPEC.md §4.1.2).
+    private readonly AdapterLinks _links = links ?? throw new ArgumentNullException(nameof(links));
     private readonly McpServer _server = server ?? throw new ArgumentNullException(nameof(server));
     private readonly ILogger<ChannelNudges> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
     private readonly SemaphoreSlim _signal = new(0, 1);
     private readonly Lock _gate = new();
-    private int _lowestSinceLook = int.MaxValue;
+    private Dictionary<string, int> _lowestSinceLook = new(StringComparer.Ordinal);
 
     /// <summary>Decides whether a count is worth an event.</summary>
     /// <param name="told">The count last told, or last seen falling.</param>
@@ -72,35 +74,50 @@ public sealed partial class ChannelNudges(BrokerLink link, McpServer server, ILo
     public static (bool Tell, int Remember) Decide(int told, int waiting) =>
         waiting > told ? (true, waiting) : (false, Math.Min(told, waiting));
 
-    /// <summary>The event for a count, in this adapter's words.</summary>
+    /// <summary>The event for what is waiting, in this adapter's words, a count per project.</summary>
     /// <param name="agent">The agent this server speaks for.</param>
-    /// <param name="messages">Messages waiting.</param>
-    /// <param name="polls">Closure polls waiting.</param>
+    /// <param name="waiting">What is waiting in each project; a project with nothing waiting is left out.</param>
     /// <returns>The notification's parameters.</returns>
-    public static JsonObject Event(string agent, int messages, int polls)
+    /// <remarks>
+    /// <b>A count per project and no words</b> (SPEC.md §4.1.2), so the agent knows where to collect, as
+    /// <c>acme: 2, beta: 1</c>. A project's name was already shown to this agent; nothing a participant wrote is here.
+    /// </remarks>
+    public static JsonObject Event(string agent, IReadOnlyList<WaitingIn> waiting)
     {
-        var what = new List<string>();
+        ArgumentNullException.ThrowIfNull(waiting);
 
-        if (messages > 0)
+        var counted = waiting.Where(each => each.Messages + each.ClosurePolls > 0).ToList();
+        var said = counted.Select(each =>
         {
-            what.Add(string.Create(CultureInfo.InvariantCulture, $"{messages} message(s)"));
-        }
+            var what = new List<string>();
 
-        if (polls > 0)
-        {
-            what.Add(string.Create(CultureInfo.InvariantCulture, $"{polls} closure poll(s)"));
-        }
+            if (each.Messages > 0)
+            {
+                what.Add(string.Create(CultureInfo.InvariantCulture, $"{each.Messages} message(s)"));
+            }
+
+            if (each.ClosurePolls > 0)
+            {
+                what.Add(string.Create(CultureInfo.InvariantCulture, $"{each.ClosurePolls} closure poll(s)"));
+            }
+
+            return $"{each.Project}: {string.Join(" and ", what)}";
+        });
 
         return new JsonObject
         {
             ["content"] =
-                $"Parley has {string.Join(" and ", what)} waiting for {agent}. Call parley_inbox to collect them; what " +
-                "they say arrives there, marked as another participant's words, and not here.",
+                $"Parley has work waiting for {agent}, in {string.Join("; ", said)}. Call parley_inbox to collect it; " +
+                "what it says arrives there, marked as another participant's words, and not here.",
             ["meta"] = new JsonObject
             {
                 ["agent"] = agent,
-                ["messages_waiting"] = messages.ToString(CultureInfo.InvariantCulture),
-                ["closure_polls_waiting"] = polls.ToString(CultureInfo.InvariantCulture),
+                ["messages_waiting"] = counted.Sum(each => each.Messages).ToString(CultureInfo.InvariantCulture),
+                ["closure_polls_waiting"] = counted.Sum(each => each.ClosurePolls).ToString(CultureInfo.InvariantCulture),
+                ["projects"] = string.Join(
+                    ", ",
+                    counted.Select(each => string.Create(
+                        CultureInfo.InvariantCulture, $"{each.Project}: {each.Messages + each.ClosurePolls}"))),
             },
         };
     }
@@ -108,8 +125,8 @@ public sealed partial class ChannelNudges(BrokerLink link, McpServer server, ILo
     /// <inheritdoc/>
     public override void Dispose()
     {
-        _link.NoticeReceived -= OnNotice;
-        _link.Collected -= OnCollected;
+        _links.NoticeReceived -= OnNotice;
+        _links.Collected -= OnCollected;
         _signal.Dispose();
         base.Dispose();
     }
@@ -117,10 +134,11 @@ public sealed partial class ChannelNudges(BrokerLink link, McpServer server, ILo
     /// <inheritdoc/>
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        _link.NoticeReceived += OnNotice;
-        _link.Collected += OnCollected;
+        _links.NoticeReceived += OnNotice;
+        _links.Collected += OnCollected;
 
-        var told = 0;
+        // Per project: a fall in one project must not hide a rise in another, as one summed count would.
+        var told = new Dictionary<string, int>(StringComparer.Ordinal);
 
         while (!stoppingToken.IsCancellationRequested)
         {
@@ -140,18 +158,30 @@ public sealed partial class ChannelNudges(BrokerLink link, McpServer server, ILo
                 continue;
             }
 
-            var waiting = _link.Waiting;
-            int lowest;
+            var waiting = _links.WaitingByProject;
+            Dictionary<string, int> lowest;
 
             lock (_gate)
             {
                 lowest = _lowestSinceLook;
-                _lowestSinceLook = int.MaxValue;
+                _lowestSinceLook = new Dictionary<string, int>(StringComparer.Ordinal);
             }
 
             // The lowest count any notice carried since the last look, and not only the latest: a collection and new mail
             // both landing between two looks would otherwise read as a count that never fell, and the new mail as told.
-            var (tell, remember) = Decide(Math.Min(told, lowest), waiting.MessagesWaiting + waiting.ClosurePollsWaiting);
+            var tell = false;
+            var remember = new Dictionary<string, int>(StringComparer.Ordinal);
+
+            foreach (var project in waiting)
+            {
+                var before = Math.Min(
+                    told.GetValueOrDefault(project.Project),
+                    lowest.TryGetValue(project.Project, out var low) ? low : int.MaxValue);
+                var (rose, kept) = Decide(before, project.Messages + project.ClosurePolls);
+
+                tell |= rose;
+                remember[project.Project] = kept;
+            }
 
             if (!tell)
             {
@@ -163,7 +193,7 @@ public sealed partial class ChannelNudges(BrokerLink link, McpServer server, ILo
             {
                 await _server.SendNotificationAsync(
                     Method,
-                    Event(_link.Agent.Value, waiting.MessagesWaiting, waiting.ClosurePollsWaiting),
+                    Event(_links.Agent.Value, waiting),
                     cancellationToken: stoppingToken).ConfigureAwait(false);
 
                 told = remember;
@@ -188,9 +218,13 @@ public sealed partial class ChannelNudges(BrokerLink link, McpServer server, ILo
         // A collection took what it could, so whatever is counted from here is new or left behind, and either is worth
         // a turn. Zero rather than what is left: mail landing between the drain and the read of what
         // remains is indistinguishable from mail that was left, and both should be told.
-        lock (_gate)
+        // Per project: the sender is the link that collected.
+        if (sender is BrokerLink link)
         {
-            _lowestSinceLook = 0;
+            lock (_gate)
+            {
+                _lowestSinceLook[link.Project] = 0;
+            }
         }
 
         Look();
@@ -198,11 +232,15 @@ public sealed partial class ChannelNudges(BrokerLink link, McpServer server, ILo
 
     private void OnNotice(object? sender, EventArgs e)
     {
-        var waiting = _link.Waiting;
-
-        lock (_gate)
+        if (sender is BrokerLink link)
         {
-            _lowestSinceLook = Math.Min(_lowestSinceLook, waiting.MessagesWaiting + waiting.ClosurePollsWaiting);
+            var count = link.Waiting.MessagesWaiting + link.Waiting.ClosurePollsWaiting;
+
+            lock (_gate)
+            {
+                _lowestSinceLook[link.Project] =
+                    Math.Min(_lowestSinceLook.TryGetValue(link.Project, out var low) ? low : int.MaxValue, count);
+            }
         }
 
         Look();

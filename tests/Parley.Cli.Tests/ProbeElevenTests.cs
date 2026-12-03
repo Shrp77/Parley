@@ -117,7 +117,7 @@ public sealed class ProbeElevenTests : IAsyncDisposable
     private async Task<JsonNode> EntryAsync(string name) =>
         JsonNode.Parse(await File.ReadAllTextAsync(
             Path.Combine(Workspace(name), ".mcp.json"), TestContext.Current.CancellationToken))!
-            ["mcpServers"]!["parley-alpha"]!;
+            ["mcpServers"]![LaunchConfiguration.EntryKey]!;
 
     [Fact]
     public async Task Both_writers_produce_the_same_entry_for_the_same_repository()
@@ -125,19 +125,21 @@ public sealed class ProbeElevenTests : IAsyncDisposable
         // The claim `Enrolment` was created to make, checked rather than trusted — and checked after
         // a feature that gave the bulk path its own hold, its own decision function and its own
         // catalogue handling.
+        // Two names, because since 034 one machine holds one agent under a name and these are two repositories.
         await TerminalAsync("byTerminal", "orders");
 
-        Assert.Equal(0, await CommandAsync("byCommand", "orders"));
+        Assert.Equal(0, await CommandAsync("byCommand", "billing"));
 
-        // Normalised on the one thing that legitimately differs: they are two repositories, so their
-        // workspaces differ and must. Comparing them raw would
+        // Normalised on the things that legitimately differ: they are two repositories, so their
+        // workspaces and names differ and must. Comparing them raw would
         // report that as drift — a probe that has not said what it expects to differ cannot tell drift
         // from its own fixture.
         var terminal = (await EntryAsync("byTerminal")).ToJsonString()
             .Replace("byTerminal", "X", StringComparison.Ordinal);
 
         var command = (await EntryAsync("byCommand")).ToJsonString()
-            .Replace("byCommand", "X", StringComparison.Ordinal);
+            .Replace("byCommand", "X", StringComparison.Ordinal)
+            .Replace("billing", "orders", StringComparison.Ordinal);
 
         Assert.Equal(terminal, command);
     }
@@ -147,9 +149,10 @@ public sealed class ProbeElevenTests : IAsyncDisposable
     {
         // Formatting counts. This file is usually committed, so two writers that differ in
         // whitespace produce a diff every time a machine is configured by the other surface.
+        // Two names, because since 034 one machine holds one agent under a name and these are two repositories.
         await TerminalAsync("byTerminal", "orders");
 
-        Assert.Equal(0, await CommandAsync("byCommand", "orders"));
+        Assert.Equal(0, await CommandAsync("byCommand", "billing"));
 
         var terminal = await File.ReadAllTextAsync(
             Path.Combine(Workspace("byTerminal"), ".mcp.json"), TestContext.Current.CancellationToken);
@@ -163,7 +166,8 @@ public sealed class ProbeElevenTests : IAsyncDisposable
         // including where the member sits and how it is spelled, since those are what a diff shows.
         Assert.Equal(
             Standardised(terminal).Replace("byTerminal", "X", StringComparison.Ordinal),
-            Standardised(command).Replace("byCommand", "X", StringComparison.Ordinal));
+            Standardised(command).Replace("byCommand", "X", StringComparison.Ordinal)
+                .Replace("billing", "orders", StringComparison.Ordinal));
     }
 
     /// <summary>One launch configuration with its minted identity replaced by a fixed one.</summary>
@@ -211,23 +215,4 @@ public sealed class ProbeElevenTests : IAsyncDisposable
             Path.Combine(Workspace("byTerminal"), ".mcp.json"), TestContext.Current.CancellationToken));
     }
 
-    [Fact]
-    public async Task What_the_command_wrote_the_terminal_can_withdraw()
-    {
-        // The inverse, and the one with teeth: withdrawal is the path that deletes. A surface that
-        // could not find the other's entry would report success and leave the repository announcing
-        // itself as an agent of a project it had been removed from.
-        Assert.Equal(0, await CommandAsync("byCommand", "orders"));
-
-        var outcome = await Enrolment.WithdrawAsync(
-            Workspace("byCommand"), "orders", "alpha", Catalogue, TestContext.Current.CancellationToken);
-
-        Assert.Contains(Path.Combine(Workspace("byCommand"), ".mcp.json"), outcome.Written);
-
-        var servers = (JsonObject)JsonNode.Parse(await File.ReadAllTextAsync(
-            Path.Combine(Workspace("byCommand"), ".mcp.json"), TestContext.Current.CancellationToken))!
-            ["mcpServers"]!;
-
-        Assert.Empty(servers);
-    }
 }

@@ -97,7 +97,7 @@ public sealed class DuplicatedMembersAreRefusedTests
         // JsonException is what the enrol loop catches and reports as "cannot be merged into"; an ArgumentException
         // escaped it and ended the run.
         var refused = Assert.Throws<JsonException>(
-            () => EnrollmentPlan.Describe(Entry(), text, null, false, project: "alpha"));
+            () => EnrollmentPlan.Describe(Entry(), text, null, false));
 
         Assert.DoesNotContain(Escape, refused.Message);
     }

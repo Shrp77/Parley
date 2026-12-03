@@ -41,8 +41,8 @@ public sealed class ProbeTests
                 $$"""
                 {
                   "agents": {
-                    "{{orders}}":  { "command": "claude", "workspace": "C:/repo/orders" },
-                    "{{billing}}": { "command": "claude", "workspace": "C:/repo/billing" },
+                    "{{orders}}":  { "name": "orders", "command": "claude", "workspace": "C:/repo/orders", "projects": { "alpha": {} } },
+                    "{{billing}}": { "name": "billing", "command": "claude", "workspace": "C:/repo/billing", "projects": { "alpha": {} } },
                     "Not-A-Name":  { "command": "claude", "workspace": "C:/repo/x" }
                   }
                 }
@@ -134,8 +134,8 @@ public sealed class ProbeTests
             // gets to it. This file parses, and carries the escape in the value.
             File.WriteAllText(
                 path,
-                "{\"agents\":{\"" + orders + "\":{\"command\":\"claude\\u001b[2J\","
-                + "\"workspace\":\"C:/repo\\u001b[31m\"}}}");
+                "{\"agents\":{\"" + orders + "\":{\"name\":\"orders\",\"command\":\"claude\\u001b[2J\","
+                + "\"workspace\":\"C:/repo\\u001b[31m\",\"projects\":{\"alpha\":{}}}}}");
 
             Assert.True(NodeCatalogue.TryReadFrom(path, out var catalogue, out _));
 
@@ -175,7 +175,14 @@ public sealed class ProbeTests
         var mine = Path.GetFileName(GetSourcePath());
         var stale = new List<string>();
 
-        foreach (var file in Directory.EnumerateFiles(root!.FullName, "*.cs", SearchOption.AllDirectories))
+        // **The source folders, never the whole checkout.** A checkout's git-ignored `.claude/worktrees` can hold a
+        // hundred more copies of the repository with their builds, and walking them made this one test take most of an
+        // hour.
+        var sources = new[] { "src", "tests", "tools" }
+            .Select(folder => Path.Combine(root!.FullName, folder))
+            .Where(Directory.Exists);
+
+        foreach (var file in sources.SelectMany(folder => Directory.EnumerateFiles(folder, "*.cs", SearchOption.AllDirectories)))
         {
             if (file.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal)
                 || file.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.Ordinal)

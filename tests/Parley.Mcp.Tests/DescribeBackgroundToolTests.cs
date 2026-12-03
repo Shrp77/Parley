@@ -43,7 +43,8 @@ public sealed class DescribeBackgroundToolTests
     {
         var parameters = Tool().GetParameters().Select(p => p.Name!).Where(n => n != "cancellationToken").ToArray();
 
-        Assert.Equal(["task_id", "name", "description", "link"], parameters);
+        // project chooses a connection, never who the caller is (SPEC.md §4.1.2).
+        Assert.Equal(["task_id", "name", "description", "link", "project"], parameters);
     }
 
     [Fact]
@@ -66,16 +67,16 @@ public sealed class DescribeBackgroundThroughTheBrokerTests
         await using var fixture = new ServerFixture(T0);
         var (_, tools) = await fixture.LaunchAsync("orders@test", ct);
 
-        var plain = await tools.DescribeBackgroundAsync("a1", "Checking VAT on gift cards", "Reads the rules.", "exchange #5", ct);
+        var plain = await tools.DescribeBackgroundAsync("a1", "Checking VAT on gift cards", "Reads the rules.", "exchange #5", cancellationToken: ct);
 
-        Assert.Equal(["ok", "kept"], plain.AsObject().Select(p => p.Key));
+        Assert.Equal(["project", "ok","kept"], plain.AsObject().Select(p => p.Key));
         Assert.True(plain["ok"]!.GetValue<bool>());
         Assert.True(plain["kept"]!.GetValue<bool>());
 
         var long_ = await tools.DescribeBackgroundAsync(
-            "a2", new string('n', 100), new string('d', 400), "http://example.com/", ct);
+            "a2", new string('n', 100), new string('d', 400), "http://example.com/", cancellationToken: ct);
 
-        Assert.Equal(["ok", "kept", "name_cut", "description_cut", "link_dropped"], long_.AsObject().Select(p => p.Key));
+        Assert.Equal(["project", "ok","kept", "name_cut", "description_cut", "link_dropped"], long_.AsObject().Select(p => p.Key));
         Assert.True(long_["name_cut"]!.GetValue<bool>());
         Assert.True(long_["description_cut"]!.GetValue<bool>());
         Assert.Contains("named host", long_["link_dropped"]!.GetValue<string>(), StringComparison.Ordinal);
@@ -88,14 +89,14 @@ public sealed class DescribeBackgroundThroughTheBrokerTests
         await using var fixture = new ServerFixture(T0);
         var (_, tools) = await fixture.LaunchAsync("orders@test", ct);
 
-        var longName = await tools.DescribeBackgroundAsync("a1", new string('n', 100), "Reads the rules.", string.Empty, ct);
+        var longName = await tools.DescribeBackgroundAsync("a1", new string('n', 100), "Reads the rules.", string.Empty, cancellationToken: ct);
 
-        Assert.Equal(["ok", "kept", "name_cut"], longName.AsObject().Select(p => p.Key));
+        Assert.Equal(["project", "ok","kept", "name_cut"], longName.AsObject().Select(p => p.Key));
         Assert.True(longName["name_cut"]!.GetValue<bool>());
 
-        var longDescription = await tools.DescribeBackgroundAsync("a2", "Checking VAT", new string('d', 400), string.Empty, ct);
+        var longDescription = await tools.DescribeBackgroundAsync("a2", "Checking VAT", new string('d', 400), string.Empty, cancellationToken: ct);
 
-        Assert.Equal(["ok", "kept", "description_cut"], longDescription.AsObject().Select(p => p.Key));
+        Assert.Equal(["project", "ok","kept", "description_cut"], longDescription.AsObject().Select(p => p.Key));
         Assert.True(longDescription["description_cut"]!.GetValue<bool>());
     }
 
@@ -109,14 +110,14 @@ public sealed class DescribeBackgroundThroughTheBrokerTests
         var badId = await tools.DescribeBackgroundAsync("not an id", "Checking VAT", cancellationToken: ct);
         var noName = await tools.DescribeBackgroundAsync("a1", "  ", cancellationToken: ct);
 
-        Assert.Equal(["ok", "refused", "why"], badId.AsObject().Select(p => p.Key));
+        Assert.Equal(["project", "ok","refused", "why"], badId.AsObject().Select(p => p.Key));
         Assert.False(badId["ok"]!.GetValue<bool>());
         Assert.Equal("notkept", badId["refused"]!.GetValue<string>());
         // The broker's own sentence follows, so the agent is told which of its words to change.
         Assert.Equal(
             "Nothing was kept. The task id is not one the runner gives: 1 to 64 letters, digits, hyphens and underscores, as the tool's result says it.",
             badId["why"]!.GetValue<string>());
-        Assert.Equal(["ok", "refused", "why"], noName.AsObject().Select(p => p.Key));
+        Assert.Equal(["project", "ok","refused", "why"], noName.AsObject().Select(p => p.Key));
         Assert.False(noName["ok"]!.GetValue<bool>());
         Assert.Equal("notkept", noName["refused"]!.GetValue<string>());
         Assert.Equal(

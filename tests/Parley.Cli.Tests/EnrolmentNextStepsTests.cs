@@ -234,17 +234,19 @@ public sealed class EnrolmentNextStepsTests : IAsyncDisposable
     }
 
     [Fact]
-    public async Task No_project_named_says_to_name_one_first()
+    public async Task No_project_named_says_to_include_each_in_one_next()
     {
+        // Since 034 enrolling needs no project (SPEC.md §4.1.2): an agent enrolled in none is in this machine's registry,
+        // and the next step is including it in a project, no longer naming the project before anything is written.
         var said = await ApplyAsync(Elsewhere, unattended: true, project: null);
 
-        Assert.Contains("Name the project these repositories answer in", said, StringComparison.Ordinal);
+        Assert.Contains("Include each in a project", said, StringComparison.Ordinal);
+        Assert.Contains("parley enroll <folder> --into <project>", said, StringComparison.Ordinal);
 
         // **The step names no project command at all.** The catalogue does not appear because there
         // is one per machine, and `--db` and `--listen` do not exist. Creating a project is the
         // terminal's, so a step telling an operator to run one would be telling them to run
         // something the tool refuses.
-        Assert.Matches(@"(?m)^\s+parley\s*$", said);
         Assert.DoesNotContain("--node-config", said, StringComparison.Ordinal);
         Assert.DoesNotContain("--db", said, StringComparison.Ordinal);
         Assert.DoesNotContain("--listen", said, StringComparison.Ordinal);

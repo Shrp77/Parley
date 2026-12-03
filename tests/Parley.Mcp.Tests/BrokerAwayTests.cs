@@ -38,7 +38,7 @@ public sealed class BrokerAwayTests
 
         foreach (var (name, call) in new (string, Func<Task<System.Text.Json.Nodes.JsonNode>>)[]
         {
-            ("parley_agents", () => tools.AgentsAsync(ct)),
+            ("parley_agents", () => tools.AgentsAsync(cancellationToken: ct)),
             ("parley_inbox", () => tools.InboxAsync(cancellationToken: ct)),
             ("parley_request", () => tools.RequestAsync(
                 to: "billing@test",
@@ -116,7 +116,7 @@ public sealed class BrokerAwayTests
 
             var (link, tools) = await fixture.LaunchAsync("orders@test", ct);
 
-            var call = tools.AgentsAsync(ct);
+            var call = tools.AgentsAsync(cancellationToken: ct);
 
             await fixture.StopBrokerAsync();
 
@@ -142,8 +142,11 @@ public sealed class BrokerAwayTests
         Assert.False(reply["ok"]!.GetValue<bool>());
 
         var why = reply["why"]!.GetValue<string>();
+        var refusal = reply["refused"]!.GetValue<string>();
 
-        Assert.Contains("othing was sent", why, StringComparison.Ordinal);
+        // A listing cut off after it went is told only that nothing came back (review, round 11, PR #122): it changes
+        // nothing, so there is nothing it might have done twice.
+        Assert.Contains(refusal == "outcomeunknown" ? "nothing came back" : "othing was sent", why, StringComparison.Ordinal);
 
         // Never contentless, whichever way the race fell. The first attempt at this fix keyed
         // only on the status and handed back "Nothing was sent." and nothing else, because a call
@@ -153,17 +156,17 @@ public sealed class BrokerAwayTests
             why.Length > "Nothing was sent. ".Length + 20,
             $"the refusal carries nothing to act on: '{why}'");
 
-        if (reply["refused"]!.GetValue<string>() == "brokerrefused")
+        if (refusal == "brokerrefused")
         {
             // A rule the broker stated. It survives intact, and nothing is appended that argues
             // with it -- the old text named the remedy and then said not to retry.
             Assert.Contains("Open an Attach stream", why, StringComparison.Ordinal);
             Assert.DoesNotContain("rather than retrying", why, StringComparison.Ordinal);
         }
-        else
+        else if (refusal != "outcomeunknown")
         {
             // The broker went away under the call. Nothing to act on but the deployment.
-            Assert.Equal("brokerunreachable", reply["refused"]!.GetValue<string>());
+            Assert.Equal("brokerunreachable", refusal);
             Assert.Contains("not something you did", why, StringComparison.Ordinal);
         }
     }

@@ -175,24 +175,41 @@ public sealed class ProbeTwoTests
             .OrderBy(name => name, StringComparer.Ordinal)
             .ToArray();
 
-        // **Written out rather than counted, which is what makes it a decision.** 018 replaced `Roles`
-        // with five members, and every one of them is a choice about what a catalogue is for: it is keyed
-        // by identity (`Identities`), it says nothing about what anything is called, so the names come
-        // back out of the repositories (`Workspaces`, `TryResolve`, `Announceable`), and a key that is
-        // not an identity is reported rather than swallowed (`Unreadable`).
-        // `StartableIn` is what a node announces beside the names: the identities it can start, so an agent whose
-        // repository was renamed is still found by what it is. `NamesIn` is what each of them is called in one
-        // project, because one checkout is one process in every project that enrols it and each reports it under its own.
+        // **Written out rather than counted, which is what makes it a decision.** Every member is a choice
+        // about what a catalogue is for: it is keyed by identity (`Identities`), and since 034 it is the
+        // Agents registry and says what each agent is called and which projects it is in, so the names come
+        // out of this file and no repository (`NameOf`, `ProjectsOf`, `TryResolve`, `Announceable`), and a key
+        // that is not an identity is reported rather than swallowed (`Unreadable`).
+        // `StartableIn` is what a node announces beside the names: the identities it can start, so an agent
+        // renamed since it registered is still found by what it is. `NamesIn` is what each is called in one project.
+        // `PathFrom` is where the adapter finds the file, the same answer the node and the person's tools reach, and
+        // `ProblemOf` is why one agent's entry cannot be used, which the adapter says when it takes no name.
+        // `Included` is every project an agent here is in and the addresses given for it, which the one node joins.
+        // `Problem` is the one rule for a registry the reader refuses, and `AgentsNotAnObject` and `MisspelledAgents` its
+        // words, which every writer in Parley.Setup says too, so a writer never reads as empty what the reader refuses (PR
+        // #122, review round 9). `OnlyAt` is the registry as a node joining a project at one address sees it, only the
+        // inclusions there that record that address, and `ElsewhereIn` names the agents it leaves out because theirs records
+        // another (`parley up --project --broker`; PR #122, review round 3).
         Assert.Equal(
             [
+                "AgentsNotAnObject",
                 "Announceable",
                 "CommandFor",
                 "DefaultFileName",
+                "ElsewhereIn",
                 "Empty",
                 "Identities",
+                "Included",
                 "Machine",
+                "MisspelledAgents",
+                "NameOf",
                 "NamesIn",
+                "OnlyAt",
+                "PathFrom",
                 "PathVariable",
+                "Problem",
+                "ProblemOf",
+                "ProjectsOf",
                 "ReadFrom",
                 "StartableIn",
                 "ToString",
@@ -200,7 +217,6 @@ public sealed class ProbeTwoTests
                 "TryResolve",
                 "Unreadable",
                 "WorkspaceFor",
-                "Workspaces",
             ],
             surface);
 

@@ -100,9 +100,10 @@ public sealed record OwnershipRecord(bool Recorded, string? Problem, string? Liv
 {
     /// <summary>Whether what was accepted is not yet what peers read.</summary>
     /// <remarks>
-    /// True until the agent next starts, because the registry is filled from the launch environment
-    /// on attach. A surface showing the line says so, so that nobody reads a roster believing it
-    /// already carries what they agreed.
+    /// True until the agent's adapter attaches again carrying the line, because the registry is filled
+    /// from the attach: within a minute while it runs (SPEC.md §4.1.2), or at its next start. A surface
+    /// showing the line says so, so that nobody reads a roster believing it already carries what they
+    /// agreed.
     /// </remarks>
     public bool Pending { get; init; }
 }

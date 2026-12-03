@@ -61,24 +61,23 @@ public sealed class NothingWaitsOnAPipeTests : IDisposable
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task The_node_announces_every_other_repository_and_reports_the_pipe(bool linked)
+    public async Task The_node_never_opens_a_repository_so_a_pipe_there_holds_up_nothing(bool linked)
     {
+        // Before 034 the node read each checkout's .mcp.json and reported a pipe there as unreadable. Since 034 it reads the
+        // Agents registry and never a repository, so there is nothing to report: what this holds now is that a pipe in a
+        // checkout neither delays the announcement nor drops an agent from it.
         var orders = AgentIdentity.Mint();
         var billing = AgentIdentity.Mint();
         var catalogue = NodeCatalogue.ReadFrom(Catalogue(
-            (orders, Workspace("orders", Written)),
+            (orders, Workspace("orders", Written(orders))),
             (billing, Workspace("billing", linked ? Linked : Piped))));
 
         var (names, _, unread) = await Promptly(() => catalogue.Announceable(project: null));
 
-        Assert.Equal(["orders"], names);
-
-        var reported = Assert.Single(unread);
-
-        Assert.Equal(billing, reported.Identity);
-        Assert.Contains("not an ordinary file", reported.Problem, StringComparison.Ordinal);
-        Assert.True(await Promptly(() => catalogue.TryResolve("orders", null, out _, out _)));
-        Assert.Equal("orders", Assert.Single(await Promptly(() => catalogue.NamesIn(null))).Value);
+        Assert.Equal(["billing", "orders"], names);
+        Assert.Empty(unread);
+        Assert.True(await Promptly(() => catalogue.TryResolve("billing", null, out _, out _)));
+        Assert.Equal(2, (await Promptly(() => catalogue.NamesIn(null))).Count);
     }
 
     [Theory]
@@ -89,7 +88,7 @@ public sealed class NothingWaitsOnAPipeTests : IDisposable
         var workspace = Workspace("orders", linked ? Linked : Piped);
         _ = Directory.CreateDirectory(Path.Combine(workspace, ".git"));
 
-        Assert.Empty(await Promptly(() => RepositoryProjects.Read(workspace)));
+        Assert.Empty(await Promptly(() => RepositoryProjects.Read(workspace, Path.Combine(_root.FullName, "node.json"))));
     }
 
     [Theory]
@@ -97,7 +96,7 @@ public sealed class NothingWaitsOnAPipeTests : IDisposable
     [InlineData(true)]
     public async Task Describing_an_enrolment_does_not_wait_on_an_instructions_file(bool linked)
     {
-        var workspace = Workspace("orders", Written);
+        var workspace = Workspace("orders", Written(AgentIdentity.Mint()));
         _ = Directory.CreateDirectory(Path.Combine(workspace, ".git"));
         (linked ? (Action<string, string>)Linked : Piped)(workspace, "CLAUDE.md");
         var output = new StringWriter();
@@ -182,7 +181,7 @@ public sealed class NothingWaitsOnAPipeTests : IDisposable
     {
         SkipOnWindows();
 
-        var workspace = Workspace("orders", Written);
+        var workspace = Workspace("orders", Written(AgentIdentity.Mint()));
         var path = Path.Combine(workspace, LaunchConfiguration.FileName);
 
         Assert.Null(PlaceableFile.Problem(path));
@@ -193,7 +192,7 @@ public sealed class NothingWaitsOnAPipeTests : IDisposable
         }
 
         Assert.True(LaunchConfiguration.TryRead(workspace, out var configuration, out var problem), problem);
-        Assert.Equal("orders", Assert.Single(configuration.Memberships).Name);
+        Assert.NotEqual(LaunchConfiguration.None, configuration);
     }
 
     private static Task<T> Promptly<T>(Func<T> read) => Within(Task.Run(read, Ct));
@@ -219,10 +218,11 @@ public sealed class NothingWaitsOnAPipeTests : IDisposable
     private static void SkipOnWindows() =>
         Assert.SkipWhen(OperatingSystem.IsWindows(), "Windows has no named pipe at a path in a folder.");
 
-    private static void Written(string folder, string name) =>
-        File.WriteAllText(
+    /// <summary>An ordinary launch configuration in the registry's shape: one plain entry and the checkout's identity.</summary>
+    private static Action<string, string> Written(AgentIdentity identity) =>
+        (folder, name) => File.WriteAllText(
             Path.Combine(folder, name),
-            """{"mcpServers":{"parley":{"command":"parley-mcp","env":{"PARLEY_AGENT":"orders"}}}}""");
+            $$$"""{"mcpServers":{"parley":{"command":"parley-mcp"}},"{{{LaunchConfiguration.IdentityMember}}}":"{{{identity}}}"}""");
 
     private static void Piped(string folder, string name)
     {
@@ -259,8 +259,11 @@ public sealed class NothingWaitsOnAPipeTests : IDisposable
     private string Catalogue(params (AgentIdentity Identity, string Workspace)[] agents)
     {
         var path = Path.Combine(_root.FullName, "node.json");
+        // Each in a project: a node announces only an agent some project includes (NodeCatalogue.Announceable).
         var entries = agents.Select(agent =>
-            $"\"{agent.Identity}\": {{ \"command\": \"claude\", \"workspace\": {JsonSerializer.Serialize(agent.Workspace)} }}");
+            $"\"{agent.Identity}\": {{ \"name\": {JsonSerializer.Serialize(Path.GetFileName(agent.Workspace))}, " +
+            $"\"command\": \"claude\", \"workspace\": {JsonSerializer.Serialize(agent.Workspace)}, " +
+            "\"projects\": { \"acme\": {} } }");
 
         File.WriteAllText(path, "{ \"agents\": { " + string.Join(", ", entries) + " } }");
 

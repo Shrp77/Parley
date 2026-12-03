@@ -28,7 +28,11 @@ namespace Parley.Core;
 /// and a turn the agent begins on its own when one finishes. A person may end a process a node that is gone left
 /// running, which no node now holds; the adapter says which process hosts it, and a node ends it after checking it is the
 /// agent's own kind. A node lists each background task by its runner's id and label, and an agent may give a task of its
-/// own a name, a description and a link, which only the person sees.
+/// own a name, a description and a link, which only the person sees. The broker never asks a node to restart an agent
+/// for its ownership line: a line accepted reaches peers when the agent's adapter next attaches.
+/// The answer to how much is waiting also counts the open exchanges whose next word is the agent's, so a session
+/// about to end its turn can be told it still owes one, and the notices of exchanges of the agent's that the person
+/// moved, so a collection across projects can say how many wait in a project it did not drain.
 /// A Result may hand the person things to do, one line each, and the broker opens each as its own exchange from the
 /// agent to the person.
 /// </para>
@@ -40,5 +44,5 @@ namespace Parley.Core;
 public static class ProtocolVersion
 {
     /// <summary>The protocol version, as SPEC.md declares it.</summary>
-    public const string Current = "0.23";
+    public const string Current = "0.24";
 }

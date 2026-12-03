@@ -75,7 +75,12 @@ const string Help = """
                                                        testing. --no-web-ui leaves the web UI
                                                        out, and --hidden stops a console window
                                                        appearing on your desktop at every logon
-      parley autostart remove                          stop doing that
+      parley autostart install --agent-only            on a machine with no broker of its own:
+                               [--hidden]              start this machine's node at logon, as
+                                                       `parley up --keep-trying`, joining every
+                                                       project its agents are in
+      parley autostart remove [--agent-only | --all]   stop doing that: the broker's entry, the
+                                                       node's, or both
       parley autostart status                          say whether it is set up, and what it
                                                        was registered to run
 
@@ -89,13 +94,44 @@ const string Help = """
                                                        the terminal
 
       parley up [--node-config <path>]                 run this machine's node: report it to
-                [--keep-trying]                        the broker and start the agents on it
-                                                       when a question arrives; --keep-trying
-                                                       waits for a broker it cannot reach
+                [--keep-trying]                        each project's broker and start the
+                [--log <path> [--hidden]]              agents on it when a question arrives.
+                [--project <name> [--broker <address>]]
+                                                       With no project named it joins every
+                                                       project this machine's agents are in,
+                                                       each at its own broker, as one process.
+                                                       --project joins one this machine
+                                                       describes; with --broker, one another
+                                                       machine's broker serves, offering the
+                                                       agents included there at that address.
+                                                       --keep-trying waits for a broker it
+                                                       cannot reach and for an Agents registry
+                                                       it cannot read; without it, an
+                                                       unreadable registry stops it at the start
 
-      parley enroll <dir> [--all | --none]             find the repositories under a directory,
-                    [--describe]                       tick the ones to enroll, and configure and
-                                                       start them; --describe changes nothing
+      parley enroll <folder> [--name <role>]           enrol a checkout on this machine, in no
+                                                       project; --name says what it is called here
+      parley enroll <folder> --into <project>          include it in a project, enrolling it first
+                                                       if it is not, and start it once there
+      parley enroll <folder> --into <project>          include it in a project this machine reaches
+                    --broker <address>                 only by address, once that broker says it
+                                                       serves that project
+      parley enroll <folder> --leave <project>         take this machine's agent out of one project
+      parley enroll --rename <folder> --name <role>    give it a new name here, from its next start
+      parley enroll --forget <folder>                  remove it from this machine's registry;
+                                                       refused while it is in any project
+      parley enroll <dir> [--into <project>]           find the repositories under a directory and
+                    [--all | --none] [--describe]      tick the ones to enrol; --describe changes
+                                                       nothing
+      parley enroll --move [--apply]                   move this machine's checkouts from before the
+                                                       Agents registry: their old entries' names,
+                                                       projects, lines and addresses into it, and
+                                                       one plain entry into each .mcp.json. Shows
+                                                       the plan and changes nothing; --apply does
+                                                       it. Exits 3 when there is something to move
+      parley enroll <folder> --move [--name <role>]    the same for one checkout, which need not be
+                    [--apply]                          listed here; --name keeps that name when its
+                                                       entries named it differently
 
       parley registry                                  every registered agent, with its workspace
       parley files list [--conversation <id>]          the files placed: name, size, sha256,
@@ -123,6 +159,12 @@ const string Help = """
                                                        await it, and with --with-owed how many open
                                                        exchanges wait on its next word; a bare role
                                                        means that role on this machine
+      parley waiting [--with-files] [--with-owed] [--with-reach]
+                                                       the same for the agent the repository this
+                                                       runs in is, added across every project this
+                                                       machine includes it in; --project asks one,
+                                                       and --with-reach adds a line naming any
+                                                       project whose broker did not answer
 
 
       parley --version                                 this build, and the protocol it speaks
@@ -132,25 +174,33 @@ const string Help = """
     start the broker at logon and stop it at logout; a machine that must answer with nobody
     signed in wants a system service instead, and that does need privilege.
 
-    enroll configures several repositories at once, in one act: it finds the git repositories
-    under a directory, offers them, and configures, catalogues and starts the ones chosen, so
-    that each registers itself. --all and --none skip the picker for scripts and CI; --describe
-    reports what would be configured and changes nothing. It needs a project, because the key it
-    writes into each repository is `parley-<project>`.
+    enroll puts a checkout in this machine's Agents registry (node.json beside the manifest), with
+    one name on this machine, and names no project. Including it in a project is a separate small
+    act, --into, which asks for nothing the registry already holds and starts the agent once so it
+    registers there; --into on a checkout not yet enrolled does both. A repository's .mcp.json is
+    given only its identity and one plain `parley` entry, and only when it has none: enrolling
+    again, or on another machine, or into another project, changes no repository file. A name is
+    unique on this machine; one another checkout holds is refused and the holder named. --leave
+    takes this machine's agent out of one project and leaves its others alone; --rename takes
+    effect at the agent's next start in each project; --forget is refused while the agent is in a
+    project. Given a folder of checkouts rather than one, enroll offers the git repositories in it;
+    --all and --none skip the picker for scripts and CI. --describe reports what would change and
+    changes nothing.
 
-    Enrolling a repository is the consent to start it: a catalogued checkout can be started by a
-    peer's request with nobody watching. The command says so, and names the count, before it
-    configures anything. It never composes an owns line and never rewrites a `## Peers` section
-    it did not write. Reading the roster is still /parley:write-peers, run once per repository
-    after the last one has registered -- every agent that registers makes every block already
-    written stale.
+    Enrolling a repository is the consent to start it: an enrolled checkout can be started by a
+    peer's request in a project it is in, with nobody watching. The command says so, and names the
+    count, before it configures anything. It never composes an owns line and never rewrites a
+    `## Peers` section it did not write. Reading the roster is still /parley:write-peers, run once
+    per repository after the last one has registered -- every agent that registers makes every
+    block already written stale.
 
     project names deployments so that a machine running more than one stops being told its paths
     a flag at a time. Each project carries a store and an endpoint. What this machine can start is
     not one of them: there is one catalogue per machine, and every project starts from it.
     A command acts on the project --project names, or PARLEY_PROJECT (which `parley use <name>`
-    prints the line to set, for one terminal), or the one the repository it runs in names -- when
-    exactly one of those is a project this machine has -- or the only project there is, and refuses
+    prints the line to set, for one terminal), or the one this machine includes the repository it
+    runs in -- when exactly one of those is a project this machine has -- or the only project there
+    is, and refuses
     rather than guesses. Where several are configured it says on standard error which it acted on.
     A machine that
     names none yet is waiting for its first: the logon entry serves the manifest regardless, and
@@ -159,8 +209,8 @@ const string Help = """
     Explicit flags and environment variables still win over a project.
 
     Every command except `serve`, `autostart`, `project`, `use`, `enroll`, `terminal` and `web-ui` connects to a
-    broker, at --broker or PARLEY_BROKER, and defaults to the local one; `enroll` asks each project's own broker,
-    and only when it writes. Nothing works until a broker is
+    broker, at --broker or PARLEY_BROKER, and defaults to the local one; `enroll` asks the broker of the project
+    it includes a checkout in, and only when it writes. Nothing works until a broker is
     running: `parley autostart install` starts one at every logon, serving every project named.
 
     serve opens its projects' stores — and it is the only command that touches a file. There is no
@@ -265,8 +315,18 @@ var heartbeat = TakeFlag("--heartbeat");
 var webUiOn = TakeOption("--web-ui", null);
 var noWebUi = TakeFlag("--no-web-ui");
 var keepTrying = TakeFlag("--keep-trying");
+
+// **`enroll --move` shows the plan, and `--apply` does it** (SPEC.md §4.1.2, feature 034 user story 5). Taken here with the
+// other flags, because a flag left for its command is refused below as one this tool does not have.
+var moveEntries = TakeFlag("--move");
+var applyMove = TakeFlag("--apply");
+
+// **`autostart install --agent-only` registers this machine's node alone**, for a machine with no broker of its own: one
+// entry, `parley-node`, that runs `parley up --keep-trying` and joins every project its Agents registry includes an agent in.
+var agentOnly = TakeFlag("--agent-only");
 var withFiles = TakeFlag("--with-files");
 var withOwed = TakeFlag("--with-owed");
+var withReach = TakeFlag("--with-reach");
 var shellName = TakeOption("--shell", null);
 var clearProject = TakeFlag("--clear");
 
@@ -275,6 +335,11 @@ var clearProject = TakeFlag("--clear");
 // changes one of them -- here, by installing an entry pointing somewhere the running web UI is not.
 var webUiAt = webUiOn;
 var webUiAddress = webUiAt ?? WebUiAddress.Loopback;
+
+// What the node is told about its own environment before it starts (a PARLEY_BROKER or PARLEY_PROJECT that narrows it),
+// said on standard error at once and written to its log once the log is open (NodeHereAsync): the autostart entry has no
+// console, so a line said only there reached nobody (review, round 7, PR #122).
+var upNotices = new List<string>();
 
 // Taken here with the rest, and it has to be: everything left starting with a hyphen is refused
 // below as an option this does not have, so a flag consumed by the command it belongs to never
@@ -303,7 +368,8 @@ if (Repeated() is { } repeated)
 var stray = forwarding
     ? null
     : arguments.Find(a => a.StartsWith('-')
-        && !(arguments.Count > 0 && arguments[0] == "files" && FilesCommand.OwnOptions.Contains(a)));
+        && !(arguments.Count > 0 && arguments[0] == "files" && FilesCommand.OwnOptions.Contains(a))
+        && !(arguments.Count > 0 && arguments[0] == "enroll" && EnrollCommand.OwnOptions.Contains(a)));
 
 if (stray is not null)
 {
@@ -334,7 +400,7 @@ if (arguments.Count == 0)
     {
         // **Named "The terminal" rather than by the command somebody typed**, which would be the
         // bare word this tool is called — and `KeyRuleTests` allows that literal in three files, none
-        // of them this one. The rule is right: `"parley"` is a launch key, and a fourth meaning for
+        // of them this one. The rule is right: `"parley"` is the key of a repository's one launch entry, and a fourth meaning for
         // it should be a decision somebody makes in that list rather than a spelling that drifts in
         // here. The sentence reads better this way in any case.
         // The raw command line, as `parley terminal` forwards it: nothing is left here only because the options were
@@ -402,6 +468,16 @@ if (withOwed && verb != "waiting")
     return Usage;
 }
 
+if (withReach && (verb != "waiting" || rest.Length > 0))
+{
+    await Console.Error.WriteLineAsync(
+        "--with-reach is only for `parley waiting` with no agent named, where it adds a line after the counts naming any "
+        + "project whose broker did not answer. One agent named asks one broker, which answers or fails on its own.")
+        .ConfigureAwait(false);
+
+    return Usage;
+}
+
 if (withFiles && verb != "waiting")
 {
     await Console.Error.WriteLineAsync(
@@ -430,11 +506,29 @@ if ((webUiAt is not null || noWebUi) && verb != "serve" && verb != "autostart")
     return Usage;
 }
 
+if ((moveEntries || applyMove) && verb != "enroll")
+{
+    await Console.Error.WriteLineAsync(
+        $"--move and --apply are only for `parley enroll`, which moves this machine's checkouts into its Agents registry. "
+        + $"`parley {verb}` does not have them.").ConfigureAwait(false);
+
+    return Usage;
+}
+
 if (keepTrying && verb != "up")
 {
     await Console.Error.WriteLineAsync(
         $"--keep-trying is only for `parley up`, the node that waits for a broker. `parley {verb}` does not have it.")
         .ConfigureAwait(false);
+
+    return Usage;
+}
+
+if (agentOnly && verb != "autostart")
+{
+    await Console.Error.WriteLineAsync(
+        $"--agent-only is only for `parley autostart`, where it installs or removes the entry that runs this machine's node "
+        + $"alone. `parley {verb}` does not have it.").ConfigureAwait(false);
 
     return Usage;
 }
@@ -521,7 +615,9 @@ if (verb == "use")
         projectName,
         configuredProjects,
         Environment.GetEnvironmentVariable(EnrollmentPlan.ProjectVariable),
-        RepositoryProjects.Read(Environment.CurrentDirectory),
+        RepositoryProjects.Read(
+            Environment.CurrentDirectory,
+            ProjectResolution.NodeConfig(nodeConfigPath, Environment.GetEnvironmentVariable, manifestPath).Value),
         Console.Out,
         Console.Error).ConfigureAwait(false);
 }
@@ -760,6 +856,41 @@ if (verb == "serve" && rest.Length == 0)
                 channel, addresses[0], from, reporting, project.Name.Value, residents, stopping,
                 keepTrying: true)
                 .ConfigureAwait(false);
+        }
+
+        // **And the projects this machine reaches only by address** (SPEC.md §4.1.2), in the same table, so a checkout in
+        // a project served here and one reached through a tunnel is one process. The projects served here have their loop
+        // above, one per broker as it starts; these are the rest of the registry. Keeps trying for the same reason.
+        Task<int> HostingByAddress(TextWriter reporting, CancellationToken stopping) =>
+            MachineNode.RunAsync(
+                Path.GetFullPath(machineCatalogue),
+                () => ProjectManifest.TryRead(manifestPath, out var described, out _) ? described : [],
+                reporting,
+                onlyByAddress: true,
+                residents: residents,
+                keepTrying: true,
+                cancellationToken: stopping);
+
+        // What runs beside the brokers: the web UI, and the node's loops for projects reached by address. Each is
+        // contained on its own, and the worse of their codes is the process's.
+        async Task<int> Beside(
+            IReadOnlyList<string> addresses, TextWriter reporting, TextWriter failing, CancellationToken stopping)
+        {
+            var tasks = new List<Task<int>>();
+
+            if (hostWebUi)
+            {
+                tasks.Add(HostingWebUi(addresses, reporting, failing, stopping));
+            }
+
+            if (hostNode)
+            {
+                tasks.Add(HostingByAddress(reporting, stopping));
+            }
+
+            var codes = await Task.WhenAll(tasks).ConfigureAwait(false);
+
+            return codes.FirstOrDefault(code => code != 0);
         }
 
         // **Started as a child process, not hosted here.** The web UI is its own tool: `parley` does
@@ -1089,11 +1220,13 @@ if (verb == "serve" && rest.Length == 0)
             new SurvivingWriter(Console.Out),
             new SurvivingWriter(Console.Error),
             hostNode ? HostingNodeFor : null,
-            hostWebUi ? HostingWebUi : null,
+            hostWebUi || hostNode ? Beside : null,
             watching ? rereadManifest : null,
             checkInstall: true,
             heartbeat: heartbeat,
             watchProcess: true,
+            // The same file the node reads, so an accepted line is written where this machine's adapters look for it.
+            registry: Path.GetFullPath(machineCatalogue),
             cancellationToken: token);
         }).ConfigureAwait(false);
     }
@@ -1123,6 +1256,50 @@ if (verb == "serve" && rest.Length == 0)
 // nobody is watching. Where a broker listens comes from the project and from nothing else.
 if (verb == "autostart" && rest.Length == 1)
 {
+    // **The node's own entry names no project and no address**: the node it runs reads both from the registry, every
+    // time it looks. So a project or an address given beside it would be accepted and ignored, and is refused.
+    if (agentOnly)
+    {
+        if (!string.IsNullOrWhiteSpace(projectName) || !string.IsNullOrWhiteSpace(brokerAddress) || webUiOn is not null)
+        {
+            await Console.Error.WriteLineAsync(
+                "--agent-only installs this machine's node alone, which joins every project its Agents registry includes "
+                + "an agent in, at the address each gives. It takes no --project, --broker or --web-ui.").ConfigureAwait(false);
+
+            return Usage;
+        }
+
+        return await AutostartCommand.RunAsync(
+            rest[0],
+            manifestPath,
+            null,
+            nodeConfigPath,
+            null,
+            null,
+            Console.Out,
+            Console.Error,
+            CancellationToken.None,
+            hidden,
+            agentOnly: true).ConfigureAwait(false);
+    }
+
+    // `remove --all` takes both entries, the broker's and the node's, for a reset that must not have to know which this
+    // machine has.
+    if (selectAllRepositories && rest[0] != "remove")
+    {
+        await Console.Error.WriteLineAsync("--all is only for `parley autostart remove`, which then removes both entries.")
+            .ConfigureAwait(false);
+
+        return Usage;
+    }
+
+    if (selectAllRepositories)
+    {
+        return await AutostartCommand.RunAsync(
+            rest[0], manifestPath, null, null, null, null, Console.Out, Console.Error, CancellationToken.None,
+            removeEverything: true).ConfigureAwait(false);
+    }
+
     // **A project named is the only way to narrow this.** An entry serves this machine, or the one
     // project it names.
     ProjectSettings? named = null;
@@ -1185,32 +1362,212 @@ if (verb == "autostart" && rest.Length == 1)
         hidden).ConfigureAwait(false);
 }
 
-// **The project a command acts on comes from its context**, in this order: --project; PARLEY_PROJECT, which `parley use`
-// prints the line to set for one terminal; the repository the command runs in, when its .mcp.json names exactly one
-// project this machine describes; and the only project on the machine. Otherwise it is refused and the projects listed.
-// `ProjectResolution.TrySelect` carries why this and not a saved current project.
-var projectFromVariable = Environment.GetEnvironmentVariable(EnrollmentPlan.ProjectVariable);
-var projectFromRepository = RepositoryProjects.Read(Environment.CurrentDirectory);
+var resolvedNodeConfig = ProjectResolution.NodeConfig(
+    nodeConfigPath, Environment.GetEnvironmentVariable, manifestPath);
 
-if (!ProjectResolution.TrySelect(
+// **`enroll` needs no project (SPEC.md §4.1.2).** Enrolling puts a checkout in this machine's Agents registry and names
+// no project; `--into` names the one it joins. So it is answered before a project is chosen, and `--project` is refused
+// for it rather than read: a command that acts on a project and one that names the project it adds an agent to are
+// different questions, and answering the second from a terminal's PARLEY_PROJECT would add agents nobody named.
+//
+// Beside `serve` and `autostart` because it is not a client either: it writes this machine's registry, and a launch
+// configuration and the placeholder peers block when a repository has none, and needs no broker to do any of it.
+if (verb == "enroll")
+{
+    if (!string.IsNullOrWhiteSpace(projectName))
+    {
+        await Console.Error.WriteLineAsync(
+            "`parley enroll` takes --into <project> to include a checkout in a project; --project does not apply.")
+            .ConfigureAwait(false);
+
+        return Usage;
+    }
+
+    // **`--broker` with `--into` includes a project this machine reaches only by address** (SPEC.md §4.1.2): the broker is
+    // asked which project it serves, by its person's seat, before anything is recorded, and the address is kept in that
+    // inclusion alone. Only the flag: PARLEY_BROKER is where a terminal's commands connect, never a project to join.
+    if (selectAllRepositories && selectNoRepositories)
+    {
+        await Console.Error.WriteLineAsync("--all and --none say opposite things; pass one.")
+            .ConfigureAwait(false);
+
+        return Usage;
+    }
+
+    bool? selectAll = selectAllRepositories ? true : selectNoRepositories ? false : null;
+
+    // The registry is passed in resolved, and `enroll` itself says which file it wrote consent into, where the answer is
+    // known: a report of the wrong file is worse than no report, because it is believed.
+    return await EnrollCommand.RunAsync(
+        rest,
+        selectAll,
+        resolvedNodeConfig,
+        Console.Out,
+        Console.Error,
+        CancellationToken.None,
+        configuredProjects,
+        manifestPath,
+        describeOnly,
+        string.IsNullOrWhiteSpace(brokerAddress) ? null : brokerAddress,
+        moveEntries,
+        applyMove,
+        ClientSettings(),
+        ClientState()).ConfigureAwait(false);
+}
+
+// **`parley up` with no project named is this machine's one node** (SPEC.md §4.1.2): a loop for every project its Agents
+// registry includes an agent in, each at its own broker, sharing one table of running agents, so a checkout in two projects
+// is one process with one launch token. Answered before a project is chosen, because there is none to choose: a machine
+// that only runs agents describes no project, and one that names several would otherwise be refused. A project named, or an
+// address given, still runs the one node loop it names, below.
+if (verb == "up" && rest.Length == 0
+    && string.IsNullOrWhiteSpace(projectName)
+    && string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(EnrollmentPlan.ProjectVariable))
+    && string.IsNullOrWhiteSpace(brokerAddress)
+    && string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(BrokerEndpoint.Variable)))
+{
+    if (resolvedNodeConfig.Value is not { } registryFile)
+    {
+        await Console.Error.WriteLineAsync(ProjectResolution.NoRegistry).ConfigureAwait(false);
+
+        return Config;
+    }
+
+    return await NodeHereAsync((report, token) => MachineNode.RunAsync(
+            Path.GetFullPath(registryFile),
+            () => ProjectManifest.TryRead(manifestPath, out var described, out _) ? described : [],
+            report,
+            residents: null,
+            keepTrying: keepTrying,
+            cancellationToken: token))
+        .ConfigureAwait(false);
+}
+
+// **Said when only the person's PARLEY_BROKER kept `up` from being the machine's one node** (review, lens 1, PR #122). A
+// variable set long ago in a shell or the account's environment, which the `--agent-only` autostart entry also inherits,
+// otherwise turned the node into one broker's loop with nothing said, and every other project's agents went unstarted.
+if (verb == "up" && rest.Length == 0
+    && string.IsNullOrWhiteSpace(projectName)
+    && string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(EnrollmentPlan.ProjectVariable))
+    && string.IsNullOrWhiteSpace(brokerAddress)
+    && Environment.GetEnvironmentVariable(BrokerEndpoint.Variable) is { Length: > 0 } diverted)
+{
+    upNotices.Add(
+        $"{BrokerEndpoint.Variable} is set to {Inert.Line(diverted)}, so this node joins only that broker, not every "
+        + $"project in this machine's Agents registry. Unset {BrokerEndpoint.Variable} to run this machine's one node.");
+}
+
+// The same for PARLEY_PROJECT, which narrows `up` to one project as it narrows every command.
+if (verb == "up" && rest.Length == 0
+    && string.IsNullOrWhiteSpace(projectName)
+    && Environment.GetEnvironmentVariable(EnrollmentPlan.ProjectVariable) is { Length: > 0 } narrowed)
+{
+    upNotices.Add(
+        $"{EnrollmentPlan.ProjectVariable} is set to {Inert.Line(narrowed)}, so this node joins only that project, not "
+        + $"every project in this machine's Agents registry. Unset {EnrollmentPlan.ProjectVariable} to run this machine's "
+        + "one node.");
+}
+
+// **`parley waiting` with no agent asks about the agent this repository is, in every project this machine includes it in**,
+// read from the Agents registry as the adapter reads it (`WaitingHere`). The plugin's waiting hook asks this, because a
+// repository's .mcp.json no longer names its agent or its projects. Answered before a project is chosen, as `up` is: an
+// agent in two projects on a machine naming several would otherwise be refused. --project narrows it to one of them;
+// --broker is refused, because which brokers to ask is the registry's to say.
+if (verb == "waiting" && rest.Length == 0)
+{
+    if (!string.IsNullOrWhiteSpace(brokerAddress))
+    {
+        await Console.Error.WriteLineAsync(
+            "`parley waiting` with no agent asks each project this machine includes the repository's agent in, at the " +
+            "broker its registry names, so --broker does not apply. Name an agent to ask one broker about it.")
+            .ConfigureAwait(false);
+
+        return Usage;
+    }
+
+    var here = RepositoryAgent.Read(
+        Environment.CurrentDirectory, resolvedNodeConfig.Value, configuredProjects, out var notHere);
+
+    return await WaitingHere.RunAsync(
+        here, notHere, projectName, withFiles, withOwed, Console.Out, Console.Error, withReach).ConfigureAwait(false);
+}
+
+// **The project a command acts on comes from its context**, in this order: --project; PARLEY_PROJECT, which `parley use`
+// prints the line to set for one terminal; the repository the command runs in, when this machine includes it in exactly
+// one project this machine describes; and the only project on the machine. Otherwise it is refused and the projects
+// listed. `ProjectResolution.TrySelect` carries why this and not a saved current project.
+var projectFromVariable = Environment.GetEnvironmentVariable(EnrollmentPlan.ProjectVariable);
+var projectFromRepository = RepositoryProjects.Read(Environment.CurrentDirectory, resolvedNodeConfig.Value);
+
+// **`up --project <name> --broker <address>` runs the one loop it names** (034 plan, Phase 8): the node joins the broker at
+// the address for that project, which a machine reaching it through a tunnel does not describe. Only `up`, and only with
+// the flag; every other command connects to an address and has no project to join. PARLEY_PROJECT narrows `up` as it
+// narrows every command, so it names the project as --project does (review, round 3). Decided before the selection, so it
+// holds on a machine with no project of its own as on one with others.
+var namedForUp = string.IsNullOrWhiteSpace(projectName) ? projectFromVariable : projectName;
+
+// An address the person gave, by the flag or by PARLEY_BROKER: either says where to connect, so either joins a named
+// project there and narrows what is offered to it (review, round 5, PR #122).
+var addressGiven = !string.IsNullOrWhiteSpace(brokerAddress)
+    || !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(BrokerEndpoint.Variable));
+
+// A name that cannot be a project is said to be one, rather than sent round to the address it was given with.
+if (verb == "up"
+    && addressGiven
+    && !string.IsNullOrWhiteSpace(namedForUp)
+    && !ProjectName.IsValid(namedForUp))
+{
+    await Console.Error.WriteLineAsync(
+        $"'{Inert.Line(namedForUp)}' is not a project name. Names are lowercase letters, digits and hyphens, starting "
+        + $"with a letter, at most {ProjectName.MaxLength} characters.")
+        .ConfigureAwait(false);
+
+    return Usage;
+}
+
+var upProjectByAddress = verb == "up"
+    && addressGiven
+    && !string.IsNullOrWhiteSpace(namedForUp)
+    && ProjectName.IsValid(namedForUp)
+    && !configuredProjects.Any(described => string.Equals(described.Name.Value, namedForUp, StringComparison.Ordinal))
+        ? namedForUp
+        : null;
+
+// **`up` at an address with no project named chooses none** (SPEC.md §4.1.2; review, round 6, PR #122): it offers every
+// agent the registry includes in any project, and the broker it reaches decides which it asks for. Choosing one from the
+// repository the command runs in, or the machine's only project, offered that project's agents to a broker serving another.
+var upAtAddressAlone = verb == "up" && addressGiven && string.IsNullOrWhiteSpace(namedForUp);
+
+ProjectSettings? project = null;
+string? projectSource = null;
+
+if (upProjectByAddress is null
+    && !upAtAddressAlone
+    && !ProjectResolution.TrySelect(
         projectName, projectFromVariable, projectFromRepository, configuredProjects,
-        out var project, out var projectSource, out var selectionProblem))
+        out project, out projectSource, out var selectionProblem))
 {
     // **An address given explicitly is a choice, and is not refused for naming no project.** --broker and PARLEY_BROKER
     // say exactly where to connect, which is all a project would have added for a client, and the help says explicit
     // flags and variables win over a project. Refusing them on a machine naming several would leave every caller that
-    // connects by address -- a launch configuration's PARLEY_BROKER read by the waiting hook, a script pointed at one
-    // broker -- unable to ask anything. A project named that the manifest does not describe is still refused,
+    // connects by address -- a terminal pointed through a tunnel, a script pointed at one broker -- unable to ask
+    // anything. (The waiting hook no longer connects by address: it asks `parley waiting` from the repository, which
+    // reads the Agents registry.) A project named that the manifest does not describe is still refused,
     // address or not.
     var explicitBroker = !string.IsNullOrWhiteSpace(brokerAddress)
         || !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(BrokerEndpoint.Variable));
 
-    // **`enroll` has no exemption.** One verb writes `parley-<project>` into every repository it
-    // configures, so no step can run without being told which deployment is meant: an exemption
-    // would mean enrolling a folder into a project nobody named.
     if (!(string.IsNullOrWhiteSpace(projectName) && string.IsNullOrWhiteSpace(projectFromVariable) && explicitBroker))
     {
-        await Console.Error.WriteLineAsync(selectionProblem).ConfigureAwait(false);
+        // Each command is told the way on it can take (review, lens 3, round 2, PR #122). `up` can join by address; a
+        // client given an address already has where to connect, and --project only names what this machine lacks.
+        var wayOn = verb == "up"
+            ? " " + ProjectResolution.ByAddress
+            : explicitBroker && !string.IsNullOrWhiteSpace(projectName)
+                ? " --broker already says where to connect: leave out --project, which names a project this machine does not describe."
+                : string.Empty;
+
+        await Console.Error.WriteLineAsync(selectionProblem + wayOn).ConfigureAwait(false);
         return Config;
     }
 }
@@ -1223,46 +1580,6 @@ if (project is not null && configuredProjects.Count > 1)
 }
 
 var resolvedEndpoint = ProjectResolution.Endpoint(brokerAddress, Environment.GetEnvironmentVariable, project);
-var resolvedNodeConfig = ProjectResolution.NodeConfig(
-    nodeConfigPath, Environment.GetEnvironmentVariable, manifestPath);
-
-// Beside `serve` and `autostart` because it is not a client either. It writes launch
-// configurations, node entries and the placeholder peers block — files on this machine, against
-// values from a manifest — and needs no broker to do any of it. Requiring one would make the
-// command that configures a deployment depend on the deployment being configured.
-if (verb == "enroll")
-{
-    if (selectAllRepositories && selectNoRepositories)
-    {
-        await Console.Error.WriteLineAsync("--all and --none say opposite things; pass one.")
-            .ConfigureAwait(false);
-
-        return Usage;
-    }
-
-    bool? selectAll = selectAllRepositories ? true : selectNoRepositories ? false : null;
-
-    // The catalogue is passed in resolved, and `enroll` itself says which file it wrote consent
-    // into, where the answer is known: a report of the wrong file is worse than no report, because
-    // it is believed.
-    // The project and the deployment travel with it. `--project` is already resolved above for
-    // every command that acts on one deployment, and enrolling is one — a repository becomes an
-    // agent *of* something. `ProjectResolution.TrySelect` already refuses to guess when several are
-    // configured and none is named, and a second place to answer the question would disagree first
-    // on the machine with more than one deployment.
-    return await EnrollCommand.RunAsync(
-        rest,
-        selectAll,
-        resolvedNodeConfig,
-        Console.Out,
-        Console.Error,
-        CancellationToken.None,
-        project,
-        manifestPath,
-        describeOnly).ConfigureAwait(false);
-}
-
-
 
 string endpoint;
 
@@ -1278,6 +1595,12 @@ catch (InvalidOperationException ex)
 {
     await Console.Error.WriteLineAsync(ex.Message).ConfigureAwait(false);
     return Config;
+}
+
+// Said only once the address has been checked, so a notice never names an address the node then refuses (review, round 8).
+foreach (var notice in upNotices)
+{
+    await Console.Error.WriteLineAsync(notice).ConfigureAwait(false);
 }
 
 // Pinged, as the adapter's connection is: a node waiting on a stream cannot otherwise tell a tunnel that went silent from a quiet
@@ -1401,6 +1724,24 @@ catch (RpcException failure)
     return IoError;
 }
 
+// Where this machine's own description of a project says its broker is, read as every address is, or null.
+static string? OwnAddress(ProjectSettings? described)
+{
+    if (described?.Endpoint is not { Length: > 0 } own)
+    {
+        return null;
+    }
+
+    try
+    {
+        return BrokerEndpoint.Read(name => name == BrokerEndpoint.Variable ? own : null);
+    }
+    catch (InvalidOperationException)
+    {
+        return null;
+    }
+}
+
 // Runs until the operator stops it, as `serve` does.
 //
 // Ctrl+C is intercepted rather than allowed to kill the process, and that is the whole reason
@@ -1414,19 +1755,76 @@ catch (RpcException failure)
 // PARLEY_NODE_CONFIG and fall back to the working directory. A supervisor starts a process with no
 // shell environment and no working directory worth relying on, which is exactly where the two
 // resolutions disagree, and the result reads as a machine that has no agents listed on it.
-async Task<int> UpAsync() =>
-    await UntilInterrupted(token =>
+async Task<int> UpAsync()
+{
+    if (resolvedNodeConfig.Value is not { } registryFile)
+    {
+        await Console.Error.WriteLineAsync(ProjectResolution.NoRegistry).ConfigureAwait(false);
+
+        return Config;
+    }
+
+    return await NodeHereAsync((report, token) =>
         NodeCommand.RunAsync(
             channel,
             endpoint,
-            resolvedNodeConfig.Value ?? NodeCatalogue.DefaultFileName,
-
-            // A closed terminal must not end the node or lose the agent it was starting (SurvivingWriter).
-            new SurvivingWriter(Console.Out),
-            project?.Name.Value,
+            registryFile,
+            report,
+            project?.Name.Value ?? upProjectByAddress,
             null,
             token,
-            keepTrying: keepTrying)).ConfigureAwait(false);
+            keepTrying: keepTrying,
+            // Narrowed whenever a person names a project and gives an address, described here or not (SPEC.md §4.1.2;
+            // review, round 4, PR #122). An inclusion recording no address is reached at this machine's own address for
+            // the project, when it describes one.
+            onlyAt: addressGiven && !string.IsNullOrWhiteSpace(namedForUp) ? endpoint : null,
+            ownAddress: OwnAddress(project))).ConfigureAwait(false);
+}
+
+// Runs this machine's node until stopped, in this process, reporting to the console and to --log.
+//
+// **--log and --hidden are the node's as they are the broker's**, for the same reason: a supervisor runs a program, not a
+// command line, and the entry `autostart install --agent-only` registers runs a node with nobody watching. Hiding the window
+// with nowhere else to report is refused, as `serve` refuses it.
+//
+// A closed terminal must not end the node or lose the agent it was starting (SurvivingWriter).
+async Task<int> NodeHereAsync(Func<TextWriter, CancellationToken, Task<int>> run)
+{
+    if (hidden && string.IsNullOrWhiteSpace(logPath))
+    {
+        await Console.Error.WriteLineAsync(
+            "--hidden closes the console this would report to, so it needs somewhere to report instead: pass --log <path>. "
+            + "`parley autostart install --agent-only` always does.").ConfigureAwait(false);
+
+        return Usage;
+    }
+
+    using var log = Logging.Open(logPath, Console.Error);
+
+    // Said on standard error already; the log is where an entry nobody watches is read.
+    if (log is not null)
+    {
+        foreach (var notice in upNotices)
+        {
+            await log.WriteLineAsync(notice).ConfigureAwait(false);
+        }
+    }
+
+    if (hidden && Windowless.Detach())
+    {
+        Console.SetOut(TextWriter.Null);
+        Console.SetError(TextWriter.Null);
+    }
+
+    TextWriter report = new SurvivingWriter(Console.Out);
+
+    if (log is not null)
+    {
+        report = new TeeWriter(report, log);
+    }
+
+    return await UntilInterrupted(token => run(report, token)).ConfigureAwait(false);
+}
 
 // Runs something that would otherwise never return, and gives the terminal back on Ctrl+C.
 //
@@ -1512,14 +1910,41 @@ async Task<int> WithAgent(string name, Func<AgentName, Task<int>> run)
     return await run(agent).ConfigureAwait(false);
 }
 
-// **`waiting` takes a bare role and completes it with this machine**, as the adapter completes PARLEY_AGENT. A launch
-// configuration names a role, so the waiting hook -- which reads one, on the agent's own machine -- has nothing else to
-// pass. Only here: a command that acts on an agent still takes the whole name, because acting on one by guessing its
-// machine is the wrong way to be helpful.
+// **`waiting` takes a bare role and completes it with this machine**, as the adapter completes the role this machine's
+// Agents registry names, so a person on the agent's own machine can ask by the name they enrolled it under. Only here: a
+// command that acts on an agent still takes the whole name, because acting on one by guessing its machine is the wrong way
+// to be helpful.
 async Task<int> WithAgentHere(string name, Func<AgentName, Task<int>> run) =>
     !AgentName.TryCreate(name, out _) && MachineName.TryNameHere(name, out var here)
         ? await run(here).ConfigureAwait(false)
         : await WithAgent(name, run).ConfigureAwait(false);
+
+// The person's own Claude Code settings, which `enroll --move` reads for permission rules naming old entries and never
+// writes. Claude Code reads them from CLAUDE_CONFIG_DIR when that is set, so the move reads the same file.
+static string? ClientSettings()
+{
+    var configured = Environment.GetEnvironmentVariable("CLAUDE_CONFIG_DIR");
+    var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+
+    var folder = !string.IsNullOrWhiteSpace(configured) ? configured
+        : string.IsNullOrWhiteSpace(home) ? null
+        : Path.Combine(home, ".claude");
+
+    return folder is null ? null : Path.Combine(folder, "settings.json");
+}
+
+// The person's Claude Code state file, where it records which of a folder's .mcp.json servers they approved. `enroll
+// --move` renames an approval of an old entry there (owner, 2026-12-01). It is ~/.claude.json, or .claude.json inside
+// CLAUDE_CONFIG_DIR when that is set, which is where Claude Code keeps it then.
+static string? ClientState()
+{
+    var configured = Environment.GetEnvironmentVariable("CLAUDE_CONFIG_DIR");
+    var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+
+    return !string.IsNullOrWhiteSpace(configured) ? Path.Combine(configured, ".claude.json")
+        : string.IsNullOrWhiteSpace(home) ? null
+        : Path.Combine(home, ".claude.json");
+}
 
 // Consumes an option and its value from the argument list, or returns null.
 // Flags have to be taken here, beside the options, rather than read by the command they belong

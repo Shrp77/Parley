@@ -52,8 +52,12 @@ facilitator may not propose or confirm one.
 
 ### III. Identity is fixed by the launch, never by a call
 
-An agent's name comes from the environment its server was started with and from nowhere
-else. No operation takes a sender parameter, so no call can change who the caller is. This
+An agent's name comes from its machine's Agents registry, found by the identity in the folder its
+adapter started in, and from nowhere else. It is taken once and kept for the session: before the
+agent's first turn, or, for a session that started with no name, the first time the registry gives it
+one. No operation
+takes a sender parameter, so no call can change who the caller is, and a tool's `project` selects a
+connection and never says who the caller is. This
 is what makes "a sender cannot forge the agent it claims to be" a structural guarantee
 rather than a model's good behaviour, and no feature may reintroduce a caller-supplied
 identity by another name.
@@ -180,8 +184,9 @@ by consensus of the participants asked, or by a person.
 answer**, which is a Clarify on that question's exchange (SPEC.md §5.6). The agent, never the broker
 or a surface, decides a question is answered.
 
-**The plugin ships no MCP server configuration.** A bundled server would hand every repository the
-same agent name; the name comes from the launch environment, and the trust model rests on that.
+**The plugin ships no MCP server configuration.** A bundled server would start in every folder a person
+opens, enrolled or not; a repository's own `.mcp.json` entry says Parley runs there, its machine's Agents
+registry gives the name, and the trust model rests on that.
 
 **`Parley.Core` has no I/O and no package dependencies.** A `using` that pulls I/O into the
 domain is a review finding, and its tests do not reference the storage assembly.

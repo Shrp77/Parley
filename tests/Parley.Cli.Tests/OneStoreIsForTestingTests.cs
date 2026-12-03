@@ -116,7 +116,8 @@ public sealed class OneStoreIsForTestingTests
         // terminal's, so a step naming any `project` command at all would send somebody to one the
         // tool refuses. The same defect as the one above, which is why the check is on the step
         // rather than on any command's arguments.
-        Assert.Contains("       parley\\n", text, StringComparison.Ordinal);
+        // Since feature 034 enrolling names no project, so the step is how to include each checkout in one.
+        Assert.Contains("parley enroll <folder> --into <project>", text, StringComparison.Ordinal);
         Assert.DoesNotContain("parley project add", text, StringComparison.Ordinal);
         Assert.Contains("parley autostart install", text, StringComparison.Ordinal);
     }

@@ -27,12 +27,11 @@ public sealed class NodeTurnTests : IDisposable
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     /// <summary>A catalogue naming this test's checkout, which answers to one name in one project.</summary>
-    /// <param name="role">What the checkout says it is called.</param>
+    /// <param name="role">What the registry calls the agent.</param>
     /// <returns>The catalogue, and the identity it is keyed by.</returns>
     /// <remarks>
-    /// A resident is keyed by identity, not name, so a
-    /// turn has to be resolved through what a repository claims — which is the step that lets one process
-    /// answer to two projects' names, and therefore the step worth exercising here.
+    /// A resident is keyed by identity, not name, so a turn has to be resolved through the name the registry
+    /// holds, and that step is the one worth exercising here.
     /// </remarks>
     private (NodeCatalogue Catalogue, AgentIdentity Identity) Catalogued(string role)
     {
@@ -57,8 +56,10 @@ public sealed class NodeTurnTests : IDisposable
             {
               "agents": {
                 "{{identity}}": {
+                  "name": "{{role}}",
                   "command": "dotnet --info",
-                  "workspace": {{System.Text.Json.JsonSerializer.Serialize(_workspace)}}
+                  "workspace": {{System.Text.Json.JsonSerializer.Serialize(_workspace)}},
+                  "projects": { "alpha": {} }
                 }
               }
             }

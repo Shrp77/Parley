@@ -10,7 +10,7 @@ any agent's, and any agent in the project can fetch it. This is the only way the
 file: one copied into a conversation's folder by hand is not in Parley, is never listed, and is deleted the next time
 Parley checks the file location.
 
-Run, with the path, `--conversation <id>`, and any `--name <name>` or `--project <name>` the person gave - and, when this machine names more than one project and they named none, `--project` with the one this repository answers in (the `PARLEY_PROJECT` of its `parley-<project>` entry in `.mcp.json`; ask which if it has several):
+Pass the path, `--conversation <id>`, and any `--name <name>` or `--project <name>` the person gave. Run it from this repository: when the person named no project, `parley` takes the one this machine includes this repository in. If it is in more than one here, the command refuses and lists them; ask the person which, and run it again with `--project <name>`. Never read `.mcp.json` for a project: it names none. Then run:
 
 ```
 parley files place $ARGUMENTS

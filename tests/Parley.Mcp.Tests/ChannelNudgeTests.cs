@@ -33,20 +33,11 @@ public sealed class ChannelNudgeTests : IDisposable
 
     private static readonly TimeSpan Patience = TimeSpan.FromSeconds(30);
 
-    private readonly string _workspace = Directory.CreateTempSubdirectory("parley-channel-").FullName;
+    private readonly RegistryRig _rig = new();
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    public void Dispose()
-    {
-        try
-        {
-            Directory.Delete(_workspace, recursive: true);
-        }
-        catch (IOException)
-        {
-        }
-    }
+    public void Dispose() => _rig.Dispose();
 
     [Fact]
     public async Task A_request_naming_a_conversation_lands_in_it_and_a_misspelt_name_is_refused()
@@ -183,10 +174,23 @@ public sealed class ChannelNudgeTests : IDisposable
     [Fact]
     public void An_event_names_only_what_is_waiting()
     {
-        var polls = ChannelNudges.Event("billing@test", 0, 2)["content"]!.GetValue<string>();
+        var polls = ChannelNudges.Event("billing@test", [new WaitingIn("acme", 0, 2)])["content"]!.GetValue<string>();
 
         Assert.Contains("2 closure poll(s)", polls, StringComparison.Ordinal);
         Assert.DoesNotContain("message(s)", polls, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void An_event_counts_per_project_and_leaves_out_a_project_with_nothing_waiting()
+    {
+        // SPEC.md §4.1.2: a wake-up notice carries a count per project and no words.
+        var pushed = ChannelNudges.Event(
+            "infra@test", [new WaitingIn("acme", 2, 0), new WaitingIn("beta", 1, 0), new WaitingIn("gamma", 0, 0)]);
+
+        Assert.Equal("acme: 2, beta: 1", pushed["meta"]!["projects"]!.GetValue<string>());
+        Assert.Equal("3", pushed["meta"]!["messages_waiting"]!.GetValue<string>());
+        Assert.Contains("acme: 2 message(s); beta: 1 message(s)", pushed["content"]!.GetValue<string>(), StringComparison.Ordinal);
+        Assert.DoesNotContain("gamma", pushed.ToJsonString(), StringComparison.Ordinal);
     }
 
     private static Task SendAsync(ParleyTools orders, string text) =>
@@ -204,22 +208,28 @@ public sealed class ChannelNudgeTests : IDisposable
     {
         var (command, arguments) = Server();
 
+        // Enrolled on this test's machine, in one project: the fixture's broker.
+        var (folder, identity) = _rig.Checkout(agent);
+
+        _rig.Enrol(identity, agent, folder);
+        _rig.Include(identity, "test", fixture.Broker);
+
+        // Every PARLEY_ variable this process holds is cleared, so a developer's own registry is never read.
+        var environment = Environment.GetEnvironmentVariables().Keys.Cast<string>()
+            .Where(key => key.StartsWith("PARLEY_", StringComparison.Ordinal))
+            .ToDictionary(key => key, _ => (string?)null, StringComparer.Ordinal);
+
+        environment[Parley.Configuration.NodeCatalogue.PathVariable] = _rig.Registry;
+        environment[Parley.Configuration.ProjectManifest.PathVariable] = _rig.Root;
+        environment[Parley.Core.MachineName.Variable] = TestMachine.Name;
+
         var transport = new StdioClientTransport(new StdioClientTransportOptions
         {
             Name = "parley",
             Command = command,
             Arguments = arguments,
-            WorkingDirectory = _workspace,
-            EnvironmentVariables = new Dictionary<string, string?>
-            {
-                ["PARLEY_BROKER"] = fixture.Broker,
-                ["PARLEY_AGENT"] = agent,
-                ["PARLEY_WORKSPACE"] = _workspace,
-                ["PARLEY_MACHINE"] = TestMachine.Name,
-                ["PARLEY_PROJECT"] = null,
-                ["PARLEY_CONFIG"] = null,
-                ["PARLEY_OWNS"] = null,
-            },
+            WorkingDirectory = folder,
+            EnvironmentVariables = environment,
         });
 
         var options = new McpClientOptions

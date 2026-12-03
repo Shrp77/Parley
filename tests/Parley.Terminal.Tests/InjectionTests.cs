@@ -58,18 +58,17 @@ public sealed class InjectionTests
     [Fact]
     public void A_catalogue_name_somebody_hand_edited_cannot_repaint_it()
     {
-        // The catalogue is a local file, which makes it trusted in the sense that matters for
-        // §13 — and not in this one. Somebody who edits it by hand can put anything in a key.
+        // The registry is a local file, which makes it trusted in the sense that matters for
+        // §13 — and not in this one. Somebody who edits it by hand can put anything in a name.
         //
-        // **What a hand edit can put a hostile name into moved with 018.** A catalogue key is an
-        // identity, and one that is not parses as nothing and is reported rather than drawn — so the name
-        // this pane shows comes from the repository's own launch configuration, which is the file a hand
-        // edit reaches now. Same question, one file along.
+        // **Since feature 034 the name is the registry's**, which reads a hostile one as an unusable entry. That entry is
+        // still drawn, named by its identity, and neither its name nor anything else of the hand edit reaches the row.
         using var machine = Catalogued.Offering("orders" + Hostile);
 
         var row = Assert.Single(AgentsRegion.Join([], machine.Catalogue));
 
-        Assert.DoesNotContain(Hostile, row.Name, StringComparison.Ordinal);
+        Assert.Equal(machine.Identities["orders" + Hostile].ToString(), row.Name);
+        Assert.DoesNotContain(Hostile, row.Name + row.State + row.Workspace, StringComparison.Ordinal);
     }
 
     [Fact]

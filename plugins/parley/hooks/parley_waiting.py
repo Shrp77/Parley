@@ -137,18 +137,22 @@ One extra model turn per turn, not one in total, and the same repetition on
 batch and at the end of every turn.
 
 And about 150 ms of wall clock per invocation -- interpreter start, then one
-counting query per launch entry -- which now lands after every tool batch rather
-than only at a turn boundary. A turn with twenty batches pays roughly three
-seconds. That is the price of mid-turn delivery and it is worth paying, but it is
-not free, and a future maintainer wondering why turns feel slower in a Parley
-repository should find the answer here rather than have to measure it again.
+``parley waiting`` -- which now lands after every tool batch rather than only at
+a turn boundary. A turn with twenty batches pays roughly three seconds. That is
+the price of mid-turn delivery and it is worth paying, but it is not free, and a
+future maintainer wondering why turns feel slower in a Parley repository should
+find the answer here rather than have to measure it again.
 
-The per-entry part is why there are two bounds rather than one. A repository
-answering in several projects asks each of their brokers, so ``TIMEOUT`` bounds
-one question and ``BUDGET`` bounds all of them together; entries past the budget
-are not asked. Sequential, and deliberately: asking in parallel would be faster
-and would put threads in a file whose every other failure is handled by giving
-up quietly.
+One question, however many projects. A repository's ``.mcp.json`` says only
+which agent it is; what the agent is called and which projects it is in are this
+machine's, in its Agents registry. So the hook does not read the agent from the
+file, and never reads the registry: it asks ``parley waiting`` with no agent,
+from the repository, and the tool finds the agent the way its adapter does,
+asks every project's broker at once, each within a few seconds, and prints the
+counts added together. A project slow to answer is dropped there and the others
+are still counted. ``TIMEOUT`` bounds the whole question, a retry included.
+A file with no ``parleyAgentId`` is not asked about at all, so a repository that
+has never heard of Parley costs no process.
 
 It also stays silent when nothing is waiting. A hook that speaks on every turn
 is one people learn to ignore, and this needs to be worth reading on the rare
@@ -164,17 +168,16 @@ from __future__ import annotations
 
 import json
 import os
-import re
 import shutil
 import subprocess
 import sys
 import time
 from pathlib import Path
 
-# ${VAR:-default}, the form .mcp.json uses so one committed file works on every
-# machine. Resolved here rather than assumed, because the workspace and database
-# paths are exactly the entries that carry it.
-EXPANSION = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)(?::-([^}]*))?\}")
+# The member of .mcp.json that says which agent a repository is. It is the only
+# thing the file says to Parley: the agent's name and its projects are this
+# machine's, in its Agents registry, which only `parley` reads.
+IDENTITY = "parleyAgentId"
 
 # Events whose plain stdout is added to the model's context as-is.
 SPOKEN = frozenset({"SessionStart", "UserPromptSubmit"})
@@ -183,86 +186,46 @@ SPOKEN = frozenset({"SessionStart", "UserPromptSubmit"})
 # hookSpecificOutput.additionalContext.
 STRUCTURED = frozenset({"PostToolBatch", "Stop"})
 
-# How long one question may take, and how long all of a repository's questions
-# may take between them. Both matter because a repository answering in several
-# projects asks each of their brokers in turn: one bound alone would either drop
-# a broker that is merely busy, or let three slow ones hold a person's turn for
-# fifteen seconds. Entries past the budget are not asked, which is the same
-# "nothing waiting" every other failure here reports.
+# How long the one question may take, a retry included. The tool asks each of
+# the agent's projects at once and gives each a few seconds less than this, so a
+# broker that is merely busy is dropped there and the others are still told,
+# rather than the whole answer being lost here.
 TIMEOUT = 5
-BUDGET = 10
 
 # What `parley` exits with when it does not know an option it was given (EX_USAGE).
 USAGE = 64
 
 
-def expand(value: str) -> str:
-    """Resolve ${VAR:-default} against the environment."""
-    return EXPANSION.sub(
-        lambda m: os.environ.get(m.group(1)) or (m.group(2) or ""), value
-    )
+def enrolled(start: Path) -> Path | None:
+    """The folder whose .mcp.json says which agent this session is, or None when there is none to ask about."""
+    # Found the way the adapter finds its own: a parent counts only inside a
+    # repository, and the walk stops at the repository's root. Outside one, a
+    # parent's file is whatever somebody left there.
+    inside = any((folder / ".git").exists() for folder in (start, *start.parents))
+
+    for folder in (start, *start.parents) if inside else (start,):
+        manifest = folder / ".mcp.json"
+
+        if manifest.is_file():
+            # Read only for whether it names an agent at all. Which agent, its
+            # name and its projects are the tool's to work out from the registry;
+            # this only spares a repository that has never heard of Parley a process.
+            declared = json.loads(manifest.read_text(encoding="utf-8-sig"))
+
+            if isinstance(declared, dict) and isinstance(declared.get(IDENTITY), str) and declared[IDENTITY].strip():
+                return folder
+
+            return None
+
+        if (folder / ".git").exists():
+            return None
+
+    return None
 
 
-def launches(root: Path) -> list[tuple[str, str, str, str]]:
-    """Every Parley launch entry in this repository's .mcp.json: its agent, broker, project and machine."""
-    manifest = root / ".mcp.json"
-
-    if not manifest.is_file():
-        return []
-
-    servers = json.loads(manifest.read_text(encoding="utf-8-sig")).get("mcpServers", {})
-    found: list[tuple[str, str, str, str]] = []
-
-    # `parley` is the key a repository enrolled into no named project holds;
-    # enrolment into a project writes `parley-<project>`, one for each project the
-    # repository answers in. Both are read, or a repository enrolled into a named
-    # project would find no agent and say nothing.
-    for key, server in servers.items():
-        if key != "parley" and not key.startswith("parley-"):
-            continue
-
-        env = server.get("env", {}) if isinstance(server, dict) else {}
-        agent = expand(env.get("PARLEY_AGENT", "")).strip()
-
-        if not agent:
-            continue
-
-        # Absent is the ordinary case and means the local broker, so unlike the
-        # agent name this is not a reason to give up.
-        broker = expand(env.get("PARLEY_BROKER", "")).strip()
-
-        # Named the way the adapter itself resolves it: an address wins, then
-        # PARLEY_PROJECT. The key's suffix stands in only when neither is written,
-        # because `parley` on a machine naming several projects refuses to guess.
-        project = expand(env.get("PARLEY_PROJECT", "")).strip()
-
-        if not project and not broker and key.startswith("parley-"):
-            project = key[len("parley-"):]
-
-        # A launch configuration names a role, and the adapter appends this
-        # machine -- or the machine the entry names in PARLEY_MACHINE, as a
-        # container's does. `parley waiting` completes a bare role the same way,
-        # so the entry's machine is handed to it rather than a second
-        # normalisation being written here to drift from the adapter's.
-        machine = expand(env.get("PARLEY_MACHINE", "")).strip()
-
-        entry = (agent, broker, project, machine)
-
-        if entry not in found:
-            found.append(entry)
-
-    return found
-
-
-def waiting(
-    broker: str,
-    agent: str,
-    project: str = "",
-    machine: str = "",
-    root: Path | None = None,
-    budget: float = TIMEOUT,
-) -> tuple[int, int, int, int]:
-    """Ask the broker what is waiting: uncollected messages, polls owed a vote, file gone notices, and work owed."""
+def waiting(root: Path, budget: float = TIMEOUT) -> tuple[int, int, int, int, bool]:
+    """Ask the broker what is waiting: uncollected messages, polls owed a vote, file gone notices, work owed, and whether
+    some project's broker did not answer, so the counts may be short."""
     # Asked rather than read. One process owns the store (SPEC.md section 4), it
     # may be on another machine entirely, and SQLite in WAL mode needs coherent
     # shared memory between everything touching it -- so a hook reaching for the
@@ -274,16 +237,14 @@ def waiting(
     tool = shutil.which("parley")
 
     if tool is None:
-        return 0, 0, 0, 0
+        return 0, 0, 0, 0, False
 
-    command = [tool]
-
-    if broker:
-        command += ["--broker", broker]
-    elif project:
-        command += ["--project", project]
-
-    command += ["waiting", agent]
+    # No agent is named: `parley waiting` alone asks about the agent the
+    # repository it runs in is, in every project this machine includes it in, and
+    # adds the counts together. The registry that says so is read by the tool and
+    # never here, so there is one reading of which agent a folder is, and it is
+    # the adapter's.
+    command = [tool, "waiting"]
 
     # Bounded, because this runs in front of a person waiting for their turn to
     # start. A broker that is slow to answer must cost a moment and then be
@@ -292,25 +253,16 @@ def waiting(
     # better than one that cannot be worked in.
     #
     # File gone notices are a third count, asked for with --with-files, and work owed a fourth, with --with-owed.
-    child = dict(os.environ)
+    #
+    # Run from the repository's root, because the repository is how the tool
+    # knows which agent is meant.
+    here = str(root)
 
-    if machine:
-        child["PARLEY_MACHINE"] = machine
-
-    # Run from the repository's root, because `parley` takes a project from the
-    # repository it runs in when nothing else names one, and the one meant is this.
-    here = str(root) if root else None
-
-    # One budget for this entry, however many times it is asked, so a retry never takes the hook past its own timeout.
+    # One budget, however many times it is asked, so a retry never takes the hook past its own timeout.
     deadline = time.monotonic() + budget
 
     def ask(words: list[str]) -> subprocess.CompletedProcess[str] | None:
-        """Ask once, or give up on this entry."""
-        # **Every way one question can fail is caught here, because there are other
-        # entries after it.** A broker that accepts a connection and never answers
-        # raises TimeoutExpired; left to reach the blanket `except` at the bottom of
-        # this file it would end the run, so one project slow to answer would silence
-        # the mail in all the others.
+        """Ask once, or give up."""
         left = deadline - time.monotonic()
 
         if left <= 0:
@@ -318,36 +270,45 @@ def waiting(
 
         try:
             return subprocess.run(
-                words, capture_output=True, text=True, timeout=left, check=False, env=child, cwd=here
+                words, capture_output=True, text=True, timeout=left, check=False, cwd=here
             )
         except (subprocess.TimeoutExpired, OSError):
             return None
 
-    finished = ask(command + ["--with-files", "--with-owed"])
+    # --with-reach asks the tool to name, on a line after the counts, a project whose broker did not answer. Only asked
+    # for, because a hook older than this one reads every word the tool prints as a count (review, round 17, PR #122).
+    finished = ask(command + ["--with-files", "--with-owed", "--with-reach"])
     told = 4
 
-    # The plugin and the tool are installed apart, so a tool older than this file refuses `--with-owed` as a usage
-    # error (64). Asked again without it, within what is left of the same budget, the mail is still told; only the
-    # work owed goes unsaid.
+    # The plugin and the tool are installed apart, so a tool older than this file refuses `--with-reach`, or `--with-owed`,
+    # as a usage error (64). Asked again without each, within what is left of the same budget, the mail is still told;
+    # only what the tool does not know goes unsaid.
+    if finished is not None and finished.returncode == USAGE:
+        finished = ask(command + ["--with-files", "--with-owed"])
+
     if finished is not None and finished.returncode == USAGE:
         finished = ask(command + ["--with-files"])
         told = 3
 
     if finished is None or finished.returncode != 0:
-        return 0, 0, 0, 0
+        return 0, 0, 0, 0, False
 
     # Counts, or nothing at all: a tool answering something this cannot read must
     # not take the whole check down with it.
     try:
         # Never below nothing: a count is how many, and a tool that says less than none has said nothing usable.
-        counts = [max(0, int(count)) for count in finished.stdout.split()]
+        # The counts are the first line. A line after it names a project whose broker did not answer, so what was
+        # counted is short by that project's (review, round 16, PR #122).
+        lines = finished.stdout.splitlines()
+        counts = [max(0, int(count)) for count in (lines[0].split() if lines else [])]
+        partial = any(line.startswith("not reached:") for line in lines[1:])
 
         if len(counts) != told:
-            return 0, 0, 0, 0
+            return 0, 0, 0, 0, False
 
-        return counts[0], counts[1], counts[2], counts[3] if told == 4 else 0
+        return counts[0], counts[1], counts[2], counts[3] if told == 4 else 0, partial
     except (IndexError, ValueError):
-        return 0, 0, 0, 0
+        return 0, 0, 0, 0, False
 
 
 def tally(unread: int, owed: int, notices: int = 0) -> str:
@@ -469,9 +430,9 @@ def main() -> int:
 
     root = Path(payload.get("cwd") or os.getcwd())
 
-    entries = launches(root)
+    folder = enrolled(root)
 
-    if not entries:
+    if folder is None:
         return 0
 
     # Whether the broker is reachable is a question only asking it can answer, and `waiting` treats every failure as nothing
@@ -479,28 +440,9 @@ def main() -> int:
     # nothing, which is the right outcome for something that runs in front of a
     # person waiting for their turn to start.
     #
-    # Added across entries: a repository answering in two projects has one inbox
+    # Added across projects by the tool: an agent in two projects has one inbox
     # in each, and mail in either is mail this session has to collect.
-    unread = owed = notices = work = 0
-    deadline = time.monotonic() + BUDGET
-
-    for agent, broker, project, machine in entries:
-        left = deadline - time.monotonic()
-
-        # Bounded across the entries as well as within one, because this runs in
-        # front of a person waiting for their turn to start: three projects whose
-        # brokers are all slow would otherwise cost a full TIMEOUT each.
-        if left <= 0:
-            break
-
-        more_unread, more_owed, more_notices, more_work = waiting(
-            broker, agent, project, machine, root, min(TIMEOUT, left)
-        )
-
-        unread += more_unread
-        owed += more_owed
-        notices += more_notices
-        work += more_work
+    unread, owed, notices, work, partial = waiting(folder)
 
     # A gone notice wakes nothing (SPEC.md 9.5): it is told at the next inbox
     # check and never asks for a turn. Holding a turn open at Stop is asking for
@@ -517,6 +459,10 @@ def main() -> int:
     # Mail first, because collecting it may answer or add to the work; the work owed is told only at Stop.
     if event == "Stop" and work:
         said.append(unfinished(work, alone=not said))
+
+    # Said only beside something to say: a project not reached is not mail, and silence stays the safe direction.
+    if said and partial:
+        said.append("Not every project's broker answered, so there may be more.")
 
     if said:
         print(render(" ".join(said), event))

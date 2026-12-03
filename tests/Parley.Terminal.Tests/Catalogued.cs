@@ -8,11 +8,11 @@ namespace Parley.Terminal.Tests;
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>Two files, because 018 split what they say.</b> A catalogue entry says how to start a checkout and
-/// where, keyed by the agent's identity; what any project calls that checkout is declared by the checkout
-/// itself. A fixture that wrote only the catalogue would describe a machine that can start something
-/// nothing can name — which reads as an empty catalogue to everything that asks, so every assertion about
-/// what it offers would pass by having nothing to offer.
+/// <b>Built the way 034's Agents registry holds an agent.</b> An entry says how to start a checkout, where,
+/// what it is called and which projects it is in, keyed by the agent's identity; the checkout says only which
+/// identity it is. A fixture that left out the name or the projects would describe an entry that is not moved,
+/// which reads as an empty catalogue to everything that asks, so every assertion about what it offers would
+/// pass by having nothing to offer.
 /// </para>
 /// <para>
 /// <b>The directories have to outlive the catalogue object.</b> The names are read on demand rather than
@@ -85,10 +85,7 @@ internal sealed class Catalogued : IDisposable
                 $$"""
                 {
                   "mcpServers": {
-                    "parley-{{Project}}": {
-                      "command": "parley-mcp",
-                      "env": { "PARLEY_AGENT": {{System.Text.Json.JsonSerializer.Serialize(role)}} }
-                    }
+                    "parley": { "command": "parley-mcp" }
                   },
                   "{{LaunchConfiguration.IdentityMember}}": "{{identity}}"
                 }
@@ -98,8 +95,9 @@ internal sealed class Catalogued : IDisposable
             workspaces[role] = workspace;
 
             entries.Add(
-                $"    \"{identity}\": {{ \"command\": \"claude\", "
-                + $"\"workspace\": {System.Text.Json.JsonSerializer.Serialize(workspace)} }}");
+                $"    \"{identity}\": {{ \"name\": {System.Text.Json.JsonSerializer.Serialize(role)}, \"command\": \"claude\", "
+                + $"\"workspace\": {System.Text.Json.JsonSerializer.Serialize(workspace)}, "
+                + $"\"projects\": {{ \"{Project}\": {{}} }} }}");
         }
 
         var path = Path.Combine(_root, "node.json");

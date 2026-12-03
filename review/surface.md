@@ -10,9 +10,9 @@ Part of [the review gate](README.md).
 - Documentation that contradicts the code: SPEC, README, `docs/`, plugin commands and skills, install script output,
   `.specify/memory/constitution.md`. A doc promising a screen, a report or a guarantee nothing provides is medium.
 - A rule in CLAUDE.md that the code breaks.
-- A test that passes with its guard removed.
 
-Low: a wrong word that misleads nobody, a stale citation, a comment out of place.
+Low: a wrong word that misleads nobody, a stale citation, a comment out of place, and a missing test: a guard that no
+test catches when removed, where the code itself is right.
 
 ## How to probe
 
@@ -37,6 +37,9 @@ Low: a wrong word that misleads nobody, a stale citation, a comment out of place
   internal resume option, which nothing configures, is not a finding.
 - **A start failure is written to the node's own output**; the broker is not told and `agents()` does not show it.
 - The review rules live in this folder, not in CLAUDE.md.
+- **Missing tests are not findings** (owner, 2026-11-27, exchange #62). A guard that is right in the code but that no
+  test catches when removed is recorded as low; it does not block and does not reset a count. A test that asserts
+  something false, or a document that contradicts the code, is still medium.
 - The lows triaged in the ledger's 2026-10-29 entry as moot or by design stay that way.
 - **The terminal's key check guards against ordinary toolkit calls** (owner, 2026-11-02): a key-handling override, an
   event subscription, a key or hot-key binding on a view, a binding the surface adds to a view it owns, and an

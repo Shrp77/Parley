@@ -565,22 +565,6 @@ public sealed class Facilitator(SqliteConnection connection, BrokerOptions optio
     }
 
     /// <summary>
-    /// Agents whose first line was just accepted automatically and not yet refreshed, with the question each is for.
-    /// </summary>
-    /// <param name="cancellationToken">Cancels the read.</param>
-    /// <returns>The questions and agents.</returns>
-    public Task<IReadOnlyList<(long Question, AgentName Agent)>> RefreshDueAsync(
-        CancellationToken cancellationToken = default) =>
-        Questions.RefreshDueAsync(cancellationToken: cancellationToken);
-
-    /// <summary>Records that an agent's node was asked to refresh it, so it never is again.</summary>
-    /// <param name="question">The question the refresh was for.</param>
-    /// <param name="cancellationToken">Cancels the write.</param>
-    /// <returns>Whether it was recorded.</returns>
-    public Task<bool> RefreshSentAsync(long question, CancellationToken cancellationToken = default) =>
-        Questions.RefreshSentAsync(question, cancellationToken: cancellationToken);
-
-    /// <summary>
     /// Proposes closing the facilitator's own conversation, votes that it is done, and closes it if nobody holds work in
     /// it (SPEC.md §5.0, principle 2.8).
     /// </summary>

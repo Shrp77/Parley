@@ -10,14 +10,15 @@ Read `SPEC.md` before changing protocol behaviour. Open design questions live in
 
 ## State
 
-- Version 0.67.0, protocol 0.23, schema 11. Nothing has been released, but **live stores hold work
+- Version 0.68.2, protocol 0.24, schema 11. Nothing has been released, but **live stores hold work
   in flight and are kept**: schema 1 is fixed (`SchemaOneIsFrozenTests` pins what
   `001_initial.sql` creates), and every schema change is a new migration, `002_…` onwards, that
   upgrades a store in place and keeps its rows. A new build is installed with `install.ps1 -Force
   -Hidden`, never `-Reset`. `-Force` ends the broker and every `parley-mcp`, so every tool on a
   machine is one build: **the wire, enums and protocol still change freely**, with no
   compatibility caveats.
-- Features 019–026, 028–032 and 035–044 are merged (035–041 together in #106, 042 and 043 together in #115, 044 in #120).
+- Features 019–026, 028–032 and 035–045 are merged (035–041 together in #106, 042 and 043 together in #115, 044 in #120,
+  045 in #121).
 - Feature 035, Material 3 across the web console, is merged: `specs/035-material-3-web-ui/`, with its audit
   of every page and control in `audit.md`.
   Feature 027, session-owned delivery, is not committed yet; its plan predates the rule above and must move its schema
@@ -29,7 +30,7 @@ Read `SPEC.md` before changing protocol behaviour. Open design questions live in
   its leading bytes are checked (SPEC.md §9.5); `read_shared_file` reads a file as the person and records nothing.
 - Feature 036, the Inbox following an exchange after it is answered (In flight, Closed, follow-up, `exchange #N`
   references), is merged: `specs/036-inbox-follows-exchanges/`.
-- Feature 038, a person stopping or restarting an agent its node started (SPEC.md §11.1's fourth way an agent ends), is
+- Feature 038, a person stopping or restarting an agent its node started (SPEC.md §11.1's third way an agent ends), is
   merged: `specs/038-stop-and-restart-agents/`. The node waits for the turn; it ends a process, never work.
 - Feature 039, background work an agent starts and ends a turn with, shown as waiting on its background work (SPEC.md §11.6), is merged:
   `specs/039-background-work/`.
@@ -58,11 +59,15 @@ Read `SPEC.md` before changing protocol behaviour. Open design questions live in
   already asks, and Close without answering submits the Inbox's own Close form.
 - Feature 045, a Result handing the person things to do (`todos` on `parley_result`, each opened as an exchange from the
   agent to the person in group `todo-<N>`, shown as *to do* under Waiting on you and marked done by the person's own done
-  Result: *Mark done* on the web, Alt+d in the terminal), is on branch `045-result-todos`: `specs/045-result-todos/`. No
+  Result: *Mark done* on the web, Alt+d in the terminal), is merged (#121): `specs/045-result-todos/`. No
   migration (SPEC.md §5.3). Marking done the last thing the person owes or is owed in a conversation is their yes to a
-  closure poll there waiting on them, in the Result's transaction (SPEC.md §5.0). A to-do admission refuses never costs
+  closure poll there waiting on them, in the Result's transaction (SPEC.md §5.0). A to-do the broker refuses never costs
   the Result: the reply names it with why.
-Current plan: `specs/045-result-todos/plan.md`
+- Feature 034, project membership leaving `.mcp.json` for one Agents registry per machine that projects include agents from,
+  has passed its review gate as #122 and waits on the owner's merge (`specs/034-membership-out-of-launch-config/`). It changes
+  `node.json` and no store schema. A repository from before it is moved with `parley enroll --move`, then `--apply`, or by
+  `install.ps1 -Migrate -Yes`; the plugin's hook finds the agent through `parley waiting` with no agent.
+Current plan: `specs/034-membership-out-of-launch-config/plan.md`
 <!-- SPECKIT END -->
 - A person speaks to an agent only with a Request. An agent's row menu in the terminal has one
   ownership entry, *What this agent is responsible for* (`Alt+n`).
@@ -153,14 +158,15 @@ in §10.2 (`force_conclude` is not `conclude`) is too thin alone.
 and `DriftTests` asserts both screens bind every `BrokerClient` operation. Everything a person
 does to a deployment is the terminal's, and the web console also creates a project, enrols repositories, and retires,
 reinstates and purges agents; a project is removed or renamed only in the terminal. Renaming is two steps, removing it and naming the new one, which
-leave the conversations in the old store and every enrolled repository naming the old project until it is enrolled again.
+leave the conversations in the old store and every machine's Agents registry naming the old project until each withdraws it.
 The command line keeps `serve`, `up`, `autostart`,
 `use`, `project list`, `enroll`, `registry`, `open`, `waiting`, `files`, `web-ui` and `terminal`
 (the last two start their own tools); every other operator verb exits 64 and names the terminal.
 
 - Destructive acts need a description plus a deliberate act, usually a typed name. Retiring,
   reinstating and purging an agent are one implementation, `AgentWithdrawal` in Parley.Setup (the words, the
-  typed name, what it owes, the broker's act, then this project's launch entry and catalogue line), and the
+  typed name, what it owes, the broker's act, then this machine's inclusion of it in that one project in the Agents
+  registry, touching no repository file), and the
   terminal and the web console both call it; neither calls the broker's operation itself
   (`WithdrawingIsOneImplementationTests`). In the terminal `Retire`, `Reinstate` and `Purge` appear in exactly
   one file, which contains the typed-name prompt;
@@ -179,12 +185,14 @@ The command line keeps `serve`, `up`, `autostart`,
   field a form left out would otherwise come from the link. `FormBindingTests` holds it. One form posts elsewhere: All
   Agents' Close without answering submits the Inbox's own Close form (`asp-page="/Inbox"`), so the act and its words are
   the Inbox's; it is safe because the Inbox's `For` and `Exchange` are `[FromForm]`, so a link cannot fill them.
-- A repository may be enrolled in several projects. Its launch key in `.mcp.json` is `parley`
-  (always read) or `parley-<project>`; `LaunchKey` in Parley.Configuration is the one
-  implementation. An agent's identity is `parleyAgentId` in `.mcp.json`, and the per-machine
-  catalogue (`node.json`) is keyed by it. The name is only what is shown: the adapter reports the
-  identity on attach as a label, never authority, and an attach under a new name from the same
-  repository on the same machine renames the agent (§4.1.1).
+- Project membership belongs to the machine (§4.1.2). A repository's `.mcp.json` holds `parleyAgentId`
+  and one `parley` entry with no settings, and no surface writes a project, broker address, machine,
+  role or ownership line to a repository. Each machine's Agents registry (`node.json`) is keyed by the
+  identity and holds the agent's one name, how to start it, and its inclusions: per project, an
+  ownership line and any broker address. One adapter serves all of a checkout's projects on a machine;
+  its tools take an optional `project`, and with several, an act that names none is refused. The name is
+  only what is shown: the adapter reports the identity on attach as a label, never authority, and an
+  attach under a new name from the same repository on the same machine renames the agent (§4.1.1).
 - No surface writes a launch configuration for an agent whose machine is not this one.
 
 **Seats.** The broker provides two participants in every project, neither with a machine:
@@ -390,15 +398,18 @@ implementation detail, and needs to be argued.
   credential today (SPEC §12); this is the rule for when something does.
 - **No network bind; tunnel only.** All three gRPC services share one port, so a reachable
   port is the control plane (`Export`, `Purge`, `Start`) with no authentication
-  on the wire (§16). Brokers bind loopback. The supported remote path is an SSH port-forward
-  with `PARLEY_BROKER` pointed at the local end. A hand-edited non-loopback endpoint in
+  on the wire (§16). Brokers bind loopback. The supported remote path is an SSH port-forward:
+  an agent on the far machine is included by the tunnel's local address (`parley enroll <folder>
+  --into <project> --broker <address>`, kept in that machine's Agents registry), and
+  `PARLEY_BROKER` points the terminal and the web console at it. A hand-edited non-loopback endpoint in
   `project.json` is permitted by §16 and warned about on every broker start.
 - **A store has one broker.** `StoreLock` is taken before anything else touches the store; a
   second launcher says so and exits. The lock file is never deleted on release, only by
   `project remove --destroy`.
 - **The plugin ships no MCP server configuration.** Claude Code keeps a plugin's configuration
-  in user scope, so a bundled server would hand every repository the same `PARLEY_AGENT`. The
-  agent's name comes from the launch environment, and the whole trust model rests on that. An
+  in user scope, so a bundled server would start in every folder a person opens, enrolled or not. A
+  repository's own entry says Parley runs there, its machine's Agents registry gives the name, and the
+  whole trust model rests on that. An
   integration for another client belongs beside `plugins/parley`, not inside `src`.
 
 ## Behaviours worth knowing
@@ -416,15 +427,21 @@ Decided and built. The reasoning is in `SPEC.md`, the feature's `research.md` an
   clean.
 - **Project files are written atomically** (rename), preserving unknown keys, byte-order mark
   and line endings, and refusing when anything was left out of a read. That is `project.json` and
-  `settings.json`, through `ProjectFolder.Commit`; `.mcp.json`, `node.json` and `ports.json` have
-  their own writers, which keep unknown keys but write the platform's line ending. A fix that relaxes a
+  `settings.json`, through `ProjectFolder.Commit`; `node.json` is written by
+  `Enrolment.OverwriteRegistryAsync` and by the move's atomic replace, both keeping unknown keys, the byte-order
+  mark and the line endings, and both refusing a result over 1 MiB (`Enrolment.RefuseTooLarge`) before anything is
+  written. `.mcp.json` has two writers, both keeping unknown keys: enrolment writes in place, only when its plan
+  changes something, with the platform's line ending and no byte-order mark; the move replaces the file whole,
+  keeping its line endings, byte-order mark and mode. `ports.json` keeps unknown keys and writes the platform's
+  line ending. A fix that relaxes a
   reader must be checked against every writer that reads through it.
 - **Message payloads are inert data** (§13). Addressing is never parsed out of a payload: an
   `@agent` completion is a chip recorded beside the text and removed at the send. An ownership
   discussion is recognised by its conversation identifier, never by a marker in a payload.
-- **Accepting an ownership line writes `PARLEY_OWNS` to the repository's `.mcp.json` first,
-  then records it** (`record_ownership`). It never writes `agents.owns`, which is filled from
-  the launch environment on attach, so *pending* is a comparison of two observations.
+- **Accepting an ownership line writes it to this machine's inclusion in the Agents registry first,
+  then records it** (`record_ownership`). With no inclusion it creates none and says so. It never
+  writes `agents.owns`, which is filled from the registry on attach, so *pending* is a comparison of
+  two observations.
 - **Turns.** The node reports each turn's start and end (`Nodes.ReportTurn`). Running turns
   live in the broker's memory, not a table. An older node reads as *unknown*, never *stopped*.
   A permission-refused stop is flagged at once.

@@ -1,0 +1,131 @@
+using Microsoft.Data.Sqlite;
+using Parley.Configuration;
+using Parley.Core;
+using Parley.Setup;
+using Parley.Store;
+using Xunit;
+
+namespace Parley.Cli.Tests;
+
+/// <summary>
+/// Including a checkout in a project this machine reaches only by address (feature 034, US4, T048; quickstart §5 step 1):
+/// the broker at that address must say it is that project, by its person's seat, before anything is recorded (FR-016).
+/// </summary>
+/// <remarks>
+/// Run through <c>parley enroll</c>'s own command, in process, against a loopback broker, which serves a project named
+/// <c>test</c>. The machine describes no project at all, as a server that only runs agents does.
+/// </remarks>
+[Integration]
+public sealed class EnrolByAddressTests : IAsyncDisposable
+{
+    private readonly SqliteConnection _store = ParleyDatabase.OpenInMemory();
+    private readonly LoopbackOperator _broker;
+    private readonly string _root = Path.Combine(Path.GetTempPath(), "parley-enrol-by-address-" + Path.GetRandomFileName());
+
+    public EnrolByAddressTests()
+    {
+        _broker = LoopbackOperator.Start(_store);
+        _ = Directory.CreateDirectory(_root);
+    }
+
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    private string Registry => Path.Combine(_root, NodeCatalogue.DefaultFileName);
+
+    public async ValueTask DisposeAsync()
+    {
+        await _broker.DisposeAsync().ConfigureAwait(false);
+        _store.Dispose();
+
+        try
+        {
+            Directory.Delete(_root, recursive: true);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+        }
+    }
+
+    [Fact]
+    public async Task A_broker_that_serves_another_project_is_refused_and_nothing_is_recorded()
+    {
+        var checkout = Checkout("orders");
+
+        var (code, _, error) = await EnrollAsync(checkout, "--into", "acme", _broker.Address);
+
+        Assert.NotEqual(0, code);
+        Assert.Contains("serves 'test', not 'acme'", error, StringComparison.Ordinal);
+        Assert.False(File.Exists(Registry), "the registry was written for a refused address");
+        Assert.False(File.Exists(Path.Combine(checkout, ".mcp.json")), "the repository was written for a refused address");
+    }
+
+    [Fact]
+    public async Task The_project_that_broker_serves_is_included_with_its_address()
+    {
+        var checkout = Checkout("orders");
+
+        var (code, output, error) = await EnrollAsync(checkout, "--into", "test", _broker.Address);
+
+        Assert.True(code == 0, output + error);
+
+        Assert.True(NodeCatalogue.TryReadFrom(Registry, out var registry, out var problem), problem);
+        var identity = Assert.Single(registry.Identities);
+        var inclusion = Assert.Single(registry.ProjectsOf(identity));
+
+        Assert.Equal("test", inclusion.Key);
+        Assert.Equal(_broker.Address, inclusion.Value.Broker);
+    }
+
+    [Fact]
+    public async Task An_address_for_a_project_this_machine_describes_is_refused()
+    {
+        var checkout = Checkout("orders");
+        IReadOnlyList<ProjectSettings> described =
+            [new(ProjectName.Create("test"), Path.Combine(_root, "test.db"), _broker.Address, null)];
+
+        var (code, _, error) = await EnrollAsync(checkout, "--into", "test", _broker.Address, described);
+
+        Assert.NotEqual(0, code);
+        Assert.Contains("Leave out --broker", error, StringComparison.Ordinal);
+        Assert.False(File.Exists(Registry));
+    }
+
+    [Fact]
+    public async Task An_address_with_no_project_named_is_refused()
+    {
+        var (code, _, error) = await EnrollAsync(Checkout("orders"), null, null, _broker.Address);
+
+        Assert.Equal(64, code);
+        Assert.Contains("goes with --into", error, StringComparison.Ordinal);
+    }
+
+    private string Checkout(string name)
+    {
+        var path = Path.Combine(_root, name);
+
+        Directory.CreateDirectory(Path.Combine(path, ".git"));
+
+        return path;
+    }
+
+    private async Task<(int Code, string Out, string Error)> EnrollAsync(
+        string checkout, string? option, string? project, string broker, IReadOnlyList<ProjectSettings>? described = null)
+    {
+        var output = new StringWriter();
+        var error = new StringWriter();
+        string[] arguments = option is null ? [checkout] : [checkout, option, project!];
+
+        var code = await EnrollCommand.RunAsync(
+            arguments,
+            selectAll: null,
+            new Resolved(Registry, ValueSource.Argument),
+            output,
+            error,
+            Ct,
+            described ?? [],
+            _root,
+            broker: broker);
+
+        return (code, output.ToString(), error.ToString());
+    }
+}

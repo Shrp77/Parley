@@ -1,3 +1,4 @@
+using Parley.Core;
 using Parley.Setup;
 using System.Text.Json.Nodes;
 using Xunit;
@@ -87,57 +88,50 @@ public sealed class DocumentedClaimsTests : IDisposable
             await File.ReadAllTextAsync(LaunchFile, TestContext.Current.CancellationToken))!["mcpServers"]!;
 
     [Fact]
-    public async Task A_legacy_entry_is_read_and_never_renamed_in_place()
+    public async Task A_file_from_before_the_registry_is_refused_and_left_as_it_was()
     {
-        // `LaunchKey`: "Reading it is permanent; it is never renamed in place, because the key is a
-        // component of every tool name the agent behind it already sees." Renaming would edit an
-        // agent's vocabulary — `mcp__parley__parley_request` becomes `mcp__parley-alpha__parley_request` — to
-        // change nothing, which is a cost not worth paying.
-        await File.WriteAllTextAsync(
-            LaunchFile,
-            new JsonObject
+        // `EnrollmentPlan.Describe`: "A file from before the registry is refused rather than tidied ... rewriting the
+        // file here would drop them, and nothing would say so." An entry naming its agent is such a file.
+        var old = new JsonObject
+        {
+            ["mcpServers"] = new JsonObject
             {
-                ["mcpServers"] = new JsonObject
+                ["parley"] = new JsonObject
                 {
-                    ["parley"] = new JsonObject
-                    {
-                        ["command"] = EnrollmentPlan.AdapterCommand,
-                        ["env"] = new JsonObject { ["PARLEY_AGENT"] = "orders" },
-                    },
+                    ["command"] = EnrollmentPlan.AdapterCommand,
+                    ["env"] = new JsonObject { ["PARLEY_AGENT"] = "orders" },
                 },
-            }.ToJsonString(),
-            TestContext.Current.CancellationToken);
+            },
+        }.ToJsonString();
 
-        await EnrolAsync("alpha");
+        await File.WriteAllTextAsync(LaunchFile, old, TestContext.Current.CancellationToken);
 
-        var servers = await ServersAsync();
+        var refused = await Assert.ThrowsAsync<InvalidDataException>(() => EnrolAsync("alpha"));
 
-        // Re-pointed in place under the key it already had, rather than renamed to `parley-alpha`.
-        Assert.True(servers.ContainsKey("parley"), "the legacy key was renamed");
-        Assert.Equal("alpha", servers["parley"]!["env"]![EnrollmentPlan.ProjectVariable]!.GetValue<string>());
+        Assert.Contains("parley enroll --move", refused.Message, StringComparison.Ordinal);
+        Assert.Equal(old, await File.ReadAllTextAsync(LaunchFile, TestContext.Current.CancellationToken));
     }
 
     [Fact]
     public async Task Withdrawing_never_touches_the_standing_instructions()
     {
-        // `Enrolment`'s class doc: "withdrawing never touches it at all ... and says so rather than
-        // leaving somebody to wonder". Both halves — the file byte for byte, and the sentence.
+        // `Enrolment`'s class doc: "withdrawing never touches it at all ... and says the repository is as it was". Both
+        // halves: the files byte for byte, and the sentence.
         await EnrolAsync("alpha");
 
         var before = await File.ReadAllTextAsync(Instructions, TestContext.Current.CancellationToken);
+        var launch = await File.ReadAllTextAsync(LaunchFile, TestContext.Current.CancellationToken);
 
         var outcome = await Enrolment.WithdrawAsync(
-            Workspace, "orders", "alpha", Path.Combine(_root, "node.json"),
+            Path.Combine(_root, "node.json"), "alpha", AgentName.Create("orders@" + MachineName.Current),
             TestContext.Current.CancellationToken);
 
-        Assert.Equal(
-            before,
-            await ReadInstructionsAsync());
+        Assert.Equal(before, await ReadInstructionsAsync());
+        Assert.Equal(launch, await File.ReadAllTextAsync(LaunchFile, TestContext.Current.CancellationToken));
 
         Assert.Contains(
             outcome.Notes,
-            note => note.Contains("instructions", StringComparison.OrdinalIgnoreCase)
-                    && note.Contains("untouched", StringComparison.OrdinalIgnoreCase));
+            note => note.Contains("its repository are as they were", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -153,16 +147,17 @@ public sealed class DocumentedClaimsTests : IDisposable
             {
                 ["mcpServers"] = new JsonObject
                 {
-                    ["parley-alpha"] = new JsonObject { ["command"] = EnrollmentPlan.AdapterCommand },
+                    ["parley"] = new JsonObject { ["command"] = EnrollmentPlan.AdapterCommand },
                 },
             }.ToJsonString(),
             TestContext.Current.CancellationToken);
 
         await EnrolAsync("alpha");
 
-        Assert.Equal(
-            "orders",
-            (await ServersAsync())["parley-alpha"]!["env"]![EnrollmentPlan.AgentVariable]!.GetValue<string>());
+        // Kept as it was, with only the identity added beside it: the entry is already the one this writes.
+        Assert.True(JsonNode.DeepEquals(
+            new JsonObject { ["command"] = EnrollmentPlan.AdapterCommand },
+            (await ServersAsync())["parley"]));
     }
 
     [Fact]

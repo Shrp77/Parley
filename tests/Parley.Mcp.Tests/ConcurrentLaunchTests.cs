@@ -141,15 +141,24 @@ public sealed class ConcurrentLaunchTests : IDisposable
         return Path.Combine(root.FullName, "src", "Parley.Mcp", "bin", configuration, framework);
     }
 
-    private static Process Launch(
-        (string FileName, string? Argument) server, string broker, string agent)
+    /// <summary>Starts one adapter in its checkout, on a machine whose registry is the rig's.</summary>
+    /// <param name="server">The binary.</param>
+    /// <param name="rig">The machine.</param>
+    /// <param name="checkout">The checkout's folder.</param>
+    /// <returns>The process.</returns>
+    /// <remarks>
+    /// Every <c>PARLEY_</c> variable this process inherited is cleared first, so a developer's own registry is never
+    /// read, and only the rig's root and registry are named.
+    /// </remarks>
+    internal static Process Launch((string FileName, string? Argument) server, RegistryRig rig, string checkout)
     {
         var start = new ProcessStartInfo(server.FileName)
         {
             RedirectStandardInput = true,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
-            UseShellExecute = false
+            UseShellExecute = false,
+            WorkingDirectory = checkout
         };
 
         if (server.Argument is { } argument)
@@ -157,15 +166,14 @@ public sealed class ConcurrentLaunchTests : IDisposable
             start.ArgumentList.Add(argument);
         }
 
-        start.Environment[ServerOptions.BrokerVariable] = broker;
-        start.Environment[ServerOptions.AgentVariable] = agent;
+        foreach (var inherited in start.Environment.Keys.Where(key => key.StartsWith("PARLEY_", StringComparison.Ordinal)).ToList())
+        {
+            start.Environment.Remove(inherited);
+        }
 
-        // Set so that the launch actually writes it. Registration is an insert that does nothing
-        // when the name is known, but the ownership statement is refreshed on every start — so
-        // this is a second write in the start-up path, and the whole point of this test is that
-        // six of them at once against a new file all come up. Left unset, the update would run
-        // with nothing to change and the contention it can cause would go untested.
-        start.Environment[ServerOptions.OwnsVariable] = $"Everything to do with {agent}.";
+        start.Environment[Parley.Configuration.NodeCatalogue.PathVariable] = rig.Registry;
+        start.Environment[Parley.Configuration.ProjectManifest.PathVariable] = rig.Root;
+        start.Environment[Parley.Core.MachineName.Variable] = TestMachine.Name;
 
         return Process.Start(start)!;
     }
@@ -174,6 +182,15 @@ public sealed class ConcurrentLaunchTests : IDisposable
     public async Task Every_server_attaching_at_once_comes_up()
     {
         var server = ServerBinary();
+        using var rig = new RegistryRig();
+        var checkouts = Enumerable.Range(0, Servers)
+            .Select(i => (Role: $"repo-{i}", Checkout: rig.Checkout($"repo-{i}")))
+            .ToList();
+
+        foreach (var (role, (folder, identity)) in checkouts)
+        {
+            rig.Enrol(identity, role, folder);
+        }
 
         for (var round = 0; round < Rounds; round++)
         {
@@ -184,12 +201,37 @@ public sealed class ConcurrentLaunchTests : IDisposable
             var endpoint = broker.Addresses[0];
             var processes = new List<(string Agent, Process Process)>();
 
+            // A line for each, so that the attach actually writes it. Registration is an insert that does nothing when the
+            // name is known, but the ownership statement is refreshed on every attach — so this is a second write in the
+            // start-up path, and the whole point of this test is that six of them at once against a new file all come up.
+            foreach (var (role, (_, identity)) in checkouts)
+            {
+                rig.Include(identity, "test", endpoint, $"Everything to do with {role}.");
+            }
+
             try
             {
-                for (var i = 0; i < Servers; i++)
+                foreach (var (role, (folder, _)) in checkouts)
                 {
-                    processes.Add(($"repo-{i}", Launch(server, endpoint, $"repo-{i}")));
+                    processes.Add((role, Launch(server, rig, folder)));
                 }
+
+                // An adapter whose broker refused it still runs, so coming up is read from the broker: every one attached.
+                var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(30);
+
+                while (processes.Any(p => broker.Runtime.SessionsFor(Parley.Core.AgentName.Create(p.Agent + "@" + TestMachine.Name)) == 0)
+                       && processes.All(p => !p.Process.HasExited)
+                       && DateTime.UtcNow < deadline)
+                {
+                    await Task.Delay(50, TestContext.Current.CancellationToken);
+                }
+
+                var absent = processes
+                    .Where(p => broker.Runtime.SessionsFor(Parley.Core.AgentName.Create(p.Agent + "@" + TestMachine.Name)) == 0)
+                    .Select(p => p.Agent)
+                    .ToList();
+
+                Assert.True(absent.Count == 0, $"round {round}: never attached: {string.Join(", ", absent)}");
 
                 // Stdin is closed rather than the process being waited on, because a server
                 // that got past start-up serves until its client closes the pipe and would

@@ -80,8 +80,8 @@ public sealed record InvocationCommand(
     /// <remarks>
     /// <para>
     /// Supplied by the fleet from the registry rather than written into each launch
-    /// configuration. The name already exists there as <c>PARLEY_AGENT</c>, and a second copy in
-    /// a <c>-n</c> flag beside it is a copy that can disagree — at which point the session
+    /// configuration. The name already exists in this machine's Agents registry, and a second copy in
+    /// a <c>-n</c> flag elsewhere is a copy that can disagree — at which point the session
     /// listing names one agent and the protocol names another, and the listing is the one a
     /// person reads.
     /// </para>

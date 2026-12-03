@@ -98,6 +98,20 @@ public static class NodeCommand
     /// refuses still ends it, because retrying cannot fix that, except that a second node may only be this machine's last
     /// connection, which clears.
     /// </param>
+    /// <param name="onlyAt">
+    /// The broker address this node joins <paramref name="project"/> at, when a person gave both (`up --project`
+    /// with `--broker`): only agents whose inclusion there records that address are announced, and the others are named.
+    /// Null for every other node.
+    /// </param>
+    /// <param name="ownAddress">
+    /// Where this machine's own description of <paramref name="project"/> says its broker is, which an inclusion recording
+    /// no address is reached at, when <paramref name="onlyAt"/> is given; null when this machine does not describe it.
+    /// </param>
+    /// <param name="waitForRegistry">
+    /// Whether an unreadable registry at the start is waited for rather than the end of this node: true for a loop run
+    /// unattended (each of <c>MachineNode</c>'s, which must never end for this reason); <paramref name="keepTrying"/> means
+    /// the same.
+    /// </param>
     public static async Task<int> RunAsync(
         GrpcChannel channel,
         string endpoint,
@@ -106,22 +120,58 @@ public static class NodeCommand
         string? project = null,
         ConcurrentDictionary<AgentIdentity, ResidentAgent>? residents = null,
         CancellationToken cancellationToken = default,
-        bool keepTrying = false)
+        bool keepTrying = false,
+        string? onlyAt = null,
+        string? ownAddress = null,
+        bool waitForRegistry = false)
     {
         ArgumentNullException.ThrowIfNull(channel);
         ArgumentException.ThrowIfNullOrWhiteSpace(catalogueFile);
         ArgumentNullException.ThrowIfNull(output);
 
-        NodeCatalogue catalogue;
+        // **One rule for an unreadable registry at the start** (SPEC.md §4.1.2; review, rounds 6 and 7, PR #122). A node a
+        // person typed without --keep-trying stops, saying which file and why. One that keeps trying, or runs unattended,
+        // never ends for it: it says so once, offers nothing, and joins as soon as the file reads. Treated as empty, the node
+        // joined saying "Can start: nothing"; stopped unconditionally, a loop restarted while the file was broken never came
+        // back.
+        if (!NodeCatalogue.TryReadFrom(catalogueFile, out var catalogue, out var unreadable))
+        {
+            if (!keepTrying && !waitForRegistry)
+            {
+                await output.WriteLineAsync(
+                    $"This machine's Agents registry, {Inert.Line(catalogueFile)}, could not be read, so this node starts "
+                    + $"nothing and stops: {Inert.Line(unreadable)} Fix the file and start it again.").ConfigureAwait(false);
 
-        try
-        {
-            catalogue = NodeCatalogue.ReadFrom(catalogueFile);
+                return Config;
+            }
+
+            await output.WriteLineAsync(
+                $"This machine's Agents registry, {Inert.Line(catalogueFile)}, could not be read: {Inert.Line(unreadable)} "
+                + "This node offers nothing until it reads, and joins then.").ConfigureAwait(false);
+
+            do
+            {
+                await Task.Delay(ServeCommand.WatchInterval, cancellationToken).ConfigureAwait(false);
+            }
+            while (!NodeCatalogue.TryReadFrom(catalogueFile, out catalogue, out _));
+
+            await output.WriteLineAsync($"{Inert.Line(catalogueFile)} reads again.").ConfigureAwait(false);
         }
-        catch (InvalidOperationException exception)
+
+        // A project joined at an address given: only the agents the registry reaches there (NodeCatalogue.OnlyAt), and the
+        // rest named once, so a person can see why an agent of that project is not offered.
+        if (onlyAt is not null && project is not null)
         {
-            await output.WriteLineAsync(exception.Message).ConfigureAwait(false);
-            return Config;
+            var elsewhere = catalogue.ElsewhereIn(project, onlyAt, ownAddress);
+
+            if (elsewhere.Count > 0)
+            {
+                await output.WriteLineAsync(
+                    $"Not offered at {Inert.Line(onlyAt)}, because this machine reaches {Inert.Line(project)} for them at "
+                    + $"another address, or at none: {Inert.Line(string.Join(", ", elsewhere))}.").ConfigureAwait(false);
+            }
+
+            catalogue = catalogue.OnlyAt(project, onlyAt, ownAddress);
         }
 
         var nodes = new Wire.Nodes.NodesClient(channel);
@@ -186,10 +236,10 @@ public static class NodeCommand
                     ReportsTurns = true,
                 };
 
-                // **What this node can start for this project, which the repositories decide.**
-                // A catalogue entry says how to start a checkout and nothing about projects; each catalogued
-                // workspace declares what it answers to, and a name two of them claim is announced by
-                // neither.
+                // **What this node can start for this project, which this machine's Agents registry decides.**
+                // Each entry names the agent and the projects it is included in (SPEC.md §4.1.2), and a name two
+                // entries claim is announced by neither. A project joined at an address a person gave has already
+                // been narrowed to the inclusions that record it (OnlyAt).
                 var announceable = catalogue.Announceable(project);
 
                 request.StartableRoles.AddRange(announceable.Names);
@@ -203,7 +253,7 @@ public static class NodeCommand
                 using var rejoining = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
 
                 var watcher = WatchAsync(
-                    catalogueFile, project, announceable.Names, output, rejoining, watching.Token);
+                    catalogueFile, project, announceable.Names, output, rejoining, watching.Token, onlyAt, ownAddress);
                 var refused = false;
                 var lost = false;
 
@@ -222,7 +272,8 @@ public static class NodeCommand
                             case Wire.NodeCommand.CommandOneofCase.Joined:
                                 refusals = 0;
                                 await ReportJoinedAsync(
-                                    command.Joined, catalogue, project, catalogueFile, endpoint, output)
+                                    command.Joined, catalogue, project, catalogueFile, endpoint, output,
+                                    atAddress: onlyAt is not null && project is not null)
                                     .ConfigureAwait(false);
 
                                 // Before any command: a broker that restarted must know these are Parley's when they
@@ -274,17 +325,10 @@ public static class NodeCommand
                                     .ConfigureAwait(false);
                                 break;
 
-                            case Wire.NodeCommand.CommandOneofCase.Refresh:
-                                await RefreshAsync(
-                                    command.Refresh, catalogue, project, residents, output, cancellationToken,
-                                    new TurnReporter(nodes, request.Machine, output))
-                                    .ConfigureAwait(false);
-                                break;
-
                             case Wire.NodeCommand.CommandOneofCase.Stop:
                                 await StopAsync(
                                     command.Stop, catalogue, project, residents, output, cancellationToken,
-                                    new TurnReporter(nodes, request.Machine, output))
+                                    new TurnReporter(nodes, request.Machine, output), catalogueFile)
                                     .ConfigureAwait(false);
                                 break;
 
@@ -428,6 +472,8 @@ public static class NodeCommand
     /// <param name="output">Where to report a file it could not read.</param>
     /// <param name="rejoining">Cancelled to end the current stream when the roles have changed.</param>
     /// <param name="cancellationToken">Stops the watch.</param>
+    /// <param name="onlyAt">The address a project was joined at by a person, whose view of the registry is kept, or null.</param>
+    /// <param name="ownAddress">Where this machine's own description of the project says its broker is, or null.</param>
     /// <returns>The catalogue to rejoin with, or null when nothing asked for one.</returns>
     /// <remarks>
     /// <para>
@@ -449,7 +495,9 @@ public static class NodeCommand
         IReadOnlyCollection<string> announced,
         TextWriter output,
         CancellationTokenSource rejoining,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        string? onlyAt = null,
+        string? ownAddress = null)
     {
         var complained = false;
 
@@ -479,6 +527,11 @@ public static class NodeCommand
             }
 
             complained = false;
+
+            if (onlyAt is not null && project is not null)
+            {
+                next = next.OnlyAt(project, onlyAt, ownAddress);
+            }
 
             // **Compared on what would be announced, not on what the file holds.** The catalogue is keyed
             // by identity and the names come from the repositories, so an entry repointed at a different
@@ -543,6 +596,7 @@ public static class NodeCommand
     /// <param name="project">The project this node serves, or null to accept every claim.</param>
     /// <param name="endpoint">Where the broker is.</param>
     /// <param name="output">Where to report.</param>
+    /// <param name="atAddress">Whether the project was joined at an address a person gave, so nothing offered means none reached there.</param>
     /// <returns>A task that completes when it has been reported.</returns>
     /// <remarks>
     /// <para>
@@ -555,7 +609,8 @@ public static class NodeCommand
     /// <b>"nothing" names the file it read.</b> An absent catalogue and an empty one are both
     /// legitimate and produce the same word, so without the path the one failure this cannot
     /// otherwise distinguish — a supervisor started somewhere the file is not — reads exactly
-    /// like a machine nobody has listed any agents on yet.
+    /// like a machine nobody has listed any agents on yet. A project joined at an address a person gave says instead that
+    /// nothing is reached there: the file may hold that project's agents at other addresses (review, round 7, PR #122).
     /// </para>
     /// </remarks>
     internal static async Task ReportJoinedAsync(
@@ -564,12 +619,15 @@ public static class NodeCommand
         string? project,
         string catalogueFile,
         string endpoint,
-        TextWriter output)
+        TextWriter output,
+        bool atAddress = false)
     {
         var announceable = catalogue.Announceable(project);
 
         var startable = announceable.Names.Count == 0
-            ? string.Create(CultureInfo.InvariantCulture, $"nothing (no agents in {catalogueFile})")
+            ? atAddress
+                ? "nothing reached at this address"
+                : string.Create(CultureInfo.InvariantCulture, $"nothing (no agents in {catalogueFile})")
             : Inert.Line(string.Join(", ", announceable.Names));
 
         await output.WriteLineAsync(string.Create(
@@ -591,8 +649,8 @@ public static class NodeCommand
         foreach (var unread in announceable.Unread)
         {
             await output.WriteLineAsync(
-                $"  {Inert.Line(unread.Workspace)}: its launch configuration could not be read, so nothing it answers "
-                + $"to is offered. {Inert.Line(unread.Problem)}")
+                $"  {Inert.Line(unread.Workspace ?? unread.Identity.ToString())}: its entry in this machine's Agents "
+                + $"registry cannot be used, so it is not offered. {Inert.Line(unread.Problem)}")
                 .ConfigureAwait(false);
         }
 
@@ -738,7 +796,7 @@ public static class NodeCommand
                     // **Being stopped, and not gone yet.** Its input is closed, so a turn given to it now comes back as a
                     // process that died, and the stop then starts nothing: the broker was told the agent was started and
                     // nothing ran. The stop is told a start is wanted and makes it once the process has gone
-                    // (RefreshWhenIdleAsync), under this same gate, so the two cannot miss each other.
+                    // (EndWhenIdleAsync), under this same gate, so the two cannot miss each other.
                     existing.StartAskedWhileStopping = true;
 
                     await output.WriteLineAsync(
@@ -1368,46 +1426,6 @@ public static class NodeCommand
             ? ", reason " + label
             : string.Empty;
 
-    /// <summary>
-    /// Restarts an agent this node started, once its turn is over, so it reads its launch configuration afresh (SPEC.md
-    /// §11.1's fourth way a resident ends).
-    /// </summary>
-    /// <param name="refresh">Which agent, and why.</param>
-    /// <param name="catalogue">What this machine can start, which is what resolves a name.</param>
-    /// <param name="project">The project this node serves, or null to accept every claim.</param>
-    /// <param name="residents">The agents running here.</param>
-    /// <param name="output">Where to report.</param>
-    /// <param name="cancellationToken">Stops the node, and with it the wait.</param>
-    /// <param name="reporter">Reports the restarted agent's first turn to the broker, when there is a broker to tell.</param>
-    /// <returns>A task that completes once the refresh has been handed off.</returns>
-    /// <remarks>
-    /// <para>
-    /// <b>Only an agent this node started.</b> One attached from somebody's editor window is not this machine's to stop,
-    /// and it is told so in the log rather than stopped: its line waits for its next start on its own.
-    /// </para>
-    /// <para>
-    /// <b>The wait for the turn happens off this loop</b>, as a turn does (<see cref="DispatchTurn"/>). A refresh waiting
-    /// inline for a long turn would hold every other command to this node behind it — a start or another
-    /// agent's turn. Replacing the process happens under <see cref="Residency"/>, as a start does, so a start racing it
-    /// cannot leave two processes for one checkout.
-    /// </para>
-    /// </remarks>
-    internal static async Task RefreshAsync(
-        Wire.RefreshAgent refresh,
-        NodeCatalogue catalogue,
-        string? project,
-        ConcurrentDictionary<AgentIdentity, ResidentAgent> residents,
-        TextWriter output,
-        CancellationToken cancellationToken,
-        TurnReporter? reporter = null)
-    {
-        ArgumentNullException.ThrowIfNull(refresh);
-
-        await ReplaceWhenIdleAsync(
-            refresh.Agent, refresh.Identity, Ending.Refresh, catalogue, project, residents, output, cancellationToken,
-            reporter).ConfigureAwait(false);
-    }
-
     /// <summary>Stops an agent this node started once its turn is over, as a person asked, and restarts it if asked to.</summary>
     /// <param name="stop">The command.</param>
     /// <param name="catalogue">What this machine can start, which is what resolves a name.</param>
@@ -1416,12 +1434,21 @@ public static class NodeCommand
     /// <param name="output">Where to report.</param>
     /// <param name="cancellationToken">Stops the node, and with it the wait.</param>
     /// <param name="reporter">Reports a restarted agent's first turn to the broker, when there is a broker to tell.</param>
+    /// <param name="catalogueFile">
+    /// The registry this node reads, which a restart reads again so it starts the entry as it is now; null to start what
+    /// <paramref name="catalogue"/> says.
+    /// </param>
     /// <returns>A task that completes once the stop has been handed off.</returns>
     /// <remarks>
     /// <para>
-    /// <b>A person's, where a refresh is the broker's</b> (SPEC.md §11.1), and the same mechanism: wait for the turn
-    /// lock off this loop, then end the process under <see cref="Residency"/>. A turn is bounded by the node's patience,
-    /// so the wait is too.
+    /// <b>Only an agent this node started</b> (SPEC.md §11.1). One attached from somebody's editor window is not this
+    /// machine's to stop, and it is told so in the log rather than stopped.
+    /// </para>
+    /// <para>
+    /// <b>The wait for the turn happens off this loop</b>, as a turn does (<see cref="DispatchTurn"/>). A stop waiting
+    /// inline for a long turn would hold every other command to this node behind it, a start or another agent's turn. The
+    /// process is ended under <see cref="Residency"/>, as a start is made, so a start racing a restart cannot leave two
+    /// processes for one checkout. A turn is bounded by the node's patience, so the wait is too.
     /// </para>
     /// <para>
     /// <b>A stop starts nothing of its own.</b> The next work for the agent starts it again through the ordinary start,
@@ -1435,13 +1462,14 @@ public static class NodeCommand
         ConcurrentDictionary<AgentIdentity, ResidentAgent> residents,
         TextWriter output,
         CancellationToken cancellationToken,
-        TurnReporter? reporter = null)
+        TurnReporter? reporter = null,
+        string? catalogueFile = null)
     {
         ArgumentNullException.ThrowIfNull(stop);
 
         await ReplaceWhenIdleAsync(
             stop.Agent, stop.Identity, stop.Restart ? Ending.Restart : Ending.Stop, catalogue, project, residents, output,
-            cancellationToken, reporter).ConfigureAwait(false);
+            cancellationToken, reporter, catalogueFile).ConfigureAwait(false);
     }
 
     /// <summary>Ends a process a node that is gone left running, which a person asked for (SPEC.md §11.1).</summary>
@@ -1535,7 +1563,7 @@ public static class NodeCommand
         }
     }
 
-    /// <summary>Finds the resident a refresh, restart or stop is for, and hands its ending off the loop.</summary>
+    /// <summary>Finds the resident a restart or stop is for, and hands its ending off the loop.</summary>
     /// <param name="named">The agent's name, as the wire carried it.</param>
     /// <param name="identityText">Its identity, as the wire carried it, or empty.</param>
     /// <param name="ending">What the ending is for.</param>
@@ -1545,6 +1573,7 @@ public static class NodeCommand
     /// <param name="output">Where to report.</param>
     /// <param name="cancellationToken">Stops the node, and with it the wait.</param>
     /// <param name="reporter">Reports a restarted agent's first turn to the broker, when there is a broker to tell.</param>
+    /// <param name="catalogueFile">The registry, read again for a restart, or null.</param>
     /// <returns>A task that completes once the ending has been handed off.</returns>
     private static async Task ReplaceWhenIdleAsync(
         string named,
@@ -1555,7 +1584,8 @@ public static class NodeCommand
         ConcurrentDictionary<AgentIdentity, ResidentAgent> residents,
         TextWriter output,
         CancellationToken cancellationToken,
-        TurnReporter? reporter)
+        TurnReporter? reporter,
+        string? catalogueFile)
     {
         ArgumentNullException.ThrowIfNull(catalogue);
         ArgumentNullException.ThrowIfNull(residents);
@@ -1568,12 +1598,12 @@ public static class NodeCommand
         }
 
         // **The last ending asked of a resident is the one done** (review, lens 1 run C on Linux: a person's stop then restart,
-        // restart then stop, or a refresh then a stop, during one turn, kept the first and dropped the second without a word).
+        // or restart then stop, during one turn, kept the first and dropped the second without a word).
         // One waiter per resident: a later ending only replaces what it will do, read under the same gate the waiter takes,
         // so the two cannot miss each other, and a process that has already exited but not yet been taken still counts.
         string? said = null;
         ResidentAgent? resident = null;
-        var asker = new Asker(agent, catalogue, output, reporter, cancellationToken);
+        var asker = new Asker(agent, catalogue, output, reporter, cancellationToken, catalogueFile);
 
         await Residency.WaitAsync(cancellationToken).ConfigureAwait(false);
 
@@ -1605,23 +1635,23 @@ public static class NodeCommand
             return;
         }
 
-        _ = Observed(RefreshWhenIdleAsync(identity, resident, ending, asker, residents));
+        _ = Observed(EndWhenIdleAsync(identity, resident, ending, asker, residents));
     }
 
     /// <summary>Awaits an ending's waiter that nothing else awaits.</summary>
-    /// <param name="refreshing">The waiter.</param>
+    /// <param name="ending">The waiter.</param>
     /// <returns>A task that completes when the waiter has, whatever it threw.</returns>
 #pragma warning disable CA1031 // Do not catch general exception types
-    private static async Task Observed(Task refreshing)
+    private static async Task Observed(Task ending)
     {
         try
         {
-            await refreshing.ConfigureAwait(false);
+            await ending.ConfigureAwait(false);
         }
         catch
         {
             // The same boundary DispatchTurn's Observe is, for the same reason: nothing awaits this, and a node must
-            // not be taken off the air by the reporting of one agent's refresh.
+            // not be taken off the air by the reporting of one agent's stop or restart.
         }
     }
 #pragma warning restore CA1031
@@ -1632,6 +1662,7 @@ public static class NodeCommand
     /// <param name="Output">Where that node reports.</param>
     /// <param name="Reporter">Reports a restarted agent's first turn to that node's broker, when there is one to tell.</param>
     /// <param name="Token">Stops that node.</param>
+    /// <param name="CatalogueFile">The registry that node reads, read again when the ending restarts, or null to use <paramref name="Catalogue"/>.</param>
     /// <remarks>
     /// <b>One residents table serves every project <c>parley serve</c> runs, each with its own node loop</b>, so the asker
     /// of the ending a waiter does need not be the one whose loop started the waiter. The waiter does the ending in its
@@ -1643,7 +1674,8 @@ public static class NodeCommand
         NodeCatalogue Catalogue,
         TextWriter Output,
         TurnReporter? Reporter,
-        CancellationToken Token);
+        CancellationToken Token,
+        string? CatalogueFile);
 
     /// <summary>What ending a resident is for, and how each step of it is said.</summary>
     /// <param name="NotRunning">Said when this node holds no live process for it.</param>
@@ -1653,14 +1685,6 @@ public static class NodeCommand
     /// <param name="For">What it was stopped for, in the lines that say it was not started again.</param>
     private sealed record Ending(string NotRunning, bool Restarts, string Stopped, string Restarted, string For)
     {
-        /// <summary>The broker's one restart, for an agent's first line accepted automatically.</summary>
-        public static readonly Ending Refresh = new(
-            "not refreshed — this node is not running it, so it reads its new ownership line the next time it starts.",
-            Restarts: true,
-            string.Empty,
-            "restarted once its turn was over, so it reads its new ownership line.",
-            "a refresh");
-
         /// <summary>A person's restart.</summary>
         public static readonly Ending Restart = new(
             "not restarted — this node is not running it.",
@@ -1701,20 +1725,12 @@ public static class NodeCommand
     /// <param name="asker">Who asked it.</param>
     /// <returns>The line to report.</returns>
     /// <remarks>
-    /// <b>The latest wins, except a refresh.</b> A person's later word replaces their earlier one or the broker's refresh, and
-    /// its asker becomes the one it is done for: that node's catalogue starts a restart, and that node's loop keeps the
-    /// waiter going if the first asker's stops. A refresh needs only that the process end before the agent next starts,
-    /// which any ending already waiting gives it, so it never undoes a person's stop and replaces nothing.
+    /// <b>The latest wins.</b> A person's later word replaces their earlier one, and its asker becomes the one it is done
+    /// for: that node's catalogue starts a restart, and that node's loop keeps the waiter going if the first asker's stops.
     /// </remarks>
     private static string Supersede(EndingAsked asked, Ending ending, Asker asker)
     {
         var earlier = asked.Latest;
-
-        if (ReferenceEquals(ending, Ending.Refresh))
-        {
-            return $"not refreshed on its own — {earlier.For} already waits for its turn to end, and it reads its new "
-                + "ownership line the next time it starts.";
-        }
 
         asked.Latest = ending;
         asked.Asker = asker;
@@ -1726,7 +1742,7 @@ public static class NodeCommand
 
     /// <summary>Waits for an agent's turn to end, stops it, and starts it again unless it was only stopped.</summary>
     /// <returns>A task that completes when the new process is running, or it was stopped and left.</returns>
-    private static async Task RefreshWhenIdleAsync(
+    private static async Task EndWhenIdleAsync(
         AgentIdentity identity,
         ResidentAgent resident,
         Ending ending,
@@ -1768,7 +1784,15 @@ public static class NodeCommand
                 _ = EndingsAsked.Remove(resident);
             }
 
-            var (agent, catalogue, output, reporter, cancellationToken) = asker;
+            var (agent, catalogue, output, reporter, cancellationToken, catalogueFile) = asker;
+
+            // **A restart reads the registry entry afresh** (SPEC.md §10.2 `restart`): the person restarts an agent to pick
+            // up a change, and the loop's copy is refreshed only when the names it announces change, so a new command or
+            // folder would otherwise be missed. A file that cannot be read now keeps the loop's copy.
+            if (catalogueFile is not null && NodeCatalogue.TryReadFrom(catalogueFile, out var afresh, out _))
+            {
+                catalogue = afresh;
+            }
 
             // A start that got here first found the process gone and replaced it, which already reads the launch
             // configuration afresh — so there is nothing left to do, and the corpse is the start's to dispose.
@@ -1913,7 +1937,7 @@ public static class NodeCommand
             return false;
         }
 
-        _ = Observed(RefreshWhenIdleAsync(identity, resident, ending, next, residents));
+        _ = Observed(EndWhenIdleAsync(identity, resident, ending, next, residents));
 
         return true;
     }

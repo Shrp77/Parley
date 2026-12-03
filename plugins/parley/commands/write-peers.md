@@ -16,9 +16,12 @@ That part is this file's job.
 ## 1. Read the roster
 
 Call `parley_agents`. It returns every registered agent except this one, whether it is reachable, and - for
-each one whose launch configuration says so - an `owns` line describing what that agent is
+each one that has one in this project - an `owns` line describing what that agent is
 responsible for. If the tool is not available, the server is not connected: run
 `/parley:setup` first, or restart if it has just been configured.
+
+A repository in more than one project gets each project's roster, labelled with its project. Say in
+each peer's line which project it is in: a request to it must name that project.
 
 ## 2. Establish what each peer owns
 

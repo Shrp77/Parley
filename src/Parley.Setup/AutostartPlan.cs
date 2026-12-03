@@ -252,31 +252,81 @@ public sealed record AutostartPlan(
     /// <param name="binary">The broker binary.</param>
     /// <param name="arguments">What to pass it.</param>
     /// <param name="log">Where its output goes.</param>
+    /// <param name="label">What the entry is called: the broker's, unless it is the node's.</param>
     /// <returns>The plan.</returns>
     /// <remarks>
     /// The one place the supervisor is chosen and the unit path derived.
     /// </remarks>
-    private static AutostartPlan Compose(string binary, string arguments, string log) =>
+    private static AutostartPlan Compose(string binary, string arguments, string log, string label = Name) =>
         Detect() switch
         {
             Setup.Supervisor.ScheduledTask => new AutostartPlan(
-                Setup.Supervisor.ScheduledTask, Name, binary, arguments, log, null),
+                Setup.Supervisor.ScheduledTask, label, binary, arguments, log, null),
 
             Setup.Supervisor.SystemdUser => new AutostartPlan(
-                Setup.Supervisor.SystemdUser, Name, binary, arguments, log,
+                Setup.Supervisor.SystemdUser, label, binary, arguments, log,
                 Path.Combine(
                     Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
-                    ".config", "systemd", "user", Name + ".service")),
+                    ".config", "systemd", "user", label + ".service")),
 
             Setup.Supervisor.LaunchAgent => new AutostartPlan(
-                Setup.Supervisor.LaunchAgent, Name, binary, arguments, log,
+                Setup.Supervisor.LaunchAgent, label, binary, arguments, log,
                 Path.Combine(
                     Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
-                    "Library", "LaunchAgents", Name + ".plist")),
+                    "Library", "LaunchAgents", label + ".plist")),
 
             _ => new AutostartPlan(
-                Setup.Supervisor.Unsupported, Name, binary, arguments, log, null)
+                Setup.Supervisor.Unsupported, label, binary, arguments, log, null)
         };
+
+    /// <summary>What the entry that runs only this machine's node is called.</summary>
+    /// <remarks>
+    /// <b>One, whatever the projects</b> (SPEC.md §4.1.2): the node is one process for the machine, with a loop for each
+    /// project its Agents registry includes an agent in, so a checkout in two projects is one process. An entry per project
+    /// would be two processes, and two tables of running agents.
+    /// </remarks>
+    public const string NodeName = "parley-node";
+
+    /// <summary>Whether this entry runs only this machine's node, on a machine with no broker of its own.</summary>
+    public bool IsNode => string.Equals(Label, NodeName, StringComparison.Ordinal);
+
+    /// <summary>Works out what installing the entry that runs only this machine's node would do.</summary>
+    /// <param name="root">This machine's root.</param>
+    /// <param name="nodeConfig">This machine's Agents registry.</param>
+    /// <param name="executable">The binary to run, or null for this one.</param>
+    /// <param name="hidden">Whether the node should let go of its console window.</param>
+    /// <returns>The plan.</returns>
+    /// <exception cref="ArgumentException"><paramref name="root"/> or <paramref name="nodeConfig"/> is blank.</exception>
+    /// <remarks>
+    /// <para>
+    /// <b>For a machine that only runs agents</b>: <c>parley up</c> with no project, which joins every project the
+    /// registry includes an agent in, each at its own broker, most often through a tunnel. A machine with a broker of its own
+    /// has no need of it: <see cref="Name"/>'s entry runs <c>serve --with-node</c>, which hosts the same node.
+    /// </para>
+    /// <para>
+    /// <c>--keep-trying</c> is always written: nobody is watching this one, and a tunnel that comes up after the machine
+    /// does is an ordinary start. The registry and the root are absolute for the reason <see cref="Describe"/> gives.
+    /// </para>
+    /// </remarks>
+    public static AutostartPlan DescribeNode(string root, string nodeConfig, string? executable = null, bool hidden = false)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(root);
+        ArgumentException.ThrowIfNullOrWhiteSpace(nodeConfig);
+
+        var machine = Path.GetFullPath(root);
+        var log = Path.Combine(machine, NodeName + ".log");
+
+        var arguments = string.Create(CultureInfo.InvariantCulture,
+            $"up --config {Quote(machine)} --keep-trying --node-config {Quote(Path.GetFullPath(nodeConfig))} --log {Quote(log)}");
+
+        // Last, as on the broker's entry, so `autostart status` reads it where a person will see it.
+        if (hidden)
+        {
+            arguments = string.Create(CultureInfo.InvariantCulture, $"{arguments} --hidden");
+        }
+
+        return Compose(executable ?? Environment.ProcessPath ?? "parley", arguments, log, NodeName);
+    }
 
     /// <summary>Which supervisor this platform uses.</summary>
     /// <returns>The supervisor.</returns>
@@ -307,18 +357,24 @@ public sealed record AutostartPlan(
     /// the unit. One that dies is a different matter, and an adapter re-attaches when it comes
     /// back.
     /// </para>
+    /// <para>
+    /// <b>A node's entry is not restarted after exit 78.</b> A node that keeps trying waits out an unreachable broker by
+    /// itself, so it exits 78 only when a broker refused it (another protocol, or a registry nobody can read), and starting
+    /// it again every five seconds would say the same refusal for ever. launchd's plist leaves out <c>KeepAlive</c> for the
+    /// same reason, as it cannot name an exit status.
+    /// </para>
     /// </remarks>
     public string SystemdUnit() =>
         $"""
         [Unit]
-        Description=Parley broker: the one process that owns the store
+        Description={(IsNode ? "Parley node: starts this machine's agents" : "Parley broker: the one process that owns the store")}
         Documentation=https://github.com/Shrp77/Parley
 
         [Service]
         Type=simple
         ExecStart={Executable} {Arguments}
         Restart=on-failure
-        RestartSec=5
+        RestartSec=5{(IsNode ? "\nRestartPreventExitStatus=78" : string.Empty)}
         StandardOutput=append:{LogPath}
         StandardError=append:{LogPath}
 
@@ -349,11 +405,7 @@ public sealed record AutostartPlan(
             </array>
             <key>RunAtLoad</key>
             <true/>
-            <key>KeepAlive</key>
-            <dict>
-                <key>SuccessfulExit</key>
-                <false/>
-            </dict>
+            {(IsNode ? string.Empty : "<key>KeepAlive</key><dict><key>SuccessfulExit</key><false/></dict>")}
             <key>StandardOutPath</key>
             <string>{Escape(LogPath)}</string>
             <key>StandardErrorPath</key>

@@ -68,7 +68,8 @@ public sealed class ADuplicatedMemberStopsNoSiblingTests : IDisposable
         var found = EnrollCommand.Find(_root);
 
         Assert.Equal(2, found.Count);
-        Assert.Equal("billing", found.Single(e => e.Workspace.EndsWith("zzz-billing", StringComparison.Ordinal)).Agent);
+        // Named from its folder: a name comes from this machine's registry or the folder, never from the repository's file.
+        Assert.Equal("zzz-billing", found.Single(e => e.Workspace.EndsWith("zzz-billing", StringComparison.Ordinal)).Agent);
     }
 
     [Theory]
@@ -76,7 +77,7 @@ public sealed class ADuplicatedMemberStopsNoSiblingTests : IDisposable
     [InlineData(EnvKeyTwice)]
     public void A_command_run_inside_the_repository_reads_no_project_rather_than_crashing(string bad)
     {
-        Assert.Empty(RepositoryProjects.Read(Repo("orders", bad)));
+        Assert.Empty(RepositoryProjects.Read(Repo("orders", bad), Path.Combine(_root, "node.json")));
     }
 
     [Theory]
@@ -88,16 +89,28 @@ public sealed class ADuplicatedMemberStopsNoSiblingTests : IDisposable
         Assert.Equal(StrictJson.DuplicateMessage, problem);
     }
 
-    [Theory]
-    [InlineData(TopLevelTwice)]
-    [InlineData(EnvKeyTwice)]
-    public async Task Accepting_an_ownership_line_refuses_it_without_the_key(string bad)
+    [Fact]
+    public async Task Accepting_an_ownership_line_refuses_a_registry_naming_a_member_twice_without_the_key()
     {
+        // The line is written into this machine's Agents registry (feature 034), so that is the file read here.
+        var registry = Path.Combine(_root, "node.json");
+
+        await File.WriteAllTextAsync(
+            registry,
+            $$"""
+              { "agents": { "{{AgentIdentity.Mint()}}": { "name": "orders", "command": "claude", "workspace": "{{_root.Replace("\\", "/", StringComparison.Ordinal)}}",
+                "projects": { "alpha": {} } } },
+                "x\u001b]0;owned\u0007": 1, "x\u001b]0;owned\u0007": 2 }
+              """,
+            Ct);
+
+        var before = await File.ReadAllBytesAsync(registry, Ct);
         var said = await OwnershipLine.WriteAsync(
-            Repo("orders", bad), "alpha", AgentName.Create($"orders@{MachineName.Current}"), "orders, nothing else", Ct);
+            registry, "alpha", AgentName.Create($"orders@{MachineName.Current}"), default, null, "orders, nothing else", Ct);
 
         Assert.NotNull(said);
         Assert.DoesNotContain(Escape, said);
+        Assert.Equal(before, await File.ReadAllBytesAsync(registry, Ct));
     }
 
     [Fact]

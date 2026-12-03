@@ -5,7 +5,7 @@ using Xunit;
 namespace Parley.Cli.Tests;
 
 /// <summary>
-/// Which project a command's context chooses, and what a repository's launch configuration names.
+/// Which project a command's context chooses, and which projects this machine includes the repository it runs in.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -91,7 +91,7 @@ public sealed class ProjectContextTests : IDisposable
 
         Assert.True(chosen);
         Assert.Equal("beta", name);
-        Assert.Equal("from this repository's .mcp.json", source);
+        Assert.Equal("this repository's project on this machine", source);
     }
 
     [Fact]
@@ -137,6 +137,13 @@ public sealed class ProjectContextTests : IDisposable
         Assert.Null(problem);
     }
 
+    private const string Identity = "3f2b86d1-9c47-4a05-b8e3-51d0c7a29e64";
+
+    private const string Enrolled =
+        """{ "parleyAgentId": "3f2b86d1-9c47-4a05-b8e3-51d0c7a29e64", "mcpServers": { "parley": { "command": "parley-mcp" } } }""";
+
+    private string RegistryFile => Path.Combine(_root, "node.json");
+
     private string Repository(string name, string? launch)
     {
         var repository = Path.Combine(_root, name);
@@ -151,18 +158,32 @@ public sealed class ProjectContextTests : IDisposable
         return repository;
     }
 
+    /// <summary>Writes this machine's registry with the one agent in the given projects, enrolled from a folder.</summary>
+    private void Registry(string workspace, params string[] projects)
+    {
+        var included = string.Join(", ", projects.Select(project => $"\"{project}\": {{}}"));
+
+        File.WriteAllText(
+            RegistryFile,
+            $$"""
+            { "agents": { "{{Identity}}": {
+                "name": "orders", "command": "claude", "workspace": "{{workspace.Replace((char)92, '/')}}",
+                "projects": { {{included}} } } } }
+            """);
+    }
+
     [Fact]
     public void A_repository_is_read_from_a_folder_deep_inside_it()
     {
-        var repository = Repository(
-            "orders",
-            """{ "mcpServers": { "parley-alpha": { "command": "parley-mcp", "env": { "PARLEY_AGENT": "orders", "PARLEY_PROJECT": "alpha" } } } }""");
+        var repository = Repository("orders", Enrolled);
+
+        Registry(repository, "alpha");
 
         var deep = Path.Combine(repository, "src", "deep");
 
         Directory.CreateDirectory(deep);
 
-        Assert.Equal(new[] { "alpha" }, RepositoryProjects.Read(deep));
+        Assert.Equal(new[] { "alpha" }, RepositoryProjects.Read(deep, RegistryFile));
     }
 
     [Fact]
@@ -172,59 +193,50 @@ public sealed class ProjectContextTests : IDisposable
         var outer = Path.Combine(_root, "outer");
 
         Directory.CreateDirectory(Path.Combine(outer, "inner", ".git"));
-        File.WriteAllText(
-            Path.Combine(outer, ".mcp.json"),
-            """{ "mcpServers": { "parley-beta": { "env": { "PARLEY_AGENT": "orders" } } } }""");
+        File.WriteAllText(Path.Combine(outer, ".mcp.json"), Enrolled);
+        Registry(outer, "beta");
 
-        Assert.Empty(RepositoryProjects.Read(Path.Combine(outer, "inner")));
+        Assert.Empty(RepositoryProjects.Read(Path.Combine(outer, "inner"), RegistryFile));
     }
 
     [Fact]
-    public void The_entry_key_names_the_project_when_its_environment_does_not()
+    public void A_repository_in_two_projects_on_this_machine_names_both()
     {
-        var repository = Repository("keyed", """{ "mcpServers": { "parley-beta": { "env": { "PARLEY_AGENT": "orders" } } } }""");
+        var repository = Repository("both", Enrolled);
 
-        Assert.Equal(new[] { "beta" }, RepositoryProjects.Read(repository));
+        Registry(repository, "beta", "alpha");
+
+        Assert.Equal(new[] { "alpha", "beta" }, RepositoryProjects.Read(repository, RegistryFile));
     }
 
     [Fact]
-    public void An_entry_connecting_by_address_names_no_project()
+    public void A_file_naming_projects_names_none_of_them()
     {
+        // The repository says only which agent it is (SPEC.md §4.1.2), so a project in its file chooses nothing: a commit
+        // cannot decide what a command acts on.
         var repository = Repository(
-            "addressed",
-            """{ "mcpServers": { "parley-beta": { "env": { "PARLEY_AGENT": "orders", "PARLEY_BROKER": "127.0.0.1:1" } } } }""");
+            "old",
+            """{ "mcpServers": { "parley-alpha": { "env": { "PARLEY_AGENT": "orders", "PARLEY_PROJECT": "alpha" } } } }""");
 
-        Assert.Empty(RepositoryProjects.Read(repository));
+        Assert.Empty(RepositoryProjects.Read(repository, RegistryFile));
     }
 
     [Fact]
-    public void A_variable_reference_is_not_a_project_name()
+    public void A_copy_of_an_enrolled_repository_names_nothing()
     {
-        var repository = Repository(
-            "referenced",
-            """{ "mcpServers": { "parley": { "env": { "PARLEY_AGENT": "orders", "PARLEY_PROJECT": "${WHICH}" } } } }""");
+        // The registry holds the identity at another folder, so this checkout is not the agent enrolled here.
+        var enrolled = Repository("orders", Enrolled);
+        var copy = Repository("copy", Enrolled);
 
-        Assert.Empty(RepositoryProjects.Read(repository));
+        Registry(enrolled, "alpha");
+
+        Assert.Empty(RepositoryProjects.Read(copy, RegistryFile));
     }
 
     [Fact]
-    public void A_repository_answering_in_two_projects_names_both()
+    public void A_repository_this_machine_has_not_enrolled_names_nothing()
     {
-        var repository = Repository(
-            "both",
-            """{ "mcpServers": { "parley-alpha": { "env": { "PARLEY_AGENT": "orders" } }, "parley-beta": { "env": { "PARLEY_AGENT": "orders" } } } }""");
-
-        Assert.Equal(new[] { "alpha", "beta" }, RepositoryProjects.Read(repository));
-    }
-
-    [Fact]
-    public void Another_server_in_the_launch_configuration_names_nothing()
-    {
-        var repository = Repository(
-            "others",
-            """{ "mcpServers": { "someone-else": { "env": { "PARLEY_PROJECT": "alpha" } } } }""");
-
-        Assert.Empty(RepositoryProjects.Read(repository));
+        Assert.Empty(RepositoryProjects.Read(Repository("orders", Enrolled), RegistryFile));
     }
 
     [Fact]
@@ -233,7 +245,9 @@ public sealed class ProjectContextTests : IDisposable
         // A broken file in the working directory must not stop every command from running.
         var repository = Repository("broken", "{ not json");
 
-        Assert.Empty(RepositoryProjects.Read(repository));
+        Registry(repository, "alpha");
+
+        Assert.Empty(RepositoryProjects.Read(repository, RegistryFile));
     }
 
     [Fact]
@@ -241,15 +255,19 @@ public sealed class ProjectContextTests : IDisposable
     {
         // Without the bound every command typed in a repository read its .mcp.json whole, however large an agent made it,
         // and a valid one past the bound still chose the project (review, lens 3 round 36).
-        var entry = """{ "mcpServers": { "parley-beta": { "env": { "PARLEY_AGENT": "orders" } } } }""";
+        var small = Repository("small", Enrolled);
 
-        // The same entry within the bound names the project, so what is refused below is only the size. A little over
+        Registry(small, "beta");
+
+        // The same file within the bound names the project, so what is refused below is only the size. A little over
         // 1 MiB of spaces, in this test's own temp folder, which Dispose deletes.
-        Assert.Equal(new[] { "beta" }, RepositoryProjects.Read(Repository("small", entry)));
+        Assert.Equal(new[] { "beta" }, RepositoryProjects.Read(small, RegistryFile));
 
-        var large = Repository("large", entry + new string(' ', Parley.Configuration.StrictJson.MostBytes));
+        var large = Repository("large", Enrolled + new string(' ', Parley.Configuration.StrictJson.MostBytes));
+
+        Registry(large, "beta");
 
         Assert.True(new FileInfo(Path.Combine(large, ".mcp.json")).Length > Parley.Configuration.StrictJson.MostBytes);
-        Assert.Empty(RepositoryProjects.Read(large));
+        Assert.Empty(RepositoryProjects.Read(large, RegistryFile));
     }
 }

@@ -62,6 +62,14 @@ public sealed record Resolved(string? Value, ValueSource Source, string? Detail 
 /// </remarks>
 public static class ProjectResolution
 {
+    /// <summary>What a command that can join a project by address adds when the project named is not this machine's.</summary>
+    /// <remarks>
+    /// Said only by a command that takes <c>--broker</c> for it, <c>parley enroll --into</c> and <c>parley up</c>: a
+    /// machine reaching its projects through a tunnel describes none of them, so the address is the way on there.
+    /// </remarks>
+    public const string ByAddress =
+        "To join a project another machine's broker serves, add --broker <address>.";
+
     /// <summary>
     /// Chooses the project a command should act on.
     /// </summary>
@@ -92,9 +100,10 @@ public static class ProjectResolution
                 return true;
             }
 
+            // Neutral, because every command asks this and only some take an address: a command that can use --broker says
+            // so itself (ByAddress), and one that cannot is not sent to a flag it refuses (review, lens 3, round 2, PR #122).
             problem = projects.Count == 0
-                ? $"No project named '{requested}' — this machine has none configured. " +
-                  "Name one in `parley`."
+                ? $"No project named '{requested}': this machine has none of its own. To make one here, name it in `parley`."
                 : $"No project named '{requested}'. Configured: {Names(projects)}.";
 
             return false;
@@ -201,7 +210,7 @@ public static class ProjectResolution
         if (present.Count == 1)
         {
             project = present[0];
-            source = "from this repository's .mcp.json";
+            source = "this repository's project on this machine";
             problem = null;
 
             return true;
@@ -254,6 +263,12 @@ public static class ProjectResolution
             BrokerEndpoint.Default);
     }
 
+    /// <summary>What is said where this machine's Agents registry is needed and <see cref="NodeConfig"/> found none.</summary>
+    /// <remarks>One sentence for every surface and command, so a person meets one wording for one absence.</remarks>
+    public const string NoRegistry =
+        "This machine has no Agents registry here: nothing names one (--node-config or PARLEY_NODE_CONFIG) and there is "
+        + "no deployment root to hold one, so there is nothing to read or write.";
+
     /// <summary>
     /// Resolves this machine's node catalogue: the flag, then the variable, then beside the manifest.
     /// </summary>
@@ -273,8 +288,13 @@ public static class ProjectResolution
     /// chose. The node resolves it the same way and must:
     /// writing consent into a file the supervisor does not read is the defect this whole feature exists
     /// to remove, and changing one side of the resolution alone would reintroduce it in the opposite
-    /// direction. With no manifest at all it is still the bare name, which is what the node falls back
-    /// to as well.
+    /// direction.
+    /// </para>
+    /// <para>
+    /// <b>With no root and nothing named, there is no catalogue</b>, and the value is null. A bare file name resolves
+    /// against wherever the caller was started, and no node reads a registry there: an enrolment or a withdrawal a
+    /// surface wrote into it would change nothing a node offers, while telling the person it had. The web console met
+    /// this first (<c>WebCatalogue</c>); every caller now meets it here.
     /// </para>
     /// </remarks>
     public static Resolved NodeConfig(string? argument, Func<string, string?> variable, string? manifestPath)
@@ -292,16 +312,16 @@ public static class ProjectResolution
 
     /// <summary>Where this machine's catalogue sits when nothing names one.</summary>
     /// <param name="root">The machine's root, or null.</param>
-    /// <returns>The path.</returns>
+    /// <returns>The path, or null when there is no root.</returns>
     /// <remarks>
     /// <b>At the root itself</b>, not its parent: a catalogue beside somebody's <c>Parley</c> folder rather
     /// than in it would not be found. The root holds exactly two files that are not a project, and this is
     /// one of them.
     /// </remarks>
-    private static string BesideTheManifest(string? root) =>
+    private static string? BesideTheManifest(string? root) =>
         root is { Length: > 0 } configured
             ? Path.Combine(Path.GetFullPath(configured), NodeCatalogue.DefaultFileName)
-            : NodeCatalogue.DefaultFileName;
+            : null;
 
     private static Resolved Choose(
         string? argument,

@@ -80,7 +80,7 @@ public sealed class ALaunchConfigurationIsNotReadOffThisMachineTests : IDisposab
         Assert.True(LaunchConfiguration.TryRead(_workspace.FullName, out var configuration, out var problem), problem);
 
         Assert.Null(problem);
-        Assert.Equal(new LaunchMembership("acme", "orders"), Assert.Single(configuration.Memberships));
+        Assert.True(configuration.IsOld, "the linked file was not read: its project-keyed entry went unseen");
     }
 
     [Fact]
@@ -91,7 +91,7 @@ public sealed class ALaunchConfigurationIsNotReadOffThisMachineTests : IDisposab
 
         var watch = System.Diagnostics.Stopwatch.StartNew();
 
-        Assert.Empty(RepositoryProjects.Read(_workspace.FullName));
+        Assert.Empty(RepositoryProjects.Read(_workspace.FullName, Path.Combine(_elsewhere.FullName, "node.json")));
         Assert.True(watch.Elapsed < TimeSpan.FromSeconds(10), $"the path was looked up: {watch.Elapsed}");
     }
 

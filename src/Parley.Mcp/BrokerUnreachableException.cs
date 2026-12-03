@@ -29,8 +29,8 @@ public sealed class BrokerUnreachableException : Exception
     public BrokerUnreachableException(string endpoint, Exception? innerException)
         : base($"No broker is listening at {endpoint}. Parley keeps its store in one process " +
                "and everything else connects to it, so nothing works until that process is " +
-               $"running: start it with `parley serve`. If it is running elsewhere, set " +
-               $"{Core.BrokerEndpoint.Variable} to its address.",
+               "running: start it with `parley serve`. If it runs on another machine, the address this " +
+               "machine reaches it by is the project's broker in this machine's Agents registry.",
                innerException) =>
         Endpoint = endpoint;
 

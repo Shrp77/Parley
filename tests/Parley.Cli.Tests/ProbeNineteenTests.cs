@@ -108,44 +108,4 @@ public sealed class ProbeNineteenTests : IDisposable
             """));
     }
 
-    [Fact]
-    public async Task Every_note_a_withdrawal_makes_from_the_file_is_flat()
-    {
-        // The withdrawal quotes the key it found and the agent that entry names, both read out of the
-        // file, into notes a person reads before deciding whether an agent is gone.
-        await File.WriteAllTextAsync(
-            LaunchFile,
-            $$"""
-              { "mcpServers": { "parley-alpha": { "command": "parley-mcp", "env": {
-                  "PARLEY_AGENT": "somebody{{Escape}}[2J{{Reverse}}", "PARLEY_PROJECT": "alpha" } } } }
-              """,
-            TestContext.Current.CancellationToken);
-
-        var outcome = await Enrolment.WithdrawAsync(
-            Workspace, "orders", "alpha", null, TestContext.Current.CancellationToken);
-
-        AssertFlat(string.Join(" | ", outcome.Notes));
-    }
-
-    [Fact]
-    public async Task A_withdrawal_that_refuses_an_ambiguous_file_is_flat_too()
-    {
-        // The refusal that lists every project a repository answers in, built from the file's own
-        // project names.
-        await File.WriteAllTextAsync(
-            LaunchFile,
-            $$"""
-              { "mcpServers": {
-                  "parley-alpha": { "command": "parley-mcp", "env": {
-                      "PARLEY_AGENT": "orders", "PARLEY_PROJECT": "alpha{{Escape}}[2J" } },
-                  "parley-beta": { "command": "parley-mcp", "env": {
-                      "PARLEY_AGENT": "orders", "PARLEY_PROJECT": "beta{{Reverse}}" } } } }
-              """,
-            TestContext.Current.CancellationToken);
-
-        var outcome = await Enrolment.WithdrawAsync(
-            Workspace, "orders", null, null, TestContext.Current.CancellationToken);
-
-        AssertFlat(string.Join(" | ", outcome.Notes));
-    }
 }

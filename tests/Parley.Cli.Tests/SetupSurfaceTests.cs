@@ -58,6 +58,10 @@ public sealed class SetupSurfaceTests
                 // Public because the terminal and the web console both call it: one implementation of withdrawing an agent.
                 "AgentWithdrawal",
                 "AutostartPlan",
+
+                // Which project a broker reached by address is, from its person's seat: a window onto that broker writes
+                // an accepted line under the project's real name (feature 034, T038). Public because both surfaces ask.
+                "BrokerProject",
                 "ConsolePicker",
                 "EnrollCommand",
                 "EnrollmentEntry",
@@ -94,22 +98,29 @@ public sealed class SetupSurfaceTests
                 // One agent that was enrolled and did not register, with why. `EnrolmentOutcome` lists them.
                 "NotStarted",
                 // **The only thing that makes an accepted ownership line reach anybody.** The
-                // registry's `owns` is filled from the launch environment on attach and no operation
-                // writes it, so `record_ownership` stores a decision and this puts it where the
-                // decision takes effect. Public because both surfaces call it: accepting a
+                // broker's `owns` is filled from the attach, which carries this machine's Agents registry's
+                // line, and no operation writes it, so `record_ownership` stores a decision and this puts it
+                // where the decision takes effect. Public because both surfaces call it: accepting a
                 // line is something the terminal and the web UI both do, and the rule that no surface
                 // writes for an agent whose machine is not this one is `NotHere` here rather than twice.
                 "OwnershipLine",
                 "ProjectCommand",
                 "ProjectFields",
                 "ProjectResolution",
+
+                // One agent in this machine's registry as a surface offers it for a project: the terminal's and the web
+                // console's pickers include it through the command line's own enrolment (feature 034).
+                "RegisteredAgent",
+
+                // The agent the repository a command runs in is, and the projects it is in, read as the adapter reads
+                // them: `parley waiting` with no agent asks it for the plugin's hook, which never reads the registry.
+                "RepositoryAgent",
+                "RepositoryInclusion",
                 "RepositoryPlan",
 
-                // A command's project comes from its context, and `parley` reads which projects the repository it runs
-                // in names. Here rather than in the CLI because the terminal enrols repositories through this assembly
-                // and the key rule it reads -- `parley-<project>` -- is `LaunchKey`'s, which must not be written twice.
-                // `LaunchKey` itself lives in Parley.Configuration, where a node's own reader of that file can
-                // see it; this assembly reads it from there rather than keeping a second spelling.
+                // A command's project comes from its context, and `parley` reads which projects this machine includes
+                // the repository it runs in. Here rather than in the CLI because the terminal enrols repositories through
+                // this assembly and reads the same registry.
                 "RepositoryProjects",
                 "RepositorySelection",
                 "Resolved",

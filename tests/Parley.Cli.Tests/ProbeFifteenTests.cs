@@ -69,67 +69,31 @@ public sealed class ProbeFifteenTests : IDisposable
     }
 
     [Fact]
-    public async Task A_withdrawal_counts_what_is_left_exactly()
+    public void A_plan_for_a_repository_already_enrolled_does_not_claim_it_will_change_it()
     {
-        // The person decides whether the repository is finished with from this line. Counting the
-        // removed entry, or counting another tool's server as one of ours, both send somebody to look
-        // at the wrong thing.
-        var workspace = Workspace("orders");
+        // The note a person reads before deciding whether the run is safe. A repository that already declares its
+        // identity and holds the one entry is changed by nothing, wherever the agent is being included.
+        const string Enrolled = """
+            { "parleyAgentId": "3f2b86d1-9c47-4a05-b8e3-51d0c7a29e64", "mcpServers": { "parley": { "command": "parley-mcp" } } }
+            """;
 
-        await File.WriteAllTextAsync(
-            Path.Combine(workspace, ".mcp.json"),
-            """
-            {
-              "mcpServers": {
-                "parley-alpha": { "command": "parley-mcp", "env": {
-                    "PARLEY_AGENT": "orders", "PARLEY_PROJECT": "alpha" } },
-                "parley-beta": { "command": "parley-mcp", "env": {
-                    "PARLEY_AGENT": "orders", "PARLEY_PROJECT": "beta" } },
-                "parley-gamma": { "command": "parley-mcp", "env": {
-                    "PARLEY_AGENT": "orders", "PARLEY_PROJECT": "gamma" } },
-                "other-one": { "command": "x" },
-                "other-two": { "command": "y" }
-              }
-            }
-            """,
-            TestContext.Current.CancellationToken);
-
-        var outcome = await Enrolment.WithdrawAsync(
-            workspace, "orders", "beta", null, TestContext.Current.CancellationToken);
-
-        Assert.Contains(
-            outcome.Notes,
-            note => note.Contains("2 parley", StringComparison.Ordinal)
-                    && note.Contains("2 other server", StringComparison.Ordinal));
-    }
-
-    [Fact]
-    public void A_plan_for_a_repository_in_another_project_does_not_claim_it_will_change_it()
-    {
-        // The note a person reads before deciding whether the run is safe. It must describe the entry
-        // that is being added, and must not describe the one that is not being touched.
         var plan = EnrollmentPlan.Describe(
             new EnrollmentEntry("/src/orders", "orders", "Carts.", Unattended: false)
             {
                 Enroll = true,
             },
-            """
-            { "mcpServers": { "parley-alpha": { "command": "parley-mcp", "env": {
-                "PARLEY_AGENT": "orders", "PARLEY_PROJECT": "alpha" } } } }
-            """,
+            Enrolled,
             null,
-            false,
-            project: "beta");
+            false);
 
         var notes = string.Join(" ", plan.Notes);
 
-        Assert.Contains("parley-beta", notes, StringComparison.Ordinal);
-        Assert.DoesNotContain("update parley-alpha", notes, StringComparison.Ordinal);
+        Assert.Contains(".mcp.json: already correct", notes, StringComparison.Ordinal);
+        Assert.DoesNotContain("create", notes.Replace("instructions: create", string.Empty, StringComparison.Ordinal), StringComparison.Ordinal);
 
-        // And the file bears it out, which is the half a note cannot be trusted for.
-        Assert.Equal(
-            ["parley-alpha", "parley-beta"],
-            Servers(plan.LaunchConfiguration!).Select(pair => pair.Key).OrderBy(k => k, StringComparer.Ordinal));
+        // And the plan bears it out, which is the half a note cannot be trusted for.
+        Assert.Null(plan.LaunchConfiguration);
+        Assert.Single(Servers(Enrolled));
     }
 
     [Fact]

@@ -8,7 +8,7 @@ namespace Parley.Configuration;
 /// <remarks>
 /// Indented, because every file it touches is one a person edits by hand afterwards and a
 /// single-line <c>.mcp.json</c> is a file somebody will not correct. Relaxed escaping, because
-/// the default encoder turns the <c>${PARLEY_WORKSPACE:-...}</c> form and any non-ASCII
+/// the default encoder turns a <c>${NAME:-...}</c> form and any non-ASCII
 /// character in an <c>owns</c> line into escapes that are valid JSON and unreadable prose.
 /// </remarks>
 public static class SerialisationOptions

@@ -123,7 +123,10 @@ a named pipe, which an ordinary open waits on for ever, so Parley opens only ord
 tells you it skipped one that is not.
 
 **Silent damage to your files.** Project files are written atomically, preserve what they do not
-understand, and refuse to write when anything was left out of a read. Nothing is kept on a synced cloud
+understand, and refuse to write when anything was left out of a read. This machine's Agents registry, and
+the `.mcp.json` and instructions files an enrolment or the move writes, are written whole beside the old file
+and renamed into place, while the writer holds a lock file beside the registry (`node.json.lock`) that is never
+renamed, so two writers at once never lose each other's change and a reader never sees half a file. Nothing is kept on a synced cloud
 folder, a network drive or a virtual file system (a FUSE mount such as rclone or sshfs on Linux and macOS; on Windows, any drive that is not a
 local disk volume): the deployment's folder and every repository must be on
 this machine's own disks, so no sync client copies a store while it is being written.
@@ -144,8 +147,17 @@ Use an SSH tunnel:
 ssh -N -L 19100:127.0.0.1:19100 you@the-broker-machine
 ```
 
-Then point `PARLEY_BROKER` at your end. A tunnel adds the authentication and encryption that the
-protocol lacks and leaves no listening socket on the network. A bind address adds neither.
+Then use your end of the tunnel as the broker's address. For an agent on this machine, add it to
+the project by that address: `parley enroll <folder> --into <project> --broker
+http://127.0.0.1:19100`. The address is kept in this machine's Agents registry, and Parley asks
+that broker which project it serves before it records it. For the terminal or the web console, give
+the same address with `--broker`, or set `PARLEY_BROKER` in your own shell. Do not put
+`PARLEY_BROKER` in a repository's `.mcp.json`: Parley refuses a setting there. Also, a
+`PARLEY_BROKER` left set when you start `parley up` makes the node join only that broker, and it
+says so when it starts.
+
+A tunnel adds the authentication and encryption that the protocol lacks and leaves no listening
+socket on the network. A bind address adds neither.
 
 A project keeps the loopback port it was given when it was named, and no command moves it. You
 can set a non-loopback address by hand in `project.json`, for a private network you control. The

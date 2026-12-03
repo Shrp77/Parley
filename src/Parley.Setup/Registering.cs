@@ -117,9 +117,16 @@ internal static class Registering
     /// <para>
     /// Only asked when a project was resolved. A machine that names none has no endpoint to ask.
     /// </para>
+    /// <para>
+    /// <b>An address a person gave is also asked which project it is</b> (FR-016), by its person's seat
+    /// (<see cref="BrokerProject.FromSeat"/>): a typed address that reaches another project's broker would otherwise include
+    /// the agent in the named project and offer it to the wrong one. Refused before anything is recorded. A project this
+    /// machine describes is not asked: its address came from its own file.
+    /// </para>
     /// </remarks>
+    /// <param name="confirm">Whether the broker's registry must say it is <paramref name="project"/>'s, for an address given.</param>
     internal static async Task<string?> UnreachableAsync(
-        string endpoint, string project, CancellationToken cancellationToken = default)
+        string endpoint, string project, CancellationToken cancellationToken = default, bool confirm = false)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(endpoint);
 
@@ -140,12 +147,26 @@ internal static class Registering
 
         try
         {
-            _ = await operatorsOf(channel).DescribeRegistryAsync(
+            var registry = await operatorsOf(channel).DescribeRegistryAsync(
                 new Wire.Empty(),
                 deadline: DateTime.UtcNow.Add(Reach),
                 cancellationToken: cancellationToken);
 
-            return null;
+            if (!confirm)
+            {
+                return null;
+            }
+
+            return BrokerProject.FromSeat(registry.Rows.Select(row => row.Name)) switch
+            {
+                { } serves when string.Equals(serves, project, StringComparison.Ordinal) => null,
+
+                { } serves => $"the broker at {endpoint} serves '{serves}', not '{project}': give '{serves}' with "
+                    + $"--into, or the address of '{project}''s broker.",
+
+                null => $"the broker at {endpoint} does not say which project it serves, so it cannot be confirmed as "
+                    + $"'{project}''s.",
+            };
         }
         catch (RpcException failure)
         {

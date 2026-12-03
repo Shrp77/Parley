@@ -28,7 +28,7 @@ namespace Parley.Terminal.Tests;
 /// <para>
 /// <b>The probes are the point, and each of them is a case where the wrong implementation destroys
 /// something.</b> A name one character out, a name with trailing space, an empty field, Escape, a
-/// broker that refuses: every one must leave the registry and both files exactly as they were.
+/// broker that refuses: every one must leave the broker, this machine's Agents registry and the repository exactly as they were.
 /// </para>
 /// </remarks>
 [Integration]
@@ -94,6 +94,9 @@ public sealed class WithdrawingTests : IAsyncDisposable
 
     private string LaunchFile => Path.Combine(Workspace, ".mcp.json");
 
+    /// <summary>What the fixture wrote into the repository's launch configuration, which no withdrawal may change.</summary>
+    private string LaunchText { get; set; } = string.Empty;
+
     [Fact]
     public async Task Keeping_is_first_and_changes_nothing()
     {
@@ -131,52 +134,54 @@ public sealed class WithdrawingTests : IAsyncDisposable
         Assert.Equal(AgentStatus.Active, Assert.Single(registry, a => a.Name == Orders).Status);
         Assert.Contains("runs on server-b", shell.Said, StringComparison.Ordinal);
 
-        var launch = JsonNode.Parse(await File.ReadAllTextAsync(LaunchFile, TestContext.Current.CancellationToken))!;
-
-        Assert.True(((JsonObject)launch["mcpServers"]!).ContainsKey("parley"), "this machine's entry was taken");
-        Assert.Contains(Catalogued.ToString(), await CatalogueTextAsync(), StringComparison.Ordinal);
+        Assert.Equal(["acme"], ProjectsOf(Catalogued));
+        Assert.Equal(LaunchText, await File.ReadAllTextAsync(LaunchFile, TestContext.Current.CancellationToken));
     }
 
     [Fact]
-    public async Task Retiring_an_agent_the_registry_knows_by_another_identity_leaves_the_repository_alone()
+    public async Task Retiring_an_agent_the_broker_knows_by_another_agents_identity_takes_nobody_out_and_says_so()
     {
-        // The registry row names this repository's role, machine and path, but it was registered with another
-        // identity: an agent attached under this name from somewhere it does not own. The identity is read from the
-        // registry before the act, so this repository's entry and catalogue line stay.
-        using var driving = Driving.Open();
-        using var shell = await OpenAsync(driving);
+        // The broker's row carries the identity of another agent on this machine: what an agent reports about itself is a
+        // label, never authority (SPEC.md §4.1.1), so the other agent stays in the project. Nor is the checkout that holds
+        // the name taken out: a row whose identity is not that entry's is for another agent (review, round 15, PR #122). The
+        // retirement still happens, and the person is told how to withdraw one by hand.
+        var other = AgentIdentity.Mint();
 
-        await new AgentRepository(_connection).RecordIdentityAsync(Orders, AgentIdentity.Mint(), TestContext.Current.CancellationToken);
+        using var driving = Driving.Open();
+        using var shell = await OpenAsync(driving, other);
+
+        await new AgentRepository(_connection).RecordIdentityAsync(Orders, other, TestContext.Current.CancellationToken);
 
         await Choose(driving, shell, Withdrawing.Retire, "orders@test");
 
-        var launch = JsonNode.Parse(await File.ReadAllTextAsync(LaunchFile, TestContext.Current.CancellationToken))!;
-
-        Assert.True(((JsonObject)launch["mcpServers"]!).ContainsKey("parley"), "another agent's withdrawal took this repository's entry");
-        Assert.Contains(Catalogued.ToString(), await CatalogueTextAsync(), StringComparison.Ordinal);
-        Assert.Contains("another agent's repository", shell.Said, StringComparison.Ordinal);
+        Assert.Equal(["acme"], ProjectsOf(Catalogued));
+        Assert.Equal(["acme"], ProjectsOf(other));
+        Assert.Contains("is a different agent from the one this machine now calls 'orders'", shell.Said, StringComparison.Ordinal);
+        Assert.Contains("--leave acme", shell.Said, StringComparison.Ordinal);
+        Assert.Equal(LaunchText, await File.ReadAllTextAsync(LaunchFile, TestContext.Current.CancellationToken));
     }
 
     [Fact]
-    public async Task Purging_an_agent_the_registry_knows_by_another_identity_leaves_the_repository_alone()
+    public async Task Purging_an_agent_the_broker_knows_by_another_agents_identity_takes_nobody_out_and_says_so()
     {
-        // As retiring: purging reads the identity from the registry before the act, and the row goes with the act.
-        using var driving = Driving.Open();
-        using var shell = await OpenAsync(driving);
+        // As retiring, and the row and its identity go with the act.
+        var other = AgentIdentity.Mint();
 
-        await new AgentRepository(_connection).RecordIdentityAsync(Orders, AgentIdentity.Mint(), TestContext.Current.CancellationToken);
+        using var driving = Driving.Open();
+        using var shell = await OpenAsync(driving, other);
+
+        await new AgentRepository(_connection).RecordIdentityAsync(Orders, other, TestContext.Current.CancellationToken);
 
         await Choose(driving, shell, Withdrawing.Purge, "orders@test");
 
-        var launch = JsonNode.Parse(await File.ReadAllTextAsync(LaunchFile, TestContext.Current.CancellationToken))!;
-
-        Assert.True(((JsonObject)launch["mcpServers"]!).ContainsKey("parley"), "another agent's purge took this repository's entry");
-        Assert.Contains(Catalogued.ToString(), await CatalogueTextAsync(), StringComparison.Ordinal);
-        Assert.Contains("another agent's repository", shell.Said, StringComparison.Ordinal);
+        Assert.Equal(["acme"], ProjectsOf(Catalogued));
+        Assert.Equal(["acme"], ProjectsOf(other));
+        Assert.Contains("is a different agent from the one this machine now calls 'orders'", shell.Said, StringComparison.Ordinal);
+        Assert.Equal(LaunchText, await File.ReadAllTextAsync(LaunchFile, TestContext.Current.CancellationToken));
     }
 
     [Fact]
-    public async Task Retiring_takes_the_name_and_removes_both_files()
+    public async Task Retiring_takes_the_name_and_this_projects_inclusion_and_no_repository_file()
     {
         using var driving = Driving.Open();
         using var shell = await OpenAsync(driving);
@@ -190,18 +195,16 @@ public sealed class WithdrawingTests : IAsyncDisposable
         Assert.Equal(AgentStatus.Retired, orders.Status);
         Assert.Contains("Retired 'orders@test'", shell.Said, StringComparison.Ordinal);
 
-        // And the two files, on disk.
-        var launch = JsonNode.Parse(await File.ReadAllTextAsync(LaunchFile, TestContext.Current.CancellationToken))!;
-
-        Assert.False(((JsonObject)launch["mcpServers"]!).ContainsKey("parley"));
-        Assert.DoesNotContain(
-            Catalogued.ToString(), await CatalogueTextAsync(), StringComparison.Ordinal);
+        // And this machine's Agents registry, on disk: out of acme, still enrolled, the repository as it was.
+        Assert.Empty(ProjectsOf(Catalogued));
+        Assert.Equal(Workspace, NodeCatalogue.ReadFrom(CataloguePath).WorkspaceFor(Catalogued));
+        Assert.Equal(LaunchText, await File.ReadAllTextAsync(LaunchFile, TestContext.Current.CancellationToken));
     }
 
     [Fact]
     public async Task Reinstating_brings_it_back_and_recreates_no_file()
     {
-        // FR-015. The registry comes back; the files do not, and the surface says so rather than
+        // FR-015. The broker's record comes back; this machine's inclusion does not, and the surface says so rather than
         // leaving somebody to discover it when nothing starts.
         using var driving = Driving.Open();
         using var shell = await OpenAsync(driving);
@@ -231,11 +234,8 @@ public sealed class WithdrawingTests : IAsyncDisposable
         Assert.Equal(AgentStatus.Active, Assert.Single(registry, a => a.Name == Orders).Status);
         Assert.Contains(Withdrawing.Reinstated, shell.Said, StringComparison.Ordinal);
 
-        var launch = JsonNode.Parse(await File.ReadAllTextAsync(LaunchFile, TestContext.Current.CancellationToken))!;
-
-        Assert.False(
-            ((JsonObject)launch["mcpServers"]!).ContainsKey("parley"),
-            "reinstating recreated the launch configuration");
+        Assert.Empty(ProjectsOf(Catalogued));
+        Assert.Equal(LaunchText, await File.ReadAllTextAsync(LaunchFile, TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -273,10 +273,10 @@ public sealed class WithdrawingTests : IAsyncDisposable
     }
 
     [Fact]
-    public async Task Retiring_and_purging_say_they_take_the_files_and_reach_this_project_only()
+    public async Task Retiring_and_purging_say_they_take_the_inclusion_and_reach_this_project_only()
     {
-        // Without the guard the terminal's dialog never said that either act takes the agent's .mcp.json entry and
-        // catalogue line, or that it reaches this project and no other, which the web console's page says (review, lens 3
+        // Without the guard the terminal's dialog never said that either act takes the agent out of this project on this
+        // machine, or that it reaches this project and no other, which the web console's page says (review, lens 3
         // round 36).
         using var driving = Driving.Open();
         using var shell = await OpenAsync(driving);
@@ -286,7 +286,8 @@ public sealed class WithdrawingTests : IAsyncDisposable
 
         var choosing = (ChoiceDialog)driving.Find(Withdrawing.Title);
 
-        Assert.Contains(".mcp.json", choosing.Described, StringComparison.Ordinal);
+        Assert.Contains("takes it out of this project in this machine's Agents registry", choosing.Described, StringComparison.Ordinal);
+        Assert.DoesNotContain(".mcp.json", choosing.Described, StringComparison.Ordinal);
         Assert.Contains("This happens in acme only", choosing.Described, StringComparison.Ordinal);
 
         var rows = Drawn.Rows(choosing.Choices);
@@ -383,6 +384,41 @@ public sealed class WithdrawingTests : IAsyncDisposable
         Assert.NotNull(shell);
     }
 
+    [Theory]
+    [InlineData("orders", AgentsRegion.CataloguedOnly)]
+    [InlineData("4b1f0f6e-0000-4000-8000-000000000001", AgentsRegion.Unusable)]
+    public async Task A_row_with_no_agents_name_is_not_offered_and_is_refused_in_words(string name, string state)
+    {
+        // Review, round 20: a row listed from this machine's registry alone carries a role or an identity, and Withdraw
+        // was offered on it; going ahead threw on the work queue making a name of it.
+        using var driving = Driving.Open();
+        using var shell = await OpenAsync(driving);
+
+        var row = new AgentRow(name, state, "—", "not stated", "—", Seat: false);
+        var said = new List<string>();
+
+        Assert.False(Withdrawing.Actionable(row));
+        Assert.True(Withdrawing.Actionable(new AgentRow("orders@test", "running", "pull", "—", "—", Seat: false)));
+
+        await Withdrawing.OpenAsync(
+            driving.App, Client(), row, null, [], "acme", CataloguePath, _ => { }, words =>
+            {
+                said.Add(words);
+
+                return Task.CompletedTask;
+            });
+
+        await Withdrawing.OfferReinstate(driving.App, Client(), row, _ => { }, words =>
+        {
+            said.Add(words);
+
+            return Task.CompletedTask;
+        });
+
+        Assert.Equal([Withdrawing.NoAgentName, Withdrawing.NoAgentName], said);
+        Assert.NotNull(shell);
+    }
+
     [Fact]
     public void The_description_carries_every_fact_the_choice_rests_on()
     {
@@ -409,26 +445,18 @@ public sealed class WithdrawingTests : IAsyncDisposable
 
     private BrokerClient Client() => new(_broker.Operators);
 
-    private async Task<string> CatalogueTextAsync() =>
-        File.Exists(CataloguePath)
-            ? await File.ReadAllTextAsync(CataloguePath, TestContext.Current.CancellationToken)
-            : string.Empty;
+    /// <summary>The projects this machine's Agents registry includes an agent in.</summary>
+    private IReadOnlyList<string> ProjectsOf(AgentIdentity identity) =>
+        [.. NodeCatalogue.ReadFrom(CataloguePath).ProjectsOf(identity).Keys.Order(StringComparer.Ordinal)];
 
-    /// <summary>Asserts the agent, its launch configuration and its catalogue line are all intact.</summary>
+    /// <summary>Asserts the agent, its inclusion in acme and its repository's launch configuration are all intact.</summary>
     private async Task AssertStillThereAsync()
     {
         var registry = await Client().RegistryAsync(TestContext.Current.CancellationToken);
 
         Assert.Equal(AgentStatus.Active, Assert.Single(registry, a => a.Name == Orders).Status);
-
-        var launch = JsonNode.Parse(await File.ReadAllTextAsync(LaunchFile, TestContext.Current.CancellationToken))!;
-
-        Assert.True(
-            ((JsonObject)launch["mcpServers"]!).ContainsKey("parley"),
-            "the launch configuration was withdrawn anyway");
-
-        Assert.Contains(
-            Catalogued.ToString(), await CatalogueTextAsync(), StringComparison.Ordinal);
+        Assert.Equal(["acme"], ProjectsOf(Catalogued));
+        Assert.Equal(LaunchText, await File.ReadAllTextAsync(LaunchFile, TestContext.Current.CancellationToken));
     }
 
     /// <summary>A request from billing that orders has not sent the result of.</summary>
@@ -450,8 +478,10 @@ public sealed class WithdrawingTests : IAsyncDisposable
             ct);
     }
 
-    /// <summary>Opens the surface with one project, one catalogued agent and its two files.</summary>
-    private async Task<Shell> OpenAsync(Driving.Session driving)
+    /// <summary>Opens the surface with one project, one enrolled agent and its launch configuration.</summary>
+    /// <param name="driving">The driven session.</param>
+    /// <param name="another">A second agent's identity, enrolled from another folder as billing and included in acme.</param>
+    private async Task<Shell> OpenAsync(Driving.Session driving, AgentIdentity? another = null)
     {
         var ct = TestContext.Current.CancellationToken;
 
@@ -465,33 +495,46 @@ public sealed class WithdrawingTests : IAsyncDisposable
                     null),
             ]);
 
-        // **Both files, keyed to each other** (018). The catalogue entry is keyed by the identity the
-        // repository declares, and the withdrawal finds it by reading that repository — so a fixture
-        // that wrote a role-keyed entry would describe a state no enrolment can produce, and the
-        // withdrawal would rightly leave it alone.
-        //
-        // The entry holds the role, as every enrolment writes it, while the registry names the whole agent: the shape a
-        // withdrawal meets, which once matched nothing and left the entry in place.
+        // **The registry and the repository, keyed to each other** (018, 034). The entry is keyed by the identity the
+        // repository declares and holds the role, as every enrolment writes it, while the broker names the whole agent:
+        // the shape a withdrawal meets, which finds the entry by that role.
         var identity = AgentIdentity.Mint();
 
-        await File.WriteAllTextAsync(
-            CataloguePath,
-            "{\n  \"agents\": {\n    \"" + identity + "\": { \"command\": \"claude\", \"workspace\": \""
-            + Workspace.Replace("\\", "\\\\", StringComparison.Ordinal) + "\" }\n  }\n}\n",
-            ct);
+        var agents = new JsonObject
+        {
+            [identity.ToString()] = new JsonObject
+            {
+                ["name"] = "orders",
+                ["command"] = "claude",
+                ["workspace"] = Workspace,
+                ["projects"] = new JsonObject { ["acme"] = new JsonObject() },
+            },
+        };
 
-        await File.WriteAllTextAsync(
-            LaunchFile,
-            $$"""
+        if (another is { } other)
+        {
+            agents[other.ToString()] = new JsonObject
+            {
+                ["name"] = "billing",
+                ["command"] = "claude",
+                ["workspace"] = Path.Combine(_root, "billing"),
+                ["projects"] = new JsonObject { ["acme"] = new JsonObject() },
+            };
+        }
+
+        await File.WriteAllTextAsync(CataloguePath, new JsonObject { ["agents"] = agents }.ToJsonString(), ct);
+
+        LaunchText = $$"""
             {
               "mcpServers": {
-                "parley": { "command": "parley-mcp", "env": { "PARLEY_AGENT": "orders" } },
+                "parley": { "command": "parley-mcp" },
                 "other": { "command": "something" }
               },
               "{{LaunchConfiguration.IdentityMember}}": "{{identity}}"
             }
-            """,
-            ct);
+            """;
+
+        await File.WriteAllTextAsync(LaunchFile, LaunchText, ct);
 
         Catalogued = identity;
 

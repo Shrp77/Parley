@@ -196,49 +196,6 @@ public sealed class FacilitatorAsksTests : IDisposable
     }
 
     [Fact]
-    public async Task A_refresh_is_due_once_for_the_first_automatic_line_and_never_for_a_later_one()
-    {
-        // SPEC.md §11.1: a restart costs what the agent has learned, which is almost nothing just after it first attached
-        // and a great deal later. So the first automatic line is refreshed and every later change waits.
-        var first = (await _facilitator.AskAsync(_parley, Orders, T0, Ct)).Exchange!.Value;
-        await Answer(first, Orders, "Orders.");
-        Assert.True(await _facilitator.AcceptAutomaticallyAsync(
-            _parley, Assert.Single(await _facilitator.ReadBackAsync(_parley, T0, Ct)), T0, Ct));
-
-        var due = Assert.Single(await _facilitator.RefreshDueAsync(Ct));
-        Assert.Equal(Orders, due.Agent);
-        Assert.True(await _facilitator.RefreshSentAsync(due.Question, Ct));
-        Assert.Empty(await _facilitator.RefreshDueAsync(Ct));
-
-        // Asked again later — as a person would ask it — and accepted automatically again: no second refresh.
-        var second = (await _facilitator.AskAsync(_parley, Orders, T0.AddHours(1), Ct)).Exchange!.Value;
-        await Answer(second, Orders, "Orders and returns.");
-        Assert.True(await _facilitator.AcceptAutomaticallyAsync(
-            _parley, Assert.Single(await _facilitator.ReadBackAsync(_parley, T0, Ct)), T0.AddHours(1), Ct));
-
-        Assert.Empty(await _facilitator.RefreshDueAsync(Ct));
-    }
-
-    [Fact]
-    public async Task A_line_a_person_corrected_before_the_refresh_is_not_refreshed_for()
-    {
-        // The refresh is for the automatic line. A person who changed it first has made it theirs, and a refresh for
-        // a person's line is a later change like any other.
-        var exchange = (await _facilitator.AskAsync(_parley, Orders, T0, Ct)).Exchange!.Value;
-        await Answer(exchange, Orders, "Orders.");
-        var answer = Assert.Single(await _facilitator.ReadBackAsync(_parley, T0, Ct));
-        Assert.True(await _facilitator.AcceptAutomaticallyAsync(_parley, answer, T0, Ct));
-
-        _ = await new AgentRepository(_connection).RecordOwnershipAsync(
-            Orders,
-            new OwnershipAcceptance("Orders and carts.", OwnershipSource.Edited, 7, answer.Conversation),
-            T0.AddMinutes(1),
-            cancellationToken: Ct);
-
-        Assert.Empty(await _facilitator.RefreshDueAsync(Ct));
-    }
-
-    [Fact]
     public async Task A_conversation_a_person_closed_before_the_answer_settles_the_question_unanswered()
     {
         var asked = await _facilitator.AskAsync(_parley, Orders, T0, Ct);

@@ -59,38 +59,6 @@ public sealed class ProbeFourTests : IDisposable
     // pointing one identity at two working directories is asked in `EnrollingTwiceTests`, where a
     // copied repository is the one way left to do it.
 
-    [Fact]
-    public async Task Withdrawing_twice_says_so_and_changes_nothing_the_second_time()
-    {
-        var workspace = Workspace("orders");
-
-        await Enrolment.AddAsync(
-            new EnrollmentEntry(workspace, "orders", "Carts.", Unattended: true)
-            {
-                Enroll = true,
-            },
-            "acme",
-            CatalogueFor("acme"),
-            Path.Combine(workspace, "CLAUDE.md"),
-            TestContext.Current.CancellationToken);
-
-        await Enrolment.WithdrawAsync(
-            workspace, "orders", "acme", CatalogueFor("acme"), TestContext.Current.CancellationToken);
-
-        var launch = Path.Combine(workspace, ".mcp.json");
-        var after = await File.ReadAllBytesAsync(launch, TestContext.Current.CancellationToken);
-        var catalogue = await File.ReadAllBytesAsync(CatalogueFor("acme"), TestContext.Current.CancellationToken);
-
-        var second = await Enrolment.WithdrawAsync(
-            workspace, "orders", "acme", CatalogueFor("acme"), TestContext.Current.CancellationToken);
-
-        Assert.Empty(second.Written);
-        Assert.Equal(after, await File.ReadAllBytesAsync(launch, TestContext.Current.CancellationToken));
-        Assert.Equal(
-            catalogue,
-            await File.ReadAllBytesAsync(CatalogueFor("acme"), TestContext.Current.CancellationToken));
-    }
-
     [Theory]
     [InlineData("""{ "mcpServers": { "parley-alpha": { "command": "parley-mcp", "env": "not an object" } } }""")]
     [InlineData("""{ "mcpServers": { "parley-alpha": { "command": "parley-mcp", "env": [] } } }""")]
@@ -127,18 +95,15 @@ public sealed class ProbeFourTests : IDisposable
     }
 
     [Fact]
-    public void A_project_name_at_its_full_length_survives_the_round_trip()
+    public void A_project_name_at_its_full_length_is_read_back_out_of_an_old_key()
     {
-        // 32 characters is the grammar's ceiling, so the key is 39. Nothing here truncates, but the
-        // check is cheap and the failure would be a repository whose entry nobody can find again.
+        // 32 characters is the grammar's ceiling, so an old file's key is 39. Nothing here truncates, but the
+        // check is cheap and the failure would be a membership the move cannot find again.
         var longest = "a" + new string('b', 31);
 
         Assert.True(ProjectName.IsValid(longest));
 
-        var key = LaunchKey.For(longest);
-
-        Assert.Equal(longest, LaunchKey.ProjectOf(key));
-        Assert.True(LaunchKey.IsOurs(key));
+        Assert.Equal(longest, LaunchConfiguration.ProjectOfOldKey(LaunchConfiguration.OldEntryPrefix + longest));
     }
 
     [Fact]

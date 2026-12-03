@@ -19,6 +19,15 @@ namespace Parley.Cli;
 /// </remarks>
 public sealed class OperatorCommands
 {
+    /// <summary>What the listing says for an agent that has no ownership line yet, and where a person gives it one.</summary>
+    /// <remarks>
+    /// A line is the agent's inclusion in a project, in its machine's Agents registry, and never a variable in a launch
+    /// entry: the agent states it when Parley asks, and a person sets or changes it on a surface. Naming a variable here
+    /// sent a person to edit a repository file that no longer says anything about projects.
+    /// </remarks>
+    public const string UnsetLine =
+        "(unset — Parley asks the agent what it owns; a person can set it in the terminal or the web console)";
+
     private readonly Wire.Operators.OperatorsClient _console;
     private readonly TextWriter _output;
 
@@ -98,14 +107,14 @@ public sealed class OperatorCommands
             // chances for a reader to think they mean different things.
             //
             // Not for the person, who owns no repository and whom storage refuses a line: telling somebody
-            // to set PARLEY_OWNS for themselves would send them to do something that cannot be done.
+            // to set a line for themselves would send them to do something that cannot be done.
             if (PersonSeat.Is(agent.Name))
             {
                 continue;
             }
 
             await _output.WriteLineAsync(
-                $"  owns: {(agent.Owns is { Length: > 0 } owns ? Inert.Line(owns) :$"(unset — set {DeploymentEnvironment.OwnsVariable} where that agent's server is launched)")}"
+                $"  owns: {(agent.Owns is { Length: > 0 } owns ? Inert.Line(owns) : UnsetLine)}"
                 + Parley.Client.Rendering.Roster.PendingMark(agent))
                 .ConfigureAwait(false);
         }

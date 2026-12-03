@@ -11,8 +11,8 @@ namespace Parley.Cli.Tests;
 /// </summary>
 /// <remarks>
 /// <para>
-/// <c>docs/launch-configuration.md</c> shows a launch configuration with two entries and names every
-/// variable in each. A contract nobody verifies is prose, and prose drifts, so this checks it.
+/// <c>docs/launch-configuration.md</c> shows a launch configuration: the identity, the one plain entry, and a server
+/// that is somebody else's. A contract nobody verifies is prose, and prose drifts, so this checks it.
 /// </para>
 /// <para>
 /// The drift runs both ways. A variable added to the writer and not
@@ -54,91 +54,49 @@ public sealed class LaunchContractTests
     }
 
     [Fact]
-    public void The_illustrated_keys_this_owns_are_ones_it_derives()
+    public void The_illustrated_parley_entry_is_exactly_the_one_this_writes()
     {
-        // **Only the keys this owns, because the illustration deliberately holds one it does not.**
-        // Requiring every key to be ours would report `some-other-server`,
-        // which is the entry the document is *making a point about*: a repository's launch
-        // configuration is shared, and what this writes goes beside what was already there. A check
-        // that failed on it would push somebody to delete the one line that matters most.
-        var servers = (JsonObject)Illustrated()["mcpServers"]!;
+        // The strongest of the checks and the least brittle: the entry a person reads this document to learn is the one
+        // enrolment writes, member for member.
+        var plan = EnrollmentPlan.Describe(
+            new EnrollmentEntry("/src/inventory", "inventory", "Stock levels. Not pricing.", false) { Enroll = true },
+            null,
+            null,
+            false);
 
-        foreach (var (key, _) in servers.Where(pair => LaunchKey.IsOurs(pair.Key)))
-        {
-            Assert.True(
-                LaunchKey.ProjectOf(key) is not null || key == LaunchKey.Unnamed,
-                $"the contract shows '{key}', which this would never write");
-        }
+        var written = JsonNode.Parse(plan.LaunchConfiguration!)!["mcpServers"]![LaunchConfiguration.EntryKey];
+        var shown = Illustrated()["mcpServers"]![LaunchConfiguration.EntryKey];
+
+        Assert.True(JsonNode.DeepEquals(written, shown), $"the contract shows {shown}, and this writes {written}");
     }
 
     [Fact]
     public void The_illustration_shows_a_server_this_does_not_own()
     {
-        // The other half, and the reason the filter above is not a hole: the document has to keep
-        // showing a stranger, because "leaving N other server(s)" is a promise about somebody else's
-        // configuration and an illustration with only our own entries never shows it being kept.
+        // The document has to keep showing a stranger, because "leaving N other server(s)" is a promise about somebody
+        // else's configuration and an illustration with only our own entry never shows it being kept.
         var servers = (JsonObject)Illustrated()["mcpServers"]!;
 
-        Assert.Contains(servers, pair => !LaunchKey.IsOurs(pair.Key));
+        Assert.Contains(servers, pair => !string.Equals(pair.Key, LaunchConfiguration.EntryKey, StringComparison.Ordinal));
     }
 
     [Fact]
-    public void The_illustrated_variables_are_exactly_the_ones_this_writes()
+    public void The_illustration_shows_the_identity_and_no_membership()
     {
-        // The strongest of the three and the least brittle: not the values, which are examples, but
-        // the set of names — which is the thing a person reads this document to learn.
-        var entry = new EnrollmentEntry("/src/inventory", "inventory", "Stock levels. Not pricing.", false)
+        // The file says which agent the repository is and nothing about where it runs or which projects it is in.
+        var illustrated = Illustrated();
+
+        Assert.True(illustrated.ContainsKey(LaunchConfiguration.IdentityMember));
+
+        foreach (var (key, _) in (JsonObject)illustrated["mcpServers"]!)
         {
-            Enroll = true,
-        };
-
-        var plan = EnrollmentPlan.Describe(entry, null, null, false, "alpha");
-
-        var written = ((JsonObject)JsonNode.Parse(plan.LaunchConfiguration!)!
-            ["mcpServers"]!["parley-alpha"]!["env"]!)
-            .Select(pair => pair.Key)
-            .OrderBy(name => name, StringComparer.Ordinal)
-            .ToArray();
-
-        var shown = ((JsonObject)Illustrated()["mcpServers"]!["parley-alpha"]!["env"]!)
-            .Select(pair => pair.Key)
-            .OrderBy(name => name, StringComparer.Ordinal)
-            .ToArray();
-
-        Assert.Equal(shown, written);
-    }
-
-    [Fact]
-    public void The_illustrated_command_is_the_one_this_writes()
-    {
-        var servers = (JsonObject)Illustrated()["mcpServers"]!;
-
-        foreach (var (_, entry) in servers.Where(pair => LaunchKey.IsOurs(pair.Key)))
-        {
-            Assert.Equal(EnrollmentPlan.AdapterCommand, entry!["command"]!.GetValue<string>());
+            Assert.Null(LaunchConfiguration.ProjectOfOldKey(key));
         }
-    }
 
-    [Fact]
-    public void Every_illustrated_entry_names_the_project_its_key_does()
-    {
-        // The document says this duplication is deliberate — the key is what the client uses and the
-        // variable is what the adapter reads, and a reader who sees them disagree cannot tell which
-        // one decides. So the illustration must not be the thing that shows them disagreeing.
-        var servers = (JsonObject)Illustrated()["mcpServers"]!;
+        var text = illustrated.ToJsonString();
 
-        foreach (var (key, entry) in servers)
-        {
-            var project = LaunchKey.ProjectOf(key);
-
-            if (project is null)
-            {
-                continue;
-            }
-
-            Assert.Equal(
-                project,
-                entry!["env"]![EnrollmentPlan.ProjectVariable]!.GetValue<string>());
-        }
+        Assert.DoesNotContain(LaunchConfiguration.OldAgentVariable, text, StringComparison.Ordinal);
+        Assert.DoesNotContain(LaunchConfiguration.OldProjectVariable, text, StringComparison.Ordinal);
+        Assert.DoesNotContain(EnrollmentPlan.BrokerVariable, text, StringComparison.Ordinal);
     }
 }

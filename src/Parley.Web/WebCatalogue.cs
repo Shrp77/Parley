@@ -1,5 +1,4 @@
 using Parley.Client;
-using Parley.Configuration;
 using Parley.Setup;
 
 namespace Parley.Web;
@@ -12,21 +11,27 @@ namespace Parley.Web;
 /// </remarks>
 internal static class WebCatalogue
 {
+    /// <summary>What is said where the registry is needed and this console has none.</summary>
+    internal const string NoRoot =
+        "This console follows no deployment root, so it has no Agents registry for this machine to read or write.";
+
     /// <summary>The catalogue's path.</summary>
     /// <param name="directory">The projects this console serves.</param>
-    /// <returns>A path, which need not exist yet.</returns>
-    internal static string Path(BrokerDirectory directory)
+    /// <returns>A path, which need not exist yet, or null when this console follows no deployment root.</returns>
+    /// <remarks>
+    /// <b>The deployment's root or nothing, never the working directory.</b> A bare file name resolves against wherever the
+    /// console was started, which is somewhere nobody chose, and the node never reads a registry there: an enrolment or a
+    /// withdrawal written into it would change nothing a node offers, while telling the person it had. A console built from
+    /// a list of projects has no root, and is given no registry rather than a guess.
+    /// </remarks>
+    internal static string? Path(BrokerDirectory directory)
     {
         ArgumentNullException.ThrowIfNull(directory);
 
         var manifest = directory.ManifestPath;
         var resolved = ProjectResolution.NodeConfig(null, Environment.GetEnvironmentVariable, manifest);
 
-        return resolved.Value is { Length: > 0 } named
-            ? named
-            : manifest is { Length: > 0 }
-                // In the root itself, as `ProjectResolution.BesideTheManifest` puts it: the manifest path is the root.
-                ? System.IO.Path.Combine(System.IO.Path.GetFullPath(manifest), NodeCatalogue.DefaultFileName)
-                : NodeCatalogue.DefaultFileName;
+        // Named by the person, or in the root itself, as `ProjectResolution.BesideTheManifest` puts it.
+        return resolved.Source == ValueSource.Environment || manifest is { Length: > 0 } ? resolved.Value : null;
     }
 }

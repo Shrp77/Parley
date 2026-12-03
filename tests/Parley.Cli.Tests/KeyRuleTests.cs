@@ -8,8 +8,8 @@ namespace Parley.Cli.Tests;
 /// </summary>
 /// <remarks>
 /// <para>
-/// The "is this entry ours" decision is one implementation rather than six:
-/// <see cref="LaunchKey"/>, and until something checks it that is an intention rather than a property
+/// The key a Parley entry sits under is spelled once, in <see cref="LaunchConfiguration.EntryKey"/>, and an old file's
+/// per-project keys are read in one place beside it. Until something checks it that is an intention rather than a property
 /// — the same distinction <c>GraphTests</c> and <c>SurfaceTests</c> exist to make for their own rules.
 /// </para>
 /// <para>
@@ -83,7 +83,7 @@ public sealed class KeyRuleTests
 
         foreach (var (path, text) in Sources())
         {
-            if (path.EndsWith("LaunchKey.cs", StringComparison.Ordinal)
+            if (path.EndsWith("LaunchConfiguration.cs", StringComparison.Ordinal)
                 || path.EndsWith("AutostartPlan.cs", StringComparison.Ordinal)
                 || path.EndsWith("Shell.cs", StringComparison.Ordinal)
                 || path.EndsWith("LocalLauncher.cs", StringComparison.Ordinal))
@@ -103,7 +103,7 @@ public sealed class KeyRuleTests
 
         Assert.True(
             offenders.Count == 0,
-            "the launch key is spelled outside LaunchKey: " + string.Join(", ", offenders));
+            "the launch key is spelled outside LaunchConfiguration: " + string.Join(", ", offenders));
     }
 
     [Fact]
@@ -111,12 +111,13 @@ public sealed class KeyRuleTests
     {
         // The other half, and the one a second implementation actually looks like: not the literal,
         // but the concatenation. `"parley-" + project` written anywhere else is a key rule that will
-        // not learn about a change to this one.
+        // not learn about a change to this one. Nothing writes such a key any more; an old file's are read by
+        // `LaunchConfiguration.ProjectOfOldKey` alone.
         var offenders = new List<string>();
 
         foreach (var (path, text) in Sources())
         {
-            if (path.EndsWith("LaunchKey.cs", StringComparison.Ordinal))
+            if (path.EndsWith("LaunchConfiguration.cs", StringComparison.Ordinal))
             {
                 continue;
             }
@@ -126,10 +127,10 @@ public sealed class KeyRuleTests
                 // **Qualified, because `Prefix +` also matches `FocusPrefix +`.** An unqualified
                 // match would report the terminal's status line as a second key rule, which is
                 // the shape a source-scanning check fails in: a substring that is a word somewhere
-                // else. It names `LaunchKey.Prefix`, which is what a second implementation would
-                // actually have to write.
-                if (line.Contains("LaunchKey.Prefix +", StringComparison.Ordinal)
-                    || line.Contains("+ LaunchKey.Prefix", StringComparison.Ordinal)
+                // else. It names the constants a second implementation would actually have to write.
+                if (line.Contains("OldEntryPrefix +", StringComparison.Ordinal)
+                    || line.Contains("+ LaunchConfiguration.OldEntryPrefix", StringComparison.Ordinal)
+                    || line.Contains("EntryKey + \"-\"", StringComparison.Ordinal)
                     || line.Contains("$\"parley-{", StringComparison.Ordinal))
                 {
                     offenders.Add($"{Path.GetRelativePath(Root, path)}:{number}");
@@ -139,7 +140,7 @@ public sealed class KeyRuleTests
 
         Assert.True(
             offenders.Count == 0,
-            "a key is composed outside LaunchKey: " + string.Join(", ", offenders));
+            "a key is composed outside LaunchConfiguration: " + string.Join(", ", offenders));
     }
 
     [Fact]
@@ -204,6 +205,6 @@ public sealed class KeyRuleTests
 
         Assert.Contains(
             sources,
-            source => source.Path.EndsWith("LaunchKey.cs", StringComparison.Ordinal));
+            source => source.Path.EndsWith("LaunchConfiguration.cs", StringComparison.Ordinal));
     }
 }

@@ -19,13 +19,13 @@ namespace Parley.Terminal;
 /// The rule they are admitted under is the one destroying a project was admitted under, and it is
 /// the owner's: what the surface rule asks for is a description first and a deliberate act, and a
 /// typed name is a deliberate act. So the order is fixed — describe, choose with keeping first,
-/// accept the consequence when there is one, type the name, then the operation, then the files.
+/// accept the consequence when there is one, type the name, then the operation, then this machine's
+/// inclusion of it in the project.
 /// </para>
 /// <para>
-/// <b>The files are withdrawn after the broker has answered, never before.</b> A refused or failed
-/// operation leaves the repository exactly as it was, so somebody who sees "not registered" has
-/// changed nothing — and an agent whose launch configuration went while its registry row stayed
-/// would be reachable, unstartable, and invisible to the surface that broke it.
+/// <b>The inclusion is taken out after the broker has answered, never before</b>, and no file in the
+/// repository is touched (<see cref="AgentWithdrawal"/>). A refused or failed operation leaves this
+/// machine's Agents registry exactly as it was, so somebody who sees "not registered" has changed nothing.
 /// </para>
 /// <para>
 /// <c>ForceConclude</c> and <c>Prune</c> each live in one file of their own, carrying their door. Admitting
@@ -102,6 +102,24 @@ internal static class Withdrawing
         return said + "  owes       " + Safe.Text(AgentWithdrawal.Owing(owed));
     }
 
+    /// <summary>What is said when a row has no name the broker could act on.</summary>
+    internal const string NoAgentName =
+        "That row names no agent the broker holds, so there is nothing to withdraw or bring back. Nothing changed.";
+
+    /// <summary>Whether a row is one this dialog can act on: an agent, never a seat, under a name the broker holds.</summary>
+    /// <param name="row">The row.</param>
+    /// <returns>True when it is.</returns>
+    /// <remarks>
+    /// A row listed from this machine's Agents registry alone carries a role with no machine, or an identity where an
+    /// entry here cannot be used; neither is a name, and acting on one threw on the work queue (review, round 20, PR #122).
+    /// </remarks>
+    internal static bool Actionable(AgentRow row)
+    {
+        ArgumentNullException.ThrowIfNull(row);
+
+        return !row.Seat && AgentName.TryCreate(row.Name, out _);
+    }
+
     /// <summary>Why a typed name would not be accepted, or null when it would.</summary>
     /// <param name="row">The agent being withdrawn.</param>
     /// <param name="typed">What is in the field.</param>
@@ -127,7 +145,7 @@ internal static class Withdrawing
     /// <param name="agent">What the registry says about it, or null.</param>
     /// <param name="owed">Every exchange it is waited on in.</param>
     /// <param name="project">The project being withdrawn from, or null when none is named.</param>
-    /// <param name="catalogueFile">The project's catalogue, or null when it names none.</param>
+    /// <param name="registry">This machine's Agents registry, or null when it could not be found.</param>
     /// <param name="queue">Runs the operation, so the caller can wait for it.</param>
     /// <param name="done">Told what to say when it is over.</param>
     /// <returns>When the first dialog is open.</returns>
@@ -138,7 +156,7 @@ internal static class Withdrawing
         AgentRecord? agent,
         IReadOnlyList<WaitingEdge> owed,
         string? project,
-        string? catalogueFile,
+        string? registry,
         Action<Func<CancellationToken, Task>> queue,
         Func<string, Task> done)
     {
@@ -154,6 +172,13 @@ internal static class Withdrawing
             // Reached by some route that should not have offered it. Refused rather than trusted
             // to be unreachable: research R7 keeps every seat off this action, whoever holds it.
             _ = done(NotAnAgent);
+
+            return Task.CompletedTask;
+        }
+
+        if (!Actionable(row))
+        {
+            _ = done(NoAgentName);
 
             return Task.CompletedTask;
         }
@@ -177,16 +202,16 @@ internal static class Withdrawing
             {
                 case Retire:
                     Name(app, row, Retire, done, () =>
-                        queue(t => RetireAsync(client, row, project, catalogueFile, t, done)));
+                        queue(t => RetireAsync(client, row, project, registry, t, done)));
                     break;
 
                 case Purge when owed.Count > 0:
-                    Consequence(app, client, row, owed, project, catalogueFile, queue, done);
+                    Consequence(app, client, row, owed, project, registry, queue, done);
                     break;
 
                 case Purge:
                     Name(app, row, Purge, done, () =>
-                        queue(t => PurgeAsync(client, row, project, catalogueFile, t, done)));
+                        queue(t => PurgeAsync(client, row, project, registry, t, done)));
                     break;
 
                 default:
@@ -215,6 +240,14 @@ internal static class Withdrawing
         ArgumentNullException.ThrowIfNull(app);
         ArgumentNullException.ThrowIfNull(row);
         ArgumentNullException.ThrowIfNull(queue);
+        ArgumentNullException.ThrowIfNull(done);
+
+        if (!Actionable(row))
+        {
+            _ = done(row.Seat ? NotAnAgent : NoAgentName);
+
+            return Task.CompletedTask;
+        }
 
         Name(app, row, ReinstateTitle, done, () => queue(async t =>
             await done(await AgentWithdrawal.ReinstateAsync(client, AgentName.Create(row.Name), t).ConfigureAwait(false))
@@ -237,7 +270,7 @@ internal static class Withdrawing
         AgentRow row,
         IReadOnlyList<WaitingEdge> owed,
         string? project,
-        string? catalogueFile,
+        string? registry,
         Action<Func<CancellationToken, Task>> queue,
         Func<string, Task> done)
     {
@@ -261,7 +294,7 @@ internal static class Withdrawing
                 return;
             }
 
-            Name(app, row, Purge, done, () => queue(t => PurgeAsync(client, row, project, catalogueFile, t, done)));
+            Name(app, row, Purge, done, () => queue(t => PurgeAsync(client, row, project, registry, t, done)));
         };
 
     }
@@ -296,29 +329,29 @@ internal static class Withdrawing
         };
     }
 
-    /// <summary>Retires, then withdraws this project's files, as the web console does: both call the one implementation.</summary>
+    /// <summary>Retires, then takes it out of this project on this machine, as the web console does: both call the one implementation.</summary>
     private static async Task RetireAsync(
         BrokerClient client,
         AgentRow row,
         string? project,
-        string? catalogueFile,
+        string? registry,
         CancellationToken cancellationToken,
         Func<string, Task> done) =>
         await done(await AgentWithdrawal
-                .RetireAsync(client, AgentName.Create(row.Name), row.Workspace, project, catalogueFile, cancellationToken)
+                .RetireAsync(client, AgentName.Create(row.Name), project, registry, cancellationToken)
                 .ConfigureAwait(false))
             .ConfigureAwait(false);
 
-    /// <summary>Purges, then withdraws this project's files, as the web console does: both call the one implementation.</summary>
+    /// <summary>Purges, then takes it out of this project on this machine, as the web console does: both call the one implementation.</summary>
     private static async Task PurgeAsync(
         BrokerClient client,
         AgentRow row,
         string? project,
-        string? catalogueFile,
+        string? registry,
         CancellationToken cancellationToken,
         Func<string, Task> done) =>
         await done(await AgentWithdrawal
-                .PurgeAsync(client, AgentName.Create(row.Name), row.Workspace, project, catalogueFile, cancellationToken)
+                .PurgeAsync(client, AgentName.Create(row.Name), project, registry, cancellationToken)
                 .ConfigureAwait(false))
             .ConfigureAwait(false);
 }

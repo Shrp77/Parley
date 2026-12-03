@@ -50,32 +50,17 @@ public sealed class ProbeTwelveTests : IDisposable
     [InlineData("/src/or}ders")]
     [InlineData("/src/orders}\"")]
     [InlineData("/src/${OTHER}")]
-    public void A_workspace_that_could_close_the_expansion_early_does_not(string workspace)
+    public void A_workspace_that_could_close_an_expansion_is_never_written_into_the_repository(string workspace)
     {
-        // **JSON-safe is not configuration-safe.** The workspace is written as
-        // `${PARLEY_WORKSPACE:-<path>}`, and the client expands that. A path holding `}` closes the
-        // expansion early, so everything after it becomes literal text in the value the agent's
-        // server is launched with — and a path is not a value this tooling chooses, it is a directory
-        // somebody has on disk.
-        var plan = EnrollmentPlan.Describe(Entry(workspace), null, null, false, project: "alpha");
+        // **JSON-safe is not configuration-safe.** A client expands `${VAR:-default}` in this file, and a path holding `}`
+        // would close such an expansion early. Since the Agents registry (SPEC.md §4.1.2) the workspace is this machine's
+        // to record and is not written here at all, so no path can reach the file's expansions.
+        var plan = EnrollmentPlan.Describe(Entry(workspace), null, null, false);
 
-        var written = JsonNode.Parse(plan.LaunchConfiguration!)!
-            ["mcpServers"]!["parley-alpha"]!["env"]!["PARLEY_WORKSPACE"]!.GetValue<string>();
+        var entry = (JsonObject)JsonNode.Parse(plan.LaunchConfiguration!)!["mcpServers"]![LaunchConfiguration.EntryKey]!;
 
-        // Two shapes are acceptable and no third is: the value is either the path plainly, or one
-        // whole expansion around it. What must never happen is an expansion that closes in the middle
-        // and leaves the rest as literal text — the agent would then be launched with a workspace
-        // that is a prefix of the real one, silently.
-        var slashed = workspace.Replace('\\', '/');
-
-        if (string.Equals(written, slashed, StringComparison.Ordinal))
-        {
-            return;
-        }
-
-        Assert.Equal("${PARLEY_WORKSPACE:-" + slashed + "}", written);
-        Assert.DoesNotContain('}', slashed);
-        Assert.DoesNotContain('$', slashed);
+        Assert.False(entry.ContainsKey("env"), $"the entry carries an environment: {entry}");
+        Assert.DoesNotContain(workspace.Replace('\\', '/'), plan.LaunchConfiguration!, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -116,17 +101,13 @@ public sealed class ProbeTwelveTests : IDisposable
     }
 
     [Fact]
-    public void Every_key_this_writes_is_one_the_grammar_would_accept_back()
+    public void Every_old_key_a_project_name_makes_is_read_back_as_that_project()
     {
-        // The round trip, as a property rather than a case list: whatever a key is built from, it must
-        // be a key this tooling recognises as its own — otherwise it has written an entry it can never
-        // find, update or withdraw again.
+        // The round trip, as a property rather than a case list: whatever project an old file's key was built from, the
+        // move must read the same project back out of it, or it loses a membership.
         foreach (var name in new[] { "a", "alpha", "alpha-two", "parley", "a1", "z9-x" })
         {
-            var key = LaunchKey.For(name);
-
-            Assert.True(LaunchKey.IsOurs(key), $"'{key}' is not a key this tooling owns");
-            Assert.Equal(name, LaunchKey.ProjectOf(key));
+            Assert.Equal(name, LaunchConfiguration.ProjectOfOldKey(LaunchConfiguration.OldEntryPrefix + name));
         }
     }
 

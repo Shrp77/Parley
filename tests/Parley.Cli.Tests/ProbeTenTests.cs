@@ -41,8 +41,8 @@ public sealed class ProbeTenTests : IAsyncDisposable
         Directory.CreateDirectory(Workspace);
         Directory.CreateDirectory(Path.Combine(Workspace, ".git"));
 
-        _alpha = ServedProject.Start("alpha", Path.Combine(_root, "alpha.db"), CatalogueFor("alpha"));
-        _beta = ServedProject.Start("beta", Path.Combine(_root, "beta.db"), CatalogueFor("beta"));
+        _alpha = ServedProject.Start("alpha", Path.Combine(_root, "alpha.db"), Registry);
+        _beta = ServedProject.Start("beta", Path.Combine(_root, "beta.db"), Registry);
 
         ProjectManifest.Write(ManifestPath, [Project("alpha"), Project("beta")]);
     }
@@ -72,7 +72,9 @@ public sealed class ProbeTenTests : IAsyncDisposable
     // why `ProjectManifest.Write` now refuses it too.
     private string ManifestPath => _root;
 
-    private string CatalogueFor(string project) => Path.Combine(_root, $"{project}-node.json");
+    // One Agents registry for the machine, whichever project an apply is into (SPEC.md §4.1.2): a registry per project
+    // was the shape feature 034 removed.
+    private string Registry => Path.Combine(_root, NodeCatalogue.DefaultFileName);
 
     private ProjectSettings Project(string name) =>
         name == "alpha" ? _alpha.Settings : _beta.Settings;
@@ -96,7 +98,7 @@ public sealed class ProbeTenTests : IAsyncDisposable
         var code = await EnrollCommand.EnrolAsync(
             [chosen],
             describe: false,
-            new Resolved(CatalogueFor(project), ValueSource.Argument),
+            new Resolved(Registry, ValueSource.Argument),
             output,
             new StringWriter(),
             Project(project),
@@ -114,63 +116,48 @@ public sealed class ProbeTenTests : IAsyncDisposable
     public async Task One_repository_enrolled_into_two_projects_from_the_command_line()
     {
         // User Story 1, through the surface rather than through Describe. Two applies, two projects,
-        // one repository — and the second must leave the first exactly as it was, because that is
-        // what "answers in both" means on disk.
+        // one repository — and the second must leave the repository's file exactly as it was, because
+        // since 034 "answers in both" is two inclusions in this machine's registry and one entry on disk.
         var (first, _) = await ApplyAsync("alpha", Chosen("inventory", "Stock levels. Not pricing."));
 
         Assert.Equal(0, first);
 
-        var alphaEntry = (await ServersAsync())["parley-alpha"]!.ToJsonString();
+        var launch = await File.ReadAllBytesAsync(LaunchFile, TestContext.Current.CancellationToken);
 
-        var (second, _) = await ApplyAsync("beta", Chosen("stock", "What is on hand."));
+        var (second, _) = await ApplyAsync("beta", Chosen("inventory", "What is on hand."));
 
         Assert.Equal(0, second);
 
-        var servers = await ServersAsync();
+        Assert.Equal([LaunchConfiguration.EntryKey], (await ServersAsync()).Select(pair => pair.Key));
+        Assert.Equal(launch, await File.ReadAllBytesAsync(LaunchFile, TestContext.Current.CancellationToken));
 
-        Assert.Equal(
-            ["parley-alpha", "parley-beta"],
-            servers.Select(pair => pair.Key).OrderBy(key => key, StringComparer.Ordinal));
+        var identity = Identity();
 
-        Assert.Equal(alphaEntry, servers["parley-alpha"]!.ToJsonString());
+        Assert.True(MachineRegistry.Includes(Registry, identity, "alpha"));
+        Assert.True(MachineRegistry.Includes(Registry, identity, "beta"));
     }
 
     [Fact]
-    public async Task Each_project_keeps_its_own_name_and_its_own_owns_line()
+    public async Task Each_project_keeps_its_own_owns_line()
     {
+        // The name half of this test went with 034: an agent has one name on its machine, in every project it is in
+        // (SPEC.md §4.1.2), so a second name is not something a project can keep. Its ownership line is still per project.
         await ApplyAsync("alpha", Chosen("inventory", "Stock levels. Not pricing."));
-        await ApplyAsync("beta", Chosen("stock", "What is on hand."));
+        await ApplyAsync("beta", Chosen("inventory", "What is on hand."));
 
-        var servers = await ServersAsync();
+        var identity = Identity();
 
-        Assert.Equal("inventory", servers["parley-alpha"]!["env"]!["PARLEY_AGENT"]!.GetValue<string>());
-        Assert.Equal("stock", servers["parley-beta"]!["env"]!["PARLEY_AGENT"]!.GetValue<string>());
-
-        Assert.Equal("alpha", servers["parley-alpha"]!["env"]!["PARLEY_PROJECT"]!.GetValue<string>());
-        Assert.Equal("beta", servers["parley-beta"]!["env"]!["PARLEY_PROJECT"]!.GetValue<string>());
-
-        Assert.NotEqual(
-            servers["parley-alpha"]!["env"]!["PARLEY_OWNS"]!.GetValue<string>(),
-            servers["parley-beta"]!["env"]!["PARLEY_OWNS"]!.GetValue<string>());
+        Assert.Equal("Stock levels. Not pricing.", MachineRegistry.OwnsIn(Registry, identity, "alpha"));
+        Assert.Equal("What is on hand.", MachineRegistry.OwnsIn(Registry, identity, "beta"));
     }
 
-    [Fact]
-    public async Task Withdrawing_from_one_leaves_the_other_answering()
+    /// <summary>The identity the repository's file declares, which keys it in the registry.</summary>
+    private AgentIdentity Identity()
     {
-        // User Story 3 at the end of User Story 1, which is the sequence a person actually performs:
-        // enrol in two, decide one was wrong, take it out.
-        await ApplyAsync("alpha", Chosen("inventory", "Stock levels. Not pricing."));
-        await ApplyAsync("beta", Chosen("stock", "What is on hand."));
+        Assert.True(LaunchConfiguration.TryRead(Workspace, out var declared, out var problem), problem);
+        Assert.True(declared.Identity.Known, "the apply left the repository with no identity");
 
-        var outcome = await Enrolment.WithdrawAsync(
-            Workspace, "stock", "beta", CatalogueFor("beta"), TestContext.Current.CancellationToken);
-
-        Assert.Contains(LaunchFile, outcome.Written);
-
-        var servers = await ServersAsync();
-
-        Assert.Equal(["parley-alpha"], servers.Select(pair => pair.Key));
-        Assert.Equal("inventory", servers["parley-alpha"]!["env"]!["PARLEY_AGENT"]!.GetValue<string>());
+        return declared.Identity;
     }
 
     [Fact]

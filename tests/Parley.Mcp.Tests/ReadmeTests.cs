@@ -45,27 +45,22 @@ public sealed class ReadmeTests
     }
 
     [Fact]
-    public void The_launch_configuration_example_is_the_whole_set()
+    public void The_launch_configuration_example_is_the_one_enrolment_writes()
     {
-        // Mentioned somewhere is not the same as shown where a deployment is configured. The
-        // retention pair was documented — under the operator's command, which is exactly the
-        // place that made it look like somebody else's problem, while in fact something was
-        // applying the policy by deleting message text.
-        //
-        // The set this covers narrowed when the broker became its own process, and the check
-        // narrowed with it rather than being relaxed: what a launch configuration must show is
-        // every variable an *adapter* reads. The deployment-level ones moved to `parley serve`,
-        // and the test below is what keeps them from becoming undocumented on the way.
+        // A repository's .mcp.json says only which agent it is: one plain `parley` entry and the identifier. The example
+        // once had to show every variable an adapter read, which made a launch entry the place a name, a project and a
+        // broker were set; a commit could then decide what a machine does. The name, the projects and the addresses are
+        // the machine's Agents registry's now, so the example shows none of them, and a page that put one back would
+        // teach the rule the move exists to retire.
         var example = Regex.Match(
             RepositoryFile.Read("docs/configuration.md"), @"""mcpServers"".*?\n```", RegexOptions.Singleline);
 
-        Assert.True(example.Success, "the README no longer shows a launch configuration");
-
-        var missing = DeploymentVariables.Adapter()
-            .Where(v => !example.Value.Contains(v, StringComparison.Ordinal))
-            .ToArray();
-
-        Assert.Empty(missing);
+        Assert.True(example.Success, "the configuration page no longer shows a launch configuration");
+        Assert.Contains(Parley.Configuration.LaunchConfiguration.IdentityMember, example.Value, StringComparison.Ordinal);
+        Assert.Contains($"\"{Parley.Configuration.LaunchConfiguration.EntryKey}\"", example.Value, StringComparison.Ordinal);
+        Assert.DoesNotContain("PARLEY_", example.Value, StringComparison.Ordinal);
+        Assert.DoesNotMatch(
+            $"\"{Regex.Escape(Parley.Configuration.LaunchConfiguration.OldEntryPrefix)}[a-z0-9-]+\"\\s*:", example.Value);
     }
 
     [Fact]

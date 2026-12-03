@@ -43,6 +43,20 @@ public sealed class EnrolModel(BrokerDirectory directory, EnrolmentRuns runs) : 
     [BindProperty(SupportsGet = true)]
     public string? Folder { get; set; }
 
+    /// <summary>The identity of an agent already on this machine, when one is being picked from its registry.</summary>
+    /// <remarks>
+    /// Only the identity travels: the agent's name and folder are read from this machine's registry on the GET that
+    /// describes and again on the POST that writes, never taken from the browser.
+    /// </remarks>
+    [BindProperty(SupportsGet = true)]
+    public string? Agent { get; set; }
+
+    /// <summary>The agent picked from this machine's registry, once found.</summary>
+    public RegisteredAgent? Picked { get; private set; }
+
+    /// <summary>Whether an agent already on this machine, rather than a repository or a folder, is the subject.</summary>
+    public bool AgentMode => !string.IsNullOrWhiteSpace(Agent);
+
     /// <summary>The repositories ticked in a folder's list.</summary>
     [BindProperty, FromForm]
     public List<string> Chosen { get; set; } = [];
@@ -59,8 +73,11 @@ public sealed class EnrolModel(BrokerDirectory directory, EnrolmentRuns runs) : 
     /// <summary>The repositories a folder holds.</summary>
     public IReadOnlyList<EnrollmentEntry> Entries { get; private set; } = [];
 
-    /// <summary>The file this machine starts its agents from.</summary>
+    /// <summary>The file this machine starts its agents from, or empty when this console follows no deployment root.</summary>
     public string Catalogue { get; private set; } = string.Empty;
+
+    /// <summary>The registry as the page names it: its path, or why this console has none.</summary>
+    public string CatalogueShown => Catalogue.Length > 0 ? Catalogue : WebCatalogue.NoRoot;
 
     /// <summary>What came of enrolling, once it has been done.</summary>
     public IReadOnlyList<string> Said { get; private set; } = [];
@@ -84,6 +101,13 @@ public sealed class EnrolModel(BrokerDirectory directory, EnrolmentRuns runs) : 
         if (!Prepare())
         {
             return RedirectToPage("/Index", new { tab = "agents" });
+        }
+
+        if (AgentMode)
+        {
+            Problems = PickedProblems();
+
+            return Page();
         }
 
         if (OffThisMachine())
@@ -129,14 +153,25 @@ public sealed class EnrolModel(BrokerDirectory directory, EnrolmentRuns runs) : 
             return RedirectToPage("/Index", new { tab = "agents" });
         }
 
-        if (OffThisMachine())
+        List<EnrollmentEntry> wanted;
+
+        if (AgentMode)
+        {
+            // Read from the registry again, at the moment of writing: the entry may have changed since the page was drawn.
+            Problems = PickedProblems();
+
+            if (Problems.Count > 0)
+            {
+                return Page();
+            }
+
+            wanted = [Picked!.Row!];
+        }
+        else if (OffThisMachine())
         {
             return Page();
         }
-
-        List<EnrollmentEntry> wanted;
-
-        if (FolderMode)
+        else if (FolderMode)
         {
             var ticked = Chosen.Select(Normal).ToHashSet(StringComparer.OrdinalIgnoreCase);
 
@@ -174,6 +209,15 @@ public sealed class EnrolModel(BrokerDirectory directory, EnrolmentRuns runs) : 
                     Enroll = true,
                 }
             ];
+        }
+
+        // Refused here, once what was asked for has been checked, so the person hears about the folder first and then
+        // that this console has nowhere to record it.
+        if (Catalogue.Length == 0)
+        {
+            Problems = [WebCatalogue.NoRoot];
+
+            return Page();
         }
 
         var manifest = directory.ManifestPath;
@@ -320,8 +364,9 @@ public sealed class EnrolModel(BrokerDirectory directory, EnrolmentRuns runs) : 
             return false;
         }
 
-        // The same resolution retiring and purging withdraw from.
-        Catalogue = WebCatalogue.Path(directory);
+        // The same resolution retiring and purging withdraw from; empty when this console follows no deployment root, and
+        // then nothing is offered or written (WebCatalogue.NoRoot).
+        Catalogue = WebCatalogue.Path(directory) ?? string.Empty;
 
         Role = string.IsNullOrWhiteSpace(Role) ? Role : EnrollmentPlan.CorrectName(Role);
 
@@ -358,6 +403,32 @@ public sealed class EnrolModel(BrokerDirectory directory, EnrolmentRuns runs) : 
         }
 
         return problems;
+    }
+
+    /// <summary>Why the agent picked from this machine's registry cannot be included in the project, or nothing.</summary>
+    /// <returns>The reasons.</returns>
+    /// <remarks>
+    /// <b>Found by identity in the registry, which is the one source of its name and folder</b> (SPEC.md §4.1.2), so a
+    /// link carrying an identity can include only an agent a person on this machine enrolled, under the name it has here.
+    /// </remarks>
+    private List<string> PickedProblems()
+    {
+        if (Catalogue.Length == 0)
+        {
+            return [WebCatalogue.NoRoot];
+        }
+
+        Picked = EnrollCommand.Registered(Catalogue)
+            .FirstOrDefault(agent => string.Equals(agent.Identity.ToString(), Agent?.Trim(), StringComparison.Ordinal));
+
+        return Picked switch
+        {
+            null => ["This machine has no such agent in its registry."],
+            { Problem: { } problem } => [$"This machine cannot use that agent's entry: {problem}"],
+            _ when Picked.Projects.Contains(Found!.Name.Value, StringComparer.Ordinal) =>
+                [$"{Picked.Name} is already in {Found.Name.Value} on this machine."],
+            _ => [],
+        };
     }
 
     private static string Normal(string path) => OffMachineLinks.FullPath(path).Replace('\\', '/').TrimEnd('/');

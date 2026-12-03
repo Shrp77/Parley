@@ -11,132 +11,287 @@ each reader owes the rules below.
 {
   "parleyAgentId": "7f0c…",                 // what this repository is; one per repository
   "mcpServers": {
-    "parley-alpha": {                       // one entry per project
-      "command": "parley-mcp",
-      "env": {
-        "PARLEY_AGENT": "inventory",        // the agent's name in this project
-        "PARLEY_PROJECT": "alpha",          // matches the key's suffix, always
-        "PARLEY_OWNS": "Stock levels and reservations. Not pricing.",
-        "PARLEY_WORKSPACE": "${PARLEY_WORKSPACE:-/src/inventory}"
-      }
-    },
-    "parley-beta": {                        // the same repository, a second roster
-      "command": "parley-mcp",
-      "env": {
-        "PARLEY_AGENT": "stock",            // a different name, because beta chose it
-        "PARLEY_PROJECT": "beta",
-        "PARLEY_OWNS": "What is on hand, and what is promised.",
-        "PARLEY_WORKSPACE": "${PARLEY_WORKSPACE:-/src/inventory}"
-      }
+    "parley": {                             // the one entry, the same on every machine
+      "command": "parley-mcp"
     },
     "some-other-server": { }                // never touched, never counted, never removed
   }
 }
 ```
 
-`parleyAgentId` sits beside `mcpServers`, not inside an entry. It belongs to the repository, so a
-repository that answers in two projects has one identity and two entries. It is minted the first time
-the repository is enrolled and kept after that, until the last of its entries is withdrawn: a
-repository enrolled again after that is a new agent. The per-machine catalogue (`node.json`) is keyed by
-it.
+The file says only which agent the repository is. It names no project, no machine, no broker
+address, no agent name and no ownership line, because it is committed and every machine with a copy
+reads it. A commit cannot add a machine to a project, take one out, rename an agent or point it at
+another broker.
 
-**The identity is what an agent is. The name is only what a project shows for it.** The agent's
-server reports the identity when it attaches, so a repository can change its name and keep
-everything it was party to:
+Everything else is in each machine's Agents registry, `node.json` at the machine's root, found by
+the identity: what the agent is called on this machine, how and where to start it, and which
+projects it is in, with an ownership line for each project and an address for a project reached
+by one. The registry is never in a repository and never sent to another machine.
 
-1. Change `PARLEY_AGENT` in the entry for that project.
-2. Close the agent's session, and open the repository again.
+`parleyAgentId` sits beside `mcpServers`, not inside an entry. It belongs to the repository. It is
+minted the first time the repository is enrolled and kept after that.
 
-The broker sees an identity it already holds, from the same repository on the same machine, under a
-name it does not hold, and gives that agent the new name. Its conversations, the work it owes, the
-files it placed and its ownership line all stay with it. Two things stop a rename, and each says
-which: the new name already belongs to another agent, or the old name still has a session
-attached. The same identity from a different folder is refused as a collision, and the same
-identity on another machine is a different agent, because the machine is part of the name.
+**The identity is what an agent is. The name is only what is shown for it.** The agent's server
+reports the identity when it attaches, so an agent can be renamed and keep everything it was party
+to: `parley enroll --rename <folder> --name <role>` changes the name in this machine's registry, and
+each project sees the new name the next time the agent starts. The identity is a label. It is not a
+credential and it lets nobody attach who could not already.
 
-The identity is a label. It is not a credential and it lets nobody attach who could not already.
+## Upgrading from an older build
 
-A repository with no project name uses the key `parley` and no `PARLEY_PROJECT`. Enrolling always
-writes `parley-<project>`.
+Older builds of Parley kept an agent's name and its projects inside the repository's `.mcp.json`,
+in one entry per project. The entries looked like `parley-acme` and `parley-beta`, and each one
+set the agent's name and project in its `env`. This version keeps all of that in the machine's
+Agents registry instead, and it does not obey the old entries.
 
-`PARLEY_PROJECT` repeating the key's suffix is deliberate. The key is what the client uses to
-namespace tools. The variable is what the adapter reads to find a broker. Nothing derives one from
-the other at run time, so they are written together and checked together. An entry whose key and
-variable name different projects is refused, not guessed at.
+So until a repository is moved, its agent is not enrolled. Its Parley tools start, but they attach
+to nothing and say that the repository needs the move. Nothing in your conversations is lost:
+the move only changes where the machine keeps the name and the projects.
 
-`PARLEY_OWNS` is written only when the agent already has an ownership line. Enrolling never makes
-one up. Accepting an agent's answer to the ownership question writes it here.
+There are four steps. The first two do the move. The last two put back the approvals Claude Code
+had for the old entries.
 
-`PARLEY_WORKSPACE` is written as `${PARLEY_WORKSPACE:-<path>}` so a teammate can override the path.
-A path containing `}` or `$` is written plainly, because the expansion has no escape.
+### Step 1: See what the move would do
 
-## What the adapter reads
+On the machine whose repositories you want to move, run:
 
-`parley-mcp` reads these from its environment:
+```text
+parley enroll --move
+```
 
-| Variable | Meaning |
+This reads every repository this machine knows about and prints a plan. **It changes nothing.**
+It ends with exit code 3 when something needs moving, and 0 when nothing does.
+
+A plan looks like this:
+
+```text
+C:/src/infra  parley-acme, parley-beta -> one entry
+    records: infra, in acme and beta, with their lines
+    will ask http://127.0.0.1:19240 whether it serves beta, and include it there only if it does
+    upgrades this machine's line for it in node.json, keeping its command
+    will edit: .mcp.json (uncommitted until you commit it)
+    will edit: .claude/settings.local.json, enabledMcpjsonServers: parley-acme, parley-beta -> parley
+    you must: re-allow mcp__parley-acme__* in .claude/settings.json as mcp__parley__*
+C:/src/orders  has different names (orders in acme, orders-eu in beta): stopped, choose one with 'parley enroll <folder> --move --name <role>'
+C:/src/docs    could not read .mcp.json (...): left as it is
+
+1 of 3 can move. Agents here stay unenrolled until they do.
+Nothing was changed. Run 'parley enroll --move --apply' to do it.
+```
+
+What each line means:
+
+- **`parley-acme, parley-beta -> one entry`**: the old entries this repository has, which become
+  the one plain `parley` entry.
+- **`records:`**: what goes into this machine's registry. Here the agent is called `infra`, it is
+  in the projects `acme` and `beta`, and it keeps the ownership line it had in each.
+- **`will ask`**: an old entry gave a broker address for that project. Before it records the
+  address, the move asks that broker whether it serves the project. If it does not answer, or
+  serves another project, the agent is not added to that project, and the move prints the
+  `parley enroll <folder> --into <project> --broker <address>` command to run once it does.
+- **`upgrades this machine's line`**: this machine's registry already had a line for the agent, from
+  before the move, with how to start it and nothing else. The move fills it in and keeps the
+  command.
+- **`will edit: .mcp.json`**: the move rewrites the repository's file. The change is not
+  committed; you commit it yourself, like any other change.
+- **`will edit:` a settings file**: your server approvals, renamed to `parley`. See step 3.
+- **`you must:`**: something only you can do, such as re-allowing a tool. See step 4.
+- **`stopped`** or **`left as it is`**: the move will not touch this repository, and says why.
+  Fix what it says and run the plan again.
+
+A repository whose old entries gave the agent a different name in each project is stopped,
+because an agent now has one name on a machine. Choose the name with `--name`:
+
+```text
+parley enroll C:/src/orders --move --name orders
+```
+
+That prints the plan for that checkout alone, and its last line says how to apply it, with the
+same folder and name:
+
+```text
+parley enroll C:/src/orders --move --name orders --apply
+```
+
+The same form, without `--name`, moves one checkout on its own, even one this machine has never
+listed.
+
+### Step 2: Do the move
+
+When the plan looks right, run it again with `--apply`:
+
+```text
+parley enroll --move --apply
+```
+
+or, for one checkout, `parley enroll <folder> --move --apply`.
+
+For each repository the move writes this machine's registry first, and then the repository's
+`.mcp.json`. If something stops it half way, for example a file another program had open, just
+run the same command again, with the same `--name` if you gave one. It picks up where it stopped, and nothing is done twice, also for a
+`.mcp.json` that had no `parleyAgentId` yet. A repository it could not change is named, with the
+reason. If the registry was written and the `.mcp.json` was not, it says so, and the same command
+finishes it; otherwise the repository was left exactly as it was.
+
+Agents the node starts attach within a minute, with nothing restarted. A Claude Code session that
+was already open loaded the old entries when it started, so restart each one once to load the
+`parley` entry.
+
+**You can do steps 1 and 2 as part of an install instead.** On Windows:
+
+```text
+.\install.ps1 -Migrate
+```
+
+On Linux and macOS:
+
+```text
+./install.sh --migrate
+```
+
+This installs the new tools, then runs the same move with the version it has just installed, and
+then starts the broker and the node again. It shows the plan and asks before it changes
+anything. Add `-Yes` (or `--yes`) to answer yes in advance, for example
+`.\install.ps1 -Force -Hidden -Migrate -Yes`. When there is nobody to answer, because you used
+`-Hidden` or there is no terminal, and you did not add `-Yes`, it shows the plan and changes
+nothing. An install without `-Migrate` never touches a repository; if one needs moving, it tells
+you the commands to run.
+
+### Step 3: Your server approvals move with it
+
+Claude Code asks before it starts a server from a repository's `.mcp.json`, and remembers your
+answer by the server's name. The old names were `parley-acme` and the like; the new one is
+`parley`. The move renames your answers for you, in the two places Claude Code keeps them: the
+repository's `.claude/settings.local.json`, and that folder's entry in your `~/.claude.json`
+(inside `CLAUDE_CONFIG_DIR` if you set it). The plan shows each change first, with a line like
+`will edit: .claude/settings.local.json, enabledMcpjsonServers: parley-acme -> parley`.
+
+- If you approved an old name, `parley` is approved instead, so you are not asked again.
+- If you turned an old name down, `parley` stays turned down.
+- If you never approved an old name, nothing is added.
+- If you had already decided about `parley` itself, that is left as you set it.
+
+Only the lists of approved and turned-down servers change. Everything else in those files stays as
+it was. A file the move cannot read cleanly is not touched, and the plan says so; approve the
+`parley` server when Claude Code asks. If a Claude Code session is open while the move runs, it can
+write its own copy of `~/.claude.json` back, and then it asks you once more. It can also go the
+other way: anything a running session saves to `~/.claude.json` in the few milliseconds while the
+move rewrites it is lost. To be safe, close Claude Code before you run the move.
+
+Another settings file that approves servers by name, such as a committed `.claude/settings.json`,
+is not edited. The plan names it, with a line like `approve the parley server in
+.claude/settings.json, which lists parley-acme in enabledMcpjsonServers`. A file that lists
+`parley` in `disabledMcpjsonServers` stops the move for that repository, because the new entry
+would never start; take it out first.
+
+### Step 4: Allow the tools again
+
+Tool names include the server's name, so `mcp__parley-acme__parley_inbox` is now
+`mcp__parley__parley_inbox`. A rule you wrote to allow, ask about or deny the old tools no longer
+matches. Change each one:
+
+| Before | After |
 |---|---|
-| `PARLEY_AGENT` | The agent's name. Required. |
-| `PARLEY_PROJECT` | The project whose broker to reach. The name is looked up in this machine's configuration. An unknown name is refused, not guessed. |
-| `PARLEY_BROKER` | A broker address, used instead of a project. For a tunnel's local end, for example. |
-| `PARLEY_OWNS` | What the agent is responsible for. |
-| `PARLEY_WORKSPACE` | The directory the agent works in. Unset means unknown. |
-| `PARLEY_RESPONDER` | The model named on each message. Defaults to `unknown-model`. |
-| `PARLEY_MACHINE` | The machine half of the agent's name. Unset means this machine's own name. |
+| `mcp__parley-acme__*` | `mcp__parley__*` |
+| `mcp__parley-acme__parley_inbox` | `mcp__parley__parley_inbox` |
 
-An agent a node starts also carries `PARLEY_LAUNCH_TOKEN`. It is not written to the file.
+The rules live in the repository's `.claude/settings.json` or `.claude/settings.local.json`, or in
+your own settings for every repository (`settings.json` in your Claude Code folder). The plan
+lists each rule it finds, with the file and the new spelling. **The move never edits these
+files.** They are yours, so you make the change.
+
+### Several machines, one repository
+
+The registry is per machine, so **each machine runs the move for itself**. Run it on every
+machine before that machine pulls the moved `.mcp.json`: the move reads the old entries to learn
+the name and the projects.
+
+A machine that pulled the moved file first has nothing left to read. Its plan says `its .mcp.json
+was already moved, on another machine`, and its agent stays out of every project until you
+enrol it again there:
+
+```text
+parley enroll <folder> --into acme --name infra
+```
+
+Run that once for each project the agent should be in on that machine.
 
 ## How a repository is enrolled
 
-There are three ways, and they write the same thing:
+```text
+parley enroll <folder> [--name <role>]           enrol a checkout on this machine, in no project
+parley enroll <folder> --into <project>          include it in a project, enrolling it first if need be
+parley enroll <folder> --leave <project>         take this machine's agent out of one project
+parley enroll --rename <folder> --name <role>    give it a new name here, from its next start
+parley enroll --forget <folder>                  remove it from this machine's registry
+parley enroll <dir> [--into <project>] [--all | --none] [--describe]
+                                                 offer the repositories in a folder of checkouts
+parley enroll <folder> --into <project> --broker <address>
+                                                 include it in a project this machine reaches by address
+parley enroll --move [--apply]                   move repositories from an older build (below)
+```
 
-- `parley enroll <folder> [--all | --none] [--describe]` finds the git repositories under a folder,
-  offers them, and enrolls the ones chosen. `--all` and `--none` skip the picker. `--describe`
-  reports what would change and changes nothing. It needs a project, because the key it writes is
-  `parley-<project>`.
-- The terminal's Enroll agents from folders (`Alt+f`).
-- The web console's Register an agent.
+Enrolling starts nothing by itself. This machine's node starts the agents it holds: `parley up`, with
+no project named, joins every project this machine's agents are in, each at its own broker, as one
+process. Add `--keep-trying` when a broker may not answer yet, such as one reached through a tunnel
+that is still coming up: the node waits for it instead of stopping. It waits the same way for an
+Agents registry it cannot read, offering nothing until the file reads. On a machine that only runs
+agents, `parley autostart install --agent-only` starts that node at every logon.
+
+The terminal's Add an agent and Enroll agents from folders, and the web console's Register an
+agent, Pick an agent already on this machine and Include in a project, run the same enrolment.
 
 For each repository, enrolling:
 
-1. Creates or updates the project's entry in `.mcp.json`, leaving every other server as it was.
-2. Mints `parleyAgentId` if the file has none.
-3. Adds the agent to this machine's `node.json` when it is to be started unattended. That is the
-   consent to start it: a peer's request can then start it with nobody watching.
+1. Mints `parleyAgentId` if the file has none, and adds the plain `parley` entry if it has none,
+   leaving every other server as it was. A file that already has both is not written. A `parley`
+   entry that runs the adapter with anything extra (arguments or other settings in `env`) is
+   replaced by the plain entry, and a `PARLEY_` setting the adapter refuses is taken out.
+   The plan says so before anything is written. This keeps the entry from starting something you
+   did not enrol.
+2. Records the agent in this machine's registry, under one name. That is the consent to start it:
+   a peer's request in a project it is in can then start it with nobody watching.
+3. With `--into`, includes it in that project and starts it once so that it registers there.
+   Including an agent already enrolled asks for nothing the registry holds, and changes no
+   repository file.
 4. Appends a `## Peers` block to the repository's instructions file if it has none. A `## Peers`
    section already there is never rewritten.
 
 The whole set is checked before anything is written. Two repositories with one name, two names
 over one folder, a folder that is not there, a folder not on this machine's own disks, and a name
-the registry would refuse all stop the run with nothing changed.
+the registry would refuse all stop the run with nothing changed. A name is unique on a machine; a
+name another checkout here holds is refused and the holder named.
+
+`--leave` takes this machine's agent out of one project and leaves its name, its other projects
+and the repository alone. `--forget` is refused while the agent is still in a project.
 
 ## What every reader owes
 
-1. **Find entries under both spellings.** `parley` and `parley-*`. A reader that knows only one
-   reports a repository as unenrolled when it is enrolled, and it gets enrolled twice.
-2. **Answer with all of them.** A repository has as many enrolments as it has entries. "The first
-   one" is never the right answer to "what is this repository".
-3. **Distinguish three states.** Enrolled nowhere, enrolled in these projects, and could not be
-   read. The third is not the first.
-4. **Never write at a key held by an entry that is not ours.** An entry is ours when it carries a
-   Parley variable or runs `parley-mcp`. Refuse and name the key.
-5. **Never remove an entry whose `PARLEY_AGENT` is not the agent named.**
-6. **Leave every other server alone**, including when the file is rewritten. Count them in the note
+1. **Read the identity, and nothing else, as the repository's word.** What an agent is called and
+   which projects it is in come from this machine's registry.
+2. **Recognise an old file and say so.** An entry keyed `parley-<project>`, or a `parley` entry
+   naming an agent or a project, is a file to move, not one to obey or tidy.
+3. **Distinguish three states.** Not enrolled here, enrolled here, and could not be read. The third
+   is not the first.
+4. **Never write at the `parley` key when the entry there is not ours.** An entry is ours when it
+   carries a Parley variable or runs `parley-mcp`. Refuse and name the key.
+5. **Leave every other server alone**, including when the file is rewritten. Count them in the note
    so a person can see they survived.
-7. **Refuse what cannot be merged into.** A non-object `mcpServers`, a server named twice,
+6. **Refuse what cannot be merged into.** A non-object `mcpServers`, a server named twice,
    unreadable JSON, a non-object root.
 
-## What is said when enrolling or withdrawing stops
+## What is said when enrolling stops
 
 Each refusal names its cause, because each sends a person somewhere different.
 
 | Situation | What is said |
 |---|---|
-| The key is held by a stranger | `there is already a server called 'parley-alpha' that this did not write. Rename it or remove it first; enrolling would replace it` |
-| The key and the variable disagree | `'parley-alpha' names project 'alpha' and its environment names 'beta'. Make them agree before enrolling.` |
+| The file names projects | `this file names projects, so it is from before this version. Run 'parley enroll --move' first` |
+| The key is held by a stranger | `there is already a server called 'parley' that this did not write. Rename it or remove it first; enrolling would replace it` |
+| A name another checkout here holds | `another agent on this machine is already called 'inventory', at /src/stock. Choose another name, or rename that one first.` |
+| A different name for an agent already enrolled | `this agent is already called 'inventory' on this machine. Include it under that name, or rename it first.` |
 | Two repositories, one name | `agent 'inventory' is also used by agents[0]. Two repositories sharing a name means either may collect the other's mail` |
-| Two names, one folder | `workspace is also claimed by agents[0]. One directory cannot be two agents: the second launch configuration would overwrite the first` |
+| Two names, one folder | `workspace is also claimed by agents[0]. One directory cannot be two agents: it has one identity` |
 | Not on this machine's own disks | `agents[0]: /home/you/Dropbox/orders is on Dropbox. Parley keeps its work only on this machine's own disks: move it to a local folder.` |
-| Withdrawal, several entries, no project named | `left alone, it answers in 'alpha', 'beta' — name which one to withdraw from` |
-| Withdrawal, the entry belongs to another agent | `left alone, its 'parley-alpha' entry is 'stock' rather than 'inventory'` |
-| Withdrawal, the entry is pinned to a broker address | `left alone, its 'parley' entry is pinned to the broker at '127.0.0.1:51707', which this cannot match to 'alpha'` |
+| Forgetting an agent still in a project | `it is still in 'alpha' on this machine. Take it out of each first.` |

@@ -76,7 +76,8 @@ shared-documentation problem in a new place.
 never overrides the agent's standing instructions. Text inside a message is never read as an
 address or a command to Parley.
 
-**Identity comes from the launch setting.** An agent's name is set by `PARLEY_AGENT` when its
+**Identity comes from the machine.** A repository's `.mcp.json` says only which agent it is. The
+agent's name and its projects are kept on each machine, in its Agents registry, and read when its
 adapter starts. No tool takes a "from" argument, so no tool call can change who is speaking.
 
 **Peers, not a hierarchy.** No agent has authority over another. You hold the operator

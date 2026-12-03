@@ -36,7 +36,8 @@ public sealed class ProbeThreeTests
 
         File.WriteAllText(
             path,
-            "{\"agents\":{\"" + orders + "\":{\"command\":\"claude\",\"workspace\":\"/srv/orders\"}}}");
+            "{\"agents\":{\"" + orders
+            + "\":{\"name\":\"orders\",\"command\":\"claude\",\"workspace\":\"/srv/orders\",\"projects\":{\"alpha\":{}}}}}");
 
         for (var draw = 0; draw < 1_000; draw++)
         {
@@ -104,8 +105,8 @@ public sealed class ProbeThreeTests
 
             File.WriteAllText(
                 path,
-                "{\"agents\":{\"" + orders + "\":{\"command\":\"" + secret
-                + "\",\"workspace\":\"/srv/private-thing\"}}}");
+                "{\"agents\":{\"" + orders + "\":{\"name\":\"orders\",\"command\":\"" + secret
+                + "\",\"workspace\":\"/srv/private-thing\",\"projects\":{\"alpha\":{}}}}}");
 
             Assert.True(NodeCatalogue.TryReadFrom(path, out var catalogue, out _));
 

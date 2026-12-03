@@ -41,16 +41,15 @@ public sealed class NodeCatalogueTests : IDisposable
     /// <param name="catalogue">The catalogue.</param>
     /// <returns>The names, which is what a node announces.</returns>
     /// <remarks>
-    /// These tests asked for the catalogue's roles, and a catalogue has none: it is keyed by identity and
-    /// says nothing about what any project calls a checkout. The name comes back out of the repository, so
-    /// asking this way is also what exercises the lookup a node actually performs.
+    /// Asked of the registry the way a node asks it, so these tests exercise the lookup a node actually
+    /// performs rather than a field.
     /// </remarks>
     private static IReadOnlyList<string> Names(NodeCatalogue catalogue) =>
         catalogue.Announceable(project: null).Names;
 
-    /// <summary>Writes a catalogue naming one checkout, and the checkout that answers to a name.</summary>
-    /// <param name="name">The catalogue file's name, inside this test's own directory.</param>
-    /// <param name="role">What the repository declares it is called.</param>
+    /// <summary>Writes a registry holding one agent, called a name, in one project.</summary>
+    /// <param name="name">The registry file's name, inside this test's own directory.</param>
+    /// <param name="role">What the registry calls the agent.</param>
     /// <returns>The catalogue file's path.</returns>
     private string Write(string name, string role)
     {
@@ -77,8 +76,10 @@ public sealed class NodeCatalogueTests : IDisposable
             {
               "agents": {
                 "{{identity}}": {
+                  "name": "{{role}}",
                   "command": "claude",
-                  "workspace": {{System.Text.Json.JsonSerializer.Serialize(workspace)}}
+                  "workspace": {{System.Text.Json.JsonSerializer.Serialize(workspace)}},
+                  "projects": { "alpha": {} }
                 }
               }
             }

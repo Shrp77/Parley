@@ -1,17 +1,16 @@
-using System.Text.Json;
-using System.Text.Json.Nodes;
-using Parley.Core;
+using Parley.Configuration;
 
 namespace Parley.Setup;
 
 /// <summary>
-/// The projects the repository a command is run in answers in, read from the launch configuration at its root.
+/// The projects the repository a command is run in is included in on this machine, read from this machine's Agents
+/// registry by the identity the repository declares.
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>A command's project comes from its context</b>, and the repository somebody is standing in is part of it: enrolment
-/// writes one launch entry per project a repository answers in — <c>parley-&lt;project&gt;</c>, carrying
-/// <c>PARLEY_PROJECT</c> — so a repository names its own projects already.
+/// <b>A command's project comes from its context</b>, and the repository somebody is standing in is part of it. The
+/// repository says only which agent it is (SPEC.md §4.1.2); which projects that agent is in is this machine's to say, so
+/// the registry is asked and the repository's file is read for nothing but the identity.
 /// </para>
 /// <para>
 /// <b>The repository is found by its <c>.git</c>, and only its own <c>.mcp.json</c> is read.</b> Walking upward to the
@@ -19,20 +18,20 @@ namespace Parley.Setup;
 /// inside, choose a project for a folder that is not a Parley repository at all. Outside any repository nothing is read.
 /// </para>
 /// <para>
-/// <b>An entry that connects by address names no project.</b> A <c>PARLEY_BROKER</c> says where to connect and nothing
-/// about which project that is, so neither its key nor anything else is taken as one. A value that is not a project name —
-/// a <c>${VARIABLE}</c> reference, say — is not one either. A launch configuration that cannot be read names nothing:
-/// a broken file in the working directory must not stop every command from running.
+/// <b>A copy names nothing.</b> When the registry holds the identity at another folder, this checkout is not the agent
+/// enrolled here, and taking that agent's projects would let a copied file choose a project. A launch configuration or a
+/// registry that cannot be read names nothing too: a broken file must not stop every command from running.
 /// </para>
 /// </remarks>
 public static class RepositoryProjects
 {
-    /// <summary>Reads the projects named by the repository containing a directory.</summary>
+    /// <summary>Reads the projects this machine includes the repository containing a directory in.</summary>
     /// <param name="workingDirectory">Where the command is being run, or null.</param>
-    /// <returns>The distinct project names, in the order the launch configuration gives them; empty when there are none.</returns>
-    public static IReadOnlyList<string> Read(string? workingDirectory)
+    /// <param name="registryPath">This machine's Agents registry, or null when none is known.</param>
+    /// <returns>The project names, in order; empty when there are none.</returns>
+    public static IReadOnlyList<string> Read(string? workingDirectory, string? registryPath)
     {
-        if (string.IsNullOrWhiteSpace(workingDirectory))
+        if (string.IsNullOrWhiteSpace(workingDirectory) || string.IsNullOrWhiteSpace(registryPath))
         {
             return [];
         }
@@ -49,68 +48,25 @@ public static class RepositoryProjects
             return [];
         }
 
-        while (directory is not null
-               && !Directory.Exists(Path.Combine(directory.FullName, ".git"))
-               && !File.Exists(Path.Combine(directory.FullName, ".git")))
+        // Each step opened as itself (LocalOpen), so a link to a share along the way is never looked up (lens 2 run 126).
+        while (directory is not null && LocalOpen.Entry(Path.Combine(directory.FullName, ".git")) != LocalOpenStatus.Opened)
         {
             directory = directory.Parent;
         }
 
-        if (directory is null)
+        if (directory is null
+            || !LaunchConfiguration.TryRead(directory.FullName, out var declared, out _)
+            || !declared.Identity.Known
+            || !NodeCatalogue.TryReadFrom(registryPath, out var registry, out _))
         {
             return [];
         }
 
-        var launch = Path.Combine(directory.FullName, ".mcp.json");
-
-        // Walked before it is read (lens 2 run 126): every command typed in a repository reads its launch configuration,
-        // and one an agent replaced by a link to a share made Windows sign in to that host as the person.
-        JsonNode? root;
-
-        try
-        {
-            // Opened part by part (LocalOpen), so a link that appears after a check is never followed (lens 2 round 13).
-            if (Parley.Configuration.LocalOpen.ReadText(launch, json: true).Text is not { } text)
-            {
-                return [];
-            }
-
-            root = Parley.Configuration.StrictJson.Parse(
-                text,
-                new JsonDocumentOptions { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip });
-        }
-        catch (Exception unreadable) when (unreadable is IOException or UnauthorizedAccessException or JsonException)
+        if (!LocalFolder.Same(registry.WorkspaceFor(declared.Identity), directory.FullName))
         {
             return [];
         }
 
-        IReadOnlyList<LaunchEntry> entries;
-
-        try
-        {
-            // Through the one reader of launch entries, so both spellings of a key and every hand-edited shape are read
-            // exactly as enrolment reads them -- KeyRuleTests holds every reader of `mcpServers` to it.
-            entries = LaunchEntries.Read(root?["mcpServers"] as JsonObject);
-        }
-        catch (InvalidDataException)
-        {
-            return [];
-        }
-
-        var names = new List<string>();
-
-        foreach (var entry in entries)
-        {
-            // A pinned PARLEY_PROJECT names the project; a key alone names it only when the entry does not connect by
-            // address, since an address says where to connect and nothing about which project that is.
-            var named = entry.Pinned?.Trim() ?? (entry.Broker is null ? entry.Project : null);
-
-            if (named is not null && ProjectName.IsValid(named) && !names.Contains(named, StringComparer.Ordinal))
-            {
-                names.Add(named);
-            }
-        }
-
-        return names;
+        return [.. registry.ProjectsOf(declared.Identity).Keys.Order(StringComparer.Ordinal)];
     }
 }

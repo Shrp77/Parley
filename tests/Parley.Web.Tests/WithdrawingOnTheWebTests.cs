@@ -11,7 +11,7 @@ namespace Parley.Web.Tests;
 /// <remarks>
 /// <para>
 /// <b>The owner's rule: the two surfaces must behave the same.</b> They had drifted. The terminal asked for the agent's
-/// name and withdrew the launch entry and the catalogue line; the web console took one click and did neither. Both now
+/// name and withdrew the agent from the project; the web console took one click and did neither. Both now
 /// call <see cref="AgentWithdrawal"/>, and these hold the web half of it.
 /// </para>
 /// <para>
@@ -46,7 +46,7 @@ public sealed class WithdrawingOnTheWebTests
     [Theory]
     [InlineData("retire")]
     [InlineData("purge")]
-    public async Task Retiring_and_purging_say_they_take_the_files_and_reach_this_project_only(string action)
+    public async Task Retiring_and_purging_say_they_take_the_inclusion_and_reach_this_project_only(string action)
     {
         using var console = new DeadBrokerConsole();
         using var client = console.CreateStubbornClient();
@@ -54,7 +54,9 @@ public sealed class WithdrawingOnTheWebTests
         var body = WebUtility.HtmlDecode(
             await client.GetStringAsync(new Uri(PathFor(action, Agent), UriKind.Relative), TestContext.Current.CancellationToken));
 
-        Assert.Contains(".mcp.json", body, StringComparison.Ordinal);
+        Assert.Contains("takes it out of this project in this machine's Agents registry", body, StringComparison.Ordinal);
+        Assert.Contains("its repository are left as they were", body, StringComparison.Ordinal);
+        Assert.DoesNotContain(".mcp.json", body, StringComparison.Ordinal);
         Assert.Contains($"This happens in {DeadBrokerConsole.Project} only", body, StringComparison.Ordinal);
     }
 

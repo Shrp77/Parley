@@ -144,15 +144,15 @@ public sealed class ProbeEighteenTests : IDisposable
             + "\"PARLEY_AGENT\":\"orders\","
             + "\"PARLEY_OWNS\":\"Carts.\\u001b[2JSomething else entirely.\"}}}}");
 
-        // **The question is about the row, not a file.** Asserting the raw byte absent from a written
-        // manifest would be true only because a JSON serialiser escaped it, so it would measure
-        // System.Text.Json rather than anything this code does. With no file there is nothing to
-        // serialise, and what matters is
-        // that the value is carried faithfully as data: the scan's job is to show somebody what
-        // their repository already says about itself, including that it says something odd.
+        // **The question is about the row, not a file.** Since the Agents registry (SPEC.md §4.1.2) the scan reads only a
+        // repository's identity: its name comes from this machine's registry or its folder, and a line the file holds is
+        // not offered at all. So nothing the repository wrote reaches the row.
         var found = EnrollCommand.Find(Checkouts);
 
-        Assert.Contains(found, entry => entry.Owns?.Contains(Escape, StringComparison.Ordinal) == true);
+        Assert.Single(found);
+        Assert.DoesNotContain(
+            found,
+            entry => $"{entry.Agent}{entry.Owns}{entry.Note}".Contains(Escape, StringComparison.Ordinal));
 
         // Neutralising it is the displaying surface's job and is done where the text is drawn --
         // `Onboarding` passes every note through `Safe`. What must not happen is the value being

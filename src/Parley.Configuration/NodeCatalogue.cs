@@ -4,8 +4,19 @@ using Parley.Core;
 
 namespace Parley.Configuration;
 
+/// <summary>One agent in one project on this machine (SPEC.md §4.1.2).</summary>
+/// <param name="Owns">Its ownership line in that project, or null until one is accepted.</param>
+/// <param name="Broker">Where the project is when it is reached by address, or null when this machine's own project file says.</param>
+public sealed record Inclusion(string? Owns, string? Broker);
+
+/// <summary>How this machine reaches one project its agents are included in (SPEC.md §4.1.2).</summary>
+/// <param name="Addresses">Every distinct address an inclusion in the project names, in order; empty when none does.</param>
+/// <param name="Local">Whether an inclusion names none, and so is reached at the project this machine describes.</param>
+public sealed record ProjectReach(IReadOnlyList<string> Addresses, bool Local);
+
 /// <summary>
-/// What this machine knows about the agents on it: which are here, and how to start them.
+/// This machine's Agents registry: which agents are here, what each is called, how to start it, and which
+/// projects it is in (SPEC.md §4.1.2).
 /// </summary>
 /// <remarks>
 /// <para>
@@ -15,12 +26,16 @@ namespace Parley.Configuration;
 /// stays smaller as the deployment spreads across machines. See SPEC.md §4.
 /// </para>
 /// <para>
+/// <b>Nothing here reads a repository.</b> A repository's files are shared and committed, so a commit that
+/// could reach this class could add a machine to a project or rename its agent. The file is the only source.
+/// </para>
+/// <para>
 /// A file on the machine describes agents that are not running, which is the only state it is ever
 /// read in, so an agent that has never run still has a record of how to start it.
 /// </para>
 /// <para>
-/// <b>Listing an agent here is the consent to start it.</b> There is no second flag: somebody put
-/// this file here and named the repositories in it.
+/// <b>Listing an agent here is the consent to start it.</b> There is no second flag: a person on this machine
+/// enrolled it.
 /// </para>
 /// <para>
 /// <b>It lives in Configuration rather than Headless</b> because the node and the terminal both read
@@ -30,11 +45,13 @@ namespace Parley.Configuration;
 /// </remarks>
 public sealed class NodeCatalogue
 {
-    /// <summary>The environment variable naming the catalogue file.</summary>
+    /// <summary>The environment variable naming the registry file.</summary>
     public const string PathVariable = "PARLEY_NODE_CONFIG";
 
-    /// <summary>The file name looked for beside the store when nothing names one.</summary>
+    /// <summary>The file name looked for at the root when nothing names one.</summary>
     public const string DefaultFileName = "node.json";
+
+    private static readonly IReadOnlyDictionary<string, Inclusion> NoProjects = new Dictionary<string, Inclusion>();
 
     private readonly Dictionary<AgentIdentity, Entry> _agents;
 
@@ -43,21 +60,61 @@ public sealed class NodeCatalogue
     /// <summary>Keys in the file that are not identities, for a node to report rather than swallow.</summary>
     public IReadOnlyList<string> Unreadable { get; private init; } = [];
 
-    /// <summary>One agent this machine can start.</summary>
-    /// <param name="Command">How to start it.</param>
+    /// <summary>One agent in the file.</summary>
+    /// <param name="Name">What this machine calls it, or null when the entry could not be used.</param>
+    /// <param name="Command">How to start it, or null when the entry could not be used.</param>
     /// <param name="Workspace">Where to start it, or null to use the node's own directory.</param>
-    private sealed record Entry(string Command, string? Workspace);
+    /// <param name="Projects">The projects it is in.</param>
+    /// <param name="Problem">Why the entry cannot be used, or null.</param>
+    private sealed record Entry(
+        string? Name,
+        string? Command,
+        string? Workspace,
+        IReadOnlyDictionary<string, Inclusion> Projects,
+        string? Problem)
+    {
+        public static Entry Unusable(string problem) => new(null, null, null, NoProjects, problem);
 
-    /// <summary>The machine this catalogue describes.</summary>
+        public bool In(string? project) =>
+            Problem is null && (project is null ? Projects.Count > 0 : Projects.ContainsKey(project));
+    }
+
+    /// <summary>The machine this registry describes.</summary>
     /// <remarks>
     /// Taken from <see cref="MachineName"/> rather than detected again here, because the adapter
     /// builds its own name from the same place and the two must not normalise differently -- two
     /// detections that disagreed would produce an agent this node could never match to a
-    /// catalogue entry, and therefore never start.
+    /// registry entry, and therefore never start.
     /// </remarks>
     public static string Machine => MachineName.Current;
 
-    /// <summary>An empty catalogue: a machine that has been told about no agents.</summary>
+    /// <summary>Where this machine's registry is, as an adapter finds it.</summary>
+    /// <param name="variable">Reads an environment variable.</param>
+    /// <returns>The file named by <see cref="PathVariable"/>, or <see cref="DefaultFileName"/> at the machine's root.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="variable"/> is null.</exception>
+    /// <remarks>
+    /// The same answer the node and the person's tools reach with no argument given (<c>ProjectResolution.NodeConfig</c>
+    /// in Parley.Setup, which the adapter may not reference): a registry the adapter looked for somewhere else would read
+    /// as a checkout nobody enrolled, on a machine where somebody did.
+    /// </remarks>
+    public static string PathFrom(Func<string, string?> variable)
+    {
+        ArgumentNullException.ThrowIfNull(variable);
+
+        var named = variable(PathVariable);
+
+        return string.IsNullOrWhiteSpace(named)
+            ? Path.Combine(Path.GetFullPath(ProjectManifest.Locate(null, variable)), DefaultFileName)
+            : named;
+    }
+
+    /// <summary>Why one agent's entry cannot be used.</summary>
+    /// <param name="identity">Which agent.</param>
+    /// <returns>The problem, or null when the entry is usable or is not in this file.</returns>
+    public string? ProblemOf(AgentIdentity identity) =>
+        _agents.TryGetValue(identity, out var entry) ? entry.Problem : null;
+
+    /// <summary>An empty registry: a machine that has been told about no agents.</summary>
     /// <remarks>
     /// Not an error. A deployment with no supervision is the ordinary state of a machine
     /// somebody has only registered agents on, and it must behave as "starts nothing" rather
@@ -66,10 +123,10 @@ public sealed class NodeCatalogue
     public static NodeCatalogue Empty { get; } = new([]);
 
     /// <summary>
-    /// Reads the catalogue from one named file.
+    /// Reads the registry from one named file.
     /// </summary>
     /// <param name="path">The file, already resolved by the caller.</param>
-    /// <returns>The catalogue, or <see cref="Empty"/> if there is no file or it cannot be read.</returns>
+    /// <returns>The registry, or <see cref="Empty"/> if there is no file or it cannot be read.</returns>
     /// <exception cref="ArgumentException"><paramref name="path"/> is blank.</exception>
     /// <remarks>
     /// <para>
@@ -79,27 +136,105 @@ public sealed class NodeCatalogue
     /// method.
     /// </para>
     /// <para>
-    /// <b>The path is a parameter rather than something this class works out.</b> A catalogue
+    /// <b>The path is a parameter rather than something this class works out.</b> A registry
     /// resolved in two places disagrees exactly when it matters — under a supervisor, which starts a
     /// process with no shell environment — and silently, because a missing file reads as a machine
     /// that can start nothing.
+    /// </para>
+    /// <para>
+    /// <b>Never for a node or a writer.</b> An unreadable file comes back as <see cref="Empty"/>, which reads as a machine
+    /// with no agents: a node that used this joined saying it could start nothing (review, round 6, PR #122). Every reader
+    /// that acts on the answer uses <see cref="TryReadFrom"/>, which says when the file could not be read; this stays for
+    /// a caller that has just written the file it reads, as the tests do.
     /// </para>
     /// </remarks>
     public static NodeCatalogue ReadFrom(string path)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
 
-        return ReadFile(path);
+        return TryReadFrom(path, out var catalogue, out _) ? catalogue : Empty;
     }
 
-    /// <summary>Reads one catalogue file.</summary>
+    /// <summary>Why a file at a path cannot be this machine's Agents registry, or null when its shape can be.</summary>
     /// <param name="path">The file.</param>
-    /// <returns>The catalogue, or <see cref="Empty"/>.</returns>
-    private static NodeCatalogue ReadFile(string path) =>
-        TryReadFrom(path, out var catalogue, out _) ? catalogue : Empty;
+    /// <param name="text">What it holds, or null when it is not there (only a folder at the path is then a problem).</param>
+    /// <returns>The problem, in a sentence naming the file, or null.</returns>
+    /// <remarks>
+    /// <para>
+    /// <b>The one rule for what a registry may look like, asked by the reader and by every writer</b> (review, rounds 8
+    /// and 9, PR #122). Each shape here once read as a registry with no agents somewhere, or crashed a reader, and a writer
+    /// that read it as empty wrote over it: a folder at the path, an empty file (whitespace or a byte-order mark only),
+    /// text that is not JSON, a root that is not an object, an <c>agents</c> spelled another way, and an <c>agents</c>
+    /// that is not an object, <c>null</c> included. Only a file that is not there is empty.
+    /// </para>
+    /// <para>
+    /// The agents themselves are not judged here: a key that is not an identity, or two that are one, are the reader's and
+    /// the writers' own to say.
+    /// </para>
+    /// </remarks>
+    public static string? Problem(string path, string? text)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+
+        if (Directory.Exists(path))
+        {
+            return $"{path} is a folder, not a file, so it cannot be this machine's Agents registry.";
+        }
+
+        if (text is null)
+        {
+            return null;
+        }
+
+        if (text.Trim().Trim((char)0xFEFF).Trim().Length == 0)
+        {
+            return $"{path} is empty, so it cannot be read as this machine's Agents registry. Remove it, or put its agents back.";
+        }
+
+        try
+        {
+            using var document = StrictJson.Document(text);
+            var root = document.RootElement;
+
+            if (root.ValueKind != JsonValueKind.Object)
+            {
+                return $"{path} does not hold a JSON object, so it cannot be read as this machine's Agents registry.";
+            }
+
+            foreach (var member in root.EnumerateObject())
+            {
+                if (!string.Equals(member.Name, "agents", StringComparison.Ordinal)
+                    && string.Equals(member.Name, "agents", StringComparison.OrdinalIgnoreCase))
+                {
+                    return MisspelledAgents(path, member.Name);
+                }
+            }
+
+            return root.TryGetProperty("agents", out var agents) && agents.ValueKind != JsonValueKind.Object
+                ? AgentsNotAnObject(path)
+                : null;
+        }
+        catch (Exception unreadable) when (unreadable is JsonException or InvalidDataException)
+        {
+            return $"{path} is not readable JSON: {unreadable.Message}";
+        }
+    }
+
+    /// <summary>What is said of an <c>agents</c> that is not an object, by the reader and by every writer.</summary>
+    /// <param name="path">The file.</param>
+    /// <returns>The sentence.</returns>
+    public static string AgentsNotAnObject(string path) =>
+        $"{path} has an \"agents\" member that is not an object, so it cannot be read as this machine's Agents registry.";
+
+    /// <summary>What is said of an <c>agents</c> spelled another way, by the reader and by every writer.</summary>
+    /// <param name="path">The file.</param>
+    /// <param name="spelled">How the file spells it.</param>
+    /// <returns>The sentence.</returns>
+    public static string MisspelledAgents(string path, string spelled) =>
+        $"{path} has \"{spelled}\" where Parley reads \"agents\", so the agents in it cannot be read. Rename the member \"agents\".";
 
     /// <summary>
-    /// Reads a catalogue, saying whether it could be read at all.
+    /// Reads a registry, saying whether it could be read at all.
     /// </summary>
     /// <param name="path">The file, already resolved by the caller.</param>
     /// <param name="catalogue">What was read, or <see cref="Empty"/> when it could not be.</param>
@@ -109,7 +244,7 @@ public sealed class NodeCatalogue
     /// <remarks>
     /// <para>
     /// <b>The distinction exists because the safe direction changes once a node is running.</b>
-    /// At startup a malformed file yielding an empty catalogue is right, for the reason
+    /// At startup a malformed file yielding an empty registry is right, for the reason
     /// <see cref="ReadFrom"/> records: the failure becomes "nothing starts automatically", which
     /// somebody notices, rather than "the supervisor will not run", which takes a deployment down
     /// over a stray comma.
@@ -119,11 +254,15 @@ public sealed class NodeCatalogue
     /// a moment of invalid JSON, and treating it as empty makes the node announce that it can
     /// start nothing — dropping roles it had already announced, because of a file that is about to
     /// be valid again. Keeping what it had is strictly better there, and it needs to know the
-    /// difference between an empty catalogue and an unreadable one to do it.
+    /// difference between an empty registry and an unreadable one to do it.
     /// </para>
     /// <para>
-    /// An absent file is readable and empty rather than unreadable. Deleting a catalogue is a
+    /// An absent file is readable and empty rather than unreadable. Deleting a registry is a
     /// deliberate act with an obvious meaning; a half-written one is an accident of timing.
+    /// </para>
+    /// <para>
+    /// <b>One bad entry is that entry's problem.</b> It offers nothing and is reported through
+    /// <see cref="Announceable"/>, and the other agents on the machine carry on.
     /// </para>
     /// </remarks>
     public static bool TryReadFrom(string path, out NodeCatalogue catalogue, out string? problem)
@@ -133,6 +272,13 @@ public sealed class NodeCatalogue
         catalogue = Empty;
         problem = null;
 
+        if (Problem(path, null) is { } folder)
+        {
+            problem = folder;
+
+            return false;
+        }
+
         if (!File.Exists(path))
         {
             return true;
@@ -140,10 +286,20 @@ public sealed class NodeCatalogue
 
         try
         {
-            using var document = StrictJson.Document(StrictJson.ReadFile(path));
+            var text = StrictJson.ReadFile(path);
 
-            if (!document.RootElement.TryGetProperty("agents", out var agents)
-                || agents.ValueKind != JsonValueKind.Object)
+            // One checker for every reader and writer of the file (Problem), so no writer reads as empty what this
+            // refuses, and writes over it (review, round 9, PR #122).
+            if (Problem(path, text) is { } shape)
+            {
+                problem = shape;
+
+                return false;
+            }
+
+            using var document = StrictJson.Document(text);
+
+            if (!document.RootElement.TryGetProperty("agents", out var agents))
             {
                 return true;
             }
@@ -154,7 +310,7 @@ public sealed class NodeCatalogue
             foreach (var entry in agents.EnumerateObject())
             {
                 // **The key is an identity, and one that is not is reported rather than dropped.** A
-                // hand-edited catalogue would otherwise read as a machine that can start nothing, and
+                // hand-edited registry would otherwise read as a machine that can start nothing, and
                 // such a machine joins successfully to say so.
                 if (!AgentIdentity.TryRead(entry.Name, out var identity))
                 {
@@ -163,21 +319,18 @@ public sealed class NodeCatalogue
                     continue;
                 }
 
-                if (entry.Value.ValueKind == JsonValueKind.Object
-                    && entry.Value.TryGetProperty("command", out var command)
-                    && command.GetString() is { Length: > 0 } text)
+                // **Two keys that are one identity make the registry ambiguous.** An identity is read past case and
+                // spacing, so `7f3a…` and `7F3A…` are one agent; taking the last would let a hand edit, or a key pasted
+                // twice, silently decide which entry speaks for it (review, PR #122).
+                if (entries.ContainsKey(identity))
                 {
-                    // The workspace is read here rather than taken from the registry. The registry's
-                    // workspace is what an adapter reported about where it ran last, not an instruction
-                    // about where to run it; a node that started a process in a directory a remote
-                    // registration named would take a path from the network, which §13's trust
-                    // direction refuses.
-                    var workspace = entry.Value.TryGetProperty("workspace", out var directory)
-                        ? directory.GetString()
-                        : null;
+                    problem = $"{path} lists the agent {identity} more than once, under keys that differ only in case or "
+                        + "spacing, so Parley cannot tell which entry is that agent's. Keep one and remove the other.";
 
-                    entries[identity] = new Entry(text, workspace);
+                    return false;
                 }
+
+                entries[identity] = ReadEntry(entry.Value);
             }
 
             catalogue = new NodeCatalogue(entries) { Unreadable = strange };
@@ -193,16 +346,156 @@ public sealed class NodeCatalogue
         }
     }
 
+    /// <summary>Reads one agent, every value of which is somebody's hand edit until shown otherwise.</summary>
+    /// <param name="agent">The value under its identity.</param>
+    /// <returns>The entry, or an unusable one saying why.</returns>
+    /// <remarks>
+    /// A problem names the field and never repeats its value: what is shown here reaches a terminal and a log.
+    /// </remarks>
+    private static Entry ReadEntry(JsonElement agent)
+    {
+        if (agent.ValueKind != JsonValueKind.Object)
+        {
+            return Entry.Unusable("Its entry is not an object.");
+        }
+
+        // A name is what a move adds, so an entry with none and nothing else wrong is one from before it.
+        if (!agent.TryGetProperty("name", out _) && !agent.TryGetProperty("projects", out _))
+        {
+            return Entry.Unusable("It has not been moved to this version. Run 'parley enroll --move'.");
+        }
+
+        if (!TryText(agent, "name", out var name) || !AgentName.IsRole(name))
+        {
+            return Entry.Unusable("Its name is not a valid role.");
+        }
+
+        if (name is PersonSeat.Role or Facilitation.Role)
+        {
+            return Entry.Unusable("Its name is reserved for a participant the broker provides.");
+        }
+
+        if (!TryText(agent, "command", out var command) || command is not { Length: > 0 })
+        {
+            return Entry.Unusable("Its command is missing or is not text.");
+        }
+
+        // The workspace is read here rather than taken from the broker's registry. That one's workspace is what
+        // an adapter reported about where it ran last, not an instruction about where to run it; a node that
+        // started a process in a directory a remote registration named would take a path from the network,
+        // which §13's trust direction refuses.
+        if (!TryText(agent, "workspace", out var workspace))
+        {
+            return Entry.Unusable("Its workspace is not text.");
+        }
+
+        if (!agent.TryGetProperty("projects", out var projects))
+        {
+            return new Entry(name, command, workspace, NoProjects, null);
+        }
+
+        if (projects.ValueKind != JsonValueKind.Object)
+        {
+            return Entry.Unusable("Its projects are not an object.");
+        }
+
+        var inclusions = new Dictionary<string, Inclusion>(StringComparer.Ordinal);
+
+        foreach (var project in projects.EnumerateObject())
+        {
+            if (!ProjectName.IsValid(project.Name))
+            {
+                return Entry.Unusable("One of its projects does not have a valid name.");
+            }
+
+            if (ReadInclusion(project.Value, out var problem) is not { } inclusion)
+            {
+                return Entry.Unusable(problem!);
+            }
+
+            inclusions[project.Name] = inclusion;
+        }
+
+        return new Entry(name, command, workspace, inclusions, null);
+    }
+
+    private static Inclusion? ReadInclusion(JsonElement inclusion, out string? problem)
+    {
+        problem = null;
+
+        if (inclusion.ValueKind != JsonValueKind.Object)
+        {
+            problem = "One of its projects is not an object.";
+
+            return null;
+        }
+
+        if (!TryText(inclusion, "owns", out var owns) || !OwnershipStatement.IsValid(owns, out _))
+        {
+            problem = "One of its ownership lines is not a valid line.";
+
+            return null;
+        }
+
+        if (!TryText(inclusion, "broker", out var broker))
+        {
+            problem = "One of its broker addresses is not text.";
+
+            return null;
+        }
+
+        if (broker is null)
+        {
+            return new Inclusion(owns, null);
+        }
+
+        try
+        {
+            // An empty value would read as the default address, which nobody wrote.
+            if (broker.Length == 0)
+            {
+                throw new InvalidOperationException();
+            }
+
+            return new Inclusion(owns, BrokerEndpoint.Read(_ => broker));
+        }
+        catch (InvalidOperationException)
+        {
+            problem = "One of its broker addresses is more than a host and a port.";
+
+            return null;
+        }
+    }
+
+    /// <summary>Reads a member that must be text when it is there.</summary>
+    /// <param name="parent">The object.</param>
+    /// <param name="member">The member.</param>
+    /// <param name="text">Its text, or null when it is absent.</param>
+    /// <returns>False when it is there and is not text.</returns>
+    private static bool TryText(JsonElement parent, string member, out string? text)
+    {
+        text = null;
+
+        if (!parent.TryGetProperty(member, out var value))
+        {
+            return true;
+        }
+
+        if (value.ValueKind != JsonValueKind.String)
+        {
+            return false;
+        }
+
+        text = value.GetString();
+
+        return true;
+    }
+
     /// <summary>
     /// How to start one agent, if this machine knows.
     /// </summary>
     /// <param name="identity">Which agent.</param>
     /// <returns>Its launch command, or <see langword="null"/>.</returns>
-    /// <remarks>
-    /// <b>Keyed by identity, not role.</b> A role is what one project calls an agent, and a checkout
-    /// enrolled in two projects answers to a different one in each. A catalogue is one machine's file,
-    /// and an identity says nothing about machines, so there is nothing more to check.
-    /// </remarks>
     public string? CommandFor(AgentIdentity identity) =>
         _agents.TryGetValue(identity, out var entry) ? entry.Command : null;
 
@@ -210,50 +503,53 @@ public sealed class NodeCatalogue
     /// Where to start one agent, if this machine says.
     /// </summary>
     /// <param name="identity">Which agent.</param>
-    /// <returns>Its directory, or <see langword="null"/> if the catalogue does not say.</returns>
-    /// <remarks>
-    /// Local configuration, like the command beside it. See the note where it is read for why it
-    /// is not taken from the registry.
-    /// </remarks>
+    /// <returns>Its directory, or <see langword="null"/> if the registry does not say.</returns>
     public string? WorkspaceFor(AgentIdentity identity) =>
         _agents.TryGetValue(identity, out var entry) ? entry.Workspace : null;
 
-    /// <summary>Every agent this machine can start.</summary>
-    public IReadOnlyCollection<AgentIdentity> Identities => _agents.Keys;
+    /// <summary>What this machine calls one agent.</summary>
+    /// <param name="identity">Which agent.</param>
+    /// <returns>Its role, or <see langword="null"/> when it is not enrolled here or its entry cannot be used.</returns>
+    public string? NameOf(AgentIdentity identity) =>
+        _agents.TryGetValue(identity, out var entry) ? entry.Name : null;
 
-    /// <summary>
-    /// What each catalogued workspace says it is called, in each project it answers in.
-    /// </summary>
-    /// <returns>One entry per identity, with what its repository declares and why it could not be read.</returns>
+    /// <summary>The projects one agent is in on this machine.</summary>
+    /// <param name="identity">Which agent.</param>
+    /// <returns>Each project and what this machine holds for the agent there. Empty when it is in none.</returns>
+    public IReadOnlyDictionary<string, Inclusion> ProjectsOf(AgentIdentity identity) =>
+        _agents.TryGetValue(identity, out var entry) ? entry.Projects : NoProjects;
+
+    /// <summary>Every project an agent this machine can start is included in, and the addresses those inclusions give.</summary>
     /// <remarks>
     /// <para>
-    /// <b>The names come from the repositories, not from here.</b> A catalogue entry says how to
-    /// start a checkout and nothing about projects, so the node asks each workspace what it answers to — and
-    /// because that travels in the folder, a moved or renamed checkout needs no repair beyond repointing the
-    /// one entry.
+    /// <b>What a node with no project named joins</b>: one loop per project here, so a checkout in two projects is one process
+    /// (SPEC.md §4.1.2). Each project's addresses are every distinct <c>broker</c> its inclusions name, in order; an
+    /// inclusion with none is reached at the project this machine describes, which <see cref="ProjectReach.Local"/> says.
     /// </para>
     /// <para>
-    /// Read on demand rather than held, because the node re-reads when the catalogue changes and a cached
-    /// answer would be a second thing to keep in step with the files it was read from.
+    /// The caller decides what two addresses for one project mean. Nothing here picks one: a node announcing a project's
+    /// agents to whichever broker was listed first would offer them to a broker that may not be that project's.
     /// </para>
     /// </remarks>
-    public IReadOnlyList<CataloguedWorkspace> Workspaces()
-    {
-        var found = new List<CataloguedWorkspace>();
+    public IReadOnlyDictionary<string, ProjectReach> Included =>
+        _agents.Values
+            .Where(entry => entry.Problem is null)
+            .SelectMany(entry => entry.Projects)
+            .GroupBy(inclusion => inclusion.Key, StringComparer.Ordinal)
+            .ToDictionary(
+                project => project.Key,
+                project => new ProjectReach(
+                    [.. project
+                        .Select(inclusion => inclusion.Value.Broker)
+                        .OfType<string>()
+                        .Distinct(StringComparer.Ordinal)
+                        .Order(StringComparer.Ordinal)],
+                    project.Any(inclusion => inclusion.Value.Broker is null)),
+                StringComparer.Ordinal);
 
-        foreach (var (identity, entry) in _agents)
-        {
-            var read = LaunchConfiguration.TryRead(entry.Workspace, out var declared, out var problem);
-
-            found.Add(new CataloguedWorkspace(
-                identity,
-                entry.Workspace,
-                read ? declared.Memberships : [],
-                problem));
-        }
-
-        return found;
-    }
+    /// <summary>Every agent this machine can start.</summary>
+    public IReadOnlyCollection<AgentIdentity> Identities =>
+        [.. _agents.Where(agent => agent.Value.Problem is null).Select(agent => agent.Key)];
 
     /// <summary>
     /// Which agent a project means by a name.
@@ -261,24 +557,12 @@ public sealed class NodeCatalogue
     /// <param name="role">The agent half of the name, as the broker asks for it.</param>
     /// <param name="project">The project asking, or null to accept any.</param>
     /// <param name="identity">Which agent, when this returns true.</param>
-    /// <param name="ambiguous">The workspaces that both claim it, when two do.</param>
-    /// <returns><see langword="true"/> when exactly one catalogued workspace claims that name.</returns>
+    /// <param name="ambiguous">The workspaces that both hold it, when two do.</param>
+    /// <returns><see langword="true"/> when exactly one agent holds that name and it is in the project.</returns>
     /// <remarks>
-    /// <para>
-    /// <b>Names resolve to identities and never the other way.</b> A name is a project's word for something
-    /// and this file has no projects, so nothing here is keyed by one — the names come from the repositories
-    /// and this is where they are turned back into the thing that can be started.
-    /// </para>
-    /// <para>
-    /// <b>Two claimants is refused rather than resolved.</b> It is either a copied repository or an
-    /// enrolment mistake, and an agent's name is the one thing Parley makes unforgeable — starting either
-    /// would be guessing at identity, which Principle III exists to prevent. "First one wins" would depend
-    /// on the order a dictionary was walked.
-    /// </para>
-    /// <para>
-    /// A null project accepts a claim from any, which is what a supervisor with no project of its own needs.
-    /// It narrows nothing else: two workspaces claiming one name are still two claimants.
-    /// </para>
+    /// <b>Two holders is refused rather than resolved.</b> Enrolling refuses it, so it is a hand edit, and an
+    /// agent's name is the one thing Parley makes unforgeable — starting either would be guessing at identity,
+    /// which Principle III exists to prevent. "First one wins" would depend on the order a dictionary was walked.
     /// </remarks>
     public bool TryResolve(
         string role,
@@ -286,108 +570,153 @@ public sealed class NodeCatalogue
         out AgentIdentity identity,
         out IReadOnlyList<string> ambiguous)
     {
-        var claimed = Workspaces()
-            .Where(workspace => workspace.Memberships.Any(membership =>
-                string.Equals(membership.Name, role, StringComparison.Ordinal)
-                && (project is null
-                    || membership.Project is null
-                    || string.Equals(membership.Project, project, StringComparison.Ordinal))))
+        var holders = _agents
+            .Where(agent => agent.Value.Problem is null && string.Equals(agent.Value.Name, role, StringComparison.Ordinal))
             .ToList();
 
-        if (claimed.Count == 1)
-        {
-            identity = claimed[0].Identity;
-            ambiguous = [];
+        identity = default;
+        ambiguous = [];
 
-            return true;
+        if (holders.Count > 1)
+        {
+            ambiguous = [.. holders.Select(holder => holder.Value.Workspace ?? holder.Key.ToString())];
+
+            return false;
         }
 
-        identity = default;
-        ambiguous = [.. claimed.Select(workspace => workspace.Workspace ?? workspace.Identity.ToString())];
+        if (holders.Count == 0 || !holders[0].Value.In(project))
+        {
+            return false;
+        }
 
-        return false;
+        identity = holders[0].Key;
+
+        return true;
     }
 
-    /// <summary>Every name this catalogue can start for a project, and what is in the way.</summary>
+    /// <summary>Every name this registry can start for a project, and what is in the way.</summary>
     /// <param name="project">The project, or null for any.</param>
-    /// <returns>The names, and the workspaces that could not be read or that claim one name twice.</returns>
+    /// <returns>The names, the names held twice, and the entries that cannot be used.</returns>
     /// <remarks>
-    /// What a node announces. A name claimed by two workspaces is left out of the names and reported, so a
-    /// person addressing it is told rather than started against whichever entry was walked first.
+    /// What a node announces. A name held twice is left out and reported in every project, so a person
+    /// addressing it is told rather than started against whichever entry was walked first.
     /// </remarks>
     public (IReadOnlyList<string> Names, IReadOnlyList<string> Contested, IReadOnlyList<CataloguedWorkspace> Unread)
         Announceable(string? project)
     {
-        var claims = new Dictionary<string, int>(StringComparer.Ordinal);
-        var unread = new List<CataloguedWorkspace>();
-
-        foreach (var workspace in Workspaces())
-        {
-            if (workspace.Problem is not null)
-            {
-                unread.Add(workspace);
-
-                continue;
-            }
-
-            foreach (var membership in workspace.Memberships)
-            {
-                if (project is not null
-                    && membership.Project is not null
-                    && !string.Equals(membership.Project, project, StringComparison.Ordinal))
-                {
-                    continue;
-                }
-
-                claims[membership.Name] = claims.GetValueOrDefault(membership.Name) + 1;
-            }
-        }
+        var holders = _agents.Values
+            .Where(entry => entry.Name is not null)
+            .GroupBy(entry => entry.Name!, StringComparer.Ordinal)
+            .ToList();
 
         return (
-            [.. claims.Where(claim => claim.Value == 1).Select(claim => claim.Key).Order(StringComparer.Ordinal)],
-            [.. claims.Where(claim => claim.Value > 1).Select(claim => claim.Key).Order(StringComparer.Ordinal)],
-            unread);
+            [.. holders
+                .Where(name => name.Count() == 1 && name.Single().In(project))
+                .Select(name => name.Key)
+                .Order(StringComparer.Ordinal)],
+            [.. holders.Where(name => name.Count() > 1).Select(name => name.Key).Order(StringComparer.Ordinal)],
+            [.. _agents
+                .Where(agent => agent.Value.Problem is not null)
+                .Select(agent => new CataloguedWorkspace(agent.Key, agent.Value.Workspace, agent.Value.Problem))]);
     }
 
-    /// <summary>What a project calls each catalogued checkout it can start, by identity.</summary>
-    /// <param name="project">The project.</param>
-    /// <returns>The role each startable identity answers to in that project.</returns>
+    /// <summary>This registry as a node joining a project at one address sees it: only the inclusions there that record it.</summary>
+    /// <param name="project">The project joined.</param>
+    /// <param name="address">The broker address it is joined at.</param>
+    /// <param name="ownAddress">
+    /// Where this machine's own description of the project says its broker is, which an inclusion recording no address
+    /// is reached at; null when this machine does not describe the project.
+    /// </param>
+    /// <returns>The registry with every other inclusion in <paramref name="project"/> taken out.</returns>
     /// <remarks>
-    /// One checkout may be enrolled in several projects under a different name in each, and its process carries the name
-    /// of whichever started it; what a project's node reports about it uses this project's (SPEC.md §11.7).
+    /// <b>An address given with a project is a claim about where that project is</b>, and the registry records where each
+    /// agent reaches it. A node told <c>up --project acme --broker &lt;address&gt;</c> announced every agent included in
+    /// acme, whatever address its inclusion recorded, so an agent reached elsewhere was offered to a broker it does not
+    /// attach to (review, lens 2, round 3, PR #122). Addresses are compared as normalised URIs.
     /// </remarks>
-    public IReadOnlyDictionary<AgentIdentity, string> NamesIn(string? project) =>
-        Workspaces()
-            .Where(workspace => workspace.Problem is null)
-            .Select(workspace => (
-                workspace.Identity,
-                Name: workspace.Memberships.FirstOrDefault(m => project is not null && string.Equals(m.Project, project, StringComparison.Ordinal))?.Name
-                    ?? workspace.Memberships.FirstOrDefault(m => m.Project is null)?.Name
-                    ?? (project is null ? workspace.Memberships.FirstOrDefault()?.Name : null)))
-            .Where(entry => entry.Name is not null)
-            .GroupBy(entry => entry.Identity)
-            .ToDictionary(group => group.Key, group => group.First().Name!);
+    public NodeCatalogue OnlyAt(string project, string address, string? ownAddress = null)
+    {
+        ArgumentNullException.ThrowIfNull(project);
+        ArgumentNullException.ThrowIfNull(address);
 
-    /// <summary>The identities of the checkouts that answer in a project, whatever they are called there now.</summary>
+        var kept = new Dictionary<AgentIdentity, Entry>();
+
+        foreach (var (identity, entry) in _agents)
+        {
+            kept[identity] = entry.Problem is null
+                && entry.Projects.TryGetValue(project, out var inclusion)
+                && !SameAddress(inclusion.Broker ?? ownAddress, address)
+                    ? entry with
+                    {
+                        Projects = entry.Projects
+                            .Where(each => !string.Equals(each.Key, project, StringComparison.Ordinal))
+                            .ToDictionary(each => each.Key, each => each.Value, StringComparer.Ordinal),
+                    }
+                    : entry;
+        }
+
+        return new NodeCatalogue(kept) { Unreadable = Unreadable };
+    }
+
+    /// <summary>The agents included in a project whose inclusion records another address, or none.</summary>
+    /// <param name="project">The project.</param>
+    /// <param name="address">The address it is joined at.</param>
+    /// <param name="ownAddress">Where this machine's own description of the project says its broker is, or null.</param>
+    /// <returns>Their names, in order.</returns>
+    public IReadOnlyList<string> ElsewhereIn(string project, string address, string? ownAddress = null)
+    {
+        ArgumentNullException.ThrowIfNull(project);
+        ArgumentNullException.ThrowIfNull(address);
+
+        return
+        [
+            .. _agents.Values
+                .Where(entry => entry.Problem is null
+                    && entry.Projects.TryGetValue(project, out var inclusion)
+                    && !SameAddress(inclusion.Broker ?? ownAddress, address))
+                .Select(entry => entry.Name!)
+                .Order(StringComparer.Ordinal),
+        ];
+    }
+
+    /// <summary>Whether two broker addresses are one, compared as normalised URIs.</summary>
+    private static bool SameAddress(string? recorded, string address) =>
+        recorded is not null
+        && Uri.TryCreate(recorded, UriKind.Absolute, out var left)
+        && Uri.TryCreate(address, UriKind.Absolute, out var right)
+        && Uri.Compare(left, right, UriComponents.SchemeAndServer | UriComponents.Path, UriFormat.SafeUnescaped, StringComparison.OrdinalIgnoreCase) == 0;
+
+    /// <summary>What this machine calls each agent in a project, by identity.</summary>
     /// <param name="project">The project, or null for any.</param>
-    /// <returns>One identity per readable workspace with a membership in the project.</returns>
+    /// <returns>The role of each identity in that project.</returns>
+    public IReadOnlyDictionary<AgentIdentity, string> NamesIn(string? project) =>
+        _agents
+            .Where(agent => agent.Value.In(project))
+            .ToDictionary(agent => agent.Key, agent => agent.Value.Name!);
+
+    /// <summary>The identities of the agents in a project, whatever they are called now.</summary>
+    /// <param name="project">The project, or null for any.</param>
+    /// <returns>One identity per agent included in the project.</returns>
     /// <remarks>
     /// What a node announces beside the names, because an identity is what a start is for (SPEC.md §4.1.1): a
-    /// broker holding a name the repository no longer answers to can still ask for the checkout by this.
+    /// broker holding a name this machine has since changed can still ask for the checkout by this.
     /// </remarks>
     public IReadOnlyList<AgentIdentity> StartableIn(string? project) =>
-    [
-        .. Workspaces()
-            .Where(workspace => workspace.Problem is null
-                && workspace.Memberships.Any(membership =>
-                    project is null
-                    || membership.Project is null
-                    || string.Equals(membership.Project, project, StringComparison.Ordinal)))
-            .Select(workspace => workspace.Identity)
-    ];
+        [.. _agents.Where(agent => agent.Value.In(project)).Select(agent => agent.Key)];
 
-    /// <summary>Describes this catalogue, for a supervisor's start-up line.</summary>
+    /// <summary>Describes this registry, for a supervisor's start-up line.</summary>
     /// <returns>The machine and how many agents it can start.</returns>
     public override string ToString() =>
         string.Create(CultureInfo.InvariantCulture, $"{Machine}: {_agents.Count} agent(s)");
 }
+
+/// <summary>One entry in the Agents registry that cannot be used, and why.</summary>
+/// <param name="Identity">Which agent it is.</param>
+/// <param name="Workspace">Where it is, or null when the entry does not say.</param>
+/// <param name="Problem">Why it cannot be used.</param>
+/// <remarks>
+/// <b>The problem travels with the entry rather than being thrown.</b> One bad entry must not stop a node
+/// announcing the rest, and it must not vanish either: an agent that cannot be addressed for a reason nothing
+/// states is the shape of defect this file exists to prevent.
+/// </remarks>
+public sealed record CataloguedWorkspace(AgentIdentity Identity, string? Workspace, string? Problem);

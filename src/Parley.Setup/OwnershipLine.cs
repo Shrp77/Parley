@@ -1,4 +1,3 @@
-using System.Text;
 using System.Text.Json.Nodes;
 using Parley.Configuration;
 using Parley.Core;
@@ -6,79 +5,119 @@ using Parley.Core;
 namespace Parley.Setup;
 
 /// <summary>
-/// Writing an accepted ownership line into a repository's launch configuration.
+/// Writing an accepted ownership line into this machine's Agents registry, as the agent's inclusion in one project
+/// (SPEC.md §4.1.2, FR-018).
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>This is the only thing that makes an accepted line reach anybody.</b> The registry's
-/// <c>owns</c> is filled from the launch environment when an agent attaches (SPEC.md §12.3) and no
-/// operation writes it, so an accepted line (by Auto Accept or by a person) is a record and nothing else until it is in the
-/// file the agent's server is started with. <c>record_ownership</c> stores the decision; this puts it
-/// where the decision takes effect.
+/// <b>This is the only thing that makes an accepted line reach anybody.</b> The broker's <c>owns</c> is filled from the
+/// attach (SPEC.md §12.3), which carries the line this machine's registry holds for that inclusion, and no operation
+/// writes it. So an accepted line (by Auto Accept or by a person) is a record and nothing else until it is in the
+/// registry; there, the agent's adapter sees it at its next look and attaches that one project again carrying it, within
+/// a minute and with no restart.
 /// </para>
 /// <para>
-/// <b>It reuses enrolment's own hold-and-overwrite rather than writing the file itself</b>, the one
-/// component that writes those files: the exclusive handle, the
-/// refusal to follow a symlink, the byte-order mark surviving a round trip, and cancellation being
-/// honoured before the write and never during it are all rules that were paid for once and must not
-/// be reimplemented beside them.
+/// <b>Never a repository file.</b> A line is what one machine decided an agent does there, and a repository's files are
+/// shared by every machine and published with its source (FR-002). The file a surface writes is this machine's registry
+/// and nothing else.
+/// </para>
+/// <para>
+/// <b>No inclusion, no line, and no inclusion made.</b> An agent that is not in the project on this machine has nowhere
+/// here for the line to live, and writing one would include it by the back door, undoing a withdrawal (User Story 3,
+/// scenario 4). The person is told the line was not applied here.
+/// </para>
+/// <para>
+/// <b>Another machine's agent is refused, so its line stays pending</b> until a surface on that machine accepts it:
+/// that machine's registry is a file there, which this machine cannot write (FR-005, plan decision 7).
 /// </para>
 /// </remarks>
 public static class OwnershipLine
 {
-    /// <summary>UTF-8 with no byte-order mark, for a file that had none.</summary>
-    private static readonly UTF8Encoding Plain = new(encoderShouldEmitUTF8Identifier: false);
-
-    /// <summary>UTF-8 with a byte-order mark, for a file that had one.</summary>
-    /// <remarks>
-    /// Which of the two is used is decided by reading the file, never by preference: a round trip that
-    /// added or dropped a mark would rewrite a file somebody's editor then reports as changed for a
-    /// reason nothing explains.
-    /// </remarks>
-    private static readonly UTF8Encoding Marked = new(encoderShouldEmitUTF8Identifier: true);
-
     /// <summary>Writes a person's line again once the broker has recorded it.</summary>
-    /// <param name="workspace">The repository holding the agent.</param>
-    /// <param name="project">The project the entry belongs to, or null for the unnamed key.</param>
-    /// <param name="agent">The agent the entry must name.</param>
+    /// <param name="registry">This machine's Agents registry.</param>
+    /// <param name="project">The project the inclusion is in, as this machine names it.</param>
+    /// <param name="agent">The agent the line is for.</param>
+    /// <param name="identity">The identity the agent's broker row carries, or the default when it carries none.</param>
+    /// <param name="workspace">The folder the agent's broker row carries, or null.</param>
     /// <param name="statement">The line the broker just recorded as the person's.</param>
     /// <param name="cancellationToken">Stops the write.</param>
     /// <returns>Null when it was written, or why it was not.</returns>
     /// <remarks>
-    /// A surface writes the file, then records. The serve pass can write the agent's own words over the file in
-    /// between and accept them automatically; the person's record then replaces that record, and the next start would
-    /// have carried the words the person overruled (review, lens 1 run 79). Written again after the record, the file
-    /// holds the person's line; a pass that writes after this finds the question settled, fails its accept, and puts
-    /// the accepted line back itself.
+    /// A surface writes the registry, then records. The serve pass can write the agent's own words over the registry in
+    /// between and accept them automatically; the person's record then replaces that record, and the next attach would
+    /// have carried the words the person overruled (review, lens 1 run 79). Written again after the record, the registry
+    /// holds the person's line; a pass that writes after this finds the question settled, fails its accept, and puts the
+    /// accepted line back itself.
     /// </remarks>
     public static Task<string?> AfterRecordedAsync(
-        string? workspace,
+        string? registry,
         string? project,
         AgentName agent,
+        AgentIdentity identity,
+        string? workspace,
         string statement,
         CancellationToken cancellationToken = default) =>
-        WriteAsync(workspace, project, agent, statement, cancellationToken);
+        WriteAsync(registry, project, agent, identity, workspace, statement, cancellationToken);
 
-    /// <summary>Records the line in a repository's launch configuration.</summary>
-    /// <param name="workspace">The repository holding the agent.</param>
-    /// <param name="project">The project the entry belongs to, or null for the unnamed key.</param>
-    /// <param name="agent">The agent the entry must name, checked before anything is written.</param>
+    /// <summary>Records the line in this machine's Agents registry, in the agent's inclusion in one project.</summary>
+    /// <param name="registry">This machine's Agents registry.</param>
+    /// <param name="project">The project the inclusion is in, as this machine names it.</param>
+    /// <param name="agent">The agent the line is for, which must be this machine's.</param>
+    /// <param name="identity">The identity the agent's broker row carries, or the default when it carries none.</param>
+    /// <param name="workspace">The folder the agent's broker row carries, or null.</param>
     /// <param name="statement">The line, or null to take it out again.</param>
     /// <param name="cancellationToken">Stops the write.</param>
     /// <returns>Null when it was written, or why it was not.</returns>
     /// <remarks>
-    /// Returns rather than throws because every caller puts the reason in front of a person, and a
-    /// refusal here is an ordinary answer: a repository that moved, a machine that is not this one, a
-    /// file somebody else is holding.
+    /// <para>
+    /// Returns rather than throws because every caller puts the reason in front of a person, and a refusal here is an
+    /// ordinary answer: an agent on another machine, an agent not in that project here, a registry somebody else is
+    /// holding.
+    /// </para>
+    /// <para>
+    /// <b>The row's identity and folder, never the name alone</b>, find the entry, by the rule a withdrawal uses
+    /// (<c>AgentsRegistry.ForRow</c>): two agents whose names were swapped here before either attached again would
+    /// otherwise have each other's lines (review, round 20, PR #122).
+    /// </para>
     /// </remarks>
-    public static async Task<string?> WriteAsync(
-        string? workspace,
+    public static Task<string?> WriteAsync(
+        string? registry,
         string? project,
         AgentName agent,
+        AgentIdentity identity,
+        string? workspace,
         string? statement,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default) =>
+        WriteAsync(registry, project, agent, identity, workspace, statement, MachineName.Current, cancellationToken);
+
+    /// <summary>
+    /// As <see cref="WriteAsync(string?, string?, AgentName, AgentIdentity, string?, string?, CancellationToken)"/>, as a
+    /// named machine.
+    /// </summary>
+    /// <param name="registry">That machine's Agents registry.</param>
+    /// <param name="project">The project the inclusion is in.</param>
+    /// <param name="agent">The agent the line is for.</param>
+    /// <param name="identity">The identity the agent's broker row carries, or the default.</param>
+    /// <param name="workspace">The folder the agent's broker row carries, or null.</param>
+    /// <param name="statement">The line, or null to take it out again.</param>
+    /// <param name="here">The machine this is.</param>
+    /// <param name="cancellationToken">Stops the write.</param>
+    /// <returns>Null when it was written, or why it was not.</returns>
+    /// <remarks>
+    /// A seam for tests of two machines sharing one checkout, because <see cref="MachineName.Current"/> is fixed once
+    /// per process and one process cannot be two machines otherwise.
+    /// </remarks>
+    internal static async Task<string?> WriteAsync(
+        string? registry,
+        string? project,
+        AgentName agent,
+        AgentIdentity identity,
+        string? workspace,
+        string? statement,
+        string here,
+        CancellationToken cancellationToken)
     {
-        if (NotHere(agent) is { } elsewhere)
+        if (NotHere(agent, here) is { } elsewhere)
         {
             return elsewhere;
         }
@@ -88,41 +127,44 @@ public static class OwnershipLine
             return wrong;
         }
 
-        // The workspace is what the agent's adapter reported on attach, so it is never looked up when it, its .mcp.json
-        // or a link along either leads off this machine: Auto Accept would otherwise offer the person's sign-in to a
-        // host with no click at all (review, lens 2 run 71). Asked by opening each part as itself, never by a check and
-        // then a lookup: an agent flipping its folder to a link to a share won that gap (lens 2 round 13).
-        var there = string.IsNullOrWhiteSpace(workspace) ? LocalOpenStatus.Missing : LocalOpen.Folder(workspace);
-
-        if (there is LocalOpenStatus.OffThisMachine or LocalOpenStatus.Changed)
+        if (!ProjectName.TryCreate(project, out var name))
         {
-            return $"the registry says '{agent.Value}' runs in {workspace}, which is not a folder on this machine. " +
+            return $"no project was named for '{agent.Value}', so there is no inclusion to put the line in. " +
                    "Nothing has been written.";
         }
 
-        if (there != LocalOpenStatus.Opened)
+        if (string.IsNullOrWhiteSpace(registry))
         {
-            return $"the registry says '{agent.Value}' runs in " +
-                   $"{(string.IsNullOrWhiteSpace(workspace) ? "no recorded directory" : workspace)}, " +
-                   "and there is no repository there. Nothing has been written. Re-enrol it if it moved.";
+            return "this machine's Agents registry could not be found, so the line was not applied here. " +
+                   "Nothing has been written.";
         }
 
-        var path = Path.Combine(workspace!, LaunchConfiguration.FileName);
-
         FileStream? held;
+        IDisposable registryLock;
 
         try
         {
-            held = await Enrolment.HoldAsync(path, cancellationToken).ConfigureAwait(false);
+            registryLock = await Enrolment.LockAsync(registry, cancellationToken).ConfigureAwait(false);
         }
-        catch (IOException busy)
+        catch (Exception busy) when (busy is IOException or UnauthorizedAccessException)
         {
-            return $"could not take {path}: {busy.Message} Nothing has been written.";
+            return $"could not take {registry}: {busy.Message} Nothing has been written.";
+        }
+
+        using var locked = registryLock;
+
+        try
+        {
+            held = await Enrolment.HoldAsync(registry, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception busy) when (busy is IOException or UnauthorizedAccessException)
+        {
+            return $"could not take {registry}: {busy.Message} Nothing has been written.";
         }
         catch (InvalidDataException refused)
         {
-            // A link, which HoldAsync will not write through. An answer, not a throw: the facilitator's pass calls this
-            // for each answer in turn, and one repository's link must not strand every answer after it.
+            // A link, or a path off this machine, which HoldAsync will not write through. An answer, not a throw: the
+            // facilitator's pass calls this for each answer in turn, and one refusal must not strand every answer after it.
             return $"{refused.Message}. Nothing has been written.";
         }
 
@@ -130,146 +172,122 @@ public static class OwnershipLine
         {
             if (held is null)
             {
-                return $"there is no {LaunchConfiguration.FileName} in {workspace}, so this agent is " +
-                       "not enrolled from here. Nothing has been written.";
+                return $"this machine has no Agents registry at {registry}, so '{agent.Value}' is not enrolled here and " +
+                       "the line was not applied. Nothing has been written.";
             }
 
-            var mark = Enrolment.HeldHasByteOrderMark(held);
-
             JsonObject root;
+            JsonObject agents;
+            string text;
 
             try
             {
                 // Read inside the refusal: the broker calls this, and a file refused for its size is an answer here like
                 // any other unreadable one, never a throw through the facilitator's pass.
-                var text = await Enrolment.ReadHeldAsync(held, cancellationToken).ConfigureAwait(false);
+                text = await Enrolment.ReadHeldAsync(held, cancellationToken).ConfigureAwait(false);
+
+                // The reader's rule, so a file every reader refuses is refused here in the same words (round 9).
+                if (NodeCatalogue.Problem(registry, text) is { } shape)
+                {
+                    throw new InvalidDataException(shape);
+                }
 
                 root = StrictJson.Parse(text) as JsonObject
                        ?? throw new InvalidDataException("the file is not a JSON object.");
+                agents = Enrolment.AgentsOf(root, registry);
             }
             catch (Exception unreadable) when (unreadable is System.Text.Json.JsonException or InvalidDataException)
             {
-                return $"{path} is not readable as a launch configuration: {unreadable.Message} " +
+                return $"{registry} is not readable as this machine's Agents registry: {unreadable.Message} " +
                        "Nothing has been written.";
             }
 
-            JsonObject? servers;
-            string key;
-            LaunchEntry? existing;
+            var entry = AgentsRegistry.ForRow(agents, agent.Role, identity, workspace);
 
+            if (entry.Another)
+            {
+                // The name is another checkout's here now: writing to it would give that agent this one's line.
+                return $"'{agent.Value}' in this project is a different agent from the one this machine now calls " +
+                       $"'{agent.Role}' (their repository identifiers differ), so the line was not applied here. Once the " +
+                       "agent attaches again under the name this machine now gives it, its line can be accepted there. " +
+                       "Nothing has been written.";
+            }
+
+            if (entry.Whose is not { } whose)
+            {
+                return $"'{agent.Value}' is not enrolled on this machine under that name, so the line was not applied " +
+                       "here. Nothing has been written.";
+            }
+
+            var before = root.ToJsonString();
+
+            // FR-018: SetOwns refuses an agent that is not in the project here, and never makes the inclusion.
+            if (!AgentsRegistry.SetOwns(agents, whose, name, statement?.Trim()))
+            {
+                return $"'{agent.Value}' is not in project '{name.Value}' on this machine, so the line was not applied " +
+                       "here and it was not added to the project. A person adds it with " +
+                       $"'parley enroll <folder> --into {name.Value}' first. Nothing has been written.";
+            }
+
+            // A save that changes nothing is not made: a write is a change every adapter on this machine reads again.
+            if (string.Equals(before, root.ToJsonString(), StringComparison.Ordinal))
+            {
+                return null;
+            }
+
+            // The one registry writer, which keeps the file's byte-order mark and line endings, and refuses a file every
+            // reader would refuse for its size. A refusal is an answer: the facilitator's pass holds the answer for a person
+            // with this sentence as the reason, and nothing is written.
             try
             {
-                servers = root["mcpServers"] as JsonObject;
-                (key, existing) = LaunchEntries.Landing(servers, project);
+                await Enrolment.OverwriteRegistryAsync(held, registry, root, text, cancellationToken).ConfigureAwait(false);
             }
-            catch (Exception ambiguous) when (ambiguous is InvalidDataException or ArgumentException)
+            catch (RegistryTooLargeException refused)
             {
-                // A key written twice — the file's or a server's — which the parser accepts and indexing does not.
-                return $"{path} is not readable as a launch configuration: {ambiguous.Message} Nothing has been written.";
+                return $"the line for '{agent.Value}' was not applied: {refused.Message} A person decides it, and a shorter "
+                       + "line fits.";
             }
-
-            if (servers is null || existing is null)
+            catch (Exception failed) when (failed is IOException or UnauthorizedAccessException)
             {
-                return $"{path} has no entry for " +
-                       (project is null ? "this agent" : $"project '{project}'") +
-                       ". Nothing has been written.";
+                // A full disk, a file another program holds, or a registry made read-only (refused as unauthorised on
+                // Windows) is not the line's fault, and is said as what it is (review, round 18, PR #122).
+                return $"{registry} could not be written: {failed.Message} The line for '{agent.Value}' was not applied.";
             }
-
-            // The workspace comes from the registry, which is what the agent said about itself and may
-            // be long out of date, and a repository re-enrolled under a second name has one file and two
-            // rows pointing at it. So the name is read back out of the file before anything is written.
-            if (!Names(existing, agent))
-            {
-                return $"{path} configures " +
-                       (existing.Agent is null ? "no agent" : $"'{existing.Agent}'") +
-                       $" under '{key}', not '{agent.Value}'. Nothing has been written.";
-            }
-
-            if (servers[key] is not JsonObject entry)
-            {
-                return $"{path} has no entry at '{key}'. Nothing has been written.";
-            }
-
-            if (entry["env"] is not JsonObject environment)
-            {
-                environment = [];
-                entry["env"] = environment;
-            }
-
-            if (statement is null)
-            {
-                environment.Remove(EnrollmentPlan.OwnsVariable);
-            }
-            else
-            {
-                environment[EnrollmentPlan.OwnsVariable] = statement;
-            }
-
-            await Enrolment.OverwriteHeldAsync(
-                held,
-                path,
-                root.ToJsonString(SerialisationOptions.Indented) + "\n",
-                cancellationToken,
-                mark ? Marked : Plain).ConfigureAwait(false);
 
             return null;
         }
     }
-
-    /// <summary>Where the launch configuration for an agent would be.</summary>
-    /// <param name="workspace">The repository.</param>
-    /// <returns>The path.</returns>
-    public static string PathIn(string workspace) =>
-        Path.Combine(workspace, LaunchConfiguration.FileName);
 
     /// <summary>Why this machine cannot write for an agent, or null when it can.</summary>
     /// <param name="agent">The agent.</param>
     /// <returns>The refusal, or null.</returns>
     /// <remarks>
     /// <para>
-    /// <b>One rule for both surfaces, and not a restriction on the web UI.</b> A launch configuration
-    /// is a file in a repository on the machine the agent runs on, and neither surface is guaranteed
-    /// to be there: a browser is frequently not on the machine hosting the broker, and
-    /// <c>parley terminal</c> reads a deployment that spans machines. Without this, a surface would
-    /// compose a path that does not exist locally — or worse, write over an unrelated file that
-    /// happens to sit at the same path.
+    /// <b>One rule for every surface, and not a restriction on the web UI.</b> An agent's line is in its own machine's
+    /// Agents registry, and no surface is guaranteed to be there: a browser is frequently not on the machine hosting the
+    /// broker, and <c>parley terminal</c> reads a deployment that spans machines. Another machine's line stays pending until
+    /// a surface on that machine accepts it.
     /// </para>
     /// <para>
-    /// Compared against <see cref="MachineName.Current"/> — the machine half of an agent's name is
-    /// detected and never configured (§4.1.1), so this is the same comparison <c>AgentFleet</c> makes
-    /// and not a second idea of what machine this is. The refusal names the machine, so somebody is
-    /// told where to go rather than that it did not work.
+    /// Compared against <see cref="MachineName.Current"/>: the machine half of an agent's name is detected and never
+    /// configured (§4.1.1), so this is the same comparison <c>AgentFleet</c> makes and not a second idea of what machine
+    /// this is. The refusal names the machine, so somebody is told where to go rather than that it did not work.
     /// </para>
     /// </remarks>
-    public static string? NotHere(AgentName agent)
-    {
-        var here = MachineName.Current;
+    public static string? NotHere(AgentName agent) => NotHere(agent, MachineName.Current);
 
+    private static string? NotHere(AgentName agent, string here)
+    {
         if (string.IsNullOrEmpty(here))
         {
-            return "this machine's name could not be read, so whether it is the one holding that " +
-                   "repository cannot be decided. Nothing has been written.";
+            return "this machine's name could not be read, so whether it is the one holding that agent cannot be " +
+                   "decided. Nothing has been written.";
         }
 
         return string.Equals(agent.Machine, here, StringComparison.Ordinal)
             ? null
-            : $"'{agent.Value}' runs on {agent.Machine} and its launch configuration is a file there. " +
-              $"This machine is {here} and cannot write it. Accept it from a surface running on " +
+            : $"'{agent.Value}' runs on {agent.Machine}, and its line is kept in that machine's Agents registry. This " +
+              $"machine is {here} and cannot write it, so the line stays pending. Accept it from a surface running on " +
               $"{agent.Machine}.";
     }
-
-    /// <summary>Whether an entry names the agent being written for.</summary>
-    /// <param name="entry">The entry found for the project.</param>
-    /// <param name="agent">Who it should be.</param>
-    /// <returns><see langword="true"/> when the entry is that agent's.</returns>
-    /// <remarks>
-    /// The entry records a role, and the registry records <c>role@machine</c> — the adapter appends
-    /// the machine on attach. Comparing the whole name against a role would refuse every correct
-    /// entry, so the role is what is compared, and the machine half was already settled by
-    /// <see cref="NotHere"/>.
-    /// </remarks>
-    private static bool Names(LaunchEntry entry, AgentName agent) =>
-        entry.Agent is { } named
-        && (string.Equals(named, agent.Role, StringComparison.Ordinal)
-            || string.Equals(named, agent.Value, StringComparison.Ordinal));
 }

@@ -154,66 +154,6 @@ public sealed class ProbeTwoTests : IDisposable
     }
 
     [Fact]
-    public async Task Other_servers_keep_their_order_and_their_content_through_both_halves()
-    {
-        var workspace = Workspace("orders");
-        var launch = Path.Combine(workspace, ".mcp.json");
-
-        await File.WriteAllTextAsync(
-            launch,
-            """
-            {
-              "mcpServers": {
-                "zebra": { "command": "z" },
-                "alpha": { "command": "a", "env": { "KEEP": "yes" } },
-                "middle": { "command": "m" }
-              }
-            }
-            """,
-            TestContext.Current.CancellationToken);
-
-        await AddAsync(workspace, "orders");
-
-        await Enrolment.WithdrawAsync(
-            workspace, "orders", "acme", CatalogueFile, TestContext.Current.CancellationToken);
-
-        var servers = (JsonObject)JsonNode.Parse(
-            await File.ReadAllTextAsync(launch, TestContext.Current.CancellationToken))!["mcpServers"]!;
-
-        // Order preserved, which is not decoration: a reordered file is a diff somebody has to read
-        // to discover that nothing changed.
-        Assert.Equal(["zebra", "alpha", "middle"], servers.Select(pair => pair.Key));
-        Assert.Equal("yes", servers["alpha"]!["env"]!["KEEP"]!.GetValue<string>());
-    }
-
-    [Fact]
-    public async Task Withdrawing_the_middle_of_three_projects_leaves_the_other_two_byte_for_byte()
-    {
-        var workspace = Workspace("inventory");
-        var launch = Path.Combine(workspace, ".mcp.json");
-
-        await AddAsync(workspace, "inventory", "alpha");
-        await AddAsync(workspace, "stock", "beta");
-        await AddAsync(workspace, "warehouse", "gamma");
-
-        var before = (JsonObject)JsonNode.Parse(
-            await File.ReadAllTextAsync(launch, TestContext.Current.CancellationToken))!["mcpServers"]!;
-
-        var alphaBefore = before["parley-alpha"]!.ToJsonString();
-        var gammaBefore = before["parley-gamma"]!.ToJsonString();
-
-        await Enrolment.WithdrawAsync(
-            workspace, "stock", "beta", CatalogueFile, TestContext.Current.CancellationToken);
-
-        var after = (JsonObject)JsonNode.Parse(
-            await File.ReadAllTextAsync(launch, TestContext.Current.CancellationToken))!["mcpServers"]!;
-
-        Assert.Equal(["parley-alpha", "parley-gamma"], after.Select(pair => pair.Key));
-        Assert.Equal(alphaBefore, after["parley-alpha"]!.ToJsonString());
-        Assert.Equal(gammaBefore, after["parley-gamma"]!.ToJsonString());
-    }
-
-    [Fact]
     public async Task A_launch_configuration_with_two_hundred_other_servers_survives_intact()
     {
         // Not a performance test. The file is read, parsed, mutated and written whole, and a probe
@@ -241,7 +181,7 @@ public sealed class ProbeTwoTests : IDisposable
 
         Assert.Equal(201, after.Count);
         Assert.Equal("c199", after["server-199"]!["command"]!.GetValue<string>());
-        Assert.NotNull(after["parley-acme"]);
+        Assert.NotNull(after["parley"]);
     }
 
     [Fact]

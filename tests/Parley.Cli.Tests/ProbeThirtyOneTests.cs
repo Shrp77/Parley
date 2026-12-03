@@ -63,17 +63,21 @@ public sealed class ProbeThirtyOneTests : IDisposable
             Path.Combine(Workspace, "CLAUDE.md"),
             TestContext.Current.CancellationToken);
 
+    /// <summary>The name this machine's registry gives the agent, or null when nothing was enrolled.</summary>
+    /// <remarks>Read from the registry, where a name is written since feature 034, and never from the repository.</remarks>
     private async Task<string?> WrittenAgentAsync()
     {
-        if (!File.Exists(LaunchFile))
+        var registry = Path.Combine(_root, "node.json");
+
+        if (!File.Exists(registry))
         {
             return null;
         }
 
-        var servers = JsonNode.Parse(
-            await File.ReadAllTextAsync(LaunchFile, TestContext.Current.CancellationToken))!["mcpServers"];
+        var agents = JsonNode.Parse(
+            await File.ReadAllTextAsync(registry, TestContext.Current.CancellationToken))!["agents"];
 
-        return servers?.AsObject().FirstOrDefault().Value?["env"]?["PARLEY_AGENT"]?.GetValue<string>();
+        return agents?.AsObject().FirstOrDefault().Value?["name"]?.GetValue<string>();
     }
 
     [Theory]
@@ -162,13 +166,13 @@ public sealed class ProbeThirtyOneTests : IDisposable
 
         Assert.Equal(keyed, declared.Identity);
 
-        // And the name the repository claims is still one an agent can be called, because that is what
-        // a node resolves to this key and what the broker refuses to let anything forge.
-        var claimed = Assert.Single(declared.Memberships);
+        // And the name this machine holds for it is still one an agent can be called, because that is what a node
+        // resolves to this key and what the broker refuses to let anything forge.
+        var claimed = agents[key]!["name"]!.GetValue<string>();
 
         Assert.True(
-            EnrollmentPlan.IsWellFormedName(claimed.Name),
-            $"the repository claims '{claimed.Name}', which is not a name an agent can hold");
+            EnrollmentPlan.IsWellFormedName(claimed),
+            $"this machine calls it '{claimed}', which is not a name an agent can hold");
     }
 
     [Fact]
