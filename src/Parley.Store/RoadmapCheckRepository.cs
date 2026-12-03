@@ -165,6 +165,35 @@ public sealed class RoadmapCheckRepository(SqliteConnection connection)
             [.. asked.Where(a => a.Waited != 0).Select(a => AgentName.Create(a.Receiver)).Distinct()]);
     }
 
+    /// <summary>Every check the person sent about one roadmap, newest first, from the broker's record and never by a name.</summary>
+    /// <param name="roadmapId">The roadmap.</param>
+    /// <param name="cancellationToken">Cancels the read.</param>
+    /// <returns>The checks.</returns>
+    /// <remarks>
+    /// Read from <c>roadmap_checks</c>, so a conversation an agent named like a check is never one of them, and cannot push
+    /// a real one out of a list.
+    /// </remarks>
+    public async Task<IReadOnlyList<RoadmapCheck>> ListAsync(long roadmapId, CancellationToken cancellationToken = default)
+    {
+        var conversations = await _connection.QueryAsync<string>(
+            new CommandDefinition(
+                "SELECT conversation_id FROM roadmap_checks WHERE roadmap_id = @Roadmap ORDER BY created_utc DESC, conversation_id DESC;",
+                new { Roadmap = roadmapId },
+                cancellationToken: cancellationToken)).ConfigureAwait(false);
+
+        var checks = new List<RoadmapCheck>();
+
+        foreach (var conversation in conversations)
+        {
+            if (await GetAsync(conversation, cancellationToken: cancellationToken).ConfigureAwait(false) is { } check)
+            {
+                checks.Add(check);
+            }
+        }
+
+        return checks;
+    }
+
     /// <summary>The conversations of checks whose merge is due and has not been tried: merge on, not sent, no problem, nothing waited on.</summary>
     /// <param name="conversationId">Only this check's conversation, or <see langword="null"/> for every check.</param>
     /// <param name="transaction">The transaction to join.</param>

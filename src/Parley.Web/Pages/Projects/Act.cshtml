@@ -20,6 +20,11 @@ else
         <p><strong>It owes</strong> @owes.</p>
     }
 
+    @if (Model.Coordinating is { Length: > 0 } coordinating)
+    {
+        <p data-coordinating>@coordinating</p>
+    }
+
     <form method="post">
         @if (Model.Withdraws)
         {

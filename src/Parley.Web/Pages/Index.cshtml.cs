@@ -24,7 +24,8 @@ public sealed record ProjectRowState(ProjectSettings Project, ProjectHealth? Hea
 /// <param name="Agent">The agent.</param>
 /// <param name="State">Its presence, which the filter chooses by.</param>
 /// <param name="Now">What it is doing now, which the row says.</param>
-public sealed record AgentRow(string Project, AgentRecord Agent, string State, Parley.Client.Views.AgentNow Now);
+/// <param name="Coordinates">Whether it is that project's coordinator, who merges its roadmap checks (SPEC.md §5.7).</param>
+public sealed record AgentRow(string Project, AgentRecord Agent, string State, Parley.Client.Views.AgentNow Now, bool Coordinates = false);
 
 /// <summary>One agent, as the agents grid draws it: a line, however many projects list it.</summary>
 /// <param name="Name">The agent's name, <c>role@machine</c>, which is what makes two projects' rows the one agent.</param>
@@ -588,15 +589,23 @@ public sealed class IndexModel(BrokerDirectory directory, SeatBook seats) : Page
 
             try
             {
+                var client = new BrokerClient(directory.ClientFor(project));
                 var read = await BrokerDirectory.ReadAsync(async () =>
-                    await new BrokerClient(directory.ClientFor(project)).RegistryAsync(limit.Token).ConfigureAwait(false))
+                    await client.RegistryAsync(limit.Token).ConfigureAwait(false))
                     .ConfigureAwait(false);
 
-                return (Project: project.Name.Value, Read: read);
+                // Who merges this project's roadmap checks (SPEC.md §5.7), marked on its row; unread, nobody is marked.
+                var coordinator = read.Value is null
+                    ? null
+                    : (await BrokerDirectory.ReadAsync(async () =>
+                        await client.CoordinatorAsync(limit.Token).ConfigureAwait(false)).ConfigureAwait(false)).Value;
+
+                return (Project: project.Name.Value, Read: read, Coordinator: coordinator);
             }
             catch (OperationCanceledException) when (!token.IsCancellationRequested)
             {
-                return (Project: project.Name.Value, Read: ProjectRead<IReadOnlyList<AgentRecord>>.Unreachable("Its broker did not answer in time."));
+                return (Project: project.Name.Value, Read: ProjectRead<IReadOnlyList<AgentRecord>>.Unreachable("Its broker did not answer in time."),
+                    Coordinator: (AgentName?)null);
             }
         })).ConfigureAwait(false);
 
@@ -606,7 +615,8 @@ public sealed class IndexModel(BrokerDirectory directory, SeatBook seats) : Page
             .Where(read => read.Read.Value is not null)
             .SelectMany(read => read.Read.Value!
                 .Where(agent => !agent.Facilitator && agent.Name.Role != "human-user")
-                .Select(agent => new AgentRow(read.Project, agent, Roster.State(agent), Parley.Client.Views.Activities.Now(agent, now))))
+                .Select(agent => new AgentRow(read.Project, agent, Roster.State(agent), Parley.Client.Views.Activities.Now(agent, now),
+                    read.Coordinator == agent.Name)))
             .ToList();
 
         var lines = AgentLine.Group(rows.Where(Matches));

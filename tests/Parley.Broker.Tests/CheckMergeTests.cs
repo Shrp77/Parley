@@ -28,7 +28,6 @@ public sealed class CheckMergeTests : IDisposable
     private readonly SqliteConnection _connection = ParleyDatabase.OpenInMemory();
     private readonly Broker _broker;
     private readonly OperatorConsole _console;
-    private readonly CheckMerger _merger;
 
     public CheckMergeTests()
     {
@@ -48,7 +47,6 @@ public sealed class CheckMergeTests : IDisposable
         _broker = new Broker(_connection, BrokerOptions.Default);
         _broker.ServeFrom(T0);
         _console = new OperatorConsole(_connection);
-        _merger = new CheckMerger(_connection, BrokerOptions.Default);
     }
 
     public void Dispose() => _connection.Dispose();
@@ -74,7 +72,7 @@ public sealed class CheckMergeTests : IDisposable
         var billing = await AskAsync(Billing, 1);
         var orders = await AskAsync(Orders, 2);
 
-        var (refusal, merges) = await _merger.BeginAsync(Conversation, 1, merge, merge ? opening : null, T0.AddMinutes(3), Ct);
+        var (refusal, merges) = await _console.BeginRoadmapCheckAsync(Conversation, 1, merge, merge ? opening : null, T0.AddMinutes(3), Ct);
 
         Assert.Equal(CheckRecordRefusal.None, refusal);
         Assert.Empty(merges);
@@ -143,7 +141,7 @@ public sealed class CheckMergeTests : IDisposable
         Assert.Empty((await _broker.TickAsync(T0.AddMinutes(6), Ct)).Merges);
         Assert.Empty((await _broker.TickAsync(T0.AddMinutes(7), Ct)).Merges);
 
-        var again = await _merger.MergeNowAsync(Conversation, T0.AddMinutes(8), Ct);
+        var again = await _console.MergeCheckNowAsync(Conversation, T0.AddMinutes(8), Ct);
 
         Assert.Null(again.Sent);
         Assert.Contains("merged already", again.Refusal, StringComparison.Ordinal);
@@ -160,7 +158,7 @@ public sealed class CheckMergeTests : IDisposable
         Assert.Empty((await AnswerAsync(orders, Orders, 5)).Merges);
         Assert.Empty((await _broker.TickAsync(T0.AddMinutes(6), Ct)).Merges);
 
-        var now = await _merger.MergeNowAsync(Conversation, T0.AddMinutes(7), Ct);
+        var now = await _console.MergeCheckNowAsync(Conversation, T0.AddMinutes(7), Ct);
 
         Assert.Null(now.Sent);
         Assert.Contains("merge off", now.Refusal, StringComparison.Ordinal);
@@ -204,7 +202,7 @@ public sealed class CheckMergeTests : IDisposable
         var (billing, _) = await CheckAsync();
         _ = await AnswerAsync(billing, Billing, 4);
 
-        var now = await _merger.MergeNowAsync(Conversation, T0.AddMinutes(5), Ct);
+        var now = await _console.MergeCheckNowAsync(Conversation, T0.AddMinutes(5), Ct);
 
         Assert.NotNull(now.Sent);
         var merge = Assert.Single(Merges());
@@ -228,7 +226,7 @@ public sealed class CheckMergeTests : IDisposable
         Assert.Empty((await _broker.TickAsync(T0.AddMinutes(6), Ct)).Merges);
 
         await NameAsync(Inventory);
-        var now = await _merger.MergeNowAsync(Conversation, T0.AddMinutes(7), Ct);
+        var now = await _console.MergeCheckNowAsync(Conversation, T0.AddMinutes(7), Ct);
 
         Assert.NotNull(now.Sent);
         var check = await _console.RoadmapCheckAsync(Conversation, Ct);
@@ -271,7 +269,7 @@ public sealed class CheckMergeTests : IDisposable
         var billing = await AskAsync(Billing, 1);
         _ = await AnswerAsync(billing, Billing, 2);
 
-        var (refusal, merges) = await _merger.BeginAsync(Conversation, 1, true, Opening, T0.AddMinutes(3), Ct);
+        var (refusal, merges) = await _console.BeginRoadmapCheckAsync(Conversation, 1, true, Opening, T0.AddMinutes(3), Ct);
 
         Assert.Equal(CheckRecordRefusal.None, refusal);
         Assert.Single(merges);
@@ -309,9 +307,29 @@ public sealed class CheckMergeTests : IDisposable
             Orders, Billing, Requests.Model, Requests.Request("an agent's own ask"), T0, Conversation, Ct);
         Assert.NotNull(agents.Exchange);
 
-        var (refusal, _) = await _merger.BeginAsync(Conversation, 1, true, Opening, T0.AddMinutes(1), Ct);
+        var (refusal, _) = await _console.BeginRoadmapCheckAsync(Conversation, 1, true, Opening, T0.AddMinutes(1), Ct);
 
         Assert.Equal(CheckRecordRefusal.NothingAsked, refusal);
+    }
+
+    [Fact]
+    public async Task A_roadmaps_checks_are_its_recorded_ones_newest_first_and_never_a_conversation_named_like_one()
+    {
+        _ = await CheckAsync();
+
+        // A conversation shaped like a check's name, which nothing recorded.
+        _connection.Execute("INSERT INTO conversations (id, state, opened_utc) VALUES ('roadmap-1-check-20261203-235959', 'OPEN', '2026-12-03T23:59:59Z');");
+
+        var later = await _broker.RequestAsync(
+            Person, Billing, Requests.Model, Requests.Request("And now?"), T0.AddMinutes(5), "roadmap-1-check-20261203-110000", Ct);
+        Assert.NotNull(later.Exchange);
+        Assert.Equal(CheckRecordRefusal.None,
+            (await _console.BeginRoadmapCheckAsync("roadmap-1-check-20261203-110000", 1, false, null, T0.AddMinutes(6), Ct)).Refusal);
+
+        var checks = await _console.RoadmapChecksAsync(1, Ct);
+
+        Assert.Equal(["roadmap-1-check-20261203-110000", Conversation], checks.Select(check => check.ConversationId));
+        Assert.Empty(await _console.RoadmapChecksAsync(2, Ct));
     }
 
     [Fact]

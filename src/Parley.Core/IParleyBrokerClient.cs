@@ -558,6 +558,12 @@ public interface IParleyBrokerClient
     /// <returns>The check, or <see langword="null"/> when that conversation holds none.</returns>
     Task<RoadmapCheck?> RoadmapCheckAsync(string conversationId, CancellationToken cancellationToken = default);
 
+    /// <summary>Read every check the person sent about a roadmap, newest first (SPEC.md §10.2 <c>roadmap_checks</c>).</summary>
+    /// <param name="roadmapId">The roadmap.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>The checks, from the broker's record and never found by a conversation's name.</returns>
+    Task<IReadOnlyList<RoadmapCheck>> RoadmapChecksAsync(long roadmapId, CancellationToken cancellationToken = default);
+
     /// <summary>Read the proposals agents have made.</summary>
     /// <param name="state">Which to read; waiting ones by default, and <see langword="null"/> for every state.</param>
     /// <param name="headings">

@@ -39,7 +39,7 @@ public sealed record MergeAttempt(MergeSent? Sent, CheckMergeProblem Problem, st
 /// </remarks>
 /// <param name="connection">An open, migrated connection. Borrowed.</param>
 /// <param name="options">The broker's options, for the exchange policy.</param>
-public sealed class CheckMerger(SqliteConnection connection, BrokerOptions options)
+internal sealed class CheckMerger(SqliteConnection connection, BrokerOptions options)
 {
     private readonly SqliteConnection _connection = connection ?? throw new ArgumentNullException(nameof(connection));
     private readonly BrokerOptions _options = options ?? throw new ArgumentNullException(nameof(options));
@@ -50,7 +50,7 @@ public sealed class CheckMerger(SqliteConnection connection, BrokerOptions optio
     /// <param name="transaction">The transaction to join.</param>
     /// <param name="cancellationToken">Cancels the work.</param>
     /// <returns>The merges sent.</returns>
-    public async Task<IReadOnlyList<MergeSent>> MergeDueAsync(
+    internal async Task<IReadOnlyList<MergeSent>> MergeDueAsync(
         string? conversationId,
         DateTimeOffset nowUtc,
         SqliteTransaction transaction,
@@ -80,7 +80,7 @@ public sealed class CheckMerger(SqliteConnection connection, BrokerOptions optio
     /// <param name="transaction">The transaction that closed it.</param>
     /// <param name="cancellationToken">Cancels the work.</param>
     /// <returns>The merge, when one went.</returns>
-    public async Task<IReadOnlyList<MergeSent>> MergeAfterAsync(
+    internal async Task<IReadOnlyList<MergeSent>> MergeAfterAsync(
         long exchangeId,
         DateTimeOffset nowUtc,
         SqliteTransaction transaction,
@@ -106,7 +106,7 @@ public sealed class CheckMerger(SqliteConnection connection, BrokerOptions optio
     /// One transaction, so an agent that answered between the sends and this is counted, and a check is never left recorded
     /// with its merge due and unsent.
     /// </remarks>
-    public async Task<(CheckRecordRefusal Refusal, IReadOnlyList<MergeSent> Merges)> BeginAsync(
+    internal async Task<(CheckRecordRefusal Refusal, IReadOnlyList<MergeSent> Merges)> BeginAsync(
         string conversationId,
         long roadmapId,
         bool merge,
@@ -138,7 +138,7 @@ public sealed class CheckMerger(SqliteConnection connection, BrokerOptions optio
     /// <param name="nowUtc">The instant.</param>
     /// <param name="cancellationToken">Cancels the work.</param>
     /// <returns>What became of it.</returns>
-    public async Task<MergeAttempt> MergeNowAsync(
+    internal async Task<MergeAttempt> MergeNowAsync(
         string conversationId,
         DateTimeOffset nowUtc,
         CancellationToken cancellationToken = default)
@@ -159,7 +159,7 @@ public sealed class CheckMerger(SqliteConnection connection, BrokerOptions optio
     /// <param name="cancellationToken">Cancels the work.</param>
     /// <returns>What became of it.</returns>
     /// <remarks>Also how a merge that could not go is tried again, once the person has named a coordinator.</remarks>
-    public async Task<MergeAttempt> MergeNowAsync(
+    internal async Task<MergeAttempt> MergeNowAsync(
         string conversationId,
         DateTimeOffset nowUtc,
         SqliteTransaction transaction,

@@ -1053,9 +1053,9 @@ public sealed class OperatorsService : Wire.Operators.OperatorsBase
         var conversation = CheckConversation(request.ConversationId);
         var opening = string.IsNullOrEmpty(request.Opening) ? null : request.Opening;
 
-        var (refusal, merges) = await _runtime.UseCheckMergerAsync(
-            (merger, now, ct) => merger.BeginAsync(conversation, request.RoadmapId, request.Merge, opening, now, ct),
-            context.CancellationToken).ConfigureAwait(false);
+        var (refusal, merges) = await Console(
+            (console, now, ct) => console.BeginRoadmapCheckAsync(conversation, request.RoadmapId, request.Merge, opening, now, ct),
+            context).ConfigureAwait(false);
 
         await _runtime.WakeForMergesAsync(merges, context.CancellationToken).ConfigureAwait(false);
 
@@ -1086,9 +1086,9 @@ public sealed class OperatorsService : Wire.Operators.OperatorsBase
 
         var conversation = CheckConversation(request.ConversationId);
 
-        var attempt = await _runtime.UseCheckMergerAsync(
-            (merger, now, ct) => merger.MergeNowAsync(conversation, now, ct),
-            context.CancellationToken).ConfigureAwait(false);
+        var attempt = await Console(
+            (console, now, ct) => console.MergeCheckNowAsync(conversation, now, ct),
+            context).ConfigureAwait(false);
 
         if (attempt.Sent is { } sent)
         {
@@ -1112,18 +1112,33 @@ public sealed class OperatorsService : Wire.Operators.OperatorsBase
         return await CheckReplyAsync(CheckConversation(request.ConversationId), context).ConfigureAwait(false);
     }
 
+    /// <inheritdoc/>
+    public override async Task<Wire.RoadmapChecksReply> RoadmapChecks(Wire.RoadmapChecksRequest request, ServerCallContext context)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(context);
+
+        var checks = await Console((console, _, ct) => console.RoadmapChecksAsync(request.RoadmapId, ct), context).ConfigureAwait(false);
+
+        var reply = new Wire.RoadmapChecksReply();
+        reply.Checks.AddRange(checks.Select(Reply));
+
+        return reply;
+    }
+
     private async Task<Wire.RoadmapCheckReply> CheckReplyAsync(string conversation, ServerCallContext context)
     {
         var check = await Console((console, _, ct) => console.RoadmapCheckAsync(conversation, ct), context).ConfigureAwait(false);
 
-        if (check is null)
-        {
-            return new Wire.RoadmapCheckReply { Found = false };
-        }
+        return check is null ? new Wire.RoadmapCheckReply { Found = false } : Reply(check);
+    }
 
+    private static Wire.RoadmapCheckReply Reply(Parley.Core.RoadmapCheck check)
+    {
         var reply = new Wire.RoadmapCheckReply
         {
             Found = true,
+            ConversationId = check.ConversationId,
             RoadmapId = check.RoadmapId,
             Merge = check.Merge,
             MergedExchange = check.MergedExchange ?? 0,
@@ -1541,9 +1556,7 @@ public sealed class OperatorsService : Wire.Operators.OperatorsBase
     private Task<T> Console<T>(
         Func<OperatorConsole, DateTimeOffset, CancellationToken, Task<T>> work,
         ServerCallContext context) =>
-        _runtime.UseConnectionAsync(
-            (connection, now, ct) => work(new OperatorConsole(connection), now, ct),
-            context.CancellationToken);
+        _runtime.UseConsoleAsync(work, context.CancellationToken);
 
     private static AgentName Name(string value) =>
         AgentName.TryCreate(value, out var name)

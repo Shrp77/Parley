@@ -1,43 +1,50 @@
 # Data model: Project coordinator (scope 1)
 
-Migration `012_project_coordinator.sql`, in each project's store.
+Migration `012_project_coordinator.sql`, in each project's store. SPEC.md §9.2 carries the same DDL.
 
 ## coordinator
 
 | Column | Type | Rule |
 |---|---|---|
 | `id` | INTEGER | Primary key, `CHECK (id = 1)`: at most one row. |
-| `agent_id` | INTEGER | References `agents(id)`. Not the person's seat, not Parley (trigger on insert and update). |
-| `named_at` | TEXT | UTC instant. |
+| `agent` | TEXT | References `agents(name)` `ON DELETE CASCADE`, so a purge takes the row. |
+| `named_utc` | TEXT | UTC instant. |
 
-Cleared by deleting the row. Retiring or purging the agent deletes it in the same transaction.
+Triggers: `tr_the_coordinator_is_an_active_agent` and `..._on_update` refuse an agent that is not active, the person's
+seat and Parley. `tr_a_retired_agent_coordinates_nothing` (on `agents`) deletes the row when its agent is retired.
+Reinstating does not restore it. A rename moves the row with the agent.
 
 ## roadmap_checks
 
 | Column | Type | Rule |
 |---|---|---|
-| `conversation_id` | TEXT | Primary key. The check's conversation. |
-| `roadmap_id` | INTEGER | References the roadmap. |
-| `merge` | INTEGER | 0 or 1: whether the person turned the merge on. |
-| `opening` | TEXT | The merge's opening words the person saw. Null when `merge` is 0. Single message, so the hard limit applies at merge. |
-| `merged_exchange` | INTEGER | The merge Request's exchange, once sent. Set once: a trigger refuses changing it after it is set. |
-| `merge_problem` | TEXT | Why the merge could not be sent when it was due. Cleared when it is sent. |
-| `created_at` | TEXT | UTC instant. |
+| `conversation_id` | TEXT | Primary key, references `conversations(id)` `ON DELETE CASCADE`. |
+| `roadmap_id` | INTEGER | References `roadmaps(id)`. |
+| `merge` | INTEGER | 0 or 1. |
+| `opening` | TEXT | The merge's words the person was shown, 1 to 512,000 characters; present exactly when `merge` is 1. |
+| `merged_exchange` | INTEGER | The merge Request's exchange once sent. Not a foreign key: a purge removes exchanges before conversations. |
+| `merge_problem` | TEXT | `no_coordinator`, `too_long`, `conversation_closed` or `refused`; never beside `merged_exchange`; only with `merge` on. |
+| `created_utc` | TEXT | UTC instant. |
+
+Triggers: `tr_a_check_is_merged_once` refuses changing `merged_exchange` once set. `tr_a_check_keeps_what_was_sent`
+refuses changing `conversation_id`, `roadmap_id`, `merge` or `opening`.
 
 ## roadmap_check_asked
 
 | Column | Type | Rule |
 |---|---|---|
-| `conversation_id` | TEXT | References `roadmap_checks`. |
-| `agent_id` | INTEGER | An agent asked. |
-| `exchange_id` | INTEGER | The check Request sent to it. |
+| `exchange_id` | INTEGER | Primary key, references `exchanges(id)` `ON DELETE CASCADE`. |
+| `conversation_id` | TEXT | References `roadmap_checks(conversation_id)` `ON DELETE CASCADE`. |
 
-Primary key `(conversation_id, agent_id)`.
+Index `ix_roadmap_check_asked_check` on `conversation_id`. Trigger `tr_a_check_asks_with_the_persons_requests` refuses an
+exchange whose requester is not the person's seat. The rows are the person's Requests in the check's conversation when it
+is recorded, read by the broker; a move does not remove one.
 
-## States of a check (derived)
+## How a check stands (derived)
 
-- **Waiting**: an agent asked still has its request open and is not retired.
-- **Due**: nothing is waited on, `merge` is 1, `merged_exchange` is null. Sent at once by the broker; seen only when
-  sending failed (`merge_problem` names why).
+- **Waiting**: an asked exchange is open and its receiver is active.
+- **Due**: nothing is waited on, `merge` is 1, nothing merged and no problem recorded. The broker sends it in the
+  transaction that ended the wait, or on its next pass.
 - **Merged**: `merged_exchange` is set.
-- **Manual**: `merge` is 0. The Merge page as today.
+- **Ready to merge by hand**: a problem is recorded. Merge now tries again and clears it when it goes.
+- **Manual**: `merge` is 0.

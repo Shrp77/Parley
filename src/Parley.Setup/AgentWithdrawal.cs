@@ -32,6 +32,13 @@ public static class AgentWithdrawal
         + "Work it still holds stays open and is flagged as held by a retired agent, so you can close those "
         + "conversations or reinstate it.";
 
+    /// <summary>Said before retiring or purging the project's coordinator, which either clears (SPEC.md §5.7).</summary>
+    /// <param name="agent">The agent.</param>
+    /// <returns>The sentence.</returns>
+    public static string Coordinating(string agent) =>
+        $"'{agent}' is this project's coordinator. Retiring or purging it leaves the project with none, so roadmap checks are "
+        + "merged by hand until you name another. Reinstating it does not make it coordinator again.";
+
     /// <summary>What purging does, in SPEC.md §14's words for whose parts go, and that the files go with it.</summary>
     public const string Purging =
         "Purging deletes every conversation it took part in, including the halves belonging to "

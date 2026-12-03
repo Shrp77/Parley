@@ -453,6 +453,7 @@ public sealed class RoadmapBroker : HttpMessageHandler
                 "/parley.v1.Operators/SetCoordinator" => Named(Wire.SetCoordinatorRequest.Parser.ParseFrom(payload)),
                 "/parley.v1.Operators/BeginRoadmapCheck" => Begun(Wire.BeginRoadmapCheckRequest.Parser.ParseFrom(payload)),
                 "/parley.v1.Operators/RoadmapCheck" => Held(Wire.RoadmapCheckRequest.Parser.ParseFrom(payload).ConversationId),
+                "/parley.v1.Operators/RoadmapChecks" => HeldFor(Wire.RoadmapChecksRequest.Parser.ParseFrom(payload).RoadmapId),
                 "/parley.v1.Operators/MergeCheckNow" => MergeNow(Wire.RoadmapCheckRequest.Parser.ParseFrom(payload).ConversationId),
                 "/parley.v1.Agents/Request" when Seats && RefusesRequestsTo.Contains(Requested[^1].To) => new Wire.RequestReply
                 {
@@ -563,8 +564,31 @@ public sealed class RoadmapBroker : HttpMessageHandler
         return Checks[asked.ConversationId];
     }
 
-    private Wire.RoadmapCheckReply Held(string conversation) =>
-        Checks.TryGetValue(conversation, out var check) ? check : new Wire.RoadmapCheckReply();
+    private Wire.RoadmapCheckReply Held(string conversation)
+    {
+        if (!Checks.TryGetValue(conversation, out var check))
+        {
+            return new Wire.RoadmapCheckReply();
+        }
+
+        check.ConversationId = conversation;
+
+        return check;
+    }
+
+    // Newest first, as the broker lists them: the conversations' names end in the time each was sent.
+    private Wire.RoadmapChecksReply HeldFor(long roadmap)
+    {
+        var reply = new Wire.RoadmapChecksReply();
+
+        reply.Checks.AddRange(Checks.Keys
+            .Order(StringComparer.Ordinal)
+            .Reverse()
+            .Select(Held)
+            .Where(check => check.RoadmapId == roadmap));
+
+        return reply;
+    }
 
     private Wire.RoadmapCheckReply MergeNow(string conversation)
     {

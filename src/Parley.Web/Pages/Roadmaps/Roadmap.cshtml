@@ -24,26 +24,27 @@ else if (Model.Roadmap is { } roadmap && Model.Standing is { } standing)
         <a class="button tonal" href="/Roadmaps/Check?project=@Model.Project&amp;id=@roadmap.Id" title="Ask every agent where these items stand, what can come out, and what is missing">Ask the agents to check it</a>
     </p>
 
-    @if (Model.Checks.Count > 0)
+    @if (Model.Recorded.Count > 0 || Model.Checks.Count > 0)
     {
-        @* What asking led to. Turning the answers into a proposal is a page that says what it sends first. *@
+        @* What asking led to. Turning the answers into a proposal is a page that says what it sends first, and it is offered
+           whatever the coordinator did: the person may always merge by hand, with any agent (FR-013). *@
         <section aria-label="Checks of this roadmap">
             <h2>Asked the agents</h2>
             <ul>
+                @foreach (var check in Model.Recorded)
+                {
+                    <li>
+                        <a href="/Conversations/Detail?project=@Model.Project&amp;id=@check.ConversationId">@check.ConversationId</a>
+                        @* The broker's record, which says whether the coordinator was sent the answers, waits, or why not. *@
+                        <span class="between">@Parley.Client.Rendering.CoordinatorWords.Standing(check)</span>
+                        <a class="button quiet" href="/Roadmaps/Merge?project=@Model.Project&amp;id=@roadmap.Id&amp;from=@check.ConversationId">Turn the answers into a proposal</a>
+                    </li>
+                }
                 @foreach (var check in Model.Checks)
                 {
                     <li>
                         <a href="/Conversations/Detail?project=@Model.Project&amp;id=@check.Id">@check.Id</a>
-                        @if (Model.CheckStandings.TryGetValue(check.Id, out var held))
-                        {
-                            @* The broker's record, which says whether the coordinator was sent the answers or why not. *@
-                            <span class="between">@Parley.Client.Rendering.CoordinatorWords.Standing(held)</span>
-                        }
-                        else
-                        {
-                            <span class="between">@(check.HasOpenExchange ? "some have not answered yet" : "everyone asked has answered")</span>
-                        }
-                        @* Offered whatever the coordinator did: the person may always merge by hand, with any agent (FR-013). *@
+                        <span class="between">Not recorded as a check of yours, so nothing merges it by itself: @(check.HasOpenExchange ? "some have not answered yet" : "everyone asked has answered").</span>
                         <a class="button quiet" href="/Roadmaps/Merge?project=@Model.Project&amp;id=@roadmap.Id&amp;from=@check.Id">Turn the answers into a proposal</a>
                     </li>
                 }

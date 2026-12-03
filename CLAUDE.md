@@ -71,7 +71,7 @@ Read `SPEC.md` before changing protocol behaviour. Open design questions live in
   agent per project; a roadmap check sent with the merge on is recorded by the broker (migration 012), which sends the
   coordinator the person's words and every answer quoted once nothing the check asked is waited on, at most once, attributed
   `parley:merge` (SPEC.md §5.7). The coordinator gains no operation. Quoting the answers unseen is a recorded reduction the
-  owner chose. A coordinator that runs the roadmap (scope 2) is a later feature. All Agents' coordinator mark waits for 047.
+  owner chose. A coordinator that runs the roadmap (scope 2) is a later feature. Every surface marks the coordinator's row.
 Current plan: `specs/046-project-coordinator/plan.md`
 <!-- SPECKIT END -->
 - A person speaks to an agent only with a Request. An agent's row menu in the terminal has one

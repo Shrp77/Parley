@@ -71,12 +71,16 @@ US1 + US2: the person names a coordinator and a check merges by itself.
 
 ## Notes from the build
 
-- T008: registry rows carry no coordinator flag; surfaces read `coordinator()` beside the registry, so one operation
-  answers it. `roadmap_check(conversation)` is a fifth operation, for the surfaces to say how a check stands.
-- T013: the mark is on the agent's page and on the roadmap and Merge pages. **All Agents' mark (Pages/Index.cshtml,
-  Shared/_AgentLines.cshtml) follows once feature 047 merges**, to avoid a conflict with its rebuild of that page.
-- T014: the terminal names and clears the coordinator from the agent's row menu (*Roadmap coordinator...*); the agents
-  list itself draws no mark yet.
-- T025: the terminal sends the coordinator's merge (Merge now) and says how the newest check stands; merging by hand with
-  an agent picked is the web console's Merge page.
+- T008: registry rows carry no coordinator flag; surfaces read `coordinator()` beside the registry. Two more operations
+  than planned: `roadmap_check(conversation)`, how one check stands, and `roadmap_checks(roadmap)`, every recorded check of
+  a roadmap, so surfaces never find checks by a conversation's name (review of 4942a6e1).
+- T010, T017-T019: `begin_roadmap_check` and `merge_check_now` are `OperatorConsole` methods over an internal
+  `CheckMerger`, on a console that carries the broker's options (`BrokerRuntime.UseConsoleAsync`).
+- T013, T014: the coordinator is marked on All Agents' rows (after 047 merged) and in the terminal's agents list, on the
+  agent's page, and on the roadmap and Merge pages. Retire and purge say when the agent is the coordinator.
+- T022: the terminal shows the merge's words before a check is sent, as the web page does.
+- T024: a merge sent by hand is the person's own Request and does not mark the check merged (the broker would have to
+  read its words to tell); the Merge page says the automatic merge still goes, and never quotes a Result on a merge.
+- T025: the terminal's *Merge* lists every recorded check with how it stands, and offers Merge now on the newest; merging
+  by hand with an agent picked is the web console's Merge page.
 - T029: the reduction (answers quoted unseen) is recorded in §5.7 beside the rule it reduces; §11.3 gains `parley:merge`.

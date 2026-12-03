@@ -31,6 +31,9 @@
             <p class="actions"><button type="submit">Send @Model.Coordinator!.Value.Value the answers now</button></p>
         </form>
         <h3>Or merge by hand</h3>
+        @* A merge by hand is the person's own Request and is not the check's: the broker cannot tell it from any other message
+           without reading its words, which it never does, so the coordinator is still sent the answers by itself. *@
+        <p class="composer-note" data-merge-still-goes>Merging by hand does not stop the automatic merge: when every agent has answered, @Model.Coordinator!.Value.Value is still sent the answers by itself.</p>
     }
 
     @if (Model.Offered is not null)

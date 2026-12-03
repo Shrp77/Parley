@@ -199,8 +199,10 @@ nobody merged it, with the Merge page offered.
 - No new agent tool is added. The coordinator learns it is coordinator only from the merge request it receives.
 - Scope 2 (a coordinator running the roadmap) is out of scope. Nothing here is built so that scope 2 needs only a
   switch: scope 2 needs its own spec and the owner's decision on the two rules it reverses.
-- The terminal names, changes and clears the coordinator. It has no check or Merge page today, and this feature does
-  not add them.
+- The terminal names, changes and clears the coordinator from an agent's row menu, and marks it in the agents list. Every
+  operator operation is on both surfaces, so it also gains a roadmap check (*Ask agents*, `Alt+a`, showing the message
+  and, with a coordinator, the merge's words before anything is sent) and *Merge* (`Alt+m`: how each recorded check stands,
+  and Merge now on the newest). Merging by hand with an agent picked is the web console's Merge page.
 
 ## Clarifications
 

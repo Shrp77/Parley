@@ -50,6 +50,9 @@ public sealed class NamingTheCoordinatorFromARowTests
 
         Assert.Equal(Seated.Orders, await seated.Operators.CoordinatorAsync(Ct));
 
+        // The row says so, as All Agents does on the web (FR-004).
+        Assert.Contains("  " + Seated.Orders.Value + AgentsRegion.CoordinatorMark, seated.Shell.Agents.List.Source!.ToList().Cast<object?>().Select(row => row?.ToString()));
+
         await ChooseAsync(seated, Seated.Orders.Value, Entry);
         var clearing = (ChoiceDialog)seated.Session.Find(Entry);
 

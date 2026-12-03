@@ -51,6 +51,9 @@ public sealed class ActModel(BrokerDirectory directory) : PageModel
     /// <summary>What purging it would do to whoever waits on it, or null when it owes nothing.</summary>
     public string? OwedConsequence { get; private set; }
 
+    /// <summary>That retiring or purging it clears the project's coordinator, or null when it is not the coordinator.</summary>
+    public string? Coordinating { get; private set; }
+
     /// <summary>
     /// What to do: one of the arms of the two switches below.
     /// </summary>
@@ -212,6 +215,13 @@ public sealed class ActModel(BrokerDirectory directory) : PageModel
                 Owes = AgentWithdrawal.Owing(owed);
                 OwedConsequence = owed.Count > 0 ? AgentWithdrawal.OwedConsequence(leaving.Value, owed) : null;
             }
+
+            // Either act clears the project's coordinator (SPEC.md §5.7), which is said before the person agrees.
+            var coordinator = await BrokerDirectory.ReadAsync(async () =>
+                await new BrokerClient(directory.ClientFor(project)).CoordinatorAsync(HttpContext.RequestAborted)
+                    .ConfigureAwait(false)).ConfigureAwait(false);
+
+            Coordinating = coordinator.Value == leaving ? AgentWithdrawal.Coordinating(leaving.Value) : null;
         }
 
         (Warning, Destroys) = Verb switch

@@ -1053,6 +1053,15 @@ public sealed class BrokerClient(Wire.Operators.OperatorsClient operators) : IPa
         return Check(conversationId ?? string.Empty, reply);
     }
 
+    /// <inheritdoc/>
+    public async Task<IReadOnlyList<RoadmapCheck>> RoadmapChecksAsync(long roadmapId, CancellationToken cancellationToken = default)
+    {
+        var reply = await _operators.RoadmapChecksAsync(
+            new Wire.RoadmapChecksRequest { RoadmapId = roadmapId }, cancellationToken: cancellationToken);
+
+        return [.. reply.Checks.Select(check => Check(check.ConversationId, check)).OfType<RoadmapCheck>()];
+    }
+
     private static RoadmapCheckOutcome Outcome(string conversationId, Wire.RoadmapCheckReply reply) =>
         new(Check(conversationId, reply), reply.Refused is { Length: > 0 } refused ? refused : null,
             reply.SentExchange > 0 ? reply.SentExchange : null);

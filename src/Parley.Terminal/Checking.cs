@@ -77,12 +77,18 @@ internal sealed partial class Shell
             var ask = $"Ask {agents.Count} agents";
             var askAndMerge = coordinator.Value is { } named ? $"Ask {agents.Count} agents, and have {named.Value} merge the answers" : null;
 
+            // With a coordinator, the merge's words are shown too, as the web page shows them: they are what "the words you saw"
+            // means when the coordinator is later sent them. The conversation's name ends in the time it is sent.
             var description =
                 $"This sends every agent in the project ({agents.Count}: {string.Join(", ", agents.Select(a => a.Value))}) the message "
                 + "below, from you, in a new conversation. An agent that is not running is started to read it. Nothing in the "
                 + "roadmap changes.\n\n"
                 + (coordinator.Value is { } who ? CoordinatorWords.WillMerge(who) : CoordinatorWords.NoCoordinator)
-                + "\n\nThe message:\n\n" + words;
+                + "\n\nThe message:\n\n" + words
+                + (coordinator.Value is { } merger
+                    ? $"\n\nIf {merger.Value} merges the answers, it is sent these words, then each answer quoted:\n\n"
+                      + CheckWords.Opening(roadmap, standing, CheckWords.Prefix(roadmap.Number) + "...").TrimEnd()
+                    : string.Empty);
 
             var menu = Prompting.Choose(AskTitle(roadmap), Safe.Lines(description), askAndMerge is null ? [DoNotAsk, ask] : [DoNotAsk, askAndMerge, ask]);
             var opened = Prompting.Open(app, menu);
@@ -180,29 +186,31 @@ internal sealed partial class Shell
     {
         Queue(async token =>
         {
-            var newest = await NewestCheckAsync(client, roadmap.Number, token).ConfigureAwait(false);
+            // From the broker's record of checks, never by a conversation's name, so a conversation an agent named like a check
+            // is never the one offered here.
+            var checks = await BrokerDirectory.ReadAsync(async () => await client.RoadmapChecksAsync(roadmap.Id, token).ConfigureAwait(false)).ConfigureAwait(false);
+            var coordinator = await BrokerDirectory.ReadAsync(async () => await client.CoordinatorAsync(token).ConfigureAwait(false)).ConfigureAwait(false);
 
             if (Current?.Name != project.Name)
             {
                 return;
             }
 
-            if (newest is null)
+            if (checks.Value is not { } recorded)
+            {
+                Said = Safe.Text(checks.Problem ?? "The checks of this roadmap could not be read.");
+
+                return;
+            }
+
+            if (recorded is not [var held, ..])
             {
                 Said = "Nobody has been asked about this roadmap yet. Ask the agents first.";
 
                 return;
             }
 
-            var check = await BrokerDirectory.ReadAsync(async () => await client.RoadmapCheckAsync(newest, token).ConfigureAwait(false)).ConfigureAwait(false);
-            var coordinator = await BrokerDirectory.ReadAsync(async () => await client.CoordinatorAsync(token).ConfigureAwait(false)).ConfigureAwait(false);
-
-            if (check.Value is not { } held)
-            {
-                Said = Safe.Text(check.Problem ?? $"{newest} was sent before checks were recorded. Merge it by hand on the web console.");
-
-                return;
-            }
+            var newest = held.ConversationId;
 
             var now = coordinator.Value is { } who && held is { Merge: true, MergedExchange: null }
                 ? $"Send {who.Value} the answers now"
@@ -211,7 +219,10 @@ internal sealed partial class Shell
             var description = CoordinatorWords.Standing(held)
                 + (now is null ? string.Empty
                     : $"\n\nMerge now: {coordinator.Value!.Value.Value} is sent the words you saw when you sent the check, then every "
-                      + "answer that is in, quoted, and the names of the agents that have not answered yet.");
+                      + "answer that is in, quoted, and the names of the agents that have not answered yet.")
+                + (recorded.Count > 1
+                    ? "\n\nEarlier checks:\n" + string.Join('\n', recorded.Skip(1).Select(check => check.ConversationId + ": " + CoordinatorWords.Standing(check)))
+                    : string.Empty);
 
             var menu = Prompting.Choose(Safe.Text(newest), Safe.Lines(description), now is null ? [CloseCheck] : [CloseCheck, now]);
             var opened = Prompting.Open(app, menu);
@@ -230,55 +241,22 @@ internal sealed partial class Shell
                     var merged = await BrokerDirectory.ReadAsync(async () =>
                         await client.MergeCheckNowAsync(newest, inner).ConfigureAwait(false)).ConfigureAwait(false);
 
-                    Said = Safe.Text(merged.Value is { SentExchange: { } sent }
-                        ? $"Sent the coordinator the answers, in exchange #{sent.ToString(System.Globalization.CultureInfo.InvariantCulture)}."
-                        : merged.Value?.Refused ?? merged.Problem ?? "Nothing was sent.");
+                    if (merged.Value is { SentExchange: { } sent })
+                    {
+                        Said = $"Sent the coordinator the answers, in exchange #{sent.ToString(System.Globalization.CultureInfo.InvariantCulture)}.";
+
+                        return;
+                    }
+
+                    // Nothing went: why, and how the check stands now, read again since the person last looked.
+                    var now = await BrokerDirectory.ReadAsync(async () =>
+                        await client.RoadmapCheckAsync(newest, inner).ConfigureAwait(false)).ConfigureAwait(false);
+
+                    Said = Safe.Text((merged.Value?.Refused ?? merged.Problem ?? "Nothing was sent.")
+                        + (now.Value is { } standing ? " " + CoordinatorWords.Standing(standing) : string.Empty));
                 });
             };
         });
-    }
-
-    /// <summary>The newest conversation a check of this roadmap opened, found by its name among the newest few pages.</summary>
-    /// <param name="client">The broker.</param>
-    /// <param name="number">The roadmap's number.</param>
-    /// <param name="token">Cancels the reads.</param>
-    /// <returns>The conversation, or null when there is none or the list could not be read.</returns>
-    private static async Task<string?> NewestCheckAsync(BrokerClient client, int number, CancellationToken token)
-    {
-        var prefix = CheckWords.Prefix(number);
-        string? page = null;
-        string? newest = null;
-
-        for (var read = 0; read < 10; read++)
-        {
-            var next = page;
-            var listed = await BrokerDirectory.ReadAsync(async () =>
-                await client.ConversationsAsync(pageToken: next, includeArchived: true, cancellationToken: token).ConfigureAwait(false))
-                .ConfigureAwait(false);
-
-            if (listed.Value is not { } conversations)
-            {
-                break;
-            }
-
-            // The name ends in the time it was sent, to the second, so the greatest is the newest.
-            foreach (var id in conversations.Items.Select(c => c.Id).Where(id => id.StartsWith(prefix, StringComparison.Ordinal)))
-            {
-                if (newest is null || string.CompareOrdinal(id, newest) > 0)
-                {
-                    newest = id;
-                }
-            }
-
-            page = conversations.NextPageToken;
-
-            if (string.IsNullOrEmpty(page))
-            {
-                break;
-            }
-        }
-
-        return newest;
     }
 
     /// <summary>Names the agent on this row the coordinator, or stops it being one, once the person has read what it does.</summary>
@@ -337,6 +315,9 @@ internal sealed partial class Shell
 
                     Said = Safe.Text(set.Problem ?? set.Value
                         ?? (clearing ? CoordinatorWords.Cleared(agent.Value) : CoordinatorWords.Named(agent.Value)));
+
+                    // Read again, so the row's coordinator mark moves with it.
+                    await SelectAsync(project, inner).ConfigureAwait(false);
                 });
             };
         });

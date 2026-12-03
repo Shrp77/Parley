@@ -41,13 +41,19 @@ public sealed class OperatorConsole
     private readonly ConversationMoveRepository _moves;
     private readonly CoordinatorRepository _coordinators;
     private readonly RoadmapCheckRepository _checks;
+    private readonly CheckMerger _merger;
 
     /// <summary>Creates a console over an open connection.</summary>
     /// <param name="connection">An open, already-migrated connection. Borrowed, never closed.</param>
+    /// <param name="options">
+    /// The broker's options, whose exchange policy admits a roadmap check's merge as any Request is admitted; or
+    /// <see langword="null"/> for the defaults.
+    /// </param>
     /// <exception cref="ArgumentNullException"><paramref name="connection"/> is null.</exception>
-    public OperatorConsole(SqliteConnection connection)
+    public OperatorConsole(SqliteConnection connection, BrokerOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(connection);
+        _merger = new CheckMerger(connection, options ?? BrokerOptions.Default);
         _conversations = new ConversationRepository(connection);
         _agents = new AgentRepository(connection);
         _messages = new MessageRepository(connection);
@@ -201,6 +207,37 @@ public sealed class OperatorConsole
 
         return _checks.GetAsync(conversationId, cancellationToken: cancellationToken);
     }
+
+    /// <summary>Every check the person sent about a roadmap, newest first, from the broker's record (§5.7, §10.2).</summary>
+    /// <param name="roadmapId">The roadmap.</param>
+    /// <param name="cancellationToken">Cancels the read.</param>
+    /// <returns>The checks.</returns>
+    public Task<IReadOnlyList<RoadmapCheck>> RoadmapChecksAsync(long roadmapId, CancellationToken cancellationToken = default) =>
+        _checks.ListAsync(roadmapId, cancellationToken);
+
+    /// <summary>Records a roadmap check the person just sent, and sends its merge at once if nothing it asked is waited on (§5.7, §10.2).</summary>
+    /// <param name="conversationId">The check's conversation, where its Requests went.</param>
+    /// <param name="roadmapId">The roadmap asked about.</param>
+    /// <param name="merge">Whether the coordinator merges the answers.</param>
+    /// <param name="opening">The merge's words the person was shown; <see langword="null"/> when the merge is off.</param>
+    /// <param name="nowUtc">The instant.</param>
+    /// <param name="cancellationToken">Cancels the work.</param>
+    /// <returns>Why it was refused, and any merge sent, whose coordinator the caller wakes.</returns>
+    /// <remarks>
+    /// The one operator operation that sends a Request, and only in the person's name, in words they authorised: the merge
+    /// (<c>parley:merge</c>). What the check asked is read from the store, never named by the caller.
+    /// </remarks>
+    public Task<(CheckRecordRefusal Refusal, IReadOnlyList<MergeSent> Merges)> BeginRoadmapCheckAsync(
+        string conversationId, long roadmapId, bool merge, string? opening, DateTimeOffset nowUtc, CancellationToken cancellationToken = default) =>
+        _merger.BeginAsync(conversationId, roadmapId, merge, opening, nowUtc, cancellationToken);
+
+    /// <summary>The person's Merge now: sends a check's merge with the answers that are in, naming who has not answered (§5.7, §10.2).</summary>
+    /// <param name="conversationId">The check's conversation.</param>
+    /// <param name="nowUtc">The instant.</param>
+    /// <param name="cancellationToken">Cancels the work.</param>
+    /// <returns>What became of it, whose coordinator the caller wakes when it went.</returns>
+    public Task<MergeAttempt> MergeCheckNowAsync(string conversationId, DateTimeOffset nowUtc, CancellationToken cancellationToken = default) =>
+        _merger.MergeNowAsync(conversationId, nowUtc, cancellationToken);
 
     /// <summary>Freezes an agent: nothing starts it until a person unfreezes it, or the broker next starts unless the freeze is kept (§10.2, §14).</summary>
     /// <param name="agent">The agent to freeze.</param>

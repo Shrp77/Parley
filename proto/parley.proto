@@ -1032,6 +1032,10 @@ service Operators {
   rpc MergeCheckNow(RoadmapCheckRequest) returns (RoadmapCheckReply);
   rpc RoadmapCheck(RoadmapCheckRequest) returns (RoadmapCheckReply);
 
+  // Every check the person sent about one roadmap, newest first, from the broker's record: never found by a conversation's name,
+  // so a conversation an agent named like a check is not among them.
+  rpc RoadmapChecks(RoadmapChecksRequest) returns (RoadmapChecksReply);
+
   // Causes a launch and never a registration (section 12.3).
   rpc Start(StartRequest) returns (DidItReply);
 
@@ -1140,6 +1144,15 @@ message RoadmapCheckReply {
   repeated string asked = 7;
   repeated string waiting_on = 8;
   int64 sent_exchange = 9;
+  string conversation_id = 10;
+}
+
+message RoadmapChecksRequest {
+  int64 roadmap_id = 1;
+}
+
+message RoadmapChecksReply {
+  repeated RoadmapCheckReply checks = 1;
 }
 
 message SpinOffRequest {

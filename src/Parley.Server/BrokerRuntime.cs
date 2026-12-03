@@ -2970,24 +2970,23 @@ public sealed class BrokerRuntime : IAsyncDisposable
         return ticked;
     }
 
-    /// <summary>Runs one unit of a roadmap check's work, alone, under the store's gate (SPEC.md §5.7).</summary>
+    /// <summary>Runs one operator operation, alone, under the store's gate, on a console carrying this broker's options.</summary>
     /// <typeparam name="T">What the work returns.</typeparam>
-    /// <param name="work">The work, given the merger and the instant.</param>
+    /// <param name="work">The work, given the console and the instant.</param>
     /// <param name="cancellationToken">Cancels the wait for the gate and the work.</param>
     /// <returns>Whatever the work returned.</returns>
     /// <remarks>
-    /// For the person's recording of a check and their Merge now, which send a Request in the person's name and so act
-    /// through <see cref="Parley.Broker.CheckMerger"/> rather than <see cref="Parley.Broker.OperatorConsole"/>, which sends
-    /// none. Admitted under the broker's own exchange policy.
+    /// The options are the broker's own, so a roadmap check's merge, the one Request an operator operation sends (in the
+    /// person's name, SPEC.md §5.7), is admitted under the same exchange policy as every other Request.
     /// </remarks>
-    public Task<T> UseCheckMergerAsync<T>(
-        Func<Parley.Broker.CheckMerger, DateTimeOffset, CancellationToken, Task<T>> work,
+    public Task<T> UseConsoleAsync<T>(
+        Func<Parley.Broker.OperatorConsole, DateTimeOffset, CancellationToken, Task<T>> work,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(work);
 
         return UseConnectionAsync(
-            (connection, now, ct) => work(new Parley.Broker.CheckMerger(connection, _options), now, ct),
+            (connection, now, ct) => work(new Parley.Broker.OperatorConsole(connection, _options), now, ct),
             cancellationToken);
     }
 
@@ -3092,7 +3091,7 @@ public sealed class BrokerRuntime : IAsyncDisposable
 
         return UseConnectionAsync(
             (connection, now, ct) => work(
-                new Parley.Broker.OperatorConsole(connection),
+                new Parley.Broker.OperatorConsole(connection, _options),
                 new Parley.Broker.Facilitator(connection, _options),
                 Facilitator,
                 now,

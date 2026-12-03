@@ -254,10 +254,18 @@ public sealed class MergeModel(
         }
 
         var me = PersonSeat.On(project.Name);
+
+        // The coordinator's Result to a merge Request answers the merge, not the check (SPEC.md §5.7), so it is not quoted.
+        var merges = conversation.Messages
+            .Where(m => m.Type == MessageType.Request && string.Equals(m.ResponderModel, Responder.Merge, StringComparison.Ordinal))
+            .Select(m => m.ExchangeId)
+            .ToHashSet();
+
         var answers = conversation.Messages
             .Where(m => m.Type == MessageType.Result
                 && m.To == me
                 && !PersonSeat.Is(m.From)
+                && !merges.Contains(m.ExchangeId)
                 && !string.Equals(m.ResponderModel, Responder.Broker, StringComparison.Ordinal))
             .OrderBy(m => m.Id)
             .ToList();

@@ -272,6 +272,94 @@ public sealed class TheCoordinatorMergesACheckTests
     }
 
     [Fact]
+    public async Task A_conversation_named_like_a_check_that_the_broker_never_recorded_is_said_as_that_after_the_real_ones()
+    {
+        using var console = Console(coordinator: "orders@test");
+        console.Broker.Checks[Check] = new Wire.RoadmapCheckReply { Found = true, RoadmapId = 1, Merge = true, MergedExchange = 40 };
+
+        // An agent can open a conversation under any free name, including one shaped like a check.
+        console.Broker.Conversations.Insert(0, new Wire.ConversationSummary
+        {
+            ConversationId = "roadmap-1-check-20261203-2359", Messages = 1,
+            FirstActivityUtc = "2026-12-03T23:59:00Z", LastActivityUtc = "2026-12-03T23:59:00Z",
+        });
+
+        using var client = console.CreateClient();
+
+        var roadmap = WebUtility.HtmlDecode(await client.GetStringAsync(
+            new Uri($"/Roadmaps/Roadmap?project={RoadmapConsole.Project}&id=1", UriKind.Relative), Ct));
+
+        var real = roadmap.IndexOf("exchange #40", StringComparison.Ordinal);
+        var named = roadmap.IndexOf("Not recorded as a check of yours", StringComparison.Ordinal);
+
+        Assert.True(real >= 0, "the recorded check was not listed");
+        Assert.True(named > real, "the unrecorded conversation was not listed after the recorded check");
+    }
+
+    [Fact]
+    public async Task The_merge_page_never_quotes_the_coordinators_answer_to_a_merge_and_says_the_merge_still_goes()
+    {
+        using var console = Console(coordinator: "orders@test");
+        console.Broker.Checks[Check] = new Wire.RoadmapCheckReply { Found = true, RoadmapId = 1, Merge = true, WaitingOn = { "orders@test" } };
+
+        // A merge Request to orders in the check's conversation, and orders' Result to it.
+        console.Broker.ExportMessages.Add(new Wire.Message
+        {
+            Id = 20, ExchangeId = 20, Type = Wire.MessageType.Request, From = Person, To = "orders@test", ResponderModel = "parley:merge",
+            PayloadJson = "{\"ask\":\"Roadmap merge\"}", ConversationId = Check, CreatedUtc = "2026-12-03T10:18:00Z",
+        });
+        console.Broker.ExportMessages.Add(new Wire.Message
+        {
+            Id = 21, ExchangeId = 20, Type = Wire.MessageType.Result, From = "orders@test", To = Person, ResponderModel = "test",
+            PayloadJson = "{\"outcomes\":[{\"id\":\"request\",\"outcome\":\"done\",\"text\":\"Proposed the revision.\"}]}",
+            ConversationId = Check, CreatedUtc = "2026-12-03T10:19:00Z",
+        });
+
+        using var client = console.CreateClient();
+
+        var page = WebUtility.HtmlDecode(await client.GetStringAsync(MergePage, Ct));
+
+        Assert.Contains("> Item 1 is done.", page, StringComparison.Ordinal);
+        Assert.DoesNotContain("Proposed the revision.", page, StringComparison.Ordinal);
+        Assert.Contains("data-merge-still-goes", page, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("retire")]
+    [InlineData("purge")]
+    public async Task Retiring_or_purging_the_coordinator_says_it_clears_it(string action)
+    {
+        using var console = Console(coordinator: "orders@test");
+        using var client = console.CreateClient();
+
+        var coordinating = WebUtility.HtmlDecode(await client.GetStringAsync(
+            new Uri($"/Projects/Act?project={RoadmapConsole.Project}&action={action}&subject=orders@test", UriKind.Relative), Ct));
+        var other = await client.GetStringAsync(
+            new Uri($"/Projects/Act?project={RoadmapConsole.Project}&action={action}&subject=billing@test", UriKind.Relative), Ct);
+
+        Assert.Contains("is this project's coordinator", coordinating, StringComparison.Ordinal);
+        Assert.DoesNotContain("data-coordinating", other, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task All_Agents_marks_the_coordinator_in_the_project_it_coordinates()
+    {
+        using var console = Console(coordinator: "orders@test");
+        using var client = console.CreateClient();
+
+        var table = await client.GetStringAsync(new Uri("/?tab=agents&handler=AgentTable", UriKind.Relative), Ct);
+
+        var orders = table.IndexOf("data-agent=\"orders@test\"", StringComparison.Ordinal);
+        var billing = table.IndexOf("data-agent=\"billing@test\"", StringComparison.Ordinal);
+
+        Assert.True(orders >= 0 && billing >= 0, "the table did not list both agents");
+        Assert.Single(Regex.Matches(table, "data-coordinator", RegexOptions.None, TimeSpan.FromSeconds(2)));
+
+        var mark = table.IndexOf("data-coordinator", StringComparison.Ordinal);
+        Assert.True(orders < billing ? mark > orders && mark < billing : mark > orders, "the mark is not on orders' row");
+    }
+
+    [Fact]
     public async Task Clearing_it_clears_only_the_agent_the_page_named()
     {
         using var console = Console(coordinator: "billing@test");
