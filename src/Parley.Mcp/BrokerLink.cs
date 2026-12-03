@@ -530,7 +530,15 @@ public sealed class BrokerLink : IAsyncDisposable
                 catch (BrokerSilentException)
                 {
                     // Something took the connection and said nothing: round again, as for a broker still down.
+                    stream.Dispose();
                     continue;
+                }
+                catch (Exception)
+                {
+                    // A transport failure rounds again and a refusal stops: either way this call is finished with, and is
+                    // let go here rather than left open for each round (review, round 21, PR #122).
+                    stream.Dispose();
+                    throw;
                 }
 
                 if (!answered

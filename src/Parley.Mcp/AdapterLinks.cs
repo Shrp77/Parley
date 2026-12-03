@@ -490,6 +490,15 @@ public sealed class AdapterLinks : IAsyncDisposable
             }
         }
 
+        // Closing, which empties every slot: said as that, never as a withdrawal from a project the agent is still in
+        // (review, round 21, PR #122).
+        if (Volatile.Read(ref _disposed) != 0)
+        {
+            return new LinkChoice(
+                chosen.Project, null, "projectstopped",
+                $"Parley cannot act in {chosen.Project}: this session's connection to Parley is closing.", names);
+        }
+
         // Withdrawn between the look at the projects and this one: said as a project that is not this agent's, with why, never
         // as a stop with nothing after the colon (review, round 11).
         return reason is null

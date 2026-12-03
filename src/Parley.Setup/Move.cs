@@ -478,14 +478,20 @@ internal static partial class Move
                 + "wrong by hand", listed);
         }
 
-        if (listedAs is not null && !declared.Known)
+        // **A move stopped between its two writes is finished by running it again** (review, round 21, PR #122). With no
+        // identity in the file, the first write gave this checkout a new one in the registry and the second, which would
+        // have put it in the file, never happened: the entry at this same folder is this checkout's own, kept if the file
+        // names it (checked below), and reused rather than refused or doubled.
+        var resumed = declared.Known ? null : Resumed(agents, workspace, listedAs);
+
+        if (listedAs is not null && !declared.Known && resumed is null)
         {
             return Stop(
                 $"its .mcp.json holds no {LaunchConfiguration.IdentityMember}, so this machine cannot tell it is the "
                 + "agent it lists there", listedAs.Value);
         }
 
-        var identity = declared.Known ? declared : minted ?? AgentIdentity.Mint();
+        var identity = declared.Known ? declared : resumed ?? minted ?? AgentIdentity.Mint();
         var key = identity.ToString();
 
         if (agents.ContainsKey(key) && agents[key] is not JsonObject)
@@ -689,6 +695,22 @@ internal static partial class Move
         if (dropped.Count > 0)
         {
             notes.Add($"its entries set {string.Join(", ", dropped)}, which Parley refuses in an entry: the move takes it out");
+        }
+
+        if (resumed is not null && (registryName is null || !names.Contains(registryName)))
+        {
+            // Only the entry the stopped move wrote: one at this folder under a name the file never gave is not known to be
+            // this checkout's, and is left for a person rather than taken.
+            return Stop(
+                $"this machine lists an agent at this folder as {Quoting.Quoted(registryName ?? resumed.Value.ToString())}, "
+                + $"and its .mcp.json holds no {LaunchConfiguration.IdentityMember} and names "
+                + (names.Count == 0 ? "no agent" : string.Join(", ", names))
+                + ". Fix whichever is wrong by hand", identity);
+        }
+
+        if (resumed is not null)
+        {
+            notes.Add($"finishes a move that stopped part-way: this machine already lists it as {identity}");
         }
 
         if (registryName is not null)
@@ -918,6 +940,44 @@ internal static partial class Move
         }
     }
 
+    /// <summary>The entry a move stopped between its writes left for a checkout whose file holds no identity, or null.</summary>
+    /// <param name="agents">The registry's agents.</param>
+    /// <param name="workspace">The checkout.</param>
+    /// <param name="listedAs">The identity the registry lists the checkout under, or null when it was named by hand.</param>
+    /// <returns>That entry's identity, or null.</returns>
+    /// <remarks>
+    /// Only an entry this version wrote (a name or projects, never an old line), at this same folder, and only one: one
+    /// agent is one checkout, so a second entry at the folder is a hand edit, and choosing between them would be choosing
+    /// which agent this is.
+    /// </remarks>
+    private static AgentIdentity? Resumed(JsonObject agents, string workspace, AgentIdentity? listedAs)
+    {
+        AgentIdentity? found = null;
+
+        foreach (var (key, value) in agents)
+        {
+            if (!AgentIdentity.TryRead(key, out var identity)
+                || (listedAs is { } listed && identity != listed)
+                || value is not JsonObject entry
+                || !(entry.ContainsKey("name") || entry.ContainsKey("projects"))
+                || entry["workspace"] is not JsonValue where
+                || !where.TryGetValue<string>(out var path)
+                || !LocalFolder.Same(path, workspace))
+            {
+                continue;
+            }
+
+            if (found is not null)
+            {
+                return null;
+            }
+
+            found = identity;
+        }
+
+        return found;
+    }
+
     /// <summary>Where another named agent in the registry holding a name lives, or null.</summary>
     private static string? Holder(JsonObject agents, AgentIdentity identity, string name)
     {
@@ -1024,6 +1084,7 @@ internal static partial class Move
         }
 
         var before = node.ToJsonString();
+        var registryChanged = false;
 
         if (AgentsRegistry.Carry(agents, plan.Identity, plan.Name!, plan.Workspace) is { } refused)
         {
@@ -1074,14 +1135,26 @@ internal static partial class Move
             }
 
             ReplaceWhole(registryHeld, registryPath, written, mark);
+            registryChanged = true;
         }
 
-        if (betweenWrites is not null)
+        try
         {
-            await betweenWrites(plan.Workspace).ConfigureAwait(false);
-        }
+            // The seam a test stops the move at, inside the refusal, so a failure there is said as one of the file's.
+            if (betweenWrites is not null)
+            {
+                await betweenWrites(plan.Workspace).ConfigureAwait(false);
+            }
 
-        ReplaceWhole(launchHeld, launchPath, plan.LaunchText!, Enrolment.HeldHasByteOrderMark(launchHeld));
+            ReplaceWhole(launchHeld, launchPath, plan.LaunchText!, Enrolment.HeldHasByteOrderMark(launchHeld));
+        }
+        catch (Exception failed) when (registryChanged && failed is IOException or UnauthorizedAccessException)
+        {
+            // Said as what happened: the registry holds the move and the file does not yet, which the same command finishes
+            // (review, round 21, PR #122). "Left as it is" was untrue once the registry had changed.
+            return $"this machine's registry was changed, but its .mcp.json could not be written ({OneSentence(failed.Message).TrimEnd('.')}): "
+                   + "stopped, run the same command again to finish the move";
+        }
 
         return null;
     }

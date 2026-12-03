@@ -1081,6 +1081,74 @@ public sealed class TheMoveTests : IDisposable
             Launch(Infra).ToJsonString());
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_move_killed_between_its_writes_for_a_file_with_no_identity_is_finished_by_a_rerun(bool wholeMachine)
+    {
+        // Review, round 21: the first write gave the checkout a new identity in the registry and the file never got it, so
+        // a rerun refused it, by folder as another agent already called orders at this same folder, and over the whole
+        // machine as a file holding no identity. The advice it gave, another name, left two entries for one checkout.
+        Orders_("""{ "parley-acme": { "command": "parley-mcp", "env": { "PARLEY_AGENT": "orders" } } }""", identity: false);
+        File.WriteAllText(Registry, """{ "agents": {} }""");
+
+        var output = new StringWriter();
+
+        await Assert.ThrowsAsync<Killed>(() => Move.RunAsync(
+            Orders, null, apply: true, Registry, Projects, null, null, output, output, Ct,
+            betweenWrites: _ => throw new Killed()));
+
+        var first = Assert.Single(StrictJson.Parse(File.ReadAllText(Registry))!["agents"]!.AsObject());
+        Assert.False(Launch(Orders).ContainsKey(LaunchConfiguration.IdentityMember));
+
+        var (code, said, complained) = wholeMachine ? await MoveAsync("--apply") : await MoveAsync(Orders, "--apply");
+
+        Assert.True(code == 0, $"exit {code}\n{complained}\n{said}");
+        Assert.Contains($"{Orders}  moved", said, StringComparison.Ordinal);
+
+        var after = Assert.Single(StrictJson.Parse(File.ReadAllText(Registry))!["agents"]!.AsObject());
+        Assert.Equal(first.Key, after.Key);
+        Assert.Equal("orders", after.Value!["name"]!.GetValue<string>());
+        Assert.Equal(first.Key, Launch(Orders)[LaunchConfiguration.IdentityMember]!.GetValue<string>());
+        Assert.False(LaunchConfiguration.NamesProjects(File.ReadAllText(Path.Combine(Orders, ".mcp.json"))));
+    }
+
+    [Fact]
+    public async Task An_entry_at_the_folder_under_a_name_the_file_never_gave_is_not_taken()
+    {
+        // The guard kept: only the entry the stopped move wrote is this checkout's. One called something the file never
+        // named is left for a person.
+        Orders_("""{ "parley-acme": { "command": "parley-mcp", "env": { "PARLEY_AGENT": "orders" } } }""", identity: false);
+        File.WriteAllText(Registry, $$"""{ "agents": { "{{InfraId}}": { "name": "shipping", "command": "claude", "workspace": {{JsonValue.Create(Orders).ToJsonString()}}, "projects": {} } } }""");
+
+        await AssertStoppedAsync("this machine lists an agent at this folder as 'shipping'");
+    }
+
+    [Fact]
+    public async Task A_file_write_that_fails_after_the_registry_changed_says_the_registry_changed()
+    {
+        // Review, round 21: the run said the repository was left as it is, and the registry had changed.
+        Orders_("""{ "parley-acme": { "command": "parley-mcp", "env": { "PARLEY_AGENT": "orders" } } }""", identity: false);
+        File.WriteAllText(Registry, """{ "agents": {} }""");
+
+        var output = new StringWriter();
+        var error = new StringWriter();
+
+        var code = await Move.RunAsync(
+            Orders, null, apply: true, Registry, Projects, null, null, output, error, Ct,
+            betweenWrites: _ => throw new UnauthorizedAccessException("Access to the path is denied."));
+
+        Assert.NotEqual(0, code);
+        Assert.Contains("this machine's registry was changed, but its .mcp.json could not be written", error.ToString(), StringComparison.Ordinal);
+        Assert.Contains("run the same command again to finish the move", error.ToString(), StringComparison.Ordinal);
+        Assert.DoesNotContain("left as it is", error.ToString(), StringComparison.Ordinal);
+
+        var (again, said, complained) = await MoveAsync(Orders, "--apply");
+
+        Assert.True(again == 0, $"exit {again}\n{complained}\n{said}");
+        Assert.Single(StrictJson.Parse(File.ReadAllText(Registry))!["agents"]!.AsObject());
+    }
+
     private sealed class Killed : Exception;
 
     // ---- step 6: a second machine pulls the moved file ----
