@@ -99,12 +99,24 @@ public sealed class RoadmapModel(BrokerDirectory directory) : PageModel
         Roadmap = roadmap;
         Standing = ItemStates.Of(roadmap, waiting.Value, PersonSeat.On(project.Name));
         Agents = [.. roadmap.Items.Where(i => !i.Removed).Select(i => i.IntendedAgent).OfType<AgentName>().Distinct()];
-        Checks = await ChecksAsync(broker, roadmap.Number, token).ConfigureAwait(false);
+        // Every check the person sent, from the broker's record, each with how it stands (SPEC.md §5.7): a name proves nothing.
+        var recorded = await BrokerDirectory.ReadAsync(async () =>
+            await broker.RoadmapChecksAsync(roadmap.Id, token).ConfigureAwait(false)).ConfigureAwait(false);
+
+        Recorded = recorded.Value ?? [];
+
+        // Conversations named like a check that the broker never recorded, sent before checks were recorded or not by the
+        // person, listed after and said as that, so none can take a recorded one's place.
+        var held = Recorded.Select(check => check.ConversationId).ToHashSet(StringComparer.Ordinal);
+        Checks = [.. (await ChecksAsync(broker, roadmap.Number, token).ConfigureAwait(false)).Where(check => !held.Contains(check.Id))];
 
         return Page();
     }
 
-    /// <summary>The conversations in which the agents were asked about this roadmap, newest first.</summary>
+    /// <summary>Every check the person sent about this roadmap, newest first, as the broker records them.</summary>
+    public IReadOnlyList<RoadmapCheck> Recorded { get; private set; } = [];
+
+    /// <summary>Conversations named like a check of this roadmap that the broker has no record of, newest first.</summary>
     /// <remarks>Found by name, which is only how they are offered; a list that could not be read offers none.</remarks>
     public IReadOnlyList<ConversationSummary> Checks { get; private set; } = [];
 

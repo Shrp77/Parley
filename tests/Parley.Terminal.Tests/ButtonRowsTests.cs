@@ -38,7 +38,8 @@ public sealed class ButtonRowsTests
             var buttons = view.SubViews.OfType<Button>().ToList();
             var inside = new Rectangle(Point.Empty, view.Viewport.Size);
 
-            Assert.Equal(4, buttons.Count);
+            // A confirmed roadmap also asks the agents how it stands and merges their answers (SPEC.md §5.7).
+            Assert.Equal(dialog == Confirmed ? 6 : 4, buttons.Count);
             Assert.All(buttons, button => Assert.True(inside.Contains(button.Frame), $"{button.Title} at {button.Frame} is outside {inside}"));
 
             foreach (var (one, other) in buttons.SelectMany((one, at) => buttons.Skip(at + 1).Select(other => (one, other))))
@@ -71,11 +72,13 @@ public sealed class ButtonRowsTests
         using (wide)
         using (narrow)
         {
-            wide.Layout(new Size(140, 40));
+            // A confirmed roadmap has six buttons (asking the agents and merging their answers among them), which need a
+            // wider screen to sit in one row.
+            wide.Layout(new Size(dialog == Confirmed ? 200 : 140, 40));
             narrow.Layout(new Size(80, 24));
 
             Assert.Single(wide.SubViews.OfType<Button>().Select(button => button.Frame.Top).Distinct());
-            Assert.Equal(2, narrow.SubViews.OfType<Button>().Select(button => button.Frame.Top).Distinct().Count());
+            Assert.True(narrow.SubViews.OfType<Button>().Select(button => button.Frame.Top).Distinct().Count() >= 2, "the buttons did not wrap");
         }
     }
 

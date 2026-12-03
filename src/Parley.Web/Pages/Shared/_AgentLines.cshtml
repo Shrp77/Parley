@@ -54,7 +54,8 @@
                     <a class="project-chip" href="/Projects/Agent?project=@row.Project&amp;agent=@who.Value">@row.Project@if (row.Agent.Frozen)
                         {<span class="chip-mark" title="Frozen by you: nothing starts it" aria-hidden="true">❄</span><span class="visually-hidden">, frozen</span>}
                         else if (row.Agent.Status == Parley.Core.AgentStatus.Retired)
-                        {<span class="visually-hidden">, retired</span><span aria-hidden="true"> (retired)</span>}</a>
+                        {<span class="visually-hidden">, retired</span><span aria-hidden="true"> (retired)</span>}@if (row.Coordinates)
+                        {<span class="chip-mark" data-coordinator title="@Parley.Client.Rendering.CoordinatorWords.WhatItDoes" aria-hidden="true"> · coordinator</span><span class="visually-hidden">, coordinator</span>}</a>
                 }
             </span>
             @* The state as a mark in a badge, its words beside it. On a phone the words are the badge's tooltip, and the row

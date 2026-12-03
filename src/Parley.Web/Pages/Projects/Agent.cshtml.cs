@@ -43,6 +43,9 @@ public sealed class AgentModel(BrokerDirectory directory) : PageModel
     /// <summary>What the registry says about it, or null when it holds no such agent.</summary>
     public AgentRecord? Record { get; private set; }
 
+    /// <summary>Whether it is the project's coordinator (SPEC.md §5.7), or null when that could not be read.</summary>
+    public bool? Coordinates { get; private set; }
+
     /// <summary>Why this project could not be read, when it could not.</summary>
     public string? Problem { get; private set; }
 
@@ -72,6 +75,17 @@ public sealed class AgentModel(BrokerDirectory directory) : PageModel
 
         Record = (read.Value ?? [])
             .FirstOrDefault(a => string.Equals(a.Name.Value, Agent, StringComparison.Ordinal));
+
+        // Read beside the registry, never guessed: a coordinator that could not be read is not offered either way.
+        if (Record is { } record)
+        {
+            var coordinator = await BrokerDirectory.ReadAsync(async () =>
+                await new BrokerClient(directory.ClientFor(project))
+                    .CoordinatorAsync(HttpContext.RequestAborted).ConfigureAwait(false))
+                .ConfigureAwait(false);
+
+            Coordinates = coordinator.Reachable ? coordinator.Value == record.Name : null;
+        }
 
         Problem = read.Problem;
         AsOf = DateTimeOffset.Now;

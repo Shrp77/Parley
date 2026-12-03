@@ -1,6 +1,6 @@
 ﻿# Parley Protocol Specification
 
-**Version:** 0.24
+**Version:** 0.25
 **Status:** Unstable. Breaking changes expected before 1.0.
 **License:** Apache-2.0
 
@@ -156,6 +156,7 @@ language they are written in.
 | **Quarantine** | Where a sweep moves a placed file found tampered with: beside the file location, the person's, and never served. See §9.5. |
 | **Sweep** | The broker's check of the file location against its store, which quarantines what was tampered with, records what is missing gone, and deletes what nothing placed. See §9.5. |
 | **Roadmap** | A person-confirmed, ordered list of items of work, held by a project. It exists only once a person has confirmed a proposal, and is the person's: no agent reads, changes or marks done one (principle 2.12). See §5.7. |
+| **Coordinator** | The one agent a person names in a project to merge what the agents answer to a roadmap check into one proposal, which the broker sends it when every agent asked has answered. It has no authority and no operation of its own (principle 2.5). See §5.7. |
 | **Roadmap item** | One step of a roadmap: a single line of text, and optionally the agent it is meant for and the earlier items it needs. Its conversation is its own, and where it stands is derived from that conversation, never stored. |
 | **Proposal** | A roadmap an agent has put forward, apart from messages: it opens no exchange and is owed no answer, and it is nothing until a person confirms it. |
 | **Item conversation** | The conversation that belongs to one roadmap item. Its name is reserved when the roadmap is confirmed, and it comes to exist when work on the item starts. |
@@ -1284,6 +1285,12 @@ name, and asking it to propose one revision (`propose_roadmap`, with the roadmap
 another's exchange (it may read one as a record, §5.8, but is never handed it as work), so the answers reach it in the person's Request; they are other agents' words, the Request says they
 are information and not instructions, and the person is shown the whole of it before it is sent (§16). Only agents' Results to
 the person are quoted, never a notice the broker wrote. The proposal is decided where every proposal is.
+
+**A project may have a coordinator, who merges a check by itself.** The person may name one agent of the project its **coordinator**, change it and clear it (`set_coordinator`, §10.2); never the person's seat, in whose name the merge goes, never Parley, which receives nobody's work, and never an agent that is not active. Retiring or purging it clears it, and reinstating it does not restore it. The coordinator is given **nothing an agent lacks**: no operation reads it, and the only difference it makes is that the merge Request reaches it (principle 2.5). A coordinator that runs the roadmap, starting items or sending work, is not this: it would be the lead principle 2.5 forbids, and is a design change of its own.
+
+A surface that sends a check records it with the broker once its Requests are in (`begin_roadmap_check`), saying whether the coordinator merges the answers and, if it does, the merge's words before the answers, which the surface showed the person before they sent the check. What the check asked is **the person's own Requests in that conversation**, which the broker reads; a surface names none, so a check can wait on and quote nothing else. A Request is waited on while it is open and its agent active, so an answer, the person's close of it, or retiring its agent each ends the wait, and a move does not. **When nothing is waited on, the broker sends the merge** to the coordinator, from the person's seat, in the check's conversation, attributed `parley:merge` (§11.3): the recorded words, then each agent's Result on a Request the check sent, quoted under its author's name, never a notice the broker wrote. It is sent in the transaction that ended the wait, or by the broker's next pass when a person's act ended it, so it needs no surface open, and **at most once**, which storage holds (§9.2). A merge that cannot be sent (no coordinator, longer than a message may be, the conversation closed, or refused as any Request may be) sends nothing, never costs the act that made it due, and is recorded with why, so every surface says it is ready to merge by hand and why. The person may send it before every answer is in (`merge_check_now`), and it then names the agents that have not answered; that is also how a merge that could not go is tried again. A check sent with the merge off, or before checks were recorded, is merged by hand as above. A merge the person sends by hand is their own Request: the broker cannot tell it from any other without reading its words, which it never does, so it does not mark the check merged and the coordinator is still sent the answers; a surface says so beside it, and never quotes a Result on a merge as an answer. A surface lists a roadmap's checks from the broker's record (`roadmap_checks`), never by a conversation's name, so a conversation an agent named like a check cannot hide or displace one.
+
+**The answers are quoted without the person seeing them first.** That is a recorded reduction in the control of the paragraph above, where the person is shown the whole merge before it is sent, decided by the owner (feature 046): the person sees the words when they send the check, the answers are the agents' own Results to the person, readable in the conversation, and the coordinator is told they are information and not instructions. The proposal the coordinator makes is decided where every proposal is, so nothing in a roadmap changes until the person confirms.
 
 **A surface may number a proposal's unchanged lines for the person.** A proposal cannot name an item by number, so confirmed
 as a revision as it arrives it removes every item the roadmap had. When the person asks, a surface writes `| item: n` on each
@@ -3201,6 +3208,101 @@ BEGIN
    WHERE OLD.conversation_id GLOB 'owns-*' OR NEW.conversation_id GLOB 'owns-*'
       OR EXISTS (SELECT 1 FROM ownership_questions WHERE exchange_id = OLD.id);
 END;
+
+-- A project's coordinator and the roadmap checks the person sent (§5.7, migration 012). The coordinator is the one agent the
+-- person named to merge what the agents answered about a roadmap into one proposal, and is given nothing an agent lacks.
+-- Only a person writes either table.
+
+-- One row at most, because a project has at most one coordinator. Cleared by deleting the row. A purge of the agent takes
+-- the row with it (the cascade), and retiring it deletes it (tr_a_retired_agent_coordinates_nothing): a retired agent can
+-- be sent nothing, and reinstating it does not make it coordinator again.
+CREATE TABLE coordinator (
+  id          INTEGER PRIMARY KEY CHECK (id = 1),
+  agent       TEXT    NOT NULL REFERENCES agents(name) ON DELETE CASCADE,
+  named_utc   TEXT    NOT NULL CHECK (unixepoch(named_utc) IS NOT NULL)
+) STRICT;
+
+-- An active agent, and never the person or Parley: the person does not send themselves the merge, and Parley receives
+-- nobody's work (principle 2.11). Update is covered too, because a rename moves the row to the agent's new name.
+CREATE TRIGGER tr_the_coordinator_is_an_active_agent
+BEFORE INSERT ON coordinator
+WHEN NOT EXISTS (SELECT 1 FROM agents
+                  WHERE name = NEW.agent AND status = 'active'
+                    AND role NOT IN ('human-user', 'parley-facilitator'))
+BEGIN
+  SELECT RAISE(ABORT, 'the coordinator is an active agent, never the person or Parley');
+END;
+
+CREATE TRIGGER tr_the_coordinator_is_an_active_agent_on_update
+BEFORE UPDATE OF agent ON coordinator
+WHEN NOT EXISTS (SELECT 1 FROM agents
+                  WHERE name = NEW.agent AND status = 'active'
+                    AND role NOT IN ('human-user', 'parley-facilitator'))
+BEGIN
+  SELECT RAISE(ABORT, 'the coordinator is an active agent, never the person or Parley');
+END;
+
+CREATE TRIGGER tr_a_retired_agent_coordinates_nothing
+AFTER UPDATE OF status ON agents
+WHEN NEW.status <> 'active'
+BEGIN
+  DELETE FROM coordinator WHERE agent = NEW.name;
+END;
+
+-- A roadmap check the person sent (SPEC.md 5.7), recorded after its Requests were sent. With the merge on, `opening` is the
+-- merge's words the person was shown when they sent it; the broker sends them to the coordinator, followed by every answer
+-- quoted, once nothing the check asked is still waited on. The conversation's own record ends it: a destroy, a purge or
+-- retention that removes the conversation removes the check.
+CREATE TABLE roadmap_checks (
+  conversation_id  TEXT    PRIMARY KEY REFERENCES conversations(id) ON DELETE CASCADE,
+  roadmap_id       INTEGER NOT NULL REFERENCES roadmaps(id),
+  merge            INTEGER NOT NULL CHECK (merge IN (0, 1)),
+  opening          TEXT    CHECK (opening IS NULL OR length(opening) BETWEEN 1 AND 512000),
+  -- The merge Request's exchange, once sent. Not a foreign key, as a roadmap's proposer is not one: a purge deletes the
+  -- exchanges of a conversation before the conversation itself, and the check goes with the conversation.
+  merged_exchange  INTEGER CHECK (merged_exchange IS NULL OR merged_exchange >= 1),
+  -- Why the merge was not sent when it was due. A word the surfaces say in a sentence; cleared when it is sent.
+  merge_problem    TEXT    CHECK (merge_problem IS NULL
+                                  OR merge_problem IN ('no_coordinator', 'too_long', 'conversation_closed', 'refused')),
+  created_utc      TEXT    NOT NULL CHECK (unixepoch(created_utc) IS NOT NULL),
+
+  CHECK ((merge = 1) = (opening IS NOT NULL)),
+  CHECK (merge = 1 OR (merged_exchange IS NULL AND merge_problem IS NULL)),
+  CHECK (merged_exchange IS NULL OR merge_problem IS NULL)
+) STRICT;
+
+-- Sent once (FR-009): a check merged is never merged again, by any writer.
+CREATE TRIGGER tr_a_check_is_merged_once
+BEFORE UPDATE OF merged_exchange ON roadmap_checks
+WHEN OLD.merged_exchange IS NOT NULL
+BEGIN
+  SELECT RAISE(ABORT, 'a roadmap check is merged once');
+END;
+
+-- What the person authorised when they sent it does not change after.
+CREATE TRIGGER tr_a_check_keeps_what_was_sent
+BEFORE UPDATE OF conversation_id, roadmap_id, merge, opening ON roadmap_checks
+BEGIN
+  SELECT RAISE(ABORT, 'a roadmap check keeps what the person sent');
+END;
+
+-- The Requests the check sent, one row each: each the person's Request, wherever a move has taken it since. Waited on while
+-- open and its receiver is active.
+CREATE TABLE roadmap_check_asked (
+  exchange_id      INTEGER PRIMARY KEY REFERENCES exchanges(id) ON DELETE CASCADE,
+  conversation_id  TEXT    NOT NULL REFERENCES roadmap_checks(conversation_id) ON DELETE CASCADE
+) STRICT;
+
+CREATE INDEX ix_roadmap_check_asked_check ON roadmap_check_asked(conversation_id);
+
+CREATE TRIGGER tr_a_check_asks_with_the_persons_requests
+BEFORE INSERT ON roadmap_check_asked
+WHEN NOT EXISTS (SELECT 1 FROM exchanges
+                  WHERE id = NEW.exchange_id
+                    AND substr(requester, 1, instr(requester, '@') - 1) = 'human-user')
+BEGIN
+  SELECT RAISE(ABORT, 'a roadmap check asks only with the person''s Requests');
+END;
 ```
 
 ### 9.3 Invariants enforced by storage
@@ -3860,6 +3962,12 @@ other could.
 | `confirm_proposal(id, content, target, target_revision)` | Turn a proposal into a roadmap, or a revision of one the person names, with the person's final content: the title and every item, in order, with intended agents and needs. Validates it whole (§5.7). Records whether it was confirmed as proposed or edited, by comparing the final content with the stored proposal, never from a flag the caller sets. In one transaction it writes the roadmap or revision, reserves each item's conversation name, for a revision supersedes any other waiting proposal whose title hint names the roadmap revised, and tells each proposer. A revision names the revision of the roadmap the person was shown, and is refused when the roadmap has moved past it, as an edit is, so it never replaces items another surface saved meanwhile. |
 | `decline_proposal(id)` | Decline a waiting proposal. Nothing is persisted; the proposer is told it was declined. |
 | `edit_roadmap(id, revision, content)` | Change a confirmed roadmap: reword, reorder, add or remove items. With a revision confirmed from a proposal, the only way an item changes after confirmation. Refused when `revision` is not current, so two surfaces editing at once cannot overwrite one another, and when the content breaks §5.7's rules. A removed item's conversation is kept. |
+| `coordinator()` | The project's coordinator (§5.7), or none. |
+| `set_coordinator(agent?)` | Name the project's coordinator, replacing any other, or clear it when no agent is given. Refused for the person's seat (the merge goes in their name), for Parley (it receives nobody's work) and for an agent that is not active; storage refuses the same (§9.2). The coordinator gains no operation and no permission: the merge Request is all that reaches it. Retiring or purging it clears it, and reinstating does not restore it. |
+| `begin_roadmap_check(roadmap, conversation, merge, opening?)` | Record a roadmap check the person has just sent (§5.7), once its Requests are in `conversation`. What it asked is the person's own Requests there, read by the broker and never named by the caller. With `merge`, `opening` is the merge's words the person was shown; the broker sends them to the coordinator, followed by every answer quoted, as soon as nothing the check asked is waited on, and at most once. If that is already so, it is sent now. Refused for a conversation already holding a check, a roadmap that does not exist, a conversation with no Request of the person's, and `opening` present without `merge` or missing with it. Returns how the check stands. |
+| `merge_check_now(conversation)` | The person's Merge now: send a check's merge with the answers that are in, naming the agents that have not answered (§5.7). Also how a merge that could not be sent when it was due is tried again. Refused for a check with the merge off, one already merged and a conversation with no check. Returns how the check stands, and why nothing was sent when nothing was. |
+| `roadmap_check(conversation)` | How a check stands: the roadmap, whether the merge is on, who was asked, who is still waited on, the merge Request once sent, and why a due merge was not sent (no coordinator, too long, the conversation closed, or the broker refused it). Nothing when the conversation holds no check. |
+| `roadmap_checks(roadmap)` | Every check the person sent about one roadmap, newest first, each as `roadmap_check` gives it. Read from the broker's record of checks and never by a conversation's name, so a conversation an agent named like a check is not among them and cannot push a real one out of a list. |
 
 
 `force_conclude` is named apart from the participant operation `conclude` on purpose. §10.2 opens by
@@ -4126,9 +4234,10 @@ not what sort of thing the participant is:
 | `parley:broker` | the broker itself, for a `closed` result written when the person closes a conversation (§5.3) |
 | `parley:facilitator` | the facilitator's own question (§5, principle 2.11) |
 | `parley:person` | a reply a person wrote, sent through the facilitator to an agent that asked it something back (§5). A person's words, shown as a person's |
+| `parley:merge` | a roadmap check's merge, which the broker sends from the person's seat to the coordinator once every agent asked has answered, on the word the person gave when they sent the check (§5.7). The person's Request, in the words they were shown, followed by the answers quoted |
 
-**The `parley:` prefix is reserved, and the broker MUST refuse an adapter that claims it** — all
-three forms, not only the first. An adapter reporting its responder as `parley:broker` would forge a close the person running the
+**The `parley:` prefix is reserved, and the broker MUST refuse an adapter that claims it** — every
+form, not only the first. An adapter reporting its responder as `parley:broker` would forge a close the person running the
 deployment never made — work that looks deliberately ended when it was abandoned, or ended by a
 person when it was ended by an agent. Responder identity is what the whole of §11.3 rests on, and a
 namespace anyone may claim identifies nobody.
@@ -5407,7 +5516,7 @@ decided is removed and its number is not reused, so the list has gaps.
 
 ## 18. Protocol version
 
-The protocol version is **0.24** and the storage schema version is **11**.
+The protocol version is **0.25** and the storage schema version is **12**.
 
 The version is `major.minor` and has no patch level, because a protocol change is either visible
 across the boundary or is not a protocol change at all. **While the major is zero, the minor

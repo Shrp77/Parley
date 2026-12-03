@@ -596,6 +596,15 @@ sets a state by hand. To change what an item says, edit the roadmap. To resolve 
 send the agent a further request in its conversation. While that request is open the item reads
 as waiting on that agent until it collects the request, then in progress, and still names the blocker; the blocker goes when that agent answers with anything but `blocked`:
 `done`, `answered` or `acknowledged`.
+**A coordinator merges the answers for you.** You can name one agent in a project as its *coordinator*: *Make coordinator* on
+the agent's page on the web, or *Roadmap coordinator...* in the agent's row menu in the terminal. When you ask the agents
+about a roadmap, the coordinator is then sent all their answers once everyone has replied, and it proposes one revised
+roadmap. You see the words it will be sent before you ask, and you can turn the merge off for one check. You do not see the
+answers before they go, but you can read them in the check's conversation. Nothing changes until you confirm the proposal.
+The coordinator gets no other power: it cannot start items, send work, or change a roadmap. If there is no coordinator, or
+the merge could not be sent, the roadmap page says so and why, and you merge by hand. *Send the answers now* sends what is in
+before everyone has replied. In the terminal, a roadmap's view has *Ask agents* (`Alt+a`) and *Merge* (`Alt+m`), which shows
+how the newest check stands and offers the same merge now.
 **Asking the agents to check a roadmap** is the button *Ask the agents to check it* on the web console's roadmap page. It
 opens a page that says who is asked, every active agent in the project but you and Parley, with the message in a box you can
 change. Pressing *Ask* sends each of them the same request from you, in a new conversation named

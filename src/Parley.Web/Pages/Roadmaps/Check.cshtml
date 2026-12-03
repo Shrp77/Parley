@@ -35,8 +35,7 @@
             own Result: where each item stands, what can be removed, and what is missing and where it goes.
         </p>
         <p>
-            Nothing in the roadmap changes. When they have answered, the roadmap's page offers to turn the answers into one
-            proposal for you to confirm. The agents are asked not to propose a roadmap in answer, because confirming one
+            Nothing in the roadmap changes. The agents are asked not to propose a roadmap in answer, because confirming one
             discards the others.
         </p>
 
@@ -49,6 +48,27 @@
                     Draft: $"{Model.Project}/roadmap-check/{Model.Id}",
                     Mentions: [.. Model.Agents.Select(agent => agent.Value)]))" />
             </p>
+            @* The coordinator's merge (SPEC.md §5.7): said, with the words it would be sent, and the person's to turn off. With no
+               coordinator nothing merges by itself and the roadmap's page offers the merge by hand. *@
+            <section class="check-merge" aria-labelledby="check-merge-head">
+                <h3 id="check-merge-head">When they have answered</h3>
+                @if (Model.Coordinator is { } coordinator)
+                {
+                    <label class="switch" for="check-merge-on">
+                        <input type="checkbox" role="switch" id="check-merge-on" name="Merge" value="true" checked="@(Model.Merge ? "checked" : null)" aria-describedby="check-merge-note" />
+                        <span>Send the answers to @coordinator.Value to merge</span>
+                    </label>
+                    <p class="composer-note" id="check-merge-note">@Parley.Client.Rendering.CoordinatorWords.WillMerge(coordinator)</p>
+                    <details class="check-merge-words">
+                        <summary>The words @coordinator.Value is sent, before the answers</summary>
+                        <pre>@Model.MergeOpening</pre>
+                    </details>
+                }
+                else
+                {
+                    <p class="composer-note">@Parley.Client.Rendering.CoordinatorWords.NoCoordinator</p>
+                }
+            </section>
             <p class="move-actions">
                 <button type="submit">Ask @Model.Agents.Count agents</button>
                 <a class="button quiet" href="/Roadmaps/Roadmap?project=@Model.Project&amp;id=@roadmap.Id">Do not ask, and go back</a>

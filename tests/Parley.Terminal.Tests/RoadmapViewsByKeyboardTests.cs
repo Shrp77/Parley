@@ -187,16 +187,16 @@ public sealed class RoadmapViewsByKeyboardTests
         var all = forward.ToHashSet();
 
         Assert.Equal("list", forward[0]);
-        Assert.True(all.Count(s => s.StartsWith("button:", StringComparison.Ordinal)) == 4, string.Join(" | ", forward));
+        Assert.True(all.Count(s => s.StartsWith("button:", StringComparison.Ordinal)) == 6, string.Join(" | ", forward));
     }
 
     public static TheoryData<int, string> PlanKeys()
     {
         var data = new TheoryData<int, string>();
 
-        for (var tabs = 0; tabs < 7; tabs++)
+        for (var tabs = 0; tabs < 9; tabs++)
         {
-            foreach (var key in new[] { "e", "esc", "enter" })
+            foreach (var key in new[] { "e", "a", "m", "esc", "enter" })
             {
                 data.Add(tabs, key);
             }
@@ -214,6 +214,8 @@ public sealed class RoadmapViewsByKeyboardTests
         var view = new PlanView(Plan(), standing);
         var acts = new List<string>();
         view.EditRequested += (_, _) => acts.Add("edit");
+        view.AskRequested += (_, _) => acts.Add("ask");
+        view.MergeRequested += (_, _) => acts.Add("merge");
         view.Closed += (_, _) => acts.Add("closed");
         view.ItemChosen += (_, item) => acts.Add("item " + item.Number);
         Prompting.Open(driving.App, view);
@@ -230,6 +232,14 @@ public sealed class RoadmapViewsByKeyboardTests
             case "e":
                 driving.Press(Key.E.WithAlt);
                 Assert.True(acts.SequenceEqual(["edit"]), $"at {at}: [{string.Join(",", acts)}]");
+                break;
+            case "a":
+                driving.Press(Key.A.WithAlt);
+                Assert.True(acts.SequenceEqual(["ask"]), $"at {at}: [{string.Join(",", acts)}]");
+                break;
+            case "m":
+                driving.Press(Key.M.WithAlt);
+                Assert.True(acts.SequenceEqual(["merge"]), $"at {at}: [{string.Join(",", acts)}]");
                 break;
             case "esc":
                 driving.Escape();

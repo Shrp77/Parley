@@ -549,7 +549,17 @@ internal sealed class AgentsRegion : FrameView
     /// stripped — which is what makes it a rule rather than a decoration.
     /// </para>
     /// </remarks>
-    private static string Line(AgentRow row) => "  " + row.Name;
+    private string Line(AgentRow row) =>
+        "  " + row.Name + (Coordinator is { } coordinator && string.Equals(coordinator.Value, row.Name, StringComparison.Ordinal)
+            ? CoordinatorMark
+            : string.Empty);
+
+    /// <summary>What follows the name of the project's coordinator on its row (SPEC.md §5.7).</summary>
+    internal const string CoordinatorMark = "  · coordinator";
+
+    /// <summary>The project's coordinator, marked on its row, or null when none is named or it could not be read.</summary>
+    /// <remarks>Set by the surface with each read of the project, before <see cref="Show"/> draws it.</remarks>
+    internal AgentName? Coordinator { get; set; }
 
     /// <summary>What is happening to a row's agent, as it is appended to the row, or nothing.</summary>
     /// <param name="row">The row.</param>

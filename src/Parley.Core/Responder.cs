@@ -20,6 +20,13 @@ public static class Responder
     /// <summary>The attribution the broker records on the <c>closed</c> Results it writes.</summary>
     public const string Broker = "parley:broker";
 
+    /// <summary>The attribution of a roadmap check's merge, which the broker sends in the person's name (SPEC.md §5.7).</summary>
+    /// <remarks>
+    /// The person's Request, sent on the word they gave when they sent the check with the merge on, once every agent asked
+    /// had answered. Reserved, so no adapter can make its own words look like a merge the person authorised.
+    /// </remarks>
+    public const string Merge = "parley:merge";
+
     /// <summary>Whether an attribution claims the broker's reserved namespace.</summary>
     /// <param name="responderModel">The attribution.</param>
     /// <returns><see langword="true"/> if it must be refused.</returns>

@@ -652,6 +652,14 @@ public sealed class Broker
             await AgreeOnTheLastTodoAsync(exchange.Id, from, nowUtc, scope.Transaction, cancellationToken).ConfigureAwait(false);
         }
 
+        // The last answer a roadmap check waited on sends its merge, in this transaction, so the merge needs no console open
+        // and never costs this Result (SPEC.md §5.7).
+        if (type == MessageType.Result)
+        {
+            said = said.WithMerges(await new CheckMerger(_connection, _options)
+                .MergeAfterAsync(exchange.Id, nowUtc, scope.Transaction, cancellationToken).ConfigureAwait(false));
+        }
+
         scope.Complete();
         return said;
     }
@@ -1390,7 +1398,18 @@ public sealed class Broker
             _prunedUtc = nowUtc;
         }
 
-        return new TickResult(concluded, pruned);
+        // A check's wait also ends when the person closes a Request or retires an agent, neither of which is the broker's own
+        // act, so the pass sends what they left due (SPEC.md §5.7).
+        IReadOnlyList<MergeSent> merges;
+
+        using (var scope = WriteScope.Begin(_connection, ambient: null))
+        {
+            merges = await new CheckMerger(_connection, _options).MergeDueAsync(null, nowUtc, scope.Transaction, cancellationToken)
+                .ConfigureAwait(false);
+            scope.Complete();
+        }
+
+        return new TickResult(concluded, pruned) { Merges = merges };
     }
 
     /// <summary>Collects what is waiting for a participant, debts first (§4.2, §7.3), and holds it for the caller.</summary>

@@ -10,7 +10,7 @@ Read `SPEC.md` before changing protocol behaviour. Open design questions live in
 
 ## State
 
-- Version 0.68.3, protocol 0.24, schema 11. Nothing has been released, but **live stores hold work
+- Version 0.69.0, protocol 0.25, schema 12. Nothing has been released, but **live stores hold work
   in flight and are kept**: schema 1 is fixed (`SchemaOneIsFrozenTests` pins what
   `001_initial.sql` creates), and every schema change is a new migration, `002_…` onwards, that
   upgrades a store in place and keeps its rows. A new build is installed with `install.ps1 -Force
@@ -22,7 +22,7 @@ Read `SPEC.md` before changing protocol behaviour. Open design questions live in
 - Feature 035, Material 3 across the web console, is merged: `specs/035-material-3-web-ui/`, with its audit
   of every page and control in `audit.md`.
   Feature 027, session-owned delivery, is not committed yet; its plan predates the rule above and must move its schema
-  change into migration 012 (011 holds a person's freeze on an agent, 003 holds file problems, 004 when an agent was first asked what it owns and first refreshed,
+  change into migration 013 (012 holds the project coordinator and roadmap checks (feature 046), 011 holds a person's freeze on an agent, 003 holds file problems, 004 when an agent was first asked what it owns and first refreshed,
   005 a message's limit and the record of its length, 006 conversation links, moves and move notices, 007 image file names,
   008 where a move falls among the messages, 009 who read the exchange history, 010 the message indexes).
 - Feature 037, images in the conversation, a Media view and recipient chips, is merged:
@@ -67,7 +67,12 @@ Read `SPEC.md` before changing protocol behaviour. Open design questions live in
   has passed its review gate as #122 and waits on the owner's merge (`specs/034-membership-out-of-launch-config/`). It changes
   `node.json` and no store schema. A repository from before it is moved with `parley enroll --move`, then `--apply`, or by
   `install.ps1 -Migrate -Yes`; the plugin's hook finds the agent through `parley waiting` with no agent.
-Current plan: `specs/034-membership-out-of-launch-config/plan.md`
+- Feature 046, a project's coordinator (scope 1), is on its branch: `specs/046-project-coordinator/`. The person names one
+  agent per project; a roadmap check sent with the merge on is recorded by the broker (migration 012), which sends the
+  coordinator the person's words and every answer quoted once nothing the check asked is waited on, at most once, attributed
+  `parley:merge` (SPEC.md §5.7). The coordinator gains no operation. Quoting the answers unseen is a recorded reduction the
+  owner chose. A coordinator that runs the roadmap (scope 2) is a later feature. Every surface marks the coordinator's row.
+Current plan: `specs/046-project-coordinator/plan.md`
 <!-- SPECKIT END -->
 - A person speaks to an agent only with a Request. An agent's row menu in the terminal has one
   ownership entry, *What this agent is responsible for* (`Alt+n`).

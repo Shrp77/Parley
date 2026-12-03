@@ -145,10 +145,10 @@ internal sealed record Scenario(
                 }
             }
 
-            if (step.Agent is { } subject && step.Do is StepKind.Freeze or StepKind.Turn or StepKind.Leave
+            if (step.Agent is { } subject && step.Do is StepKind.Freeze or StepKind.Turn or StepKind.Leave or StepKind.Coordinate
                 && string.Equals(subject, Person, StringComparison.Ordinal))
             {
-                yield return $"{at}: the person cannot be frozen, given turns or made to leave";
+                yield return $"{at}: the person cannot be frozen, given turns, made to leave or named coordinator";
             }
 
             if (step.Exchange is { } reference && !exchanges.Contains(reference) && !long.TryParse(reference, out _))
@@ -255,6 +255,15 @@ internal static class StepKind
 
     /// <summary>An agent describing one of its background tasks (parley_describe_background).</summary>
     public const string Describe = "describe";
+
+    /// <summary>The person naming an agent the project's coordinator (SPEC.md §5.7).</summary>
+    public const string Coordinate = "coordinate";
+
+    /// <summary>
+    /// The person's roadmap check recorded once its requests are in the conversation: the roadmap the proposal became, and,
+    /// with <c>text</c>, the merge's opening words, so the coordinator is sent the answers once all are in.
+    /// </summary>
+    public const string Check = "check";
 }
 
 /// <summary>One participant besides the person.</summary>
@@ -346,6 +355,8 @@ internal sealed record ScenarioStep(
             StepKind.Turn => [Need(Agent, "agent"), Phase is "working" or "ended" or "background" ? null : "phase must be working, ended or background",
                               Labels is { Count: > 0 } && Labels.Count > Tasks ? "labels cannot outnumber tasks" : null],
             StepKind.Describe => [Need(Agent, "agent"), Need(Task, "task"), Need(Name, "name")],
+            StepKind.Coordinate => [Need(Agent, "agent")],
+            StepKind.Check => [Need(Proposal, "proposal"), Need(Conversation, "conversation")],
             _ => [$"'{Do}' is not a step this tool knows"],
         };
 

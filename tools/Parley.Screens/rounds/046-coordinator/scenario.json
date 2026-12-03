@@ -1,0 +1,39 @@
+// Feature 046: a project's coordinator, and roadmap checks it merges. Every name and fact here is invented.
+{
+  "project": "shop",
+  "machine": "devbox",
+  "description": "The online shop: checkout, billing, stock and the storefront.",
+  "agents": [
+    { "role": "orders", "owns": "Order flow and pricing rules for checkout.", "started": "node", "model": "claude-opus-5-5" },
+    { "role": "billing", "owns": "Invoices, tax, refunds and the payment provider integration.", "started": "node", "model": "claude-opus-5-5" },
+    { "role": "inventory", "owns": "Stock levels, reservations and the warehouse feed.", "started": "node", "model": "claude-opus-5-5" }
+  ],
+  "steps": [
+    { "do": "propose", "by": "orders", "label": "gift-cards", "title": "Launch gift cards",
+      "items": [ "Confirm the payment provider allows gift cards", "Issue gift card codes at checkout", "Redeem gift cards against an order" ] },
+    { "do": "confirm", "proposal": "gift-cards" },
+    { "do": "coordinate", "agent": "orders" },
+
+    // A check that every agent answered, so the coordinator was sent the answers.
+    { "do": "request", "from": "person", "to": "billing", "conversation": "roadmap-1-check-20261203-091500", "label": "first-billing",
+      "text": "Roadmap check: \"Launch gift cards\" (roadmap #1). How does each item stand from where you are?" },
+    { "do": "request", "from": "person", "to": "inventory", "conversation": "roadmap-1-check-20261203-091500", "label": "first-inventory",
+      "text": "Roadmap check: \"Launch gift cards\" (roadmap #1). How does each item stand from where you are?" },
+    { "do": "check", "proposal": "gift-cards", "conversation": "roadmap-1-check-20261203-091500",
+      "text": "Roadmap merge: \"Launch gift cards\" (roadmap #1).\n\nI asked every agent how this roadmap stands. Please merge their answers into one revision and call propose_roadmap once.\n\nThe answers:\n\n" },
+    { "do": "result", "from": "billing", "exchange": "first-billing", "outcome": "answered",
+      "text": "1: done, the provider allows gift cards. 2 and 3: nothing to add." },
+    { "do": "result", "from": "inventory", "exchange": "first-inventory", "outcome": "answered",
+      "text": "Nothing to add. Add after 3: hold stock for an order paid by gift card, for inventory." },
+
+    // A check still waiting on one agent.
+    { "do": "request", "from": "person", "to": "billing", "conversation": "roadmap-1-check-20261203-101614", "label": "second-billing",
+      "text": "Roadmap check: \"Launch gift cards\" (roadmap #1). How does each item stand from where you are?" },
+    { "do": "request", "from": "person", "to": "inventory", "conversation": "roadmap-1-check-20261203-101614", "label": "second-inventory",
+      "text": "Roadmap check: \"Launch gift cards\" (roadmap #1). How does each item stand from where you are?" },
+    { "do": "check", "proposal": "gift-cards", "conversation": "roadmap-1-check-20261203-101614",
+      "text": "Roadmap merge: \"Launch gift cards\" (roadmap #1).\n\nI asked every agent how this roadmap stands. Please merge their answers into one revision and call propose_roadmap once.\n\nThe answers:\n\n" },
+    { "do": "result", "from": "billing", "exchange": "second-billing", "outcome": "answered",
+      "text": "Item 2 is in progress: codes are issued in staging." }
+  ]
+}

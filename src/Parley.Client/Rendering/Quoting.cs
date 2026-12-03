@@ -1,4 +1,3 @@
-using System.Text;
 using Parley.Core;
 
 namespace Parley.Client.Rendering;
@@ -42,20 +41,6 @@ public static class Quoting
     /// <param name="message">The message.</param>
     /// <param name="conversation">The conversation it is in.</param>
     /// <returns>The quote, ending in a blank line for the person to write after.</returns>
-    public static string Of(Message message, string conversation)
-    {
-        ArgumentNullException.ThrowIfNull(message);
-
-        // A notice the broker wrote on a person's instruction is never the sender's words (SPEC.md §13), whoever's name is on it.
-        var quote = new StringBuilder().AppendLine(string.Equals(message.ResponderModel, Responder.Broker, StringComparison.Ordinal)
-            ? $"Parley noted in {conversation}:"
-            : $"{message.From.Value} said in {conversation}:");
-
-        foreach (var line in PayloadShape.Spoken(message.PayloadJson).ReplaceLineEndings("\n").Split('\n'))
-        {
-            quote.Append("> ").AppendLine(line);
-        }
-
-        return quote.AppendLine().ToString();
-    }
+    /// <remarks>The broker's format (<see cref="MessageQuote"/>), so a merge the person sends reads as one the broker sends.</remarks>
+    public static string Of(Message message, string conversation) => MessageQuote.Of(message, conversation);
 }

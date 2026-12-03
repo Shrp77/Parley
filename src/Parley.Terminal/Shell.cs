@@ -2024,6 +2024,18 @@ internal sealed partial class Shell : Window
                 EditPlan(app, project, client, roadmap);
             };
 
+            view.AskRequested += (_, _) =>
+            {
+                Prompting.Close(app, open);
+                AskAboutPlan(app, project, client, roadmap);
+            };
+
+            view.MergeRequested += (_, _) =>
+            {
+                Prompting.Close(app, open);
+                MergePlanCheck(app, project, client, roadmap);
+            };
+
             view.ItemChosen += (_, item) =>
             {
                 Prompting.Close(app, open);
@@ -2519,6 +2531,13 @@ internal sealed partial class Shell : Window
             if (Agents.SelectedStanding is { Running: false, Retired: false, StartableHere: true })
             {
                 entries.Add((StartThisTitle + name.Value, StartSelected));
+            }
+
+            // The coordinator merges roadmap check answers and nothing else (SPEC.md §5.7); never Parley, and never a retired agent,
+            // which can be sent nothing. What the entry does is said, with who coordinates now, before anything changes.
+            if (Agents.SelectedStanding is { Retired: false } && !Facilitation.Is(name))
+            {
+                entries.Add((CoordinatorTitle, CoordinateSelected));
             }
 
             // Frozen or not, whichever it is: a freeze is the person's, cleared by unfreezing or, unless kept, by the broker's next start.
@@ -4191,10 +4210,15 @@ internal sealed partial class Shell : Window
 
             // **This machine's Agents registry, resolved the way every other caller here resolves it**; passing null
             // would leave a withdrawn agent in the project and startable by a peer's request.
+            // Read now rather than taken from the row's mark, which can be a refresh old (SPEC.md §5.7).
+            var coordinator = await BrokerDirectory.ReadAsync(async () =>
+                await client.CoordinatorAsync(cancellationToken).ConfigureAwait(false)).ConfigureAwait(false);
+
             await Withdrawing.OpenAsync(
                 app, client, row, agent, owed, project.Name.Value,
                 new Catalogue(ManifestPath, CataloguePath).Proposed(), Queue,
-                Reported(project))
+                Reported(project),
+                coordinates: coordinator.Value is { } named && named.Value == row.Name)
                 .ConfigureAwait(false);
         });
 
@@ -4224,6 +4248,12 @@ internal sealed partial class Shell : Window
         Held is null || Current is not { } project
             ? null
             : new SeatVoice(_directory.AgentsFor(project), Held.Seat);
+
+    /// <summary>The operator client of one project, for the shell's own work in another of its files.</summary>
+    /// <param name="project">The project the act was chosen in.</param>
+    /// <returns>The client.</returns>
+    /// <remarks>Here, so the shell stays the one place that holds the directory a client comes from.</remarks>
+    private BrokerClient OperatorIn(ProjectSettings project) => new(_directory.ClientFor(project));
 
     /// <summary>The person's voice and seat in one project, asked for when it is used.</summary>
     /// <param name="project">The project the act was chosen in.</param>
@@ -4518,6 +4548,10 @@ internal sealed partial class Shell : Window
                 .ConfigureAwait(false))
             .ConfigureAwait(false);
 
+        // Who merges this project's roadmap checks, marked on its row (SPEC.md §5.7); unread, nobody is marked.
+        var coordinator = await BrokerDirectory.ReadAsync(async () =>
+            await client.CoordinatorAsync(cancellationToken).ConfigureAwait(false)).ConfigureAwait(false);
+
         // **A read draws only the project still in view.** Enter and Escape start this off the work queue, so on a slow
         // broker it can return after the person has moved to another project, whose view would then list this one's
         // conversations and agents, and act on them under the other project's name.
@@ -4577,6 +4611,7 @@ internal sealed partial class Shell : Window
             _archivedOmitted = page.ArchivedOmitted;
         }
 
+        Agents.Coordinator = coordinator.Value;
         Agents.Show(registry.Value, Catalogue(), registry.Problem, project.Name.Value);
         Conversations.Show(
             Ordered(conversations.Value?.Items)?.Where(c => ConversationsOf is not { } only || c.Participants.Contains(only))

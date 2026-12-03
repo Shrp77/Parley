@@ -30,6 +30,9 @@ internal sealed class Seeder : IAsyncDisposable
     private readonly Dictionary<string, AsyncServerStreamingCall<Wire.Event>> _attached = new(StringComparer.Ordinal);
     private readonly Dictionary<string, long> _labels = new(StringComparer.Ordinal);
     private readonly Dictionary<string, (long Id, Wire.RoadmapContent Content)> _proposals = new(StringComparer.Ordinal);
+
+    /// <summary>The roadmap each confirmed proposal became, by the proposal's label, for a check step to name.</summary>
+    private readonly Dictionary<string, long> _roadmaps = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> _turnsStarted = new(StringComparer.Ordinal);
     private readonly List<Task> _drains = [];
     private AsyncServerStreamingCall<Wire.NodeCommand>? _node;
@@ -190,6 +193,42 @@ internal sealed class Seeder : IAsyncDisposable
                 if (!confirmed.Done)
                 {
                     throw new InvalidOperationException("the broker did not confirm the proposal: " + confirmed.Problem);
+                }
+
+                _roadmaps[step.Proposal!] = confirmed.RoadmapId;
+                break;
+
+            case StepKind.Coordinate:
+                var named = await _operators.SetCoordinatorAsync(
+                    new Wire.SetCoordinatorRequest { Agent = _scenario.NameOf(step.Agent!) },
+                    cancellationToken: cancellationToken).ConfigureAwait(false);
+
+                if (named.Refused.Length > 0)
+                {
+                    throw new InvalidOperationException("the broker did not name the coordinator: " + named.Refused);
+                }
+
+                break;
+
+            case StepKind.Check:
+                if (!_roadmaps.TryGetValue(step.Proposal!, out var roadmap))
+                {
+                    throw new InvalidOperationException($"proposal '{step.Proposal}' was not confirmed before the check");
+                }
+
+                var begun = await _operators.BeginRoadmapCheckAsync(
+                    new Wire.BeginRoadmapCheckRequest
+                    {
+                        RoadmapId = roadmap,
+                        ConversationId = step.Conversation!,
+                        Merge = step.Text is not null,
+                        Opening = step.Text ?? string.Empty,
+                    },
+                    cancellationToken: cancellationToken).ConfigureAwait(false);
+
+                if (begun.Refused.Length > 0)
+                {
+                    throw new InvalidOperationException("the broker did not record the check: " + begun.Refused);
                 }
 
                 break;

@@ -45,6 +45,15 @@ public sealed record SayOutcome
     /// <returns>The outcome.</returns>
     internal SayOutcome WithTodos(IReadOnlyList<TodoOpened> todos) => this with { Todos = todos };
 
+    /// <summary>Gets the roadmap check merges this Result sent, by being the last answer a check waited on (SPEC.md §5.7).</summary>
+    /// <value>Empty unless it was; each coordinator is to be woken as any receiver is.</value>
+    public IReadOnlyList<MergeSent> Merges { get; private init; } = [];
+
+    /// <summary>The same outcome, with the merges it sent.</summary>
+    /// <param name="merges">The merges.</param>
+    /// <returns>The outcome.</returns>
+    internal SayOutcome WithMerges(IReadOnlyList<MergeSent> merges) => this with { Merges = merges };
+
     /// <summary>Gets the message as stored, or the earlier identical one.</summary>
     /// <value>Non-null exactly when <see cref="Succeeded"/> is <see langword="true"/>.</value>
     public Message? Message { get; }

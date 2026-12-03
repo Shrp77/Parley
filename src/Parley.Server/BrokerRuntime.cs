@@ -2958,10 +2958,52 @@ public sealed class BrokerRuntime : IAsyncDisposable
     /// The pass belongs to the process that owns the store, so a deployment runs one pass over one file
     /// rather than one per repository.
     /// </remarks>
-    public Task<Parley.Broker.TickResult> TickAsync(CancellationToken cancellationToken = default) =>
-        UseConnectionAsync(
+    public async Task<Parley.Broker.TickResult> TickAsync(CancellationToken cancellationToken = default)
+    {
+        var ticked = await UseConnectionAsync(
             (_, now, ct) => _house.TickAsync(now, ct),
+            cancellationToken).ConfigureAwait(false);
+
+        // A merge the pass sent is a Request to the coordinator, and it is woken as any receiver is (SPEC.md §5.7).
+        await WakeForMergesAsync(ticked.Merges, cancellationToken).ConfigureAwait(false);
+
+        return ticked;
+    }
+
+    /// <summary>Runs one operator operation, alone, under the store's gate, on a console carrying this broker's options.</summary>
+    /// <typeparam name="T">What the work returns.</typeparam>
+    /// <param name="work">The work, given the console and the instant.</param>
+    /// <param name="cancellationToken">Cancels the wait for the gate and the work.</param>
+    /// <returns>Whatever the work returned.</returns>
+    /// <remarks>
+    /// The options are the broker's own, so a roadmap check's merge, the one Request an operator operation sends (in the
+    /// person's name, SPEC.md §5.7), is admitted under the same exchange policy as every other Request.
+    /// </remarks>
+    public Task<T> UseConsoleAsync<T>(
+        Func<Parley.Broker.OperatorConsole, DateTimeOffset, CancellationToken, Task<T>> work,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(work);
+
+        return UseConnectionAsync(
+            (connection, now, ct) => work(new Parley.Broker.OperatorConsole(connection, _options), now, ct),
             cancellationToken);
+    }
+
+    /// <summary>Wakes the coordinator of each merge sent, as any receiver of a Request is woken.</summary>
+    /// <param name="merges">The merges.</param>
+    /// <param name="cancellationToken">Cancels the nudges.</param>
+    /// <returns>A task that completes when each is asked.</returns>
+    public async Task WakeForMergesAsync(IReadOnlyList<Parley.Broker.MergeSent> merges, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(merges);
+
+        foreach (var coordinator in merges.Select(merge => merge.Coordinator).Distinct())
+        {
+            await NudgeAsync(coordinator, cancellationToken).ConfigureAwait(false);
+            _ = RequestAttentionForMail(coordinator, "the person's roadmap check was ready to merge");
+        }
+    }
 
     /// <summary>
     /// The facilitator's pass (SPEC.md principle 2.11, §10.2): asks every attached agent that is due, wakes each, and
@@ -3049,7 +3091,7 @@ public sealed class BrokerRuntime : IAsyncDisposable
 
         return UseConnectionAsync(
             (connection, now, ct) => work(
-                new Parley.Broker.OperatorConsole(connection),
+                new Parley.Broker.OperatorConsole(connection, _options),
                 new Parley.Broker.Facilitator(connection, _options),
                 Facilitator,
                 now,

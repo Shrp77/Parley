@@ -210,7 +210,20 @@ public sealed class SurfaceBoundaryTests
             nameof(OperatorConsole.CountProposalsAsync),
             nameof(OperatorConsole.ConfirmProposalAsync),
             nameof(OperatorConsole.DeclineProposalAsync),
-            nameof(OperatorConsole.EditRoadmapAsync)
+            nameof(OperatorConsole.EditRoadmapAsync),
+
+            // The project's coordinator and the roadmap checks the person sent (§5.7). A person's: an agent able to name
+            // itself coordinator would choose who merges what every agent said, and one able to read a check would learn who
+            // was asked about a roadmap it is never shown. The coordinator itself gains nothing on the broker's side.
+            nameof(OperatorConsole.CoordinatorAsync),
+            nameof(OperatorConsole.SetCoordinatorAsync),
+            nameof(OperatorConsole.RoadmapCheckAsync),
+            nameof(OperatorConsole.RoadmapChecksAsync),
+
+            // The two that send: the merge goes in the person's name, in words they authorised when they sent the check, so an
+            // agent able to reach either would be speaking as the person to the coordinator.
+            nameof(OperatorConsole.BeginRoadmapCheckAsync),
+            nameof(OperatorConsole.MergeCheckNowAsync)
         ];
 
         var unexpected = PublicMethodsOf(typeof(OperatorConsole)).Where(n => !declared.Contains(n));

@@ -148,6 +148,7 @@ internal static class Withdrawing
     /// <param name="registry">This machine's Agents registry, or null when it could not be found.</param>
     /// <param name="queue">Runs the operation, so the caller can wait for it.</param>
     /// <param name="done">Told what to say when it is over.</param>
+    /// <param name="coordinates">Whether it is the project's coordinator, which retiring or purging clears (SPEC.md §5.7).</param>
     /// <returns>When the first dialog is open.</returns>
     internal static Task OpenAsync(
         IApplication app,
@@ -158,7 +159,8 @@ internal static class Withdrawing
         string? project,
         string? registry,
         Action<Func<CancellationToken, Task>> queue,
-        Func<string, Task> done)
+        Func<string, Task> done,
+        bool coordinates = false)
     {
         ArgumentNullException.ThrowIfNull(app);
         ArgumentNullException.ThrowIfNull(client);
@@ -189,6 +191,7 @@ internal static class Withdrawing
             Retiring
             + Environment.NewLine + Purging
             + Environment.NewLine + AgentWithdrawal.TheFiles + " " + AgentWithdrawal.ThisProjectOnly(project)
+            + (coordinates ? Environment.NewLine + AgentWithdrawal.Coordinating(row.Name) : string.Empty)
             + Environment.NewLine + Environment.NewLine + Describe(agent, row, owed),
             Choices);
 
