@@ -7,7 +7,7 @@ using Wire = Parley.Transport;
 namespace Parley.Web.Tests;
 
 /// <summary>
-/// The project's coordinator on the web console: named on an agent's page, offered on a roadmap check, picked first on
+/// The project's coordinator on the web console: named on an agent's page or in the Coordinator column of the project's Agents grid, offered on a roadmap check, picked first on
 /// the Merge page, and Merge now (SPEC.md §5.7, feature 046).
 /// </summary>
 /// <remarks>
