@@ -64,6 +64,13 @@ else
                 <th scope="row" abbr="Connected">Connected <details class="info-tip"><summary aria-label="What Connected means" title="What Connected means"><span class="icon" aria-hidden="true">info</span></summary><div class="info-text">Whether its program is attached to Parley right now. <b>no</b> is the usual state of an agent nobody has open: messages for it wait until it next connects.</div></details></th>
                 <td>@(agent.Connected ? "yes" : "no")</td>
             </tr>
+            @if (Model.Coordinates is true)
+            {
+                <tr>
+                    <th scope="row" abbr="Coordinator">Coordinator</th>
+                    <td><span class="chip-state" data-coordinator>Coordinator</span> @Parley.Client.Rendering.CoordinatorWords.WhatItDoes</td>
+                </tr>
+            }
         </tbody>
     </table>
 
@@ -191,6 +198,18 @@ else
                title="Stop it once its turn ends and keep anything from starting it until you unfreeze it, or until the broker next starts (a logon, a reboot, installing a new build, or a crash) unless you ask it to stay frozen through one. What it owes stays open."><span class="icon" aria-hidden="true">warning</span><span class="rail-label">Freeze</span></a>
         }
         <a class="rail-link" href="/Projects/Agents?project=@Model.Project&amp;participant=@agent.Name.Value" title="The conversations this agent is party to"><span class="icon" aria-hidden="true">chat_bubble</span><span class="rail-label">Conversations</span></a>
+        @* The coordinator merges roadmap check answers and nothing else (SPEC.md §5.7). Parley receives nobody's work, and a
+           retired agent can be sent nothing, so neither is offered. *@
+        @if (Model.Coordinates is true)
+        {
+            <a class="rail-link" href="/Projects/Act?project=@Model.Project&amp;action=uncoordinate&amp;subject=@agent.Name.Value"
+               title="Stop it merging roadmap check answers. Checks are then merged by hand."><span class="icon" aria-hidden="true">remove</span><span class="rail-label">Stop coordinating</span></a>
+        }
+        else if (Model.Coordinates is false && agent.Status != AgentStatus.Retired && !Parley.Core.Facilitation.Is(agent.Name))
+        {
+            <a class="rail-link" href="/Projects/Act?project=@Model.Project&amp;action=coordinate&amp;subject=@agent.Name.Value"
+               title="@Parley.Client.Rendering.CoordinatorWords.WhatItDoes"><span class="icon" aria-hidden="true">add</span><span class="rail-label">Make coordinator</span></a>
+        }
         @if (agent.Status == AgentStatus.Retired)
         {
             <a class="rail-link" href="/Projects/Act?project=@Model.Project&amp;action=reinstate&amp;subject=@agent.Name.Value"

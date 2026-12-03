@@ -302,6 +302,21 @@ public sealed class RoadmapBroker : HttpMessageHandler
     /// <summary>Every Request the seat sent.</summary>
     public List<Wire.OpenRequest> Requested { get; } = [];
 
+    /// <summary>The project's coordinator, or empty for none; <c>SetCoordinator</c> changes it.</summary>
+    public string Coordinator { get; set; } = string.Empty;
+
+    /// <summary>Every coordinator the console named or cleared, in order.</summary>
+    public List<Wire.SetCoordinatorRequest> CoordinatorsSet { get; } = [];
+
+    /// <summary>Every roadmap check the console recorded.</summary>
+    public List<Wire.BeginRoadmapCheckRequest> ChecksBegun { get; } = [];
+
+    /// <summary>Every Merge now the console asked for.</summary>
+    public List<string> MergedNow { get; } = [];
+
+    /// <summary>How each check stands, by conversation, as <c>RoadmapCheck</c> answers; a check not here is not found.</summary>
+    public Dictionary<string, Wire.RoadmapCheckReply> Checks { get; } = new(StringComparer.Ordinal);
+
     /// <summary>Adds a waiting proposal.</summary>
     /// <param name="id">Its identifier.</param>
     /// <param name="proposer">Who proposed it.</param>
@@ -434,6 +449,11 @@ public sealed class RoadmapBroker : HttpMessageHandler
                 "/parley.v1.Operators/Kill" => Asked(Killed, Wire.StopRequest.Parser.ParseFrom(payload)),
                 "/parley.v1.Operators/Freeze" => AskedToFreeze(Wire.FreezeRequest.Parser.ParseFrom(payload)),
                 "/parley.v1.Operators/Unfreeze" => AskedToUnfreeze(Wire.AgentRequest.Parser.ParseFrom(payload)),
+                "/parley.v1.Operators/Coordinator" => new Wire.CoordinatorReply { Agent = Coordinator },
+                "/parley.v1.Operators/SetCoordinator" => Named(Wire.SetCoordinatorRequest.Parser.ParseFrom(payload)),
+                "/parley.v1.Operators/BeginRoadmapCheck" => Begun(Wire.BeginRoadmapCheckRequest.Parser.ParseFrom(payload)),
+                "/parley.v1.Operators/RoadmapCheck" => Held(Wire.RoadmapCheckRequest.Parser.ParseFrom(payload).ConversationId),
+                "/parley.v1.Operators/MergeCheckNow" => MergeNow(Wire.RoadmapCheckRequest.Parser.ParseFrom(payload).ConversationId),
                 "/parley.v1.Agents/Request" when Seats && RefusesRequestsTo.Contains(Requested[^1].To) => new Wire.RequestReply
                 {
                     Outcomes = { new Wire.RequestOutcome { Ok = false, Rejection = Wire.RequestRejection.Duplicate } },
@@ -525,6 +545,37 @@ public sealed class RoadmapBroker : HttpMessageHandler
         Unfrozen.Add(asked);
 
         return new Wire.DidItReply { Changed = true };
+    }
+
+    private Wire.SetCoordinatorReply Named(Wire.SetCoordinatorRequest asked)
+    {
+        CoordinatorsSet.Add(asked);
+        Coordinator = asked.Agent;
+
+        return new Wire.SetCoordinatorReply();
+    }
+
+    private Wire.RoadmapCheckReply Begun(Wire.BeginRoadmapCheckRequest asked)
+    {
+        ChecksBegun.Add(asked);
+        Checks[asked.ConversationId] = new Wire.RoadmapCheckReply { Found = true, RoadmapId = asked.RoadmapId, Merge = asked.Merge };
+
+        return Checks[asked.ConversationId];
+    }
+
+    private Wire.RoadmapCheckReply Held(string conversation) =>
+        Checks.TryGetValue(conversation, out var check) ? check : new Wire.RoadmapCheckReply();
+
+    private Wire.RoadmapCheckReply MergeNow(string conversation)
+    {
+        MergedNow.Add(conversation);
+
+        var check = Held(conversation).Clone();
+        check.SentExchange = 77;
+        check.MergedExchange = 77;
+        Checks[conversation] = check;
+
+        return check;
     }
 
     private static Wire.DidItReply Asked(List<Wire.StopRequest> into, Wire.StopRequest asked)

@@ -101,8 +101,26 @@ public sealed class RoadmapModel(BrokerDirectory directory) : PageModel
         Agents = [.. roadmap.Items.Where(i => !i.Removed).Select(i => i.IntendedAgent).OfType<AgentName>().Distinct()];
         Checks = await ChecksAsync(broker, roadmap.Number, token).ConfigureAwait(false);
 
+        // How the broker holds each, for the newest few: whether its merge went, waits, or needs the person (SPEC.md §5.7).
+        foreach (var check in Checks.Take(MostStandings))
+        {
+            var held = await BrokerDirectory.ReadAsync(async () =>
+                await broker.RoadmapCheckAsync(check.Id, token).ConfigureAwait(false)).ConfigureAwait(false);
+
+            if (held.Value is { } recorded)
+            {
+                CheckStandings[check.Id] = recorded;
+            }
+        }
+
         return Page();
     }
+
+    /// <summary>How the broker holds each check listed, by its conversation, for those it recorded.</summary>
+    public Dictionary<string, RoadmapCheck> CheckStandings { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>The most checks whose standing is read, newest first, so a long history costs a bounded number of reads.</summary>
+    private const int MostStandings = 10;
 
     /// <summary>The conversations in which the agents were asked about this roadmap, newest first.</summary>
     /// <remarks>Found by name, which is only how they are offered; a list that could not be read offers none.</remarks>

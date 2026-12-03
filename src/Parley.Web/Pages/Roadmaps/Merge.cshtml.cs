@@ -87,6 +87,57 @@ public sealed class MergeModel(
     /// <summary>Why this could not be drawn or done.</summary>
     public string? Problem { get; private set; }
 
+    /// <summary>The project's coordinator, picked first, or null when none is named (SPEC.md §5.7).</summary>
+    public AgentName? Coordinator { get; private set; }
+
+    /// <summary>How the broker holds this check, or null when it was not recorded (sent before feature 046, or not read).</summary>
+    public RoadmapCheck? Check { get; private set; }
+
+    /// <summary>Whether the person may send the coordinator's merge now: recorded with the merge on and not merged yet.</summary>
+    public bool CanMergeNow => Check is { Merge: true, MergedExchange: null } && Coordinator is not null;
+
+    /// <summary>The person's Merge now: the coordinator is sent the answers that are in, and told who has not answered.</summary>
+    /// <returns>The conversation, or this page saying why nothing was sent.</returns>
+    /// <remarks>
+    /// The broker's own merge, in the words the person saw when they sent the check, so nothing here is typed: what the
+    /// coordinator is sent is that, the answers quoted and the agents still to answer, as this page says above the button.
+    /// </remarks>
+    public async Task<IActionResult> OnPostNowAsync()
+    {
+        if (directory.Find(Project) is not { } project)
+        {
+            return RedirectToPage("/Index");
+        }
+
+        await ReadAsync(project).ConfigureAwait(false);
+
+        if (Roadmap is null || From is null || !CanMergeNow)
+        {
+            Problem ??= "This check cannot be merged by the coordinator now.";
+
+            return Page();
+        }
+
+        // Nobody having answered yet is said by the merge itself, which names who has not.
+        Problem = null;
+
+        var merged = await BrokerDirectory.ReadAsync(async () =>
+            await new BrokerClient(directory.ClientFor(project)).MergeCheckNowAsync(From, HttpContext.RequestAborted)
+                .ConfigureAwait(false)).ConfigureAwait(false);
+
+        if (merged.Value is { SentExchange: not null })
+        {
+            notices.Add(project.Name.Value, From, Coordinator!.Value.Value, "Sent the answers to merge.", true);
+
+            return RedirectToPage("/Conversations/Detail", new { project = project.Name.Value, id = From });
+        }
+
+        Problem = merged.Value?.Refused ?? merged.Problem ?? "Nothing was sent.";
+        Check = merged.Value?.Check ?? Check;
+
+        return Page();
+    }
+
     /// <summary>Says what asking would do. Nothing is sent here.</summary>
     /// <returns>The page.</returns>
     public async Task<IActionResult> OnGetAsync()
@@ -98,6 +149,7 @@ public sealed class MergeModel(
 
         await ReadAsync(project).ConfigureAwait(false);
         Says = Offered;
+        Merger ??= Coordinator is { } coordinator && Agents.Contains(coordinator) ? coordinator.Value : null;
 
         return Page();
     }
@@ -216,6 +268,14 @@ public sealed class MergeModel(
         StillOpen = conversation.Exchanges.Count(e => e.State == ExchangeState.Open);
         Agents = RoomRoster.NotInIt(roll.Value, [], me);
 
+        var coordinator = await BrokerDirectory.ReadAsync(async () =>
+            await broker.CoordinatorAsync(token).ConfigureAwait(false)).ConfigureAwait(false);
+        var check = await BrokerDirectory.ReadAsync(async () =>
+            await broker.RoadmapCheckAsync(from, token).ConfigureAwait(false)).ConfigureAwait(false);
+
+        Coordinator = coordinator.Value;
+        Check = check.Value;
+
         if (answers.Count == 0)
         {
             Problem = "No agent has answered in that conversation yet, so there is nothing to merge.";
@@ -242,9 +302,32 @@ public sealed class MergeModel(
     /// </remarks>
     internal static string Words(Roadmap roadmap, RoadmapStanding standing, string conversation, IReadOnlyList<Message> answers)
     {
+        ArgumentNullException.ThrowIfNull(answers);
+
+        var says = new StringBuilder(Opening(roadmap, standing, conversation));
+
+        foreach (var answer in answers)
+        {
+            _ = says.Append(Quoting.Of(answer, conversation));
+        }
+
+        return says.ToString().TrimEnd();
+    }
+
+    /// <summary>The merge's words before the answers: what is wanted, then the roadmap as it stands.</summary>
+    /// <param name="roadmap">The roadmap.</param>
+    /// <param name="standing">Where each live item stands.</param>
+    /// <param name="conversation">The conversation the answers are in.</param>
+    /// <returns>The words, ending where the first answer goes.</returns>
+    /// <remarks>
+    /// What the check page shows the person and the broker keeps when they send a check with the merge on: the broker sends
+    /// these words to the coordinator and adds each answer quoted after them, in <see cref="MessageQuote"/>'s format, which
+    /// is <see cref="Quoting.Of"/>'s, so a merge reads the same whoever sent it (SPEC.md §5.7).
+    /// </remarks>
+    internal static string Opening(Roadmap roadmap, RoadmapStanding standing, string conversation)
+    {
         ArgumentNullException.ThrowIfNull(roadmap);
         ArgumentNullException.ThrowIfNull(standing);
-        ArgumentNullException.ThrowIfNull(answers);
 
         var says = new StringBuilder()
             .Append("Roadmap merge: \"").Append(roadmap.Title).Append("\" (roadmap #")
@@ -264,13 +347,6 @@ public sealed class MergeModel(
             .Append("Nothing changes until I confirm your proposal.\n\n")
             .Append(CheckModel.ItemsHeading);
 
-        _ = CheckModel.Items(says, standing).Append("\nThe answers:\n\n");
-
-        foreach (var answer in answers)
-        {
-            _ = says.Append(Quoting.Of(answer, conversation));
-        }
-
-        return says.ToString().TrimEnd();
+        return CheckModel.Items(says, standing).Append("\nThe answers:\n\n").ToString();
     }
 }

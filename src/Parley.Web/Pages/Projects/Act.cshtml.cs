@@ -236,6 +236,11 @@ public sealed class ActModel(BrokerDirectory directory) : PageModel
 
             "unfreeze" => (Parley.Client.Rendering.FreezingWords.Unfreezing(Subject) + " " + FreezeReach(), false),
 
+            // Not destructive: it changes who is sent a check's answers to merge, and nothing an agent may do (SPEC.md §5.7).
+            "coordinate" => (Parley.Client.Rendering.CoordinatorWords.Naming(Subject, Project ?? string.Empty), false),
+
+            "uncoordinate" => (Parley.Client.Rendering.CoordinatorWords.Clearing(Subject, Project ?? string.Empty), false),
+
             "freezeall" => (Parley.Client.Rendering.FreezingWords.FreezingAll(Project ?? string.Empty), false),
 
             "unfreezeall" => (Parley.Client.Rendering.FreezingWords.UnfreezingAll(Project ?? string.Empty), false),
@@ -370,6 +375,11 @@ public sealed class ActModel(BrokerDirectory directory) : PageModel
 
                 "unfreeze" => FreezeOne(project, agent, freeze: false, token),
 
+                "coordinate" => DescribeCoordinator(broker.SetCoordinatorAsync(agent, token),
+                    Parley.Client.Rendering.CoordinatorWords.Named(agent.Value)),
+
+                "uncoordinate" => ClearCoordinator(broker, agent, token),
+
                 "stop" => DescribeStop(agent, restart: false, broker.StopAsync(agent, "a person stopped it from the web UI", token)),
 
                 "restart" => DescribeStop(
@@ -408,6 +418,21 @@ public sealed class ActModel(BrokerDirectory directory) : PageModel
 
     private static async Task<string> Describe(Task<bool> action) =>
         await action.ConfigureAwait(false) ? "Done." : "Nothing changed.";
+
+    private static async Task<string> DescribeCoordinator(Task<string?> naming, string done) =>
+        await naming.ConfigureAwait(false) ?? done;
+
+    // Only the coordinator the page named is cleared: a link followed after somebody else was named must not unname them.
+    private static async Task<string> ClearCoordinator(BrokerClient broker, AgentName agent, CancellationToken token)
+    {
+        if (await broker.CoordinatorAsync(token).ConfigureAwait(false) != agent)
+        {
+            return Parley.Client.Rendering.CoordinatorWords.NotTheCoordinator(agent.Value);
+        }
+
+        return await broker.SetCoordinatorAsync(null, token).ConfigureAwait(false)
+            ?? Parley.Client.Rendering.CoordinatorWords.Cleared(agent.Value);
+    }
 
     // What a start reports is that a node was asked, never that the agent is running: whether it attaches and registers is
     // a different question, so a screen must not predict a registration.

@@ -60,12 +60,27 @@ public sealed class CheckModel(
     [BindProperty, FromForm]
     public string? Says { get; set; }
 
+    /// <summary>Whether the coordinator is sent the answers to merge once all are in (SPEC.md §5.7).</summary>
+    /// <remarks>On when the project has a coordinator, until the person turns it off; nothing is merged without one.</remarks>
+    [BindProperty, FromForm]
+    public bool Merge { get; set; }
+
+    /// <summary>The project's coordinator, who would be sent the answers to merge, or null when none is named.</summary>
+    public AgentName? Coordinator { get; private set; }
+
+    /// <summary>The merge's words before the answers, as the coordinator would be sent them.</summary>
+    /// <remarks>Shown with the conversation's name as it will start: the rest of the name is the time the check is sent.</remarks>
+    public string? MergeOpening { get; private set; }
+
     /// <summary>What the person pasted or dropped into the box, placed once the words have started the conversation.</summary>
     [BindProperty, FromForm]
     public IList<IFormFile> Attachments { get; set; } = [];
 
     /// <summary>Files placed, each as its name and hash, to name in the message that follows the words.</summary>
     public IList<string> Attached { get; } = [];
+
+    /// <summary>Where each live item stands, as the page read it.</summary>
+    private RoadmapStanding? Standing { get; set; }
 
     /// <summary>The words the page offers, before the person changes them.</summary>
     public string? Offered { get; private set; }
@@ -87,6 +102,7 @@ public sealed class CheckModel(
 
         await ReadAsync(project).ConfigureAwait(false);
         Says = Offered;
+        Merge = Coordinator is not null;
 
         return Page();
     }
@@ -172,6 +188,23 @@ public sealed class CheckModel(
             string.Create(CultureInfo.InvariantCulture, $"Asked {reached.Count} of {Agents.Count} agents about roadmap #{Roadmap.Number}."),
             refused.Count == 0);
 
+        // Recorded once the Requests are in, so the broker reads what was really sent; the merge goes only with a coordinator
+        // named, and in the words the page showed, with this check's own name in them (SPEC.md §5.7).
+        var merging = Merge && Coordinator is not null;
+        var recorded = await BrokerDirectory.ReadAsync(async () =>
+            await new BrokerClient(directory.ClientFor(project)).BeginRoadmapCheckAsync(
+                Roadmap.Id, conversation, merging, merging ? MergeModel.Opening(Roadmap, Standing!, conversation) : null, token)
+                .ConfigureAwait(false)).ConfigureAwait(false);
+
+        if (recorded.Value is { Refused: { Length: > 0 } why })
+        {
+            notices.Add(project.Name.Value, conversation, "Roadmap check", why, false);
+        }
+        else if (recorded.Problem is { Length: > 0 } unreachable)
+        {
+            notices.Add(project.Name.Value, conversation, "Roadmap check", "The check was sent but not recorded, so it will not merge by itself: " + unreachable, false);
+        }
+
         await ComposerFiles.SendAfterWordsAsync(
             new BrokerClient(directory.ClientFor(project)), voice, notices, project.Name.Value, conversation,
             Attachments, Attached, reached, token).ConfigureAwait(false);
@@ -215,9 +248,15 @@ public sealed class CheckModel(
         var waiting = await BrokerDirectory.ReadAsync(async () =>
             await broker.WaitingAsync(token).ConfigureAwait(false)).ConfigureAwait(false);
 
+        var coordinator = await BrokerDirectory.ReadAsync(async () =>
+            await broker.CoordinatorAsync(token).ConfigureAwait(false)).ConfigureAwait(false);
+
         Roadmap = roadmap;
         Agents = RoomRoster.NotInIt(roll.Value, [], PersonSeat.On(project.Name));
-        Offered = Words(roadmap, ItemStates.Of(roadmap, waiting.Value, PersonSeat.On(project.Name)));
+        Standing = ItemStates.Of(roadmap, waiting.Value, PersonSeat.On(project.Name));
+        Offered = Words(roadmap, Standing);
+        Coordinator = coordinator.Value;
+        MergeOpening = Coordinator is null ? null : MergeModel.Opening(roadmap, Standing, Prefix(roadmap.Number) + "…");
 
         if (Agents.Count == 0)
         {

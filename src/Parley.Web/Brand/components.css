@@ -2986,3 +2986,9 @@ form.mark-done {
 form.mark-done .todo-origin { flex: 1 1 100%; margin: 0; }
 form.mark-done .composer-note { margin: 0; color: inherit; opacity: 0.85; }
 .todo-or { margin: 0.75rem 0 0.25rem; font: var(--md-sys-typescale-label-large); color: var(--md-sys-color-on-surface-variant); }
+
+/* A roadmap check's merge by the coordinator (feature 046): the switch, a line on what it does, and its words folded. */
+.check-merge { margin: 1rem 0; display: grid; gap: 0.5rem; }
+.check-merge h3 { margin: 0; }
+.check-merge pre { white-space: pre-wrap; max-height: 20rem; overflow: auto; }
+.check-standing { margin: 0.5rem 0 1rem; }
