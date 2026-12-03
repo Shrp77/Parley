@@ -1,0 +1,48 @@
+// Feature 046: naming the coordinator, a check that merges by itself, and how each check stands.
+{
+  "theme": "light",
+  "scale": 1,
+  "maximumBytes": 0,
+  "shots": [
+    {
+      "file": "agent-coordinator-desktop.png",
+      "width": 1440,
+      "height": 900,
+      "path": "/Projects/Agent?project={project}&agent=orders@devbox",
+      "shows": "orders' page: the Coordinator row, and Stop coordinating in the rail.",
+      "actions": [ { "pause": 600 } ]
+    },
+    {
+      "file": "check-merge-desktop.png",
+      "width": 1440,
+      "height": 1100,
+      "path": "/Roadmaps/Check?project={project}&id=1",
+      "shows": "Asking the agents: the switch that sends the answers to orders to merge, and its words opened below.",
+      "actions": [ { "click": "details.check-merge-words > summary" }, { "pause": 600 } ]
+    },
+    {
+      "file": "check-merge-phone.png",
+      "width": 390,
+      "height": 844,
+      "path": "/Roadmaps/Check?project={project}&id=1",
+      "shows": "The same on a phone.",
+      "actions": [ { "pause": 600 } ]
+    },
+    {
+      "file": "roadmap-checks-desktop.png",
+      "width": 1440,
+      "height": 900,
+      "path": "/Roadmaps/Roadmap?project={project}&id=1",
+      "shows": "The roadmap's checks: one merged, with its exchange, and one waiting on inventory.",
+      "actions": [ { "pause": 600 } ]
+    },
+    {
+      "file": "merge-now-desktop.png",
+      "width": 1440,
+      "height": 1000,
+      "path": "/Roadmaps/Merge?project={project}&id=1&from=roadmap-1-check-20261203-101614",
+      "shows": "The waiting check: who it waits on, Merge now to orders, and the merge by hand with orders picked first.",
+      "actions": [ { "pause": 600 } ]
+    }
+  ]
+}

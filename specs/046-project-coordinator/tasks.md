@@ -53,7 +53,7 @@
 
 - [x] T029 SPEC.md: §5.7 (coordinator, recorded check, automatic merge, the reduction of FR-016), §10.2 (four operations), §16 (the reduction), the schema section (012), glossary entry *Coordinator*
 - [x] T030 docs/ and plugins/parley README where they describe roadmap checks; MCP instructions unchanged (no agent tool)
-- [ ] T031 Screenshots round tools/Parley.Screens/rounds/046-coordinator/ (check page with the switch, agent page, merge page states)
+- [x] T031 Screenshots round tools/Parley.Screens/rounds/046-coordinator/ (check page with the switch, agent page, merge page states)
 - [ ] T032 `dotnet build`, `pwsh scripts/test.ps1`, then `-Category Smoke`; hygiene grep on new files
 - [ ] T033 Three reviewers (correctness and concurrency, security and data integrity, API surface and maintainability); fix findings
 
