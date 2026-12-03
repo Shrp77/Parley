@@ -167,6 +167,10 @@
         {
             <form method="post" id="coordinator-pick" asp-page="/Index" asp-page-handler="Coordinator" hidden>
                 <input type="hidden" name="CoordinatorProject" value="@coordinated.Name.Value" />
+                @* The filters, so the grid comes back as the person left it. *@
+                <input type="hidden" name="q" value="@Model.Q" />
+                <input type="hidden" name="state" value="@Model.State" />
+                <input type="hidden" name="by" value="@Model.By" />
             </form>
         }
 
@@ -180,7 +184,7 @@
                     <span role="columnheader">State</span>
                     @if (Model.InProject is not null)
                     {
-                        <span role="columnheader" title="@Parley.Client.Rendering.CoordinatorWords.WhatItDoes One per project; click a row to choose it.">Coordinator</span>
+                        <span role="columnheader" title="@Parley.Client.Rendering.CoordinatorWords.WhatItDoes One per project; click the check on an agent's row to choose it, or on the coordinator's to stop it being one.">Coordinator</span>
                     }
                 </div>
 

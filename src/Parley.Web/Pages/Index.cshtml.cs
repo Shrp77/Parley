@@ -894,7 +894,8 @@ public sealed class IndexModel(BrokerDirectory directory, SeatBook seats) : Page
         if (!AgentName.TryCreate(subject, out var agent))
         {
             Refused = true;
-            Outcome = $"'{subject}' is not a name an agent can have. Nothing changed.";
+            // Not repeated back: it is whatever the form carried, of any length.
+            Outcome = "That is not a name an agent can have. Nothing changed.";
         }
         else
         {
@@ -908,6 +909,13 @@ public sealed class IndexModel(BrokerDirectory directory, SeatBook seats) : Page
             (Outcome, Refused) = read.Reachable ? read.Value : (read.Problem ?? "Its broker did not answer. Nothing changed.", true);
         }
 
-        return RedirectToPage("/Index", new { tab = "agents", project = project.Name.Value });
+        return RedirectToPage("/Index", new
+        {
+            tab = "agents",
+            project = project.Name.Value,
+            q = string.IsNullOrEmpty(Q) ? null : Q,
+            state = string.IsNullOrEmpty(State) ? null : State,
+            by = string.IsNullOrEmpty(By) ? null : By,
+        });
     }
 }
