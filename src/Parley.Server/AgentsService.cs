@@ -279,6 +279,12 @@ public sealed class AgentsService : Wire.Agents.AgentsBase
             }
         }
 
+        // It may have been the last answer a roadmap check waited on, which sent the person's merge to the coordinator (§5.7).
+        if (outcome.Merges.Count > 0)
+        {
+            await _runtime.WakeForMergesAsync(outcome.Merges, context.CancellationToken).ConfigureAwait(false);
+        }
+
         // The Result may have closed the last work a poll was waiting behind.
         if (outcome is { Message: { } result, Stored: true })
         {

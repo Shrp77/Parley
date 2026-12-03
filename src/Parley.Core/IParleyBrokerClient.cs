@@ -524,6 +524,40 @@ public interface IParleyBrokerClient
     /// </remarks>
     Task<Roadmap?> RoadmapAsync(long id, CancellationToken cancellationToken = default);
 
+    /// <summary>Read the project's coordinator (SPEC.md §10.2 <c>coordinator</c>).</summary>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>The agent, or <see langword="null"/> when none is named.</returns>
+    Task<AgentName?> CoordinatorAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>Name the project's coordinator, or clear it (SPEC.md §10.2 <c>set_coordinator</c>).</summary>
+    /// <param name="agent">The agent, or <see langword="null"/> to clear.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>Why it was refused, in a sentence, or <see langword="null"/>.</returns>
+    /// <remarks>The coordinator gains nothing an agent lacks: only the merge Request reaches it (§5.7).</remarks>
+    Task<string?> SetCoordinatorAsync(AgentName? agent, CancellationToken cancellationToken = default);
+
+    /// <summary>Record a roadmap check the person just sent (SPEC.md §10.2 <c>begin_roadmap_check</c>).</summary>
+    /// <param name="roadmapId">The roadmap asked about.</param>
+    /// <param name="conversationId">The conversation the check's Requests went to.</param>
+    /// <param name="merge">Whether the coordinator merges the answers.</param>
+    /// <param name="opening">The merge's words the person was shown; <see langword="null"/> when the merge is off.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>How the check stands, and why it was refused if it was.</returns>
+    Task<RoadmapCheckOutcome> BeginRoadmapCheckAsync(
+        long roadmapId, string conversationId, bool merge, string? opening, CancellationToken cancellationToken = default);
+
+    /// <summary>Send a check's merge now, with the answers that are in (SPEC.md §10.2 <c>merge_check_now</c>).</summary>
+    /// <param name="conversationId">The check's conversation.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>How the check stands, and why nothing was sent if it was not.</returns>
+    Task<RoadmapCheckOutcome> MergeCheckNowAsync(string conversationId, CancellationToken cancellationToken = default);
+
+    /// <summary>Read how a roadmap check stands (SPEC.md §10.2 <c>roadmap_check</c>).</summary>
+    /// <param name="conversationId">The check's conversation.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>The check, or <see langword="null"/> when that conversation holds none.</returns>
+    Task<RoadmapCheck?> RoadmapCheckAsync(string conversationId, CancellationToken cancellationToken = default);
+
     /// <summary>Read the proposals agents have made.</summary>
     /// <param name="state">Which to read; waiting ones by default, and <see langword="null"/> for every state.</param>
     /// <param name="headings">

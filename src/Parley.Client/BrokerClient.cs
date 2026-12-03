@@ -994,6 +994,82 @@ public sealed class BrokerClient(Wire.Operators.OperatorsClient operators) : IPa
     }
 
     /// <inheritdoc/>
+    public async Task<AgentName?> CoordinatorAsync(CancellationToken cancellationToken = default)
+    {
+        var reply = await _operators.CoordinatorAsync(new Wire.CoordinatorRequest(), cancellationToken: cancellationToken);
+
+        return AgentName.TryCreate(reply.Agent, out var agent) ? agent : null;
+    }
+
+    /// <inheritdoc/>
+    public async Task<string?> SetCoordinatorAsync(AgentName? agent, CancellationToken cancellationToken = default)
+    {
+        var reply = await _operators.SetCoordinatorAsync(
+            new Wire.SetCoordinatorRequest { Agent = agent?.Value ?? string.Empty }, cancellationToken: cancellationToken);
+
+        return reply.Refused switch
+        {
+            "" => null,
+            "not_registered" => $"Nothing is registered under '{agent?.Value}' in this project.",
+            "retired" => $"'{agent?.Value}' is retired, so it cannot be sent anything.",
+            "person" => "You cannot be the coordinator: the merge is sent in your name.",
+            "facilitator" => "Parley cannot be the coordinator: it receives nobody's work.",
+            _ => "The broker refused it.",
+        };
+    }
+
+    /// <inheritdoc/>
+    public async Task<RoadmapCheckOutcome> BeginRoadmapCheckAsync(
+        long roadmapId, string conversationId, bool merge, string? opening, CancellationToken cancellationToken = default)
+    {
+        var reply = await _operators.BeginRoadmapCheckAsync(
+            new Wire.BeginRoadmapCheckRequest
+            {
+                RoadmapId = roadmapId,
+                ConversationId = conversationId ?? string.Empty,
+                Merge = merge,
+                Opening = opening ?? string.Empty,
+            },
+            cancellationToken: cancellationToken);
+
+        return Outcome(conversationId ?? string.Empty, reply);
+    }
+
+    /// <inheritdoc/>
+    public async Task<RoadmapCheckOutcome> MergeCheckNowAsync(string conversationId, CancellationToken cancellationToken = default)
+    {
+        var reply = await _operators.MergeCheckNowAsync(
+            new Wire.RoadmapCheckRequest { ConversationId = conversationId ?? string.Empty }, cancellationToken: cancellationToken);
+
+        return Outcome(conversationId ?? string.Empty, reply);
+    }
+
+    /// <inheritdoc/>
+    public async Task<RoadmapCheck?> RoadmapCheckAsync(string conversationId, CancellationToken cancellationToken = default)
+    {
+        var reply = await _operators.RoadmapCheckAsync(
+            new Wire.RoadmapCheckRequest { ConversationId = conversationId ?? string.Empty }, cancellationToken: cancellationToken);
+
+        return Check(conversationId ?? string.Empty, reply);
+    }
+
+    private static RoadmapCheckOutcome Outcome(string conversationId, Wire.RoadmapCheckReply reply) =>
+        new(Check(conversationId, reply), reply.Refused is { Length: > 0 } refused ? refused : null,
+            reply.SentExchange > 0 ? reply.SentExchange : null);
+
+    private static RoadmapCheck? Check(string conversationId, Wire.RoadmapCheckReply reply) =>
+        !reply.Found
+            ? null
+            : new RoadmapCheck(
+                conversationId,
+                reply.RoadmapId,
+                reply.Merge,
+                reply.MergedExchange > 0 ? reply.MergedExchange : null,
+                RoadmapCheck.FromWord(reply.Problem),
+                [.. reply.Asked.Select(AgentName.Create)],
+                [.. reply.WaitingOn.Select(AgentName.Create)]);
+
+    /// <inheritdoc/>
     public async Task<Roadmap?> RoadmapAsync(long id, CancellationToken cancellationToken = default)
     {
         var reply = await _operators.RoadmapAsync(

@@ -19,6 +19,12 @@ public enum CheckMergeProblem
     Refused,
 }
 
+/// <summary>What became of recording a check, or of the person's Merge now.</summary>
+/// <param name="Check">How the check stands after, or <see langword="null"/> when there is none.</param>
+/// <param name="Refused">Why it was not done, in a sentence, or <see langword="null"/>.</param>
+/// <param name="SentExchange">The merge Request this act sent, if it sent one.</param>
+public sealed record RoadmapCheckOutcome(RoadmapCheck? Check, string? Refused, long? SentExchange);
+
 /// <summary>A roadmap check the person sent, as the broker holds it (SPEC.md §5.7).</summary>
 /// <param name="ConversationId">The check's conversation.</param>
 /// <param name="RoadmapId">The roadmap asked about.</param>

@@ -1006,6 +1006,142 @@ public sealed class OperatorsService : Wire.Operators.OperatorsBase
     }
 
     /// <inheritdoc/>
+    public override async Task<Wire.CoordinatorReply> Coordinator(Wire.CoordinatorRequest request, ServerCallContext context)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(context);
+
+        var coordinator = await Console((console, _, ct) => console.CoordinatorAsync(ct), context).ConfigureAwait(false);
+
+        return new Wire.CoordinatorReply { Agent = coordinator?.Value ?? string.Empty };
+    }
+
+    /// <inheritdoc/>
+    public override async Task<Wire.SetCoordinatorReply> SetCoordinator(Wire.SetCoordinatorRequest request, ServerCallContext context)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(context);
+
+        AgentName? agent = string.IsNullOrEmpty(request.Agent) ? null : Name(request.Agent);
+
+        var refused = await Console((console, now, ct) => console.SetCoordinatorAsync(agent, now, ct), context)
+            .ConfigureAwait(false);
+
+        return new Wire.SetCoordinatorReply
+        {
+            Refused = refused switch
+            {
+                Parley.Store.CoordinatorRefusal.NotRegistered => "not_registered",
+                Parley.Store.CoordinatorRefusal.Retired => "retired",
+                Parley.Store.CoordinatorRefusal.Person => "person",
+                Parley.Store.CoordinatorRefusal.Facilitator => "facilitator",
+                _ => string.Empty,
+            },
+        };
+    }
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// Only the person's own Requests in that conversation are what the check asked: the store reads them, so a surface
+    /// cannot make a check wait on, or quote, anything else.
+    /// </remarks>
+    public override async Task<Wire.RoadmapCheckReply> BeginRoadmapCheck(Wire.BeginRoadmapCheckRequest request, ServerCallContext context)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(context);
+
+        var conversation = CheckConversation(request.ConversationId);
+        var opening = string.IsNullOrEmpty(request.Opening) ? null : request.Opening;
+
+        var (refusal, merges) = await _runtime.UseCheckMergerAsync(
+            (merger, now, ct) => merger.BeginAsync(conversation, request.RoadmapId, request.Merge, opening, now, ct),
+            context.CancellationToken).ConfigureAwait(false);
+
+        await _runtime.WakeForMergesAsync(merges, context.CancellationToken).ConfigureAwait(false);
+
+        var reply = await CheckReplyAsync(conversation, context).ConfigureAwait(false);
+
+        reply.Refused = refusal switch
+        {
+            Parley.Store.CheckRecordRefusal.AlreadyRecorded => "That conversation already holds a roadmap check.",
+            Parley.Store.CheckRecordRefusal.NoSuchRoadmap => "There is no such roadmap in this project.",
+            Parley.Store.CheckRecordRefusal.NothingAsked => "Nobody was asked in that conversation, so there is no check to record.",
+            Parley.Store.CheckRecordRefusal.Opening => "A check merged by the coordinator needs the words to send, and one that is not, none.",
+            _ => string.Empty,
+        };
+
+        if (merges is [var sent, ..])
+        {
+            reply.SentExchange = sent.ExchangeId;
+        }
+
+        return reply;
+    }
+
+    /// <inheritdoc/>
+    public override async Task<Wire.RoadmapCheckReply> MergeCheckNow(Wire.RoadmapCheckRequest request, ServerCallContext context)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(context);
+
+        var conversation = CheckConversation(request.ConversationId);
+
+        var attempt = await _runtime.UseCheckMergerAsync(
+            (merger, now, ct) => merger.MergeNowAsync(conversation, now, ct),
+            context.CancellationToken).ConfigureAwait(false);
+
+        if (attempt.Sent is { } sent)
+        {
+            await _runtime.WakeForMergesAsync([sent], context.CancellationToken).ConfigureAwait(false);
+        }
+
+        var reply = await CheckReplyAsync(conversation, context).ConfigureAwait(false);
+
+        reply.Refused = attempt.Refusal ?? Parley.Core.RoadmapCheck.Sentence(attempt.Problem) ?? string.Empty;
+        reply.SentExchange = attempt.Sent?.ExchangeId ?? 0;
+
+        return reply;
+    }
+
+    /// <inheritdoc/>
+    public override async Task<Wire.RoadmapCheckReply> RoadmapCheck(Wire.RoadmapCheckRequest request, ServerCallContext context)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(context);
+
+        return await CheckReplyAsync(CheckConversation(request.ConversationId), context).ConfigureAwait(false);
+    }
+
+    private async Task<Wire.RoadmapCheckReply> CheckReplyAsync(string conversation, ServerCallContext context)
+    {
+        var check = await Console((console, _, ct) => console.RoadmapCheckAsync(conversation, ct), context).ConfigureAwait(false);
+
+        if (check is null)
+        {
+            return new Wire.RoadmapCheckReply { Found = false };
+        }
+
+        var reply = new Wire.RoadmapCheckReply
+        {
+            Found = true,
+            RoadmapId = check.RoadmapId,
+            Merge = check.Merge,
+            MergedExchange = check.MergedExchange ?? 0,
+            Problem = Parley.Core.RoadmapCheck.Word(check.Problem) ?? string.Empty,
+        };
+
+        reply.Asked.AddRange(check.Asked.Select(agent => agent.Value));
+        reply.WaitingOn.AddRange(check.WaitingOn.Select(agent => agent.Value));
+
+        return reply;
+    }
+
+    private static string CheckConversation(string value) =>
+        string.IsNullOrEmpty(value)
+            ? throw new RpcException(new Status(StatusCode.InvalidArgument, "A roadmap check is named by its conversation."))
+            : value;
+
+    /// <inheritdoc/>
     public override async Task<Wire.ProposalsReply> Proposals(Wire.ProposalsRequest request, ServerCallContext context)
     {
         ArgumentNullException.ThrowIfNull(request);

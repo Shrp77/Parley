@@ -39,6 +39,8 @@ public sealed class OperatorConsole
     private readonly RoadmapRepository _roadmaps;
     private readonly HistoryRepository _history;
     private readonly ConversationMoveRepository _moves;
+    private readonly CoordinatorRepository _coordinators;
+    private readonly RoadmapCheckRepository _checks;
 
     /// <summary>Creates a console over an open connection.</summary>
     /// <param name="connection">An open, already-migrated connection. Borrowed, never closed.</param>
@@ -59,6 +61,8 @@ public sealed class OperatorConsole
         _flags = new FlagRepository(connection);
         _roadmaps = new RoadmapRepository(connection);
         _history = new HistoryRepository(connection);
+        _coordinators = new CoordinatorRepository(connection);
+        _checks = new RoadmapCheckRepository(connection);
     }
 
     /// <summary>Closes a conversation on the person's word, regardless of its participants' votes (§5.0).</summary>
@@ -159,6 +163,44 @@ public sealed class OperatorConsole
     /// </remarks>
     public async Task<bool> RetireAsync(AgentName agent, CancellationToken cancellationToken = default) =>
         await _agents.RetireAsync(agent, cancellationToken).ConfigureAwait(false) > 0;
+
+    /// <summary>The project's coordinator, or <see langword="null"/> when none is named (§5.7, §10.2).</summary>
+    /// <param name="cancellationToken">Cancels the read.</param>
+    /// <returns>The agent.</returns>
+    public Task<AgentName?> CoordinatorAsync(CancellationToken cancellationToken = default) =>
+        _coordinators.GetAsync(cancellationToken: cancellationToken);
+
+    /// <summary>Names the project's coordinator, replacing any other, or clears it (§5.7, §10.2).</summary>
+    /// <param name="agent">The agent, or <see langword="null"/> to clear.</param>
+    /// <param name="nowUtc">When it was named.</param>
+    /// <param name="cancellationToken">Cancels the write.</param>
+    /// <returns>Why it was refused, or <see cref="CoordinatorRefusal.None"/>.</returns>
+    /// <remarks>
+    /// The coordinator gains no operation and no permission: the merge Request is all that reaches it. Storage refuses the
+    /// person, Parley and a retired agent whoever writes; this says why first.
+    /// </remarks>
+    public async Task<CoordinatorRefusal> SetCoordinatorAsync(AgentName? agent, DateTimeOffset nowUtc, CancellationToken cancellationToken = default)
+    {
+        if (agent is not { } named)
+        {
+            _ = await _coordinators.ClearAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
+
+            return CoordinatorRefusal.None;
+        }
+
+        return await _coordinators.SetAsync(named, nowUtc, cancellationToken: cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>A roadmap check the person sent, and what it waits on (§5.7, §10.2).</summary>
+    /// <param name="conversationId">The check's conversation.</param>
+    /// <param name="cancellationToken">Cancels the read.</param>
+    /// <returns>The check, or <see langword="null"/> when that conversation holds none.</returns>
+    public Task<RoadmapCheck?> RoadmapCheckAsync(string conversationId, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(conversationId);
+
+        return _checks.GetAsync(conversationId, cancellationToken: cancellationToken);
+    }
 
     /// <summary>Freezes an agent: nothing starts it until a person unfreezes it, or the broker next starts unless the freeze is kept (§10.2, §14).</summary>
     /// <param name="agent">The agent to freeze.</param>

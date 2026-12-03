@@ -193,6 +193,32 @@ public sealed class RoadmapCheckRepository(SqliteConnection connection)
                 transaction,
                 cancellationToken: cancellationToken)).ConfigureAwait(false)];
 
+    /// <summary>The check that sent this exchange as one of its Requests, if any.</summary>
+    /// <param name="exchangeId">The exchange.</param>
+    /// <param name="transaction">The transaction to join.</param>
+    /// <param name="cancellationToken">Cancels the read.</param>
+    /// <returns>The check's conversation, or <see langword="null"/>.</returns>
+    public Task<string?> CheckOfAsync(long exchangeId, SqliteTransaction transaction, CancellationToken cancellationToken = default) =>
+        _connection.ExecuteScalarAsync<string?>(
+            new CommandDefinition(
+                "SELECT conversation_id FROM roadmap_check_asked WHERE exchange_id = @Exchange;",
+                new { Exchange = exchangeId },
+                transaction,
+                cancellationToken: cancellationToken));
+
+    /// <summary>Whether a conversation exists and is not closed, so a Request may still be opened in it.</summary>
+    /// <param name="conversationId">The conversation.</param>
+    /// <param name="transaction">The transaction to join.</param>
+    /// <param name="cancellationToken">Cancels the read.</param>
+    /// <returns>Whether it takes a Request.</returns>
+    public async Task<bool> TakesARequestAsync(string conversationId, SqliteTransaction transaction, CancellationToken cancellationToken = default) =>
+        await _connection.ExecuteScalarAsync<long>(
+            new CommandDefinition(
+                "SELECT count(*) FROM conversations WHERE id = @Conversation AND state <> 'CLOSED';",
+                new { Conversation = conversationId },
+                transaction,
+                cancellationToken: cancellationToken)).ConfigureAwait(false) > 0;
+
     /// <summary>The words the person authorised for a check's merge.</summary>
     /// <param name="conversationId">The check's conversation.</param>
     /// <param name="transaction">The transaction to join.</param>

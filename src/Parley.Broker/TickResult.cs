@@ -13,4 +13,8 @@ namespace Parley.Broker;
 /// </remarks>
 public sealed record TickResult(
     int ConversationsConcluded,
-    PruneResult Retention);
+    PruneResult Retention)
+{
+    /// <summary>Gets the roadmap check merges the pass sent, each to a coordinator to be woken (SPEC.md §5.7).</summary>
+    public IReadOnlyList<MergeSent> Merges { get; init; } = [];
+}

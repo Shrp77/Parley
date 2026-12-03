@@ -1019,6 +1019,19 @@ service Operators {
   rpc DeclineProposal(ProposalRequest) returns (RoadmapChangeReply);
   rpc EditRoadmap(EditRoadmapRequest) returns (RoadmapChangeReply);
 
+  // The project's coordinator (section 5.7): the one agent the person named to merge what the agents answered about a
+  // roadmap into one proposal. It gains no operation and no permission; the Agents service carries none of these. An empty
+  // agent clears it.
+  rpc Coordinator(CoordinatorRequest) returns (CoordinatorReply);
+  rpc SetCoordinator(SetCoordinatorRequest) returns (SetCoordinatorReply);
+
+  // A roadmap check the person sent (section 5.7). Recorded after its Requests were sent; with the merge on, the broker sends
+  // the coordinator the person's words and every answer quoted once nothing the check asked is waited on, and at most once.
+  // Merge now sends it with the answers that are in. Each reply says how the check stands.
+  rpc BeginRoadmapCheck(BeginRoadmapCheckRequest) returns (RoadmapCheckReply);
+  rpc MergeCheckNow(RoadmapCheckRequest) returns (RoadmapCheckReply);
+  rpc RoadmapCheck(RoadmapCheckRequest) returns (RoadmapCheckReply);
+
   // Causes a launch and never a registration (section 12.3).
   rpc Start(StartRequest) returns (DidItReply);
 
@@ -1083,6 +1096,50 @@ message DidItReply {
 message FreezeReply {
   bool changed = 1;
   string process = 2;
+}
+
+message CoordinatorRequest {
+}
+
+// The coordinator's name, or empty when none is named.
+message CoordinatorReply {
+  string agent = 1;
+}
+
+message SetCoordinatorRequest {
+  string agent = 1;
+}
+
+// Empty when it was named or cleared; otherwise `not_registered`, `retired`, `person` or `facilitator`.
+message SetCoordinatorReply {
+  string refused = 1;
+}
+
+// `opening` is the merge's words the person was shown, present exactly when `merge` is.
+message BeginRoadmapCheckRequest {
+  int64 roadmap_id = 1;
+  string conversation_id = 2;
+  bool merge = 3;
+  string opening = 4;
+}
+
+message RoadmapCheckRequest {
+  string conversation_id = 1;
+}
+
+// How a check stands. `found` is false when the conversation holds none. `refused` says why an act was not done, in a
+// sentence. `problem` is why a due merge was not sent: `no_coordinator`, `too_long`, `conversation_closed` or `refused`.
+// `merged_exchange` is the merge Request's exchange once sent, and `sent_exchange` the one this call sent, if it did.
+message RoadmapCheckReply {
+  bool found = 1;
+  string refused = 2;
+  int64 roadmap_id = 3;
+  bool merge = 4;
+  int64 merged_exchange = 5;
+  string problem = 6;
+  repeated string asked = 7;
+  repeated string waiting_on = 8;
+  int64 sent_exchange = 9;
 }
 
 message SpinOffRequest {
