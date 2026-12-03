@@ -91,8 +91,10 @@ run. Three behaviours are worth knowing so the output is not surprising:
   has added about how the roster is to be read. Nothing there can tell the third from the second,
   so it never rewrites any of them - it reports and moves on. Those repositories still need
   `/parley:write-peers` in step 3; they just do not get a placeholder they did not need.
-- **`.mcp.json` is given only an identity and one plain `parley` entry, and only when it has none.**
-  Other servers are left alone. A repository already enrolled is not written at all.
+- **`.mcp.json` is given only an identity and one plain `parley` entry.** It is written only when
+  something in it needs fixing: no `parley` entry, no identity, a `parley` entry that starts
+  something besides the plain adapter, or `PARLEY_` settings Parley refuses there. Other servers
+  are left alone. A repository whose file is already right is not written at all.
 - **Validation is whole-run and happens before any write.** A bad name in the ninth repository
   stops the first eight from being written, because a half-enrolled set is worse than none: the
   repository that did not get its entry looks exactly like one nobody meant to include.

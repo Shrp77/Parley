@@ -108,9 +108,11 @@ Enrolling:
 - with `--into`, adds it to that project in the registry, and starts it once so that it registers
   there;
 - gives this repository's `.mcp.json` its identity (`parleyAgentId`) and one plain `parley` entry,
-  and only when it has none. Nothing else goes in the file: no name, no project, no ownership line.
-  Other servers in it are left alone. Enrolling again, on another machine or into another project,
-  changes no repository file;
+  writing the file only when something in it needs fixing: no `parley` entry, no identity, a
+  `parley` entry that starts something besides the plain adapter, or `PARLEY_` settings Parley
+  refuses there. Nothing else goes in the file: no name, no project, no ownership line. Other
+  servers in it are left alone. Enrolling again, on another machine or into another project,
+  changes no repository file whose `.mcp.json` is already right;
 - writes the peers frame into `CLAUDE.md` (or `AGENTS.md` if that is what the project uses) when
   the file has no `## Peers` section. An existing section is left exactly as found.
 

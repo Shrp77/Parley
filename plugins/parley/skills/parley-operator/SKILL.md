@@ -203,7 +203,9 @@ machine. It works in two steps:
 
 - **Enrolling** puts a repository in this machine's Agents registry (`node.json`) under one name.
   It names no project. The repository's `.mcp.json` gets only its identity (`parleyAgentId`) and
-  one plain `parley` entry, and only when it has none.
+  one plain `parley` entry. The file is written only when something in it needs fixing (no
+  `parley` entry, no identity, an entry that runs something besides the plain adapter, or
+  refused `PARLEY_` settings).
 - **Including** adds an enrolled repository to a project, with `--into <project>`. It asks for
   nothing the registry already holds, and starts the agent once so that it registers there.
   `--leave <project>` takes it out of one project and leaves the others alone.
