@@ -4170,7 +4170,9 @@ agent has learned, and discarding that because a single turn ran long is a far w
 waiting: the turn is recorded as timed out, the exchange is unharmed — still owed, still open — and
 the reply that eventually arrives is discarded rather than read as the answer to the next turn. Until it
 arrives nothing more is said to the agent, so a later turn that runs out of time waiting for it has delivered
-nothing. So whenever a turn ends timed out with mail still uncollected, or a closure poll still waiting on
+nothing. **Such a turn is still running**: the node stops waiting for its reply, not the agent working, so it reports
+the turn's end (recorded as timed out) only once the agent gives a result or its process ends, and never at the patience.
+Reported at the patience, the agent read as idle while it worked, and a surface hid it among the agents not working. So whenever a turn ends timed out with mail still uncollected, or a closure poll still waiting on
 the agent's vote (§6), the broker asks for another turn.
 
 **Starting is the node's business, and the broker never learns how.** A launch command is local
