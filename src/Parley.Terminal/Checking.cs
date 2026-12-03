@@ -40,13 +40,19 @@ internal sealed partial class Shell
     /// <param name="app">The application the dialogs open in.</param>
     /// <param name="project">The project.</param>
     /// <param name="client">Its broker.</param>
-    /// <param name="roadmap">The roadmap.</param>
-    private void AskAboutPlan(IApplication app, ProjectSettings project, BrokerClient client, Roadmap roadmap)
+    /// <param name="asked">The roadmap as its view read it; it is read again before anything is sent.</param>
+    private void AskAboutPlan(IApplication app, ProjectSettings project, BrokerClient client, Roadmap asked)
     {
         var me = PersonSeat.On(project.Name);
 
         Queue(async token =>
         {
+            // Read again, so a roadmap archived since its view opened is refused before anybody is asked (SPEC.md §5.7).
+            if (await InTheListAsync(client, asked.Id, token).ConfigureAwait(false) is not { } roadmap)
+            {
+                return;
+            }
+
             var roll = await BrokerDirectory.ReadAsync(async () => await client.RegistryAsync(token).ConfigureAwait(false)).ConfigureAwait(false);
             var waiting = await BrokerDirectory.ReadAsync(async () => await client.WaitingAsync(token).ConfigureAwait(false)).ConfigureAwait(false);
             var coordinator = await BrokerDirectory.ReadAsync(async () => await client.CoordinatorAsync(token).ConfigureAwait(false)).ConfigureAwait(false);
@@ -181,11 +187,17 @@ internal sealed partial class Shell
     /// <param name="app">The application the dialogs open in.</param>
     /// <param name="project">The project.</param>
     /// <param name="client">Its broker.</param>
-    /// <param name="roadmap">The roadmap.</param>
-    private void MergePlanCheck(IApplication app, ProjectSettings project, BrokerClient client, Roadmap roadmap)
+    /// <param name="asked">The roadmap as its view read it; it is read again before anything is sent.</param>
+    private void MergePlanCheck(IApplication app, ProjectSettings project, BrokerClient client, Roadmap asked)
     {
         Queue(async token =>
         {
+            // Read again, so a roadmap archived since its view opened is refused before its merge is sent (SPEC.md §5.7).
+            if (await InTheListAsync(client, asked.Id, token).ConfigureAwait(false) is not { } roadmap)
+            {
+                return;
+            }
+
             // From the broker's record of checks, never by a conversation's name, so a conversation an agent named like a check
             // is never the one offered here.
             var checks = await BrokerDirectory.ReadAsync(async () => await client.RoadmapChecksAsync(roadmap.Id, token).ConfigureAwait(false)).ConfigureAwait(false);

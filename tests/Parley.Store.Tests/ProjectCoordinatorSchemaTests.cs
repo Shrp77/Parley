@@ -281,11 +281,11 @@ public sealed class ProjectCoordinatorSchemaTests : IDisposable
         using var connection = ParleyDatabase.Open(path);
         SchemaMigrator.Migrate(connection);
 
-        connection.Execute("DROP TABLE roadmap_check_asked; DROP TABLE roadmap_checks; DROP TRIGGER tr_a_retired_agent_coordinates_nothing; DROP TABLE coordinator; PRAGMA user_version = 11;");
+        connection.Execute("DROP TRIGGER tr_a_deleted_roadmap_is_not_reused; DROP TABLE deleted_roadmaps; ALTER TABLE roadmaps DROP COLUMN archived_utc; DROP TABLE roadmap_check_asked; DROP TABLE roadmap_checks; DROP TRIGGER tr_a_retired_agent_coordinates_nothing; DROP TABLE coordinator; PRAGMA user_version = 11;");
         connection.Execute("INSERT INTO conversations (id, state, opened_utc) VALUES ('kept', 'OPEN', '2026-12-03T09:00:00Z');");
 
-        Assert.Equal(1, SchemaMigrator.Migrate(connection));
-        Assert.Equal(12, SchemaMigrator.GetUserVersion(connection));
+        Assert.Equal(SchemaMigrator.LatestVersion - 11, SchemaMigrator.Migrate(connection));
+        Assert.Equal(SchemaMigrator.LatestVersion, SchemaMigrator.GetUserVersion(connection));
         Assert.Equal(1, connection.ExecuteScalar<long>("SELECT COUNT(*) FROM conversations WHERE id = 'kept';"));
         Assert.Empty(StoreShape.Problems(connection));
     }

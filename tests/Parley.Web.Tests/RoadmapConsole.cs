@@ -101,6 +101,18 @@ public sealed class RoadmapBroker : HttpMessageHandler
     /// <summary>Every edit it was asked for.</summary>
     public List<Wire.EditRoadmapRequest> Edited { get; } = [];
 
+    /// <summary>The roadmaps the person archived, as <c>ArchivedRoadmaps</c> answers; none by default.</summary>
+    public List<Wire.RoadmapSummary> ArchivedRoadmaps { get; } = [];
+
+    /// <summary>Every archive it was asked for.</summary>
+    public List<Wire.RoadmapRevisionRequest> ArchivedAsked { get; } = [];
+
+    /// <summary>Every restore it was asked for.</summary>
+    public List<long> Restored { get; } = [];
+
+    /// <summary>Every delete it was asked for.</summary>
+    public List<Wire.DeleteRoadmapRequest> Deleted { get; } = [];
+
     /// <summary>Who waits on whom, as <c>DescribeWaiting</c> answers; none by default.</summary>
     public List<Wire.WaitingEdge> Edges { get; } = [];
 
@@ -435,6 +447,10 @@ public sealed class RoadmapBroker : HttpMessageHandler
                 "/parley.v1.Operators/ConfirmProposal" => Confirm(Wire.ConfirmProposalRequest.Parser.ParseFrom(payload)),
                 "/parley.v1.Operators/DeclineProposal" => Decline(Wire.ProposalRequest.Parser.ParseFrom(payload).Id),
                 "/parley.v1.Operators/EditRoadmap" => Edit(Wire.EditRoadmapRequest.Parser.ParseFrom(payload)),
+                "/parley.v1.Operators/ArchivedRoadmaps" => new Wire.RoadmapsReply { Roadmaps = { ArchivedRoadmaps } },
+                "/parley.v1.Operators/ArchiveRoadmap" => Changed(ArchivedAsked, Wire.RoadmapRevisionRequest.Parser.ParseFrom(payload)),
+                "/parley.v1.Operators/RestoreRoadmap" => Changed(Restored, Wire.RoadmapRequest.Parser.ParseFrom(payload).Id),
+                "/parley.v1.Operators/DeleteRoadmap" => Changed(Deleted, Wire.DeleteRoadmapRequest.Parser.ParseFrom(payload)),
                 "/parley.v1.Operators/DescribeRegistry" => new Wire.RegistryReply { Rows = { Registry } },
                 "/parley.v1.Operators/DescribeWaiting" => new Wire.WaitingReply { Edges = { Edges } },
                 "/parley.v1.Operators/ListConversations" => Listed(Wire.ListConversationsRequest.Parser.ParseFrom(payload)),
@@ -802,6 +818,16 @@ public sealed class RoadmapBroker : HttpMessageHandler
         return Refuse is { } why
             ? new Wire.RoadmapChangeReply { Done = false, Problem = why }
             : new Wire.RoadmapChangeReply { Done = true, RoadmapId = 1, Revision = 1, Origin = Wire.RoadmapOrigin.Edited };
+    }
+
+    /// <summary>Records an archive, restore or delete, and answers it as <see cref="Refuse"/> says.</summary>
+    private Wire.RoadmapChangeReply Changed<T>(List<T> asked, T request)
+    {
+        asked.Add(request);
+
+        return Refuse is { } why
+            ? new Wire.RoadmapChangeReply { Done = false, Problem = why }
+            : new Wire.RoadmapChangeReply { Done = true };
     }
 
     private Wire.RoadmapChangeReply Decline(long id)

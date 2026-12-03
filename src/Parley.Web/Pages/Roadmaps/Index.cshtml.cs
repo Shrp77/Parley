@@ -32,6 +32,9 @@ public sealed class IndexModel(BrokerDirectory directory) : PageModel
     /// <summary>The project's roadmaps.</summary>
     public IReadOnlyList<RoadmapSummary> Roadmaps { get; private set; } = [];
 
+    /// <summary>How many roadmaps the person archived, for the link to them.</summary>
+    public int Archived { get; private set; }
+
     /// <summary>Why the broker could not be read, when it could not.</summary>
     public string? Problem { get; private set; }
 
@@ -51,7 +54,8 @@ public sealed class IndexModel(BrokerDirectory directory) : PageModel
 
         var read = await BrokerDirectory.ReadAsync(async () =>
             (await broker.ProposalsAsync(ProposalState.Waiting, headings: true, token).ConfigureAwait(false),
-             await broker.RoadmapsAsync(token).ConfigureAwait(false))).ConfigureAwait(false);
+             await broker.RoadmapsAsync(token).ConfigureAwait(false),
+             (await broker.ArchivedRoadmapsAsync(token).ConfigureAwait(false)).Count)).ConfigureAwait(false);
 
         if (!read.Reachable)
         {
@@ -60,7 +64,7 @@ public sealed class IndexModel(BrokerDirectory directory) : PageModel
             return Page();
         }
 
-        (Waiting, Roadmaps) = read.Value;
+        (Waiting, Roadmaps, Archived) = read.Value;
 
         return Page();
     }

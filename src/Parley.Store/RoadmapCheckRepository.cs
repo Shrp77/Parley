@@ -16,6 +16,9 @@ public enum CheckRecordRefusal
     /// <summary>No roadmap has that identifier.</summary>
     NoSuchRoadmap,
 
+    /// <summary>The person archived that roadmap; it is checked only once restored (SPEC.md §5.7).</summary>
+    RoadmapArchived,
+
     /// <summary>The conversation holds no Request of the person's to ask with.</summary>
     NothingAsked,
 
@@ -69,11 +72,12 @@ public sealed class RoadmapCheckRepository(SqliteConnection connection)
             return CheckRecordRefusal.Opening;
         }
 
-        var facts = await _connection.QuerySingleAsync<(long Recorded, long Roadmap, long Asked)>(
+        var facts = await _connection.QuerySingleAsync<(long Recorded, long Roadmap, long Archived, long Asked)>(
             new CommandDefinition(
                 """
                 SELECT (SELECT count(*) FROM roadmap_checks WHERE conversation_id = @Conversation),
                        (SELECT count(*) FROM roadmaps WHERE id = @Roadmap),
+                       (SELECT count(*) FROM roadmaps WHERE id = @Roadmap AND archived_utc IS NOT NULL),
                        (SELECT count(*) FROM exchanges WHERE conversation_id = @Conversation AND requester = @Person);
                 """,
                 new { Conversation = conversationId, Roadmap = roadmapId, Person = person.Value },
@@ -88,6 +92,11 @@ public sealed class RoadmapCheckRepository(SqliteConnection connection)
         if (facts.Roadmap == 0)
         {
             return CheckRecordRefusal.NoSuchRoadmap;
+        }
+
+        if (facts.Archived > 0)
+        {
+            return CheckRecordRefusal.RoadmapArchived;
         }
 
         if (facts.Asked == 0)

@@ -989,9 +989,58 @@ public sealed class BrokerClient(Wire.Operators.OperatorsClient operators) : IPa
     {
         var reply = await _operators.RoadmapsAsync(new Wire.Empty(), cancellationToken: cancellationToken);
 
-        return [.. reply.Roadmaps.Select(r => new RoadmapSummary(
-            r.Id, r.Number, r.Title, r.Revision, r.LiveItems, r.StartedItems))];
+        return [.. reply.Roadmaps.Select(SummaryIn)];
     }
+
+    /// <inheritdoc/>
+    public async Task<IReadOnlyList<RoadmapSummary>> ArchivedRoadmapsAsync(CancellationToken cancellationToken = default)
+    {
+        var reply = await _operators.ArchivedRoadmapsAsync(new Wire.Empty(), cancellationToken: cancellationToken);
+
+        return [.. reply.Roadmaps.Select(SummaryIn)];
+    }
+
+    /// <inheritdoc/>
+    public async Task<RoadmapChange> ArchiveRoadmapAsync(long id, int revision, CancellationToken cancellationToken = default)
+    {
+        var reply = await _operators.ArchiveRoadmapAsync(
+            new Wire.RoadmapRevisionRequest { Id = id, Revision = revision }, cancellationToken: cancellationToken);
+
+        return ChangeIn(reply);
+    }
+
+    /// <inheritdoc/>
+    public async Task<RoadmapChange> RestoreRoadmapAsync(long id, CancellationToken cancellationToken = default)
+    {
+        var reply = await _operators.RestoreRoadmapAsync(
+            new Wire.RoadmapRequest { Id = id }, cancellationToken: cancellationToken);
+
+        return ChangeIn(reply);
+    }
+
+    /// <inheritdoc/>
+    public async Task<RoadmapChange> DeleteRoadmapAsync(
+        long id, int revision, string confirmTitle, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(confirmTitle);
+
+        var reply = await _operators.DeleteRoadmapAsync(
+            new Wire.DeleteRoadmapRequest { Id = id, Revision = revision, ConfirmTitle = confirmTitle },
+            cancellationToken: cancellationToken);
+
+        return ChangeIn(reply);
+    }
+
+    /// <summary>A roadmap in a list, as the broker gives it.</summary>
+    /// <remarks>
+    /// An archived time that does not parse is the broker's fault and says so (<see cref="When"/>), rather than reading as
+    /// a roadmap in the list that a surface would then offer to edit.
+    /// </remarks>
+    private static RoadmapSummary SummaryIn(Wire.RoadmapSummary r) =>
+        new(r.Id, r.Number, r.Title, r.Revision, r.LiveItems, r.StartedItems, ArchivedIn(r.ArchivedUtc));
+
+    private static DateTimeOffset? ArchivedIn(string value) =>
+        string.IsNullOrEmpty(value) ? null : When(value, DateTimeStyles.RoundtripKind);
 
     /// <inheritdoc/>
     public async Task<AgentName?> CoordinatorAsync(CancellationToken cancellationToken = default)
@@ -1118,7 +1167,8 @@ public sealed class BrokerClient(Wire.Operators.OperatorsClient operators) : IPa
                         facts.Destroyed,
                         facts.TextEditedSinceStarted,
                         [.. facts.OpenExchangeIds])
-                    : null))]);
+                    : null))],
+            ArchivedIn(roadmap.ArchivedUtc));
     }
 
     /// <inheritdoc/>

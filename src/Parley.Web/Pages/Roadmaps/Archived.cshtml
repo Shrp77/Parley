@@ -1,0 +1,51 @@
+@page
+@model Parley.Web.Pages.Roadmaps.ArchivedModel
+@using System.Globalization
+@{
+    ViewData["Title"] = $"Archived roadmaps in {Model.Project}";
+}
+
+<h1>Archived roadmaps in @Model.Project</h1>
+
+<nav class="page-links" aria-label="This project"><a href="/Roadmaps?project=@Model.Project">Back to the roadmaps in @Model.Project</a></nav>
+
+@if (Model.Problem is { Length: > 0 } problem)
+{
+    <p class="unreachable" role="alert">@problem</p>
+}
+else if (Model.Roadmaps.Count == 0)
+{
+    <p>No roadmap is archived.</p>
+}
+else
+{
+    <p>An archived roadmap is out of the list of roadmaps. Its conversations are where they were. Restore one to work from it again.</p>
+
+    <div class="grid roadmap-grid" role="table" aria-label="Archived roadmaps">
+        <div class="grid-head" role="row">
+            <span role="columnheader">Title</span>
+            <span role="columnheader">Items</span>
+            <span role="columnheader">Started</span>
+        </div>
+        @foreach (var roadmap in Model.Roadmaps)
+        {
+            <details class="grid-row" role="row">
+                <summary>
+                    <a class="name" href="/Roadmaps/Roadmap?project=@Model.Project&amp;id=@roadmap.Id">@roadmap.Title</a>
+                    <span class="num">@roadmap.LiveItems</span>
+                    <span class="num">@roadmap.StartedItems</span>
+                </summary>
+                <div class="grid-detail">
+                    <p class="between">
+                        Archived @roadmap.ArchivedUtc!.Value.ToLocalTime().ToString("d MMM yyyy, HH:mm", CultureInfo.CurrentCulture)
+                        · revision @roadmap.Revision
+                    </p>
+                    <p class="actions">
+                        <a class="button tonal" href="/Roadmaps/Restore?project=@Model.Project&amp;id=@roadmap.Id">Restore</a>
+                        <a class="button quiet" href="/Roadmaps/Delete?project=@Model.Project&amp;id=@roadmap.Id">Delete for good</a>
+                    </p>
+                </div>
+            </details>
+        }
+    </div>
+}

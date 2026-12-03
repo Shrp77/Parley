@@ -194,6 +194,14 @@ public sealed class EditModel(BrokerDirectory directory) : PageModel
             return;
         }
 
+        // The broker refuses the save; saying so here spares the person editing what cannot be saved (SPEC.md §5.7).
+        if (roadmap.Archived)
+        {
+            Problem = "That roadmap is archived. Restore it first.";
+
+            return;
+        }
+
         Roadmap = roadmap;
     }
 }

@@ -233,6 +233,15 @@ public sealed class CheckModel(
             return;
         }
 
+        // Before anything is sent: the broker refuses to record a check of an archived roadmap, but only after every
+        // Request has gone, which would ask every agent about a roadmap the person put away (SPEC.md §5.7).
+        if (roadmap.Archived)
+        {
+            Problem = "That roadmap is archived. Restore it first.";
+
+            return;
+        }
+
         var roll = await BrokerDirectory.ReadAsync(async () =>
             await broker.RegistryAsync(token).ConfigureAwait(false)).ConfigureAwait(false);
 

@@ -910,6 +910,7 @@ internal static class Conversions
             Revision = summary.Revision,
             LiveItems = summary.LiveItems,
             StartedItems = summary.StartedItems,
+            ArchivedUtc = Stamp(summary.ArchivedUtc),
         };
     }
 
@@ -954,6 +955,7 @@ internal static class Conversions
             Origin = Out(roadmap.Origin),
             Proposer = roadmap.Proposer ?? string.Empty,
             Revision = roadmap.Revision,
+            ArchivedUtc = Stamp(roadmap.ArchivedUtc),
         };
 
         foreach (var item in roadmap.Items)

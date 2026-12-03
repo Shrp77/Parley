@@ -581,6 +581,46 @@ public sealed class OperatorConsole
         CancellationToken cancellationToken = default) =>
         _roadmaps.EditAsync(id, revision, content, nowUtc, cancellationToken: cancellationToken);
 
+    /// <summary>Lists the roadmaps the person archived (§10.2's <c>roadmaps(archived)</c>).</summary>
+    /// <param name="cancellationToken">Cancels the read.</param>
+    /// <returns>One summary per archived roadmap.</returns>
+    public Task<IReadOnlyList<RoadmapSummary>> ListArchivedRoadmapsAsync(CancellationToken cancellationToken = default) =>
+        _roadmaps.ListArchivedAsync(cancellationToken);
+
+    /// <summary>Archives a roadmap (§10.2's <c>archive_roadmap</c>).</summary>
+    /// <param name="id">The roadmap.</param>
+    /// <param name="revision">The revision the caller read.</param>
+    /// <param name="nowUtc">The instant.</param>
+    /// <param name="cancellationToken">Cancels the write.</param>
+    /// <returns>What it came to.</returns>
+    /// <remarks>A person's act, as every change to a roadmap is: no agent route reaches it (principle 2.12).</remarks>
+    public Task<RoadmapChange> ArchiveRoadmapAsync(
+        long id, int revision, DateTimeOffset nowUtc, CancellationToken cancellationToken = default) =>
+        _roadmaps.ArchiveAsync(id, revision, nowUtc, cancellationToken: cancellationToken);
+
+    /// <summary>Restores an archived roadmap (§10.2's <c>restore_roadmap</c>).</summary>
+    /// <param name="id">The roadmap.</param>
+    /// <param name="cancellationToken">Cancels the write.</param>
+    /// <returns>What it came to.</returns>
+    public Task<RoadmapChange> RestoreRoadmapAsync(long id, CancellationToken cancellationToken = default) =>
+        _roadmaps.RestoreAsync(id, cancellationToken: cancellationToken);
+
+    /// <summary>Deletes an archived roadmap for good (§10.2's <c>delete_roadmap</c>).</summary>
+    /// <param name="id">The roadmap.</param>
+    /// <param name="revision">The revision the caller read.</param>
+    /// <param name="confirmTitle">The roadmap's title as the person typed it.</param>
+    /// <param name="nowUtc">The instant.</param>
+    /// <param name="cancellationToken">Cancels the write.</param>
+    /// <returns>What it came to.</returns>
+    /// <remarks>Keeps every conversation its items began; only the roadmap, its items and its check records go.</remarks>
+    public Task<RoadmapChange> DeleteRoadmapAsync(
+        long id,
+        int revision,
+        string confirmTitle,
+        DateTimeOffset nowUtc,
+        CancellationToken cancellationToken = default) =>
+        _roadmaps.DeleteAsync(id, revision, confirmTitle, nowUtc, cancellationToken: cancellationToken);
+
     /// <summary>Lists conversations, most recent activity first (§10.2's <c>conversations()</c>).</summary>
     /// <param name="participant">Restrict to conversations this participant is party to, or null for all.</param>
     /// <param name="sinceUtc">Only those last active at or after this instant, if given.</param>

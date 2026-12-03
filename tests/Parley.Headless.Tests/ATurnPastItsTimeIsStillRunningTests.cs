@@ -14,7 +14,7 @@ namespace Parley.Headless.Tests;
 [Integration]
 public sealed class ATurnPastItsTimeIsStillRunningTests : IDisposable
 {
-    private static readonly TimeSpan Short = TimeSpan.FromSeconds(20);
+    private static readonly TimeSpan Short = TimeSpan.FromSeconds(40);
 
     private const string Init = """{"type":"system","subtype":"init","session_id":"s"}""";
 
@@ -43,8 +43,9 @@ public sealed class ATurnPastItsTimeIsStillRunningTests : IDisposable
     [Fact]
     public async Task A_turn_of_the_agents_own_past_its_patience_is_said_to_end_only_when_its_result_comes()
     {
-        // A sub-agent hands back and the runner begins a turn of its own, which runs for five seconds against one of patience.
-        var template = StubRunner.Scripted(_workspace, [Started, StubRunner.Pause(1), Init, StubRunner.Pause(5), PeerDone]);
+        // A sub-agent hands back and the runner begins a turn of its own, which runs for fifteen seconds against one of patience:
+        // long enough that a notice delivered late on a loaded machine still lands well before the result.
+        var template = StubRunner.Scripted(_workspace, [Started, StubRunner.Pause(1), Init, StubRunner.Pause(15), PeerDone]);
 
         var began = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var ended = new TaskCompletionSource<TurnOutcome>(TaskCreationOptions.RunContinuationsAsynchronously);

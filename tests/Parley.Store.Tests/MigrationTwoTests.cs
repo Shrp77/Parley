@@ -51,7 +51,7 @@ public sealed class MigrationTwoTests : IDisposable
 
         var before = Dump();
 
-        Assert.Equal(SchemaMigrator.LatestVersion - 1, SchemaMigrator.Migrate(_connection));
+        Assert.Equal(SchemaMigrator.LatestVersion - 1, Upgrade());
 
         Assert.Equal(SchemaMigrator.LatestVersion, SchemaMigrator.GetUserVersion(_connection));
         Assert.Equal(before, Dump());
@@ -92,7 +92,7 @@ public sealed class MigrationTwoTests : IDisposable
         // Both proposals gone, as retention or a purge leaves them: only the namer still names the second.
         Execute("DELETE FROM roadmap_proposals;");
 
-        SchemaMigrator.Migrate(_connection);
+        Upgrade();
 
         var next = await ProposeAsync(Orders, "After the upgrade");
         Assert.True(next > second, $"id {next} was given again; {first} and {second} were used before");
@@ -101,7 +101,7 @@ public sealed class MigrationTwoTests : IDisposable
     [Fact]
     public async Task After_the_upgrade_a_purged_proposals_id_goes_to_no_other()
     {
-        SchemaMigrator.Migrate(_connection);
+        Upgrade();
 
         var purged = await ProposeAsync(Orders, "Orders plan");
 
@@ -117,7 +117,7 @@ public sealed class MigrationTwoTests : IDisposable
     [Fact]
     public async Task An_agent_may_still_answer_in_an_items_conversation_after_retention_removed_its_messages()
     {
-        SchemaMigrator.Migrate(_connection);
+        Upgrade();
 
         var id = await ProposeAsync(Orders, "Billing export");
         var proposal = await Roadmaps.GetProposalAsync(id, Ct);
@@ -160,11 +160,22 @@ public sealed class MigrationTwoTests : IDisposable
                     ('orders@test', 'claude-code', 'full', 'active'),
                     ('billing@test', 'claude-code', 'full', 'active'),
                     ('human-user@test', 'parley-console', 'pull', 'active');
+
+                -- This build's repository numbers a roadmap past every deleted number too (migration 013). An empty
+                -- stand-in, dropped before the upgrade, numbers as schema 1's build did.
+                CREATE TEMP TABLE deleted_roadmaps (number INTEGER, roadmap_id INTEGER);
                 """;
             seed.ExecuteNonQuery();
         }
 
         return connection;
+    }
+
+    private int Upgrade()
+    {
+        Execute("DROP TABLE IF EXISTS temp.deleted_roadmaps;");
+
+        return SchemaMigrator.Migrate(_connection);
     }
 
     private async Task<long> ProposeAsync(AgentName by, string title)
@@ -206,6 +217,12 @@ public sealed class MigrationTwoTests : IDisposable
 
                 for (var i = 0; i < reader.FieldCount; i++)
                 {
+                    // A column a later migration added (013's archived time) is not one schema 1 had to carry through.
+                    if (reader.GetName(i) == "archived_utc")
+                    {
+                        continue;
+                    }
+
                     text.Append('|').Append(reader.IsDBNull(i) ? "null" : Convert.ToString(reader.GetValue(i), provider: null));
                 }
 

@@ -229,6 +229,14 @@ public sealed class MergeModel(
             return;
         }
 
+        // A merge asks an agent to propose a revision, and an archived roadmap cannot be revised (SPEC.md §5.7).
+        if (roadmap.Archived)
+        {
+            Problem = "That roadmap is archived. Restore it first.";
+
+            return;
+        }
+
         Roadmap = roadmap;
 
         // A check of this roadmap, by its name: the page quotes what it finds there and shows it, and nothing else follows

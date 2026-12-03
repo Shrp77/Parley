@@ -287,7 +287,7 @@ where each agent stands, in these words: *never run yet, can be started* means i
 startable and has not registered yet, and *not running, and only runs when somebody opens it* means
 nothing will start it for you.
 
-**Every action is Alt and a letter, or a function key** (F1, F3, F4, F5, F8; F10 opens the menus), in dialogs too (for example `Alt+a` and `Alt+n` to tick all
+**Every action is Alt and a letter, or a function key** (F1, F3, F4, F5, F7, F8; F10 opens the menus), in dialogs too (for example `Alt+a` and `Alt+n` to tick all
 or none, `Alt+c`, `Alt+e` and `Alt+d` on a proposed roadmap). A few keys act alone where they say so: `Enter`
 opens or does what the highlighted row is for (and sends from the box), `Space` ticks a row or includes a
 participant in the room, `Esc` goes back or closes a dialog, and in a list of ticks the page and arrow keys
@@ -635,6 +635,17 @@ roadmap's items with its own, except a line you gave `| item: n`, which keeps th
 are removed. It also settles the other proposals waiting to revise that roadmap, and the choice says so, with how many when it could
 read them all. If a removed item's work is still open, you are told so
 before anything is saved, because the agent holding it is not told.
+
+**Archiving a roadmap you no longer want.** If you confirmed a proposal as a new roadmap when you meant it to revise an
+existing one, or a roadmap is finished with, archive it. On the web, open the roadmap and choose *Archive*; a page says what
+archiving does before you confirm. The roadmap leaves the list of roadmaps and nothing else changes: its items'
+conversations stay, any work in them carries on, and no agent is told. The list then links to *Archived roadmaps*. An
+archived roadmap opens read-only, with *Restore*, which puts it back exactly as it was, and *Delete for good*. Deleting asks
+you to type the roadmap's title. It removes the roadmap and its items, and never a conversation: what the items began stays
+as ordinary conversations. If you sent a check whose answers have not been merged yet, the page names it, because deleting
+the roadmap means that merge is never sent. A deleted roadmap's number is never used again. To edit, check or start an item
+of an archived roadmap, restore it first. In the terminal, *Archive* is `Alt+v` in a roadmap's view, and *Archived
+roadmaps* is `F7` anywhere in a project; an archived roadmap opens read-only there with *Restore* and *Delete*.
 
 ## Files
 

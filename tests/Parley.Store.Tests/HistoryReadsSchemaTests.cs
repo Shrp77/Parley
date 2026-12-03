@@ -112,7 +112,7 @@ public sealed class HistoryReadsSchemaTests : IDisposable
         using var connection = ParleyDatabase.Open(path);
         SchemaMigrator.Migrate(connection);
 
-        connection.Execute("DROP TABLE roadmap_check_asked; DROP TABLE roadmap_checks; DROP TRIGGER tr_a_retired_agent_coordinates_nothing; DROP TABLE coordinator; DROP TABLE history_reads; ALTER TABLE agents DROP COLUMN keep_frozen; ALTER TABLE agents DROP COLUMN frozen_run; ALTER TABLE agents DROP COLUMN frozen_utc; PRAGMA user_version = 8;");
+        connection.Execute("DROP TRIGGER tr_a_deleted_roadmap_is_not_reused; DROP TABLE deleted_roadmaps; ALTER TABLE roadmaps DROP COLUMN archived_utc; DROP TABLE roadmap_check_asked; DROP TABLE roadmap_checks; DROP TRIGGER tr_a_retired_agent_coordinates_nothing; DROP TABLE coordinator; DROP TABLE history_reads; ALTER TABLE agents DROP COLUMN keep_frozen; ALTER TABLE agents DROP COLUMN frozen_run; ALTER TABLE agents DROP COLUMN frozen_utc; PRAGMA user_version = 8;");
         connection.Execute("INSERT INTO conversations (id, state, opened_utc) VALUES ('kept', 'OPEN', '2026-11-05T09:00:00Z');");
 
         Assert.Equal(SchemaMigrator.LatestVersion - 8, SchemaMigrator.Migrate(connection));
