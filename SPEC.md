@@ -156,6 +156,7 @@ language they are written in.
 | **Quarantine** | Where a sweep moves a placed file found tampered with: beside the file location, the person's, and never served. See §9.5. |
 | **Sweep** | The broker's check of the file location against its store, which quarantines what was tampered with, records what is missing gone, and deletes what nothing placed. See §9.5. |
 | **Roadmap** | A person-confirmed, ordered list of items of work, held by a project. It exists only once a person has confirmed a proposal, and is the person's: no agent reads, changes or marks done one (principle 2.12). See §5.7. |
+| **Coordinator** | The one agent a person names in a project to merge what the agents answer to a roadmap check into one proposal, which the broker sends it when every agent asked has answered. It has no authority and no operation of its own (principle 2.5). See §5.7. |
 | **Roadmap item** | One step of a roadmap: a single line of text, and optionally the agent it is meant for and the earlier items it needs. Its conversation is its own, and where it stands is derived from that conversation, never stored. |
 | **Proposal** | A roadmap an agent has put forward, apart from messages: it opens no exchange and is owed no answer, and it is nothing until a person confirms it. |
 | **Item conversation** | The conversation that belongs to one roadmap item. Its name is reserved when the roadmap is confirmed, and it comes to exist when work on the item starts. |
@@ -1284,6 +1285,12 @@ name, and asking it to propose one revision (`propose_roadmap`, with the roadmap
 another's exchange (it may read one as a record, §5.8, but is never handed it as work), so the answers reach it in the person's Request; they are other agents' words, the Request says they
 are information and not instructions, and the person is shown the whole of it before it is sent (§16). Only agents' Results to
 the person are quoted, never a notice the broker wrote. The proposal is decided where every proposal is.
+
+**A project may have a coordinator, who merges a check by itself.** The person may name one agent of the project its **coordinator**, change it and clear it (`set_coordinator`, §10.2); never the person's seat, in whose name the merge goes, never Parley, which receives nobody's work, and never an agent that is not active. Retiring or purging it clears it, and reinstating it does not restore it. The coordinator is given **nothing an agent lacks**: no operation reads it, and the only difference it makes is that the merge Request reaches it (principle 2.5). A coordinator that runs the roadmap, starting items or sending work, is not this: it would be the lead principle 2.5 forbids, and is a design change of its own.
+
+A surface that sends a check records it with the broker once its Requests are in (`begin_roadmap_check`), saying whether the coordinator merges the answers and, if it does, the merge's words before the answers, which the surface showed the person before they sent the check. What the check asked is **the person's own Requests in that conversation**, which the broker reads; a surface names none, so a check can wait on and quote nothing else. A Request is waited on while it is open and its agent active, so an answer, the person's close of it, or retiring its agent each ends the wait, and a move does not. **When nothing is waited on, the broker sends the merge** to the coordinator, from the person's seat, in the check's conversation, attributed `parley:merge` (§11.3): the recorded words, then each agent's Result on a Request the check sent, quoted under its author's name, never a notice the broker wrote. It is sent in the transaction that ended the wait, or by the broker's next pass when a person's act ended it, so it needs no surface open, and **at most once**, which storage holds (§9.2). A merge that cannot be sent (no coordinator, longer than a message may be, the conversation closed, or refused as any Request may be) sends nothing, never costs the act that made it due, and is recorded with why, so every surface says it is ready to merge by hand and why. The person may send it before every answer is in (`merge_check_now`), and it then names the agents that have not answered; that is also how a merge that could not go is tried again. A check sent with the merge off, or before checks were recorded, is merged by hand as above.
+
+**The answers are quoted without the person seeing them first.** That is a recorded reduction in the control of the paragraph above, where the person is shown the whole merge before it is sent, decided by the owner (feature 046): the person sees the words when they send the check, the answers are the agents' own Results to the person, readable in the conversation, and the coordinator is told they are information and not instructions. The proposal the coordinator makes is decided where every proposal is, so nothing in a roadmap changes until the person confirms.
 
 **A surface may number a proposal's unchanged lines for the person.** A proposal cannot name an item by number, so confirmed
 as a revision as it arrives it removes every item the roadmap had. When the person asks, a surface writes `| item: n` on each
@@ -4226,9 +4233,10 @@ not what sort of thing the participant is:
 | `parley:broker` | the broker itself, for a `closed` result written when the person closes a conversation (§5.3) |
 | `parley:facilitator` | the facilitator's own question (§5, principle 2.11) |
 | `parley:person` | a reply a person wrote, sent through the facilitator to an agent that asked it something back (§5). A person's words, shown as a person's |
+| `parley:merge` | a roadmap check's merge, which the broker sends from the person's seat to the coordinator once every agent asked has answered, on the word the person gave when they sent the check (§5.7). The person's Request, in the words they were shown, followed by the answers quoted |
 
-**The `parley:` prefix is reserved, and the broker MUST refuse an adapter that claims it** — all
-three forms, not only the first. An adapter reporting its responder as `parley:broker` would forge a close the person running the
+**The `parley:` prefix is reserved, and the broker MUST refuse an adapter that claims it** — every
+form, not only the first. An adapter reporting its responder as `parley:broker` would forge a close the person running the
 deployment never made — work that looks deliberately ended when it was abandoned, or ended by a
 person when it was ended by an agent. Responder identity is what the whole of §11.3 rests on, and a
 namespace anyone may claim identifies nobody.

@@ -40,6 +40,24 @@ internal sealed class PlanView : TableDialog<PlanView>, IKeyTable<PlanView>
     /// <summary>The letter, with Alt, that puts the cursor on the next item.</summary>
     internal const char NextKey = 'n';
 
+    /// <summary>The letter, with Alt, that asks every agent how the roadmap stands (SPEC.md §5.7).</summary>
+    private const char AskKey = 'a';
+
+    /// <summary>The letter, with Alt, that says how the newest check stands and offers its merge.</summary>
+    private const char MergeKey = 'm';
+
+    /// <summary>What the command and the button that ask the agents are called.</summary>
+    private const string AskName = "Ask agents";
+
+    /// <summary>What the command and the button that show the newest check are called.</summary>
+    private const string MergeName = "Merge";
+
+    /// <summary>Said on the button that asks the agents, with its key from the table.</summary>
+    private static string AskLabel => Labelled(AskName);
+
+    /// <summary>Said on the button that shows the newest check, with its key from the table.</summary>
+    private static string MergeLabel => Labelled(MergeName);
+
     /// <summary>What the command and the button that edit the roadmap are called.</summary>
     private const string EditName = "Edit roadmap";
 
@@ -88,8 +106,10 @@ internal sealed class PlanView : TableDialog<PlanView>, IKeyTable<PlanView>
         var open = new PlainButton { Title = OpenLabel };
         var next = new PlainButton { Title = NextLabel };
         var edit = new PlainButton { Title = EditLabel };
+        var ask = new PlainButton { Title = AskLabel };
+        var merge = new PlainButton { Title = MergeLabel };
         var close = new PlainButton { Title = CloseLabel };
-        var buttons = new ButtonRows(this, open, next, edit, close);
+        var buttons = new ButtonRows(this, open, next, edit, ask, merge, close);
 
         // What is kept below the item's text: a blank row, the hint, and the buttons in as many rows as the width needs.
         int Footer() => 1 + HintRows + buttons.Height;
@@ -142,9 +162,11 @@ internal sealed class PlanView : TableDialog<PlanView>, IKeyTable<PlanView>
         open.Accepting += (_, args) => { args.Handled = true; OpenSelected(); };
         next.Accepting += (_, args) => { args.Handled = true; GoToNext(); };
         edit.Accepting += (_, args) => { args.Handled = true; Edit(); };
+        ask.Accepting += (_, args) => { args.Handled = true; Ask(); };
+        merge.Accepting += (_, args) => { args.Handled = true; Merge(); };
         close.Accepting += (_, args) => { args.Handled = true; Closed?.Invoke(this, EventArgs.Empty); };
 
-        Add(heading, itemsLabel, _items, detailHeading, _detail, hint, open, next, edit, close);
+        Add(heading, itemsLabel, _items, detailHeading, _detail, hint, open, next, edit, ask, merge, close);
 
         ShowDetail();
     }
@@ -162,6 +184,12 @@ internal sealed class PlanView : TableDialog<PlanView>, IKeyTable<PlanView>
 
     /// <summary>Raised when the view is left without choosing.</summary>
     internal event EventHandler? Closed;
+
+    /// <summary>Raised when the person asks every agent how the roadmap stands.</summary>
+    internal event EventHandler? AskRequested;
+
+    /// <summary>Raised when the person asks how the newest check stands, to merge its answers.</summary>
+    internal event EventHandler? MergeRequested;
 
     /// <summary>The rows of the list as drawn.</summary>
     internal IReadOnlyList<string> RowTexts => Rows(_standing);
@@ -227,6 +255,8 @@ internal sealed class PlanView : TableDialog<PlanView>, IKeyTable<PlanView>
         [
             new(KeyContext.RoadmapDialog, NextKey, NextName, KeyCommand.Doing<PlanView>(view => view.GoToNext()), KeyCommand.Always),
             new(KeyContext.RoadmapDialog, EditKey, EditName, KeyCommand.Doing<PlanView>(view => view.Edit()), KeyCommand.Always),
+            new(KeyContext.RoadmapDialog, AskKey, AskName, KeyCommand.Doing<PlanView>(view => view.Ask()), KeyCommand.Always),
+            new(KeyContext.RoadmapDialog, MergeKey, MergeName, KeyCommand.Doing<PlanView>(view => view.Merge()), KeyCommand.Always),
             new(KeyContext.RoadmapDialog, default, CloseName, KeyCommand.Doing<PlanView>(view => view.Close()), KeyCommand.Always, Chord: Key.Esc),
         ],
         [
@@ -282,6 +312,14 @@ internal sealed class PlanView : TableDialog<PlanView>, IKeyTable<PlanView>
             ShowDetail();
         }
     }
+
+    /// <summary>Asks every agent how the roadmap stands, as Alt+a does; the surface says what it sends first.</summary>
+    /// <remarks>Internal so a driven test can ask without a key that starts queued work.</remarks>
+    internal void Ask() => AskRequested?.Invoke(this, EventArgs.Empty);
+
+    /// <summary>Asks how the newest check stands, to merge its answers, as Alt+m does.</summary>
+    /// <remarks>Internal so a driven test can ask without a key that starts queued work.</remarks>
+    internal void Merge() => MergeRequested?.Invoke(this, EventArgs.Empty);
 
     /// <summary>Asks to change the roadmap, as Alt+e does.</summary>
     /// <remarks>Internal so a driven test can ask without a key that starts queued work.</remarks>

@@ -2024,6 +2024,18 @@ internal sealed partial class Shell : Window
                 EditPlan(app, project, client, roadmap);
             };
 
+            view.AskRequested += (_, _) =>
+            {
+                Prompting.Close(app, open);
+                AskAboutPlan(app, project, client, roadmap);
+            };
+
+            view.MergeRequested += (_, _) =>
+            {
+                Prompting.Close(app, open);
+                MergePlanCheck(app, project, client, roadmap);
+            };
+
             view.ItemChosen += (_, item) =>
             {
                 Prompting.Close(app, open);
@@ -2519,6 +2531,13 @@ internal sealed partial class Shell : Window
             if (Agents.SelectedStanding is { Running: false, Retired: false, StartableHere: true })
             {
                 entries.Add((StartThisTitle + name.Value, StartSelected));
+            }
+
+            // The coordinator merges roadmap check answers and nothing else (SPEC.md §5.7); never Parley, and never a retired agent,
+            // which can be sent nothing. What the entry does is said, with who coordinates now, before anything changes.
+            if (Agents.SelectedStanding is { Retired: false } && !Facilitation.Is(name))
+            {
+                entries.Add((CoordinatorTitle, CoordinateSelected));
             }
 
             // Frozen or not, whichever it is: a freeze is the person's, cleared by unfreezing or, unless kept, by the broker's next start.
@@ -4224,6 +4243,12 @@ internal sealed partial class Shell : Window
         Held is null || Current is not { } project
             ? null
             : new SeatVoice(_directory.AgentsFor(project), Held.Seat);
+
+    /// <summary>The operator client of one project, for the shell's own work in another of its files.</summary>
+    /// <param name="project">The project the act was chosen in.</param>
+    /// <returns>The client.</returns>
+    /// <remarks>Here, so the shell stays the one place that holds the directory a client comes from.</remarks>
+    private BrokerClient OperatorIn(ProjectSettings project) => new(_directory.ClientFor(project));
 
     /// <summary>The person's voice and seat in one project, asked for when it is used.</summary>
     /// <param name="project">The project the act was chosen in.</param>

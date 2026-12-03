@@ -10,7 +10,7 @@ Read `SPEC.md` before changing protocol behaviour. Open design questions live in
 
 ## State
 
-- Version 0.68.2, protocol 0.24, schema 11. Nothing has been released, but **live stores hold work
+- Version 0.69.0, protocol 0.25, schema 12. Nothing has been released, but **live stores hold work
   in flight and are kept**: schema 1 is fixed (`SchemaOneIsFrozenTests` pins what
   `001_initial.sql` creates), and every schema change is a new migration, `002_…` onwards, that
   upgrades a store in place and keeps its rows. A new build is installed with `install.ps1 -Force
@@ -67,6 +67,11 @@ Read `SPEC.md` before changing protocol behaviour. Open design questions live in
   has passed its review gate as #122 and waits on the owner's merge (`specs/034-membership-out-of-launch-config/`). It changes
   `node.json` and no store schema. A repository from before it is moved with `parley enroll --move`, then `--apply`, or by
   `install.ps1 -Migrate -Yes`; the plugin's hook finds the agent through `parley waiting` with no agent.
+- Feature 046, a project's coordinator (scope 1), is on its branch: `specs/046-project-coordinator/`. The person names one
+  agent per project; a roadmap check sent with the merge on is recorded by the broker (migration 012), which sends the
+  coordinator the person's words and every answer quoted once nothing the check asked is waited on, at most once, attributed
+  `parley:merge` (SPEC.md §5.7). The coordinator gains no operation. Quoting the answers unseen is a recorded reduction the
+  owner chose. A coordinator that runs the roadmap (scope 2) is a later feature. All Agents' coordinator mark waits for 047.
 Current plan: `specs/046-project-coordinator/plan.md`
 <!-- SPECKIT END -->
 - A person speaks to an agent only with a Request. An agent's row menu in the terminal has one
