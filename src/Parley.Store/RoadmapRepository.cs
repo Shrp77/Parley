@@ -759,7 +759,8 @@ public sealed class RoadmapRepository(SqliteConnection connection)
                 scope.Transaction,
                 cancellationToken: cancellationToken)).ConfigureAwait(false);
 
-        if (!string.Equals(confirmTitle.Trim(), title?.Trim(), StringComparison.Ordinal))
+        // Ordinal and whole, as every typed name on the surfaces is: the point of asking is that somebody read the title.
+        if (!string.Equals(confirmTitle, title, StringComparison.Ordinal))
         {
             return Refused("The title typed is not the roadmap's title, so nothing was deleted.");
         }

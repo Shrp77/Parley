@@ -1,0 +1,60 @@
+@page
+@model Parley.Web.Pages.Roadmaps.DeleteModel
+@{
+    ViewData["Title"] = "Delete a roadmap";
+}
+
+<h1>Delete a roadmap for good</h1>
+
+@if (Model.Outcome is { Length: > 0 } outcome)
+{
+    <p role="status"><strong>@outcome</strong></p>
+    <nav class="page-links" aria-label="This project"><a href="/Roadmaps/Archived?project=@Model.Project">Back to Archived roadmaps</a></nav>
+}
+else if (Model.Problem is { Length: > 0 } problem)
+{
+    <p class="unreachable" role="alert">@problem</p>
+    <nav class="page-links" aria-label="This project"><a href="/Roadmaps/Archived?project=@Model.Project">Back to Archived roadmaps</a></nav>
+}
+else if (Model.Roadmap is { } roadmap)
+{
+    @if (Model.Refusal is { Length: > 0 } refusal)
+    {
+        <p class="unreachable" role="alert">@refusal</p>
+    }
+
+    <h2>#@roadmap.Number @roadmap.Title</h2>
+
+    @* Described first: what goes, what stays, and the one consequence a person would not predict. *@
+    <ul>
+        <li>The roadmap and its @roadmap.Items.Count(i => !i.Removed) items go, with the record of the checks you sent about it.</li>
+        <li>Every conversation its items began stays, as an ordinary conversation, with everything said in it.</li>
+        <li>Its number, #@roadmap.Number, is never given to another roadmap.</li>
+    </ul>
+
+    @if (Model.Unmerged.Count > 0)
+    {
+        <p class="warning">
+            @(Model.Unmerged.Count == 1 ? "A check" : $"{Model.Unmerged.Count} checks") of this roadmap
+            @(Model.Unmerged.Count == 1 ? "has" : "have") not been merged yet. Deleting the roadmap means
+            @(Model.Unmerged.Count == 1 ? "its" : "their") answers are <strong>never sent</strong> to the coordinator. The answers
+            stay in
+            @foreach (var check in Model.Unmerged)
+            {
+                <a href="/Conversations/Detail?project=@Model.Project&amp;id=@check.ConversationId">@check.ConversationId</a>
+            }
+        </p>
+    }
+
+    <p><strong>It cannot be undone.</strong></p>
+
+    <form method="post">
+        <input type="hidden" name="Revision" value="@Model.Revision" />
+
+        <label for="typed">Type the roadmap's title to confirm: <code>@roadmap.Title</code></label>
+        <input id="typed" name="Typed" required autocomplete="off" spellcheck="false" autocapitalize="none" />
+
+        <button type="submit" class="danger act">Delete it</button>
+        <a class="button quiet" href="/Roadmaps/Archived?project=@Model.Project">Keep it</a>
+    </form>
+}

@@ -15,4 +15,9 @@
 else
 {
     <partial name="_RoadmapSummary" model="@(new Parley.Web.Pages.Shared.RoadmapSummaryView(Model.Project ?? "", Model.Waiting, Model.Roadmaps))" />
+
+    @if (Model.Archived > 0)
+    {
+        <nav class="page-links" aria-label="Archived roadmaps"><a href="/Roadmaps/Archived?project=@Model.Project">Archived roadmaps (@Model.Archived)</a></nav>
+    }
 }

@@ -13,12 +13,11 @@ Each change returns `RoadmapChangeReply { done, problem }`.
 Wire (`proto/parley.proto`, `Operators`):
 
 ```proto
-rpc Roadmaps(RoadmapsRequest) returns (RoadmapsReply);       // was Empty
+rpc ArchivedRoadmaps(Empty) returns (RoadmapsReply);         // Roadmaps(Empty) now leaves archived ones out
 rpc ArchiveRoadmap(RoadmapRevisionRequest) returns (RoadmapChangeReply);
 rpc RestoreRoadmap(RoadmapRequest) returns (RoadmapChangeReply);
 rpc DeleteRoadmap(DeleteRoadmapRequest) returns (RoadmapChangeReply);
 
-message RoadmapsRequest { bool archived = 1; }
 message RoadmapRevisionRequest { int64 id = 1; int32 revision = 2; }
 message DeleteRoadmapRequest { int64 id = 1; int32 revision = 2; string confirm_title = 3; }
 // RoadmapSummary.archived_utc = 7; RoadmapDetail gains archived_utc.

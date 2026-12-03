@@ -18,11 +18,28 @@ else if (Model.Roadmap is { } roadmap && Model.Standing is { } standing)
        conversation and never set here. *@
     <p role="status">@ItemWording.Next(standing)</p>
 
-    @* Asking is a page that says who and what first, and a POST there sends; the button sends nothing. *@
-    <p class="actions">
-        <a class="button tonal" href="/Roadmaps/Edit?project=@Model.Project&amp;id=@roadmap.Id">Edit this roadmap</a>
-        <a class="button tonal" href="/Roadmaps/Check?project=@Model.Project&amp;id=@roadmap.Id" title="Ask every agent where these items stand, what can come out, and what is missing">Ask the agents to check it</a>
-    </p>
+    @if (roadmap.Archived)
+    {
+        @* Read-only: an archived roadmap is edited, checked and started from only once restored (SPEC.md §5.7). *@
+        <p class="warning" role="status">
+            Archived @roadmap.ArchivedUtc!.Value.ToLocalTime().ToString("d MMM yyyy, HH:mm", System.Globalization.CultureInfo.CurrentCulture).
+            It is out of the list of roadmaps. Restore it to edit it, ask the agents about it, or start an item.
+        </p>
+        <p class="actions">
+            <a class="button tonal" href="/Roadmaps/Restore?project=@Model.Project&amp;id=@roadmap.Id">Restore</a>
+            <a class="button quiet" href="/Roadmaps/Delete?project=@Model.Project&amp;id=@roadmap.Id">Delete for good</a>
+        </p>
+    }
+    else
+    {
+        @* Asking is a page that says who and what first, and a POST there sends; the button sends nothing. Archiving is a page
+           that says what it does first, too. *@
+        <p class="actions">
+            <a class="button tonal" href="/Roadmaps/Edit?project=@Model.Project&amp;id=@roadmap.Id">Edit this roadmap</a>
+            <a class="button tonal" href="/Roadmaps/Check?project=@Model.Project&amp;id=@roadmap.Id" title="Ask every agent where these items stand, what can come out, and what is missing">Ask the agents to check it</a>
+            <a class="button quiet" href="/Roadmaps/Archive?project=@Model.Project&amp;id=@roadmap.Id" title="Take this roadmap out of the list; you can restore it">Archive</a>
+        </p>
+    }
 
     @if (Model.Recorded.Count > 0 || Model.Checks.Count > 0)
     {
@@ -37,7 +54,10 @@ else if (Model.Roadmap is { } roadmap && Model.Standing is { } standing)
                         <a href="/Conversations/Detail?project=@Model.Project&amp;id=@check.ConversationId">@check.ConversationId</a>
                         @* The broker's record, which says whether the coordinator was sent the answers, waits, or why not. *@
                         <span class="between">@Parley.Client.Rendering.CoordinatorWords.Standing(check)</span>
-                        <a class="button quiet" href="/Roadmaps/Merge?project=@Model.Project&amp;id=@roadmap.Id&amp;from=@check.ConversationId">Turn the answers into a proposal</a>
+                        @if (!roadmap.Archived)
+                        {
+                            <a class="button quiet" href="/Roadmaps/Merge?project=@Model.Project&amp;id=@roadmap.Id&amp;from=@check.ConversationId">Turn the answers into a proposal</a>
+                        }
                     </li>
                 }
                 @foreach (var check in Model.Checks)
@@ -45,7 +65,10 @@ else if (Model.Roadmap is { } roadmap && Model.Standing is { } standing)
                     <li>
                         <a href="/Conversations/Detail?project=@Model.Project&amp;id=@check.Id">@check.Id</a>
                         <span class="between">Not recorded as a check of yours, so nothing merges it by itself: @(check.HasOpenExchange ? "some have not answered yet" : "everyone asked has answered").</span>
-                        <a class="button quiet" href="/Roadmaps/Merge?project=@Model.Project&amp;id=@roadmap.Id&amp;from=@check.Id">Turn the answers into a proposal</a>
+                        @if (!roadmap.Archived)
+                        {
+                            <a class="button quiet" href="/Roadmaps/Merge?project=@Model.Project&amp;id=@roadmap.Id&amp;from=@check.Id">Turn the answers into a proposal</a>
+                        }
                     </li>
                 }
             </ul>
@@ -86,11 +109,19 @@ else if (Model.Roadmap is { } roadmap && Model.Standing is { } standing)
                     @* The conversation is shown here, in the roadmap's context, and is loaded when the item is first opened
                        so that a long roadmap does not open every conversation at once. Pop out takes it to the conversation
                        page, where it is the whole of the screen. *@
-                    <div class="item-bar">
-                        <span class="between">@(state.Item.Facts is { ConversationExists: true } ? "Its conversation" : "Not started")</span>
-                        <a class="button quiet" href="@Model.OpenPath(state)" title="Open this conversation on its own page">Pop out</a>
-                    </div>
-                    <iframe class="item-frame" title="Conversation for item @state.Item.Number" data-src="@Model.OpenPath(state, embedded: true)"></iframe>
+                    @if (roadmap.Archived && state.Item.Facts is not { ConversationExists: true })
+                    {
+                        @* Starting an item opens its conversation with its words ready to send; not from an archived roadmap. *@
+                        <p class="between">Not started. Restore the roadmap to start it.</p>
+                    }
+                    else
+                    {
+                        <div class="item-bar">
+                            <span class="between">@(state.Item.Facts is { ConversationExists: true } ? "Its conversation" : "Not started")</span>
+                            <a class="button quiet" href="@Model.OpenPath(state)" title="Open this conversation on its own page">Pop out</a>
+                        </div>
+                        <iframe class="item-frame" title="Conversation for item @state.Item.Number" data-src="@Model.OpenPath(state, embedded: true)"></iframe>
+                    }
                 </div>
             </details>
         }
@@ -112,5 +143,8 @@ else if (Model.Roadmap is { } roadmap && Model.Standing is { } standing)
         })();
     </script>
 
-    <p><small>Starting an item sends nothing. It opens the item's own conversation with the item's words ready; you press Send.</small></p>
+    @if (!roadmap.Archived)
+    {
+        <p><small>Starting an item sends nothing. It opens the item's own conversation with the item's words ready; you press Send.</small></p>
+    }
 }

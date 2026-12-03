@@ -138,7 +138,7 @@ public sealed class RoadmapArchiveStoreTests : IDisposable
         var revision = await RevisionAsync(roadmap);
         Assert.True((await Repository.ArchiveAsync(roadmap, revision, Now, cancellationToken: Ct)).Done);
 
-        var deleted = await Repository.DeleteAsync(roadmap, revision, " Billing export ", Now, cancellationToken: Ct);
+        var deleted = await Repository.DeleteAsync(roadmap, revision, "Billing export", Now, cancellationToken: Ct);
 
         Assert.True(deleted.Done, deleted.Problem);
         Assert.Null(await Repository.GetAsync(roadmap, Ct));
@@ -160,6 +160,7 @@ public sealed class RoadmapArchiveStoreTests : IDisposable
         Assert.True((await Repository.ArchiveAsync(roadmap, revision, Now, cancellationToken: Ct)).Done);
 
         Assert.Contains("title typed", (await Repository.DeleteAsync(roadmap, revision, "billing export", Now, cancellationToken: Ct)).Problem, StringComparison.Ordinal);
+        Assert.Contains("title typed", (await Repository.DeleteAsync(roadmap, revision, "Billing export ", Now, cancellationToken: Ct)).Problem, StringComparison.Ordinal);
         Assert.Contains("has changed", (await Repository.DeleteAsync(roadmap, revision + 1, "Billing export", Now, cancellationToken: Ct)).Problem, StringComparison.Ordinal);
         Assert.NotNull(await Repository.GetAsync(roadmap, Ct));
     }

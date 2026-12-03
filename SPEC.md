@@ -1,6 +1,6 @@
 ﻿# Parley Protocol Specification
 
-**Version:** 0.25
+**Version:** 0.26
 **Status:** Unstable. Breaking changes expected before 1.0.
 **License:** Apache-2.0
 
@@ -1231,6 +1231,23 @@ the person's final content: a line that names one of its live items by number ke
 every other item it had is removed, as an edit removes one. Before the person chooses, a surface says that a revision
 supersedes the other waiting proposals that name the roadmap, because a superseded proposal is shown nowhere after, and
 gives how many only when it has read them all.
+
+**The person may archive a roadmap, restore it, and delete an archived one for good.** Confirming a proposal as a new
+roadmap when it was meant as a revision leaves two, and an edit cannot empty one, so a roadmap needs a way out of the
+person's list. **Archiving** (`archive_roadmap`) takes it out of the project's list of roadmaps (`roadmaps()`) into a list
+of archived ones and changes nothing else: its items, their conversations and any work in them stay as they are, a check
+already sent goes on and still merges, and no agent is told, since no agent reads a roadmap. It needs the revision the person
+read, as an edit does, and no typed name, because **restoring** (`restore_roadmap`) undoes it and returns the roadmap exactly
+as it was; neither moves the revision. An archived roadmap is read whole, so the person can decide, but it is not edited,
+revised, checked or started from: each is refused, saying to restore it first, and a proposal's title is matched only against
+roadmaps in the list, so a proposal is never shown as revising one that is archived. **Deleting** (`delete_roadmap`) is
+offered only for an archived roadmap, so it always follows a step that could be undone, and is a destructive act (§10.2): a
+surface says what goes and what stays and asks for the title typed, and the broker compares the typed title again, ordinally
+and whole. It removes the roadmap, its items, their needs and reservations and its record of checks, so a check whose merge
+was not sent is never sent, which the surface names first. It never removes, closes or changes a conversation, an exchange,
+a message or a file: what the items began stays as ordinary conversations. **A deleted roadmap's number is never used
+again**, because every item's conversation name is derived from it; storage keeps the number and refuses a roadmap at it
+(§9.2).
 
 **Where an item stands is derived, never stored.** A surface reads the roadmap, which returns for each
 live item what the broker already holds — whether its conversation exists, how many exchanges in it are
@@ -3556,7 +3573,7 @@ notices (§9.5). A file is not traffic: it goes when somebody removes it, and a 
 files stay where they are.
 
 **Roadmaps are not pruned.** A roadmap, its items and a proposal still waiting are never removed by
-retention. A decided proposal is removed with the rest, and the roadmap that came of it keeps the proposal's
+retention; an archived roadmap is kept as any other, and only the person's delete removes one (§5.7). A decided proposal is removed with the rest, and the roadmap that came of it keeps the proposal's
 identifier and its proposer's name as text, so removal loses no provenance.
 
 ### 9.5 The file location
@@ -3971,17 +3988,20 @@ other could.
 | `read_shared_file(conversation_id, name, expect_sha256?)` | One conversation's file, streamed as `file_fetch` streams it: its size, hash and placer, then its bytes, or a refusal. Records nothing: no fetch, no notice, no delivery, so viewing is not an act on the deployment. What lets a surface show an image wherever it runs (§9.5), and open a copy of a file whose location is on another machine. Named apart from §10.1's `file_fetch`, which an agent's fetch records. |
 | `list_file_problems(include_dismissed?)` | What sweeps found and could not leave as it was (§9.5): files moved to quarantine and entries it could not read, move or delete, those waiting first, with the machine and the absolute path of the quarantine directory. Each path is text nothing checked, drawn as somebody else's. |
 | `dismiss_file_problem(id)` | Dismiss a problem the person has seen, saying whether a waiting one was dismissed. Deletes nothing on disk. |
-| `roadmaps()` | The project's roadmaps: identifier, title, revision, and how many live items each has and how many have conversations. The list a person reaches roadmaps from. |
+| `roadmaps(archived?)` | The project's roadmaps: identifier, title, revision, and how many live items each has and how many have conversations. The list a person reaches roadmaps from. Without `archived` it lists the roadmaps not archived; with it, only the archived ones, each with when it was archived (§5.7). |
 | `roadmap(id)` | One roadmap whole: its items in order, with each one's text, intended agent, needs and reserved conversation name, removed ones marked, and for each live item the facts the broker holds (§5.7): whether its conversation exists, how many exchanges are open, whether every open request was collected, how many closed exchanges ended complete and how many of the person's requests were closed with no Result, how many agents' latest answer on the person's requests was blocked and the blocker one of those named, who closed the conversation, whether it was destroyed, whether its text was edited after its first request was sent, and the identifiers of its open exchanges, so a surface can join them to `waiting()`. **It returns facts and never states**: a surface derives *not started*, *in progress*, *blocked* and the rest from these, `waiting()` and `registry()`, so a view costs three reads however many items there are. |
 | `proposals(state?, headings?)` | The proposals agents have made, in the state named or every state when none is (the surfaces name `waiting`): the proposer, where it came from, the title hint it would revise, every item in full, and its size. Asked for **headings**, only the newest 200 come, each with its title and title hint cut to 200 characters, its item count and no items, so a list costs the same whatever an agent wrote and however often it proposed. Waiting ones are work waiting on the person (§6). |
 | `proposal_count(state?)` | How many proposals are in the state named, or in every state when none is, reading none of them: what a surface shows on every refresh, since nothing bounds how many an agent makes. |
 | `proposal(id)` | One proposal whole, in whatever state it is, or nothing when there is none by that identifier. What a surface reads when the person opens a proposal from a list of headings. |
-| `confirm_proposal(id, content, target, target_revision)` | Turn a proposal into a roadmap, or a revision of one the person names, with the person's final content: the title and every item, in order, with intended agents and needs. Validates it whole (§5.7). Records whether it was confirmed as proposed or edited, by comparing the final content with the stored proposal, never from a flag the caller sets. In one transaction it writes the roadmap or revision, reserves each item's conversation name, for a revision supersedes any other waiting proposal whose title hint names the roadmap revised, and tells each proposer. A revision names the revision of the roadmap the person was shown, and is refused when the roadmap has moved past it, as an edit is, so it never replaces items another surface saved meanwhile. |
+| `confirm_proposal(id, content, target, target_revision)` | Turn a proposal into a roadmap, or a revision of one the person names, with the person's final content: the title and every item, in order, with intended agents and needs. Validates it whole (§5.7). Records whether it was confirmed as proposed or edited, by comparing the final content with the stored proposal, never from a flag the caller sets. In one transaction it writes the roadmap or revision, reserves each item's conversation name, for a revision supersedes any other waiting proposal whose title hint names the roadmap revised, and tells each proposer. A revision names the revision of the roadmap the person was shown, and is refused when the roadmap has moved past it, as an edit is, so it never replaces items another surface saved meanwhile. Refused when the target roadmap is archived. |
 | `decline_proposal(id)` | Decline a waiting proposal. Nothing is persisted; the proposer is told it was declined. |
-| `edit_roadmap(id, revision, content)` | Change a confirmed roadmap: reword, reorder, add or remove items. With a revision confirmed from a proposal, the only way an item changes after confirmation. Refused when `revision` is not current, so two surfaces editing at once cannot overwrite one another, and when the content breaks §5.7's rules. A removed item's conversation is kept. |
+| `edit_roadmap(id, revision, content)` | Change a confirmed roadmap: reword, reorder, add or remove items. With a revision confirmed from a proposal, the only way an item changes after confirmation. Refused when `revision` is not current, so two surfaces editing at once cannot overwrite one another, and when the content breaks §5.7's rules. A removed item's conversation is kept. Refused for an archived roadmap. |
+| `archive_roadmap(id, revision)` | Take a roadmap out of the project's list (§5.7). Changes nothing else and moves no revision. Refused when there is no such roadmap, it is archived already, or `revision` is not current. |
+| `restore_roadmap(id)` | Return an archived roadmap to the project's list exactly as it was. Refused when there is no such roadmap or it is not archived. |
+| `delete_roadmap(id, revision, confirm_title)` | Delete an archived roadmap for good: it, its items and its record of checks, never a conversation (§5.7). A destructive act: refused unless it is archived, `revision` is current and `confirm_title` is its title, ordinally and whole. Its number is never used again. |
 | `coordinator()` | The project's coordinator (§5.7), or none. |
 | `set_coordinator(agent?)` | Name the project's coordinator, replacing any other, or clear it when no agent is given. Refused for the person's seat (the merge goes in their name), for Parley (it receives nobody's work) and for an agent that is not active; storage refuses the same (§9.2). The coordinator gains no operation and no permission: the merge Request is all that reaches it. Retiring or purging it clears it, and reinstating does not restore it. |
-| `begin_roadmap_check(roadmap, conversation, merge, opening?)` | Record a roadmap check the person has just sent (§5.7), once its Requests are in `conversation`. What it asked is the person's own Requests there, read by the broker and never named by the caller. With `merge`, `opening` is the merge's words the person was shown; the broker sends them to the coordinator, followed by every answer quoted, as soon as nothing the check asked is waited on, and at most once. If that is already so, it is sent now. Refused for a conversation already holding a check, a roadmap that does not exist, a conversation with no Request of the person's, and `opening` present without `merge` or missing with it. Returns how the check stands. |
+| `begin_roadmap_check(roadmap, conversation, merge, opening?)` | Record a roadmap check the person has just sent (§5.7), once its Requests are in `conversation`. What it asked is the person's own Requests there, read by the broker and never named by the caller. With `merge`, `opening` is the merge's words the person was shown; the broker sends them to the coordinator, followed by every answer quoted, as soon as nothing the check asked is waited on, and at most once. If that is already so, it is sent now. Refused for a conversation already holding a check, a roadmap that does not exist, a conversation with no Request of the person's, and `opening` present without `merge` or missing with it. Returns how the check stands. Refused for an archived roadmap. |
 | `merge_check_now(conversation)` | The person's Merge now: send a check's merge with the answers that are in, naming the agents that have not answered (§5.7). Also how a merge that could not be sent when it was due is tried again. Refused for a check with the merge off, one already merged and a conversation with no check. Returns how the check stands, and why nothing was sent when nothing was. |
 | `roadmap_check(conversation)` | How a check stands: the roadmap, whether the merge is on, who was asked, who is still waited on, the merge Request once sent, and why a due merge was not sent (no coordinator, too long, the conversation closed, or the broker refused it). Nothing when the conversation holds no check. |
 | `roadmap_checks(roadmap)` | Every check the person sent about one roadmap, newest first, each as `roadmap_check` gives it. Read from the broker's record of checks and never by a conversation's name, so a conversation an agent named like a check is not among them and cannot push a real one out of a list. |
@@ -5533,7 +5553,7 @@ decided is removed and its number is not reused, so the list has gaps.
 
 ## 18. Protocol version
 
-The protocol version is **0.25** and the storage schema version is **12**.
+The protocol version is **0.26** and the storage schema version is **13**.
 
 The version is `major.minor` and has no patch level, because a protocol change is either visible
 across the boundary or is not a protocol change at all. **While the major is zero, the minor
