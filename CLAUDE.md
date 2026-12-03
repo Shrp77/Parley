@@ -22,7 +22,7 @@ Read `SPEC.md` before changing protocol behaviour. Open design questions live in
 - Feature 035, Material 3 across the web console, is merged: `specs/035-material-3-web-ui/`, with its audit
   of every page and control in `audit.md`.
   Feature 027, session-owned delivery, is not committed yet; its plan predates the rule above and must move its schema
-  change into migration 012 (011 holds a person's freeze on an agent, 003 holds file problems, 004 when an agent was first asked what it owns and first refreshed,
+  change into migration 013 (012 holds the project coordinator and roadmap checks (feature 046), 011 holds a person's freeze on an agent, 003 holds file problems, 004 when an agent was first asked what it owns and first refreshed,
   005 a message's limit and the record of its length, 006 conversation links, moves and move notices, 007 image file names,
   008 where a move falls among the messages, 009 who read the exchange history, 010 the message indexes).
 - Feature 037, images in the conversation, a Media view and recipient chips, is merged:
@@ -67,7 +67,7 @@ Read `SPEC.md` before changing protocol behaviour. Open design questions live in
   has passed its review gate as #122 and waits on the owner's merge (`specs/034-membership-out-of-launch-config/`). It changes
   `node.json` and no store schema. A repository from before it is moved with `parley enroll --move`, then `--apply`, or by
   `install.ps1 -Migrate -Yes`; the plugin's hook finds the agent through `parley waiting` with no agent.
-Current plan: `specs/034-membership-out-of-launch-config/plan.md`
+Current plan: `specs/046-project-coordinator/plan.md`
 <!-- SPECKIT END -->
 - A person speaks to an agent only with a Request. An agent's row menu in the terminal has one
   ownership entry, *What this agent is responsible for* (`Alt+n`).
