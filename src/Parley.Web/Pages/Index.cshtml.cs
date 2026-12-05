@@ -431,7 +431,7 @@ public sealed class IndexModel(BrokerDirectory directory, SeatBook seats) : Page
     /// <param name="project">The project the page is inside.</param>
     /// <returns>A pick for each agent offered.</returns>
     private static List<RegisterPick> PicksFor(IReadOnlyList<RegisteredAgent> registered, string project) =>
-        [.. EnrollCommand.Offered(registered, project).Select(offered =>
+        [.. EnrollCommand.Offered(registered, project).Select((OfferedAgent offered) =>
         {
             var agent = offered.Agent;
             AgentName? name = offered.UniqueName && MachineName.TryNameHere(agent.Name, out var whole) ? whole : null;
