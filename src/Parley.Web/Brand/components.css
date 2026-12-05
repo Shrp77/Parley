@@ -2611,23 +2611,6 @@ table.registry { display: table; width: 100%; }
 .bg-description { margin: 0.2rem 0 0.2rem; }
 .bg-pages { display: flex; gap: 1rem; margin-top: 0.5rem; }
 
-/* Wherever the agents grid is cards (a phone, or a grid too narrow for its columns). */
-@container dgrid (max-width: 46rem) {
-    /* An agent's card: its box, then its name with its state's badge at the right on the first line, its machine and
-       projects under it, each in the same place on every card. The state's words are the badge's tooltip and stay for a
-       screen reader. */
-    .dgrid[data-load="agents"] .dgrid-line { display: grid; grid-template-columns: 2rem auto minmax(0, 1fr) auto; align-items: center; gap: 0.35rem 0.75rem; }
-    .dgrid[data-load="agents"] .dgrid-line > :nth-child(1) { grid-column: 1; grid-row: 1 / 3; align-self: start; }
-    .dgrid[data-load="agents"] .dgrid-line > :nth-child(2) { grid-column: 2 / 4; grid-row: 1; }
-    .dgrid[data-load="agents"] .dgrid-line > :nth-child(5) { grid-column: 4; grid-row: 1; justify-self: end; }
-    .dgrid[data-load="agents"] .dgrid-line > :nth-child(3) { grid-column: 2; grid-row: 2; padding-left: 2.1rem; font-size: 0.85rem; color: var(--ink-soft); }
-    .dgrid[data-load="agents"] .dgrid-line > :nth-child(4) { grid-column: 3 / 5; grid-row: 2; }
-    /* The project's Agents grid: the coordinator's check on a line of its own, with its word, under the projects. */
-    .dgrid[data-load="agents"] .dgrid-line > :nth-child(6) { grid-column: 2 / 5; grid-row: 3; padding-left: 2.1rem; }
-    .dgrid[data-load="agents"] .coordinator-cell:has(button)::after { content: "Coordinator"; margin-left: 0.5rem; font-size: 0.85rem; color: var(--ink-soft); }
-    .dgrid[data-load="agents"] .state-words { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-}
-
 /* On a phone the bar's count takes its own line and the three buttons share the next. */
 @media (max-width: 37.49rem) {
     .pick-bar .pick-count { flex-basis: 100%; }
@@ -2727,11 +2710,6 @@ table.registry { display: table; width: 100%; }
 .include-many-list .path { font-family: var(--md-ref-typeface-mono); font-size: 0.85rem; overflow-wrap: anywhere; }
 .start-none ul { margin-bottom: 0.75rem; }
 
-/* A project's Register panel: the agents on this machine not in it yet. */
-.pick-agent .path { font-family: var(--md-ref-typeface-mono); font-size: 0.85rem; color: var(--ink-soft); overflow-wrap: anywhere; }
-.pick-agent h3 { margin: 0 0 0.5rem; font: var(--md-sys-typescale-title-small); }
-.pick-agent ul { display: grid; gap: 0.4rem; margin: 0 0 0.75rem; padding: 0; list-style: none; }
-.pick-agent li { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.6rem; background: none; border: 0; padding: 0; }
 
 
 /* ---- The message box's handle and its recipients (feature 042) --------------------------------------------------------
@@ -3021,3 +2999,231 @@ form.mark-done .composer-note { margin: 0; color: inherit; opacity: 0.85; }
 .check-merge h3 { margin: 0; }
 .check-merge pre { white-space: pre-wrap; max-height: 20rem; overflow: auto; }
 .check-standing { margin: 0.5rem 0 1rem; }
+
+/* ---- The Agents grid: one line an agent where there is room (the owner's approved mockups, request 115) -----------------
+   Its own container, so the general `@container dgrid` collapse into cards does not reach it: on an upright tablet beside
+   the menu it keeps a line an agent. Its columns live here rather than in the page, so a container query can change them;
+   a project's grid has the Coordinator column (data-coordinated) and All Agents has not. A state is its badge alone, its
+   words the tooltip and kept for a screen reader, until the grid is wide enough to show them. */
+.svg-icon { flex: none; vertical-align: middle; }
+.dgrid[data-load="agents"] { container: agents / inline-size; }
+.dgrid[data-load="agents"] .dgrid-inner { min-width: 0; }
+.dgrid[data-load="agents"] .dgrid-head,
+.dgrid[data-load="agents"] .dgrid-line {
+    --cols: 2.25rem minmax(9rem, 1.4fr) minmax(6.5rem, 0.8fr) minmax(7rem, 1.5fr) 2.5rem;
+    grid-template-columns: var(--cols);
+    gap: 0.6rem;
+    align-items: center;
+}
+.dgrid[data-load="agents"][data-coordinated] :is(.dgrid-head, .dgrid-line) { --cols: 2.25rem minmax(9rem, 1.4fr) minmax(6.5rem, 0.8fr) minmax(7rem, 1.5fr) 2.5rem 6rem; }
+.dgrid[data-load="agents"] .dgrid-line { min-height: 3.5rem; padding-block: 0.4rem; }
+/* A name never wraps: it is cut with an ellipsis, and its title carries the whole name. */
+.dgrid[data-load="agents"] .dgrid-line > :nth-child(2) { display: flex; align-items: center; min-width: 0; white-space: nowrap; }
+.dgrid[data-load="agents"] .dgrid-line > :nth-child(2) .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.dgrid[data-load="agents"] .dgrid-line > :nth-child(3) { color: var(--md-sys-color-on-surface-variant); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dgrid[data-load="agents"] .dgrid-line > :nth-child(4) { overflow-wrap: normal; }
+.dgrid[data-load="agents"] .project-chip { margin-block: 0.1rem; overflow-wrap: normal; word-break: normal; white-space: nowrap; }
+.dgrid[data-load="agents"] .state-cell { justify-self: center; }
+.dgrid[data-load="agents"] .dgrid-head > :nth-child(5) { text-align: center; }
+.dgrid[data-load="agents"] .coordinator-cell, .dgrid[data-load="agents"] .dgrid-head > :nth-child(6) { justify-self: center; text-align: center; }
+.dgrid[data-load="agents"] .state-words { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+@container agents (min-width: 56rem) {
+    .dgrid[data-load="agents"] :is(.dgrid-head, .dgrid-line) { --cols: 2.25rem minmax(10rem, 1.6fr) minmax(7rem, 0.8fr) minmax(8rem, 1.4fr) minmax(9rem, 1.2fr); }
+    .dgrid[data-load="agents"][data-coordinated] :is(.dgrid-head, .dgrid-line) { --cols: 2.25rem minmax(10rem, 1.6fr) minmax(7rem, 0.8fr) minmax(8rem, 1.4fr) 9rem 6.5rem; }
+    .dgrid[data-load="agents"] .state-cell { justify-self: stretch; }
+    .dgrid[data-load="agents"] .dgrid-head > :nth-child(5) { text-align: left; }
+    .dgrid[data-load="agents"] .state-words { position: static; width: auto; height: auto; overflow: hidden; clip-path: none; text-overflow: ellipsis; }
+}
+
+/* A phone: a two-line card. Line 1 the tick, badge and name, the state, and on a project's grid the coordinator's check;
+   line 2 the machine and the projects. */
+@container agents (max-width: 36rem) {
+    .dgrid[data-load="agents"] .dgrid-head { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+    .dgrid[data-load="agents"] .dgrid-line { display: grid; grid-template-columns: 2rem auto minmax(0, 1fr) auto; gap: 0.2rem 0.6rem; padding: 0.65rem 0.75rem 0.65rem 0.9rem; }
+    .dgrid[data-load="agents"][data-coordinated] .dgrid-line { grid-template-columns: 2rem auto minmax(0, 1fr) auto auto; }
+    .dgrid[data-load="agents"] .dgrid-line > :nth-child(1) { grid-column: 1; grid-row: 1; flex: none; }
+    .dgrid[data-load="agents"] .dgrid-line > :nth-child(2) { grid-column: 2 / 4; grid-row: 1; }
+    .dgrid[data-load="agents"] .dgrid-line > :nth-child(5) { grid-column: 4; grid-row: 1; }
+    .dgrid[data-load="agents"] .dgrid-line > :nth-child(6) { grid-column: 5; grid-row: 1; }
+    .dgrid[data-load="agents"] .dgrid-line > :nth-child(3) { grid-column: 2; grid-row: 2; padding-left: 2.1rem; font-size: 0.85rem; }
+    .dgrid[data-load="agents"] .dgrid-line > :nth-child(4) { grid-column: 3 / -1; grid-row: 2; }
+    /* Beside a menu the grid scrolls inside its view, under no column heads. */
+    @media (min-width: 37.5rem) { .dgrid[data-load="agents"] details.dgrid-row[open] > summary { top: 0; } }
+    .dgrid[data-load="agents"] .dgrid-detail { padding: 0.4rem 1rem 1rem; }
+    .dgrid[data-load="agents"] .dgrid-detail .facts { grid-template-columns: minmax(0, 1fr); gap: 0 1rem; }
+}
+
+/* ---- A project's Register dialog and the folder dialog (request 115) ----------------------------------------------------
+   The Register body is drawn in the rail's panel and moved into its dialog by script, so its rules hold in both; without
+   script the tabs are not drawn and both ways show one under the other in the panel. */
+.register-dialog, .folder-dialog { display: none; padding: 0; overflow: hidden; flex-direction: column; }
+.register-dialog[open], .folder-dialog[open] { display: flex; }
+.register-dialog { width: min(52rem, 94vw); height: min(46rem, 90dvh); }
+.folder-dialog { width: min(46rem, 94vw); height: min(38rem, 86dvh); background: var(--md-sys-color-surface-container); }
+.register-body [hidden] { display: none !important; }
+.register-dialog .register-body { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
+
+.dlg-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; padding: 1.25rem 1rem 0.5rem 1.5rem; }
+.dlg-head h2 { margin: 0 !important; }
+.dlg-sub { margin: 0.25rem 0 0; color: var(--md-sys-color-on-surface-variant); font: var(--md-sys-typescale-body-medium); }
+.icon-btn {
+    display: inline-grid; place-items: center; flex: none;
+    width: 2.5rem; height: 2.5rem; min-height: 0; padding: 0; border: 0; border-radius: 50%;
+    background: transparent; color: var(--md-sys-color-on-surface-variant); box-shadow: none !important;
+}
+.icon-btn:disabled { background: none; color: color-mix(in srgb, var(--md-sys-color-on-surface) 30%, transparent); }
+.dlg-actions { display: flex; align-items: center; justify-content: flex-end; gap: 0.5rem; margin: 0; }
+.dlg-actions button { display: inline-flex; align-items: center; gap: 0.4rem; margin: 0; }
+/* A text button is flat: the console's elevation rule lifts every button but the quiet ones. */
+.register-body button.text, .folder-dialog button.text { box-shadow: none; }
+
+/* Material 3 primary tabs: label-large, the selected one in primary with a 3px rounded indicator under its text. */
+.dlg-tabs { display: flex; padding: 0 1rem; border-bottom: 1px solid var(--md-sys-color-outline-variant); }
+.dlg-tabs [role="tab"] {
+    position: relative; flex: 0 0 auto; min-height: 3rem; padding: 0 1rem; margin: 0;
+    border: 0; border-radius: 0; background: transparent; box-shadow: none;
+    font: var(--md-sys-typescale-title-small); color: var(--md-sys-color-on-surface-variant);
+    display: inline-flex; align-items: center; gap: 0.5rem;
+}
+.dlg-tabs [role="tab"][aria-selected="true"] { color: var(--md-sys-color-primary); }
+.dlg-tabs [role="tab"][aria-selected="true"]::after {
+    content: ""; position: absolute; left: 1rem; right: 1rem; bottom: 0; height: 3px;
+    border-radius: 3px 3px 0 0; background: var(--md-sys-color-primary);
+}
+.tab-count {
+    min-width: 1.5rem; padding: 0 0.4rem; border-radius: var(--md-sys-shape-corner-full);
+    background: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container);
+    font: var(--md-sys-typescale-label-medium); line-height: 1.25rem; text-align: center;
+}
+
+/* The panel's form rules (a wrapping row) are not these panels'. */
+.register-body .dlg-panel { display: flex; flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: 0; min-height: 0; margin: 0; padding: 0; background: none; border: 0; border-radius: 0; box-shadow: none; }
+.register-dialog .dlg-panel { flex: 1 1 auto; }
+.dlg-lead { margin: 0; padding: 1rem 1.5rem 0.5rem; color: var(--md-sys-color-on-surface-variant); font: var(--md-sys-typescale-body-medium); }
+.act-panel .register-body .dlg-lead { padding-inline: 0; }
+
+/* On this machine: a list to tick. */
+.pick-tools { display: flex; align-items: center; gap: 0.75rem 1rem; padding: 0.5rem 1.5rem 0.75rem; flex-wrap: wrap; }
+.check-all { display: inline-flex; align-items: center; gap: 0.75rem; font: var(--md-sys-typescale-label-large); padding-left: 0.6rem; min-height: 2.5rem; }
+.search-box {
+    flex: 1 1 14rem; display: flex; align-items: center; gap: 0.5rem; min-height: 2.75rem; padding: 0 1rem;
+    border-radius: var(--md-sys-shape-corner-full); background: var(--md-sys-color-surface-container-highest);
+    color: var(--md-sys-color-on-surface-variant);
+}
+.search-box input { flex: 1 1 auto; min-width: 0; border: 0 !important; background: transparent !important; box-shadow: none !important; padding: 0 !important; min-height: 2.5rem; outline: none; }
+.pick-list { list-style: none; margin: 0; padding: 0 0.75rem; overflow-y: auto; flex: 1 1 auto; min-height: 0; border-top: 1px solid var(--md-sys-color-outline-variant); }
+.pick-list li { margin: 0; padding: 0; border: 0; background: none; }
+.pick-list li + li { border-top: 1px solid var(--md-sys-color-outline-variant); }
+.pick-row {
+    display: grid; grid-template-columns: 2.5rem 1.6rem minmax(8rem, 13rem) minmax(0, 1fr);
+    align-items: center; gap: 0.6rem; min-height: 3rem; padding: 0 0.75rem; cursor: pointer;
+    border-radius: var(--md-sys-shape-corner-small);
+}
+.pick-row input, .pick-row .pick-one { justify-self: center; }
+.pick-row-alone { cursor: default; }
+.pick-row .pick-one { font: var(--md-sys-typescale-label-large); }
+.pick-row:hover { background: color-mix(in srgb, var(--md-sys-color-on-surface) var(--md-sys-state-hover), transparent); }
+.pick-row:has(:checked) { background: color-mix(in srgb, var(--md-sys-color-primary) 12%, transparent); }
+.pick-row .who { display: inline-grid; place-items: center; width: 1.6rem; height: 1.6rem; margin: 0; font-size: 0.58rem; }
+.pick-row .pick-name { font: var(--md-sys-typescale-body-large); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* The end of a path is the part that tells two apart, so a long one is cut at its start. */
+.pick-row .pick-path {
+    font-family: var(--md-ref-typeface-mono); font-size: 0.82rem; color: var(--md-sys-color-on-surface-variant);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; direction: rtl; text-align: left;
+}
+.pick-actions { padding: 0.75rem 1.5rem 1rem; border-top: 1px solid var(--md-sys-color-outline-variant); background: var(--md-sys-color-surface-container-high); }
+.pick-actions .pick-count { margin-right: auto; font: var(--md-sys-typescale-label-large); color: var(--md-sys-color-on-surface-variant); }
+
+/* New repository: the two forms, one under the other. */
+.register-dialog .new-repo { overflow-y: auto; padding-bottom: 1rem; }
+.register-body .enrol-form { display: flex; flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: 1rem; margin: 0.5rem 1.5rem 0; padding: 1rem 0 0; background: none; border: 0; border-radius: 0; box-shadow: none; }
+.act-panel .register-body .enrol-form { margin-inline: 0; }
+.register-body .enrol-form + .enrol-form { margin-top: 1.25rem; padding-top: 1.25rem; border-top: 1px solid var(--md-sys-color-outline-variant); }
+.register-body .enrol-form h3 { margin: 0; font: var(--md-sys-typescale-title-medium); }
+.register-body .field { display: flex; flex-direction: column; gap: 0.3rem; flex: none; }
+.register-body .field > input { width: 100%; max-width: 22rem; }
+.register-body .field label { font: var(--md-sys-typescale-label-large); color: var(--md-sys-color-on-surface-variant); }
+.field-help { font: var(--md-sys-typescale-body-small); color: var(--md-sys-color-on-surface-variant); }
+/* The field rules make every input full width and fixed; in this row the input takes what Browse leaves. */
+.browse-row { display: flex; gap: 0.5rem; align-items: center; }
+.register-body .browse-row input { width: auto; flex: 1 1 auto; min-width: 0; }
+.browse-button { flex: none; display: inline-flex; align-items: center; gap: 0.4rem; white-space: nowrap; }
+.register-body .form-actions { display: flex; align-items: center; justify-content: flex-end; gap: 1rem; }
+.register-body .form-actions a { margin-right: auto; }
+.register-body .form-actions button { margin: 0; }
+
+/* The folder dialog: an Up button and the path as crumbs, the places beside the folders, and what is chosen at the foot. */
+.fd-bar { display: flex; align-items: center; gap: 0.25rem; padding: 0.25rem 1rem 0.5rem; }
+.fd-crumbs {
+    display: flex; align-items: center; gap: 0.1rem; flex-wrap: nowrap; overflow-x: auto; min-width: 0; flex: 1 1 auto;
+    padding: 0.2rem 0.5rem; border-radius: var(--md-sys-shape-corner-full); background: var(--md-sys-color-surface-container-highest);
+}
+.crumb-btn { flex: none; min-height: 2.25rem; padding: 0 0.6rem; margin: 0; border: 0; background: transparent; box-shadow: none !important; color: var(--md-sys-color-on-surface-variant); font: var(--md-sys-typescale-label-large); display: inline-flex; align-items: center; white-space: nowrap; }
+.crumb-here { flex: none; padding: 0 0.6rem; font: var(--md-sys-typescale-label-large); color: var(--md-sys-color-on-surface); font-weight: 650; white-space: nowrap; }
+.fd-crumbs .sep { color: var(--md-sys-color-outline); }
+.fd-status { margin: 0 1.5rem 0.5rem; font: var(--md-sys-typescale-body-medium); color: var(--md-sys-color-on-surface-variant); }
+.fd-status[hidden] { display: none; }
+
+.fd-body { display: grid; grid-template-columns: 12rem minmax(0, 1fr); flex: 1 1 auto; min-height: 0; border-top: 1px solid var(--md-sys-color-outline-variant); }
+.fd-places { list-style: none; margin: 0; padding: 0.75rem 0.5rem; overflow-y: auto; border-right: 1px solid var(--md-sys-color-outline-variant); }
+.fd-places li { margin: 0; padding: 0; border: 0; background: none; }
+.fd-place {
+    width: 100%; display: flex; align-items: center; gap: 0.75rem; min-height: 3rem; padding: 0 1rem; margin: 0 0 0.15rem;
+    border: 0; border-radius: var(--md-sys-shape-corner-full); background: transparent; box-shadow: none !important;
+    color: var(--md-sys-color-on-surface-variant); font: var(--md-sys-typescale-label-large); text-align: left; justify-content: flex-start;
+}
+.fd-place span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fd-place[aria-current] { background: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); }
+
+.fd-list { list-style: none; margin: 0; padding: 0.4rem 0.5rem; overflow-y: auto; background: var(--md-sys-color-surface-container-low); }
+.fd-list li {
+    display: flex; align-items: center; gap: 0.75rem; min-height: 3rem; padding: 0 0.25rem 0 0.75rem; margin: 0;
+    border: 0; border-radius: var(--md-sys-shape-corner-medium); background: none; cursor: pointer;
+}
+.fd-list li:hover { background: color-mix(in srgb, var(--md-sys-color-on-surface) var(--md-sys-state-hover), transparent); }
+.fd-list li[aria-selected="true"] { background: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); }
+.fd-list li:focus-visible { outline: 2px solid var(--md-sys-color-primary); outline-offset: -2px; }
+.fd-icon { display: inline-grid; color: var(--md-sys-color-primary); }
+.fd-name { flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font: var(--md-sys-typescale-body-large); }
+.repo-chip {
+    flex: none; padding: 0 0.6rem; line-height: 1.5rem; border-radius: var(--md-sys-shape-corner-small);
+    border: 1px solid var(--md-sys-color-outline-variant); color: var(--md-sys-color-on-surface-variant); font: var(--md-sys-typescale-label-medium);
+}
+.fd-list li[aria-selected="true"] .repo-chip { border-color: color-mix(in srgb, var(--md-sys-color-on-secondary-container) 40%, transparent); color: inherit; }
+.fd-list .fd-open { color: var(--md-sys-color-on-surface-variant); }
+
+.fd-actions { padding: 0.75rem 1.5rem 1rem; border-top: 1px solid var(--md-sys-color-outline-variant); }
+.fd-chosen { margin-right: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--md-ref-typeface-mono); font-size: 0.85rem; }
+.fd-chosen-label { font: var(--md-sys-typescale-label-medium); color: var(--md-sys-color-on-surface-variant); margin-right: 0.35rem; }
+
+/* A phone: each dialog is a full-screen sheet, and the places are chips over the folders. */
+@media (max-width: 37.49rem) {
+    .register-dialog, .folder-dialog { inset: 0; margin: 0; width: 100vw; max-width: none; height: 100dvh; max-height: none; border-radius: 0; }
+    .dlg-head { padding: 0.75rem 0.5rem 0.25rem 1rem; }
+    .dlg-tabs { padding: 0; }
+    .dlg-tabs [role="tab"] { flex: 1 1 0; justify-content: center; }
+    .dlg-lead { padding: 0.75rem 1rem 0.25rem; }
+    .pick-tools { padding: 0.5rem 1rem 0.75rem; }
+    .pick-list { padding: 0 0.25rem; }
+    .pick-row { grid-template-columns: 2.5rem 1.6rem minmax(0, 1fr); grid-template-rows: auto auto; row-gap: 0; padding: 0.45rem 0.5rem; }
+    .pick-row input, .pick-row .pick-one, .pick-row .who { grid-row: 1 / 3; }
+    .pick-row .pick-path { grid-column: 3; }
+    .pick-actions, .fd-actions { padding: 0.75rem 1rem calc(0.75rem + env(safe-area-inset-bottom)); flex-wrap: wrap; }
+    .pick-actions button[type="submit"] { flex: 1 1 auto; justify-content: center; }
+    .register-body .enrol-form { margin-inline: 1rem; }
+    .register-body .field > input { max-width: none; }
+
+    .fd-bar { padding: 0.25rem 0.5rem 0.5rem; }
+    .fd-status { margin: 0 1rem 0.5rem; }
+    .fd-body { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+    .fd-places { display: flex; gap: 0.5rem; padding: 0.5rem 1rem; overflow-x: auto; border-right: 0; border-bottom: 1px solid var(--md-sys-color-outline-variant); }
+    .fd-place {
+        width: auto; min-height: 2rem; padding: 0 0.75rem 0 0.5rem; gap: 0.4rem; margin: 0; white-space: nowrap;
+        border: 1px solid var(--md-sys-color-outline-variant); border-radius: var(--md-sys-shape-corner-small);
+    }
+    .fd-place[aria-current] { border-color: transparent; }
+    .fd-place .svg-icon { width: 18px; height: 18px; }
+    .fd-chosen { flex-basis: 100%; }
+    .fd-actions button:last-child { flex: 1 1 auto; justify-content: center; }
+}

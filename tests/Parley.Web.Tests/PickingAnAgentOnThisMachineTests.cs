@@ -120,11 +120,92 @@ public sealed class PickingAnAgentOnThisMachineTests : IDisposable
         var beta = await GetAsync(client, "/?tab=agents&project=beta");
 
         Assert.Contains("Pick an agent already on this machine", alpha, StringComparison.Ordinal);
-        Assert.Contains($"/Projects/Enrol?project=alpha&amp;agent={Network}", alpha, StringComparison.Ordinal);
+
+        // A box to tick, carrying the agent's whole name, in a form that leads to the page that adds the ticked ones.
+        Assert.Contains("action=\"/Projects/IncludeMany\"", alpha, StringComparison.Ordinal);
+        Assert.Contains($"type=\"checkbox\" name=\"agent\" value=\"network@{MachineName.Current}\" data-pick-one", alpha, StringComparison.Ordinal);
 
         // Already in beta, so nothing to pick there; registering a repository stays offered.
         Assert.DoesNotContain("Pick an agent already on this machine", beta, StringComparison.Ordinal);
         Assert.Contains("name=\"workspace\"", beta, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task An_agent_whose_name_another_shares_is_offered_by_its_identity_not_as_a_box()
+    {
+        // The Add page finds a ticked agent by name and refuses a name two entries share, so a box for either would only be
+        // refused there.
+        const string Twin = "5d1e8a3c-7b2f-4c69-9e04-2a6b8f1c3d70";
+        var registry = JsonNode.Parse(File.ReadAllText(Registry))!;
+        registry["agents"]![Twin] = new JsonObject
+        {
+            ["name"] = "network",
+            ["command"] = "claude",
+            ["workspace"] = Path.Combine(_root, "other").Replace('\\', '/'),
+            ["projects"] = new JsonObject(),
+        };
+        File.WriteAllText(Registry, registry.ToJsonString());
+
+        using var console = new RootConsole(_root);
+        using var client = console.CreateClient();
+
+        var alpha = await GetAsync(client, "/?tab=agents&project=alpha");
+
+        Assert.DoesNotContain($"value=\"network@{MachineName.Current}\" data-pick-one", alpha, StringComparison.Ordinal);
+        Assert.Contains($"/Projects/Enrol?project=alpha&amp;agent={Network}", alpha, StringComparison.Ordinal);
+        Assert.Contains($"/Projects/Enrol?project=alpha&amp;agent={Twin}", alpha, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task The_folder_dialog_offers_the_folder_holding_this_machines_agents()
+    {
+        using var console = new RootConsole(_root);
+        using var client = console.CreateClient();
+
+        var places = await PlacesAsync(client);
+
+        Assert.Equal("This computer", places["computer"]);
+        Assert.Equal(_root, places["repositories"]);
+    }
+
+    [Fact]
+    public async Task The_folder_dialog_never_offers_or_looks_up_a_place_on_another_machine()
+    {
+        // Two agents whose folders are on a share: the folder holding both names another machine, and looking it up would
+        // offer the person's credentials there. TEST-NET never routes, so a lookup that slipped through shows as a wait.
+        var registry = new JsonObject
+        {
+            ["agents"] = new JsonObject
+            {
+                [Network] = new JsonObject { ["name"] = "network", ["command"] = "claude", ["workspace"] = "//192.0.2.1/share/x/network", ["projects"] = new JsonObject() },
+                [Broken] = new JsonObject { ["name"] = "billing", ["command"] = "claude", ["workspace"] = "//192.0.2.1/share/x/billing", ["projects"] = new JsonObject() },
+            },
+        };
+        File.WriteAllText(Registry, registry.ToJsonString());
+
+        using var console = new RootConsole(_root);
+        using var client = console.CreateClient();
+        var waited = System.Diagnostics.Stopwatch.StartNew();
+
+        var places = await PlacesAsync(client);
+
+        Assert.False(places.ContainsKey("repositories"), $"a place on another machine was offered: {places.GetValueOrDefault("repositories")}");
+        Assert.True(waited.Elapsed < TimeSpan.FromSeconds(5), $"the dialog waited {waited.Elapsed}, as a lookup would");
+    }
+
+    /// <summary>The places the folder dialog's first answer offers, by kind.</summary>
+    private static async Task<Dictionary<string, string>> PlacesAsync(HttpClient client)
+    {
+        using var json = System.Text.Json.JsonDocument.Parse(await GetAsync(client, "/?handler=Folders&path="));
+
+        Assert.False(json.RootElement.GetProperty("capped").GetBoolean());
+
+        return json.RootElement.GetProperty("places").EnumerateArray().ToDictionary(
+            place => place.GetProperty("kind").GetString()!,
+            place => place.GetProperty("kind").GetString() == "computer"
+                ? place.GetProperty("name").GetString()!
+                : place.GetProperty("path").GetString()!,
+            StringComparer.Ordinal);
     }
 
     [Fact]
