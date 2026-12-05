@@ -690,7 +690,7 @@
                             <ul class="pick-list">
                                 @foreach (var pick in picks)
                                 {
-                                    var label = pick.Name?.Role ?? pick.Agent.Name ?? pick.Agent.Identity.ToString();
+                                    var label = pick.Label;
                                     <li data-pick-row data-filter="@(label + " " + pick.Folder)">
                                         @if (pick.Name is { } whole)
                                         {
@@ -812,10 +812,10 @@
                 </div>
                 @* The icons the script draws, cloned rather than written as markup. *@
                 <template data-folder-icons>
-                    <span data-icon="computer">@{ Svg("computer", 20); }</span>
-                    <span data-icon="home">@{ Svg("home", 20); }</span>
-                    <span data-icon="repositories">@{ Svg("repositories", 20); }</span>
-                    <span data-icon="last">@{ Svg("history", 20); }</span>
+                    <span data-icon="@FolderPlaceKind.Computer">@{ Svg("computer", 20); }</span>
+                    <span data-icon="@FolderPlaceKind.Home">@{ Svg("home", 20); }</span>
+                    <span data-icon="@FolderPlaceKind.Repositories">@{ Svg("repositories", 20); }</span>
+                    <span data-icon="@FolderPlaceKind.Last">@{ Svg("history", 20); }</span>
                     <span data-icon="folder">@{ Svg("folder", 22); }</span>
                     <span data-icon="open">@{ Svg("chevron", 22); }</span>
                 </template>
@@ -839,7 +839,25 @@
                         if (!dialog.open) { dialog.showModal(); }
                     });
                     dialog.querySelector('[data-register-close]').addEventListener('click', function () { dialog.close(); });
-                    dialog.addEventListener('click', function (e) { if (e.target === dialog) { dialog.close(); } });
+                    // A press on the backdrop closes a dialog only when it began there too, so a drag that selects text and
+                    // ends outside does not, and the Register dialog only while nothing in it has been ticked or typed:
+                    // closed, it no longer holds off the page's timed reload, which would take what was there (the same
+                    // rule as a page action's panel in the frame). Escape and the close button still close it.
+                    var changed = function (within) {
+                        return Array.prototype.some.call(within.querySelectorAll('input:not([type=hidden]), textarea'), function (box) {
+                            return box.type === 'checkbox' || box.type === 'radio' ? box.checked !== box.defaultChecked : box.value !== box.defaultValue;
+                        });
+                    };
+                    var closesOnTheBackdrop = function (which, unless) {
+                        var downOn = null;
+                        which.addEventListener('pointerdown', function (e) { downOn = e.target; });
+                        which.addEventListener('click', function (e) {
+                            var began = downOn;
+                            downOn = null;
+                            if (e.target === which && began === which && !(unless && unless())) { which.close(); }
+                        });
+                    };
+                    closesOnTheBackdrop(dialog, function () { return changed(dialog); });
                     dialog.addEventListener('close', function () { details.querySelector('summary').focus(); });
 
                     // The two ways are tabs: Left and Right move between them, as tabs do.
@@ -898,6 +916,8 @@
                             boxes(true).forEach(function (box) { box.checked = on; });
                             count();
                         });
+                        // Enter in the filter box filters; it never sends the form.
+                        filter.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); } });
                         filter.addEventListener('input', function () {
                             var words = filter.value.trim().toLowerCase();
                             rows.forEach(function (row) {
@@ -906,7 +926,10 @@
                             count();
                         });
                         // Clear is the form's own reset, so it works with no script; the count follows once it has run.
-                        pickForm.addEventListener('reset', function () { setTimeout(count, 0); });
+                        // Its filter box is emptied with it, so every row is shown again before the count.
+                        pickForm.addEventListener('reset', function () {
+                            setTimeout(function () { rows.forEach(function (row) { row.hidden = false; }); count(); }, 0);
+                        });
                         pickForm.querySelector('[data-pick-tools]').hidden = false;
                         count();
                     }
@@ -924,7 +947,8 @@
                     var target = null, opener = null, here = '', above = '', picked = null, places = null, asked = 0;
 
                     var icon = function (name) {
-                        var holder = icons.querySelector('[data-icon="' + name + '"]');
+                        // A kind this page has no icon for is drawn as a folder rather than breaking the list.
+                        var holder = icons.querySelector('[data-icon="' + name + '"]') || icons.querySelector('[data-icon="folder"]');
                         return holder.firstElementChild.cloneNode(true);
                     };
                     var lastUsed = function () { try { return localStorage.getItem(lastKey) || ''; } catch (e) { return ''; } };
@@ -1106,6 +1130,7 @@
                     });
                     // Escape closes it as any dialog closes, and the Browse that opened it takes the focus back.
                     folders.addEventListener('close', function () { if (opener) { opener.focus(); } });
+                    closesOnTheBackdrop(folders, null);
 
                     use.addEventListener('click', function () {
                         var path = where();
@@ -1134,7 +1159,14 @@
                             folders.showModal();
                             var start = target.value.trim();
                             // The places come with the drives, so they are read first, once.
-                            if (places || !start) { show(start, true); } else { show('', false).then(function () { show(start, true); }); }
+                            // The field's own folder is asked for after them only if nothing has been asked since: a place
+                            // chosen, or the dialog closed and opened again, while they were read is the person's own.
+                            if (places || !start) { show(start, true); } else {
+                                var first = show('', false);
+                                var mine = asked;
+                                var forWhich = target;
+                                first.then(function () { if (asked === mine && folders.open && target === forWhich) { show(start, true); } });
+                            }
                         });
                     });
                 })();

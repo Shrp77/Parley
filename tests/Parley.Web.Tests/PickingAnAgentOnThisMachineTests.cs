@@ -173,6 +173,11 @@ public sealed class PickingAnAgentOnThisMachineTests : IDisposable
     {
         // Two agents whose folders are on a share: the folder holding both names another machine, and looking it up would
         // offer the person's credentials there. TEST-NET never routes, so a lookup that slipped through shows as a wait.
+        // Only Windows reads //host/share as another machine: elsewhere it is a local folder that is not there, so a
+        // missing guard would pass unseen. The guard's text rule is held on every platform by
+        // NoPathIsLookedUpOnAnotherMachineTests.
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Only Windows looks a //host/share path up on another machine.");
+
         var registry = new JsonObject
         {
             ["agents"] = new JsonObject

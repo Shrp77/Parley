@@ -125,6 +125,9 @@ public sealed class IncludeManyModel(BrokerDirectory directory, EnrolmentRuns ru
         Picks = [.. names.Select(name => Resolve(name, registered))];
     }
 
+    /// <summary>Why an agent whose name another entry shares is not taken by name.</summary>
+    private const string SharedName = "More than one agent on this machine has that name. Include it from its own page.";
+
     /// <summary>Whether one ticked name can be included in the project chosen, by this machine's registry alone.</summary>
     private IncludePick Resolve(string name, IReadOnlyList<RegisteredAgent> registered)
     {
@@ -142,6 +145,11 @@ public sealed class IncludeManyModel(BrokerDirectory directory, EnrolmentRuns ru
             .Where(entry => string.Equals(entry.Name, agent.Role, StringComparison.Ordinal))
             .ToList();
 
+        if (found.Count > 0 && !EnrollCommand.NameIsUnique(registered, agent.Role))
+        {
+            return new IncludePick(name, null, SharedName);
+        }
+
         return found switch
         {
             [] => new IncludePick(name, null, "This machine's agent list has no agent of that name."),
@@ -150,7 +158,8 @@ public sealed class IncludeManyModel(BrokerDirectory directory, EnrolmentRuns ru
             [var one] when Found is not null && one.Projects.Contains(Found.Name.Value, StringComparer.Ordinal) =>
                 new IncludePick(name, one, $"It is already in {Found.Name.Value}."),
             [var one] => new IncludePick(name, one, null),
-            _ => new IncludePick(name, null, "More than one agent on this machine has that name. Include it from its own page."),
+            // Not reached: a name several entries share was refused above.
+            _ => new IncludePick(name, null, SharedName),
         };
     }
 }

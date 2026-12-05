@@ -83,18 +83,38 @@ public sealed record LocalAgent(AgentName Name, IReadOnlyList<string> Projects);
 /// <param name="Agent">Its entry in this machine's Agents registry.</param>
 /// <param name="Name">Its whole name, to tick; null when the Add page could not find it by name, so it is offered by its
 /// identity instead.</param>
-/// <param name="Folder">Its folder, written with this machine's one kind of slash.</param>
+/// <param name="Label">What it is called on screen, neutralised.</param>
+/// <param name="Folder">Its folder, written with this machine's one kind of slash and neutralised, for showing only.</param>
 /// <remarks>
 /// The Add page looks a ticked name up again in the registry and refuses a name two entries share, so a shared name, or one
-/// that is not a name, is never a box to tick: it links to the Enrol page by its identity, which tells the two apart.
+/// that is not a name, is never a box to tick: it links to the Enrol page by its identity, which tells the two apart. The
+/// label and folder come from a file on this machine that a hand edit can put anything in, so they are drawn neutralised.
 /// </remarks>
-public sealed record RegisterPick(RegisteredAgent Agent, AgentName? Name, string Folder);
+public sealed record RegisterPick(RegisteredAgent Agent, AgentName? Name, string Label, string Folder);
 
 /// <summary>A place the folder dialog offers to start from.</summary>
-/// <param name="Kind">What it is: <c>computer</c>, <c>home</c> or <c>repositories</c>, which the page draws an icon for.</param>
+/// <param name="Kind">What it is, one of <see cref="FolderPlaceKind"/>, which the page draws an icon for.</param>
 /// <param name="Name">What it is called on screen.</param>
 /// <param name="Path">The folder; empty for this computer's drives.</param>
 public sealed record FolderPlace(string Kind, string Name, string Path);
+
+/// <summary>The kinds of place the folder dialog offers, each drawn with its own icon.</summary>
+/// <remarks>One list, read by the handler that offers the places and the page that draws their icons, so the two agree.</remarks>
+public static class FolderPlaceKind
+{
+    /// <summary>This computer's drives, or its root.</summary>
+    public const string Computer = "computer";
+
+    /// <summary>The home folder of the account the console runs as.</summary>
+    public const string Home = "home";
+
+    /// <summary>The deepest folder holding every agent's folder on this machine.</summary>
+    public const string Repositories = "repositories";
+
+    /// <summary>The folder last chosen in this browser. Never sent by the console: the page adds it from what the browser
+    /// remembers, and it is looked up as a typed path is when chosen.</summary>
+    public const string Last = "last";
+}
 
 /// <summary>The agents grid: a line for each agent, and the projects that could not be read.</summary>
 /// <param name="Lines">The agents the filters leave in.</param>
@@ -395,6 +415,7 @@ public sealed class IndexModel(BrokerDirectory directory, SeatBook seats) : Page
         {
             // A console with no deployment root has no registry, so nothing is offered; the Enrol page says why.
             OnThisMachine = WebCatalogue.Path(directory) is { } registry ? EnrollCommand.Registered(registry) : [];
+            RegisterPicks = InProject is { } here ? PicksFor(OnThisMachine, here.Name.Value) : [];
         }
     }
 
@@ -403,15 +424,21 @@ public sealed class IndexModel(BrokerDirectory directory, SeatBook seats) : Page
 
     /// <summary>The agents on this machine that are not in the project this page is inside, for its Register dialog.</summary>
     /// <remarks>Empty on All Agents, which registers nothing.</remarks>
-    public IReadOnlyList<RegisterPick> RegisterPicks => InProject is { } here
-        ? [.. OnThisMachine
-            .Where(agent => agent.Row is not null && !agent.Projects.Contains(here.Name.Value, StringComparer.Ordinal))
-            .Select(agent => new RegisterPick(
-                agent,
-                OnThisMachine.Count(other => string.Equals(other.Name, agent.Name, StringComparison.Ordinal)) == 1
-                    && MachineName.TryNameHere(agent.Name, out var name) ? name : null,
-                OneKindOfSlash(agent.Row!.Workspace)))]
-        : [];
+    public IReadOnlyList<RegisterPick> RegisterPicks { get; private set; } = [];
+
+    /// <summary>What the Register dialog offers, by the rule every surface offers agents by.</summary>
+    /// <param name="registered">This machine's registry.</param>
+    /// <param name="project">The project the page is inside.</param>
+    /// <returns>A pick for each agent offered.</returns>
+    private static List<RegisterPick> PicksFor(IReadOnlyList<RegisteredAgent> registered, string project) =>
+        [.. EnrollCommand.Offered(registered, project).Select(offered =>
+        {
+            var agent = offered.Agent;
+            AgentName? name = offered.UniqueName && MachineName.TryNameHere(agent.Name, out var whole) ? whole : null;
+            var label = name?.Role ?? HistoryText.Neutralised(agent.Name ?? agent.Identity.ToString());
+
+            return new RegisterPick(agent, name, label, HistoryText.Neutralised(OneKindOfSlash(agent.Row!.Workspace)));
+        })];
 
     /// <summary>A path with this machine's own separator throughout.</summary>
     /// <remarks>A registry written by hand, or on another platform's habits, may mix the two, and a list mixing them reads as
@@ -581,7 +608,8 @@ public sealed class IndexModel(BrokerDirectory directory, SeatBook seats) : Page
             var folders = Directory.EnumerateDirectories(here, "*", options)
                 .Select(full => new
                 {
-                    name = Path.GetFileName(full),
+                    // Drawn by the page as the folder's name, so neutralised; the path sent back is kept as it is.
+                    name = HistoryText.Neutralised(Path.GetFileName(full)),
                     full,
                     // A child, or its .git, that is a link off this machine is listed and never looked into.
                     repo = LocalOpen.Entry(Path.Combine(full, ".git")) == LocalOpenStatus.Opened,
@@ -631,20 +659,20 @@ public sealed class IndexModel(BrokerDirectory directory, SeatBook seats) : Page
     /// </remarks>
     private List<FolderPlace> FolderPlaces()
     {
-        var places = new List<FolderPlace> { new("computer", "This computer", string.Empty) };
+        var places = new List<FolderPlace> { new(FolderPlaceKind.Computer, "This computer", string.Empty) };
 
         void Offer(string kind, string name, string? folder)
         {
-            if (folder is { Length: > 0 } && RefusalFor(folder) is null && Directory.Exists(folder))
+            if (folder is { Length: > 0 } && RefusalFor(folder) is null && LocalOpen.Entry(folder) == LocalOpenStatus.Opened)
             {
                 places.Add(new FolderPlace(kind, name, folder));
             }
         }
 
-        Offer("home", "Home", Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
+        Offer(FolderPlaceKind.Home, "Home", Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
 
         var registered = WebCatalogue.Path(directory) is { } registry ? EnrollCommand.Registered(registry) : [];
-        Offer("repositories", "Repositories", CommonParent(registered
+        Offer(FolderPlaceKind.Repositories, "Repositories", CommonParent(registered
             .Where(agent => agent.Row is not null)
             .Select(agent => OneKindOfSlash(agent.Row!.Workspace))));
 
