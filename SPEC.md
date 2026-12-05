@@ -3651,6 +3651,24 @@ is shown only when the person asks for it, up to 256 MiB (`large=true`), the mos
 surface's, never the broker's. What remains: a flaw in the browser's own image decoder, including one an image crafted to
 expand to an enormous size could reach under that bound.
 
+**An operator surface shows a placed `.md` or `.txt` file in its conversation, and that is a third recorded reduction in
+the control.** A person on a phone or a tablet should read what an agent placed where it was placed, rather than open it
+on the broker's machine. A surface reads the file through `read_shared_file` (§10.2), which records nothing, only from the
+conversation it is showing and only for a name ending `.md` or `.txt`, and shows a file of up to 1 MiB; a larger one is
+not read to be shown and is offered as a download. What still holds: a model that reads the file reads any instructions
+in it, and showing it to the person changes nothing about that. What is new: another participant's text reaches the
+person's browser, and a Markdown file can show images. What answers it: the file is never served to the browser as a
+document. A surface draws it as markup of its own: a Markdown file as a message is drawn, so raw HTML stays words and
+only `http` and `https` links are links, and a text file as numbered lines; every character that could break, hide or
+reorder a line becomes a space, one for one. An image the Markdown names by a bare name, such as `flow.png` or
+`./flow.png`, is shown when its own conversation holds an image placed under that name, served as any placed image is
+(above); anything else it names, an address of any scheme, a path with a folder or a name the conversation does not
+hold, is shown as a note and never fetched. A download, of the file alone or as a zip with the images it shows, is an
+attachment, typed as text or a zip, with content sniffing off and the same policy as an image; each image in a zip is
+read the same way and checked as an image is, and a zip holds at most 256 MiB. A surface on the broker's machine may
+also open the file there, as its files view does. What remains: a person who downloads a file and opens it in another
+program meets whatever that program does with it.
+
 **A placement is renamed rather than refused for its characters.** The broker replaces each character
 outside the set with `_`, one for one — a character outside the Basic Multilingual Plane is one
 character and becomes one `_` — and places the file under that spelling: `Meeting notes v2.md` is

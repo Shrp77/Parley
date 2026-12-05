@@ -204,8 +204,9 @@ public sealed class ImagesInTheConversationTests : IDisposable
         Assert.Contains("#f-MOCKUP.PNG\"", body, StringComparison.Ordinal);
         Assert.Contains("loading=\"lazy\"", body, StringComparison.Ordinal);
 
-        // Listing reads no file's bytes: thumbnails are fetched by the browser, one at a time, as they come into view.
-        Assert.Empty(_console.Broker.Read);
+        // Listing reads no image's bytes: thumbnails are fetched by the browser, one at a time, as they come into view. A
+        // text file is read once, for its tile's first line (TextGlimpses).
+        Assert.DoesNotContain(_console.Broker.Read, r => ImageSignature.IsImageName(r.Name));
     }
 
     [Fact]
