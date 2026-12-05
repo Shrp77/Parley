@@ -1,0 +1,44 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace Orders.Pricing;
+
+/// <summary>The prices a basket had at the moment it was checked out.</summary>
+/// <remarks>
+/// Kept beside the order so a later change to the price list never changes what the
+/// customer was charged. Each line is rounded on its own, then the lines are summed.
+/// </remarks>
+public sealed record PriceSnapshot(
+    Guid BasketId,
+    DateTimeOffset TakenUtc,
+    string Currency,
+    IReadOnlyList<SnapshotLine> Lines)
+{
+    /// <summary>The total the customer pays, in minor units (pence, cents).</summary>
+    public long TotalMinor => Lines.Sum(line => line.TotalMinor);
+
+    /// <summary>Takes a snapshot of a basket against the current price list.</summary>
+    public static PriceSnapshot Take(Basket basket, IPriceList prices, TimeProvider clock)
+    {
+        ArgumentNullException.ThrowIfNull(basket);
+        ArgumentNullException.ThrowIfNull(prices);
+
+        var lines = basket.Lines
+            .Select(line => new SnapshotLine(
+                line.Sku,
+                line.Quantity,
+                prices.UnitPrice(line.Sku),
+                RoundLine(prices.UnitPrice(line.Sku) * line.Quantity)))
+            .ToList();
+
+        return new PriceSnapshot(basket.Id, clock.GetUtcNow(), prices.Currency, lines);
+    }
+
+    /// <summary>Rounds one line half away from zero, to whole minor units.</summary>
+    private static long RoundLine(decimal exact) =>
+        (long)Math.Round(exact, 0, MidpointRounding.AwayFromZero);
+}
+
+/// <summary>One line of a snapshot: what was bought, at what price.</summary>
+public sealed record SnapshotLine(string Sku, int Quantity, decimal UnitPrice, long TotalMinor);

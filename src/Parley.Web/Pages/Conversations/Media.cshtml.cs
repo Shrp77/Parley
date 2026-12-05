@@ -45,6 +45,9 @@ public sealed class MediaModel(BrokerDirectory directory) : PageModel
     /// <summary>Its other files, newest first.</summary>
     public IReadOnlyList<SharedFile> Others { get; private set; } = [];
 
+    /// <summary>What each placed text file's tile says (<see cref="TextGlimpses"/>).</summary>
+    public TextTiles Tiles { get; private set; } = TextTiles.None;
+
     /// <summary>Why the files could not be read, or <see langword="null"/>.</summary>
     public string? Problem { get; private set; }
 
@@ -63,6 +66,8 @@ public sealed class MediaModel(BrokerDirectory directory) : PageModel
 
         (Images, Others) = Placements.Media(read.Value ?? []);
         Problem = read.Problem;
+
+        Tiles = await TextGlimpses.ForPageAsync(HttpContext, directory, project, Id!, read.Value ?? []).ConfigureAwait(false);
 
         return Page();
     }

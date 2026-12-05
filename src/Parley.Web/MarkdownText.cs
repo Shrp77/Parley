@@ -5,6 +5,7 @@ using Markdig.Syntax;
 using Markdig.Syntax.Inlines;
 using Microsoft.AspNetCore.Html;
 using Parley.Client.Rendering;
+using Parley.Core;
 
 namespace Parley.Web;
 
@@ -25,7 +26,8 @@ namespace Parley.Web;
 /// </para>
 /// <para>
 /// <b>An image is never fetched.</b> Loading one would tell whoever holds that address when this page was read, with no
-/// act by the reader, so it becomes a link to follow by choice.
+/// act by the reader, so it becomes a link to follow by choice. A placed Markdown file (<see cref="RenderFile"/>) is the
+/// one exception, and only for an image its own conversation holds, served by this console.
 /// </para>
 /// <para>
 /// <b>A reference to an exchange becomes a button</b> (spec 036, FR-020): <c>exchange #351</c>, in the one form
@@ -60,18 +62,117 @@ public static class MarkdownText
     /// Text the parser refuses, such as nesting too deep to walk, is shown as plain encoded words. The words matter more
     /// than their formatting, and a message must not be able to take down the page that shows it.
     /// </remarks>
-    public static IHtmlContent Render(string? text)
+    public static IHtmlContent Render(string? text) => Render(text, MaxFormatted, placed: null);
+
+    /// <summary>The most characters of a placed file that are formatted; a longer one is shown as the words it was written as.</summary>
+    /// <remarks>
+    /// Higher than <see cref="MaxFormatted"/> because a file is formatted once, when the person opens it, never again every
+    /// few seconds as a followed transcript is. Still bounded, for the same worse than linear parse: a crafted 64,000 took
+    /// under a second, where 256,000 took eleven.
+    /// </remarks>
+    public const int MaxFormattedFile = 64_000;
+
+    /// <summary>Formats a placed Markdown file as a message is, showing the images it names that its conversation holds.</summary>
+    /// <param name="text">The file's text, already decoded and neutralised.</param>
+    /// <param name="placed">
+    /// Finds a placed image in the file's own conversation by a bare name, returning <see langword="null"/> when the
+    /// conversation holds no image by that name.
+    /// </param>
+    /// <returns>Markup safe to write to the page.</returns>
+    /// <remarks>
+    /// <para>
+    /// <b>The recorded reduction for a placed text file (SPEC.md §9.5) is answered here.</b> Everything a message may not do,
+    /// a file may not do: raw HTML stays words and only http and https links are links. The one thing added is an image
+    /// whose reference is a bare name (<see cref="BareImageName"/>) that <paramref name="placed"/> finds, drawn from the
+    /// address it gives, which is the console's own image route. Any other image, a remote address of any scheme, a path
+    /// with a folder or a name this conversation does not hold, becomes a note saying it was not loaded, and is never
+    /// fetched or linked.
+    /// </para>
+    /// <para>
+    /// References to exchanges stay words: a file is not a message in this conversation, so its numbers name nothing here.
+    /// </para>
+    /// </remarks>
+    public static IHtmlContent RenderFile(string? text, Func<string, PlacedImage?> placed)
+    {
+        ArgumentNullException.ThrowIfNull(placed);
+
+        return Render(text, MaxFormattedFile, placed);
+    }
+
+    /// <summary>The bare names of the images a placed Markdown file refers to, each once, in the order first named.</summary>
+    /// <param name="text">The file's text, already decoded and neutralised.</param>
+    /// <returns>The names; none for a file too long to format, whose images are not shown.</returns>
+    /// <remarks>Read by the same parse <see cref="RenderFile"/> draws, so what is counted and zipped is what is shown.</remarks>
+    public static IReadOnlyList<string> ImageReferences(string? text)
+    {
+        if (string.IsNullOrEmpty(text) || text.Length > MaxFormattedFile)
+        {
+            return [];
+        }
+
+        try
+        {
+            var names = new List<string>();
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (var link in Markdown.Parse(text, Pipeline).Descendants<LinkInline>())
+            {
+                if (link.IsImage && BareImageName(link.Url) is { } name && seen.Add(name))
+                {
+                    names.Add(name);
+                }
+            }
+
+            return names;
+        }
+        catch (Exception failure) when (failure is InvalidOperationException or ArgumentException or IndexOutOfRangeException or NullReferenceException)
+        {
+            return [];
+        }
+    }
+
+    /// <summary>The placed file's name an image reference gives, when it gives one and nothing else.</summary>
+    /// <param name="reference">The reference as written, such as <c>flow.png</c> or <c>./flow.png</c>.</param>
+    /// <returns>The name, or <see langword="null"/> for anything else.</returns>
+    /// <remarks>
+    /// A name, not an address: no scheme, no folder, no <c>..</c>, and nothing outside the characters a placed file's name
+    /// is made of (<see cref="SharedFileName"/>), with an image's extension. One leading <c>./</c> is allowed because it
+    /// means the same file. Nothing is decoded, so <c>%2F</c> is refused rather than turned into a separator.
+    /// </remarks>
+    public static string? BareImageName(string? reference)
+    {
+        if (string.IsNullOrEmpty(reference))
+        {
+            return null;
+        }
+
+        var name = reference.StartsWith("./", StringComparison.Ordinal) ? reference[2..] : reference;
+
+        if (name.Contains('/', StringComparison.Ordinal)
+            || name.Contains('\\', StringComparison.Ordinal)
+            || name.Contains(':', StringComparison.Ordinal)
+            || name.Contains("..", StringComparison.Ordinal)
+            || !SharedFileName.TryCreate(name, out var valid)
+            || !ImageSignature.IsImageName(valid.Value))
+        {
+            return null;
+        }
+
+        return valid.Value;
+    }
+
+    private static IHtmlContent Render(string? text, int limit, Func<string, PlacedImage?>? placed)
     {
         if (string.IsNullOrEmpty(text))
         {
             return HtmlString.Empty;
         }
 
-        if (text.Length > MaxFormatted)
+        if (text.Length > limit)
         {
             return new HtmlContentBuilder()
                 .AppendHtml("<p><em>Too long to format, so shown as written.</em></p><pre>")
-                .Append(text)
+                .Append(Shown(text))
                 .AppendHtml("</pre>");
         }
 
@@ -79,8 +180,18 @@ public static class MarkdownText
         {
             var document = Markdown.Parse(text, Pipeline);
 
-            MakeSafe(document);
-            OpenReferences(document);
+            if (placed is null)
+            {
+                MakeSafe(document);
+                OpenReferences(document);
+            }
+            else
+            {
+                ShowPlaced(document, placed);
+                MakeSafe(document);
+            }
+
+            Neutralise(document);
 
             using var written = new StringWriter();
             var renderer = new HtmlRenderer(written);
@@ -93,9 +204,172 @@ public static class MarkdownText
         }
         catch (Exception failure) when (failure is InvalidOperationException or ArgumentException or IndexOutOfRangeException or NullReferenceException)
         {
-            return new HtmlContentBuilder().AppendHtml("<p>").Append(text).AppendHtml("</p>");
+            return new HtmlContentBuilder().AppendHtml("<p>").Append(Shown(text)).AppendHtml("</p>");
         }
     }
+
+    /// <summary>Puts each image of a placed file in its place: the image when its conversation holds it, a note when not.</summary>
+    /// <param name="document">The parsed file, before <see cref="MakeSafe"/>, which would make the images links.</param>
+    /// <param name="placed">Finds a placed image by a bare name.</param>
+    /// <remarks>
+    /// Every value written into the markup is encoded here: the address the finder gives, the name, and the words the
+    /// file gave the image. An image inside a link is drawn without the full-size control, so no link holds another.
+    /// </remarks>
+    private static void ShowPlaced(MarkdownDocument document, Func<string, PlacedImage?> placed)
+    {
+        foreach (var image in document.Descendants<LinkInline>().Where(link => link.IsImage).ToList())
+        {
+            var reference = image.GetDynamicUrl?.Invoke() ?? image.Url ?? string.Empty;
+            var words = Words(image);
+            var name = BareImageName(reference);
+            var found = name is null ? null : placed(name);
+
+            image.ReplaceBy(new HtmlInline(found switch
+            {
+                null => NotLoaded(words, name, reference),
+                { LargerThanShown: { } size } => NotShownUnasked(found, words, size),
+                _ => Figure(found, words, insideLink: HasLinkAbove(image)),
+            }), copyChildren: false);
+        }
+    }
+
+    private static string Figure(PlacedImage image, string words, bool insideLink)
+    {
+        var address = Encode(image.Address);
+        var name = Encode(image.Name);
+        var caption = Encode(image.Caption);
+        var alt = Encode(words.Length > 0 ? words : image.Name);
+
+        if (insideLink)
+        {
+            return $"<img class=\"fv-img-inline\" src=\"{address}\" alt=\"{alt}\" loading=\"lazy\" decoding=\"async\" />";
+        }
+
+        var said = words.Length > 0 ? Encode(words) + " · " : string.Empty;
+
+        return
+            $"<span class=\"fv-img\">" +
+            $"<a class=\"thumb fv-img-open\" href=\"{address}\" target=\"_blank\" rel=\"noopener\" data-full=\"{address}\" data-caption=\"{caption}\">" +
+            $"<img src=\"{address}\" alt=\"{alt}\" loading=\"lazy\" decoding=\"async\" /></a>" +
+            $"<span class=\"fv-img-caption\"><span>{said}<span class=\"fv-img-name\">{name}</span></span>" +
+            $"<a class=\"thumb fv-img-full\" href=\"{address}\" target=\"_blank\" rel=\"noopener\" data-full=\"{address}\" data-caption=\"{caption}\" " +
+            $"title=\"Show {name} full size\" aria-label=\"Show {name} full size\">{ExpandIcon}</a></span></span>";
+    }
+
+    private static string NotShownUnasked(PlacedImage image, string words, string size)
+    {
+        var said = Encode(words.Length > 0 ? words : "An image");
+
+        // As the transcript offers a placed image over the inline limit: by name, on the person's own request.
+        return $"<span class=\"fv-ref\">{NoImageIcon}<span><strong>{said}</strong> " +
+            $"<span class=\"fv-ref-why\">{Encode(image.Name)} is {Encode(size)}, larger than is shown here.</span> " +
+            $"<a href=\"{Encode(image.Address)}\" target=\"_blank\" rel=\"noopener\">Show it</a></span></span>";
+    }
+
+    private static string NotLoaded(string words, string? name, string reference)
+    {
+        var said = Encode(words.Length > 0 ? words : "An image");
+
+        // A bare name the conversation does not hold says so; anything else shows what it would have fetched, as words.
+        var why = name is not null
+            ? $"<span class=\"fv-ref-why\">{Encode(name)} isn't in this conversation</span>"
+            : $"<span class=\"fv-ref-why\">not loaded: not a file in this conversation</span><code>{Encode(reference)}</code>";
+
+        return $"<span class=\"fv-ref\">{NoImageIcon}<span><strong>{said}</strong> {why}</span></span>";
+    }
+
+    private static string Words(ContainerInline container) =>
+        string.Concat(container.Descendants<Inline>().Select(inline => inline switch
+        {
+            LiteralInline literal => literal.Content.ToString(),
+            CodeInline code => code.Content,
+            _ => string.Empty,
+        }));
+
+    /// <summary>Encodes a value for markup, after making it safe to show: an entity the parser decoded is a character again.</summary>
+    private static string Encode(string value) => System.Text.Encodings.Web.HtmlEncoder.Default.Encode(Shown(value));
+
+    /// <summary>Text made safe to show: every character that could break, hide or reorder a line a space, one for one.</summary>
+    private static string Shown(string value) => PlacedText.Neutralised(value);
+
+    /// <summary>Makes every piece of text the parser produced safe to show, after it has decoded entities.</summary>
+    /// <param name="document">The parsed text, after every other pass.</param>
+    /// <remarks>
+    /// Text is neutralised before it is parsed, but Markdown turns <c>&amp;#x202E;</c> into the character it names, so a
+    /// right-to-left override, an escape or an isolate written as an entity would reach the page. Each place the parser
+    /// keeps text is cleaned again here: plain text, decoded entities, code, code blocks and their info strings, and link
+    /// titles, and attributes the parser set from the text. Markup this console made (<see cref="HtmlInline"/>) is encoded as it is made, through <see cref="Encode"/>.
+    /// </remarks>
+    private static void Neutralise(MarkdownDocument document)
+    {
+        foreach (var literal in document.Descendants<LiteralInline>())
+        {
+            literal.Content = new Markdig.Helpers.StringSlice(Shown(literal.Content.ToString()));
+        }
+
+        foreach (var entity in document.Descendants<HtmlEntityInline>())
+        {
+            entity.Transcoded = new Markdig.Helpers.StringSlice(Shown(entity.Transcoded.ToString()));
+        }
+
+        foreach (var code in document.Descendants<CodeInline>())
+        {
+            code.Content = Shown(code.Content);
+        }
+
+        foreach (var link in document.Descendants<LinkInline>())
+        {
+            if (link.Title is { } title)
+            {
+                link.Title = Shown(title);
+            }
+        }
+
+        // Attributes the parser set from the text, such as a code block's language class.
+        foreach (var attributes in document.Descendants().Select(item => item.TryGetAttributes()).OfType<HtmlAttributes>())
+        {
+            attributes.Id = attributes.Id is null ? null : Shown(attributes.Id);
+
+            if (attributes.Classes is { } classes)
+            {
+                for (var i = 0; i < classes.Count; i++)
+                {
+                    classes[i] = Shown(classes[i]);
+                }
+            }
+
+            if (attributes.Properties is { } properties)
+            {
+                for (var i = 0; i < properties.Count; i++)
+                {
+                    properties[i] = new KeyValuePair<string, string?>(Shown(properties[i].Key), properties[i].Value is null ? null : Shown(properties[i].Value!));
+                }
+            }
+        }
+
+        foreach (var block in document.Descendants<CodeBlock>())
+        {
+            if (block is FencedCodeBlock { Info: { } info } fenced)
+            {
+                fenced.Info = Shown(info);
+            }
+
+            var lines = block.Lines.Lines;
+
+            for (var i = 0; i < block.Lines.Count; i++)
+            {
+                lines[i].Slice = new Markdig.Helpers.StringSlice(Shown(lines[i].Slice.ToString()));
+            }
+        }
+    }
+
+    private const string ExpandIcon =
+        "<svg class=\"svgi\" viewBox=\"0 -960 960 960\" width=\"18\" height=\"18\" aria-hidden=\"true\" focusable=\"false\">" +
+        "<path fill=\"currentColor\" d=\"" + FileIcons.Expand + "\"/></svg>";
+
+    private const string NoImageIcon =
+        "<svg class=\"svgi\" viewBox=\"0 -960 960 960\" width=\"22\" height=\"22\" aria-hidden=\"true\" focusable=\"false\">" +
+        "<path fill=\"currentColor\" d=\"" + FileIcons.NotShown + "\"/></svg>";
 
     private static void MakeSafe(MarkdownDocument document)
     {

@@ -97,6 +97,11 @@ public sealed class SetupSurfaceTests
 
                 // One agent that was enrolled and did not register, with why. `EnrolmentOutcome` lists them.
                 "NotStarted",
+
+                // One agent a surface offers to include in a project, and whether its name is the only one of its kind on
+                // this machine. One rule offers agents for the terminal, the web console and the web console's IncludeMany,
+                // so a box is never offered that the page it leads to would refuse.
+                "OfferedAgent",
                 // **The only thing that makes an accepted ownership line reach anybody.** The
                 // broker's `owns` is filled from the attach, which carries this machine's Agents registry's
                 // line, and no operation writes it, so `record_ownership` stores a decision and this puts it

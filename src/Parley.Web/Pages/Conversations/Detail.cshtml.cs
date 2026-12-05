@@ -40,6 +40,9 @@ public sealed class DetailModel(BrokerDirectory directory, SeatBook seats, Parle
     /// <summary>The files placed in it, oldest first, which the transcript draws where they were placed (SPEC.md §9.5).</summary>
     public IReadOnlyList<SharedFile> Files { get; private set; } = [];
 
+    /// <summary>What each placed text file's tile says (<see cref="TextGlimpses"/>).</summary>
+    public TextTiles Tiles { get; private set; } = TextTiles.None;
+
     /// <summary>What is left of it, when an operator destroyed it.</summary>
     /// <remarks>
     /// Null for every conversation that still exists, and for an identifier that never named one.
@@ -999,6 +1002,10 @@ public sealed class DetailModel(BrokerDirectory directory, SeatBook seats, Parle
                 .ConfigureAwait(false);
 
             Files = read.Value.Destroyed is null ? placed.Value ?? [] : [];
+
+            // Read here, the follow's path too, so a preview that was not read on one draw appears on the next.
+            Tiles = await TextGlimpses.ForPageAsync(HttpContext, directory, project, id, Files).ConfigureAwait(false);
+
             NotInIt = Parley.Client.Rendering.RoomRoster.NotInIt(roll.Value, Participants, PersonSeat.On(project.Name));
 
             // **What each participant is doing, from the same derivation as the terminal's room**:

@@ -243,9 +243,17 @@ message arrives, it follows. If you are reading earlier and a long message arriv
 where you are and offers a **New message** button.
 
 An image placed in the conversation shows where it was placed, as a thumbnail. Click it to see it
-full size. An image over 20 MiB shows as a tile with its size until you ask for it. Other files
-show as a card. **Media** lists a conversation's images as a grid and its other files as a list,
-newest first.
+full size. An image over 20 MiB shows as a tile with its size until you ask for it.
+
+A `.md` or `.txt` file shows as a card with its name, its size and its first line. Tap it to read it
+right there, on any device, without leaving the conversation. A Markdown file is formatted like a
+message, and shows the images it names that were placed in the same conversation. A text file shows
+with line numbers. Each has **Copy text** (where the browser keeps the clipboard from a page opened
+by its plain `http` address, it selects the words for you to copy) and **Download**; a Markdown file with images also offers
+**Download with images (.zip)**. When the console runs on the broker's machine, **Open on this
+computer** opens the file in its own app. A file over 1 MiB is not shown: its card says so and
+offers the download. Tap outside the file, or press Escape, to close it. **Media** lists a
+conversation's images as a grid and its other files as a list, newest first.
 
 In the box, each agent on the To line is a chip. Its **x** takes that agent off the To line.
 

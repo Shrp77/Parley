@@ -44,7 +44,7 @@ else if (Model.Messages.Count == 0)
             @foreach (var file in Model.Files)
             {
                 <li class="placed" id="@Parley.Web.Pages.Conversations.MediaModel.Anchor(file)" data-agent="@Parley.Client.Files.Placements.Placer(file)" data-to="">
-                    <partial name="_Placed" model="new Parley.Web.Pages.Conversations.PlacedItem(file, Model.Project, Model.Id!)" />
+                    <partial name="_Placed" model="new Parley.Web.Pages.Conversations.PlacedItem(file, Model.Project, Model.Id!, Tile: Model.Tiles.For(file))" />
                 </li>
             }
         </ol>
@@ -100,7 +100,7 @@ else
                     <li class="day">@TimeZoneInfo.ConvertTime(file.PlacedUtc, TimeZoneInfo.Local).ToString("dddd, d MMMM yyyy")</li>
                 }
                 <li class="placed" id="@Parley.Web.Pages.Conversations.MediaModel.Anchor(file)" data-agent="@Parley.Client.Files.Placements.Placer(file)" data-to="">
-                    <partial name="_Placed" model="new Parley.Web.Pages.Conversations.PlacedItem(file, Model.Project, Model.Id!)" />
+                    <partial name="_Placed" model="new Parley.Web.Pages.Conversations.PlacedItem(file, Model.Project, Model.Id!, Tile: Model.Tiles.For(file))" />
                 </li>
             }
             var on = DateOnly.FromDateTime(
@@ -225,7 +225,7 @@ else
                 <li class="day">@TimeZoneInfo.ConvertTime(file.PlacedUtc, TimeZoneInfo.Local).ToString("dddd, d MMMM yyyy")</li>
             }
             <li class="placed" id="@Parley.Web.Pages.Conversations.MediaModel.Anchor(file)" data-agent="@Parley.Client.Files.Placements.Placer(file)" data-to="">
-                <partial name="_Placed" model="new Parley.Web.Pages.Conversations.PlacedItem(file, Model.Project, Model.Id!)" />
+                <partial name="_Placed" model="new Parley.Web.Pages.Conversations.PlacedItem(file, Model.Project, Model.Id!, Tile: Model.Tiles.For(file))" />
             </li>
         }
         @* Until its answer arrives, when the next read draws that in its place. *@

@@ -652,6 +652,12 @@ button.danger, .button.danger { --md-btn-container: transparent; --md-btn-conten
 button.danger.act, .button.danger.act { --md-btn-container: var(--md-sys-color-error); --md-btn-content: var(--md-sys-color-on-error); --md-btn-outline: transparent; }
 
 /* An icon button: 40px round, the glyph in on-surface-variant, a state layer and no container. */
+.icon-btn {
+    display: inline-grid; place-items: center; flex: none;
+    width: 2.5rem; height: 2.5rem; min-height: 0; padding: 0; border: 0; border-radius: 50%;
+    background: transparent; color: var(--md-sys-color-on-surface-variant); box-shadow: none !important;
+}
+.icon-btn:disabled { background: none; color: color-mix(in srgb, var(--md-sys-color-on-surface) 30%, transparent); }
 
 /* Material 3's focus indicator: 3px of the secondary colour, 2px out, on everything that takes focus. */
 :focus-visible { outline: 3px solid var(--md-sys-color-secondary); outline-offset: 2px; }
@@ -2611,23 +2617,6 @@ table.registry { display: table; width: 100%; }
 .bg-description { margin: 0.2rem 0 0.2rem; }
 .bg-pages { display: flex; gap: 1rem; margin-top: 0.5rem; }
 
-/* Wherever the agents grid is cards (a phone, or a grid too narrow for its columns). */
-@container dgrid (max-width: 46rem) {
-    /* An agent's card: its box, then its name with its state's badge at the right on the first line, its machine and
-       projects under it, each in the same place on every card. The state's words are the badge's tooltip and stay for a
-       screen reader. */
-    .dgrid[data-load="agents"] .dgrid-line { display: grid; grid-template-columns: 2rem auto minmax(0, 1fr) auto; align-items: center; gap: 0.35rem 0.75rem; }
-    .dgrid[data-load="agents"] .dgrid-line > :nth-child(1) { grid-column: 1; grid-row: 1 / 3; align-self: start; }
-    .dgrid[data-load="agents"] .dgrid-line > :nth-child(2) { grid-column: 2 / 4; grid-row: 1; }
-    .dgrid[data-load="agents"] .dgrid-line > :nth-child(5) { grid-column: 4; grid-row: 1; justify-self: end; }
-    .dgrid[data-load="agents"] .dgrid-line > :nth-child(3) { grid-column: 2; grid-row: 2; padding-left: 2.1rem; font-size: 0.85rem; color: var(--ink-soft); }
-    .dgrid[data-load="agents"] .dgrid-line > :nth-child(4) { grid-column: 3 / 5; grid-row: 2; }
-    /* The project's Agents grid: the coordinator's check on a line of its own, with its word, under the projects. */
-    .dgrid[data-load="agents"] .dgrid-line > :nth-child(6) { grid-column: 2 / 5; grid-row: 3; padding-left: 2.1rem; }
-    .dgrid[data-load="agents"] .coordinator-cell:has(button)::after { content: "Coordinator"; margin-left: 0.5rem; font-size: 0.85rem; color: var(--ink-soft); }
-    .dgrid[data-load="agents"] .state-words { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-}
-
 /* On a phone the bar's count takes its own line and the three buttons share the next. */
 @media (max-width: 37.49rem) {
     .pick-bar .pick-count { flex-basis: 100%; }
@@ -2727,11 +2716,6 @@ table.registry { display: table; width: 100%; }
 .include-many-list .path { font-family: var(--md-ref-typeface-mono); font-size: 0.85rem; overflow-wrap: anywhere; }
 .start-none ul { margin-bottom: 0.75rem; }
 
-/* A project's Register panel: the agents on this machine not in it yet. */
-.pick-agent .path { font-family: var(--md-ref-typeface-mono); font-size: 0.85rem; color: var(--ink-soft); overflow-wrap: anywhere; }
-.pick-agent h3 { margin: 0 0 0.5rem; font: var(--md-sys-typescale-title-small); }
-.pick-agent ul { display: grid; gap: 0.4rem; margin: 0 0 0.75rem; padding: 0; list-style: none; }
-.pick-agent li { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.6rem; background: none; border: 0; padding: 0; }
 
 
 /* ---- The message box's handle and its recipients (feature 042) --------------------------------------------------------
@@ -3021,3 +3005,422 @@ form.mark-done .composer-note { margin: 0; color: inherit; opacity: 0.85; }
 .check-merge h3 { margin: 0; }
 .check-merge pre { white-space: pre-wrap; max-height: 20rem; overflow: auto; }
 .check-standing { margin: 0.5rem 0 1rem; }
+
+/* ---- The Agents grid: one line an agent where there is room (the owner's approved mockups, request 115) -----------------
+   Its own container, so the general `@container dgrid` collapse into cards does not reach it: on an upright tablet beside
+   the menu it keeps a line an agent. Its columns live here rather than in the page, so a container query can change them;
+   a project's grid has the Coordinator column (data-coordinated) and All Agents has not. A state is its badge alone, its
+   words the tooltip and kept for a screen reader, until the grid is wide enough to show them. */
+.svg-icon { flex: none; vertical-align: middle; }
+.dgrid[data-load="agents"] { container: agents / inline-size; }
+.dgrid[data-load="agents"] .dgrid-inner { min-width: 0; }
+.dgrid[data-load="agents"] .dgrid-head,
+.dgrid[data-load="agents"] .dgrid-line {
+    --cols: 2.25rem minmax(8rem, 1.4fr) minmax(5.5rem, 0.8fr) minmax(6rem, 1.5fr) 2.5rem;
+    grid-template-columns: var(--cols);
+    gap: 0.6rem;
+    align-items: center;
+}
+/* The narrowest a line may be is under the 36rem the cards take over below (35rem with the Coordinator column: tracks,
+   gaps and the line's padding), so no width between scrolls sideways. */
+.dgrid[data-load="agents"][data-coordinated] :is(.dgrid-head, .dgrid-line) { --cols: 2.25rem minmax(8rem, 1.4fr) minmax(5.5rem, 0.8fr) minmax(6rem, 1.5fr) 2.5rem 5.5rem; }
+.dgrid[data-load="agents"] .dgrid-line { min-height: 3.5rem; padding-block: 0.4rem; }
+/* A name never wraps: it is cut with an ellipsis, and its title carries the whole name. */
+.dgrid[data-load="agents"] .dgrid-line > :nth-child(2) { display: flex; align-items: center; min-width: 0; white-space: nowrap; }
+.dgrid[data-load="agents"] .dgrid-line > :nth-child(2) .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.dgrid[data-load="agents"] .dgrid-line > :nth-child(3) { color: var(--md-sys-color-on-surface-variant); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dgrid[data-load="agents"] .dgrid-line > :nth-child(4) { overflow-wrap: normal; }
+.dgrid[data-load="agents"] .project-chip { margin-block: 0.1rem; overflow-wrap: normal; word-break: normal; white-space: nowrap; }
+.dgrid[data-load="agents"] .state-cell { justify-self: center; }
+.dgrid[data-load="agents"] .dgrid-head > :nth-child(5) { text-align: center; }
+.dgrid[data-load="agents"] .coordinator-cell, .dgrid[data-load="agents"] .dgrid-head > :nth-child(6) { justify-self: center; text-align: center; }
+.dgrid[data-load="agents"] .state-words { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+@container agents (min-width: 56rem) {
+    .dgrid[data-load="agents"] :is(.dgrid-head, .dgrid-line) { --cols: 2.25rem minmax(10rem, 1.6fr) minmax(7rem, 0.8fr) minmax(8rem, 1.4fr) minmax(9rem, 1.2fr); }
+    .dgrid[data-load="agents"][data-coordinated] :is(.dgrid-head, .dgrid-line) { --cols: 2.25rem minmax(10rem, 1.6fr) minmax(7rem, 0.8fr) minmax(8rem, 1.4fr) 9rem 6.5rem; }
+    .dgrid[data-load="agents"] .state-cell { justify-self: stretch; }
+    .dgrid[data-load="agents"] .dgrid-head > :nth-child(5) { text-align: left; }
+    .dgrid[data-load="agents"] .state-words { position: static; width: auto; height: auto; overflow: hidden; clip-path: none; text-overflow: ellipsis; }
+}
+
+/* A phone: a two-line card. Line 1 the tick, badge and name, the state, and on a project's grid the coordinator's check;
+   line 2 the machine and the projects. */
+@container agents (max-width: 36rem) {
+    .dgrid[data-load="agents"] .dgrid-head { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+    .dgrid[data-load="agents"] .dgrid-line { display: grid; grid-template-columns: 2rem auto minmax(0, 1fr) auto; gap: 0.2rem 0.6rem; padding: 0.65rem 0.75rem 0.65rem 0.9rem; }
+    .dgrid[data-load="agents"][data-coordinated] .dgrid-line { grid-template-columns: 2rem auto minmax(0, 1fr) auto auto; }
+    .dgrid[data-load="agents"] .dgrid-line > :nth-child(1) { grid-column: 1; grid-row: 1; flex: none; }
+    .dgrid[data-load="agents"] .dgrid-line > :nth-child(2) { grid-column: 2 / 4; grid-row: 1; }
+    .dgrid[data-load="agents"] .dgrid-line > :nth-child(5) { grid-column: 4; grid-row: 1; }
+    .dgrid[data-load="agents"] .dgrid-line > :nth-child(6) { grid-column: 5; grid-row: 1; }
+    .dgrid[data-load="agents"] .dgrid-line > :nth-child(3) { grid-column: 2; grid-row: 2; padding-left: 2.1rem; font-size: 0.85rem; }
+    .dgrid[data-load="agents"] .dgrid-line > :nth-child(4) { grid-column: 3 / -1; grid-row: 2; }
+    /* Beside a menu the grid scrolls inside its view, under no column heads. */
+    @media (min-width: 37.5rem) { .dgrid[data-load="agents"] details.dgrid-row[open] > summary { top: 0; } }
+    .dgrid[data-load="agents"] .dgrid-detail { padding: 0.4rem 1rem 1rem; }
+    .dgrid[data-load="agents"] .dgrid-detail .facts { grid-template-columns: minmax(0, 1fr); gap: 0 1rem; }
+    .dgrid[data-load="agents"] .dgrid-detail .facts dd + dt { margin-top: 0.5rem; }
+}
+
+/* ---- A project's Register dialog and the folder dialog (request 115) ----------------------------------------------------
+   The Register body is drawn in the rail's panel and moved into its dialog by script, so its rules hold in both; without
+   script the tabs are not drawn and both ways show one under the other in the panel. */
+.register-dialog, .folder-dialog { display: none; padding: 0; overflow: hidden; flex-direction: column; }
+.register-dialog[open], .folder-dialog[open] { display: flex; }
+.register-dialog { width: min(52rem, 94vw); height: min(46rem, 90dvh); }
+.folder-dialog { width: min(46rem, 94vw); height: min(38rem, 86dvh); background: var(--md-sys-color-surface-container); }
+/* What the script shows, and the tab panel not chosen: each has a display of its own that would outrank the attribute. */
+.register-body :is([role="tabpanel"], .dlg-tabs, .pick-tools, .browse-button)[hidden] { display: none; }
+.register-dialog .register-body { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
+
+.dlg-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; padding: 1.25rem 1rem 0.5rem 1.5rem; }
+.dlg-head h2 { margin: 0 !important; }
+.dlg-sub { margin: 0.25rem 0 0; color: var(--md-sys-color-on-surface-variant); font: var(--md-sys-typescale-body-medium); }
+.dlg-actions { display: flex; align-items: center; justify-content: flex-end; gap: 0.5rem; margin: 0; }
+.dlg-actions button { display: inline-flex; align-items: center; gap: 0.4rem; margin: 0; }
+/* A text button is flat: the console's elevation rule lifts every button but the quiet ones. */
+.register-body button.text, .folder-dialog button.text { box-shadow: none; }
+
+/* Material 3 primary tabs: label-large, the selected one in primary with a 3px rounded indicator under its text. */
+.dlg-tabs { display: flex; padding: 0 1rem; border-bottom: 1px solid var(--md-sys-color-outline-variant); }
+.dlg-tabs [role="tab"] {
+    position: relative; flex: 0 0 auto; min-height: 3rem; padding: 0 1rem; margin: 0;
+    border: 0; border-radius: 0; background: transparent; box-shadow: none;
+    font: var(--md-sys-typescale-title-small); color: var(--md-sys-color-on-surface-variant);
+    display: inline-flex; align-items: center; gap: 0.5rem;
+}
+.dlg-tabs [role="tab"][aria-selected="true"] { color: var(--md-sys-color-primary); }
+.dlg-tabs [role="tab"][aria-selected="true"]::after {
+    content: ""; position: absolute; left: 1rem; right: 1rem; bottom: 0; height: 3px;
+    border-radius: 3px 3px 0 0; background: var(--md-sys-color-primary);
+}
+.tab-count {
+    min-width: 1.5rem; padding: 0 0.4rem; border-radius: var(--md-sys-shape-corner-full);
+    background: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container);
+    font: var(--md-sys-typescale-label-medium); line-height: 1.25rem; text-align: center;
+}
+
+/* The panel's form rules (a wrapping row) are not these panels'. */
+.register-body .dlg-panel { display: flex; flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: 0; min-height: 0; margin: 0; padding: 0; background: none; border: 0; border-radius: 0; box-shadow: none; }
+.register-dialog .dlg-panel { flex: 1 1 auto; }
+.dlg-lead { margin: 0; padding: 1rem 1.5rem 0.5rem; color: var(--md-sys-color-on-surface-variant); font: var(--md-sys-typescale-body-medium); }
+.act-panel .register-body .dlg-lead { padding-inline: 0; }
+
+/* On this machine: a list to tick. */
+.pick-tools { display: flex; align-items: center; gap: 0.75rem 1rem; padding: 0.5rem 1.5rem 0.75rem; flex-wrap: wrap; }
+.check-all { display: inline-flex; align-items: center; gap: 0.75rem; font: var(--md-sys-typescale-label-large); padding-left: 0.6rem; min-height: 2.5rem; }
+.search-box {
+    flex: 1 1 14rem; display: flex; align-items: center; gap: 0.5rem; min-height: 2.75rem; padding: 0 1rem;
+    border-radius: var(--md-sys-shape-corner-full); background: var(--md-sys-color-surface-container-highest);
+    color: var(--md-sys-color-on-surface-variant);
+}
+.search-box input { flex: 1 1 auto; min-width: 0; border: 0 !important; background: transparent !important; box-shadow: none !important; padding: 0 !important; min-height: 2.5rem; outline: none; }
+.pick-list { list-style: none; margin: 0; padding: 0 0.75rem; overflow-y: auto; flex: 1 1 auto; min-height: 0; border-top: 1px solid var(--md-sys-color-outline-variant); }
+.pick-list li { margin: 0; padding: 0; border: 0; background: none; }
+.pick-list li + li { border-top: 1px solid var(--md-sys-color-outline-variant); }
+.pick-row {
+    display: grid; grid-template-columns: 2.5rem 1.6rem minmax(8rem, 13rem) minmax(0, 1fr);
+    align-items: center; gap: 0.6rem; min-height: 3rem; padding: 0 0.75rem; cursor: pointer;
+    border-radius: var(--md-sys-shape-corner-small);
+}
+.pick-row input, .pick-row .pick-one { justify-self: center; }
+.pick-row-alone { cursor: default; }
+.pick-row .pick-one { font: var(--md-sys-typescale-label-large); }
+.pick-row:hover { background: color-mix(in srgb, var(--md-sys-color-on-surface) var(--md-sys-state-hover), transparent); }
+.pick-row:has(:checked) { background: color-mix(in srgb, var(--md-sys-color-primary) 12%, transparent); }
+.pick-row .who { display: inline-grid; place-items: center; width: 1.6rem; height: 1.6rem; margin: 0; font-size: 0.58rem; }
+.pick-row .pick-name { font: var(--md-sys-typescale-body-large); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* The end of a path is the part that tells two apart, so a long one is cut at its start. */
+.pick-row .pick-path {
+    font-family: var(--md-ref-typeface-mono); font-size: 0.82rem; color: var(--md-sys-color-on-surface-variant);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; direction: rtl; text-align: left;
+}
+.pick-actions { padding: 0.75rem 1.5rem 1rem; border-top: 1px solid var(--md-sys-color-outline-variant); background: var(--md-sys-color-surface-container-high); }
+.pick-actions .pick-count { margin-right: auto; font: var(--md-sys-typescale-label-large); color: var(--md-sys-color-on-surface-variant); }
+
+/* New repository: the two forms, one under the other. */
+.register-dialog .new-repo { overflow-y: auto; padding-bottom: 1rem; }
+.register-body .enrol-form { display: flex; flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: 1rem; margin: 0.5rem 1.5rem 0; padding: 1rem 0 0; background: none; border: 0; border-radius: 0; box-shadow: none; }
+.act-panel .register-body .enrol-form { margin-inline: 0; }
+.register-body .enrol-form + .enrol-form { margin-top: 1.25rem; padding-top: 1.25rem; border-top: 1px solid var(--md-sys-color-outline-variant); }
+.register-body .enrol-form h3 { margin: 0; font: var(--md-sys-typescale-title-medium); }
+.register-body .field { display: flex; flex-direction: column; gap: 0.3rem; flex: none; }
+.register-body .field > input { width: 100%; max-width: 22rem; }
+.register-body .field label { font: var(--md-sys-typescale-label-large); color: var(--md-sys-color-on-surface-variant); }
+.field-help { font: var(--md-sys-typescale-body-small); color: var(--md-sys-color-on-surface-variant); }
+/* The field rules make every input full width and fixed; in this row the input takes what Browse leaves. */
+.browse-row { display: flex; gap: 0.5rem; align-items: center; }
+.register-body .browse-row input { width: auto; flex: 1 1 auto; min-width: 0; }
+.browse-button { flex: none; display: inline-flex; align-items: center; gap: 0.4rem; white-space: nowrap; }
+.register-body .form-actions { display: flex; align-items: center; justify-content: flex-end; gap: 1rem; }
+.register-body .form-actions a { margin-right: auto; }
+.register-body .form-actions button { margin: 0; }
+
+/* The folder dialog: an Up button and the path as crumbs, the places beside the folders, and what is chosen at the foot. */
+.fd-bar { display: flex; align-items: center; gap: 0.25rem; padding: 0.25rem 1rem 0.5rem; }
+.fd-crumbs {
+    display: flex; align-items: center; gap: 0.1rem; flex-wrap: nowrap; overflow-x: auto; min-width: 0; flex: 1 1 auto;
+    padding: 0.2rem 0.5rem; border-radius: var(--md-sys-shape-corner-full); background: var(--md-sys-color-surface-container-highest);
+}
+.crumb-btn { flex: none; min-height: 2.25rem; padding: 0 0.6rem; margin: 0; border: 0; background: transparent; box-shadow: none !important; color: var(--md-sys-color-on-surface-variant); font: var(--md-sys-typescale-label-large); display: inline-flex; align-items: center; white-space: nowrap; }
+.crumb-here { flex: none; padding: 0 0.6rem; font: var(--md-sys-typescale-label-large); color: var(--md-sys-color-on-surface); font-weight: 650; white-space: nowrap; }
+.fd-crumbs .sep { color: var(--md-sys-color-outline); }
+.fd-status { margin: 0 1.5rem 0.5rem; font: var(--md-sys-typescale-body-medium); color: var(--md-sys-color-on-surface-variant); }
+.fd-status[hidden] { display: none; }
+
+.fd-body { display: grid; grid-template-columns: 12rem minmax(0, 1fr); flex: 1 1 auto; min-height: 0; border-top: 1px solid var(--md-sys-color-outline-variant); }
+.fd-places { list-style: none; margin: 0; padding: 0.75rem 0.5rem; overflow-y: auto; border-right: 1px solid var(--md-sys-color-outline-variant); }
+.fd-places li { margin: 0; padding: 0; border: 0; background: none; }
+.fd-place {
+    width: 100%; display: flex; align-items: center; gap: 0.75rem; min-height: 3rem; padding: 0 1rem; margin: 0 0 0.15rem;
+    border: 0; border-radius: var(--md-sys-shape-corner-full); background: transparent; box-shadow: none !important;
+    color: var(--md-sys-color-on-surface-variant); font: var(--md-sys-typescale-label-large); text-align: left; justify-content: flex-start;
+}
+.fd-place span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fd-place[aria-current] { background: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); }
+
+.fd-list { list-style: none; margin: 0; padding: 0.4rem 0.5rem; overflow-y: auto; background: var(--md-sys-color-surface-container-low); }
+.fd-list li {
+    display: flex; align-items: center; gap: 0.75rem; min-height: 3rem; padding: 0 0.25rem 0 0.75rem; margin: 0;
+    border: 0; border-radius: var(--md-sys-shape-corner-medium); background: none; cursor: pointer;
+}
+.fd-list li:hover { background: color-mix(in srgb, var(--md-sys-color-on-surface) var(--md-sys-state-hover), transparent); }
+.fd-list li[aria-selected="true"] { background: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); }
+.fd-list li:focus-visible { outline: 2px solid var(--md-sys-color-primary); outline-offset: -2px; }
+.fd-icon { display: inline-grid; color: var(--md-sys-color-primary); }
+.fd-name { flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font: var(--md-sys-typescale-body-large); }
+.repo-chip {
+    flex: none; padding: 0 0.6rem; line-height: 1.5rem; border-radius: var(--md-sys-shape-corner-small);
+    border: 1px solid var(--md-sys-color-outline-variant); color: var(--md-sys-color-on-surface-variant); font: var(--md-sys-typescale-label-medium);
+}
+.fd-list li[aria-selected="true"] .repo-chip { border-color: color-mix(in srgb, var(--md-sys-color-on-secondary-container) 40%, transparent); color: inherit; }
+.fd-list .fd-open { color: var(--md-sys-color-on-surface-variant); }
+
+.fd-actions { padding: 0.75rem 1.5rem 1rem; border-top: 1px solid var(--md-sys-color-outline-variant); }
+.fd-chosen { margin-right: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--md-ref-typeface-mono); font-size: 0.85rem; }
+.fd-chosen-label { font: var(--md-sys-typescale-label-medium); color: var(--md-sys-color-on-surface-variant); margin-right: 0.35rem; }
+
+/* A phone: each dialog is a full-screen sheet, and the places are chips over the folders. */
+@media (max-width: 37.49rem) {
+    .register-dialog, .folder-dialog { inset: 0; margin: 0; width: 100vw; max-width: none; height: 100dvh; max-height: none; border-radius: 0; }
+    .dlg-head { padding: 0.75rem 0.5rem 0.25rem 1rem; }
+    .dlg-tabs { padding: 0; }
+    .dlg-tabs [role="tab"] { flex: 1 1 0; justify-content: center; }
+    .dlg-lead { padding: 0.75rem 1rem 0.25rem; }
+    .pick-tools { padding: 0.5rem 1rem 0.75rem; }
+    .pick-list { padding: 0 0.25rem; }
+    .pick-row { grid-template-columns: 2.5rem 1.6rem minmax(0, 1fr); grid-template-rows: auto auto; row-gap: 0; padding: 0.45rem 0.5rem; }
+    .pick-row input, .pick-row .pick-one, .pick-row .who { grid-row: 1 / 3; }
+    .pick-row .pick-path { grid-column: 3; }
+    .pick-actions, .fd-actions { padding: 0.75rem 1rem calc(0.75rem + env(safe-area-inset-bottom)); flex-wrap: wrap; }
+    .pick-actions button[type="submit"] { flex: 1 1 auto; justify-content: center; }
+    .register-body .enrol-form { margin-inline: 1rem; }
+    .register-body .field > input { max-width: none; }
+
+    .fd-bar { padding: 0.25rem 0.5rem 0.5rem; }
+    .fd-status { margin: 0 1rem 0.5rem; }
+    .fd-body { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+    .fd-places { display: flex; gap: 0.5rem; padding: 0.5rem 1rem; overflow-x: auto; border-right: 0; border-bottom: 1px solid var(--md-sys-color-outline-variant); }
+    .fd-place {
+        width: auto; min-height: 2rem; padding: 0 0.75rem 0 0.5rem; gap: 0.4rem; margin: 0; white-space: nowrap;
+        border: 1px solid var(--md-sys-color-outline-variant); border-radius: var(--md-sys-shape-corner-small);
+    }
+    .fd-place[aria-current] { border-color: transparent; }
+    .fd-place .svg-icon { width: 18px; height: 18px; }
+    .fd-chosen { flex-basis: 100%; }
+    .fd-actions button:last-child { flex: 1 1 auto; justify-content: center; }
+/* ------------------------------------------------------------------------------------------------------------------------
+   A placed .md or .txt file opened where it is (SPEC.md §9.5): the tile in the transcript and Media, the viewer over the
+   page (a dialog, the whole screen on a phone), and the same body as a page of its own without script. Ported from the
+   approved mockups (artifacts/mockups/117). Kept together at the end of the file.
+   ------------------------------------------------------------------------------------------------------------------------ */
+.svgi { flex: none; display: block; }
+
+/* The tile: a card that reads as something to open. */
+.placed-card.ft-card { max-width: min(100%, 28rem); width: 100%; }
+a.ft {
+    box-sizing: border-box;
+    display: flex; align-items: center; gap: 0.75rem;
+    width: 100%;
+    padding: 0.7rem 0.75rem 0.7rem 0.7rem;
+    border-radius: var(--md-sys-shape-corner-large);
+    border: 1px solid var(--md-sys-color-outline-variant);
+    background: var(--md-sys-color-surface-container);
+    color: var(--md-sys-color-on-surface);
+    text-decoration: none;
+    cursor: pointer;
+    text-align: left;
+}
+a.ft:hover { background: var(--md-sys-color-surface-container-high); border-color: var(--md-sys-color-outline); }
+a.ft:focus-visible { outline: 2px solid var(--md-sys-color-primary); outline-offset: 2px; }
+.ft-icon {
+    flex: none; display: grid; place-items: center;
+    width: 2.75rem; height: 2.75rem;
+    border-radius: var(--md-sys-shape-corner-medium);
+    background: var(--md-sys-color-secondary-container);
+    color: var(--md-sys-color-on-secondary-container);
+}
+.ft-icon.ft-txt { background: var(--md-sys-color-tertiary-container); color: var(--md-sys-color-on-tertiary-container); }
+.ft-icon.ft-big { background: var(--md-sys-color-surface-container-highest); color: var(--md-sys-color-on-surface-variant); }
+.ft-words { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 0.1rem; }
+.ft-name { font: var(--md-sys-typescale-title-small); font-weight: 600; overflow-wrap: anywhere; }
+.ft-detail { font: var(--md-sys-typescale-body-small); color: var(--md-sys-color-on-surface-variant); }
+.ft-preview {
+    font: var(--md-sys-typescale-body-small); color: var(--md-sys-color-on-surface-variant); opacity: 0.85;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    margin-top: 0.15rem; padding-top: 0.25rem; border-top: 1px solid var(--md-sys-color-outline-variant);
+}
+.ft-trail { color: var(--md-sys-color-primary); }
+.ft-card figcaption { padding-left: 0.25rem; }
+
+/* The viewer, over the page. */
+dialog.fv {
+    width: min(92vw, 48rem); height: min(88vh, 68rem);
+    max-width: none; max-height: none;
+    margin: auto; padding: 0; border: 0;
+    flex-direction: column;
+    border-radius: var(--md-sys-shape-corner-extra-large);
+    background: var(--md-sys-color-surface-container-high);
+    color: var(--md-sys-color-on-surface);
+    box-shadow: var(--md-sys-elevation-3);
+    overflow: hidden;
+}
+dialog.fv[open] { display: flex; }
+dialog.fv.fv-short { height: auto; }
+dialog.fv::backdrop { background: var(--md-ext-scrim); }
+
+/* The same body as a page of its own, when no script opened it over the transcript. */
+.fv.fv-page {
+    display: flex; flex-direction: column;
+    max-width: 48rem; margin: 0 auto;
+    border-radius: var(--md-sys-shape-corner-extra-large);
+    background: var(--md-sys-color-surface-container-high);
+    color: var(--md-sys-color-on-surface);
+    overflow: hidden;
+}
+
+.fv-head {
+    flex: none; display: flex; align-items: center; gap: 0.85rem;
+    padding: 1rem 0.75rem 0.9rem 1.25rem;
+    border-bottom: 1px solid var(--md-sys-color-outline-variant);
+}
+.fv form { display: block; margin: 0; padding: 0; border: 0; background: none; box-shadow: none; }
+.fv-title { flex: 1 1 auto; min-width: 0; }
+.fv-title h2 { margin: 0; font: var(--md-sys-typescale-title-large); overflow-wrap: anywhere; }
+.fv-title p { margin: 0.15rem 0 0; font: var(--md-sys-typescale-body-small); color: var(--md-sys-color-on-surface-variant); overflow-wrap: anywhere; }
+.fv-title p strong { color: var(--md-sys-color-on-surface); font-weight: 600; }
+.fv .fv-close { --md-btn-outline: transparent; --md-btn-content: var(--md-sys-color-on-surface-variant); width: 3rem; height: 3rem; min-width: 0; padding: 0; justify-content: center; border-radius: 50%; border: 0; box-shadow: none; }
+.fv .nw { white-space: nowrap; }
+
+.fv-body { flex: 1 1 auto; overflow: auto; padding: 1.1rem 1.5rem 1.5rem; }
+.fv-md .said { font: var(--md-sys-typescale-body-large); }
+.fv-md .said h1 { font: var(--md-sys-typescale-headline-small); margin: 0.2rem 0 0.6rem; }
+.fv-md .said h2 { font: var(--md-sys-typescale-title-medium); font-weight: 650; margin: 1.3rem 0 0.4rem; color: var(--md-sys-color-primary); }
+.fv-md .said table { display: table; width: fit-content; max-width: 100%; }
+.fv-md .said th { background: var(--md-sys-color-surface-container-highest); }
+
+.fv-txt { padding: 0; background: var(--md-sys-color-surface-container-lowest); }
+.fv-txt pre {
+    margin: 0; padding: 0.9rem 1rem 1.25rem 0; border: 0; border-radius: 0; background: none;
+    font-family: var(--md-ref-typeface-mono); font-size: 0.875rem; line-height: 1.55; counter-reset: ln;
+}
+.fv-txt code { font: inherit; background: none; padding: 0; }
+.fv-txt .ln { display: block; position: relative; padding-left: 3.6rem; white-space: pre-wrap; overflow-wrap: anywhere; counter-increment: ln; }
+.fv-txt .ln::before {
+    content: counter(ln); position: absolute; left: 0; width: 2.6rem; text-align: right;
+    color: var(--md-sys-color-on-surface-variant); opacity: 0.6;
+}
+
+/* Code reads as typed: no ligatures turning => into an arrow. */
+.fv code, .fv pre { font-variant-ligatures: none; font-feature-settings: "calt" 0, "liga" 0; }
+
+.fv-big { display: flex; flex-direction: column; align-items: center; text-align: center; padding: 2.2rem 2rem 1.6rem; }
+.fv-big-icon { display: grid; place-items: center; width: 4.5rem; height: 4.5rem; border-radius: 50%; background: var(--md-sys-color-surface-container-highest); color: var(--md-sys-color-on-surface-variant); margin-bottom: 1rem; }
+.fv-big h3 { margin: 0 0 0.5rem; font: var(--md-sys-typescale-title-large); }
+.fv-big p { margin: 0.2rem 0; max-width: 30rem; color: var(--md-sys-color-on-surface-variant); font: var(--md-sys-typescale-body-large); }
+
+.fv-foot {
+    flex: none; display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap;
+    padding: 0.8rem 1.25rem 1rem;
+    border-top: 1px solid var(--md-sys-color-outline-variant);
+}
+.fv-big + .fv-foot { border-top: 0; justify-content: center; }
+.fv-big + .fv-foot .fv-gap { display: none; }
+.fv-gap { flex: 1 1 auto; }
+.fv-foot button, .fv-foot .button { display: inline-flex; align-items: center; gap: 0.5rem; }
+.fv-foot .button { text-decoration: none; }
+.fv-foot-zip .fv-zip-line {
+    flex: 1 0 100%; display: flex; align-items: center; gap: 0.4rem; margin: 0 0 0.1rem;
+    font: var(--md-sys-typescale-body-small); color: var(--md-sys-color-on-surface-variant); justify-content: flex-end;
+}
+.fv-zip-short { display: none; }
+
+/* An image a Markdown file names that its conversation holds: the image opens the full view, and so does the button
+   beside its caption, which sits below the picture rather than over it. */
+.fv-md .fv-img { display: block; margin: 0.9rem 0 1.1rem; }
+.fv-md a.fv-img-open {
+    display: inline-block; max-width: 100%; vertical-align: top; cursor: zoom-in;
+    border-radius: var(--md-sys-shape-corner-medium); overflow: hidden;
+    border: 1px solid var(--md-sys-color-outline-variant); background: var(--md-sys-color-surface-container-lowest);
+}
+.fv-md a.fv-img-open img { display: block; width: auto; max-width: 100%; height: auto; max-height: 13rem; object-fit: contain; }
+.fv-md a.fv-img-open:focus-visible, .fv-md a.fv-img-full:focus-visible { outline: 2px solid var(--md-sys-color-primary); outline-offset: 2px; }
+.fv-img-caption {
+    display: flex; align-items: center; gap: 0.5rem; margin-top: 0.35rem;
+    font: var(--md-sys-typescale-body-small); color: var(--md-sys-color-on-surface-variant);
+}
+.fv-img-name { font-family: var(--md-ref-typeface-mono); overflow-wrap: anywhere; }
+.fv-md a.fv-img-full {
+    flex: none; display: grid; place-items: center; width: 2rem; height: 2rem; border-radius: 50%;
+    color: var(--md-sys-color-primary); background: var(--md-sys-color-surface-container-highest);
+}
+.fv-md .fv-img-inline { max-width: 100%; max-height: 13rem; vertical-align: middle; }
+
+/* An image that was not loaded: what it was called and why, never a picture or a link. */
+.fv-md .fv-ref {
+    display: flex; align-items: flex-start; gap: 0.6rem;
+    margin: 0.7rem 0; padding: 0.6rem 0.8rem;
+    border: 1px dashed var(--md-sys-color-outline); border-radius: var(--md-sys-shape-corner-medium);
+    background: var(--md-sys-color-surface-container);
+    font: var(--md-sys-typescale-body-medium); color: var(--md-sys-color-on-surface-variant);
+}
+.fv-ref .svgi { margin-top: 0.1rem; }
+.fv-ref strong { color: var(--md-sys-color-on-surface); font-weight: 600; }
+.fv-ref code { display: block; width: fit-content; max-width: 100%; margin-top: 0.25rem; font-size: 0.8rem; overflow-wrap: anywhere; }
+
+/* A phone: the viewer is the whole screen, so there is no outside to tap. */
+@media (max-width: 37.49rem) {
+    dialog.fv, dialog.fv.fv-short {
+        width: 100vw; height: 100dvh; margin: 0; border-radius: 0; box-shadow: none;
+        background: var(--md-sys-color-surface-container);
+    }
+    dialog.fv.fv-short .fv-big { flex: 1 1 auto; justify-content: center; }
+    .fv.fv-page { border-radius: var(--md-sys-shape-corner-large); }
+    .fv-head { padding: 0.5rem 0.75rem 0.6rem 0.75rem; gap: 0.6rem; }
+    .fv-head .ft-icon { width: 2.25rem; height: 2.25rem; }
+    .fv-title h2 { font: var(--md-sys-typescale-title-medium); font-weight: 600; }
+    .fv-body { padding: 0.9rem 1rem 1.25rem; }
+    .fv-txt { padding: 0; }
+    .fv-txt pre { font-size: 0.8125rem; padding-right: 0.75rem; }
+    .fv-txt .ln { padding-left: 2.6rem; }
+    .fv-txt .ln::before { width: 1.9rem; }
+    .fv-md .said table { display: block; border: 0; border-radius: 0; }
+    .fv-foot { padding: 0.6rem 0.75rem calc(0.75rem + env(safe-area-inset-bottom)); gap: 0.5rem; flex-wrap: nowrap; }
+    .fv-foot .fv-gap { display: none; }
+    .fv-foot > button:not(.fv-open), .fv-foot > .button { flex: 1 1 0; justify-content: center; }
+    .fv-foot.fv-foot-zip { flex-wrap: wrap; }
+    .fv-foot-zip .fv-zip-line { justify-content: center; }
+    .fv-foot-zip button.fv-copy { flex: 0 0 3rem; width: 3rem; padding: 0; justify-content: center; }
+    .fv-foot-zip .fv-copy-words { position: absolute; left: -100rem; }
+    .fv-foot-zip > .button { padding-left: 0.75rem; padding-right: 0.75rem; white-space: nowrap; }
+    .fv-zip-long { display: none; }
+    .fv-zip-short { display: inline; }
+}
+/* Copy text where the clipboard is not offered (a plain http page): the words, selected, to copy by hand. */
+.fv textarea.fv-source-shown {
+    display: block; flex: none; box-sizing: border-box; width: calc(100% - 2rem); height: 8rem; margin: 0.5rem 1rem 0;
+    font-family: var(--md-ref-typeface-mono); font-size: 0.8125rem;
+    background: var(--md-sys-color-surface-container-lowest); color: var(--md-sys-color-on-surface);
+    border: 1px solid var(--md-sys-color-outline); border-radius: var(--md-sys-shape-corner-small);
+}
