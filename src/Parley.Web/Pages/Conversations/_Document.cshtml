@@ -1,0 +1,116 @@
+@model Parley.Web.Pages.Conversations.DocumentModel
+@using Parley.Client.Files
+@using Parley.Web.Pages.Conversations
+@* One placed .md or .txt file: its header, its words and what can be done with it (SPEC.md §9.5). The same markup is the
+   viewer's body, which the tile's script places in its dialog, and a page of its own for a browser with no script.
+
+   Everything here is drawn by this console from the file's text: a Markdown file through _MessageBody, as a message is,
+   and a text file as lines Razor encodes. The file itself is never handed to the browser as a document; Download and the
+   zip are attachments. *@
+@{
+    var file = Model.Placement;
+    var name = file?.Name.Value ?? Model.Name ?? string.Empty;
+    var conversation = Model.Id!;
+    var icon = file is null || Model.TooLarge ? FileIcons.Page : Model.Markdown ? FileIcons.Markdown : FileIcons.Code;
+    var iconClass = file is null || Model.TooLarge ? "ft-big" : Model.Markdown ? "ft-md" : "ft-txt";
+    var images = Model.Images.Count;
+    var download = file is null ? null : DocumentModel.Address(Url, Model.Project, conversation, file, "Download");
+    var back = Url.Page("/Conversations/Detail", null, new { project = Model.Project, id = conversation }, null, null, file is null ? null : MediaModel.Anchor(file));
+}
+<div class="fv-head">
+    <span class="ft-icon @iconClass"><svg class="svgi" viewBox="0 -960 960 960" width="24" height="24" aria-hidden="true" focusable="false"><path fill="currentColor" d="@icon" /></svg></span>
+    <div class="fv-title">
+        <h2 id="fv-name">@name</h2>
+        @if (file is not null)
+        {
+            <p>
+                <strong>@Placements.Placer(file)</strong> placed it · <span class="nw">@Placements.Size(file.SizeBytes)</span>
+                @if (images > 0)
+                {
+                    <text> · <span class="nw">@images @(images == 1 ? "image" : "images")</span></text>
+                }
+                · <span class="nw">@Parley.Client.Rendering.LocalTime.Clock(file.PlacedUtc)</span>
+            </p>
+        }
+    </div>
+    @if (Model.InViewer)
+    {
+        <form method="dialog">
+            <button type="submit" class="fv-close quiet" aria-label="Close"><svg class="svgi" viewBox="0 -960 960 960" width="24" height="24" aria-hidden="true" focusable="false"><path fill="currentColor" d="@FileIcons.Close" /></svg></button>
+        </form>
+    }
+    else
+    {
+        <a class="button fv-close quiet" href="@back" target="_top" aria-label="Back to the conversation" title="Back to the conversation"><svg class="svgi" viewBox="0 -960 960 960" width="24" height="24" aria-hidden="true" focusable="false"><path fill="currentColor" d="@FileIcons.Close" /></svg></a>
+    }
+</div>
+
+@if (file is null || Model.Problem is { Length: > 0 })
+{
+    <div class="fv-body">
+        <p class="problem" role="alert">@(Model.Problem ?? "That file could not be read.")</p>
+    </div>
+}
+else if (Model.TooLarge)
+{
+    <div class="fv-body fv-big">
+        <span class="fv-big-icon"><svg class="svgi" viewBox="0 -960 960 960" width="36" height="36" aria-hidden="true" focusable="false"><path fill="currentColor" d="@FileIcons.Page" /></svg></span>
+        <h3>Too large to show here</h3>
+        <p>This file is <span class="nw">@Placements.Size(file.SizeBytes)</span>. The console shows files up to <span class="nw">@Placements.Size(PlacedText.ShownLimitBytes)</span>, so a page stays quick on a phone or tablet.</p>
+        <p>Download it to read it in another app.</p>
+    </div>
+    <div class="fv-foot">
+        <span class="fv-gap"></span>
+        <a class="button fv-download" href="@download" download="@name"><svg class="svgi" viewBox="0 -960 960 960" width="20" height="20" aria-hidden="true" focusable="false"><path fill="currentColor" d="@FileIcons.Download" /></svg>Download</a>
+    </div>
+}
+else
+{
+    @if (Model.Markdown)
+    {
+        <div class="fv-body fv-md">
+            <partial name="/Pages/Shared/_MessageBody.cshtml" model="new Parley.Client.Rendering.Payload(Model.Text ?? string.Empty, [], null)"
+                     view-data="@(new ViewDataDictionary(ViewData) { [MarkdownText.FileImages] = new Func<string, PlacedImage?>(Model.Placed) })" />
+        </div>
+    }
+    else
+    {
+        @* Numbered by the stylesheet, so copying the words takes no numbers with them. An empty line holds a space so it keeps
+           its height. *@
+        <div class="fv-body fv-txt">
+            <pre><code>@foreach (var line in PlacedText.Lines(Model.Text ?? string.Empty))
+{<span class="ln">@(line.Length == 0 ? " " : line)</span>}</code></pre>
+        </div>
+    }
+
+    @* What Copy text copies: the words as shown, never markup. A text area's contents are inert, and the line break after
+       its tag is the one the parser drops, so a file that starts with an empty line keeps it. *@
+    <textarea class="fv-source" hidden readonly aria-hidden="true" tabindex="-1">@("\n" + Model.Text)</textarea>
+
+    <div class="fv-foot@(images > 0 ? " fv-foot-zip" : string.Empty)">
+        @if (images > 0)
+        {
+            <p class="fv-zip-line"><svg class="svgi" viewBox="0 -960 960 960" width="16" height="16" aria-hidden="true" focusable="false"><path fill="currentColor" d="@FileIcons.Download" /></svg>The .zip holds @name and @images @(images == 1 ? "image" : "images") · @Placements.Size(Model.ZipBytes)</p>
+        }
+        <button type="button" class="tonal fv-copy" aria-label="Copy text" hidden><svg class="svgi" viewBox="0 -960 960 960" width="20" height="20" aria-hidden="true" focusable="false"><path fill="currentColor" d="@FileIcons.Copy" /></svg><span class="fv-copy-words">Copy text</span></button>
+        <span class="fv-gap"></span>
+        @if (Model.OnThisMachine)
+        {
+            @* The Files page's own Open, which launches the file on this machine. Offered only when the broker says the file is
+               here, so a person at another machine's browser is never offered what would open on a screen they are not at. *@
+            <form method="post" asp-page="/Projects/Files" asp-page-handler="Open" asp-route-project="@Model.Project"
+                  asp-route-file="@name" asp-route-inConversation="@conversation" target="_top" class="fv-open-form">
+                <button type="submit" class="quiet fv-open"><svg class="svgi" viewBox="0 -960 960 960" width="20" height="20" aria-hidden="true" focusable="false"><path fill="currentColor" d="@FileIcons.Open" /></svg>Open on this computer</button>
+            </form>
+        }
+        @if (images > 0)
+        {
+            <a class="button quiet fv-download" href="@download" download="@name"><svg class="svgi" viewBox="0 -960 960 960" width="20" height="20" aria-hidden="true" focusable="false"><path fill="currentColor" d="@FileIcons.Download" /></svg><span class="fv-zip-long">Download .md</span><span class="fv-zip-short">.md</span></a>
+            <a class="button fv-zip" href="@DocumentModel.Address(Url, Model.Project, conversation, file, "Zip")" download="@(name[..^3]).zip"><svg class="svgi" viewBox="0 -960 960 960" width="20" height="20" aria-hidden="true" focusable="false"><path fill="currentColor" d="@FileIcons.Download" /></svg><span class="fv-zip-long">Download with images (.zip)</span><span class="fv-zip-short">With images (.zip)</span></a>
+        }
+        else
+        {
+            <a class="button tonal fv-download" href="@download" download="@name"><svg class="svgi" viewBox="0 -960 960 960" width="20" height="20" aria-hidden="true" focusable="false"><path fill="currentColor" d="@FileIcons.Download" /></svg>Download</a>
+        }
+    </div>
+}

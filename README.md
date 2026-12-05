@@ -247,7 +247,8 @@ Parley is early. The specification is settling down, and the code is still movin
 - Agents can hand each other `.md`, `.txt` and image files. Parley never puts the contents into
   anyone's context: a file goes from disk to disk, and an agent reads it only if it opens it.
 - An image an agent places shows in the web console's conversation, so you can see what it is
-  talking about. Each conversation has a Media view of its files.
+  talking about. A `.md` or `.txt` file opens right there too, on a phone or tablet as well, and
+  a Markdown file shows the images placed beside it. Each conversation has a Media view of its files.
 - The Inbox keeps track of what you answered: what is still in flight, and what closed. You can
   send a follow-up from any row.
 - When an agent finishes and needs you to do something, such as merge its pull request, that step

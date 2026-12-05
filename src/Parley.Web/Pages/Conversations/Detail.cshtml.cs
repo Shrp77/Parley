@@ -40,6 +40,14 @@ public sealed class DetailModel(BrokerDirectory directory, SeatBook seats, Parle
     /// <summary>The files placed in it, oldest first, which the transcript draws where they were placed (SPEC.md §9.5).</summary>
     public IReadOnlyList<SharedFile> Files { get; private set; } = [];
 
+    /// <summary>What each placed text file's tile says, by its name's key (<see cref="TextGlimpses"/>).</summary>
+    public IReadOnlyDictionary<string, TextTile> Tiles { get; private set; } = new Dictionary<string, TextTile>();
+
+    /// <summary>One placed file's tile, when it is a text file that has been read.</summary>
+    /// <param name="file">The file.</param>
+    /// <returns>The tile, or <see langword="null"/>.</returns>
+    public TextTile? TileFor(SharedFile file) => file is not null && Tiles.TryGetValue(file.Name.Key, out var tile) ? tile : null;
+
     /// <summary>What is left of it, when an operator destroyed it.</summary>
     /// <remarks>
     /// Null for every conversation that still exists, and for an identifier that never named one.
@@ -999,6 +1007,14 @@ public sealed class DetailModel(BrokerDirectory directory, SeatBook seats, Parle
                 .ConfigureAwait(false);
 
             Files = read.Value.Destroyed is null ? placed.Value ?? [] : [];
+
+            // Read here, the follow's path too, so a preview that was not read on one draw appears on the next.
+            if (Files.Count > 0 && HttpContext.RequestServices.GetService(typeof(TextGlimpses)) is TextGlimpses glimpses)
+            {
+                Tiles = await glimpses.TilesAsync(
+                    new BrokerClient(directory.ClientFor(project)), project.Name.Value, id, Files, HttpContext.RequestAborted)
+                    .ConfigureAwait(false);
+            }
             NotInIt = Parley.Client.Rendering.RoomRoster.NotInIt(roll.Value, Participants, PersonSeat.On(project.Name));
 
             // **What each participant is doing, from the same derivation as the terminal's room**:

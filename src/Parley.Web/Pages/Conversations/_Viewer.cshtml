@@ -1,6 +1,8 @@
-@* The full view of a placed image, over the page (SPEC.md §9.5). One per page, outside the followed region, so a follow
-   never closes it. The script opens it from a thumbnail and gives focus back to that thumbnail when it closes; Escape
-   closes it as any dialog. Without a script a thumbnail opens the image on its own instead, and this is never shown. *@
+@* The full view of a placed image, and the viewer of a placed .md or .txt file, over the page (SPEC.md §9.5). One of
+   each per page, outside the followed region, so a follow never closes them. The script opens one from a thumbnail or a
+   tile and gives focus back to it when it closes; Escape closes either as any dialog, and so does a tap on the backdrop,
+   for a person holding a tablet in one hand. Without a script a thumbnail opens the image on its own and a tile opens the
+   file's own page instead, and neither dialog is shown. *@
 <dialog id="viewer" class="viewer" aria-label="Image">
     <form method="dialog" class="viewer-bar">
         <p id="viewer-caption" class="viewer-caption"></p>
@@ -10,6 +12,8 @@
     </form>
     <img id="viewer-image" alt="" />
 </dialog>
+@* Filled with the file's body, drawn by the console (_Document), each time a tile opens it, and emptied when it closes. *@
+<dialog id="file-viewer" class="fv" aria-labelledby="fv-name"></dialog>
 <script>
     (function () {
         var viewer = document.getElementById("viewer");
@@ -18,6 +22,19 @@
         var from = null;
 
         if (!viewer || !viewer.showModal) { return; }
+
+        // A tap on the backdrop closes a dialog: its target is the dialog itself, never its content. Only when the press began
+        // there too, so a selection dragged from inside the box and let go outside it closes nothing.
+        function closesOnTheBackdrop(dialog) {
+            var pressedOutside = false;
+            dialog.addEventListener("pointerdown", function (e) { pressedOutside = e.target === dialog; });
+            dialog.addEventListener("click", function (e) {
+                if (pressedOutside && e.target === dialog) { dialog.close(); }
+                pressedOutside = false;
+            });
+        }
+
+        closesOnTheBackdrop(viewer);
 
         // Delegated, because the transcript is redrawn as it follows and a listener on each thumbnail would be lost.
         document.addEventListener("click", function (e) {
@@ -48,5 +65,61 @@
             tile.textContent = (img.alt || "This file") + ": not a readable image.";
             link.replaceWith(tile);
         }, true);
+
+        // A placed .md or .txt file: the tile's own page has the same body, which is asked for and drawn in the dialog. The
+        // body is this console's markup; it is parsed into a template, which runs nothing, before it is placed.
+        var files = document.getElementById("file-viewer");
+        var tile = null;
+        var asked = 0;
+
+        if (!files || !window.fetch) { return; }
+
+        closesOnTheBackdrop(files);
+
+        document.addEventListener("click", function (e) {
+            var link = e.target.closest ? e.target.closest("a.ft[data-body]") : null;
+            if (!link || e.ctrlKey || e.metaKey || e.shiftKey || e.button !== 0) { return; }
+            e.preventDefault();
+            var mine = ++asked;
+
+            fetch(link.getAttribute("data-body"), { credentials: "same-origin", headers: { "Accept": "text/html" } })
+                .then(function (answer) {
+                    if (!answer.ok) { throw new Error(String(answer.status)); }
+                    return answer.text();
+                })
+                .then(function (html) {
+                    if (mine !== asked) { return; }
+                    var body = document.createElement("template");
+                    body.innerHTML = html;
+                    files.replaceChildren(body.content);
+                    files.classList.toggle("fv-short", !!files.querySelector(".fv-big"));
+                    var copy = files.querySelector(".fv-copy");
+                    if (copy && navigator.clipboard) { copy.hidden = false; }
+                    tile = link;
+                    if (!files.open) { files.showModal(); }
+                })
+                .catch(function () {
+                    // The page the tile names shows the same, so a body that could not be had is no dead end.
+                    (link.target === "_top" ? window.top : window).location.assign(link.href);
+                });
+        });
+
+        files.addEventListener("click", function (e) {
+            var copy = e.target.closest ? e.target.closest(".fv-copy") : null;
+            var source = files.querySelector("textarea.fv-source");
+            if (!copy || !source) { return; }
+            var words = copy.querySelector(".fv-copy-words");
+            navigator.clipboard.writeText(source.value).then(function () {
+                if (words) { words.textContent = "Copied"; }
+            }, function () {
+                if (words) { words.textContent = "Could not copy"; }
+            });
+        });
+
+        files.addEventListener("close", function () {
+            files.replaceChildren();
+            if (tile && document.body.contains(tile)) { tile.focus(); }
+            tile = null;
+        });
     })();
 </script>

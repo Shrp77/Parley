@@ -8,6 +8,8 @@
    original, because making a smaller copy would mean decoding another participant's bytes here. A thumbnail that will
    not load (bytes that are not the format the name says are refused) becomes a tile, by the page's script.
 
+   A .md or .txt file is a tile with its first line, read once by TextGlimpses, that opens the viewer (_Viewer, _Document).
+
    Nothing here differs between two renders of the same file, because the followed region is compared by digest. *@
 @{
     var file = Model.File;
@@ -15,7 +17,7 @@
     var placer = Placements.Placer(file);
     var when = Parley.Client.Rendering.LocalTime.Clock(file.PlacedUtc);
 }
-<figure class="placed-card">
+<figure class="@(Placements.IsImage(file) || !PlacedText.IsText(name) ? "placed-card" : "placed-card ft-card")">
     @if (Placements.IsImage(file))
     {
         @if (Placements.ShownInline(file))
@@ -34,6 +36,30 @@
                 <a href="@MediaModel.ImageUrl(Url, Model.Project, Model.Conversation, file, large: true)" target="_blank" rel="noopener">Show anyway</a>
             </p>
         }
+    }
+    else if (PlacedText.IsText(name))
+    {
+        @* A tile that opens the file here, over the page, by the viewer's script; without one it is a link to the file's own
+           page, which shows the same. A file too large to show says so on the tile, and its page offers only the download. *@
+        var tooLarge = PlacedText.TooLargeToShow(file);
+        var markdown = PlacedText.IsMarkdown(name);
+        var images = Model.Tile?.Images ?? 0;
+        var detail = (markdown ? "Markdown" : "Text") + " · " + Placements.Size(file.SizeBytes)
+            + (tooLarge ? " · too large to show here" : images > 0 ? $" · {images} {(images == 1 ? "image" : "images")}" : string.Empty);
+        <a class="ft" target="_top" aria-haspopup="dialog" title="Open @name here"
+           href="@DocumentModel.Address(Url, Model.Project, Model.Conversation, file)"
+           data-body="@DocumentModel.Address(Url, Model.Project, Model.Conversation, file, "Body")">
+            <span class="ft-icon @(tooLarge ? "ft-big" : markdown ? "ft-md" : "ft-txt")"><svg class="svgi" viewBox="0 -960 960 960" width="24" height="24" aria-hidden="true" focusable="false"><path fill="currentColor" d="@(tooLarge ? FileIcons.Page : markdown ? FileIcons.Markdown : FileIcons.Code)" /></svg></span>
+            <span class="ft-words">
+                <span class="ft-name">@name</span>
+                <span class="ft-detail">@detail</span>
+                @if (!tooLarge && Model.Tile is { Preview.Length: > 0 } tile)
+                {
+                    <span class="ft-preview">@tile.Preview</span>
+                }
+            </span>
+            <svg class="svgi ft-trail" viewBox="0 -960 960 960" width="20" height="20" aria-hidden="true" focusable="false"><path fill="currentColor" d="@(tooLarge ? FileIcons.Download : FileIcons.Expand)" /></svg>
+        </a>
     }
     else
     {

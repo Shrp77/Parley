@@ -7,4 +7,5 @@ namespace Parley.Web.Pages.Conversations;
 /// <param name="Project">The project, for its addresses.</param>
 /// <param name="Conversation">The conversation it was placed in.</param>
 /// <param name="InMedia">Whether it is drawn in Media, where it also leads back to its place in the conversation.</param>
-public sealed record PlacedItem(SharedFile File, string? Project, string Conversation, bool InMedia = false);
+/// <param name="Tile">For a text file, its preview and how many images it names; <see langword="null"/> when not read yet.</param>
+public sealed record PlacedItem(SharedFile File, string? Project, string Conversation, bool InMedia = false, TextTile? Tile = null);

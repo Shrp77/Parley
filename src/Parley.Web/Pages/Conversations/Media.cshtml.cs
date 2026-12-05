@@ -45,6 +45,14 @@ public sealed class MediaModel(BrokerDirectory directory) : PageModel
     /// <summary>Its other files, newest first.</summary>
     public IReadOnlyList<SharedFile> Others { get; private set; } = [];
 
+    /// <summary>What each placed text file's tile says, by its name's key (<see cref="TextGlimpses"/>).</summary>
+    public IReadOnlyDictionary<string, TextTile> Tiles { get; private set; } = new Dictionary<string, TextTile>();
+
+    /// <summary>One placed file's tile, when it is a text file that has been read.</summary>
+    /// <param name="file">The file.</param>
+    /// <returns>The tile, or <see langword="null"/>.</returns>
+    public TextTile? TileFor(SharedFile file) => file is not null && Tiles.TryGetValue(file.Name.Key, out var tile) ? tile : null;
+
     /// <summary>Why the files could not be read, or <see langword="null"/>.</summary>
     public string? Problem { get; private set; }
 
@@ -63,6 +71,13 @@ public sealed class MediaModel(BrokerDirectory directory) : PageModel
 
         (Images, Others) = Placements.Media(read.Value ?? []);
         Problem = read.Problem;
+
+        if (read.Value is { Count: > 0 } files && HttpContext.RequestServices.GetService(typeof(TextGlimpses)) is TextGlimpses glimpses)
+        {
+            Tiles = await glimpses.TilesAsync(
+                new BrokerClient(directory.ClientFor(project)), project.Name.Value, Id!, files, HttpContext.RequestAborted)
+                .ConfigureAwait(false);
+        }
 
         return Page();
     }

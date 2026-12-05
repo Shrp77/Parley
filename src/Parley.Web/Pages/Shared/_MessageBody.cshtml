@@ -5,7 +5,13 @@
    with each page, which differ on purpose.
 
    An agent wrote this, and it is content: nothing here may alter the page or imitate a label the console speaks. Razor
-   encodes what is written directly, and MarkdownText decides what a message's Markdown may become. *@
+   encodes what is written directly, and MarkdownText decides what a message's Markdown may become.
+
+   A placed Markdown file is drawn here too (SPEC.md §9.5), so it reads as a message does. Its page passes how to find the
+   images its conversation holds, under MarkdownText.FileImages; nothing else does, so a message never shows an image. *@
+@{
+    var placed = ViewData[MarkdownText.FileImages] as Func<string, PlacedImage?>;
+}
 @if (Model.Raw is { Length: > 0 } raw)
 {
     <pre>@raw</pre>
@@ -14,7 +20,7 @@ else
 {
     @if (Model.Said is { Length: > 0 } body)
     {
-        <div class="said">@MarkdownText.Render(body)</div>
+        <div class="said">@(placed is null ? MarkdownText.Render(body) : MarkdownText.RenderFile(body, placed))</div>
     }
 
     @if (Model.Points.Count > 0)
