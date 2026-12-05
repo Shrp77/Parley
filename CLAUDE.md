@@ -26,8 +26,14 @@ Read `SPEC.md` before changing protocol behaviour. Open design questions live in
   005 a message's limit and the record of its length, 006 conversation links, moves and move notices, 007 image file names,
   008 where a move falls among the messages, 009 who read the exchange history, 010 the message indexes).
 - Feature 037, images in the conversation, a Media view and recipient chips, is merged:
-  `specs/037-images-in-conversations/`. A placed image is served to a browser only by the console's Media page, after
-  its leading bytes are checked (SPEC.md §9.5); `read_shared_file` reads a file as the person and records nothing.
+  `specs/037-images-in-conversations/`. A placed image is served to a browser to be shown only by the console's Media
+  page, and as a download only inside a placed Markdown file's zip (`/Conversations/Document`), each after its leading
+  bytes are checked (SPEC.md §9.5); `read_shared_file` reads a file as the person and records nothing.
+- A placed `.md` or `.txt` opens where it is placed, in the console's viewer (the owner, exchanges #117, #118, #121):
+  drawn as a message is, never served as a document, up to 1 MiB; a `.md`'s bare-name references to images placed in
+  the same conversation are shown and nothing else is fetched (SPEC.md §9.5, the third recorded reduction). The Agents
+  grid is one line an agent, Register is a two-tab dialog (tick agents on this machine, or a new repository), and Browse
+  opens a Choose a folder dialog (exchange #115). UI work starts with high-fidelity mockups the owner approves.
 - Feature 036, the Inbox following an exchange after it is answered (In flight, Closed, follow-up, `exchange #N`
   references), is merged: `specs/036-inbox-follows-exchanges/`.
 - Feature 038, a person stopping or restarting an agent its node started (SPEC.md §11.1's third way an agent ends), is
