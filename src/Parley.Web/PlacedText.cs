@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using System.IO.Compression;
 using System.Text;
 using Parley.Client.Files;
@@ -213,156 +212,71 @@ public static partial class PlacedText
         && SharedFileName.TryCreate(name, out var valid)
         && string.Equals(valid.Value, name, StringComparison.Ordinal);
 
-    /// <summary>Writes a zip of a Markdown file and its images.</summary>
-    /// <param name="entries">Each entry's name and bytes, the file first.</param>
-    /// <returns>The zip's bytes.</returns>
-    /// <exception cref="ArgumentException">An entry's name is not <see cref="SafeEntryName"/>.</exception>
-    public static byte[] Zip(IEnumerable<(string Name, ReadOnlyMemory<byte> Bytes)> entries)
+    /// <summary>The images a zip of a Markdown file may hold: each, in order, that still fits under its limit.</summary>
+    /// <param name="markdownBytes">The file's own size.</param>
+    /// <param name="images">The images it names that its conversation holds and shows (<see cref="ImagesNamed"/>).</param>
+    /// <returns>Those whose name may be an entry and whose size keeps the total within <see cref="ZipLimitBytes"/>.</returns>
+    public static IReadOnlyList<SharedFile> InZip(long markdownBytes, IReadOnlyList<SharedFile> images)
     {
-        ArgumentNullException.ThrowIfNull(entries);
+        ArgumentNullException.ThrowIfNull(images);
 
-        using var written = new MemoryStream();
+        var total = markdownBytes;
+        var fits = new List<SharedFile>();
 
-        using (var zip = new ZipArchive(written, ZipArchiveMode.Create, leaveOpen: true))
+        foreach (var image in images)
         {
-            foreach (var (name, bytes) in entries)
+            if (SafeEntryName(image.Name.Value) && total + image.SizeBytes <= ZipLimitBytes)
             {
-                if (!SafeEntryName(name))
-                {
-                    throw new ArgumentException($"'{name}' is not a name a zip entry may have.", nameof(entries));
-                }
-
-                // Images are compressed already, so only the text is worth the time.
-                var entry = zip.CreateEntry(name, IsText(name) ? CompressionLevel.Optimal : CompressionLevel.NoCompression);
-
-                using var into = entry.Open();
-                into.Write(bytes.Span);
+                fits.Add(image);
+                total += image.SizeBytes;
             }
         }
 
-        return written.ToArray();
-    }
-}
-
-/// <summary>What a tile shows of a placed text file before it is opened: a first line and the images it names.</summary>
-/// <param name="Preview">The first line, made safe; empty when it has no words.</param>
-/// <param name="Images">The image names it gives, which a tile counts against its conversation's files.</param>
-public sealed record TextGlimpse(string Preview, IReadOnlyList<string> Images);
-
-/// <summary>What one text file's tile says beyond its name and size.</summary>
-/// <param name="Preview">Its first line, made safe; empty when it has no words.</param>
-/// <param name="Images">How many images it names that its conversation holds.</param>
-public sealed record TextTile(string Preview, int Images);
-
-/// <summary>The glimpses of placed text files the console has read, kept by what was read.</summary>
-/// <remarks>
-/// <para>
-/// <b>A transcript is drawn every few seconds while it is followed, so a tile must not read its file each time.</b> A placed
-/// file never changes, so what was read under a hash is kept under it, and a file is read once for as long as the console
-/// runs. Each draw reads at most <see cref="ReadsPerDraw"/> files not yet kept; the rest have no preview until a later draw,
-/// so a conversation with many files fills in over a few follows rather than holding up the first.
-/// </para>
-/// <para>
-/// Bounded at <see cref="Kept"/> entries, after which the store starts again: a glimpse is small and cheap to read back, and
-/// emptying is simpler and no less correct than choosing what to forget.
-/// </para>
-/// </remarks>
-public sealed class TextGlimpses
-{
-    /// <summary>The most files one draw reads for their glimpses.</summary>
-    public const int ReadsPerDraw = 4;
-
-    /// <summary>The most glimpses kept.</summary>
-    public const int Kept = 2048;
-
-    private readonly ConcurrentDictionary<(string Project, string Conversation, string Key, string Sha), TextGlimpse> _kept = new();
-
-    /// <summary>What each of a conversation's text file tiles says, reading the files not kept yet.</summary>
-    /// <param name="broker">The project's broker.</param>
-    /// <param name="project">The project's name.</param>
-    /// <param name="conversation">The conversation.</param>
-    /// <param name="files">Every file placed in it.</param>
-    /// <param name="cancellationToken">Cancels the reads.</param>
-    /// <returns>Each tile, by its file name's key; a file not read yet is absent.</returns>
-    /// <remarks>The images are counted against this conversation's files at every draw, because a later placement adds one.</remarks>
-    public async Task<IReadOnlyDictionary<string, TextTile>> TilesAsync(
-        IParleyBrokerClient broker,
-        string project,
-        string conversation,
-        IReadOnlyList<SharedFile> files,
-        CancellationToken cancellationToken)
-    {
-        ArgumentNullException.ThrowIfNull(files);
-
-        var glimpses = await ForAsync(broker, project, conversation, files, cancellationToken).ConfigureAwait(false);
-
-        return glimpses.ToDictionary(
-            pair => pair.Key,
-            pair => new TextTile(pair.Value.Preview, PlacedText.ImagesNamed(pair.Value.Images, files).Count),
-            StringComparer.Ordinal);
+        return fits;
     }
 
-    /// <summary>The glimpses of a conversation's text files that are small enough to show, reading the ones not kept yet.</summary>
-    /// <param name="broker">The project's broker.</param>
-    /// <param name="project">The project's name.</param>
-    /// <param name="conversation">The conversation.</param>
-    /// <param name="files">Its files.</param>
-    /// <param name="cancellationToken">Cancels the reads.</param>
-    /// <returns>Each file's glimpse, by its name's key; a file not read yet is absent.</returns>
-    /// <remarks>A read the broker refuses, or that fails, costs that file its preview and nothing else.</remarks>
-    public async Task<IReadOnlyDictionary<string, TextGlimpse>> ForAsync(
-        IParleyBrokerClient broker,
-        string project,
-        string conversation,
-        IReadOnlyList<SharedFile> files,
-        CancellationToken cancellationToken)
+    /// <summary>Adds one entry to a zip of a Markdown file and its images.</summary>
+    /// <param name="zip">The zip being written.</param>
+    /// <param name="name">The entry's name: a placed file's own.</param>
+    /// <param name="bytes">Its bytes.</param>
+    /// <exception cref="ArgumentException">The name is not <see cref="SafeEntryName"/>.</exception>
+    public static void AddEntry(ZipArchive zip, string name, ReadOnlySpan<byte> bytes)
     {
-        ArgumentNullException.ThrowIfNull(broker);
-        ArgumentNullException.ThrowIfNull(files);
+        ArgumentNullException.ThrowIfNull(zip);
 
-        var found = new Dictionary<string, TextGlimpse>(StringComparer.Ordinal);
-        var reads = 0;
-
-        foreach (var file in files.Where(f => PlacedText.IsText(f.Name.Value) && !PlacedText.TooLargeToShow(f)))
+        if (!SafeEntryName(name))
         {
-            var key = (project, conversation, file.Name.Key, file.Sha256.Value);
-
-            if (_kept.TryGetValue(key, out var kept))
-            {
-                found[file.Name.Key] = kept;
-                continue;
-            }
-
-            if (reads++ >= ReadsPerDraw)
-            {
-                continue;
-            }
-
-            // Contained: a read that fails costs this file its preview for this draw, never the transcript.
-            var read = await Parley.Client.BrokerDirectory.ReadAsync(
-                () => broker.ReadSharedFileAsync(conversation, file.Name.Value, file.Sha256, PlacedText.ShownLimitBytes, cancellationToken))
-                .ConfigureAwait(false);
-
-            if (read.Value is not { Refusal: null, TooLarge: false, Bytes: { } bytes })
-            {
-                continue;
-            }
-
-            var shown = PlacedText.Shown(bytes);
-            var markdown = PlacedText.IsMarkdown(file.Name.Value);
-            var glimpse = new TextGlimpse(
-                PlacedText.Preview(shown, markdown),
-                markdown ? MarkdownText.ImageReferences(shown) : []);
-
-            if (_kept.Count >= Kept)
-            {
-                _kept.Clear();
-            }
-
-            _kept[key] = glimpse;
-            found[file.Name.Key] = glimpse;
+            throw new ArgumentException($"'{name}' is not a name a zip entry may have.", nameof(name));
         }
 
-        return found;
+        // Images are compressed already, so only the text is worth the time.
+        var entry = zip.CreateEntry(name, IsText(name) ? CompressionLevel.Optimal : CompressionLevel.NoCompression);
+
+        using var into = entry.Open();
+        into.Write(bytes);
+    }
+
+    /// <summary>A file of this process's own to build a download in, deleted when it is closed.</summary>
+    /// <returns>The open, empty file.</returns>
+    /// <remarks>
+    /// In the temporary folder under a name nobody can guess, created new so nothing already there is written through, and
+    /// on Linux and macOS readable by this account alone, since that folder is shared by every account on the machine.
+    /// </remarks>
+    public static FileStream TemporaryFile()
+    {
+        var options = new FileStreamOptions
+        {
+            Mode = FileMode.CreateNew,
+            Access = FileAccess.ReadWrite,
+            Share = FileShare.None,
+            Options = FileOptions.DeleteOnClose | FileOptions.Asynchronous,
+        };
+
+        if (!OperatingSystem.IsWindows())
+        {
+            options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+        }
+
+        return new FileStream(Path.Combine(Path.GetTempPath(), "parley-zip-" + Guid.NewGuid().ToString("N") + ".tmp"), options);
     }
 }

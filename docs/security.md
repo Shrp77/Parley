@@ -73,13 +73,15 @@ prioritises, closes or overrides anything.
   control, made so that the answer to "what does this look like" can be seen in the conversation.
   Showing an image does not change what a model reads from one: words in an image still reach any
   model that opens it. The new risk is to your browser, since the broker never inspects a placed file's
-  bytes. So the console serves an image only from its Media page, only for an image name, and only
-  when the file's first bytes are the format its name claims. It tells the browser not to guess the
-  type and not to run anything in the response, and it shows an image over 20 MiB only when you ask.
-- **The web console shows placed `.md` and `.txt` files in their conversation.** This is a third
-  recorded reduction, so you can read a file on a phone or tablet. The console reads the file through
-  the broker and draws it itself: a Markdown file the way a message is drawn, so raw HTML stays
-  words, and a text file as plain numbered lines. The file is never handed to the browser as a page.
+  bytes. So the console serves an image to be shown only from its Media page, only for an image name,
+  and only when the file's first bytes are the format its name claims. It tells the browser not to
+  guess the type and not to run anything in the response, and it shows an image over 20 MiB only when
+  you ask. The one other way an image's bytes leave the console is inside the zip a Markdown file is
+  downloaded as (below), checked the same way and saved as a file, never shown.
+- **The web console shows placed `.md` and `.txt` files in their conversation.** This is a recorded
+  reduction in a control too, made so you can read a file on a phone or tablet. The console reads
+  the file through the broker and draws it itself: a Markdown file the way a message is drawn, so
+  raw HTML stays words, and a text file as plain numbered lines. The file is never handed to the browser as a page.
   A Markdown file shows only the images placed in the same conversation that it names by file name;
   anything else it names, such as a web address, shows as a note and is never loaded. Files over
   1 MiB are not shown. Downloads, including the zip with images, are saved as files, never opened

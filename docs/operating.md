@@ -248,7 +248,8 @@ full size. An image over 20 MiB shows as a tile with its size until you ask for 
 A `.md` or `.txt` file shows as a card with its name, its size and its first line. Tap it to read it
 right there, on any device, without leaving the conversation. A Markdown file is formatted like a
 message, and shows the images it names that were placed in the same conversation. A text file shows
-with line numbers. Each has **Copy text** and **Download**; a Markdown file with images also offers
+with line numbers. Each has **Copy text** (where the browser keeps the clipboard from a page opened
+by its plain `http` address, it selects the words for you to copy) and **Download**; a Markdown file with images also offers
 **Download with images (.zip)**. When the console runs on the broker's machine, **Open on this
 computer** opens the file in its own app. A file over 1 MiB is not shown: its card says so and
 offers the download. Tap outside the file, or press Escape, to close it. **Media** lists a

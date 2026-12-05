@@ -257,7 +257,10 @@ public sealed class PlacedTextInTheConversationTests : IDisposable
     public void A_zip_entry_cannot_name_a_place_outside_its_folder(string name)
     {
         Assert.False(Parley.Web.PlacedText.SafeEntryName(name));
-        Assert.Throws<ArgumentException>(() => Parley.Web.PlacedText.Zip([(name, new byte[] { 1 })]));
+        using var written = new MemoryStream();
+        using var zip = new ZipArchive(written, ZipArchiveMode.Create);
+
+        Assert.Throws<ArgumentException>(() => Parley.Web.PlacedText.AddEntry(zip, name, [1]));
     }
 
     [Fact]
@@ -314,10 +317,68 @@ public sealed class PlacedTextInTheConversationTests : IDisposable
         var viewer = File.ReadAllText(RepositoryPath("src/Parley.Web/Pages/Conversations/_Viewer.cshtml"));
         var code = ScriptSource.Code(viewer, "closesOnTheBackdrop");
 
-        Assert.Contains("addEventListener(\"pointerdown\", function (e) { pressedOutside = e.target === dialog; })", code, StringComparison.Ordinal);
-        Assert.Contains("if (pressedOutside && e.target === dialog) { dialog.close(); }", code, StringComparison.Ordinal);
+        // On the dialog itself and outside its box, at the press and at the click: a tap on the box's own padding beside a
+        // narrow image lands on the dialog too, and must not close it.
+        Assert.Contains("return e.clientX < box.left || e.clientX > box.right || e.clientY < box.top || e.clientY > box.bottom;", code, StringComparison.Ordinal);
+        Assert.Contains("pressedOutside = e.target === dialog && outsideTheBox(dialog, e);", code, StringComparison.Ordinal);
+        Assert.Contains("if (pressedOutside && e.target === dialog && outsideTheBox(dialog, e)) { dialog.close(); }", code, StringComparison.Ordinal);
         Assert.Contains("closesOnTheBackdrop(viewer);", code, StringComparison.Ordinal);
         Assert.Contains("closesOnTheBackdrop(files);", code, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_named_image_over_the_inline_limit_is_offered_by_name_rather_than_said_to_be_missing()
+    {
+        var big = new byte[Png.Length];
+        Png.CopyTo(big, 0);
+        big[^1] = 0x53;
+        Add("huge.png", big, "2026-09-14T08:00:00Z", size: Parley.Client.Files.Placements.InlineLimitBytes + 5L * 1024 * 1024);
+        var notes = "# Big\n\n![The huge one](huge.png)\n"u8.ToArray();
+        Add("big.md", notes, "2026-09-14T12:00:00Z");
+
+        using var client = _console.CreateClient();
+
+        var body = await client.GetStringAsync(Document("big.md", notes, "Body"), Ct);
+
+        Assert.Contains("huge.png is 25 MiB, larger than is shown here.", body, StringComparison.Ordinal);
+        Assert.Matches(new Regex("<a href=\"/Conversations/Media\\?[^\"]*name=huge.png[^\"]*large=[Tt]rue[^\"]*\" target=\"_blank\" rel=\"noopener\">Show it</a>", RegexOptions.None, TimeSpan.FromSeconds(1)), body);
+        Assert.DoesNotContain("<img", body, StringComparison.Ordinal);
+        Assert.DoesNotContain("isn't in this conversation", body, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_refused_file_is_asked_for_once_and_a_draw_tries_at_most_its_share_of_files()
+    {
+        // A text file the broker refuses (no bytes for it), and more readable ones than a draw tries.
+        _console.Broker.Files.Add(new Wire.SharedFileView
+        {
+            ConversationId = Conversation, Folder = Conversation, Name = "held.md", SizeBytes = 10,
+            Sha256 = ContentHash.Of("held"u8.ToArray()).Value, PlacedBy = "billing@alpha", PlacedUtc = "2026-09-14T13:00:00Z",
+        });
+
+        for (var i = 0; i < 6; i++)
+        {
+            Add($"extra{i}.txt", System.Text.Encoding.UTF8.GetBytes($"line {i}\n"),$"2026-09-14T14:0{i}:00Z");
+        }
+
+        using var client = _console.CreateClient();
+        var media = new Uri($"/Conversations/Media?project={FilesConsole.Project}&id={Conversation}", UriKind.Relative);
+
+        int TextReads() => _console.Broker.Read.Count(r => Parley.Web.PlacedText.IsText(r.Name));
+
+        await client.GetStringAsync(media, Ct);
+        Assert.Equal(Parley.Web.TextGlimpses.ReadsPerDraw, TextReads());
+
+        // Every draw after tries only files not yet answered, so all nine are answered within three, each read once.
+        await client.GetStringAsync(media, Ct);
+        await client.GetStringAsync(media, Ct);
+        await client.GetStringAsync(media, Ct);
+
+        Assert.Equal(9, TextReads());
+        Assert.Single(_console.Broker.Read, r => r.Name == "held.md");
+        Assert.All(
+            _console.Broker.Read.Where(r => Parley.Web.PlacedText.IsText(r.Name)).GroupBy(r => r.Name),
+            group => Assert.Single(group));
     }
 
     private static string RepositoryPath(string relative)

@@ -3209,3 +3209,10 @@ dialog.fv::backdrop { background: var(--md-ext-scrim); }
     .fv-zip-long { display: none; }
     .fv-zip-short { display: inline; }
 }
+/* Copy text where the clipboard is not offered (a plain http page): the words, selected, to copy by hand. */
+.fv textarea.fv-source-shown {
+    display: block; flex: none; box-sizing: border-box; width: calc(100% - 2rem); height: 8rem; margin: 0.5rem 1rem 0;
+    font-family: var(--md-ref-typeface-mono); font-size: 0.8125rem;
+    background: var(--md-sys-color-surface-container-lowest); color: var(--md-sys-color-on-surface);
+    border: 1px solid var(--md-sys-color-outline); border-radius: var(--md-sys-shape-corner-small);
+}
