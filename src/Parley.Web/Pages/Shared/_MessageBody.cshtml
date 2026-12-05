@@ -1,4 +1,4 @@
-@model Parley.Client.Rendering.Payload
+@model object
 @* **What a message says, drawn one way everywhere a message is shown** (owner, 2026-11-06: the Inbox showed a message's
    Markdown as plain text while its conversation rendered it). Every page that shows what somebody said draws it through
    this partial, so a change to how a message reads is made once. Who sent it, when, and what can be done about it stay
@@ -7,26 +7,37 @@
    An agent wrote this, and it is content: nothing here may alter the page or imitate a label the console speaks. Razor
    encodes what is written directly, and MarkdownText decides what a message's Markdown may become.
 
-   A placed Markdown file is drawn here too (SPEC.md §9.5), so it reads as a message does. Its page passes how to find the
-   images its conversation holds, under MarkdownText.FileImages; nothing else does, so a message never shows an image. *@
+   A placed Markdown file is drawn here too (SPEC.md §9.5), so it reads as a message does. Its page passes a FileBody,
+   which carries how to find the images its conversation holds; a message is a Payload and carries none, so a message
+   never shows an image. The model is one or the other and nothing else. *@
 @{
-    var placed = ViewData[MarkdownText.FileImages] as Func<string, PlacedImage?>;
+    var file = Model as FileBody;
+    var message = Model as Parley.Client.Rendering.Payload;
+
+    if (file is null && message is null)
+    {
+        throw new InvalidOperationException("_MessageBody draws a message's Payload or a placed file's FileBody, and nothing else.");
+    }
 }
-@if (Model.Raw is { Length: > 0 } raw)
+@if (file is not null)
+{
+    <div class="said">@MarkdownText.RenderFile(file.Text, file.Placed)</div>
+}
+else if (message!.Raw is { Length: > 0 } raw)
 {
     <pre>@raw</pre>
 }
 else
 {
-    @if (Model.Said is { Length: > 0 } body)
+    @if (message.Said is { Length: > 0 } body)
     {
-        <div class="said">@(placed is null ? MarkdownText.Render(body) : MarkdownText.RenderFile(body, placed))</div>
+        <div class="said">@MarkdownText.Render(body)</div>
     }
 
-    @if (Model.Points.Count > 0)
+    @if (message.Points.Count > 0)
     {
         <ol class="points">
-            @foreach (var point in Model.Points)
+            @foreach (var point in message.Points)
             {
                 <li>
                     @if (point.Id is { Length: > 0 } label)

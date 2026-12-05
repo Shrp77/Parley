@@ -73,8 +73,15 @@ public sealed class DocumentModel(BrokerDirectory directory) : PageModel
     /// <summary>Whether it is drawn as the body of the viewer rather than a page of its own.</summary>
     public bool InViewer { get; private set; }
 
-    /// <summary>The bytes the zip would hold: the file and each image.</summary>
-    public long ZipBytes => (Placement?.SizeBytes ?? 0) + Images.Sum(image => image.SizeBytes);
+    /// <summary>The images the zip may hold: those of <see cref="Images"/> that fit under its limit.</summary>
+    /// <remarks>
+    /// "May", because an image whose bytes are not the format its name says is left out when the zip is made, and that is
+    /// known only by reading it, which drawing the viewer does not do.
+    /// </remarks>
+    public IReadOnlyList<SharedFile> ZipImages => PlacedText.InZip(Placement?.SizeBytes ?? 0, Images);
+
+    /// <summary>The most bytes the zip holds: the file and each of <see cref="ZipImages"/>.</summary>
+    public long ZipBytes => (Placement?.SizeBytes ?? 0) + ZipImages.Sum(image => image.SizeBytes);
 
     private IReadOnlyList<SharedFile> _conversationFiles = [];
 
@@ -115,7 +122,12 @@ public sealed class DocumentModel(BrokerDirectory directory) : PageModel
             return StatusCode(StatusCodes.Status413PayloadTooLarge);
         }
 
-        return Attachment(bytes.ToArray(), PlacedText.ContentType(Name!), got.File.Name.Value);
+        // Handed to the response as it was read, with no second copy.
+        var stream = System.Runtime.InteropServices.MemoryMarshal.TryGetArray(bytes, out var held)
+            ? new MemoryStream(held.Array!, held.Offset, held.Count, writable: false)
+            : new MemoryStream(bytes.ToArray(), writable: false);
+
+        return Attachment(stream, PlacedText.ContentType(Name!), got.File.Name.Value);
     }
 
     /// <summary>Hands a Markdown file over as a zip holding it and the images it names that its conversation holds.</summary>
@@ -147,32 +159,42 @@ public sealed class DocumentModel(BrokerDirectory directory) : PageModel
         }
 
         var listed = await BrokerDirectory.ReadAsync(() => Placements.EveryAsync(target.Broker, Id!, token)).ConfigureAwait(false);
-        var images = PlacedText.ImagesNamed(MarkdownText.ImageReferences(PlacedText.Shown(markdown)), listed.Value ?? []);
-        var entries = new List<(string, ReadOnlyMemory<byte>)> { (got.File.Name.Value, markdown) };
-        var total = (long)markdown.Length;
-
-        foreach (var image in images)
-        {
-            if (total + image.SizeBytes > PlacedText.ZipLimitBytes || !PlacedText.SafeEntryName(image.Name.Value))
-            {
-                continue;
-            }
-
-            var bytes = await BrokerDirectory.ReadAsync(
-                () => target.Broker.ReadSharedFileAsync(Id!, image.Name.Value, image.Sha256, PlacedText.ZipLimitBytes - total, token))
-                .ConfigureAwait(false);
-
-            if (bytes.Value is { Refusal: null, TooLarge: false, Bytes: { } content }
-                && ImageSignature.Matches(image.Name.Value, content.Span))
-            {
-                entries.Add((image.Name.Value, content));
-                total += content.Length;
-            }
-        }
-
+        var named = PlacedText.ImagesNamed(MarkdownText.ImageReferences(PlacedText.Shown(markdown)), listed.Value ?? []);
         var stem = got.File.Name.Value[..^".md".Length];
 
-        return Attachment(PlacedText.Zip(entries), "application/zip", stem + ".zip");
+        // Written to a file of its own that goes when the response is sent, one entry as each is read, so a zip near its
+        // limit is never held in memory whole, and the response is still written asynchronously.
+        var zipped = PlacedText.TemporaryFile();
+
+        try
+        {
+            using (var zip = new System.IO.Compression.ZipArchive(zipped, System.IO.Compression.ZipArchiveMode.Create, leaveOpen: true))
+            {
+                PlacedText.AddEntry(zip, got.File.Name.Value, markdown.Span);
+
+                foreach (var image in PlacedText.InZip(markdown.Length, named))
+                {
+                    var bytes = await BrokerDirectory.ReadAsync(
+                        () => target.Broker.ReadSharedFileAsync(Id!, image.Name.Value, image.Sha256, image.SizeBytes, token))
+                        .ConfigureAwait(false);
+
+                    if (bytes.Value is { Refusal: null, TooLarge: false, Bytes: { } content }
+                        && ImageSignature.Matches(image.Name.Value, content.Span))
+                    {
+                        PlacedText.AddEntry(zip, image.Name.Value, content.Span);
+                    }
+                }
+            }
+
+            zipped.Position = 0;
+
+            return Attachment(zipped, "application/zip", stem + ".zip");
+        }
+        catch
+        {
+            await zipped.DisposeAsync().ConfigureAwait(false);
+            throw;
+        }
     }
 
     /// <summary>The address of one file's page, its viewer body or a download.</summary>
@@ -196,11 +218,22 @@ public sealed class DocumentModel(BrokerDirectory directory) : PageModel
     /// <summary>Finds a placed image this file names, for <see cref="MarkdownText.RenderFile"/>.</summary>
     /// <param name="name">A bare name.</param>
     /// <returns>The image as the route serves it, or <see langword="null"/> when this conversation does not show one by it.</returns>
+    /// <remarks>
+    /// An image larger than is shown without being asked for is found too, with the address that asks for it by name, so
+    /// the file offers it as the transcript does rather than saying it is not here.
+    /// </remarks>
     public PlacedImage? Placed(string name)
     {
         if (!SharedFileName.TryCreate(name, out var asked)
-            || Images.FirstOrDefault(image => string.Equals(image.Name.Key, asked.Key, StringComparison.Ordinal)) is not { } image
-            || MediaModel.ImageUrl(Url, Project, Id!, image) is not { } address)
+            || _conversationFiles.FirstOrDefault(file =>
+                Placements.IsImage(file) && string.Equals(file.Name.Key, asked.Key, StringComparison.Ordinal)) is not { } image)
+        {
+            return null;
+        }
+
+        var shown = Placements.ShownInline(image);
+
+        if (MediaModel.ImageUrl(Url, Project, Id!, image, large: !shown) is not { } address)
         {
             return null;
         }
@@ -208,7 +241,8 @@ public sealed class DocumentModel(BrokerDirectory directory) : PageModel
         return new PlacedImage(
             image.Name.Value,
             address,
-            $"{image.Name.Value} · placed by {Placements.Placer(image)} · {Placements.Size(image.SizeBytes)} · {Parley.Client.Rendering.LocalTime.Clock(image.PlacedUtc)}");
+            $"{image.Name.Value} · placed by {Placements.Placer(image)} · {Placements.Size(image.SizeBytes)} · {Parley.Client.Rendering.LocalTime.Clock(image.PlacedUtc)}",
+            shown ? null : Placements.Size(image.SizeBytes));
     }
 
     private (BrokerClient Broker, ContentHash Sha)? Target()
@@ -286,7 +320,7 @@ public sealed class DocumentModel(BrokerDirectory directory) : PageModel
         return true;
     }
 
-    private FileContentResult Attachment(byte[] bytes, string type, string name)
+    private FileStreamResult Attachment(Stream bytes, string type, string name)
     {
         var headers = Response.Headers;
         headers.ContentSecurityPolicy = MediaModel.ImagePolicy;

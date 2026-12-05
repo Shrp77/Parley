@@ -14,6 +14,7 @@
     var icon = file is null || Model.TooLarge ? FileIcons.Page : Model.Markdown ? FileIcons.Markdown : FileIcons.Code;
     var iconClass = file is null || Model.TooLarge ? "ft-big" : Model.Markdown ? "ft-md" : "ft-txt";
     var images = Model.Images.Count;
+    var zipped = Model.ZipImages.Count;
     var download = file is null ? null : DocumentModel.Address(Url, Model.Project, conversation, file, "Download");
     var back = Url.Page("/Conversations/Detail", null, new { project = Model.Project, id = conversation }, null, null, file is null ? null : MediaModel.Anchor(file));
 }
@@ -69,8 +70,7 @@ else
     @if (Model.Markdown)
     {
         <div class="fv-body fv-md">
-            <partial name="/Pages/Shared/_MessageBody.cshtml" model="new Parley.Client.Rendering.Payload(Model.Text ?? string.Empty, [], null)"
-                     view-data="@(new ViewDataDictionary(ViewData) { [MarkdownText.FileImages] = new Func<string, PlacedImage?>(Model.Placed) })" />
+            <partial name="/Pages/Shared/_MessageBody.cshtml" model="new FileBody(Model.Text ?? string.Empty, Model.Placed)" />
         </div>
     }
     else
@@ -87,10 +87,10 @@ else
        its tag is the one the parser drops, so a file that starts with an empty line keeps it. *@
     <textarea class="fv-source" hidden readonly aria-hidden="true" tabindex="-1">@("\n" + Model.Text)</textarea>
 
-    <div class="fv-foot@(images > 0 ? " fv-foot-zip" : string.Empty)">
-        @if (images > 0)
+    <div class="fv-foot@(zipped > 0 ? " fv-foot-zip" : string.Empty)">
+        @if (zipped > 0)
         {
-            <p class="fv-zip-line"><svg class="svgi" viewBox="0 -960 960 960" width="16" height="16" aria-hidden="true" focusable="false"><path fill="currentColor" d="@FileIcons.Download" /></svg>The .zip holds @name and @images @(images == 1 ? "image" : "images") · @Placements.Size(Model.ZipBytes)</p>
+            <p class="fv-zip-line"><svg class="svgi" viewBox="0 -960 960 960" width="16" height="16" aria-hidden="true" focusable="false"><path fill="currentColor" d="@FileIcons.Download" /></svg>The .zip holds @name and up to @zipped @(zipped == 1 ? "image" : "images") · @Placements.Size(Model.ZipBytes) at most</p>
         }
         <button type="button" class="tonal fv-copy" aria-label="Copy text" hidden><svg class="svgi" viewBox="0 -960 960 960" width="20" height="20" aria-hidden="true" focusable="false"><path fill="currentColor" d="@FileIcons.Copy" /></svg><span class="fv-copy-words">Copy text</span></button>
         <span class="fv-gap"></span>
@@ -103,7 +103,7 @@ else
                 <button type="submit" class="quiet fv-open"><svg class="svgi" viewBox="0 -960 960 960" width="20" height="20" aria-hidden="true" focusable="false"><path fill="currentColor" d="@FileIcons.Open" /></svg>Open on this computer</button>
             </form>
         }
-        @if (images > 0)
+        @if (zipped > 0)
         {
             <a class="button quiet fv-download" href="@download" download="@name"><svg class="svgi" viewBox="0 -960 960 960" width="20" height="20" aria-hidden="true" focusable="false"><path fill="currentColor" d="@FileIcons.Download" /></svg><span class="fv-zip-long">Download .md</span><span class="fv-zip-short">.md</span></a>
             <a class="button fv-zip" href="@DocumentModel.Address(Url, Model.Project, conversation, file, "Zip")" download="@(name[..^3]).zip"><svg class="svgi" viewBox="0 -960 960 960" width="20" height="20" aria-hidden="true" focusable="false"><path fill="currentColor" d="@FileIcons.Download" /></svg><span class="fv-zip-long">Download with images (.zip)</span><span class="fv-zip-short">With images (.zip)</span></a>

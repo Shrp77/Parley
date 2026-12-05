@@ -39,7 +39,7 @@ else
             @foreach (var file in Model.Others)
             {
                 <li>
-                    <partial name="_Placed" model="new Parley.Web.Pages.Conversations.PlacedItem(file, Model.Project, Model.Id!, true, Model.TileFor(file))" />
+                    <partial name="_Placed" model="new Parley.Web.Pages.Conversations.PlacedItem(file, Model.Project, Model.Id!, true, Model.Tiles.For(file))" />
                 </li>
             }
         </ul>

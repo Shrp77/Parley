@@ -23,13 +23,19 @@
 
         if (!viewer || !viewer.showModal) { return; }
 
-        // A tap on the backdrop closes a dialog: its target is the dialog itself, never its content. Only when the press began
-        // there too, so a selection dragged from inside the box and let go outside it closes nothing.
+        // A tap on the backdrop closes a dialog. A tap there lands on the dialog itself, but so does one on the box's own
+        // padding beside a narrow image, so it must also fall outside the box. Only when the press began there too, so a
+        // selection dragged from inside the box and let go outside it closes nothing.
+        function outsideTheBox(dialog, e) {
+            var box = dialog.getBoundingClientRect();
+            return e.clientX < box.left || e.clientX > box.right || e.clientY < box.top || e.clientY > box.bottom;
+        }
+
         function closesOnTheBackdrop(dialog) {
             var pressedOutside = false;
-            dialog.addEventListener("pointerdown", function (e) { pressedOutside = e.target === dialog; });
+            dialog.addEventListener("pointerdown", function (e) { pressedOutside = e.target === dialog && outsideTheBox(dialog, e); });
             dialog.addEventListener("click", function (e) {
-                if (pressedOutside && e.target === dialog) { dialog.close(); }
+                if (pressedOutside && e.target === dialog && outsideTheBox(dialog, e)) { dialog.close(); }
                 pressedOutside = false;
             });
         }
@@ -70,6 +76,7 @@
         // body is this console's markup; it is parsed into a template, which runs nothing, before it is placed.
         var files = document.getElementById("file-viewer");
         var tile = null;
+        var tileBody = null;
         var asked = 0;
 
         if (!files || !window.fetch) { return; }
@@ -94,11 +101,14 @@
                     files.replaceChildren(body.content);
                     files.classList.toggle("fv-short", !!files.querySelector(".fv-big"));
                     var copy = files.querySelector(".fv-copy");
-                    if (copy && navigator.clipboard) { copy.hidden = false; }
+                    if (copy) { copy.hidden = false; }
                     tile = link;
+                    tileBody = link.getAttribute("data-body");
                     if (!files.open) { files.showModal(); }
                 })
                 .catch(function () {
+                    // A tile pressed since has its own answer coming, and this one must not take the page from under it.
+                    if (mine !== asked) { return; }
                     // The page the tile names shows the same, so a body that could not be had is no dead end.
                     (link.target === "_top" ? window.top : window).location.assign(link.href);
                 });
@@ -109,17 +119,47 @@
             var source = files.querySelector("textarea.fv-source");
             if (!copy || !source) { return; }
             var words = copy.querySelector(".fv-copy-words");
-            navigator.clipboard.writeText(source.value).then(function () {
-                if (words) { words.textContent = "Copied"; }
-            }, function () {
-                if (words) { words.textContent = "Could not copy"; }
-            });
+            function say(text) { if (words) { words.textContent = text; } }
+
+            // The clipboard is offered only to a secure page, and a console opened by its address on a tablet is plain
+            // http, so without it the words are selected in a box of their own and copied as a selection is, or, where
+            // even that is refused, left selected for the person to copy.
+            function byHand() {
+                source.hidden = false;
+                source.removeAttribute("aria-hidden");
+                source.setAttribute("aria-label", "The words to copy");
+                source.classList.add("fv-source-shown");
+                source.focus();
+                source.select();
+                var copied = false;
+                try { copied = document.execCommand("copy"); } catch (x) { copied = false; }
+                if (copied) {
+                    source.hidden = true;
+                    source.classList.remove("fv-source-shown");
+                    say("Copied");
+                } else {
+                    say("Press and hold to copy");
+                }
+            }
+
+            if (navigator.clipboard && window.isSecureContext) {
+                navigator.clipboard.writeText(source.value).then(function () { say("Copied"); }, byHand);
+            } else {
+                byHand();
+            }
         });
 
         files.addEventListener("close", function () {
             files.replaceChildren();
-            if (tile && document.body.contains(tile)) { tile.focus(); }
+            // A follow may have drawn the transcript again while the file was open, so the tile is found by what it opens.
+            if (tile && !document.body.contains(tile) && tileBody) {
+                tile = Array.prototype.find.call(document.querySelectorAll("a.ft[data-body]"), function (a) {
+                    return a.getAttribute("data-body") === tileBody;
+                }) || null;
+            }
+            if (tile) { tile.focus(); }
             tile = null;
+            tileBody = null;
         });
     })();
 </script>
