@@ -18,6 +18,27 @@
     if (Model.Scope is { Length: > 0 } scoped) { filters.Add(($"Project: {scoped}", "scope")); }
     if (Model.State is { Length: > 0 } inState && !Model.ByHeld) { filters.Add(($"State: {inState}", "state")); }
     if (Model.Status is { Length: > 0 } status) { filters.Add(($"Status: {(status == "up" ? "Answering" : "Not answering")}", "status")); }
+
+    // The Register and folder dialogs' icons the console's icon font does not carry (it holds only the ones already used),
+    // drawn inline as the approved mockups drew them. Material Symbols' own shapes.
+    void Svg(string name, int size)
+    {
+        var shape = name switch
+        {
+            "search" => "M15.5 14h-.79l-.28-.27A6.471 6.471 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.11-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z",
+            "folder" => "M10 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2h-8l-2-2z",
+            "close" => "M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z",
+            "up" => "M4 12l1.41 1.41L11 7.83V20h2V7.83l5.58 5.59L20 12l-8-8-8 8z",
+            "computer" => "M20 18c1.1 0 1.99-.9 1.99-2L22 6c0-1.1-.9-2-2-2H4c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2H0v2h24v-2h-4zM4 6h16v10H4V6z",
+            "home" => "M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z",
+            "repositories" => "M20 6h-8l-2-2H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2zm-2.06 11L15 15.28 12.06 17l.78-3.33-2.59-2.24 3.41-.29L15 8l1.34 3.14 3.41.29-2.59 2.24.78 3.33z",
+            "history" => "M13 3a9 9 0 0 0-9 9H1l3.89 3.89.07.14L9 12H6c0-3.87 3.13-7 7-7s7 3.13 7 7-3.13 7-7 7c-1.93 0-3.68-.79-4.94-2.06l-1.42 1.42A8.954 8.954 0 0 0 13 21a9 9 0 0 0 0-18zm-1 5v5l4.28 2.54.72-1.21-3.5-2.08V8H12z",
+            "chevron" => "M10 6 8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z",
+            _ => throw new ArgumentOutOfRangeException(nameof(name), name, "No such icon."),
+        };
+
+        <svg class="svg-icon" viewBox="0 0 24 24" width="@size" height="@size" aria-hidden="true" focusable="false"><path fill="currentColor" d="@shape" /></svg>
+    }
 }
 
 @* The page is a data grid: a title, then the folded filters with a chip for each filter that is on, then the grid. The
@@ -174,7 +195,9 @@
             </form>
         }
 
-        <section class="view-card dgrid" data-load="agents" style="--cols: 2.25rem minmax(9rem, 1.2fr) minmax(6rem, 0.7fr) minmax(7rem, 0.9fr) minmax(13rem, 1.6fr)@(Model.InProject is null ? "" : " 6.5rem"); --min: @(Model.InProject is null ? "40rem" : "46rem");" aria-label="Agents">
+        @* Its columns are in the stylesheet, by the grid's own width, so an upright tablet keeps one line an agent: a project's
+           grid has the Coordinator column (data-coordinated) and All Agents has not. *@
+        <section class="view-card dgrid" data-load="agents" data-coordinated="@(Model.InProject is null ? null : "")" aria-label="Agents">
             <div class="dgrid-inner" role="table">
                 <div class="dgrid-head" role="row">
                     <span role="columnheader" class="pick-cell"><input type="checkbox" data-pick-all aria-label="Tick every agent shown" hidden /></span>
@@ -628,161 +651,530 @@
     {
         @if (Model.InProject is { } here)
         {
-            @* Making a repository on this machine an agent of this project, as the terminal does it: one repository named here, or
-               every repository in a folder. Both lead to a page that says what would be written and writes nothing until it is
-               confirmed. *@
-            <details class="rail-act rail-act-main">
-                <summary title="Register an agent in @here.Name.Value"><span class="icon" aria-hidden="true">add</span><span class="rail-label">Register an agent in @here.Name.Value</span></summary>
-                <div class="act-panel">
-                @{
-                    var pickable = Model.OnThisMachine
-                        .Where(agent => agent.Row is not null && !agent.Projects.Contains(here.Name.Value, StringComparer.Ordinal))
-                        .ToList();
-                }
-                @if (pickable.Count > 0)
-                {
-                    @* An agent already enrolled here asks for nothing: its name and folder are this machine's, so picking it
-                       goes to a page that names both and writes only this machine's registry once it is confirmed. *@
-                    <section class="pick-agent" aria-labelledby="pick-agent-head">
-                        <h3 id="pick-agent-head">Pick an agent already on this machine</h3>
-                        <ul>
-                            @foreach (var agent in pickable)
-                            {
-                                <li>
-                                    <a class="button quiet" href="/Projects/Enrol?project=@Uri.EscapeDataString(here.Name.Value)&amp;agent=@agent.Identity">
-                                        <span class="icon" aria-hidden="true">add</span> @agent.Name
-                                    </a>
-                                    <span class="path">@agent.Row!.Workspace</span>
-                                </li>
-                            }
-                        </ul>
-                        <p class="composer-note">Or enrol a repository that is not on this machine's list yet:</p>
-                    </section>
-                }
-                <form method="get" action="/Projects/Enrol">
-                    <input type="hidden" name="project" value="@here.Name.Value" />
-                    <div class="field wide">
-                        <label for="register-workspace">Repository directory on this machine</label>
-                        <div class="browse-row">
-                            <input id="register-workspace" name="workspace" required autocomplete="off" spellcheck="false" placeholder="C:\src\shipping" />
-                            <button type="button" class="tonal browse-button" data-browse="register-workspace" title="Browse for a folder on this machine">
-                                <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path fill="currentColor" d="M10 4H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-8l-2-2Z"/></svg>
-                                Browse
-                            </button>
-                        </div>
-                    </div>
-                    <div class="field">
-                        <label for="register-role">Role peers address it by</label>
-                        <input id="register-role" name="role" required maxlength="@ProjectName.MaxLength" pattern="[a-z][a-z0-9\-]*"
-                               data-correct="@NameCorrection.Allowed" data-lower
-                               autocomplete="off" spellcheck="false" autocapitalize="none" placeholder="shipping" />
-                    </div>
-                    <button type="submit">Continue</button>
-                    <p class="composer-note">
-                        The next page lists the files that will be written into the repository. Nothing is written until you confirm there.
-                        <a href="/Projects/Register?project=@here.Name.Value">Do it by hand</a>
-                    </p>
-                </form>
-                <form method="get" action="/Projects/Enrol">
-                    <input type="hidden" name="project" value="@here.Name.Value" />
-                    <div class="field wide">
-                        <label for="register-folder">Or a folder holding several repositories</label>
-                        <div class="browse-row">
-                            <input id="register-folder" name="folder" required autocomplete="off" spellcheck="false" placeholder="C:\src" />
-                            <button type="button" class="tonal browse-button" data-browse="register-folder" title="Browse for a folder on this machine">
-                                <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path fill="currentColor" d="M10 4H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-8l-2-2Z"/></svg>
-                                Browse
-                            </button>
-                        </div>
-                    </div>
-                    <button type="submit">Find repositories</button>
-                </form>
-                @* Lists folders on the machine the console runs on, one level at a time, and fills in the path of whichever
-                   field asked. With no script the fields still take a typed path. *@
-                <div id="folder-browser" class="folder-browser" hidden>
-                    <div class="folder-bar">
-                        <button type="button" class="quiet" id="folder-up">Up</button>
-                        <code id="folder-path"></code>
-                    </div>
-                    <p class="composer-note" id="folder-error" hidden></p>
-                    <ul id="folder-list"></ul>
-                    <div class="folder-bar">
-                        <button type="button" id="folder-use">Use this folder</button>
-                        <button type="button" class="quiet" id="folder-close">Cancel</button>
-                    </div>
-                </div>
-            <style>
-                /* The field's own rule makes an input full width and fixed; in this row the input takes what the button leaves. */
-                .browse-row { display: flex; gap: 0.5rem; align-items: center; }
-                .act-panel .field .browse-row input { flex: 1 1 auto; width: auto; min-width: 0; }
-                .browse-button { flex: none; padding: 0 1.1rem 0 0.9rem; white-space: nowrap; }
-                .folder-browser { padding: 0.1rem 1.1rem 1rem; display: flex; flex-direction: column; gap: 0.5rem; }
-                .folder-browser[hidden] { display: none; }
-                .folder-bar { display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; }
-                #folder-list { list-style: none; margin: 0; padding: 0; max-height: 14rem; overflow-y: auto; }
-                #folder-list li button { width: 100%; text-align: left; background: none; border: 0; padding: 0.3rem 0.5rem; cursor: pointer; color: inherit; }
-                #folder-list li button:hover { background: var(--accent); color: var(--on-accent); }
-            </style>
-            <script>
-                (function () {
-                    var panel = document.getElementById('folder-browser');
-                    if (!panel) { return; }
-                    var list = document.getElementById('folder-list');
-                    var pathBox = document.getElementById('folder-path');
-                    var errorBox = document.getElementById('folder-error');
-                    var up = document.getElementById('folder-up');
-                    var use = document.getElementById('folder-use');
-                    var target = null, here = '', above = null;
+            @* Adding agents to this project (the owner's approved mockups, request 115): agents already on this machine, ticked
+               and added together, or a repository on this machine made an agent of it, as the terminal does it: one
+               repository named here, or every repository in a folder. Every way leads to a page that says what would be
+               written and writes nothing until it is confirmed.
 
-                    function show(path) {
-                        fetch(location.pathname + '?handler=Folders&path=' + encodeURIComponent(path))
-                            .then(function (r) { return r.json(); })
-                            .then(function (d) {
-                                here = d.path; above = d.parent;
-                                pathBox.textContent = d.path || 'This computer';
-                                up.disabled = !d.path;
-                                use.disabled = !d.path;
-                                errorBox.hidden = !d.error;
-                                errorBox.textContent = d.error || '';
-                                list.textContent = '';
-                                d.folders.forEach(function (f) {
-                                    var li = document.createElement('li');
-                                    var b = document.createElement('button');
-                                    b.type = 'button';
-                                    b.textContent = f.name + (f.repo ? '  (repository)' : '');
-                                    b.addEventListener('click', function () { show(f.full); });
-                                    li.appendChild(b);
-                                    list.appendChild(li);
-                                });
-                            });
+               Without script this is the rail's panel, as every page action is, with both ways in it one under the other.
+               With script the panel's body moves once into the dialog after it, the summary opens that dialog, and the two
+               ways are tabs. *@
+            var into = here.Name.Value;
+            var picks = Model.RegisterPicks;
+            var machine = MachineName.Current;
+
+            <details class="rail-act rail-act-main" data-register>
+                <summary title="Register an agent in @into"><span class="icon" aria-hidden="true">add</span><span class="rail-label">Register an agent in @into</span></summary>
+                <div class="act-panel">
+                <div class="register-body" data-register-body data-start="@(picks.Count > 0 ? "pick" : "new")">
+                    <div class="dlg-tabs" role="tablist" aria-label="How to add" data-register-tabs hidden>
+                        <button type="button" role="tab" id="register-tab-pick" aria-controls="register-pick" aria-selected="false" tabindex="-1">On this machine <span class="tab-count">@picks.Count</span></button>
+                        <button type="button" role="tab" id="register-tab-new" aria-controls="register-new" aria-selected="false" tabindex="-1">New repository</button>
+                    </div>
+
+                    @if (picks.Count > 0)
+                    {
+                        @* An agent already enrolled here asks for nothing: its name and folder are this machine's, so the page the
+                           ticks lead to names both and writes only this machine's registry once it is confirmed. The boxes carry
+                           whole names, which that page looks up again. *@
+                        <form class="dlg-panel pick-agents" id="register-pick" role="tabpanel" aria-labelledby="register-tab-pick" method="get" action="/Projects/IncludeMany" data-pick-agents>
+                            <input type="hidden" name="project" value="@into" />
+                            <input type="hidden" name="from" value="@Parley.Web.Pages.Projects.IncludeManyModel.FromAProject" />
+                            <p class="dlg-lead">Pick an agent already on this machine: these are set up on @machine and are not in @into yet. Tick the ones to add.</p>
+                            <div class="pick-tools" data-pick-tools hidden>
+                                <label class="check-all"><input type="checkbox" data-pick-every /> Select all</label>
+                                <label class="search-box">
+                                    @{ Svg("search", 20); }
+                                    <input type="search" placeholder="Filter by name or folder" aria-label="Filter by name or folder" autocomplete="off" spellcheck="false" data-pick-filter />
+                                </label>
+                            </div>
+                            <ul class="pick-list">
+                                @foreach (var pick in picks)
+                                {
+                                    var label = pick.Label;
+                                    <li data-pick-row data-filter="@(label + " " + pick.Folder)">
+                                        @if (pick.Name is { } whole)
+                                        {
+                                            <label class="pick-row slot-@Palette.SlotFor(whole)">
+                                                <input type="checkbox" name="agent" value="@whole.Value" data-pick-one />
+                                                <span class="who" aria-hidden="true">@Palette.BadgeFor(whole)</span>
+                                                <span class="pick-name" title="@whole.Value">@label</span>
+                                                <span class="pick-path" title="@pick.Folder"><bdi>@pick.Folder</bdi></span>
+                                            </label>
+                                        }
+                                        else
+                                        {
+                                            @* A name two entries share, or one that is not a name, so the Add page could not tell which was meant: it is added
+                                               on its own, by its identity. *@
+                                            <div class="pick-row pick-row-alone">
+                                                <a class="pick-one" href="/Projects/Enrol?project=@Uri.EscapeDataString(into)&amp;agent=@pick.Agent.Identity"
+                                                   title="This agent is added on its own page, which names it by its entry in this machine's list">Add</a>
+                                                <span class="who" aria-hidden="true">?</span>
+                                                <span class="pick-name" title="@label">@label</span>
+                                                <span class="pick-path" title="@pick.Folder"><bdi>@pick.Folder</bdi></span>
+                                            </div>
+                                        }
+                                    </li>
+                                }
+                            </ul>
+                            <div class="dlg-actions pick-actions">
+                                <span class="pick-count" aria-live="polite" data-pick-said></span>
+                                <button type="reset" class="text">Clear</button>
+                                <button type="submit" data-pick-add data-project="@into"><span class="icon" aria-hidden="true">add</span> <span data-pick-add-said>Add to @into</span></button>
+                            </div>
+                        </form>
+                    }
+                    else
+                    {
+                        <div class="dlg-panel" id="register-pick" role="tabpanel" aria-labelledby="register-tab-pick">
+                            <p class="dlg-lead">Every agent on this machine is already in @into.</p>
+                        </div>
                     }
 
-                    document.querySelectorAll('[data-browse]').forEach(function (button) {
-                        button.addEventListener('click', function () {
-                            target = document.getElementById(button.getAttribute('data-browse'));
-                            panel.hidden = false;
-                            show(target.value.trim());
+                    <div class="dlg-panel new-repo" id="register-new" role="tabpanel" aria-labelledby="register-tab-new">
+                        <p class="dlg-lead">Make a repository on @machine an agent of @into. The next page lists the files that would be written. Nothing is written until you confirm there.</p>
+                        <form class="enrol-form" method="get" action="/Projects/Enrol">
+                            <h3>One repository</h3>
+                            <input type="hidden" name="project" value="@into" />
+                            <div class="field">
+                                <label for="register-workspace">Repository folder</label>
+                                <div class="browse-row">
+                                    <input id="register-workspace" name="workspace" required autocomplete="off" spellcheck="false" placeholder="C:\src\shipping" />
+                                    <button type="button" class="tonal browse-button" data-browse="register-workspace" title="Choose a folder on @machine" hidden>
+                                        @{ Svg("folder", 18); }
+                                        Browse
+                                    </button>
+                                </div>
+                            </div>
+                            <div class="field">
+                                <label for="register-role">Role peers address it by</label>
+                                <input id="register-role" name="role" required maxlength="@ProjectName.MaxLength" pattern="[a-z][a-z0-9\-]*"
+                                       data-correct="@NameCorrection.Allowed" data-lower aria-describedby="register-role-help"
+                                       autocomplete="off" spellcheck="false" autocapitalize="none" placeholder="shipping" />
+                                <span class="field-help" id="register-role-help">Filled in from the folder's name. Lower case letters, digits and hyphens.</span>
+                            </div>
+                            <div class="form-actions">
+                                <a href="/Projects/Register?project=@into">Do it by hand</a>
+                                <button type="submit">Continue</button>
+                            </div>
+                        </form>
+                        <form class="enrol-form" method="get" action="/Projects/Enrol">
+                            <h3>Every repository in a folder</h3>
+                            <input type="hidden" name="project" value="@into" />
+                            <div class="field">
+                                <label for="register-folder">Folder holding several repositories</label>
+                                <div class="browse-row">
+                                    <input id="register-folder" name="folder" required autocomplete="off" spellcheck="false" placeholder="C:\src" />
+                                    <button type="button" class="tonal browse-button" data-browse="register-folder" title="Choose a folder on @machine" hidden>
+                                        @{ Svg("folder", 18); }
+                                        Browse
+                                    </button>
+                                </div>
+                            </div>
+                            <div class="form-actions"><button type="submit">Find repositories</button></div>
+                        </form>
+                    </div>
+                </div>
+                </div>
+            </details>
+
+            @* Opened only by script, which moves both to the end of the page first: a dialog inside the rail would be hidden
+               with it on a phone. The register dialog takes the panel's body; the folder dialog lies over it. *@
+            <dialog class="register-dialog" aria-labelledby="register-title" data-register-dialog>
+                <div class="dlg-head">
+                    <h2 id="register-title">Add agents to @into</h2>
+                    <button type="button" class="icon-btn" aria-label="Close" title="Close" data-register-close>@{ Svg("close", 22); }</button>
+                </div>
+            </dialog>
+
+            @* Lists folders on the machine the console runs on, one level at a time, and fills in the path of whichever field
+               asked. Without script the fields take a typed path and no Browse is offered. *@
+            <dialog class="folder-dialog" aria-labelledby="folder-title" data-folder-dialog>
+                <div class="dlg-head">
+                    <div>
+                        <h2 id="folder-title">Choose a folder</h2>
+                        <p class="dlg-sub">Folders on @machine, the computer Parley runs on.</p>
+                    </div>
+                    <button type="button" class="icon-btn" aria-label="Cancel" title="Cancel" data-folder-cancel>@{ Svg("close", 22); }</button>
+                </div>
+                <div class="fd-bar">
+                    <button type="button" class="icon-btn" aria-label="Up one folder" title="Up one folder" data-folder-up>@{ Svg("up", 22); }</button>
+                    <nav class="fd-crumbs" aria-label="Folder path" data-folder-crumbs></nav>
+                </div>
+                <p class="fd-status" role="status" data-folder-status></p>
+                <div class="fd-body">
+                    <ul class="fd-places" aria-label="Places" data-folder-places></ul>
+                    <ul class="fd-list" role="listbox" aria-label="Folders" data-folder-list></ul>
+                </div>
+                <div class="dlg-actions fd-actions">
+                    <span class="fd-chosen"><span class="fd-chosen-label">Selected</span> <bdi data-folder-chosen></bdi></span>
+                    <button type="button" class="text" data-folder-cancel>Cancel</button>
+                    <button type="button" data-folder-use>Select this folder</button>
+                </div>
+                @* The icons the script draws, cloned rather than written as markup. *@
+                <template data-folder-icons>
+                    <span data-icon="@FolderPlaceKind.Computer">@{ Svg("computer", 20); }</span>
+                    <span data-icon="@FolderPlaceKind.Home">@{ Svg("home", 20); }</span>
+                    <span data-icon="@FolderPlaceKind.Repositories">@{ Svg("repositories", 20); }</span>
+                    <span data-icon="@FolderPlaceKind.Last">@{ Svg("history", 20); }</span>
+                    <span data-icon="folder">@{ Svg("folder", 22); }</span>
+                    <span data-icon="open">@{ Svg("chevron", 22); }</span>
+                </template>
+            </dialog>
+            <script>
+                (function () {
+                    var details = document.querySelector('details[data-register]');
+                    var dialog = document.querySelector('dialog[data-register-dialog]');
+                    var folders = document.querySelector('dialog[data-folder-dialog]');
+                    var body = details && details.querySelector('[data-register-body]');
+                    if (!details || !dialog || !folders || !body || typeof dialog.showModal !== 'function') { return; }
+
+                    // A dialog inside the rail would be hidden with it, so both go to the end of the page, and the panel's
+                    // body into the register dialog, once. The rail's panel is then never opened: its summary opens the
+                    // dialog instead, and the page's reload waits while a dialog is open.
+                    document.body.appendChild(dialog);
+                    document.body.appendChild(folders);
+                    dialog.appendChild(body);
+                    details.querySelector('summary').addEventListener('click', function (e) {
+                        e.preventDefault();
+                        if (!dialog.open) { dialog.showModal(); }
+                    });
+                    dialog.querySelector('[data-register-close]').addEventListener('click', function () { dialog.close(); });
+                    // A press on the backdrop closes a dialog only when it began there too, so a drag that selects text and
+                    // ends outside does not, and the Register dialog only while nothing in it has been ticked or typed:
+                    // closed, it no longer holds off the page's timed reload, which would take what was there (the same
+                    // rule as a page action's panel in the frame). Escape and the close button still close it.
+                    var changed = function (within) {
+                        return Array.prototype.some.call(within.querySelectorAll('input:not([type=hidden]), textarea'), function (box) {
+                            return box.type === 'checkbox' || box.type === 'radio' ? box.checked !== box.defaultChecked : box.value !== box.defaultValue;
+                        });
+                    };
+                    var closesOnTheBackdrop = function (which, unless) {
+                        var downOn = null;
+                        which.addEventListener('pointerdown', function (e) { downOn = e.target; });
+                        which.addEventListener('click', function (e) {
+                            var began = downOn;
+                            downOn = null;
+                            if (e.target === which && began === which && !(unless && unless())) { which.close(); }
+                        });
+                    };
+                    closesOnTheBackdrop(dialog, function () { return changed(dialog); });
+                    dialog.addEventListener('close', function () { details.querySelector('summary').focus(); });
+
+                    // The two ways are tabs: Left and Right move between them, as tabs do.
+                    var tablist = body.querySelector('[data-register-tabs]');
+                    var tabs = Array.prototype.slice.call(tablist.querySelectorAll('[role=tab]'));
+                    var choose = function (tab, focus) {
+                        tabs.forEach(function (each) {
+                            var on = each === tab;
+                            each.setAttribute('aria-selected', on ? 'true' : 'false');
+                            each.tabIndex = on ? 0 : -1;
+                            document.getElementById(each.getAttribute('aria-controls')).hidden = !on;
+                        });
+                        if (focus) { tab.focus(); }
+                    };
+                    tabs.forEach(function (tab, i) {
+                        tab.addEventListener('click', function () { choose(tab, false); });
+                        tab.addEventListener('keydown', function (e) {
+                            var to = e.key === 'ArrowRight' ? i + 1 : e.key === 'ArrowLeft' ? i - 1 : e.key === 'Home' ? 0 : e.key === 'End' ? tabs.length - 1 : null;
+                            if (to === null) { return; }
+                            e.preventDefault();
+                            choose(tabs[(to + tabs.length) % tabs.length], true);
                         });
                     });
-                    up.addEventListener('click', function () { show(above || ''); });
+                    tablist.hidden = false;
+                    choose(body.getAttribute('data-start') === 'new' ? tabs[1] : tabs[0], false);
+
+                    // On this machine: a count of what is ticked, Select all over the rows the filter leaves, and Add said
+                    // with the count and refused at none.
+                    var pickForm = body.querySelector('[data-pick-agents]');
+                    if (pickForm) {
+                        var every = pickForm.querySelector('[data-pick-every]');
+                        var filter = pickForm.querySelector('[data-pick-filter]');
+                        var said = pickForm.querySelector('[data-pick-said]');
+                        var add = pickForm.querySelector('[data-pick-add]');
+                        var addSaid = pickForm.querySelector('[data-pick-add-said]');
+                        var rows = Array.prototype.slice.call(pickForm.querySelectorAll('[data-pick-row]'));
+                        var boxes = function (shownOnly) {
+                            return rows.filter(function (row) { return !shownOnly || !row.hidden; })
+                                .map(function (row) { return row.querySelector('[data-pick-one]'); })
+                                .filter(function (box) { return box; });
+                        };
+                        var count = function () {
+                            var n = boxes(false).filter(function (box) { return box.checked; }).length;
+                            var shown = boxes(true);
+                            var ticked = shown.filter(function (box) { return box.checked; }).length;
+                            said.textContent = n + ' selected';
+                            addSaid.textContent = (n > 0 ? 'Add ' + n + ' to ' : 'Add to ') + add.getAttribute('data-project');
+                            add.disabled = n === 0;
+                            every.checked = shown.length > 0 && ticked === shown.length;
+                            every.indeterminate = ticked > 0 && ticked < shown.length;
+                            every.disabled = shown.length === 0;
+                        };
+                        pickForm.addEventListener('change', function (e) { if (e.target !== every) { count(); } });
+                        every.addEventListener('change', function () {
+                            var on = every.checked;
+                            boxes(true).forEach(function (box) { box.checked = on; });
+                            count();
+                        });
+                        // Enter in the filter box filters; it never sends the form.
+                        filter.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); } });
+                        filter.addEventListener('input', function () {
+                            var words = filter.value.trim().toLowerCase();
+                            rows.forEach(function (row) {
+                                row.hidden = words.length > 0 && (row.getAttribute('data-filter') || '').toLowerCase().indexOf(words) < 0;
+                            });
+                            count();
+                        });
+                        // Clear is the form's own reset, so it works with no script; the count follows once it has run.
+                        // Its filter box is emptied with it, so every row is shown again before the count.
+                        pickForm.addEventListener('reset', function () {
+                            setTimeout(function () { rows.forEach(function (row) { row.hidden = false; }); count(); }, 0);
+                        });
+                        pickForm.querySelector('[data-pick-tools]').hidden = false;
+                        count();
+                    }
+
+                    // The folder dialog. One level at a time from the console's own answer; every name drawn as text.
+                    // A path is drawn only as the console neutralised it (shown, shownFull, crumbs, a place's shown); the path
+                    // as it is goes only where it is asked for: data-full, the fetch and the field's value.
+                    var list = folders.querySelector('[data-folder-list]');
+                    var crumbs = folders.querySelector('[data-folder-crumbs]');
+                    var placesList = folders.querySelector('[data-folder-places]');
+                    var status = folders.querySelector('[data-folder-status]');
+                    var chosen = folders.querySelector('[data-folder-chosen]');
+                    var up = folders.querySelector('[data-folder-up]');
+                    var use = folders.querySelector('[data-folder-use]');
+                    var icons = folders.querySelector('template[data-folder-icons]').content;
+                    var lastKey = 'parley.folders.last';
+                    var lastShownKey = 'parley.folders.last.shown';
+                    var target = null, opener = null, here = '', hereShown = '', trail = [], above = '', picked = null, pickedShown = '', places = null, asked = 0;
+
+                    var icon = function (name) {
+                        // A kind this page has no icon for is drawn as a folder rather than breaking the list.
+                        var holder = icons.querySelector('[data-icon="' + name + '"]') || icons.querySelector('[data-icon="folder"]');
+                        return holder.firstElementChild.cloneNode(true);
+                    };
+                    var lastUsed = function () { try { return localStorage.getItem(lastKey) || ''; } catch (e) { return ''; } };
+                    var lastShown = function () { try { return localStorage.getItem(lastShownKey) || ''; } catch (e) { return ''; } };
+                    var options = function () { return Array.prototype.slice.call(list.querySelectorAll('[role=option]')); };
+                    var where = function () { return picked || here; };
+                    var whereShown = function () { return picked ? pickedShown : hereShown; };
+                    var say = function (words) { status.textContent = words; status.hidden = !words; };
+
+                    var footer = function () {
+                        chosen.textContent = whereShown() || 'This computer';
+                        use.disabled = !where();
+                    };
+
+                    var select = function (option, focus) {
+                        options().forEach(function (each) {
+                            var on = each === option;
+                            each.setAttribute('aria-selected', on ? 'true' : 'false');
+                            each.tabIndex = on ? 0 : -1;
+                        });
+                        picked = option ? option.getAttribute('data-full') : null;
+                        pickedShown = option ? option.getAttribute('data-shown') || '' : '';
+                        if (option && focus) { option.focus(); option.scrollIntoView({ block: 'nearest' }); }
+                        footer();
+                    };
+
+                    var drawPlaces = function () {
+                        placesList.replaceChildren();
+                        var all = (places || []).slice();
+                        var last = lastUsed();
+                        if (last) { all.push({ kind: '@FolderPlaceKind.Last', name: 'Last used', path: last, shown: lastShown() }); }
+                        var current = all.filter(function (place) { return place.path === here; })[0];
+                        all.forEach(function (place) {
+                            var li = document.createElement('li');
+                            var button = document.createElement('button');
+                            button.type = 'button';
+                            button.className = 'fd-place';
+                            button.title = place.shown || place.name;
+                            button.appendChild(icon(place.kind));
+                            var name = document.createElement('span');
+                            name.textContent = place.name;
+                            button.appendChild(name);
+                            if (place === current) {
+                                button.setAttribute('aria-current', 'location');
+                            }
+                            button.addEventListener('click', function () { show(place.path, true); });
+                            li.appendChild(button);
+                            placesList.appendChild(li);
+                        });
+                    };
+
+                    var drawCrumbs = function () {
+                        crumbs.replaceChildren();
+                        var top = document.createElement('button');
+                        top.type = 'button';
+                        top.className = 'crumb-btn';
+                        top.setAttribute('aria-label', 'This computer');
+                        top.title = 'This computer';
+                        top.appendChild(icon('computer'));
+                        top.addEventListener('click', function () { show('', true); });
+                        crumbs.appendChild(top);
+                        if (!here) { return; }
+
+                        // The console's steps, root first (C:\a\b is C:, then a, then b): each name neutralised to draw,
+                        // each folder as it is to ask for. A path it could not list is one step, as typed and neutralised.
+                        var steps = trail.length ? trail : [{ name: hereShown, full: here }];
+                        steps.forEach(function (step, i) {
+                            var gap = document.createElement('span');
+                            gap.className = 'sep';
+                            gap.setAttribute('aria-hidden', 'true');
+                            gap.textContent = '›';
+                            crumbs.appendChild(gap);
+                            if (i === steps.length - 1) {
+                                var now = document.createElement('span');
+                                now.className = 'crumb-here';
+                                now.setAttribute('aria-current', 'location');
+                                now.textContent = step.name;
+                                crumbs.appendChild(now);
+                                return;
+                            }
+                            var b = document.createElement('button');
+                            b.type = 'button';
+                            b.className = 'crumb-btn';
+                            b.textContent = step.name;
+                            b.addEventListener('click', function () { show(step.full, true); });
+                            crumbs.appendChild(b);
+                        });
+                        crumbs.scrollLeft = crumbs.scrollWidth;
+                    };
+
+                    var draw = function (d) {
+                        here = d.path || '';
+                        hereShown = d.shown || '';
+                        trail = d.crumbs || [];
+                        above = d.parent || '';
+                        picked = null;
+                        pickedShown = '';
+                        if (d.places) { places = d.places; }
+                        up.disabled = !here;
+                        list.replaceChildren();
+                        list.setAttribute('aria-label', here ? 'Folders in ' + (trail.length ? trail[trail.length - 1].name : hereShown) : 'Drives');
+                        (d.folders || []).forEach(function (f) {
+                            var li = document.createElement('li');
+                            li.setAttribute('role', 'option');
+                            li.setAttribute('aria-selected', 'false');
+                            li.setAttribute('data-full', f.full);
+                            li.setAttribute('data-shown', f.shownFull);
+                            li.tabIndex = -1;
+                            var mark = document.createElement('span');
+                            mark.className = 'fd-icon';
+                            mark.appendChild(icon('folder'));
+                            li.appendChild(mark);
+                            var name = document.createElement('span');
+                            name.className = 'fd-name';
+                            name.textContent = f.name;
+                            name.title = f.shownFull;
+                            li.appendChild(name);
+                            if (f.repo) {
+                                var chip = document.createElement('span');
+                                chip.className = 'repo-chip';
+                                chip.textContent = 'Repository';
+                                li.appendChild(chip);
+                            }
+                            var open = document.createElement('button');
+                            open.type = 'button';
+                            open.className = 'icon-btn fd-open';
+                            open.tabIndex = -1;
+                            open.setAttribute('aria-label', 'Open ' + f.name);
+                            open.title = 'Open ' + f.name;
+                            open.appendChild(icon('open'));
+                            open.addEventListener('click', function (e) { e.stopPropagation(); show(f.full, true); });
+                            li.appendChild(open);
+                            li.addEventListener('click', function () { select(li, true); });
+                            li.addEventListener('dblclick', function () { show(f.full, true); });
+                            list.appendChild(li);
+                        });
+                        var first = list.querySelector('[role=option]');
+                        if (first) { first.tabIndex = 0; }
+                        say(d.error ? d.error : (d.folders || []).length === 0 ? 'No folders here.' : d.capped ? 'Showing the first ' + d.folders.length + ' folders.' : '');
+                        drawCrumbs();
+                        drawPlaces();
+                        footer();
+                    };
+
+                    // Numbered, so an answer that lands after a later one is dropped rather than drawn last.
+                    var show = function (path, focus) {
+                        var mine = ++asked;
+                        say('Reading the folders…');
+                        return fetch(location.pathname + '?handler=Folders&path=' + encodeURIComponent(path), { cache: 'no-store', credentials: 'same-origin' })
+                            .then(function (r) { if (!r.ok) { throw new Error(r.status); } return r.json(); })
+                            .then(function (d) {
+                                if (mine !== asked) { return; }
+                                draw(d);
+                                if (focus) {
+                                    var first = list.querySelector('[role=option]');
+                                    (first || up).focus();
+                                }
+                            })
+                            .catch(function () { if (mine === asked) { say('The folders could not be read.'); } });
+                    };
+
+                    list.addEventListener('keydown', function (e) {
+                        var all = options();
+                        var at = all.indexOf(document.activeElement);
+                        if (at < 0) { return; }
+                        var go = function (i) { e.preventDefault(); select(all[Math.max(0, Math.min(all.length - 1, i))], true); };
+                        if (e.key === 'ArrowUp' && e.altKey) { e.preventDefault(); if (here) { show(above, true); } }
+                        else if (e.key === 'ArrowDown') { go(at + 1); }
+                        else if (e.key === 'ArrowUp') { go(at - 1); }
+                        else if (e.key === 'Home') { go(0); }
+                        else if (e.key === 'End') { go(all.length - 1); }
+                        else if (e.key === 'Enter' || e.key === 'ArrowRight') { e.preventDefault(); show(all[at].getAttribute('data-full'), true); }
+                        else if (e.key === 'ArrowLeft' || e.key === 'Backspace') { e.preventDefault(); if (here) { show(above, true); } }
+                    });
+
+                    up.addEventListener('click', function () { show(above, true); });
+                    folders.querySelectorAll('[data-folder-cancel]').forEach(function (b) {
+                        b.addEventListener('click', function () { folders.close(); });
+                    });
+                    // Escape closes it as any dialog closes, and the Browse that opened it takes the focus back.
+                    folders.addEventListener('close', function () { if (opener) { opener.focus(); } });
+                    closesOnTheBackdrop(folders, null);
+
                     use.addEventListener('click', function () {
-                        target.value = here;
+                        var path = where();
+                        if (!path || !target) { return; }
+                        target.value = path;
+                        target.dispatchEvent(new Event('input', { bubbles: true }));
+                        try { localStorage.setItem(lastKey, path); localStorage.setItem(lastShownKey, whereShown()); } catch (e) { }
                         if (target.id === 'register-workspace') {
                             var role = document.getElementById('register-role');
-                            var name = here.split(/[\\/]/).filter(Boolean).pop() || '';
+                            var name = path.split(/[\\/]/).filter(Boolean).pop() || '';
                             if (role && !role.value) {
                                 // The frame's correction turns the folder's name into a role as it would a typed one.
                                 role.value = name;
                                 role.dispatchEvent(new Event('input'));
                             }
                         }
-                        panel.hidden = true;
+                        folders.close();
                     });
-                    document.getElementById('folder-close').addEventListener('click', function () { panel.hidden = true; });
+
+                    body.querySelectorAll('[data-browse]').forEach(function (button) {
+                        button.hidden = false;
+                        button.addEventListener('click', function () {
+                            target = document.getElementById(button.getAttribute('data-browse'));
+                            opener = button;
+                            list.replaceChildren();
+                            folders.showModal();
+                            var start = target.value.trim();
+                            // The places come with the drives, so they are read first, once.
+                            // The field's own folder is asked for after them only if nothing has been asked since: a place
+                            // chosen, or the dialog closed and opened again, while they were read is the person's own.
+                            if (places || !start) { show(start, true); } else {
+                                var first = show('', false);
+                                var mine = asked;
+                                var forWhich = target;
+                                first.then(function () { if (asked === mine && folders.open && target === forWhich) { show(start, true); } });
+                            }
+                        });
+                    });
                 })();
             </script>
-                </div>
-            </details>
             @* Every agent of the project at once, beside the list of them; each leads to the page that says what it does
                and does nothing until it is confirmed. *@
             var everyone = Uri.EscapeDataString(here.Name.Value);

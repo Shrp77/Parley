@@ -613,6 +613,37 @@ public static class EnrollCommand
             .ThenBy(row => row.Name ?? row.Identity.ToString(), StringComparer.Ordinal)];
     }
 
+    /// <summary>The agents on this machine a project can include: usable, and not in it already.</summary>
+    /// <param name="registered">This machine's registry, as <see cref="Registered"/> reads it.</param>
+    /// <param name="project">The project's name.</param>
+    /// <returns>The rows to offer, in the registry's order, each with whether its name is the only one of its kind.</returns>
+    /// <remarks>
+    /// The one rule every surface offers agents by, so the terminal's picker and the web console's Register dialog cannot
+    /// come to offer different agents. Whether the name is unique is said here because a page that takes a ticked agent by
+    /// name (<see cref="NameIsUnique"/>) cannot tell two of the same name apart.
+    /// </remarks>
+    public static IReadOnlyList<OfferedAgent> Offered(IReadOnlyList<RegisteredAgent> registered, string project)
+    {
+        ArgumentNullException.ThrowIfNull(registered);
+
+        return [.. registered
+            .Where(agent => agent.Row is not null && !agent.Projects.Contains(project, StringComparer.Ordinal))
+            .Select(agent => new OfferedAgent(agent, NameIsUnique(registered, agent.Name)))];
+    }
+
+    /// <summary>Whether exactly one entry in this machine's registry has this name.</summary>
+    /// <param name="registered">This machine's registry, as <see cref="Registered"/> reads it.</param>
+    /// <param name="name">The name.</param>
+    /// <returns>True when one entry has it; false when none does or several do.</returns>
+    /// <remarks>An agent found by its name alone is found only when this holds: two entries sharing one are told apart by
+    /// identity, never by guessing.</remarks>
+    public static bool NameIsUnique(IReadOnlyList<RegisteredAgent> registered, string? name)
+    {
+        ArgumentNullException.ThrowIfNull(registered);
+
+        return name is not null && registered.Count(agent => string.Equals(agent.Name, name, StringComparison.Ordinal)) == 1;
+    }
+
     /// <summary>Whether a folder is one checkout rather than a folder of them.</summary>
     /// <param name="folder">The folder.</param>
     /// <returns>True when it holds <c>.git</c>.</returns>
@@ -1928,3 +1959,8 @@ public sealed record RegisteredAgent(
     string? Name,
     IReadOnlyList<string> Projects,
     string? Problem);
+
+/// <summary>One agent on this machine a project can include, as <see cref="EnrollCommand.Offered"/> offers it.</summary>
+/// <param name="Agent">Its row in this machine's registry.</param>
+/// <param name="UniqueName">Whether no other entry has its name, so it can be found by name alone.</param>
+public sealed record OfferedAgent(RegisteredAgent Agent, bool UniqueName);

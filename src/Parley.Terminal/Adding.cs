@@ -244,7 +244,7 @@ internal static class Adding
         // and its folder, so including it in this project asks for neither; a checkout not yet enrolled is found by
         // browsing, as before.
         var onThisMachine = EnrollCommand.Registered(registry);
-        var offered = Offered(onThisMachine, project);
+        IReadOnlyList<RegisteredAgent> offered = [.. EnrollCommand.Offered(onThisMachine, project.Name.Value).Select(agent => agent.Agent)];
 
         if (offered.Count > 0)
         {
@@ -267,14 +267,6 @@ internal static class Adding
 
     /// <summary>The choice that includes it.</summary>
     internal const string Include = "Include it";
-
-    /// <summary>The agents on this machine a project can include: usable, and not in it already.</summary>
-    /// <param name="registered">This machine's registry, as rows.</param>
-    /// <param name="project">The project.</param>
-    /// <returns>The rows to offer, in the registry's order.</returns>
-    private static IReadOnlyList<RegisteredAgent> Offered(IReadOnlyList<RegisteredAgent> registered, ProjectSettings project) =>
-        [.. registered.Where(agent => agent.Row is not null
-                                      && !agent.Projects.Contains(project.Name.Value, StringComparer.Ordinal))];
 
     /// <summary>How one picked agent reads in the list: its name and the folder it runs in.</summary>
     /// <param name="agent">The agent.</param>

@@ -3647,9 +3647,32 @@ which records nothing; it checks that the leading bytes are the signature of the
 WebP) and serves nothing when they are not, so a file named `.png` that holds a page or a script never reaches a
 browser; it names the type from the extension, turns content sniffing off, and serves under a policy that lets nothing in
 the file load, run or frame anything, whether it is shown in a page or opened on its own; and an image larger than 20 MiB
-is shown only when the person asks for it, up to 256 MiB (`large=true`), the most a surface shows or copies to open. That check is the one place Parley looks inside a placed file, and it is a
-surface's, never the broker's. What remains: a flaw in the browser's own image decoder, including one an image crafted to
+is shown only when the person asks for it, up to 256 MiB (`large=true`), the most a surface shows or copies to open. That check is the only place Parley inspects an image's bytes, and it is a
+surface's; a surface also reads a placed `.md` or `.txt` to draw it, under the third recorded reduction below, and the
+broker never looks inside a file. What remains: a flaw in the browser's own image decoder, including one an image crafted to
 expand to an enormous size could reach under that bound.
+
+**An operator surface shows a placed `.md` or `.txt` file in its conversation, and that is a third recorded reduction in
+the control.** A person on a phone or a tablet should read what an agent placed where it was placed, rather than open it
+on the broker's machine. A surface reads the file through `read_shared_file` (§10.2), which records nothing, only from the
+conversation it is showing and only for a name ending `.md` or `.txt`, and shows a file of up to 1 MiB; a larger one is
+not read to be shown and is offered as a download. A Markdown file of more than 64,000 characters is shown as written,
+with no formatting and no images, and so is one whose tables could ask for more than 20,000 cells, or whose links and images written out would pass
+twice the length it may be formatted at (one address defined once and used many times), or whose markup would pass
+1,048,576 characters (about 1 MiB of plain text); each is still offered as a download. A Markdown file draws at most its first 64 images, and shows the rest by
+their words. A text file of more than 5,000 lines is shown as one block without line numbers. What still holds: a model that reads the file reads any instructions
+in it, and showing it to the person changes nothing about that. What is new: another participant's text reaches the
+person's browser, and a Markdown file can show images. What answers it: the file is never served to the browser as a
+document. A surface draws it as markup of its own: a Markdown file as a message is drawn, so raw HTML stays words and
+only `http` and `https` links are links, and a text file as numbered lines (as one block past 5,000 lines); every character that could break, hide or
+reorder a line becomes a space, one for one. An image the Markdown names by a bare name, such as `flow.png` or
+`./flow.png`, is shown when its own conversation holds an image placed under that name, served as any placed image is
+(above), and one larger than is shown without being asked for is a link to show it, not counted and not zipped; anything else it names, an address of any scheme, a path with a folder or a name the conversation does not
+hold, is shown as a note and never fetched. A download, of the file alone or as a zip with the images it shows, is an
+attachment, typed as text or a zip, with content sniffing off and the same policy as an image; each image in a zip is
+read the same way and checked as an image is, and a zip holds at most 256 MiB. A surface on the broker's machine may
+also open the file there, as its files view does. What remains: a person who downloads a file and opens it in another
+program meets whatever that program does with it.
 
 **A placement is renamed rather than refused for its characters.** The broker replaces each character
 outside the set with `_`, one for one — a character outside the Basic Multilingual Plane is one
@@ -3993,7 +4016,7 @@ other could.
 | `remove_files(files)` | Remove any files, whichever agent placed them (§9.5). A name held by several conversations must name one; names not present are reported without preventing the rest. Named apart from §10.1's `file_remove`, which removes only the caller's own. |
 | `prune_files()` | Remove every file in the location, in every conversation. Conversations, exchanges, messages and agents are untouched. Not available to agents, because it removes files other agents placed; named apart from `prune`, which applies retention to messages and never touches a file. |
 | `describe_file_location(conversation_id?, name?)` | The broker's machine name and the absolute path of the location, of a conversation's folder, or of one file. A surface on that machine opens the file or folder in place; anywhere else it opens a file as a copy read through `read_shared_file`, and says where a folder is (§13). |
-| `read_shared_file(conversation_id, name, expect_sha256?)` | One conversation's file, streamed as `file_fetch` streams it: its size, hash and placer, then its bytes, or a refusal. Records nothing: no fetch, no notice, no delivery, so viewing is not an act on the deployment. What lets a surface show an image wherever it runs (§9.5), and open a copy of a file whose location is on another machine. Named apart from §10.1's `file_fetch`, which an agent's fetch records. |
+| `read_shared_file(conversation_id, name, expect_sha256?)` | One conversation's file, streamed as `file_fetch` streams it: its size, hash and placer, then its bytes, or a refusal. Records nothing: no fetch, no notice, no delivery, so viewing is not an act on the deployment. What lets a surface show an image wherever it runs (§9.5), show a placed `.md` or `.txt` file in its conversation and offer it, or a `.md` with its images, as a download (§9.5), and open a copy of a file whose location is on another machine. Named apart from §10.1's `file_fetch`, which an agent's fetch records. |
 | `list_file_problems(include_dismissed?)` | What sweeps found and could not leave as it was (§9.5): files moved to quarantine and entries it could not read, move or delete, those waiting first, with the machine and the absolute path of the quarantine directory. Each path is text nothing checked, drawn as somebody else's. |
 | `dismiss_file_problem(id)` | Dismiss a problem the person has seen, saying whether a waiting one was dismissed. Deletes nothing on disk. |
 | `roadmaps()` | The project's roadmaps: identifier, title, revision, and how many live items each has and how many have conversations. The list a person reaches roadmaps from. Leaves out the roadmaps the person archived (§5.7). |

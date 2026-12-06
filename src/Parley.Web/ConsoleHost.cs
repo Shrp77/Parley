@@ -164,6 +164,10 @@ public static class ConsoleHost
 
         // What the console has told the person, for the bell. One for the process, because one console serves one person.
         builder.Services.AddSingleton<Notifications.NotificationLog>();
+
+        // What a tile shows of a placed text file, read once a file for the process rather than at every follow.
+        builder.Services.AddSingleton<TextGlimpses>();
+
         builder.Services.AddSingleton<EnrolmentRuns>();
 
         // What the Inbox last asked about which questions are still open. One for the process, for the same reason.

@@ -28,8 +28,12 @@ namespace Parley.Web.Pages.Conversations;
 /// <param name="directory">The projects and their brokers.</param>
 public sealed class MediaModel(BrokerDirectory directory) : PageModel
 {
-    /// <summary>The policy an image is served under: nothing in it loads, runs or frames anything.</summary>
-    internal const string ImagePolicy = "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; sandbox";
+    /// <summary>The policy an image is served under: nothing in it loads, runs or frames anything, and nothing frames it.</summary>
+    /// <remarks>
+    /// It replaces the console's own policy for the response, so it says <c>frame-ancestors 'none'</c> itself rather than
+    /// leaving that to <c>X-Frame-Options</c> alone. A download (the Document page's attachments) is served under it too.
+    /// </remarks>
+    internal const string ImagePolicy = "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; frame-ancestors 'none'; sandbox";
 
     /// <summary>Which project.</summary>
     [BindProperty(SupportsGet = true)]
@@ -44,6 +48,9 @@ public sealed class MediaModel(BrokerDirectory directory) : PageModel
 
     /// <summary>Its other files, newest first.</summary>
     public IReadOnlyList<SharedFile> Others { get; private set; } = [];
+
+    /// <summary>What each placed text file's tile says (<see cref="TextGlimpses"/>).</summary>
+    public TextTiles Tiles { get; private set; } = TextTiles.None;
 
     /// <summary>Why the files could not be read, or <see langword="null"/>.</summary>
     public string? Problem { get; private set; }
@@ -63,6 +70,8 @@ public sealed class MediaModel(BrokerDirectory directory) : PageModel
 
         (Images, Others) = Placements.Media(read.Value ?? []);
         Problem = read.Problem;
+
+        Tiles = await TextGlimpses.ForPageAsync(HttpContext, directory, project, Id!, read.Value ?? [], Url).ConfigureAwait(false);
 
         return Page();
     }

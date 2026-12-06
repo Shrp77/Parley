@@ -79,6 +79,53 @@ public sealed record UnreadProject(string Project, string? Problem);
 /// </remarks>
 public sealed record LocalAgent(AgentName Name, IReadOnlyList<string> Projects);
 
+/// <summary>An agent on this machine that a project's Register dialog offers to add to it.</summary>
+/// <param name="Agent">Its entry in this machine's Agents registry.</param>
+/// <param name="Name">Its whole name, to tick; null when the Add page could not find it by name, so it is offered by its
+/// identity instead.</param>
+/// <param name="Label">What it is called on screen, neutralised.</param>
+/// <param name="Folder">Its folder, written with this machine's one kind of slash and neutralised, for showing only.</param>
+/// <remarks>
+/// The Add page looks a ticked name up again in the registry and refuses a name two entries share, so a shared name, or one
+/// that is not a name, is never a box to tick: it links to the Enrol page by its identity, which tells the two apart. The
+/// label and folder come from a file on this machine that a hand edit can put anything in, so they are drawn neutralised.
+/// </remarks>
+public sealed record RegisterPick(RegisteredAgent Agent, AgentName? Name, string Label, string Folder);
+
+/// <summary>A place the folder dialog offers to start from.</summary>
+/// <param name="Kind">What it is, one of <see cref="FolderPlaceKind"/>, which the page draws an icon for.</param>
+/// <param name="Name">What it is called on screen.</param>
+/// <param name="Path">The folder; empty for this computer's drives.</param>
+public sealed record FolderPlace(string Kind, string Name, string Path)
+{
+    /// <summary>The folder as the page draws it, neutralised; <see cref="Path"/> is only ever asked for.</summary>
+    /// <remarks>A home folder or the registry's folders can hold any name a program on this machine gave them.</remarks>
+    public string Shown => HistoryText.Neutralised(Path);
+}
+
+/// <summary>One step of the folder dialog's trail.</summary>
+/// <param name="Name">The step's name, neutralised, which is all the page draws.</param>
+/// <param name="Full">The step's folder as it is, which the page only asks for.</param>
+public sealed record FolderCrumb(string Name, string Full);
+
+/// <summary>The kinds of place the folder dialog offers, each drawn with its own icon.</summary>
+/// <remarks>One list, read by the handler that offers the places and the page that draws their icons, so the two agree.</remarks>
+public static class FolderPlaceKind
+{
+    /// <summary>This computer's drives, or its root.</summary>
+    public const string Computer = "computer";
+
+    /// <summary>The home folder of the account the console runs as.</summary>
+    public const string Home = "home";
+
+    /// <summary>The deepest folder holding every agent's folder on this machine.</summary>
+    public const string Repositories = "repositories";
+
+    /// <summary>The folder last chosen in this browser. Never sent by the console: the page adds it from what the browser
+    /// remembers, and it is looked up as a typed path is when chosen.</summary>
+    public const string Last = "last";
+}
+
 /// <summary>The agents grid: a line for each agent, and the projects that could not be read.</summary>
 /// <param name="Lines">The agents the filters leave in.</param>
 /// <param name="Unread">The projects whose registry could not be read, so their agents are not known.</param>
@@ -378,11 +425,36 @@ public sealed class IndexModel(BrokerDirectory directory, SeatBook seats) : Page
         {
             // A console with no deployment root has no registry, so nothing is offered; the Enrol page says why.
             OnThisMachine = WebCatalogue.Path(directory) is { } registry ? EnrollCommand.Registered(registry) : [];
+            RegisterPicks = InProject is { } here ? PicksFor(OnThisMachine, here.Name.Value) : [];
         }
     }
 
     /// <summary>The agents in this machine's Agents registry, usable or not, for a project's Register panel to offer.</summary>
     public IReadOnlyList<RegisteredAgent> OnThisMachine { get; private set; } = [];
+
+    /// <summary>The agents on this machine that are not in the project this page is inside, for its Register dialog.</summary>
+    /// <remarks>Empty on All Agents, which registers nothing.</remarks>
+    public IReadOnlyList<RegisterPick> RegisterPicks { get; private set; } = [];
+
+    /// <summary>What the Register dialog offers, by the rule every surface offers agents by.</summary>
+    /// <param name="registered">This machine's registry.</param>
+    /// <param name="project">The project the page is inside.</param>
+    /// <returns>A pick for each agent offered.</returns>
+    private static List<RegisterPick> PicksFor(IReadOnlyList<RegisteredAgent> registered, string project) =>
+        [.. EnrollCommand.Offered(registered, project).Select((OfferedAgent offered) =>
+        {
+            var agent = offered.Agent;
+            AgentName? name = offered.UniqueName && MachineName.TryNameHere(agent.Name, out var whole) ? whole : null;
+            var label = name?.Role ?? HistoryText.Neutralised(agent.Name ?? agent.Identity.ToString());
+
+            return new RegisterPick(agent, name, label, HistoryText.Neutralised(OneKindOfSlash(agent.Row!.Workspace)));
+        })];
+
+    /// <summary>A path with this machine's own separator throughout.</summary>
+    /// <remarks>A registry written by hand, or on another platform's habits, may mix the two, and a list mixing them reads as
+    /// two kinds of path.</remarks>
+    private static string OneKindOfSlash(string path) =>
+        path.Replace(Path.AltDirectorySeparatorChar, Path.DirectorySeparatorChar);
 
     /// <summary>Holds the agents tab to the project it was opened inside, when the address names one.</summary>
     /// <remarks>
@@ -490,18 +562,19 @@ public sealed class IndexModel(BrokerDirectory directory, SeatBook seats) : Page
             .Select(PersonSeats.TidyingSays)
             .ToList());
 
-    /// <summary>Lists the folders in one directory of this machine, for the folder browser on the register form.</summary>
+    /// <summary>Lists the folders in one directory of this machine, for the folder dialog on the register form.</summary>
     /// <param name="path">The directory; empty for the drives, or the root on a machine without them.</param>
-    /// <returns>The directory, the one above it, and the folders in it with whether each is a repository.</returns>
+    /// <returns>The directory, the one above it, the folders in it with whether each is a repository, and whether the list
+    /// was cut at <see cref="FolderCap"/>; for the drives, also the places the dialog offers to start from.</returns>
     /// <remarks>
     /// Folders only, never a file's name or contents, and hidden and system folders are left out. The console answers only
     /// loopback host names, so the person at this machine is the only reader; the page's other handlers rest on the same
-    /// premise. The names are sent as data and drawn as text.
+    /// premise. Every name and path is sent twice: neutralised, which is all the page draws, and as it is, which the page
+    /// only asks for again. Every path looked up, asked for or offered as a place, passes
+    /// <see cref="RefusalFor"/> first.
     /// </remarks>
     public IActionResult OnGetFolders(string? path)
     {
-        const int Cap = 500;
-
         if (string.IsNullOrWhiteSpace(path))
         {
             var roots = OperatingSystem.IsWindows()
@@ -511,24 +584,32 @@ public sealed class IndexModel(BrokerDirectory directory, SeatBook seats) : Page
             return new JsonResult(new
             {
                 path = string.Empty,
+                shown = string.Empty,
+                crumbs = Array.Empty<FolderCrumb>(),
                 parent = (string?)null,
-                folders = roots.Select(name => new { name, full = name, repo = false }),
+                folders = roots.Select(name => new { name = HistoryText.Neutralised(name), full = name, shownFull = HistoryText.Neutralised(name), repo = false }),
+                capped = false,
                 error = (string?)null,
+                places = FolderPlaces(),
             });
         }
 
         var wanted = path.Trim();
 
-        // Never looked up when it, or a link along it, leads off this machine: the lookup itself would offer the person's
-        // credentials there (OffMachineLinks).
-        if (OffMachineLinks.LeadsOffThisMachine(wanted))
+        if (RefusalFor(wanted) is { } refused)
         {
-            return new JsonResult(new { path = wanted, parent = (string?)null, folders = Array.Empty<object>(), error = LocalPath.OffThisMachine });
+            return Unlisted(wanted, refused);
         }
 
-        if (!Path.IsPathRooted(wanted) || !Directory.Exists(wanted))
+        // Fully qualified, not merely rooted: C:src and \src would be read against the console's own folder or drive.
+        if (!Path.IsPathFullyQualified(wanted))
         {
-            return new JsonResult(new { path = wanted, parent = (string?)null, folders = Array.Empty<object>(), error = "There is no such folder." });
+            return Unlisted(wanted, OperatingSystem.IsWindows() ? "Type the whole path, starting with the drive." : "Type the whole path, starting with /.");
+        }
+
+        if (!Directory.Exists(wanted))
+        {
+            return Unlisted(wanted, "There is no such folder.");
         }
 
         var here = Path.GetFullPath(wanted);
@@ -542,24 +623,186 @@ public sealed class IndexModel(BrokerDirectory directory, SeatBook seats) : Page
                 AttributesToSkip = FileAttributes.Hidden | FileAttributes.System,
             };
 
+            // One more than the cap is read, so the reply can say the list was cut without counting every folder.
             var folders = Directory.EnumerateDirectories(here, "*", options)
                 .Select(full => new
                 {
-                    name = Path.GetFileName(full),
+                    // Drawn by the page as the folder's name, so neutralised; the path sent back is kept as it is.
+                    name = HistoryText.Neutralised(Path.GetFileName(full)),
                     full,
+                    shownFull = HistoryText.Neutralised(full),
                     // A child, or its .git, that is a link off this machine is listed and never looked into.
                     repo = LocalOpen.Entry(Path.Combine(full, ".git")) == LocalOpenStatus.Opened,
                 })
                 .OrderBy(folder => folder.name, StringComparer.OrdinalIgnoreCase)
-                .Take(Cap)
+                .Take(FolderCap + 1)
                 .ToList();
 
-            return new JsonResult(new { path = here, parent, folders, error = (string?)null });
+            var capped = folders.Count > FolderCap;
+
+            return new JsonResult(new { path = here, shown = HistoryText.Neutralised(here), crumbs = Crumbs(here), parent, folders = folders.Take(FolderCap), capped, error = (string?)null });
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            return new JsonResult(new { path = here, parent, folders = Array.Empty<object>(), error = "That folder cannot be read." });
+            return new JsonResult(new { path = here, shown = HistoryText.Neutralised(here), crumbs = Crumbs(here), parent, folders = Array.Empty<object>(), capped = false, error = "That folder cannot be read." });
         }
+    }
+
+    /// <summary>The folder dialog's answer for a path it lists nothing in, saying why.</summary>
+    /// <param name="wanted">The path as asked for, sent back as it is and, to be drawn, neutralised.</param>
+    /// <param name="error">The sentence to show.</param>
+    private static JsonResult Unlisted(string wanted, string error) =>
+        new(new
+        {
+            path = wanted,
+            shown = HistoryText.Neutralised(wanted),
+            crumbs = Array.Empty<FolderCrumb>(),
+            parent = (string?)null,
+            folders = Array.Empty<object>(),
+            capped = false,
+            error,
+        });
+
+    /// <summary>The steps of a folder's path, from its root down to it, for the dialog's trail.</summary>
+    /// <param name="here">A fully qualified folder.</param>
+    /// <returns>Each step's name to draw, neutralised, and its folder as it is, to ask for.</returns>
+    /// <remarks>
+    /// Made here rather than by splitting the path in the page, because a neutralised path is not the same length as the
+    /// path, so the page could not split the two alike, and every name it draws must be the neutralised one.
+    /// </remarks>
+    private static List<FolderCrumb> Crumbs(string here)
+    {
+        var root = Path.GetPathRoot(here) ?? string.Empty;
+        var steps = new List<FolderCrumb>();
+
+        for (var at = Path.TrimEndingDirectorySeparator(here); at.Length > root.Length; at = Path.TrimEndingDirectorySeparator(Path.GetDirectoryName(at) ?? root))
+        {
+            steps.Add(new FolderCrumb(HistoryText.Neutralised(Path.GetFileName(at)), at));
+        }
+
+        if (root.Length > 0)
+        {
+            // C:\ is drawn C:, and / as itself.
+            var name = root.Length > 1 ? root.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) : root;
+            steps.Add(new FolderCrumb(HistoryText.Neutralised(name.Length > 0 ? name : root), root));
+        }
+
+        steps.Reverse();
+
+        return steps;
+    }
+
+    /// <summary>The most folders the folder dialog is sent from one directory.</summary>
+    private const int FolderCap = 500;
+
+    /// <summary>Why a path may not be looked up for the folder dialog, or null when it may.</summary>
+    /// <param name="path">A path asked for, or one offered as a place.</param>
+    /// <returns>The sentence to show, or null.</returns>
+    /// <remarks>
+    /// <para>
+    /// Never looked up when it, or a link along it, leads off this machine: the lookup itself would offer the person's
+    /// credentials there (<see cref="OffMachineLinks"/>).
+    /// </para>
+    /// <para>
+    /// <b>The one place the dialog's paths are judged.</b> Both what is asked for and every place offered pass here before
+    /// anything asks the disk about them, so a further limit on what a reader may browse is added here and holds for both.
+    /// An instance method for that reason: such a limit would read the request.
+    /// </para>
+    /// </remarks>
+    private string? RefusalFor(string path) =>
+        OffMachineLinks.LeadsOffThisMachine(path) ? LocalPath.OffThisMachine : null;
+
+    /// <summary>The places the folder dialog offers to start from: this computer, the home folder, and the folder holding
+    /// this machine's agents.</summary>
+    /// <returns>Each place that passes <see cref="RefusalFor"/> and is there.</returns>
+    /// <remarks>
+    /// <b>Repositories</b> is the deepest folder holding every agent's folder in this machine's Agents registry, which is
+    /// usually where a person keeps their checkouts; it is left out when there is none, or it is a drive's root, which This
+    /// computer already offers. A place is checked as a typed path is, before it is looked for, so a home folder or a
+    /// registry naming another machine is never asked about. The browser adds the folder last chosen, which it remembers.
+    /// </remarks>
+    private List<FolderPlace> FolderPlaces()
+    {
+        var places = new List<FolderPlace> { new(FolderPlaceKind.Computer, "This computer", string.Empty) };
+
+        void Offer(string kind, string name, string? folder)
+        {
+            if (folder is { Length: > 0 } && RefusalFor(folder) is null && LocalOpen.Entry(folder) == LocalOpenStatus.Opened)
+            {
+                places.Add(new FolderPlace(kind, name, folder));
+            }
+        }
+
+        Offer(FolderPlaceKind.Home, "Home", Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
+
+        var registered = WebCatalogue.Path(directory) is { } registry ? EnrollCommand.Registered(registry) : [];
+        Offer(FolderPlaceKind.Repositories, "Repositories", CommonParent(registered
+            .Where(agent => agent.Row is not null)
+            .Select(agent => OneKindOfSlash(agent.Row!.Workspace))));
+
+        return places;
+    }
+
+    /// <summary>The deepest folder that holds every one of these folders, worked out from their text alone.</summary>
+    /// <param name="folders">Absolute folders.</param>
+    /// <returns>The folder, or null when there are none, one is not absolute, they share no folder, or the one they share
+    /// is a root.</returns>
+    /// <remarks>Text only, so nothing here asks the disk, or another machine, about any of them.</remarks>
+    private static string? CommonParent(IEnumerable<string> folders)
+    {
+        var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        var separator = Path.DirectorySeparatorChar;
+        List<string>? shared = null;
+
+        foreach (var folder in folders)
+        {
+            // Fully qualified, not merely rooted: `\src\a` and `C:src\a` are rooted, and a place made of either would resolve
+            // against whatever drive or folder the console happens to be in.
+            if (!Path.IsPathFullyQualified(folder))
+            {
+                return null;
+            }
+
+            var above = Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(folder));
+
+            if (string.IsNullOrEmpty(above))
+            {
+                return null;
+            }
+
+            var parts = above.Split(separator);
+
+            if (shared is null)
+            {
+                shared = [.. parts];
+
+                continue;
+            }
+
+            var same = 0;
+
+            while (same < shared.Count && same < parts.Length && string.Equals(shared[same], parts[same], comparison))
+            {
+                same++;
+            }
+
+            shared.RemoveRange(same, shared.Count - same);
+        }
+
+        if (shared is null || shared.All(part => part.Length == 0))
+        {
+            return null;
+        }
+
+        var joined = string.Join(separator, shared);
+
+        // "C:" alone names the drive's current folder rather than its root.
+        if (joined.EndsWith(':'))
+        {
+            joined += separator;
+        }
+
+        return string.Equals(Path.GetPathRoot(joined), joined, comparison) ? null : joined;
     }
 
     /// <summary>The longest one project's broker is waited for, so one that is down delays the grid by no more than this.</summary>

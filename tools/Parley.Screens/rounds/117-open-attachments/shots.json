@@ -1,0 +1,212 @@
+// Exchange #117: the tiles and the viewer of a placed .md or .txt file, on a tablet and a phone.
+{
+  "theme": "dark",
+  "scale": 2,
+  "maximumBytes": 0,
+  "shots": [
+    {
+      "width": 800,
+      "height": 1280,
+      "path": "/Conversations/Detail?project={project}&id=release-4.2-notes-and-checkout",
+      "file": "a-tiles-tablet.png",
+      "shows": "The tiles in the transcript, on a tablet.",
+      "actions": [
+        {
+          "scroll": "a.ft[title=\"Open release-notes.md here\"]"
+        },
+        {
+          "pause": 800
+        }
+      ]
+    },
+    {
+      "width": 800,
+      "height": 1280,
+      "path": "/Conversations/Detail?project={project}&id=release-4.2-notes-and-checkout",
+      "file": "b-md-tablet.png",
+      "shows": "release-notes.md open, with the web badge as a note, on a tablet.",
+      "actions": [
+        {
+          "pause": 800
+        },
+        {
+          "click": "a.ft[title=\"Open release-notes.md here\"]"
+        },
+        {
+          "wait": "#file-viewer .fv-body"
+        },
+        {
+          "pause": 800
+        }
+      ]
+    },
+    {
+      "width": 800,
+      "height": 1280,
+      "path": "/Conversations/Detail?project={project}&id=release-4.2-notes-and-checkout",
+      "file": "f-md-images-tablet.png",
+      "shows": "release-notes.md scrolled to its images, on a tablet.",
+      "actions": [
+        {
+          "pause": 800
+        },
+        {
+          "click": "a.ft[title=\"Open release-notes.md here\"]"
+        },
+        {
+          "wait": "#file-viewer .fv-img"
+        },
+        {
+          "scroll": "#file-viewer .fv-img"
+        },
+        {
+          "pause": 800
+        }
+      ]
+    },
+    {
+      "width": 800,
+      "height": 1280,
+      "path": "/Conversations/Detail?project={project}&id=release-4.2-notes-and-checkout",
+      "file": "c-txt-tablet.png",
+      "shows": "PriceSnapshot.cs.txt open, numbered, on a tablet.",
+      "actions": [
+        {
+          "pause": 800
+        },
+        {
+          "click": "a.ft[title=\"Open PriceSnapshot.cs.txt here\"]"
+        },
+        {
+          "wait": "#file-viewer .fv-txt"
+        },
+        {
+          "pause": 800
+        }
+      ]
+    },
+    {
+      "width": 800,
+      "height": 1280,
+      "path": "/Conversations/Detail?project={project}&id=release-4.2-notes-and-checkout",
+      "file": "d-too-large-tablet.png",
+      "shows": "The trace, over 1 MiB, offered only as a download, on a tablet.",
+      "actions": [
+        {
+          "pause": 800
+        },
+        {
+          "click": "a.ft[title=\"Open checkout-trace-2026-12-04.txt here\"]"
+        },
+        {
+          "wait": "#file-viewer .fv-big"
+        },
+        {
+          "pause": 800
+        }
+      ]
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "path": "/Conversations/Detail?project={project}&id=release-4.2-notes-and-checkout",
+      "file": "a-tiles-phone.png",
+      "shows": "The tiles in the transcript, on a phone.",
+      "actions": [
+        {
+          "scroll": "a.ft[title=\"Open release-notes.md here\"]"
+        },
+        {
+          "pause": 800
+        }
+      ]
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "path": "/Conversations/Detail?project={project}&id=release-4.2-notes-and-checkout",
+      "file": "b-md-phone.png",
+      "shows": "release-notes.md open, with the web badge as a note, on a phone.",
+      "actions": [
+        {
+          "pause": 800
+        },
+        {
+          "click": "a.ft[title=\"Open release-notes.md here\"]"
+        },
+        {
+          "wait": "#file-viewer .fv-body"
+        },
+        {
+          "pause": 800
+        }
+      ]
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "path": "/Conversations/Detail?project={project}&id=release-4.2-notes-and-checkout",
+      "file": "f-md-images-phone.png",
+      "shows": "release-notes.md scrolled to its images, on a phone.",
+      "actions": [
+        {
+          "pause": 800
+        },
+        {
+          "click": "a.ft[title=\"Open release-notes.md here\"]"
+        },
+        {
+          "wait": "#file-viewer .fv-img"
+        },
+        {
+          "scroll": "#file-viewer .fv-img"
+        },
+        {
+          "pause": 800
+        }
+      ]
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "path": "/Conversations/Detail?project={project}&id=release-4.2-notes-and-checkout",
+      "file": "c-txt-phone.png",
+      "shows": "PriceSnapshot.cs.txt open, numbered, on a phone.",
+      "actions": [
+        {
+          "pause": 800
+        },
+        {
+          "click": "a.ft[title=\"Open PriceSnapshot.cs.txt here\"]"
+        },
+        {
+          "wait": "#file-viewer .fv-txt"
+        },
+        {
+          "pause": 800
+        }
+      ]
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "path": "/Conversations/Detail?project={project}&id=release-4.2-notes-and-checkout",
+      "file": "d-too-large-phone.png",
+      "shows": "The trace, over 1 MiB, offered only as a download, on a phone.",
+      "actions": [
+        {
+          "pause": 800
+        },
+        {
+          "click": "a.ft[title=\"Open checkout-trace-2026-12-04.txt here\"]"
+        },
+        {
+          "wait": "#file-viewer .fv-big"
+        },
+        {
+          "pause": 800
+        }
+      ]
+    }
+  ]
+}

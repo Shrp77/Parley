@@ -5,13 +5,14 @@ namespace Parley.Core;
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>The only place Parley looks inside a placed file.</b> Placement checks a name and never the bytes, and the broker
-/// still does not look. A surface that shows another participant's image in a browser checks the leading bytes first,
-/// so a file named <c>.png</c> that holds a page or a script is never handed to a browser at all, whatever that
-/// browser's sniffing rules would have made of it.
+/// <b>The only place Parley inspects an image's bytes.</b> Placement checks a name and never the bytes, and the broker
+/// never looks inside a file. A surface that shows another participant's image in a browser checks the leading bytes
+/// first, so a file named <c>.png</c> that holds a page or a script is never handed to a browser at all, whatever that
+/// browser's sniffing rules would have made of it. A surface also reads a placed <c>.md</c> or <c>.txt</c> to draw it,
+/// under SPEC.md §9.5's third recorded reduction; that is text it draws as its own markup, not an image.
 /// </para>
 /// <para>
-/// Only the signature, never a decode: decoding another participant's bytes in Parley's own process is the risk this
+/// Only the signature, never a decode: decoding another participant's image in Parley's own process is the risk this
 /// avoids. A file that starts right and is broken after is the browser decoder's to refuse.
 /// </para>
 /// </remarks>

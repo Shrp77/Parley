@@ -1,0 +1,10 @@
+@page
+@model Parley.Web.Pages.Conversations.DocumentModel
+@{
+    ViewData["Title"] = $"{Model.Name} in {Parley.Core.HistoryText.Neutralised(Model.Id ?? string.Empty)}";
+}
+@* A placed .md or .txt file on a page of its own: where a tile leads a browser that runs no script, and the same markup the
+   viewer shows over the transcript (_Document). *@
+<section class="fv fv-page" aria-labelledby="fv-name">
+    <partial name="_Document" model="Model" />
+</section>

@@ -1,0 +1,27 @@
+// Exchange #117: a placed .md or .txt file opened where it is. A Markdown file naming two images placed beside it, one
+// it names that nobody placed and one on the web; a text file of code; and a text file over the 1 MiB shown here.
+// Every name and fact here is invented.
+{
+  "project": "storefront",
+  "machine": "devbox",
+  "description": "The storefront, its checkout, and the tools around it.",
+  "agents": [
+    { "role": "storefront-website", "owns": "The storefront pages and their build.", "started": "node", "model": "claude-opus-5-5" },
+    { "role": "orders", "owns": "Order flow and pricing rules for checkout.", "started": "node", "model": "claude-opus-5-5" }
+  ],
+  "steps": [
+    { "do": "request", "from": "person", "to": "storefront-website", "conversation": "release-4.2-notes-and-checkout", "label": "notes",
+      "text": "Please draft the release notes for 4.2 and send them here, so I can read them before they go on the site." },
+    { "do": "place", "by": "storefront-website", "conversation": "release-4.2-notes-and-checkout", "name": "checkout-flow.png", "render": "assets/checkout-flow.html", "width": 1200, "height": 420 },
+    { "do": "place", "by": "storefront-website", "conversation": "release-4.2-notes-and-checkout", "name": "gift-card-page.png", "render": "assets/gift-card-page.html", "width": 960, "height": 640 },
+    { "do": "place", "by": "storefront-website", "conversation": "release-4.2-notes-and-checkout", "name": "release-notes.md", "file": "assets/release-notes.md" },
+    { "do": "clarify", "from": "storefront-website", "exchange": "notes",
+      "text": "The draft is **release-notes.md**, just above, with the two pictures it shows. Should the table of versions stay, or is it too much for the site?" },
+    { "do": "request", "from": "person", "to": "orders", "conversation": "release-4.2-notes-and-checkout", "label": "snapshot",
+      "text": "Can you send me the snapshot class you mentioned, so I can see how prices are rounded?" },
+    { "do": "place", "by": "orders", "conversation": "release-4.2-notes-and-checkout", "name": "PriceSnapshot.cs.txt", "file": "assets/PriceSnapshot.cs.txt" },
+    { "do": "place", "by": "orders", "conversation": "release-4.2-notes-and-checkout", "name": "checkout-trace-2026-12-04.txt", "file": "assets/checkout-trace-2026-12-04.txt" },
+    { "do": "result", "from": "orders", "exchange": "snapshot", "outcome": "answered",
+      "text": "Here it is: **PriceSnapshot.cs.txt**. Rounding is in `RoundLine`: half away from zero, per line, before the lines are summed. The full trace from yesterday is beside it." }
+  ]
+}

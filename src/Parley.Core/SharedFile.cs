@@ -11,8 +11,9 @@ namespace Parley.Core;
 /// <param name="PlacedBy">The agent that placed it, or <see langword="null"/> when the person placed it.</param>
 /// <param name="PlacedUtc">When it was placed; a placed file never changes.</param>
 /// <remarks>
-/// No contents, ever. Nothing in Parley reads a file's bytes except to hash and copy them, and a type that
-/// could carry them would be a type something eventually puts in a reply.
+/// No contents, ever. The broker reads a file's bytes only to hash and copy them, and a surface only to check an image's
+/// leading bytes, to draw a placed .md or .txt, or to hand a copy to the person (a download, a zip, a copy opened)
+/// (SPEC.md §9.5); a type that could carry them would be a type something eventually puts in a reply.
 /// </remarks>
 public sealed record SharedFile(
     string ConversationId,

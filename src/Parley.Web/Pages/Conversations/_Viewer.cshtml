@@ -1,6 +1,8 @@
-@* The full view of a placed image, over the page (SPEC.md §9.5). One per page, outside the followed region, so a follow
-   never closes it. The script opens it from a thumbnail and gives focus back to that thumbnail when it closes; Escape
-   closes it as any dialog. Without a script a thumbnail opens the image on its own instead, and this is never shown. *@
+@* The full view of a placed image, and the viewer of a placed .md or .txt file, over the page (SPEC.md §9.5). One of
+   each per page, outside the followed region, so a follow never closes them. The script opens one from a thumbnail or a
+   tile and gives focus back to it when it closes; Escape closes either as any dialog, and so does a tap on the backdrop,
+   for a person holding a tablet in one hand. Without a script a thumbnail opens the image on its own and a tile opens the
+   file's own page instead, and neither dialog is shown. *@
 <dialog id="viewer" class="viewer" aria-label="Image">
     <form method="dialog" class="viewer-bar">
         <p id="viewer-caption" class="viewer-caption"></p>
@@ -10,6 +12,8 @@
     </form>
     <img id="viewer-image" alt="" />
 </dialog>
+@* Filled with the file's body, drawn by the console (_Document), each time a tile opens it, and emptied when it closes. *@
+<dialog id="file-viewer" class="fv" aria-labelledby="fv-name"></dialog>
 <script>
     (function () {
         var viewer = document.getElementById("viewer");
@@ -18,6 +22,25 @@
         var from = null;
 
         if (!viewer || !viewer.showModal) { return; }
+
+        // A tap on the backdrop closes a dialog. A tap there lands on the dialog itself, but so does one on the box's own
+        // padding beside a narrow image, so it must also fall outside the box. Only when the press began there too, so a
+        // selection dragged from inside the box and let go outside it closes nothing.
+        function outsideTheBox(dialog, e) {
+            var box = dialog.getBoundingClientRect();
+            return e.clientX < box.left || e.clientX > box.right || e.clientY < box.top || e.clientY > box.bottom;
+        }
+
+        function closesOnTheBackdrop(dialog) {
+            var pressedOutside = false;
+            dialog.addEventListener("pointerdown", function (e) { pressedOutside = e.target === dialog && outsideTheBox(dialog, e); });
+            dialog.addEventListener("click", function (e) {
+                if (pressedOutside && e.target === dialog && outsideTheBox(dialog, e)) { dialog.close(); }
+                pressedOutside = false;
+            });
+        }
+
+        closesOnTheBackdrop(viewer);
 
         // Delegated, because the transcript is redrawn as it follows and a listener on each thumbnail would be lost.
         document.addEventListener("click", function (e) {
@@ -48,5 +71,110 @@
             tile.textContent = (img.alt || "This file") + ": not a readable image.";
             link.replaceWith(tile);
         }, true);
+
+        // A placed .md or .txt file: the tile's own page has the same body, which is asked for and drawn in the dialog. The
+        // body is this console's markup; it is parsed into a template, which runs nothing, before it is placed.
+        var files = document.getElementById("file-viewer");
+        var tile = null;
+        var tileBody = null;
+        var asked = 0;
+
+        if (!files || !window.fetch) { return; }
+
+        closesOnTheBackdrop(files);
+
+        document.addEventListener("click", function (e) {
+            var link = e.target.closest ? e.target.closest("a.ft[data-body]") : null;
+            if (!link || e.ctrlKey || e.metaKey || e.shiftKey || e.button !== 0) { return; }
+            e.preventDefault();
+            var mine = ++asked;
+
+            fetch(link.getAttribute("data-body"), { credentials: "same-origin", headers: { "Accept": "text/html" } })
+                .then(function (answer) {
+                    if (!answer.ok) { throw new Error(String(answer.status)); }
+                    return answer.text();
+                })
+                .then(function (html) {
+                    if (mine !== asked) { return; }
+                    var body = document.createElement("template");
+                    body.innerHTML = html;
+                    files.replaceChildren(body.content);
+                    files.classList.toggle("fv-short", !!files.querySelector(".fv-big"));
+                    var copy = files.querySelector(".fv-copy");
+                    if (copy) { copy.hidden = false; }
+                    tile = link;
+                    tileBody = link.getAttribute("data-body");
+                    if (!files.open) { files.showModal(); }
+                })
+                .catch(function () {
+                    // A tile pressed since has its own answer coming, and this one must not take the page from under it.
+                    if (mine !== asked) { return; }
+                    // The page the tile names shows the same, so a body that could not be had is no dead end.
+                    (link.target === "_top" ? window.top : window).location.assign(link.href);
+                });
+        });
+
+        files.addEventListener("click", function (e) {
+            var copy = e.target.closest ? e.target.closest(".fv-copy") : null;
+            var drawn = files.querySelector(".fv-body");
+            if (!copy || !drawn) { return; }
+            var words = copy.querySelector(".fv-copy-words");
+            function say(text) { if (words) { words.textContent = text; } }
+
+            // The words as drawn: the numbered lines' text without their numbers, which the stylesheet draws (an empty line's
+            // placeholder space is marked, and a final line break is put back); the one block past the line bound; a Markdown
+            // file shown as written, without the sentence that says why; or a Markdown file's formatted words. The page
+            // carries no second copy of the file.
+            var lines = drawn.querySelectorAll(".ln");
+            var plain = drawn.querySelector("pre.fv-plain, pre.as-written");
+            var text = lines.length
+                ? Array.prototype.map.call(lines, function (line) { return line.hasAttribute("data-empty") ? "" : line.textContent; }).join("\n")
+                    + (drawn.querySelector("code.final-break") ? "\n" : "")
+                : plain ? plain.textContent : drawn.innerText;
+            var source = null;
+
+            // The clipboard is offered only to a secure page, and a console opened by its address on a tablet is plain
+            // http, so without it the words are selected in a box of their own and copied as a selection is, or, where
+            // even that is refused, left selected for the person to copy.
+            function byHand() {
+                // Made only when asked for, so the file is in the page once.
+                source = files.querySelector("textarea.fv-source-shown") || document.createElement("textarea");
+                source.readOnly = true;
+                source.value = text;
+                source.setAttribute("aria-label", "The words to copy");
+                source.className = "fv-source-shown";
+                if (!source.parentNode) { copy.closest(".fv-foot").before(source); }
+                source.hidden = false;
+                source.focus();
+                source.select();
+                var copied = false;
+                try { copied = document.execCommand("copy"); } catch (x) { copied = false; }
+                if (copied) {
+                    source.remove();
+                    say("Copied");
+                } else {
+                    say("Press and hold to copy");
+                }
+            }
+
+            if (navigator.clipboard && window.isSecureContext) {
+                navigator.clipboard.writeText(text).then(function () { say("Copied"); }, byHand);
+            } else {
+                byHand();
+            }
+        });
+
+        files.addEventListener("close", function () {
+            files.replaceChildren();
+            // A follow may have drawn the transcript again while the file was open, so the tile is found by what it opens.
+            if (tile && !document.body.contains(tile) && tileBody) {
+                tile = Array.prototype.find.call(document.querySelectorAll("a.ft[data-body]"), function (a) {
+                    return a.getAttribute("data-body") === tileBody;
+                }) || null;
+            }
+            if (tile) { tile.focus(); }
+            tile = null;
+            tileBody = null;
+        });
     })();
 </script>

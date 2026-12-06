@@ -8,6 +8,9 @@ namespace Parley.Web.Tests;
 [Integration]
 public sealed class MarkdownTextTests
 {
+    /// <summary>A finder for which every conversation holds every image it is asked for.</summary>
+    private static readonly Func<string, PlacedImage?> Every = name => new PlacedImage(name, "/img?n=" + name, "cap");
+
     private static string Html(string text)
     {
         using var written = new StringWriter();
@@ -163,7 +166,7 @@ public sealed class MarkdownTextTests
         var html = Html(text);
 
         Assert.True(watch.Elapsed < TimeSpan.FromSeconds(1), $"drawing took {watch.Elapsed}");
-        Assert.Contains("<pre>[a](", html, StringComparison.Ordinal);
+        Assert.Contains("<pre class=\"as-written\">[a](", html, StringComparison.Ordinal);
         Assert.Contains("Too long to format", html, StringComparison.Ordinal);
     }
 
@@ -181,5 +184,209 @@ public sealed class MarkdownTextTests
         Assert.Equal(MarkdownText.MaxFormatted, atBound.Length);
         Assert.Contains("<strong>x</strong>", Html(atBound), StringComparison.Ordinal);
         Assert.DoesNotContain("<strong>", Html(atBound + "a"), StringComparison.Ordinal);
+    }
+
+    /// <summary>A pipe table: a header of <paramref name="columns"/> columns, then <paramref name="rows"/> rows of <paramref name="row"/>.</summary>
+    private static string Table(int columns, int rows, string row = "|") =>
+        "|" + string.Concat(Enumerable.Repeat("a|", columns)) + "\n|" + string.Concat(Enumerable.Repeat("-|", columns)) + "\n"
+        + string.Concat(Enumerable.Repeat(row + "\n", rows));
+
+    [Fact]
+    public void A_file_whose_table_would_fill_out_to_millions_of_cells_is_shown_as_written_at_once()
+    {
+        // Review gate round 2 on #129: Markdig fills every row out to the widest, so these 32,004 characters, well within
+        // the file bound, became 32 million cells, 3.6 GB and three seconds inside the parse.
+        var text = Table(4_000, 8_000);
+        Assert.True(text.Length < MarkdownText.MaxFormattedFile);
+        var watch = Stopwatch.StartNew();
+
+        using var written = new StringWriter();
+        MarkdownText.RenderFile(text, _ => null).WriteTo(written, HtmlEncoder.Default);
+        var html = written.ToString();
+
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(1), $"drawing took {watch.Elapsed}");
+        Assert.Contains("Too many table cells to format", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("<td", html, StringComparison.Ordinal);
+        Assert.True(html.Length < text.Length * 4, $"drew {html.Length} characters from {text.Length}");
+        Assert.Empty(MarkdownText.ImageReferences(text + "\n\n![a](a.png)", Every));
+    }
+
+    [Fact]
+    public void A_message_whose_table_would_fill_out_past_the_cell_bound_is_shown_as_written_at_once()
+    {
+        // 2,000 columns over 4,000 rows is 8 million cells from 16,000 characters, within a message's bound.
+        var text = Table(2_000, 4_000)[..MarkdownText.MaxFormatted];
+        var watch = Stopwatch.StartNew();
+
+        var html = Html(text);
+
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(1), $"drawing took {watch.Elapsed}");
+        Assert.Contains("Too many table cells to format", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("<td", html, StringComparison.Ordinal);
+        Assert.True(html.Length < text.Length * 4, $"drew {html.Length} characters from {text.Length}");
+    }
+
+    [Theory]
+    [InlineData(0x2028)]
+    [InlineData(0x2029)]
+    [InlineData(0x0085)]
+    [InlineData(0x000C)]
+    public void A_line_break_the_parser_keeps_inside_a_row_does_not_split_a_table_for_the_bound(int separator)
+    {
+        // Gate round 3 on #129: two of these inside a row read as a blank line to a counter that splits as
+        // EnumerateLines does, while the parser keeps them in the row, so one table was counted as many small ones.
+        // 400 columns over 1,000 rows is 400,000 cells against a bound of 20,000.
+        var pair = new string((char)separator, 2);
+        var text = "|" + string.Concat(Enumerable.Repeat("a|", 400)) + "\n|-|\n"
+            + string.Concat(Enumerable.Repeat("|" + pair + "\n", 1_000));
+
+        var html = Html(text);
+
+        Assert.Contains("Too many table cells to format", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("<td", html, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_file_that_reuses_one_long_reference_thousands_of_times_is_shown_as_written()
+    {
+        // Gate round 4 on #129: a 64 KB file of one 31,000-character definition used 4,700 times wrote 146 MB.
+        var text = "[a]: https://example.com/" + new string('a', 31_000) + "\n\n"
+            + string.Concat(Enumerable.Repeat("[x][a] ![y][a] ", 2_000));
+        Assert.True(text.Length < MarkdownText.MaxFormattedFile);
+
+        using var written = new StringWriter();
+        MarkdownText.RenderFile(text, _ => null).WriteTo(written, HtmlEncoder.Default);
+        var html = written.ToString();
+
+        Assert.Contains("Too many repeated links and images to format", html, StringComparison.Ordinal);
+        Assert.True(html.Length < text.Length * 4, $"drew {html.Length} characters from {text.Length}");
+        Assert.Empty(MarkdownText.ImageReferences(text, Every));
+    }
+
+    [Fact]
+    public void A_message_that_reuses_one_long_reference_is_shown_as_written()
+    {
+        var text = "[a]: https://example.com/" + new string('a', 7_000) + "\n\n"
+            + string.Concat(Enumerable.Repeat("[x][a] ", 1_200));
+        Assert.True(text.Length < MarkdownText.MaxFormatted);
+
+        var html = Html(text);
+
+        Assert.Contains("Too many repeated links and images to format", html, StringComparison.Ordinal);
+        Assert.True(html.Length < text.Length * 4, $"drew {html.Length} characters from {text.Length}");
+    }
+
+    [Fact]
+    public void A_text_that_writes_its_links_where_it_uses_them_is_still_formatted()
+    {
+        var text = string.Concat(Enumerable.Repeat("[docs](https://example.com/a/long/path/to/the/docs) and ", 200));
+
+        Assert.Contains("<a href=\"https://example.com/a/long/path/to/the/docs\"", Html(text), StringComparison.Ordinal);
+    }
+
+    /// <summary>Blocks of quotes ten deep, each a few characters that draw as almost three hundred.</summary>
+    private static string Quotes(int blocks) => string.Concat(Enumerable.Repeat(new string('>', 10) + "a\n\n", blocks));
+
+    [Fact]
+    public void A_message_whose_markup_would_pass_the_output_cap_is_shown_as_written_and_one_just_under_is_formatted()
+    {
+        // Gate round 5 on #129: every round found another shape that draws far more than it is long, so what is drawn is
+        // capped as it is written. Nested quotes are one such shape no other check stops.
+        var one = Html(Quotes(1)).Length;
+        var per = Html(Quotes(2)).Length - one;
+        var fits = (MarkdownText.MaxDrawn - (one - per)) / per;
+        Assert.True(Quotes(fits + 1).Length <= MarkdownText.MaxFormatted, "the shape is longer than a message is formatted at");
+
+        var under = Html(Quotes(fits));
+        var over = Html(Quotes(fits + 1));
+
+        Assert.DoesNotContain("Too large to format", under, StringComparison.Ordinal);
+        Assert.Contains("<blockquote>", under, StringComparison.Ordinal);
+        Assert.True(under.Length <= MarkdownText.MaxDrawn, $"drew {under.Length}");
+        Assert.Contains("Too large to format, so shown as written.", over, StringComparison.Ordinal);
+        Assert.DoesNotContain("<blockquote>", over, StringComparison.Ordinal);
+        Assert.True(over.Length < Quotes(fits + 1).Length * 6, $"drew {over.Length}");
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_file_of_one_short_image_reference_used_thousands_of_times_draws_its_first_images_and_words_for_the_rest(bool held)
+    {
+        // Gate round 5 on #129: `![r]` is four characters, and each drew 1.5 KB of figure or half a kilobyte of note.
+        var text = "[r]: flow.png\n\n" + string.Concat(Enumerable.Repeat("![r]", 15_990));
+        Assert.True(text.Length <= MarkdownText.MaxFormattedFile);
+        var asked = 0;
+
+        using var written = new StringWriter();
+        MarkdownText.RenderFile(text, name =>
+        {
+            asked++;
+            return held ? new PlacedImage(name, "/img?x=1", "cap") : null;
+        }).WriteTo(written, HtmlEncoder.Default);
+        var html = written.ToString();
+
+        Assert.DoesNotContain("to format, so shown as written", html, StringComparison.Ordinal);
+        Assert.Contains($"This file shows its first {MarkdownText.MaxImagesDrawn} images", html, StringComparison.Ordinal);
+        Assert.Equal(MarkdownText.MaxImagesDrawn, asked);
+        Assert.True(html.Length < 256 * 1024, $"drew {html.Length} characters from {text.Length}");
+        Assert.Equal(held ? ["flow.png"] : [], MarkdownText.ImageReferences(text, name => held ? new PlacedImage(name, "/img?x=1", "cap") : null));
+    }
+
+    [Fact]
+    public void An_image_inside_another_images_words_is_neither_drawn_nor_looked_up_nor_named()
+    {
+        // Gate round 6 on #129: the outer image is replaced whole, so the inner one is never drawn, but a second walk of the
+        // parse named it and the drawing looked it up and counted it toward the bound.
+        var text = "![outer ![inner](inner.png)](outer.png)";
+        var asked = new List<string>();
+
+        var drawing = MarkdownText.DrawFile(text, name =>
+        {
+            asked.Add(name);
+            return new PlacedImage(name, "/img?n=" + name, "cap");
+        });
+        using var written = new StringWriter();
+        drawing.Html.WriteTo(written, HtmlEncoder.Default);
+
+        Assert.Equal(["outer.png"], asked);
+        Assert.Equal(["outer.png"], drawing.Images);
+        Assert.DoesNotContain("inner.png", written.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_file_whose_markup_passes_the_output_cap_names_no_images()
+    {
+        // Gate round 6 on #129: a file shown as written for the markup it would draw still counted and zipped its images.
+        // Quotes nested ten deep draw almost three hundred characters for thirteen, with no other check stopping them.
+        var text = "![a](a.png)\n\n" + Quotes(4_900);
+        Assert.True(text.Length <= MarkdownText.MaxFormattedFile);
+
+        var drawing = MarkdownText.DrawFile(text, Every);
+        using var written = new StringWriter();
+        drawing.Html.WriteTo(written, HtmlEncoder.Default);
+
+        Assert.Contains("Too large to format, so shown as written.", written.ToString(), StringComparison.Ordinal);
+        Assert.Empty(drawing.Images);
+        Assert.Empty(MarkdownText.ImageReferences(text, Every));
+    }
+
+    [Fact]
+    public void Images_past_the_first_drawn_are_neither_counted_nor_looked_up()
+    {
+        var text = string.Concat(Enumerable.Range(0, MarkdownText.MaxImagesDrawn + 5).Select(i => $"![{i}](i{i}.png) "));
+
+        Assert.Equal(MarkdownText.MaxImagesDrawn, MarkdownText.ImageReferences(text, Every).Count);
+        Assert.DoesNotContain("i64.png", MarkdownText.ImageReferences(text, Every));
+    }
+
+    [Fact]
+    public void Ordinary_tables_are_still_formatted_and_their_images_named()
+    {
+        // Ten tables of 20 columns over 60 rows, apart: about 14,000 cells counted generously, each table far within the bound.
+        var text = string.Join("\n\n", Enumerable.Repeat(Table(20, 60, "|1|"), 10)) + "\n\n![a](a.png)";
+
+        Assert.Contains("<td>1</td>", Html(text), StringComparison.Ordinal);
+        Assert.Equal(["a.png"], MarkdownText.ImageReferences(text, Every));
     }
 }
