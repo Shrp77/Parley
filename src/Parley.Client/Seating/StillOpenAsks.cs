@@ -24,6 +24,17 @@ public sealed record StillOpenAsk(
 /// <param name="Detail">More about it: how the agent was reached, what is left, or why it was not sent.</param>
 public sealed record StillOpenStanding(StillOpenAsk Ask, int Closed, string State, string Detail);
 
+/// <summary>What the latest asks did to one item still waiting on the person.</summary>
+/// <param name="Replied">Whether the agent has answered, which, since the item is still waiting, means it is still open.</param>
+/// <param name="Ask">The exchange of the Request that asked about it, where the agent's answer is.</param>
+public sealed record StillOpenMark(bool Replied, long Ask);
+
+/// <summary>The line a surface shows after asking which items are still open.</summary>
+/// <param name="Text">What it says.</param>
+/// <param name="Finished">Whether every agent asked has replied.</param>
+/// <param name="Key">Names the asks it counts, so a line the person put away stays away until something new is asked.</param>
+public sealed record StillOpenBanner(string Text, bool Finished, string Key);
+
 /// <summary>What one surface last asked about which questions are still open, so it can show where each answer stands.</summary>
 /// <remarks>
 /// <para>

@@ -205,11 +205,13 @@ more than one, could not be listed, the graph says so in one line and does not r
 
 ### The Inbox
 
-The Inbox has three views. Every row opens its conversation.
+The Inbox has three views. Every row opens in place, and each has a link to its conversation.
 
-- **Waiting on you** is what agents asked you. A request has a box for your result, a box to ask
-  the agent to clarify, and a button to close it without answering. A question the agent asked
-  you has a box for your reply and the same button. A *to do* is something an agent's result
+- **Waiting on you** is what agents asked you, as a grid: one row per item, with its number, who
+  sent it, the conversation, when it came and its status, then the start of what it says underneath.
+  Once an agent has answered your question about which are still open, a link to its answer joins the row. Open a row to read it whole and answer. There is one box. On a request: **Ask back** keeps it open and waits for the agent, and
+  **Answer and close** sends your words as your result and asks how it ended. On a question the
+  agent asked you: **Reply**. A *to do* is something an agent's result
   handed you to do, such as "Merge billing PR #152". It stays here until you deal with it: press
   **Mark done** once you have done it (the agent is sent "Done." from you), or answer it in words.
   If the agents have asked to close the conversation while it waited on you, marking done the
@@ -234,7 +236,13 @@ that is gone, the page says so instead.
 
 **Ask which are still open** sends each agent that has questions waiting on you one request per
 conversation, listing them. The agent can then say which ones a later message already answered.
-Only the agent closes its own questions.
+Only the agent closes its own questions. Your to-dos are not included: you mark those done yourself.
+
+While the agents think about it, each item they were asked about says *Asked if still open*. The ones
+they close leave the list. The ones still open say *Still open*, and the Reply column links to what
+the agent said, which opens under the row. A line above the list counts them, for example "3 of 7
+closed. 4 still need you." Close it with its x. If you close an ask yourself before the agent
+answers, its items lose their marks and the line stops counting it, since the agent said nothing.
 
 ### Reading a conversation
 

@@ -1,0 +1,30 @@
+// Exchanges 151 and 152: Waiting on you as one grid on a desktop, a tablet upright and a phone, before and after asking
+// which are still open.
+{
+  "theme": "dark",
+  "scale": 2,
+  "maximumBytes": 0,
+  "shots": [
+    { "file": "grid-desktop.png", "width": 1440, "height": 900, "path": "/Inbox",
+      "shows": "Waiting on you as one grid: item, from, conversation, received, status and reply, with what each says under it.",
+      "actions": [ { "pause": 600 } ] },
+    { "file": "grid-desktop-open.png", "width": 1440, "height": 900, "path": "/Inbox",
+      "shows": "A row opened on a desktop: the message and the one reply box under its line.",
+      "actions": [ { "click": "details.dgrid-row > summary >> nth=1" }, { "pause": 600 } ] },
+    { "file": "grid-tablet.png", "width": 800, "height": 1280, "path": "/Inbox",
+      "shows": "The same on a tablet held upright: still a grid, the time under the conversation.",
+      "actions": [ { "pause": 600 } ] },
+    { "file": "grid-tablet-open.png", "width": 800, "height": 1280, "path": "/Inbox",
+      "shows": "A row opened on a tablet: the message and the one reply box under its line.",
+      "actions": [ { "click": "details.dgrid-row > summary >> nth=1" }, { "pause": 600 } ] },
+    { "file": "grid-phone.png", "width": 390, "height": 844, "path": "/Inbox",
+      "shows": "On a phone: item, from, status and reply as columns, what it says and where under the row.",
+      "actions": [ { "pause": 600 } ] },
+    { "file": "grid-asked-tablet.png", "width": 800, "height": 1280, "path": "/Inbox",
+      "shows": "Just after asking which are still open: the line above the grid, and each item asked about says so.",
+      "actions": [ { "click": "details.rail-act:has(form.still-open) > summary" }, { "click": "form.still-open button[type=submit]" }, { "pause": 900 } ] },
+    { "file": "grid-asked-desktop.png", "width": 1440, "height": 900, "path": "/Inbox",
+      "shows": "The same on a desktop.",
+      "actions": [ { "click": "details.rail-act:has(form.still-open) > summary" }, { "click": "form.still-open button[type=submit]" }, { "pause": 900 } ] }
+  ]
+}

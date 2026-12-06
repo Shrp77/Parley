@@ -77,8 +77,8 @@ public sealed partial class MarkingATodoDoneFromTheInboxTests
         var page = await client.GetStringAsync(new Uri("/Inbox", UriKind.Relative), Ct);
 
         Assert.Contains("Merge billing PR #152", page, StringComparison.Ordinal);
-        Assert.Contains("class=\"tag todo\"", page, StringComparison.Ordinal);
-        Assert.Contains("For you to do", page, StringComparison.Ordinal);
+        Assert.Contains("class=\"svgi todo\"", page, StringComparison.Ordinal);
+        Assert.Contains($"<span>{Parley.Web.Pages.InboxModel.ToDo}</span>", page, StringComparison.Ordinal);
         // Opens in place, as every other exchange reference on the console does.
         Assert.Contains($"class=\"exchange-ref\" data-exchange=\"{RaisedBy}\"", page, StringComparison.Ordinal);
         Assert.Contains("?handler=Done", page, StringComparison.Ordinal);

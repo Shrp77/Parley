@@ -61,7 +61,7 @@ public sealed class AskingWhichAreStillOpenOnTheTerminalTests
         _ = await PressAsync(seated);
         var again = await PressAsync(seated);
 
-        Assert.StartsWith("Nobody was asked. One agent was already asked and has not replied yet", again[0], StringComparison.Ordinal);
+        Assert.StartsWith("Nothing new was sent. One request is still waiting on its reply", again[0], StringComparison.Ordinal);
         Assert.Contains(again, line => line.StartsWith($"{Seated.Orders.Value} in {Seated.Conversation}: Waiting for its reply.", StringComparison.Ordinal));
 
         // One Request from the person to orders, not two.
@@ -84,7 +84,7 @@ public sealed class AskingWhichAreStillOpenOnTheTerminalTests
 
         var orders = $"{Seated.Orders.Value} in {Seated.Conversation}: ";
 
-        Assert.StartsWith("Nobody was asked.", again[0], StringComparison.Ordinal);
+        Assert.StartsWith("Nothing new was sent.", again[0], StringComparison.Ordinal);
         Assert.Equal(
             Assert.Single(first, line => line.StartsWith(orders, StringComparison.Ordinal)),
             Assert.Single(again, line => line.StartsWith(orders, StringComparison.Ordinal)));

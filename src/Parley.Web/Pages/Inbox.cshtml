@@ -17,8 +17,7 @@
    grid. Starting a conversation and asking which questions are still open open from the rail (the Actions section at the
    end). The title and filters stay where they are and the grid is what scrolls, with its header row held at its top. A message is one row; opening it shows the whole of it
    and the ways to answer it, and its line stays at the top of the grid while it is read, so who it is with and where are
-   always in sight and a press closes it from anywhere in it. There is no column for what was said: a line of it never fit
-   and told nothing the opened row does not (owner, 2026-11-13). *@
+   always in sight and a press closes it from anywhere in it. *@
 
 <div class="view">
     <div class="view-title">
@@ -86,45 +85,33 @@
         })();
     </script>
 
-    @if (Model.Asked.Count > 0)
+    @if (Model.Banner is { } banner)
     {
-        @* **Where each answer stands, read again on every load** (SPEC.md §5.6): the Request's exchange says whether the agent
-           replied, and each question's says whether it is still open. Only the latest press is listed. *@
-        <section class="view-card still-open-asked" aria-label="Agents asked which questions are still open">
-            <h2>Asked which are still open</h2>
-            <table>
-                <thead>
-                    <tr>
-                        <th scope="col">Agent</th>
-                        <th scope="col">Project</th>
-                        <th scope="col">Conversation</th>
-                        <th scope="col">Closed</th>
-                        <th scope="col">State</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @foreach (var row in Model.Asked)
-                    {
-                        <tr>
-                            <td><strong title="@row.Ask.Agent.Value">@row.Ask.Agent.Role</strong> <span class="faint">@@@row.Ask.Agent.Machine</span></td>
-                            <td>@row.Ask.Project</td>
-                            <td>
-                                @if (row.Ask.Exchange is { } opened)
-                                {
-                                    <a href="/Conversations/Detail?project=@Uri.EscapeDataString(row.Ask.Project)&amp;id=@Uri.EscapeDataString(row.Ask.Conversation)">@row.Ask.Conversation</a>
-                                }
-                                else
-                                {
-                                    @row.Ask.Conversation
-                                }
-                            </td>
-                            <td>@row.Closed of @row.Ask.Questions.Count</td>
-                            <td><span class="asked-state">@row.State</span> <span class="faint">@row.Detail</span></td>
-                        </tr>
-                    }
-                </tbody>
-            </table>
-        </section>
+        @* **One line, and the list says the rest** (owner, exchanges #151 and #152). After asking which are still open, each
+           item's Status and Reply say where it stands, and closed items leave the list; this line only counts. Put away, it
+           stays away in this browser until something new is asked or every agent has replied. *@
+        var bannerKey = banner.Key + (banner.Finished ? "/done" : "");
+        <p class="inbox-banner" role="status" data-banner="@bannerKey">
+            <svg class="svgi" viewBox="0 -960 960 960" width="20" height="20" aria-hidden="true" focusable="false"><path fill="currentColor" d="@(banner.Finished ? FileIcons.Finished : FileIcons.Info)" /></svg>
+            <span>@banner.Text</span>
+            <button type="button" class="banner-dismiss" data-banner-dismiss hidden aria-label="Put this away" title="Put this away"><svg class="svgi" viewBox="0 -960 960 960" width="20" height="20" aria-hidden="true" focusable="false"><path fill="currentColor" d="@FileIcons.Close" /></svg></button>
+        </p>
+        <script>
+            (function () {
+                var line = document.querySelector("[data-banner]");
+                var key = "parley.inbox.banner";
+                var shown = line.getAttribute("data-banner");
+                var put = null;
+                try { put = localStorage.getItem(key); } catch (x) { }
+                if (put === shown) { line.hidden = true; return; }
+                var dismiss = line.querySelector("[data-banner-dismiss]");
+                dismiss.hidden = false;
+                dismiss.addEventListener("click", function () {
+                    line.hidden = true;
+                    try { localStorage.setItem(key, shown); } catch (x) { }
+                });
+            })();
+        </script>
     }
 
     @{
@@ -214,49 +201,84 @@
         <p class="unreachable" role="alert">@line</p>
     }
 
-    <section class="view-card dgrid" style="--cols: minmax(9rem, 1.2fr) 6rem minmax(7rem, 0.8fr) minmax(8rem, 1.2fr) 8rem 8rem; --min: 46rem;" aria-label="Waiting on you">
+    @* **Waiting on you is one grid** (owner, exchanges #151 and #152): an item a row, its number first and the start of what it
+       says on a line of its own under it, and what asking which are still open did to it in its Status and Reply. It stays
+       a grid on every screen: a narrower one moves columns under the row rather than turning rows into cards. *@
+    <section class="view-card dgrid inbox-grid" aria-label="Waiting on you">
         <div class="dgrid-inner" role="table">
             <div class="dgrid-head" role="row">
-                <span role="columnheader">From</span>
-                <span role="columnheader">Type</span>
-                <span role="columnheader">Project</span>
-                <span role="columnheader">Conversation</span>
-                <span role="columnheader">When</span>
-                <span role="columnheader">Status</span>
+                <span role="columnheader" class="ig-item">Item</span>
+                <span role="columnheader" class="ig-from">From</span>
+                <span role="columnheader" class="ig-conv">Conversation</span>
+                <span role="columnheader" class="ig-when">Received</span>
+                <span role="columnheader" class="ig-status">Status</span>
+                <span role="columnheader" class="ig-reply">Reply</span>
             </div>
 
             @foreach (var (projectName, item) in shown)
             {
                 var payload = Payload.Read(item.Message.PayloadJson);
                 var owed = item.Items();
+                // A to-do is never asked about (SPEC.md §5.6), so an older ask that listed one marks nothing on it.
+                var mark = item.CanMarkDone ? null : Model.MarkOf(projectName, item.Message.ExchangeId);
 
-                <details class="dgrid-row" role="row" open="@Model.Kept(projectName, item.Message.ExchangeId)">
+                @* A reply's exchange opens after the row, across the grid (_Layout's script), in the row's project. *@
+                <details class="dgrid-row" role="row" open="@Model.Kept(projectName, item.Message.ExchangeId)" data-project="@projectName" data-exchange-panel-after>
                     <summary class="dgrid-line">
-                        <span role="cell">
-                            <span class="who slot-@Palette.SlotFor(item.Message.From)" aria-hidden="true" style="display:inline-grid;vertical-align:middle;margin-right:0.5rem;width:1.6rem;height:1.6rem;font-size:0.58rem;">@Palette.BadgeFor(item.Message.From)</span>
+                        <span role="cell" class="ig-item">#@item.Message.ExchangeId</span>
+                        <span role="cell" class="ig-from">
+                            <span class="who slot-@Palette.SlotFor(item.Message.From)" aria-hidden="true">@Palette.BadgeFor(item.Message.From)</span>
                             <strong class="name" title="@item.Message.From.Value">@item.Message.From.Role</strong>
                             <span class="faint from-machine">@@@item.Message.From.Machine</span>
                         </span>
-                        @* A to-do is known from the broker's record of its exchange (SPEC.md §5.3), never from its words. *@
-                        <span role="cell">
-                            @if (item.CanMarkDone)
+                        <span role="cell" class="ig-conv">@(item.Message.ConversationId is { Length: > 0 } c ? c : "") <span class="faint ig-project">@projectName</span></span>
+                        <span role="cell" class="ig-when faint">@item.Message.CreatedUtc.ToLocalTime().ToString("d MMM HH:mm", System.Globalization.CultureInfo.InvariantCulture)</span>
+                        @* A to-do is known from the broker's record of its exchange (SPEC.md §5.3), never from its words; what asking
+                           did, from the record of the ask (StillOpen.MarkFor). Nothing here is an error, so nothing is in its colour. *@
+                        <span role="cell" class="ig-status">
+                            <span class="ig-chip@(mark is { Replied: false } ? " asking" : null)" data-row-owes>
+                                @if (mark is { Replied: true })
+                                {
+                                    <svg class="svgi open" viewBox="0 -960 960 960" width="16" height="16" aria-hidden="true" focusable="false"><path fill="currentColor" d="@FileIcons.Ring" /></svg><span>@InboxModel.StillOpenWord</span>
+                                }
+                                else if (mark is not null)
+                                {
+                                    <svg class="svgi" viewBox="0 -960 960 960" width="16" height="16" aria-hidden="true" focusable="false"><path fill="currentColor" d="@FileIcons.Hourglass" /></svg><span>@InboxModel.AskedIfStillOpen</span>
+                                }
+                                else if (item.CanMarkDone)
+                                {
+                                    <svg class="svgi todo" viewBox="0 -960 960 960" width="16" height="16" aria-hidden="true" focusable="false"><path fill="currentColor" d="@FileIcons.Todo" /></svg><span>@InboxModel.ToDo</span>
+                                }
+                                else if (item.OwesResult)
+                                {
+                                    <svg class="svgi" viewBox="0 -960 960 960" width="16" height="16" aria-hidden="true" focusable="false"><path fill="currentColor" d="@FileIcons.Reply" /></svg><span>@InboxModel.OwesAResult</span>
+                                }
+                                else
+                                {
+                                    <svg class="svgi" viewBox="0 -960 960 960" width="16" height="16" aria-hidden="true" focusable="false"><path fill="currentColor" d="@FileIcons.Question" /></svg><span>@InboxModel.AskedYou</span>
+                                }
+                            </span>
+                            <span class="row-sending" data-row-sending hidden><span class="sending-spin" aria-hidden="true"></span> Sending…</span>
+                        </span>
+                        <span role="cell" class="ig-reply">
+                            @if (mark is { Replied: true, Ask: var answered })
                             {
-                                <span class="tag todo">@ResultTodos.Tag</span>
+                                <button type="button" class="exchange-ref" data-exchange="@answered" aria-expanded="false" title="Show the answer, exchange #@answered, here">#@answered</button>
                             }
                             else
                             {
-                                <span class="tag">@item.Message.Type.ToString().ToLowerInvariant()</span>
+                                <span class="faint" aria-label="No answer yet">—</span>
                             }
                         </span>
-                        <span role="cell">@projectName</span>
-                        <span role="cell" class="faint">@(item.Message.ConversationId is { Length: > 0 } c ? c : "")</span>
-                        <span role="cell" class="faint">@item.Message.CreatedUtc.ToLocalTime().ToString("d MMM HH:mm", System.Globalization.CultureInfo.InvariantCulture)</span>
-                        <span role="cell"><span class="alarm" data-row-owes>@(item.CanMarkDone ? "For you to do" : item.OwesResult ? "Owes a result" : "Owes a reply")</span><span class="row-sending" data-row-sending hidden><span class="sending-spin" aria-hidden="true"></span> Sending…</span></span>
+                        <span role="cell" class="ig-says">@InboxModel.Glimpse(item.Message)</span>
                     </summary>
 
                     <div class="dgrid-detail">
                         <article class="letter@(item.Owes ? " owed" : null)" data-project="@projectName">
                             <p class="attribution">
+                                @* The kind of message is part of its framing (SPEC.md §13); the grid's line says what is owed, so it
+                                   is named here, beside what the sender says produced it. *@
+                                <span class="tag kind">@item.Message.Type.ToString().ToLowerInvariant()</span>
                                 @* The name is the attested half and this is not: §11.3 constrains only the `parley:` prefix, so an
                                    agent may report any responder it likes. Shown because §11.3 exists so a reader can calibrate on
                                    what produced the words, and worded as a claim because that is all it is. *@

@@ -1,0 +1,28 @@
+// Exchanges 151 and 152: Waiting on you as one grid, and what asking which are still open does to its rows. Every name and
+// fact here is invented.
+{
+  "project": "shop",
+  "machine": "devbox",
+  "description": "The online shop: checkout, billing, stock and the storefront.",
+  "agents": [
+    { "role": "orders", "owns": "Order flow and pricing rules for checkout.", "started": "node", "model": "claude-opus-5-5" },
+    { "role": "billing", "owns": "Invoices, tax, refunds and the payment provider integration.", "started": "node", "model": "claude-opus-5-5" }
+  ],
+  "steps": [
+    { "do": "request", "from": "orders", "to": "person", "conversation": "checkout-rework",
+      "text": "Which port band should the test broker use on the build machine? The default one clashes with the screenshot tool." },
+    { "do": "request", "from": "billing", "to": "person", "conversation": "invoice-rounding",
+      "text": "Should old invoices be reissued with the new rounding, or only new ones?" },
+    { "do": "request", "from": "person", "to": "billing", "conversation": "invoice-rounding", "label": "rounding",
+      "text": "Invoices for multi-line orders are a penny out against checkout. Please fix the rounding." },
+    { "do": "result", "from": "billing", "exchange": "rounding", "outcome": "done",
+      "text": "Fixed: invoices now round each line half up, as checkout does. The change is in billing PR #152, which I cannot merge myself.",
+      "todos": [ "Merge billing PR #152" ] },
+    { "do": "request", "from": "orders", "to": "person", "conversation": "checkout-rework",
+      "text": "Here are four mockups for the new basket page, placed in this conversation. Which one should I build, or should I combine two of them?" },
+    { "do": "request", "from": "person", "to": "orders", "conversation": "storefront-copy", "label": "copy",
+      "text": "Please shorten the delivery note on the basket page." },
+    { "do": "clarify", "from": "orders", "exchange": "copy",
+      "text": "Shorten it to one line, or drop the second paragraph only?" }
+  ]
+}

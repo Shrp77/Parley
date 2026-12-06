@@ -137,7 +137,7 @@ public sealed class TheFramesScriptsKeepTheirGuardsTests
 
         ScriptSource.Once(
             code,
-            "var line = button.closest(\"p, li, blockquote, td, th, h1, h2, h3, h4, h5, h6\") || button.parentElement;",
+            "var line = button.closest(\"[data-exchange-panel-after], p, li, blockquote, td, th, h1, h2, h3, h4, h5, h6\") || button.parentElement;",
             "the panel's place is no longer the line the reference is on");
         ScriptSource.Once(code, "line.insertAdjacentElement(\"afterend\", panel);", "the panel no longer goes after its line");
     }
@@ -150,7 +150,7 @@ public sealed class TheFramesScriptsKeepTheirGuardsTests
         var code = ScriptSource.Code(Layout, "button.exchange-ref");
 
         Assert.Equal(
-            ["line = button.closest(\"p, li, blockquote, td, th, h1, h2, h3, h4, h5, h6\") || button.parentElement"],
+            ["line = button.closest(\"[data-exchange-panel-after], p, li, blockquote, td, th, h1, h2, h3, h4, h5, h6\") || button.parentElement"],
             ScriptSource.Assignments(code, "line"));
     }
 

@@ -78,7 +78,8 @@ public sealed class AReadThatLandsInAnotherProjectOpensNothingTests
 
         // The round went out before the person moved, so it is still said; only its list is not opened over beta.
         Assert.True(
-            said.StartsWith("Asked about", StringComparison.Ordinal) || said.StartsWith("Nobody was asked.", StringComparison.Ordinal),
+            said.StartsWith("Asked about", StringComparison.Ordinal) || said.StartsWith("Nobody was asked.", StringComparison.Ordinal)
+                || said.StartsWith("Nothing new was sent.", StringComparison.Ordinal),
             $"the round that went out was not said; the status line read: {said}");
         Assert.Null(shown is null ? null : string.Join(" | ", shown.Shown));
     }

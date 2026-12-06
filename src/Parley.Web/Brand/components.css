@@ -1156,12 +1156,6 @@ td code, td.path { overflow-wrap: anywhere; }
 .view-filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0.75rem; padding: 0.7rem 1.1rem; margin: 0; }
 /* Level with the fields and buttons beside it, not with their labels: the same height and bottom margin as a button. */
 .view-filters .tally { margin: 0 0 0.25rem auto; align-self: flex-end; display: inline-flex; align-items: center; min-height: 2.5rem; font-size: 0.85rem; color: var(--ink-faint); }
-.still-open-asked { padding: 0.7rem 1.1rem; max-height: 14rem; overflow: auto; }
-.still-open-asked h2 { margin: 0 0 0.4rem; font: var(--md-sys-typescale-title-small); }
-.still-open-asked table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
-.still-open-asked th { text-align: left; font-weight: 600; color: var(--ink-faint); }
-.still-open-asked th, .still-open-asked td { padding: 0.3rem 0.5rem 0.3rem 0; border-bottom: 1px solid var(--rule); vertical-align: top; overflow-wrap: anywhere; }
-.still-open-asked .asked-state { font-weight: 600; }
 /* A reference to an exchange (spec 036): reads as a link, opens a panel under its line. */
 .exchange-ref { display: inline; padding: 0 0.15em; margin: 0; font: inherit; color: var(--md-sys-color-primary); background: none; border: 0; border-bottom: 1px dashed currentColor; border-radius: 0; cursor: pointer; min-height: 0; }
 .exchange-ref[aria-expanded="true"] { border-bottom-style: solid; font-weight: 600; }
@@ -2968,8 +2962,8 @@ table.registry { display: table; width: 100%; }
     .dgrid-detail .facts dd + dt { margin-top: 0.5rem; }
 }
 
-/* A table that does not fit its card becomes cards, whatever the screen (the person's Tab S4, upright: the Inbox's
-   six columns need 46rem and a tablet's page beside the menu has about 36). Measured on the grid itself, so a tablet
+/* A table that does not fit its card becomes cards, whatever the screen (the person's Tab S4, upright: a table's
+   columns need up to 46rem and a tablet's page beside the menu has about 36). Measured on the grid itself, so a tablet
    held sideways, or any window wide enough, keeps the table, as the person asked of feature 042; only one too narrow
    for its columns stops scrolling sideways. The grid still scrolls down inside its view on a tablet. */
 .dgrid { container: dgrid / inline-size; }
@@ -3623,3 +3617,93 @@ dialog.fv::backdrop { background: var(--md-ext-scrim); }
     .recipients-dialog .pick-actions { padding: 0.6rem 1rem calc(0.6rem + env(safe-area-inset-bottom)); flex-wrap: nowrap; background: var(--md-sys-color-surface-container); }
     .rcp-names { display: none; }
 }
+
+/* Waiting on you as one grid (owner, exchanges 151 and 152). It stays a grid on every screen: where the generic grid turns
+   its rows into cards, this one moves columns under the row instead. Each rule names .inbox-grid so it outranks the
+   generic grid's narrow rules whatever their order. The widest layout's tracks, gaps and padding stay within the 46rem
+   where the narrower one takes over, or the grid would scroll sideways between the two (MaterialTokensTests). */
+.inbox-grid .dgrid-inner { min-width: 0; }
+.inbox-grid .dgrid-head, .inbox-grid .dgrid-line {
+    display: grid; column-gap: 0.7rem; row-gap: 0.15rem; align-items: center; padding: 0.6rem 1rem;
+    grid-template-columns: 4.2rem minmax(7.5rem, 1.3fr) minmax(6rem, 1fr) 6.8rem 11rem 4.4rem;
+}
+.inbox-grid .dgrid-head {
+    position: sticky; top: 0; width: auto; height: auto; overflow: visible; clip-path: none; white-space: normal;
+    grid-template-areas: "item from conv when status reply";
+}
+.inbox-grid .dgrid-line { grid-template-areas: "item from conv when status reply" ". says says says says says"; }
+.inbox-grid .ig-item { grid-area: item; font-weight: 600; color: var(--md-sys-color-primary); }
+.inbox-grid .ig-from { grid-area: from; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.inbox-grid .ig-conv { grid-area: conv; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.inbox-grid .ig-when { grid-area: when; }
+.inbox-grid .ig-status { grid-area: status; }
+.inbox-grid .ig-reply { grid-area: reply; }
+.inbox-grid .ig-says { grid-area: says; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--md-sys-color-on-surface-variant); font: var(--md-sys-typescale-body-medium); }
+.inbox-grid .dgrid-head .ig-item { color: inherit; font-weight: inherit; }
+.inbox-grid .ig-project { display: none; }
+.inbox-grid .dgrid-line > * { overflow-wrap: normal; }
+.inbox-grid .exchange-ref { font-weight: 600; }
+.inbox-grid .exchange-panel { margin: 0; padding: 0.6rem 1.1rem 1rem; background: var(--quiet-wash); border-top: 1px solid var(--rule); }
+
+/* Status: calm chips. Nothing about what is waiting is an error, so nothing is in the error colour. */
+.ig-chip {
+    display: inline-flex; align-items: center; gap: 0.35rem; max-width: 100%; min-height: 1.75rem; padding: 0 0.6rem 0 0.45rem;
+    border: 1px solid var(--md-sys-color-outline-variant); border-radius: var(--md-sys-shape-corner-small);
+    background: var(--md-sys-color-surface-container-high); color: var(--md-sys-color-on-surface);
+    font: var(--md-sys-typescale-label-large); white-space: nowrap;
+}
+.ig-chip > span { overflow: hidden; text-overflow: ellipsis; }
+.ig-chip .svgi { flex: none; color: var(--md-sys-color-on-surface-variant); }
+.ig-chip .svgi.todo { color: var(--md-sys-color-tertiary); }
+.ig-chip .svgi.open { color: var(--md-sys-color-primary); }
+.ig-chip.asking { background: none; }
+
+/* The one line after asking which are still open. */
+.inbox-banner {
+    display: flex; align-items: center; gap: 0.6rem; margin: 0 0 0.9rem; padding: 0.55rem 0.6rem 0.55rem 1rem; min-height: 2.6rem;
+    border-radius: var(--md-sys-shape-corner-medium);
+    background: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container);
+    font: var(--md-sys-typescale-body-medium);
+}
+.inbox-banner[hidden] { display: none; }
+.inbox-banner .svgi { flex: none; }
+.inbox-banner > span { flex: 1 1 auto; }
+.inbox-banner .banner-dismiss {
+    all: unset; box-sizing: border-box; flex: none; display: inline-grid; place-items: center; width: 2.5rem; height: 2.5rem;
+    margin: -0.4rem 0; border-radius: var(--md-sys-shape-corner-full); cursor: pointer; color: inherit;
+}
+.inbox-banner .banner-dismiss[hidden] { display: none; }
+.inbox-banner .banner-dismiss:hover { background: color-mix(in srgb, currentColor 10%, transparent); }
+.inbox-banner .banner-dismiss:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+
+/* A tablet upright, or beside the pinned graph: the machine goes under the name, the time under the conversation. Every
+   track has a set width, since each row is a grid of its own and an automatic track would sit differently in each. */
+@container dgrid (max-width: 46rem) {
+    .inbox-grid .dgrid-head, .inbox-grid .dgrid-line { grid-template-columns: 3.6rem minmax(0, 1fr) minmax(0, 1fr) 11rem 3.8rem; padding: 0.6rem 1rem; }
+    .inbox-grid .dgrid-head { grid-template-areas: "item from conv status reply"; }
+    .inbox-grid .dgrid-head .ig-when { display: none; }
+    .inbox-grid .dgrid-line { grid-template-areas: "item from conv status reply" "item from when status reply" ". says says says says"; }
+    .inbox-grid .ig-from .who { display: none; }
+    .inbox-grid .ig-from .from-machine { display: block; }
+    .inbox-grid .dgrid-line .ig-project { display: block; }
+    .inbox-grid .dgrid-line .ig-conv { white-space: normal; }
+}
+/* A phone: who, where it stands and the answer stay columns; what it says, where and when go under the row. */
+@container dgrid (max-width: 28rem) {
+    .inbox-grid .dgrid-head, .inbox-grid .dgrid-line { grid-template-columns: 3rem minmax(0, 1fr) 10rem 2.8rem; column-gap: 0.6rem; padding: 0.6rem 0.8rem; }
+    .inbox-grid .dgrid-head { grid-template-areas: "item from status reply"; }
+    .inbox-grid .dgrid-head .ig-conv { display: none; }
+    .inbox-grid .dgrid-line { grid-template-areas: "item from status reply" ". says says says" ". conv conv conv"; }
+    .inbox-grid .ig-from .from-machine { display: none; }
+    /* Where and when share the line under what it says: the time at its end, the conversation cut short before it. */
+    .inbox-grid .dgrid-line .ig-conv { white-space: nowrap; color: var(--ink-faint); font-size: 0.8rem; padding-right: 6.5rem; }
+    .inbox-grid .dgrid-line .ig-project { display: none; }
+    .inbox-grid .dgrid-line .ig-when { grid-area: conv; justify-self: end; font-size: 0.8rem; white-space: nowrap; }
+    .inbox-grid .ig-says { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+}
+/* A phone's page scrolls, so its column heads are not held; an open row still sticks under the top bar (the phone's rule). */
+@media (max-width: 37.49rem) {
+    .inbox-grid .dgrid-head { position: static; }
+}
+/* The kind of message in an opened row's attribution: named, never in the error colour. */
+.tag.kind { color: var(--md-sys-color-on-surface-variant); border-color: var(--md-sys-color-outline); }

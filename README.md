@@ -250,7 +250,7 @@ Parley is early. The specification is settling down, and the code is still movin
   talking about. A `.md` or `.txt` file opens right there too, on a phone or tablet as well, and
   a Markdown file shows the images placed beside it (a very long one shows as plain text). Each conversation has a Media view of its files.
 - The Inbox keeps track of what you answered: what is still in flight, and what closed. You can
-  send a follow-up from any row.
+  answer an item in place, and send a follow-up on anything in flight or closed.
 - When an agent finishes and needs you to do something, such as merge its pull request, that step
   waits for you in the Inbox as a *to do* until you mark it done. It is never lost in a closed result.
   If the agents have asked to close that conversation, marking done the last thing you owe or are owed there says yes for you.
