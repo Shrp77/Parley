@@ -224,9 +224,10 @@ else
     }
     <div class="composer-bar">
         <p class="composer-to" id="to-summary" aria-live="polite"></p>
-        @* Choosing who it goes to from the box itself (the person's feedback on feature 042): it opens the conversation's
-           own list of who to write to, the one the rail's command opens, so there is one list and one way to tick it. *@
-        <button type="button" class="quiet choose-to" id="choose-to" title="Choose recipients" hidden><span class="icon" aria-hidden="true">group</span> <span class="choose-to-label">Choose recipients</span></button>
+        @* Choosing who it goes to from the box itself (the person's feedback on feature 042). With script it opens the
+           Choose recipients dialog where the person is, so the conversation never scrolls (exchange 128); without, it is a
+           link to the list beside the transcript, whose boxes are the ones the form sends. *@
+        <a class="button quiet choose-to" id="choose-to" href="#to-list" target="_self" title="Choose recipients" aria-haspopup="dialog"><span class="icon" aria-hidden="true">group</span> <span class="choose-to-label">Choose recipients</span></a>
         @* A send that went as asked needs no reading, so what became of it waits behind the icon. *@
         @if (Model.SentAsAsked)
         {
@@ -296,6 +297,37 @@ else
 </div>
 </div>
 
+@* Choose recipients (exchange 128), opened by the composer's button. A view of the recipients tree: its boxes belong to no
+   form and tick the tree's, so drafts, remembered picks, @-mentions and the chips keep the one list they always read. Outside
+   the followed region, which is replaced every few seconds; its rows are taken fresh from the region's template instead. *@
+@if (Model.Destroyed is null && Model.Problem is not { Length: > 0 })
+{
+    <dialog class="recipients-dialog" id="recipients-dialog" aria-labelledby="recipients-title">
+        <div class="dlg-head">
+            <div>
+                <h2 id="recipients-title">Choose recipients</h2>
+                <p class="dlg-sub">Who your next message in @Model.Id goes to</p>
+            </div>
+            <button type="button" class="icon-btn" aria-label="Close" title="Close" data-recipients-close><span class="icon" aria-hidden="true">close</span></button>
+        </div>
+        <div class="pick-tools">
+            <label class="check-all"><input type="checkbox" id="recipients-every" /> <span id="recipients-every-words">Select all</span></label>
+            <label class="search-box">
+                @* Drawn, because the console's cut-down icon font has no magnifier. *@
+                <svg class="svgi" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><circle cx="10" cy="10" r="6" fill="none" stroke="currentColor" stroke-width="2"/><path d="M14.5 14.5 20 20" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+                <input type="search" id="recipients-filter" placeholder="Filter by name, machine or what it owns" aria-label="Filter by name, machine or what it owns" autocomplete="off" spellcheck="false" />
+            </label>
+        </div>
+        <div class="rcp-rows" id="recipients-rows"><partial name="_RecipientRows" model="Model" /></div>
+        <p class="rcp-none" id="recipients-none" role="status" hidden>Nobody here matches the filter.</p>
+        <div class="dlg-actions pick-actions">
+            <span class="pick-count" id="recipients-chosen" aria-live="polite"></span>
+            <button type="button" class="quiet" data-recipients-clear>Clear</button>
+            <button type="button" class="rcp-done" data-recipients-done>Done</button>
+        </div>
+    </dialog>
+}
+
 <partial name="_Viewer" />
 
 @section Scripts {
@@ -315,8 +347,7 @@ else
             var memory = "parley-to:" + params.get("project") + "/" + params.get("id");
 
             function boxes() {
-                return [].slice.call(document.querySelectorAll(
-                    'input[name="Targets"], input[name="Everyone"]'));
+                return [].slice.call(document.querySelectorAll('input[name="Targets"]'));
             }
 
             function key(box) { return box.name + "=" + box.value; }
@@ -335,7 +366,6 @@ else
 
                 if (!summary) { return; }
 
-                var all = document.querySelector('input[name="Everyone"]');
                 var named = boxes().filter(function (b) {
                     return b.name === "Targets" && b.checked;
                 }).map(function (b) { return b.value; });
@@ -347,11 +377,6 @@ else
                     : null;
 
                 summary.textContent = "";
-
-                if (all && all.checked) {
-                    summary.textContent = "To: everyone in this conversation.";
-                    return;
-                }
 
                 if (!named.length) {
                     summary.textContent = "To: nobody chosen yet.";
@@ -1230,7 +1255,7 @@ else
 
             form.addEventListener("submit", function (e) {
                 var reply = document.getElementById("reply-to");
-                var picked = document.querySelector('input[name="Targets"]:checked, input[name="Everyone"]:checked');
+                var picked = document.querySelector('input[name="Targets"]:checked');
                 var note = form.querySelector(".attach-note");
 
                 if (form.querySelector(".attachment") && !picked && !(reply && reply.value)) {
@@ -1241,15 +1266,16 @@ else
             });
         })();
 
-        // Choosing recipients from the box: the conversation's own list of who to write to, wherever it is drawn. Offered
-        // only while there is such a list. With the panel kept open the list is in it, so the button goes to it; closed, it
-        // opens the list as the rail's command does.
+        // Choosing recipients from the box (exchange 128): a dialog opened where the person is, so the conversation never
+        // scrolls. It is a view of the recipients tree beside the transcript: each of its boxes ticks the tree's box for the
+        // same agent, and the tree's boxes are what the form sends, remembers and draws as chips, so nothing else changes.
+        // Offered only while there is such a list. Without script, or a browser that cannot open a dialog, the button stays a
+        // link to the list.
         (function () {
             var choose = document.getElementById("choose-to");
-            var page = document.getElementById("convo-page");
             var body = document.getElementById("panel-body");
 
-            if (!choose || !page) { return; }
+            if (!choose) { return; }
 
             function list() { return body ? body.querySelector(".recipients") : null; }
             function offer() { choose.hidden = !list(); }
@@ -1257,24 +1283,195 @@ else
             offer();
             if (body && window.MutationObserver) { new MutationObserver(offer).observe(body, { childList: true, subtree: true }); }
 
+            var dialog = document.getElementById("recipients-dialog");
+            var form = document.getElementById("composer");
+
+            if (!dialog || typeof dialog.showModal !== "function" || !form) { return; }
+
+            var rows = document.getElementById("recipients-rows");
+            var filter = document.getElementById("recipients-filter");
+            var every = document.getElementById("recipients-every");
+            var everyWords = document.getElementById("recipients-every-words");
+            var none = document.getElementById("recipients-none");
+            var chosen = document.getElementById("recipients-chosen");
+
+            // The boxes the form sends: the tree's, wherever they are drawn.
+            function targets() {
+                return [].slice.call(form.elements).filter(function (el) {
+                    return el instanceof HTMLInputElement && el.name === "Targets";
+                });
+            }
+
+            function sent(name) {
+                return targets().filter(function (el) { return el.value === name; })[0] || null;
+            }
+
+            function mirrors() { return [].slice.call(rows.querySelectorAll("input[data-for]")); }
+
+            function shown() { return mirrors().filter(function (m) { return !m.closest("li").hidden; }); }
+
+            // A tick goes to the tree's box, with the change event its own script and the chips listen for.
+            function tick(box, on) {
+                if (!box || box.checked === on) { return; }
+                box.checked = on;
+                box.dispatchEvent(new Event("change", { bubbles: true }));
+            }
+
+            // Each row shows its agent's tick in the tree; a row whose agent the tree no longer offers cannot be ticked.
+            function sync() {
+                mirrors().forEach(function (m) {
+                    var to = sent(m.getAttribute("data-for"));
+
+                    m.checked = !!(to && to.checked);
+                    m.disabled = !to;
+                });
+
+                var here = shown().filter(function (m) { return !m.disabled; });
+                var on = here.filter(function (m) { return m.checked; }).length;
+
+                every.checked = here.length > 0 && on === here.length;
+                every.indeterminate = on > 0 && on < here.length;
+                every.disabled = here.length === 0;
+
+                var names = targets().filter(function (el) { return el.checked; }).map(function (el) { return el.value; });
+
+                chosen.textContent = names.length ? names.length + " chosen" : "Nobody chosen yet";
+                chosen.title = names.join(", ");
+
+                if (names.length) {
+                    // Said as roles, as the rows name them; on a phone only the count shows (components.css).
+                    var who = document.createElement("span");
+                    who.className = "rcp-names";
+                    who.textContent = ": " + names.map(function (n) { return n.split("@@")[0]; }).join(", ");
+                    chosen.appendChild(who);
+                }
+            }
+
+            // Every word typed must be in the agent's name, machine or ownership line; a group nobody in it matches is hidden.
+            function narrow() {
+                var words = filter.value.toLowerCase().split(/\s+/).filter(Boolean);
+                var any = false;
+
+                rows.querySelectorAll(".rcp-group").forEach(function (group) {
+                    var count = 0;
+
+                    group.querySelectorAll("li[data-find]").forEach(function (li) {
+                        var find = li.getAttribute("data-find");
+                        var hit = words.every(function (w) { return find.indexOf(w) >= 0; });
+
+                        li.hidden = !hit;
+                        if (hit) { count++; }
+                    });
+
+                    group.hidden = count === 0;
+
+                    var n = group.querySelector(".rcp-count");
+                    if (n) { n.textContent = String(count); }
+                    if (count) { any = true; }
+                });
+
+                none.hidden = any;
+                everyWords.textContent = words.length ? "Select all " + shown().length + " shown" : "Select all";
+                sync();
+            }
+
+            // The rows as the followed region last drew them, so states and newly enrolled agents are current. Parsed by the
+            // browser from the server's own markup in a template; nothing here builds markup from text.
+            function fresh() {
+                var template = document.getElementById("recipients-fresh");
+
+                if (!template) { narrow(); return; }
+
+                var focused = rows.contains(document.activeElement) ? document.activeElement.getAttribute("data-for") : null;
+                var top = rows.scrollTop;
+
+                rows.replaceChildren(document.importNode(template.content, true));
+                rows.scrollTop = top;
+                narrow();
+
+                var again = focused ? rows.querySelector('input[data-for="' + CSS.escape(focused) + '"]') : null;
+                if (again) { again.focus({ preventScroll: true }); }
+            }
+
+            // On a phone the sheet is as tall as what the on-screen keyboard leaves, so its footer stays above the keyboard.
+            // The stylesheet reads these only on a phone; a browser without the visual viewport keeps 100dvh.
+            function fit() {
+                var view = window.visualViewport;
+
+                if (!view) { return; }
+
+                dialog.style.setProperty("--rcp-room", view.height + "px");
+                dialog.style.setProperty("--rcp-top", view.offsetTop + "px");
+            }
+
+            if (window.visualViewport) {
+                ["resize", "scroll"].forEach(function (name) {
+                    window.visualViewport.addEventListener(name, function () { if (dialog.open) { fit(); } });
+                });
+            }
+
             choose.addEventListener("click", function (e) {
-                var here = list();
-                var to = document.querySelector('.panel-strip [data-pop="to"]');
+                e.preventDefault();
 
-                if (!here) { return; }
+                if (dialog.open || !list()) { return; }
 
-                // The strip's click-outside closer would put the list away as soon as it came out.
-                e.stopPropagation();
+                filter.value = "";
+                fresh();
+                fit();
+                dialog.showModal();
+            });
 
-                if (!page.classList.contains("panel-closed")) {
-                    here.scrollIntoView({ block: "nearest" });
-                    var first = here.querySelector("input");
-                    if (first) { first.focus({ preventScroll: true }); }
-                    return;
+            rows.addEventListener("change", function (e) {
+                var m = e.target;
+
+                if (m instanceof HTMLInputElement && m.hasAttribute("data-for")) { tick(sent(m.getAttribute("data-for")), m.checked); }
+            });
+
+            every.addEventListener("change", function () {
+                var on = every.checked;
+
+                shown().forEach(function (m) { tick(sent(m.getAttribute("data-for")), on); });
+                sync();
+            });
+
+            filter.addEventListener("input", narrow);
+
+            dialog.querySelector("[data-recipients-clear]").addEventListener("click", function () {
+                targets().forEach(function (box) { tick(box, false); });
+                sync();
+            });
+
+            // Done, the X, Escape and a tap on the backdrop all close it, and every tick stays: each took effect when it was made.
+            dialog.querySelectorAll("[data-recipients-done], [data-recipients-close]").forEach(function (button) {
+                button.addEventListener("click", function () { dialog.close(); });
+            });
+
+            // The backdrop is the dialog itself outside its box, and only when the press began there too, so a selection
+            // dragged out of the box closes nothing (as the image viewer's).
+            (function () {
+                var pressedOutside = false;
+
+                function outside(e) {
+                    var box = dialog.getBoundingClientRect();
+                    return e.clientX < box.left || e.clientX > box.right || e.clientY < box.top || e.clientY > box.bottom;
                 }
 
-                if (to && !to.hidden) { to.click(); }
+                dialog.addEventListener("pointerdown", function (e) { pressedOutside = e.target === dialog && outside(e); });
+                dialog.addEventListener("click", function (e) {
+                    if (pressedOutside && e.target === dialog && outside(e)) { dialog.close(); }
+                    pressedOutside = false;
+                });
+            })();
+
+            // Back to the message box, without moving the conversation; to the button when the box is put away.
+            dialog.addEventListener("close", function () {
+                var box = form.querySelector("textarea[name=Says]");
+
+                (box && box.offsetParent !== null ? box : choose).focus({ preventScroll: true });
             });
+
+            document.addEventListener("change", function () { if (dialog.open) { sync(); } });
+            document.addEventListener("parley:followed", function () { if (dialog.open) { fresh(); } });
         })();
 
         // Hiding the composer to read. Only its contents go, so words already typed and a reply already chosen are still
