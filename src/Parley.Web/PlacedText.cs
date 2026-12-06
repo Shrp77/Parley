@@ -189,7 +189,7 @@ public static partial class PlacedText
     private static partial System.Text.RegularExpressions.Regex MarkdownLink();
 
     /// <summary>The images a Markdown file names that its conversation holds and shows, each once.</summary>
-    /// <param name="references">The names the file gives (<see cref="MarkdownText.ImageReferences"/>).</param>
+    /// <param name="references">The images the file's drawing shows (<see cref="MarkdownText.DrawFile"/>).</param>
     /// <param name="conversationFiles">Every file placed in the file's own conversation, and no other's.</param>
     /// <returns>The placed images, in the order the file first names them.</returns>
     public static IReadOnlyList<SharedFile> ImagesNamed(IEnumerable<string> references, IReadOnlyList<SharedFile> conversationFiles)

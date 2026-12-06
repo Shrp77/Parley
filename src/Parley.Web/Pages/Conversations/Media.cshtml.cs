@@ -71,7 +71,7 @@ public sealed class MediaModel(BrokerDirectory directory) : PageModel
         (Images, Others) = Placements.Media(read.Value ?? []);
         Problem = read.Problem;
 
-        Tiles = await TextGlimpses.ForPageAsync(HttpContext, directory, project, Id!, read.Value ?? []).ConfigureAwait(false);
+        Tiles = await TextGlimpses.ForPageAsync(HttpContext, directory, project, Id!, read.Value ?? [], Url).ConfigureAwait(false);
 
         return Page();
     }

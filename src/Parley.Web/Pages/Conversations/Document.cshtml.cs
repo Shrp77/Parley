@@ -64,6 +64,9 @@ public sealed class DocumentModel(BrokerDirectory directory) : PageModel
     /// <summary>The images a Markdown file names that its conversation holds, in the order it first names them.</summary>
     public IReadOnlyList<SharedFile> Images { get; private set; } = [];
 
+    /// <summary>A Markdown file as drawn, whose images are <see cref="Images"/>; null for a text file or one not read.</summary>
+    public FileDrawing? Drawn { get; private set; }
+
     /// <summary>Whether the broker's machine is the one this console runs on, so the file can be opened here.</summary>
     public bool OnThisMachine { get; private set; }
 
@@ -159,7 +162,9 @@ public sealed class DocumentModel(BrokerDirectory directory) : PageModel
         }
 
         var listed = await BrokerDirectory.ReadAsync(() => Placements.EveryAsync(target.Broker, Id!, token)).ConfigureAwait(false);
-        var named = PlacedText.ImagesNamed(MarkdownText.ImageReferences(PlacedText.Shown(markdown)), listed.Value ?? []);
+        var files = listed.Value ?? [];
+        var named = PlacedText.ImagesNamed(
+            MarkdownText.ImageReferences(PlacedText.Shown(markdown), ImageFinder(Url, Project, Id!, files)), files);
         var stem = got.File.Name.Value[..^".md".Length];
 
         // Written to a file of its own that goes when the response is sent, one entry as each is read, so a zip near its
@@ -222,10 +227,31 @@ public sealed class DocumentModel(BrokerDirectory directory) : PageModel
     /// An image larger than is shown without being asked for is found too, with the address that asks for it by name, so
     /// the file offers it as the transcript does rather than saying it is not here.
     /// </remarks>
-    public PlacedImage? Placed(string name)
+    public PlacedImage? Placed(string name) => ImageFinder(Url, Project, Id!, _conversationFiles)(name);
+
+    /// <summary>Finds a placed image a Markdown file names, among a conversation's files, as its page and its tile do.</summary>
+    /// <param name="url">The page's URL helper, which makes the image's address.</param>
+    /// <param name="project">The project.</param>
+    /// <param name="conversation">The conversation.</param>
+    /// <param name="files">Every file placed in the conversation.</param>
+    /// <returns>The finder <see cref="MarkdownText.DrawFile"/> draws with.</returns>
+    /// <remarks>
+    /// One finder for the viewer, the zip and the tile, so each draws the file alike and counts the same images. An image
+    /// larger than is shown without being asked for is found too, with the address that asks for it by name, so the file
+    /// offers it as the transcript does rather than saying it is not here.
+    /// </remarks>
+    public static Func<string, PlacedImage?> ImageFinder(IUrlHelper url, string? project, string conversation, IReadOnlyList<SharedFile> files)
+    {
+        ArgumentNullException.ThrowIfNull(url);
+        ArgumentNullException.ThrowIfNull(files);
+
+        return name => Find(url, project, conversation, files, name);
+    }
+
+    private static PlacedImage? Find(IUrlHelper url, string? project, string conversation, IReadOnlyList<SharedFile> files, string name)
     {
         if (!SharedFileName.TryCreate(name, out var asked)
-            || _conversationFiles.FirstOrDefault(file =>
+            || files.FirstOrDefault(file =>
                 Placements.IsImage(file) && string.Equals(file.Name.Key, asked.Key, StringComparison.Ordinal)) is not { } image)
         {
             return null;
@@ -233,7 +259,7 @@ public sealed class DocumentModel(BrokerDirectory directory) : PageModel
 
         var shown = Placements.ShownInline(image);
 
-        if (MediaModel.ImageUrl(Url, Project, Id!, image, large: !shown) is not { } address)
+        if (MediaModel.ImageUrl(url, project, conversation, image, large: !shown) is not { } address)
         {
             return null;
         }
@@ -298,7 +324,9 @@ public sealed class DocumentModel(BrokerDirectory directory) : PageModel
             if (read.Value is { Refusal: null, TooLarge: false, Bytes: { } bytes })
             {
                 Text = PlacedText.Shown(bytes);
-                Images = Markdown ? PlacedText.ImagesNamed(MarkdownText.ImageReferences(Text), _conversationFiles) : [];
+                // Drawn once, here: the header's count and the zip's line read the same drawing the body shows.
+                Drawn = Markdown ? MarkdownText.DrawFile(Text, Placed) : null;
+                Images = Drawn is { } drawing ? PlacedText.ImagesNamed(drawing.Images, _conversationFiles) : [];
             }
             else if (read.Value is { TooLarge: true })
             {

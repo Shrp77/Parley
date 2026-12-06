@@ -121,12 +121,15 @@
             var words = copy.querySelector(".fv-copy-words");
             function say(text) { if (words) { words.textContent = text; } }
 
-            // The words as drawn: the numbered lines' text without their numbers, which the stylesheet draws, or the one block
-            // past the line bound, or a Markdown file's formatted words. The page carries no second copy of the file.
+            // The words as drawn: the numbered lines' text without their numbers, which the stylesheet draws (an empty line's
+            // placeholder space is marked, and a final line break is put back); the one block past the line bound; a Markdown
+            // file shown as written, without the sentence that says why; or a Markdown file's formatted words. The page
+            // carries no second copy of the file.
             var lines = drawn.querySelectorAll(".ln");
-            var plain = drawn.querySelector("pre.fv-plain");
+            var plain = drawn.querySelector("pre.fv-plain, pre.as-written");
             var text = lines.length
-                ? Array.prototype.map.call(lines, function (line) { return line.textContent === " " ? "" : line.textContent; }).join("\n")
+                ? Array.prototype.map.call(lines, function (line) { return line.hasAttribute("data-empty") ? "" : line.textContent; }).join("\n")
+                    + (drawn.querySelector("code.final-break") ? "\n" : "")
                 : plain ? plain.textContent : drawn.innerText;
             var source = null;
 

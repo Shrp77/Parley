@@ -460,6 +460,23 @@ public sealed class PlacedTextInTheConversationTests : IDisposable
         Assert.DoesNotContain("Numbered up to", body, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task An_empty_line_and_a_final_line_break_are_marked_so_copy_gives_them_back()
+    {
+        // Gate round 6 on #129: Copy text took any line of one space for an empty one, and lost a final line break.
+        var text = "one\n\n \nlast\n"u8.ToArray();
+        Add("gaps.txt", text, "2026-09-14T15:00:00Z");
+
+        using var client = _console.CreateClient();
+
+        var body = await client.GetStringAsync(Document("gaps.txt", text, "Body"), Ct);
+
+        Assert.Contains(
+            "<pre><code class=\"final-break\"><span class=\"ln\">one</span><span class=\"ln\" data-empty> </span><span class=\"ln\"> </span><span class=\"ln\">last</span></code></pre>",
+            body,
+            StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData("flow.png")]
     [InlineData("miss.png")]
@@ -474,6 +491,83 @@ public sealed class PlacedTextInTheConversationTests : IDisposable
 
         Assert.True(body.Length < 512 * 1024, $"the body is {body.Length} characters");
         Assert.Contains("This file shows its first 64 images", body, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task The_tile_the_header_and_the_zip_count_the_images_the_drawing_shows(bool overTheCap)
+    {
+        // Gate round 6 on #129: the count and the zip came from a second walk of the parse, which named an image inside
+        // another image's words that is never drawn, and named every image of a file shown as written for its markup.
+        Add("nested.png", Png, "2026-09-14T09:02:00Z");
+        var words = "![outer ![inner](nested.png)](flow.png)\n\n";
+        var notes = System.Text.Encoding.UTF8.GetBytes(
+            overTheCap ? words + string.Concat(Enumerable.Repeat(new string('>', 10) + "a\n\n", 4_900)) : words + "Plain words.\n");
+        Add("nest.md", notes, "2026-09-14T16:00:00Z");
+
+        using var client = _console.CreateClient();
+
+        var body = await client.GetStringAsync(Document("nest.md", notes, "Body"), Ct);
+
+        using var response = await client.GetAsync(Document("nest.md", notes, "Zip"), Ct);
+        await using var stream = await response.Content.ReadAsStreamAsync(Ct);
+        using var zip = new ZipArchive(stream, ZipArchiveMode.Read);
+
+        var media = new Uri($"/Conversations/Media?project={FilesConsole.Project}&id={Conversation}", UriKind.Relative);
+        var page = string.Empty;
+
+        for (var draw = 0; draw < 3; draw++)
+        {
+            page = await client.GetStringAsync(media, Ct);
+        }
+
+        var tile = Regex.Match(
+            page, "<span class=\"ft-name\">nest.md</span>\\s*<span class=\"ft-detail\">([^<]*)</span>", RegexOptions.None, TimeSpan.FromSeconds(5));
+        Assert.True(tile.Success, "no tile for nest.md");
+        Assert.DoesNotContain("inner", body.Split("fv-body")[0], StringComparison.Ordinal);
+        Assert.DoesNotContain("nested.png", zip.Entries.Select(e => e.FullName));
+
+        if (overTheCap)
+        {
+            Assert.Contains("Too large to format, so shown as written.", body, StringComparison.Ordinal);
+            Assert.DoesNotContain(" image", body.Split("fv-body")[0], StringComparison.Ordinal);
+            Assert.Equal(["nest.md"], zip.Entries.Select(e => e.FullName));
+            Assert.DoesNotContain("image", tile.Groups[1].Value, StringComparison.Ordinal);
+        }
+        else
+        {
+            Assert.DoesNotContain("nested.png", body, StringComparison.Ordinal);
+            Assert.Contains("<span class=\"nw\">1 image</span>", body, StringComparison.Ordinal);
+            Assert.Equal(["nest.md", "flow.png"], zip.Entries.Select(e => e.FullName));
+            Assert.EndsWith(" 1 image", tile.Groups[1].Value, StringComparison.Ordinal);
+        }
+
+        Assert.DoesNotContain(_console.Broker.Read, r => r.Name == "nested.png");
+    }
+
+    [Fact]
+    public async Task A_tile_counts_an_image_placed_after_its_file_was_first_read()
+    {
+        // Which images a file shows depends on the images its conversation holds, so its tile is read again when one is placed.
+        var notes = "![Later](later.png)\n"u8.ToArray();
+        Add("later.md", notes, "2026-09-14T16:00:00Z");
+
+        using var client = _console.CreateClient();
+        var media = new Uri($"/Conversations/Media?project={FilesConsole.Project}&id={Conversation}", UriKind.Relative);
+
+        string Detail(string page) => Regex.Match(
+            page, "<span class=\"ft-name\">later.md</span>\\s*<span class=\"ft-detail\">([^<]*)</span>", RegexOptions.None, TimeSpan.FromSeconds(5)).Groups[1].Value;
+
+        await client.GetStringAsync(media, Ct);
+        var before = Detail(await client.GetStringAsync(media, Ct));
+
+        Add("later.png", Png, "2026-09-14T16:01:00Z");
+        await client.GetStringAsync(media, Ct);
+        var after = Detail(await client.GetStringAsync(media, Ct));
+
+        Assert.DoesNotContain("image", before, StringComparison.Ordinal);
+        Assert.EndsWith(" 1 image", after, StringComparison.Ordinal);
     }
 
     private static string RepositoryPath(string relative)

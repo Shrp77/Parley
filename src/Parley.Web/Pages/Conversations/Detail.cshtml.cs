@@ -1004,7 +1004,7 @@ public sealed class DetailModel(BrokerDirectory directory, SeatBook seats, Parle
             Files = read.Value.Destroyed is null ? placed.Value ?? [] : [];
 
             // Read here, the follow's path too, so a preview that was not read on one draw appears on the next.
-            Tiles = await TextGlimpses.ForPageAsync(HttpContext, directory, project, id, Files).ConfigureAwait(false);
+            Tiles = await TextGlimpses.ForPageAsync(HttpContext, directory, project, id, Files, Url).ConfigureAwait(false);
 
             NotInIt = Parley.Client.Rendering.RoomRoster.NotInIt(roll.Value, Participants, PersonSeat.On(project.Name));
 

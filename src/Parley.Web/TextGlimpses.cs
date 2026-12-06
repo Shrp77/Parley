@@ -25,6 +25,12 @@ namespace Parley.Web;
 /// open is enough) would take the whole budget at every draw, and the files after them would never be asked.
 /// </para>
 /// <para>
+/// <b>A Markdown file's images are the ones its drawing shows</b> (<see cref="MarkdownText.ImageReferences"/>, with the
+/// finder its page draws with), so the tile counts what the viewer draws. Which images a file shows depends on the images
+/// its conversation holds, so a Markdown file's glimpse is kept under those too, and read again when an image is placed or
+/// removed.
+/// </para>
+/// <para>
 /// Bounded at <see cref="Kept"/> entries, after which the store starts again: a glimpse is small and cheap to read back, and
 /// emptying is simpler and no less correct than choosing what to forget.
 /// </para>
@@ -56,13 +62,15 @@ public sealed class TextGlimpses
     /// <param name="project">The project.</param>
     /// <param name="conversation">The conversation.</param>
     /// <param name="files">Every file placed in it.</param>
+    /// <param name="url">The page's URL helper, which makes the images' addresses as the file's own page does.</param>
     /// <returns>The tiles; none when there are no files or no glimpses are kept.</returns>
     public static async Task<TextTiles> ForPageAsync(
         HttpContext context,
         BrokerDirectory directory,
         ProjectSettings project,
         string conversation,
-        IReadOnlyList<SharedFile> files)
+        IReadOnlyList<SharedFile> files,
+        Microsoft.AspNetCore.Mvc.IUrlHelper url)
     {
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(directory);
@@ -75,7 +83,12 @@ public sealed class TextGlimpses
         }
 
         return await glimpses.TilesAsync(
-            new BrokerClient(directory.ClientFor(project)), project.Name.Value, conversation, files, context.RequestAborted)
+            new BrokerClient(directory.ClientFor(project)),
+            project.Name.Value,
+            conversation,
+            files,
+            Pages.Conversations.DocumentModel.ImageFinder(url, project.Name.Value, conversation, files),
+            context.RequestAborted)
             .ConfigureAwait(false);
     }
 
@@ -84,6 +97,7 @@ public sealed class TextGlimpses
     /// <param name="project">The project's name.</param>
     /// <param name="conversation">The conversation.</param>
     /// <param name="files">Every file placed in it.</param>
+    /// <param name="placed">Finds a placed image among <paramref name="files"/> as the file's own page does.</param>
     /// <param name="cancellationToken">Cancels the reads.</param>
     /// <returns>Each tile; a file not read yet has none.</returns>
     /// <remarks>The images are counted against this conversation's files at every draw, because a later placement adds one.</remarks>
@@ -92,11 +106,13 @@ public sealed class TextGlimpses
         string project,
         string conversation,
         IReadOnlyList<SharedFile> files,
+        Func<string, PlacedImage?> placed,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(files);
+        ArgumentNullException.ThrowIfNull(placed);
 
-        var glimpses = await ForAsync(broker, project, conversation, files, cancellationToken).ConfigureAwait(false);
+        var glimpses = await ForAsync(broker, project, conversation, files, placed, cancellationToken).ConfigureAwait(false);
 
         return new TextTiles(glimpses.ToDictionary(
             pair => pair.Key,
@@ -109,9 +125,12 @@ public sealed class TextGlimpses
         string project,
         string conversation,
         IReadOnlyList<SharedFile> files,
+        Func<string, PlacedImage?> placed,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(broker);
+
+        var images = ImagesStamp(files);
 
         var found = new Dictionary<string, TextGlimpse>(StringComparer.Ordinal);
         var now = Environment.TickCount64;
@@ -120,7 +139,8 @@ public sealed class TextGlimpses
 
         foreach (var file in files.Where(f => PlacedText.IsText(f.Name.Value) && !PlacedText.TooLargeToShow(f)))
         {
-            var key = (project, conversation, file.Name.Key, file.Sha256.Value);
+            // A Markdown file is kept under the images its conversation holds as well, which decide what it shows.
+            var key = (project, conversation, file.Name.Key, PlacedText.IsMarkdown(file.Name.Value) ? file.Sha256.Value + "|" + images : file.Sha256.Value);
 
             if (_kept.TryGetValue(key, out var kept))
             {
@@ -160,7 +180,7 @@ public sealed class TextGlimpses
             }
 
             var glimpse = read.Value is { Refusal: null, TooLarge: false, Bytes: { } bytes }
-                ? Glimpse(file, bytes)
+                ? Glimpse(file, bytes, placed)
                 : Nothing;
 
             if (_kept.Count >= Kept)
@@ -176,13 +196,34 @@ public sealed class TextGlimpses
         return found;
     }
 
-    private static TextGlimpse Glimpse(SharedFile file, ReadOnlyMemory<byte> bytes)
+    private static TextGlimpse Glimpse(SharedFile file, ReadOnlyMemory<byte> bytes, Func<string, PlacedImage?> placed)
     {
         var shown = PlacedText.Shown(bytes);
         var markdown = PlacedText.IsMarkdown(file.Name.Value);
 
         return new TextGlimpse(
             PlacedText.Preview(shown, markdown),
-            markdown ? [.. MarkdownText.ImageReferences(shown).Take(ImagesKept)] : []);
+            markdown ? [.. MarkdownText.ImageReferences(shown, placed).Take(ImagesKept)] : []);
+    }
+
+    /// <summary>A short mark of the images a conversation holds, which changes when one is placed or removed.</summary>
+    /// <param name="files">Every file placed in the conversation.</param>
+    /// <returns>Their count and a 64-bit FNV-1a hash of their names and hashes, in name order.</returns>
+    private static string ImagesStamp(IReadOnlyList<SharedFile> files)
+    {
+        var hash = 14695981039346656037UL;
+        var count = 0;
+
+        foreach (var image in files.Where(Parley.Client.Files.Placements.IsImage).OrderBy(f => f.Name.Key, StringComparer.Ordinal))
+        {
+            count++;
+
+            foreach (var c in image.Name.Key + "/" + image.Sha256.Value + "/" + image.SizeBytes.ToString(System.Globalization.CultureInfo.InvariantCulture) + ";")
+            {
+                hash = (hash ^ c) * 1099511628211UL;
+            }
+        }
+
+        return count.ToString(System.Globalization.CultureInfo.InvariantCulture) + ":" + hash.ToString("x16", System.Globalization.CultureInfo.InvariantCulture);
     }
 }

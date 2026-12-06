@@ -8,6 +8,9 @@ namespace Parley.Web.Tests;
 [Integration]
 public sealed class MarkdownTextTests
 {
+    /// <summary>A finder for which every conversation holds every image it is asked for.</summary>
+    private static readonly Func<string, PlacedImage?> Every = name => new PlacedImage(name, "/img?n=" + name, "cap");
+
     private static string Html(string text)
     {
         using var written = new StringWriter();
@@ -163,7 +166,7 @@ public sealed class MarkdownTextTests
         var html = Html(text);
 
         Assert.True(watch.Elapsed < TimeSpan.FromSeconds(1), $"drawing took {watch.Elapsed}");
-        Assert.Contains("<pre>[a](", html, StringComparison.Ordinal);
+        Assert.Contains("<pre class=\"as-written\">[a](", html, StringComparison.Ordinal);
         Assert.Contains("Too long to format", html, StringComparison.Ordinal);
     }
 
@@ -205,7 +208,7 @@ public sealed class MarkdownTextTests
         Assert.Contains("Too many table cells to format", html, StringComparison.Ordinal);
         Assert.DoesNotContain("<td", html, StringComparison.Ordinal);
         Assert.True(html.Length < text.Length * 4, $"drew {html.Length} characters from {text.Length}");
-        Assert.Empty(MarkdownText.ImageReferences(text + "\n\n![a](a.png)"));
+        Assert.Empty(MarkdownText.ImageReferences(text + "\n\n![a](a.png)", Every));
     }
 
     [Fact]
@@ -257,7 +260,7 @@ public sealed class MarkdownTextTests
 
         Assert.Contains("Too many repeated links and images to format", html, StringComparison.Ordinal);
         Assert.True(html.Length < text.Length * 4, $"drew {html.Length} characters from {text.Length}");
-        Assert.Empty(MarkdownText.ImageReferences(text));
+        Assert.Empty(MarkdownText.ImageReferences(text, Every));
     }
 
     [Fact]
@@ -327,7 +330,45 @@ public sealed class MarkdownTextTests
         Assert.Contains($"This file shows its first {MarkdownText.MaxImagesDrawn} images", html, StringComparison.Ordinal);
         Assert.Equal(MarkdownText.MaxImagesDrawn, asked);
         Assert.True(html.Length < 256 * 1024, $"drew {html.Length} characters from {text.Length}");
-        Assert.Equal(["flow.png"], MarkdownText.ImageReferences(text));
+        Assert.Equal(held ? ["flow.png"] : [], MarkdownText.ImageReferences(text, name => held ? new PlacedImage(name, "/img?x=1", "cap") : null));
+    }
+
+    [Fact]
+    public void An_image_inside_another_images_words_is_neither_drawn_nor_looked_up_nor_named()
+    {
+        // Gate round 6 on #129: the outer image is replaced whole, so the inner one is never drawn, but a second walk of the
+        // parse named it and the drawing looked it up and counted it toward the bound.
+        var text = "![outer ![inner](inner.png)](outer.png)";
+        var asked = new List<string>();
+
+        var drawing = MarkdownText.DrawFile(text, name =>
+        {
+            asked.Add(name);
+            return new PlacedImage(name, "/img?n=" + name, "cap");
+        });
+        using var written = new StringWriter();
+        drawing.Html.WriteTo(written, HtmlEncoder.Default);
+
+        Assert.Equal(["outer.png"], asked);
+        Assert.Equal(["outer.png"], drawing.Images);
+        Assert.DoesNotContain("inner.png", written.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_file_whose_markup_passes_the_output_cap_names_no_images()
+    {
+        // Gate round 6 on #129: a file shown as written for the markup it would draw still counted and zipped its images.
+        // Quotes nested ten deep draw almost three hundred characters for thirteen, with no other check stopping them.
+        var text = "![a](a.png)\n\n" + Quotes(4_900);
+        Assert.True(text.Length <= MarkdownText.MaxFormattedFile);
+
+        var drawing = MarkdownText.DrawFile(text, Every);
+        using var written = new StringWriter();
+        drawing.Html.WriteTo(written, HtmlEncoder.Default);
+
+        Assert.Contains("Too large to format, so shown as written.", written.ToString(), StringComparison.Ordinal);
+        Assert.Empty(drawing.Images);
+        Assert.Empty(MarkdownText.ImageReferences(text, Every));
     }
 
     [Fact]
@@ -335,8 +376,8 @@ public sealed class MarkdownTextTests
     {
         var text = string.Concat(Enumerable.Range(0, MarkdownText.MaxImagesDrawn + 5).Select(i => $"![{i}](i{i}.png) "));
 
-        Assert.Equal(MarkdownText.MaxImagesDrawn, MarkdownText.ImageReferences(text).Count);
-        Assert.DoesNotContain("i64.png", MarkdownText.ImageReferences(text));
+        Assert.Equal(MarkdownText.MaxImagesDrawn, MarkdownText.ImageReferences(text, Every).Count);
+        Assert.DoesNotContain("i64.png", MarkdownText.ImageReferences(text, Every));
     }
 
     [Fact]
@@ -346,6 +387,6 @@ public sealed class MarkdownTextTests
         var text = string.Join("\n\n", Enumerable.Repeat(Table(20, 60, "|1|"), 10)) + "\n\n![a](a.png)";
 
         Assert.Contains("<td>1</td>", Html(text), StringComparison.Ordinal);
-        Assert.Equal(["a.png"], MarkdownText.ImageReferences(text));
+        Assert.Equal(["a.png"], MarkdownText.ImageReferences(text, Every));
     }
 }

@@ -3659,7 +3659,7 @@ conversation it is showing and only for a name ending `.md` or `.txt`, and shows
 not read to be shown and is offered as a download. A Markdown file of more than 64,000 characters is shown as written,
 with no formatting and no images, and so is one whose tables could ask for more than 20,000 cells, or whose links and images written out would pass
 twice the length it may be formatted at (one address defined once and used many times), or whose markup would pass
-1 MiB; each is still offered as a download. A Markdown file draws at most its first 64 images, and shows the rest by
+1,048,576 characters (about 1 MiB of plain text); each is still offered as a download. A Markdown file draws at most its first 64 images, and shows the rest by
 their words. A text file of more than 5,000 lines is shown as one block without line numbers. What still holds: a model that reads the file reads any instructions
 in it, and showing it to the person changes nothing about that. What is new: another participant's text reaches the
 person's browser, and a Markdown file can show images. What answers it: the file is never served to the browser as a

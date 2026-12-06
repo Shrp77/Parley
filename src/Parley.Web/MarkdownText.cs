@@ -110,7 +110,8 @@ public static class MarkdownText
     /// the memory nor the time spent can pass it either.
     /// </para>
     /// <para>
-    /// 256 KiB is sixteen times <see cref="MaxFormatted"/>: an honest message, whose markup is a few times its words, is
+    /// Counted in characters (UTF-16 units), not bytes: 262,144 characters, about 256 KiB of plain text and about sixteen
+    /// times <see cref="MaxFormatted"/>. An honest message, whose markup is a few times its words, is
     /// far within it, and a followed transcript that draws every message again every few seconds is not held up by one.
     /// </para>
     /// </remarks>
@@ -118,8 +119,8 @@ public static class MarkdownText
 
     /// <summary>The most characters of markup one placed file may draw; past it, it is shown as written.</summary>
     /// <remarks>
-    /// <see cref="MaxDrawn"/>'s backstop for a file, at sixteen times <see cref="MaxFormattedFile"/> as that is for a
-    /// message. A file is drawn once, when the person opens it, and room is kept for <see cref="MaxImagesDrawn"/> images,
+    /// <see cref="MaxDrawn"/>'s backstop for a file: 1,048,576 characters (UTF-16 units, about 1 MiB of plain text), about
+    /// sixteen times <see cref="MaxFormattedFile"/> as that is for a message. A file is drawn once, when the person opens it, and room is kept for <see cref="MaxImagesDrawn"/> images,
     /// each about 1.5 KB of markup the console makes.
     /// </remarks>
     public const int MaxDrawnFile = 1024 * 1024;
@@ -157,49 +158,39 @@ public static class MarkdownText
     {
         ArgumentNullException.ThrowIfNull(placed);
 
-        return Render(text, MaxFormattedFile, MaxDrawnFile, placed);
+        return DrawFile(text, placed).Html;
     }
 
-    /// <summary>The bare names of the images a placed Markdown file refers to, each once, in the order first named.</summary>
+    /// <summary>Formats a placed Markdown file as <see cref="RenderFile"/> does, and says which images it drew.</summary>
     /// <param name="text">The file's text, already decoded and neutralised.</param>
-    /// <returns>The names; none for a file too long to format, whose images are not shown.</returns>
-    /// <remarks>Read by the same parse <see cref="RenderFile"/> draws, so what is counted and zipped is what is shown.</remarks>
-    public static IReadOnlyList<string> ImageReferences(string? text)
+    /// <param name="placed">Finds a placed image in the file's own conversation by a bare name, as for <see cref="RenderFile"/>.</param>
+    /// <returns>The markup, and the bare names of the images drawn in it, each once, in the order first drawn.</returns>
+    /// <remarks>
+    /// The names come from the render itself, so what a tile counts and a zip holds is what was drawn: an image drawn as a
+    /// figure is named, and nothing else is. A file shown as written, for whatever reason (its length, its table cells, its
+    /// repeated links and images, the markup it would draw, or a parse that failed), names none.
+    /// </remarks>
+    public static FileDrawing DrawFile(string? text, Func<string, PlacedImage?> placed)
     {
-        if (string.IsNullOrEmpty(text) || TooLargeToFormat(text, MaxFormattedFile))
-        {
-            return [];
-        }
+        ArgumentNullException.ThrowIfNull(placed);
 
-        try
-        {
-            var names = new List<string>();
-            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var drawn = new List<string>();
+        var html = Render(text, MaxFormattedFile, MaxDrawnFile, placed, drawn);
 
-            var document = Markdown.Parse(text, Pipeline);
-
-            // A file shown as written names no images, so its tile counts none and its zip holds none.
-            if (LinksTooLong(document, MaxFormattedFile))
-            {
-                return [];
-            }
-
-            // Only the images drawn: those past MaxImagesDrawn are shown by their words, so they are neither counted nor zipped.
-            foreach (var link in document.Descendants<LinkInline>().Where(link => link.IsImage).Take(MaxImagesDrawn))
-            {
-                if (BareImageName(link.Url) is { } name && seen.Add(name))
-                {
-                    names.Add(name);
-                }
-            }
-
-            return names;
-        }
-        catch (Exception failure) when (failure is InvalidOperationException or ArgumentException or IndexOutOfRangeException or NullReferenceException)
-        {
-            return [];
-        }
+        return new FileDrawing(html, drawn);
     }
+
+    /// <summary>The bare names of the images a placed Markdown file draws, each once, in the order first drawn.</summary>
+    /// <param name="text">The file's text, already decoded and neutralised.</param>
+    /// <param name="placed">Finds a placed image in the file's own conversation by a bare name, as the page that draws it does.</param>
+    /// <returns>The names; none for a file shown as written, whose images are not shown.</returns>
+    /// <remarks>
+    /// <see cref="DrawFile"/>'s names: the file is drawn, with the same finder, and the images that drawing showed are the
+    /// ones counted and zipped. A second walk of the parse would disagree with the drawing wherever the drawing gives up
+    /// or leaves an image out.
+    /// </remarks>
+    public static IReadOnlyList<string> ImageReferences(string? text, Func<string, PlacedImage?> placed) =>
+        DrawFile(text, placed).Images;
 
     /// <summary>The placed file's name an image reference gives, when it gives one and nothing else.</summary>
     /// <param name="reference">The reference as written, such as <c>flow.png</c> or <c>./flow.png</c>.</param>
@@ -231,7 +222,7 @@ public static class MarkdownText
         return valid.Value;
     }
 
-    private static IHtmlContent Render(string? text, int limit, int drawn, Func<string, PlacedImage?>? placed)
+    private static IHtmlContent Render(string? text, int limit, int drawn, Func<string, PlacedImage?>? placed, List<string>? images = null)
     {
         if (string.IsNullOrEmpty(text))
         {
@@ -259,7 +250,7 @@ public static class MarkdownText
             }
             else
             {
-                ShowPlaced(document, placed);
+                ShowPlaced(document, placed, images ?? []);
                 MakeSafe(document);
             }
 
@@ -276,10 +267,15 @@ public static class MarkdownText
         }
         catch (DrawnTooMuch)
         {
+            // Shown as written, so no image the render had placed was drawn.
+            images?.Clear();
+
             return AsWritten("Too large to format, so shown as written.", text);
         }
         catch (Exception failure) when (failure is InvalidOperationException or ArgumentException or IndexOutOfRangeException or NullReferenceException)
         {
+            images?.Clear();
+
             return new HtmlContentBuilder().AppendHtml("<p>").Append(Shown(text)).AppendHtml("</p>");
         }
     }
@@ -292,7 +288,7 @@ public static class MarkdownText
         new HtmlContentBuilder()
             .AppendHtml("<p><em>")
             .Append(why)
-            .AppendHtml("</em></p><pre>")
+            .AppendHtml("</em></p><pre class=\"as-written\">")
             // The parser drops a line break just after <pre>, so a text that starts with one is given one more to drop.
             .AppendHtml(text.StartsWith('\n') || text.StartsWith('\r') ? "\n" : string.Empty)
             .AppendHtml(Plain(text))
@@ -486,15 +482,19 @@ public static class MarkdownText
     /// <summary>Puts each image of a placed file in its place: the image when its conversation holds it, a note when not.</summary>
     /// <param name="document">The parsed file, before <see cref="MakeSafe"/>, which would make the images links.</param>
     /// <param name="placed">Finds a placed image by a bare name.</param>
+    /// <param name="images">Gains the bare name of each image drawn as itself, each once.</param>
     /// <remarks>
     /// Every value written into the markup is encoded here: the address the finder gives, the name, and the words the
     /// file gave the image. An image inside a link is drawn without the full-size control, so no link holds another.
     /// </remarks>
-    private static void ShowPlaced(MarkdownDocument document, Func<string, PlacedImage?> placed)
+    private static void ShowPlaced(MarkdownDocument document, Func<string, PlacedImage?> placed, List<string> images)
     {
         var drawn = 0;
+        var named = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-        foreach (var image in document.Descendants<LinkInline>().Where(link => link.IsImage).ToList())
+        // An image inside another image's words goes with the outer one, which is replaced whole: it is never drawn, so it is
+        // not looked up, not counted toward the bound and not named.
+        foreach (var image in document.Descendants<LinkInline>().Where(link => link.IsImage && !HasImageAbove(link)).ToList())
         {
             var words = Words(image);
 
@@ -522,7 +522,26 @@ public static class MarkdownText
                 { LargerThanShown: { } size } => NotShownUnasked(found, words, size),
                 _ => Figure(found, words, insideLink: HasLinkAbove(image)),
             }), copyChildren: false);
+
+            // Only an image drawn as itself is named: one offered by name, or not found, is not shown.
+            if (found is { LargerThanShown: null } && named.Add(name!))
+            {
+                images.Add(name!);
+            }
         }
+    }
+
+    private static bool HasImageAbove(Inline inline)
+    {
+        for (var parent = inline.Parent; parent is not null; parent = parent.Parent)
+        {
+            if (parent is LinkInline { IsImage: true })
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static string Figure(PlacedImage image, string words, bool insideLink)

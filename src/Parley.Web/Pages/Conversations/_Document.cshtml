@@ -70,7 +70,7 @@ else
     @if (Model.Markdown)
     {
         <div class="fv-body fv-md">
-            <partial name="/Pages/Shared/_MessageBody.cshtml" model="new FileBody(Model.Text ?? string.Empty, Model.Placed)" />
+            <partial name="/Pages/Shared/_MessageBody.cshtml" model="new FileBody(Model.Text ?? string.Empty, Model.Placed, Model.Drawn)" />
         </div>
     }
     else
@@ -79,12 +79,15 @@ else
         var lines = PlacedText.LineCount(text);
 
         @* Numbered by the stylesheet, so copying the words takes no numbers with them. An empty line holds a space so it keeps
-           its height. Past PlacedText.MaxNumberedLines a line is not an element of its own: the text is one block. *@
+           its height, and is marked data-empty so Copy text gives it back empty; the final-break class says the file ended with a
+           line break, which Lines does not make a line of. Past PlacedText.MaxNumberedLines a line is not an element of its
+           own: the text is one block. *@
         <div class="fv-body fv-txt">
             @if (lines <= PlacedText.MaxNumberedLines)
             {
-                <pre><code>@foreach (var line in PlacedText.Lines(text))
-{<span class="ln">@(line.Length == 0 ? " " : line)</span>}</code></pre>
+                @* Branches rather than an attribute that is null: Razor writes a data- attribute even when its value is null. *@
+                <pre><code class="@(text.EndsWith('\n') ? "final-break" : null)">@foreach (var line in PlacedText.Lines(text))
+{if (line.Length == 0) {<span class="ln" data-empty> </span>} else {<span class="ln">@line</span>}}</code></pre>
             }
             else
             {

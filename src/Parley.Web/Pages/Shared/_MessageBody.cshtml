@@ -21,7 +21,7 @@
 }
 @if (file is not null)
 {
-    <div class="said">@MarkdownText.RenderFile(file.Text, file.Placed)</div>
+    <div class="said">@(file.Drawn?.Html ?? MarkdownText.RenderFile(file.Text, file.Placed))</div>
 }
 else if (message!.Raw is { Length: > 0 } raw)
 {

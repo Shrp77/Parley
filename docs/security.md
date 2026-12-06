@@ -81,7 +81,7 @@ prioritises, closes or overrides anything.
 - **The web console shows placed `.md` and `.txt` files in their conversation.** This is a recorded
   reduction in a control too, made so you can read a file on a phone or tablet. The console reads
   the file through the broker and draws it itself: a Markdown file the way a message is drawn, so
-  raw HTML stays words, and a text file as plain numbered lines. The file is never handed to the browser as a page.
+  raw HTML stays words, and a text file as plain numbered lines (as one block past 5,000 lines). The file is never handed to the browser as a page.
   A Markdown file shows only the images placed in the same conversation that it names by file name;
   anything else it names, such as a web address, shows as a note and is never loaded. Files over
   1 MiB are not shown. Downloads, including the zip with images, are saved as files, never opened
