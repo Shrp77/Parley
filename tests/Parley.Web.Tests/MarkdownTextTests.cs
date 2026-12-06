@@ -223,6 +223,26 @@ public sealed class MarkdownTextTests
         Assert.True(html.Length < text.Length * 4, $"drew {html.Length} characters from {text.Length}");
     }
 
+    [Theory]
+    [InlineData(0x2028)]
+    [InlineData(0x2029)]
+    [InlineData(0x0085)]
+    [InlineData(0x000C)]
+    public void A_line_break_the_parser_keeps_inside_a_row_does_not_split_a_table_for_the_bound(int separator)
+    {
+        // Gate round 3 on #129: two of these inside a row read as a blank line to a counter that splits as
+        // EnumerateLines does, while the parser keeps them in the row, so one table was counted as many small ones.
+        // 400 columns over 1,000 rows is 400,000 cells against a bound of 20,000.
+        var pair = new string((char)separator, 2);
+        var text = "|" + string.Concat(Enumerable.Repeat("a|", 400)) + "\n|-|\n"
+            + string.Concat(Enumerable.Repeat("|" + pair + "\n", 1_000));
+
+        var html = Html(text);
+
+        Assert.Contains("Too long to format", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("<td", html, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Ordinary_tables_are_still_formatted_and_their_images_named()
     {

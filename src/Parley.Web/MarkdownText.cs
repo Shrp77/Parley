@@ -247,6 +247,12 @@ public static class MarkdownText
     /// at most one table's rows. Its columns are at most one more than the most pipes on any of its lines, whether or not
     /// a pipe is escaped or in code, and its rows at most its lines. A run with no pipe holds no table. Counting a pipe the
     /// parser would not is only ever a text shown as written that could have been formatted.
+    /// <para>
+    /// Lines are found as the parser finds them, which is the whole of the bound: only <c>\n</c>, <c>\r\n</c> and a lone
+    /// <c>\r</c> end a line, and a line is blank only when it holds nothing but spaces and tabs. <c>EnumerateLines</c> also
+    /// ends a line at U+2028, U+2029, U+0085 and a form feed, which the parser keeps inside a row, so two of them in a row
+    /// read as a blank line here and let one table be counted as many small ones (gate round 3 on #129).
+    /// </para>
     /// </remarks>
     private static long TableCellsAtMost(string text)
     {
@@ -256,9 +262,9 @@ public static class MarkdownText
         long lines = 0;
         long widest = 0;
 
-        foreach (var line in text.AsSpan().EnumerateLines())
+        foreach (var line in ParserLines(text))
         {
-            if (line.IsWhiteSpace())
+            if (IsBlankToTheParser(text.AsSpan(line.Start, line.Length)))
             {
                 total += widest == 0 ? 0 : lines * (widest + 1);
                 lines = 0;
@@ -273,11 +279,46 @@ public static class MarkdownText
             }
 
             lines++;
-            widest = Math.Max(widest, line.Count('|'));
+            widest = Math.Max(widest, text.AsSpan(line.Start, line.Length).Count('|'));
         }
 
         return total + (widest == 0 ? 0 : lines * (widest + 1));
     }
+
+    /// <summary>The lines of a text as the Markdown parser splits them: at <c>\n</c>, <c>\r\n</c> and a lone <c>\r</c> only.</summary>
+    /// <param name="text">The text as written.</param>
+    /// <returns>Each line's start and length, without its ending.</returns>
+    private static IEnumerable<(int Start, int Length)> ParserLines(string text)
+    {
+        var start = 0;
+
+        for (var at = 0; at < text.Length; at++)
+        {
+            var c = text[at];
+
+            if (c is not ('\n' or '\r'))
+            {
+                continue;
+            }
+
+            yield return (start, at - start);
+
+            if (c == '\r' && at + 1 < text.Length && text[at + 1] == '\n')
+            {
+                at++;
+            }
+
+            start = at + 1;
+        }
+
+        yield return (start, text.Length - start);
+    }
+
+    /// <summary>Whether the parser reads a line as blank: nothing in it but spaces and tabs.</summary>
+    /// <param name="line">The line, without its ending.</param>
+    /// <returns>True when the line is empty or holds only spaces and tabs.</returns>
+    private static bool IsBlankToTheParser(ReadOnlySpan<char> line) =>
+        line.IndexOfAnyExcept(' ', '\t') < 0;
 
     /// <summary>Puts each image of a placed file in its place: the image when its conversation holds it, a note when not.</summary>
     /// <param name="document">The parsed file, before <see cref="MakeSafe"/>, which would make the images links.</param>
