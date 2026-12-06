@@ -201,6 +201,7 @@ as another device, however it is passed on.
 | A certificate warning, or the page never loads on the first visit | HTTPS is not on for your tailnet. Do step 2, then run the command in step 4 again. |
 | The page can't be found or times out | Tailscale is off on your phone, or the phone is signed in to a different account. Open the Tailscale app, switch it on, and check that the computer appears in its list. |
 | *Limited to the folders set in Settings*, or a folder is refused | Your phone may browse only the folders you allowed in step 7. Pick one from the list, or add the folder in Settings at the computer. If the refused folder is the one holding your repositories, add it at the computer. |
+| Browse on your phone shows no folders at all | No folder is allowed yet. Until you save a list, the list is the folder holding the repositories you have added, so with none added yet, or with repositories on different drives, there is nothing to show. Add a folder in Settings at the computer. |
 | It worked, then stopped | The Parley computer is asleep or off, or the broker isn't running. On the computer, `parley autostart status` says whether the broker is set up to start. |
 
 ## Keep it private
