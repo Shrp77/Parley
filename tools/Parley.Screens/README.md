@@ -142,7 +142,8 @@ It can also have:
   rail and `{ "parley-convo-composer": "closed" }` folds a conversation's message box. Prefer this to clicking a
   toggle, which flips whatever state the page starts in.
 - `actions` done before the capture, in order: `click`, `wait`, `scroll` (a selector, or `top`), `hide` (a
-  selector to hide), or `pause` (milliseconds). Selectors are Playwright's: CSS, `text=...` and the others.
+  selector to hide), `pause` (milliseconds), or `type` (a selector) with `text`, typed into it key by key, as into a
+  filter. Selectors are Playwright's: CSS, `text=...` and the others.
 
 A path may name `{project}`, `{agent:role}` and `{exchange:label}` from the scenario.
 

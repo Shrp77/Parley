@@ -295,7 +295,7 @@ public sealed class TheConversationScriptsKeepTheirGuardsTests
         // again (review, lens 3 round 37).
         ScriptSource.Once(
             Main,
-            "var picked = document.querySelector('input[name=\"Targets\"]:checked, input[name=\"Everyone\"]:checked');",
+            "var picked = document.querySelector('input[name=\"Targets\"]:checked');",
             "who is picked is no longer read before a send");
         ScriptSource.Once(
             Main,
@@ -347,19 +347,13 @@ public sealed class TheConversationScriptsKeepTheirGuardsTests
     }
 
     [Fact]
-    public void Everyone_ticked_says_everyone_in_the_to_line()
+    public void The_to_line_is_drawn_from_the_ticked_agents_alone()
     {
-        // Without the guard the To line listed only the named agents, or "nobody chosen yet", while the message was going to
-        // everyone (review, lens 3 round 37).
-        ScriptSource.Once(Tree, "var all = document.querySelector('input[name=\"Everyone\"]');", "the Everyone box is no longer read");
-
-        var everyone = ScriptSource.Once(
-            Tree,
-            "if (all && all.checked) { summary.textContent = \"To: everyone in this conversation.\"; return; }",
-            "the To line no longer says a message goes to everyone");
-        var nobody = Tree.IndexOf("if (!named.length) {", StringComparison.Ordinal);
-
-        Assert.True(nobody > everyone, "Everyone is no longer decided before \"nobody chosen yet\"");
+        // The Everyone box is gone (exchange 128: the person dropped it from Choose recipients), so the tree's script reads
+        // only the agents' boxes and says nothing of everyone. A leftover branch would say "everyone" for a box nobody draws.
+        ScriptSource.Once(Tree, "return [].slice.call(document.querySelectorAll('input[name=\"Targets\"]'));", "the boxes the To line reads changed");
+        Assert.DoesNotContain("Everyone", Tree, StringComparison.Ordinal);
+        Assert.DoesNotContain("everyone in this conversation", Tree, StringComparison.Ordinal);
     }
 
     [Fact]

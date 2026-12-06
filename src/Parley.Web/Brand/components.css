@@ -1749,7 +1749,6 @@ form.dropping { outline: 2px dashed var(--accent); outline-offset: -4px; }
 }
 
 .recipients ul { list-style: none; margin: 0; padding: 0; }
-.recipients .everyone { display: flex; gap: 0.4rem; align-items: center; font-size: 0.8rem; margin: 0 0 0.6rem; }
 
 .recipients summary {
     display: flex;
@@ -3427,4 +3426,77 @@ dialog.fv::backdrop { background: var(--md-ext-scrim); }
     font-family: var(--md-ref-typeface-mono); font-size: 0.8125rem;
     background: var(--md-sys-color-surface-container-lowest); color: var(--md-sys-color-on-surface);
     border: 1px solid var(--md-sys-color-outline); border-radius: var(--md-sys-shape-corner-small);
+}
+
+/* ------------------------------------------------------------------------------------------------------------------------
+   Choose recipients (exchange 128): a dialog over the conversation, opened from the message box, so the person is never
+   scrolled to the list. Its head, filter, Select all and footer are the Register dialog's (.dlg-head, .pick-tools,
+   .check-all, .search-box, .pick-actions above); only its rows are its own. A full-screen sheet on a phone, whose height
+   the page's script keeps to what the on-screen keyboard leaves, so the footer stays above it.
+   ------------------------------------------------------------------------------------------------------------------------ */
+.recipients-dialog { display: none; padding: 0; overflow: hidden; flex-direction: column; width: min(44rem, 92vw); max-height: min(46rem, 86dvh); }
+.recipients-dialog[open] { display: flex; }
+.recipients-dialog .pick-tools .check-all { white-space: nowrap; }
+.recipients-dialog .search-box:focus-within { outline: 2px solid var(--md-sys-color-primary); }
+.recipients-dialog .search-box .svgi { flex: none; }
+.recipients-dialog .pick-actions { flex: none; }
+.recipients-dialog .pick-count { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rcp-names { font-weight: 400; }
+.rcp-done { min-width: 6.5rem; justify-content: center; }
+
+.rcp-rows { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 0.25rem 0.75rem 0.5rem; border-top: 1px solid var(--md-sys-color-outline-variant); }
+.rcp-group { margin: 0; padding: 0; border: 0; background: none; box-shadow: none; }
+.rcp-group[hidden], .rcp-list li[hidden] { display: none; }
+.recipients-dialog h3.rcp-heading {
+    display: flex; align-items: center; gap: 0.5rem; margin: 0; padding: 0.9rem 0.75rem 0.35rem;
+    font: var(--md-sys-typescale-label-medium); letter-spacing: 0.02em; color: var(--md-sys-color-primary);
+}
+.rcp-count { color: var(--md-sys-color-on-surface-variant); }
+.rcp-list { list-style: none; margin: 0; padding: 0; }
+.rcp-list li { margin: 0; padding: 0; border: 0; background: none; }
+.rcp-none { margin: 0; padding: 1rem 1.5rem; color: var(--md-sys-color-on-surface-variant); font: var(--md-sys-typescale-body-medium); }
+.rcp-none[hidden] { display: none; }
+
+.rcp-row {
+    display: grid; grid-template-columns: 2.5rem 2.25rem minmax(0, 1fr) auto; align-items: center; gap: 0.15rem 0.75rem;
+    min-height: 3.5rem; padding: 0.45rem 0.75rem; cursor: pointer; border-radius: var(--md-sys-shape-corner-medium);
+}
+.rcp-row input { justify-self: center; margin: 0; }
+.rcp-row:hover { background: color-mix(in srgb, var(--md-sys-color-on-surface) var(--md-sys-state-hover), transparent); }
+.rcp-row:has(:checked) { background: color-mix(in srgb, var(--md-sys-color-primary) 12%, transparent); }
+.rcp-row:has(:disabled) { cursor: default; opacity: 0.6; }
+.rcp-row .who { display: inline-grid; place-items: center; width: 2.25rem; height: 2.25rem; margin: 0; font-size: 0.72rem; background: var(--agent); }
+.rcp-words { min-width: 0; display: flex; flex-direction: column; gap: 0.1rem; }
+.rcp-name { font: var(--md-sys-typescale-body-large); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rcp-machine { font-weight: 400; color: var(--md-sys-color-on-surface-variant); font-size: 0.9em; }
+.rcp-owns { font: var(--md-sys-typescale-body-small); color: var(--md-sys-color-on-surface-variant); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* The state's dot: filled while it is doing something, the error colour when it stopped owing work, hollow when off. */
+.rcp-state { display: inline-flex; align-items: center; gap: 0.4rem; min-width: 0; max-width: 14rem; font: var(--md-sys-typescale-label-medium); color: var(--md-sys-color-on-surface-variant); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rcp-dot { flex: none; width: 0.6rem; height: 0.6rem; border-radius: 50%; border: 2px solid var(--md-sys-color-outline); box-sizing: border-box; }
+.rcp-working { color: var(--md-sys-color-primary); }
+.rcp-working .rcp-dot { background: var(--md-sys-color-primary); border-color: var(--md-sys-color-primary); }
+.rcp-stopped { color: var(--md-sys-color-error); }
+.rcp-stopped .rcp-dot { background: var(--md-sys-color-error); border-color: var(--md-sys-color-error); }
+.rcp-on .rcp-dot { background: var(--md-sys-color-tertiary); border-color: var(--md-sys-color-tertiary); }
+
+@media (max-width: 37.49rem) {
+    .recipients-dialog {
+        inset: var(--rcp-top, 0) 0 auto 0; margin: 0; width: 100vw; max-width: none;
+        height: var(--rcp-room, 100dvh); max-height: none; border-radius: 0; box-shadow: none;
+        background: var(--md-sys-color-surface-container);
+    }
+    .recipients-dialog .dlg-head { padding: 0.75rem 0.5rem 0.25rem 1rem; }
+    .recipients-dialog .dlg-head h2 { font: var(--md-sys-typescale-title-large); }
+    .recipients-dialog .dlg-sub { font: var(--md-sys-typescale-body-small); }
+    .recipients-dialog .pick-tools { padding: 0.5rem 1rem 0.25rem; gap: 0.25rem; }
+    .recipients-dialog .search-box { order: -1; flex: 1 1 100%; }
+    .recipients-dialog .check-all { padding-left: 0.85rem; min-height: 2.25rem; }
+    .rcp-rows { padding: 0.25rem 0.25rem 0.5rem; }
+    .rcp-row { grid-template-columns: 2.25rem 2rem minmax(0, 1fr); grid-template-rows: auto auto auto; padding: 0.5rem; gap: 0.1rem 0.6rem; }
+    .rcp-row input, .rcp-row .who { grid-row: 1 / 3; }
+    .rcp-row .who { width: 2rem; height: 2rem; font-size: 0.66rem; }
+    .rcp-state { grid-column: 3; grid-row: 3; max-width: none; }
+    .recipients-dialog .pick-actions { padding: 0.6rem 1rem calc(0.6rem + env(safe-area-inset-bottom)); flex-wrap: nowrap; background: var(--md-sys-color-surface-container); }
+    .rcp-names { display: none; }
 }
