@@ -120,15 +120,16 @@ public sealed record FolderLimit(bool OnThisMachine, FolderReach Reach, IReadOnl
     /// <param name="path">A whole path.</param>
     /// <returns>The sentence to show, or null.</returns>
     /// <remarks>
-    /// With browsing turned off the person types the path, as Settings tells them, so one typed repository is enrolled
-    /// wherever it is; only a folder's contents are kept from another device then. Inside the listed folders, a typed path
-    /// is held to them as a browsed one is.
+    /// <b>Held to the listed folders whether browsing is on or off</b> (review, lens 3 run 1 on 30c92fc5). Turning browsing
+    /// off only hides Browse: the person types the path, and it must still be inside a listed folder. Otherwise "Not at
+    /// all", which another device may choose because it is the narrowest, would let that device enrol a repository
+    /// anywhere, which "Only inside these folders" refuses.
     /// </remarks>
     public string? EnrolRefusal(string path)
     {
         ArgumentNullException.ThrowIfNull(path);
 
-        return Limits && Reach == FolderReach.Inside && !Within(path) ? Outside : null;
+        return Limits && !Within(path) ? Outside : null;
     }
 
     /// <summary>Whether a path is one of the allowed folders itself, so the dialog goes no higher.</summary>
@@ -143,9 +144,17 @@ public sealed record FolderLimit(bool OnThisMachine, FolderReach Reach, IReadOnl
             return false;
         }
 
-        var here = Leads(path);
+        if (Leads(path) is not { } here)
+        {
+            return false;
+        }
 
-        return here is not null && Folders.Select(Leads).Any(folder => folder is not null && ParleySettings.PathComparer.Equals(folder, here));
+        var tops = Folders.Select(Leads).OfType<string>().ToList();
+
+        // An allowed folder inside another allowed one is not a top: Up from it goes to the folder holding it, which this
+        // device may open too (review, lens 1 run 1).
+        return tops.Any(top => ParleySettings.PathComparer.Equals(top, here))
+            && !tops.Any(top => !ParleySettings.PathComparer.Equals(top, here) && Contains(top, here));
     }
 
     /// <summary>Whether a folder is one of the allowed folders or inside one, whoever is asking.</summary>
@@ -167,27 +176,18 @@ public sealed record FolderLimit(bool OnThisMachine, FolderReach Reach, IReadOnl
             return false;
         }
 
-        foreach (var folder in Folders)
-        {
-            if (Leads(folder) is not { } top)
-            {
-                continue;
-            }
+        return Folders.Select(Leads).OfType<string>().Any(top => ParleySettings.PathComparer.Equals(here, top) || Contains(top, here));
+    }
 
-            if (ParleySettings.PathComparer.Equals(here, top))
-            {
-                return true;
-            }
+    /// <summary>Whether one resolved folder is strictly inside another, by its text.</summary>
+    /// <param name="top">The outer folder, as <see cref="Leads"/> gives it.</param>
+    /// <param name="here">The inner path, as <see cref="Leads"/> gives it.</param>
+    /// <returns>True when <paramref name="here"/> lies below <paramref name="top"/>.</returns>
+    private static bool Contains(string top, string here)
+    {
+        var withSeparator = top.EndsWith(Path.DirectorySeparatorChar) ? top : top + Path.DirectorySeparatorChar;
 
-            var withSeparator = top.EndsWith(Path.DirectorySeparatorChar) ? top : top + Path.DirectorySeparatorChar;
-
-            if (here.StartsWith(withSeparator, OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
-            {
-                return true;
-            }
-        }
-
-        return false;
+        return here.StartsWith(withSeparator, OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
     }
 
     /// <summary>Where a path really leads, as one kind of path, or null when it cannot be told.</summary>
@@ -230,9 +230,24 @@ public sealed record FolderLimit(bool OnThisMachine, FolderReach Reach, IReadOnl
 
         var registered = WebCatalogue.Path(directory) is { } registry ? EnrollCommand.Registered(registry) : [];
 
+        // Each made whole first: the parent is worked out from text, and a hand-written `src\..\..` would otherwise become a
+        // drive's root once resolved, which as a limit is the whole drive (review, lens 2 run 1).
+        static string Whole(string path)
+        {
+            try
+            {
+                return Path.IsPathFullyQualified(path) ? Path.GetFullPath(path) : path;
+            }
+            catch (Exception unusable) when (unusable is ArgumentException or NotSupportedException or PathTooLongException)
+            {
+                // Left as written; CommonParent gives up on a path that is not whole.
+                return string.Empty;
+            }
+        }
+
         return CommonParent(registered
             .Where(agent => agent.Row is not null)
-            .Select(agent => OneKindOfSlash(agent.Row!.Workspace)));
+            .Select(agent => Whole(OneKindOfSlash(agent.Row!.Workspace))));
     }
 
     /// <summary>A path with this machine's own separator throughout.</summary>

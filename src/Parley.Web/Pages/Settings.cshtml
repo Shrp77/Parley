@@ -168,7 +168,7 @@
             @if (!here)
             {
                 <p class="browse-narrow"><svg class="svg-icon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><path fill="currentColor" d="@Lock()" /></svg>
-                    <span>From another device you can narrow this, not widen it. To allow more, open Settings on @machine itself.</span></p>
+                    <span>From another device you can narrow this, not widen it. To allow more, open Settings on @machine itself, at <code>@Parley.Configuration.WebUiAddress.Loopback</code>. Opened at @machine by the name you are using now, it counts as another device too.</span></p>
             }
 
             <label class="browse-choice @(Wider(Parley.Configuration.FolderReach.Anywhere) ? "locked" : null)">
@@ -231,12 +231,12 @@
             <label class="browse-choice">
                 <input type="radio" name="Allow" value="nowhere" checked="@(chosen == Parley.Configuration.FolderReach.Nowhere)" />
                 <span class="choice-name">Not at all</span>
-                <span class="choice-help">Browse is hidden. Type the folder's path instead.</span>
+                <span class="choice-help">Browse is hidden. Type the repository's path instead: it must still be inside the folders above.</span>
             </label>
         </fieldset>
 
         <div class="browse-save">
-            <p>On @machine itself, browsing is never limited.</p>
+            <p>On @machine itself, opened at <code>@Parley.Configuration.WebUiAddress.Loopback</code>, browsing is never limited.</p>
             <button type="submit">Save</button>
         </div>
     </form>

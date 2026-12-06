@@ -159,7 +159,8 @@ Add it to your home screen, and next time it is one tap.
 
 When you add a repository, the console's **Browse** button shows the folders on the Parley
 computer. From your phone or tablet, it shows only the folders you allow. On the computer itself,
-it always shows everything.
+opened at `http://127.0.0.1:5280`, it always shows everything. If you open the console on the
+computer by its Tailscale name instead (a bookmark, say), it counts as another device too.
 
 Open **Settings** and find **Folder browsing from other devices**. A banner at the top says where
 you are: *You're on another device* on your phone, or *You're on* the computer's name when you are
@@ -169,7 +170,7 @@ at the computer. Then pick one of three:
 |---|---|
 | **Anywhere** on the computer | Every drive and folder. |
 | **Only inside these folders** (the default) | Only the folders in the list, and the folders inside them. Browse starts there and cannot go above them. Until you change it, the list is the folder holding the repositories you have already added. |
-| **Not at all** | No Browse button. You type the repository's whole path instead. |
+| **Not at all** | No Browse button and no searching a folder for repositories. You type one repository's whole path instead, and it must still be inside the folders in the list. |
 
 Press **Save**.
 
@@ -179,10 +180,15 @@ way, someone else on your tailnet who reaches the console can never open up more
 computer than you chose.
 
 Your choice is kept in `settings.json`, beside your names, under `"folderBrowsing"`. Change it in
-Settings rather than by hand. If the file holds something Parley can't read there, your phone
-is shown no folders at all until you save again at the computer.
+Settings rather than by hand. If Parley can't read the `"folderBrowsing"` part, your phone is
+shown no folders at all until you save the setting again. If the whole file is broken (it is not
+valid JSON, for example), Settings can't save it either: open `settings.json` in a text editor and
+fix it, or ask for help.
 
 An SSH tunnel to the computer counts as being at the computer, because it arrives the same way.
+So does any other plain port forward that passes the connection on without looking at it, such as
+`tailscale serve --tcp`. Use `tailscale serve` as in step 4, which tells the console the request
+came from another device.
 
 ## If it doesn't work
 

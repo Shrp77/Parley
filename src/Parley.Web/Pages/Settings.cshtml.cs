@@ -190,9 +190,13 @@ public sealed class ParleySettingsModel(BrokerDirectory directory) : PageModel
     /// <param name="reach">The reach asked for.</param>
     /// <param name="folders">The folders asked for.</param>
     /// <returns>True when it is wider in any way.</returns>
+    /// <remarks>
+    /// Every folder asked for must be within one already listed, whatever the reach: the folders count under Not at all,
+    /// where a repository typed from another device is held to them, and a folder planted under Anywhere or Not at all
+    /// would be kept when the person at this machine later picks Only inside (review, lens 1 run 1).
+    /// </remarks>
     private static bool Widens(FolderLimit saved, FolderReach reach, IReadOnlyList<string> folders) =>
-        reach > saved.Reach
-        || (reach == FolderReach.Inside && saved.Reach == FolderReach.Inside && !folders.All(saved.Holds));
+        reach > saved.Reach || !folders.All(saved.Holds);
 
     /// <summary>Sets how far back the Inbox's Closed view looks.</summary>
     /// <returns>The page, saying what happened.</returns>

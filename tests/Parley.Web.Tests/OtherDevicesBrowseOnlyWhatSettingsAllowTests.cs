@@ -329,4 +329,97 @@ public sealed partial class OtherDevicesBrowseOnlyWhatSettingsAllowTests : IDisp
         Assert.Contains("You're on another device", await other.GetStringAsync(new Uri("/Settings", UriKind.Relative), Ct), StringComparison.Ordinal);
         Assert.Contains("itself.</strong> Browsing here is never limited", await here.GetStringAsync(new Uri("/Settings", UriKind.Relative), Ct), StringComparison.Ordinal);
     }
+
+    /// <summary>A link at <paramref name="link"/> to <paramref name="target"/>: a junction on Windows, which needs no
+    /// privilege, and a symbolic link elsewhere.</summary>
+    private static void Link(string link, string target)
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            Directory.CreateSymbolicLink(link, target);
+
+            return;
+        }
+
+        using var mklink = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("cmd.exe", $"/c mklink /J \"{link}\" \"{target}\"")
+        {
+            UseShellExecute = false,
+            RedirectStandardOutput = true,
+            CreateNoWindow = true,
+        })!;
+        mklink.WaitForExit();
+        Assert.Equal(0, mklink.ExitCode);
+    }
+
+    [Fact]
+    public async Task A_repository_reached_through_a_link_to_outside_is_never_offered_to_another_device()
+    {
+        // Review, lens 1 run 1 on 30c92fc5: the folder search judged the folder searched and followed a link inside it to a
+        // repository outside, which could then be ticked and enrolled.
+        Directory.CreateDirectory(Path.Combine(Outside, "secret", ".git"));
+        Directory.CreateDirectory(Path.Combine(Allowed, "repo-a", ".git"));
+        Link(Path.Combine(Allowed, "linked"), Path.Combine(Outside, "secret"));
+        Save(FolderReach.Inside, Allowed);
+
+        using var console = new RoadmapConsole { Root = _root };
+        using var client = Client(console, otherDevice: true);
+
+        var page = await client.GetStringAsync(
+            new Uri($"/Projects/Enrol?project={RoadmapConsole.Project}&folder={Uri.EscapeDataString(Allowed)}", UriKind.Relative), Ct);
+        var listed = await FoldersAsync(otherDevice: true, Allowed);
+
+        Assert.Contains("repo-a", page, StringComparison.Ordinal);
+        Assert.DoesNotContain("linked", page, StringComparison.Ordinal);
+        Assert.DoesNotContain(Path.Combine(Allowed, "linked"), Listed(listed));
+    }
+
+    [Fact]
+    public async Task With_browsing_turned_off_a_typed_repository_is_still_held_to_the_folders()
+    {
+        // Review, lens 3 run 1 on 30c92fc5: Not at all, which another device may choose as the narrowest, let it enrol a
+        // typed repository anywhere, which Only inside refuses.
+        Directory.CreateDirectory(Path.Combine(Outside, "secret", ".git"));
+        Directory.CreateDirectory(Path.Combine(Allowed, "repo-a", ".git"));
+        Save(FolderReach.Nowhere, Allowed);
+
+        using var console = new RoadmapConsole { Root = _root };
+        using var client = Client(console, otherDevice: true);
+
+        var outside = await client.GetStringAsync(
+            new Uri($"/Projects/Enrol?project={RoadmapConsole.Project}&workspace={Uri.EscapeDataString(Path.Combine(Outside, "secret"))}&role=secret", UriKind.Relative), Ct);
+        var inside = await client.GetStringAsync(
+            new Uri($"/Projects/Enrol?project={RoadmapConsole.Project}&workspace={Uri.EscapeDataString(Path.Combine(Allowed, "repo-a"))}&role=repo-a", UriKind.Relative), Ct);
+
+        Assert.Contains(WebUtility.HtmlEncode(FolderLimit.Outside), outside, StringComparison.Ordinal);
+        Assert.DoesNotContain(WebUtility.HtmlEncode(FolderLimit.Outside), inside, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(FolderReach.Nowhere)]
+    [InlineData(FolderReach.Anywhere)]
+    public async Task Another_device_cannot_plant_a_folder_under_any_reach(FolderReach saved)
+    {
+        // Review, lens 1 run 1 on 30c92fc5: the posted list was checked only when both reaches were Only inside, so a folder
+        // planted under Not at all or Anywhere was kept once the person picked Only inside.
+        Save(saved, Allowed);
+
+        using var console = new RoadmapConsole { Root = _root };
+        using var client = Client(console, otherDevice: true);
+
+        var planted = await PostSettingsAsync(client, F("Allow", "nowhere"), F("Folders", Allowed), F("Folders", Outside));
+
+        Assert.Contains("narrow this, not widen it", planted, StringComparison.Ordinal);
+        Assert.Equal([Allowed], ParleySettings.ReadFolderBrowsing(_root).Folders!);
+    }
+
+    [Fact]
+    public async Task Up_from_an_allowed_folder_inside_another_goes_to_the_one_holding_it()
+    {
+        var inner = Path.Combine(Allowed, "repo-a");
+        Save(FolderReach.Inside, Allowed, inner);
+
+        var answer = await FoldersAsync(otherDevice: true, inner);
+
+        Assert.Equal(Allowed, answer.GetProperty("parent").GetString());
+    }
 }

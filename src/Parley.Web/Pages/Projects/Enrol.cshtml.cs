@@ -121,7 +121,7 @@ public sealed class EnrolModel(BrokerDirectory directory, EnrolmentRuns runs) : 
             // reach while that agent flips its folder to a link to a share (review, lens 2 round 15).
             var there = Here(Folder!.Trim());
 
-            Entries = there ? EnrollCommand.Find(Folder.Trim()) : [];
+            Entries = there ? WithinTheLimit(EnrollCommand.Find(Folder.Trim())) : [];
 
             if (!there)
             {
@@ -179,7 +179,7 @@ public sealed class EnrolModel(BrokerDirectory directory, EnrolmentRuns runs) : 
             // the folder, never from the browser.
             wanted =
             [
-                .. (Here(Folder!.Trim()) ? EnrollCommand.Find(Folder.Trim()) : [])
+                .. (Here(Folder!.Trim()) ? WithinTheLimit(EnrollCommand.Find(Folder.Trim())) : [])
                     .Where(entry => ticked.Contains(Normal(entry.Workspace)))
                     .Select(entry => entry with { Enroll = true })
             ];
@@ -370,12 +370,27 @@ public sealed class EnrolModel(BrokerDirectory directory, EnrolmentRuns runs) : 
         return true;
     }
 
+    /// <summary>The repositories a folder search found that this request may reach.</summary>
+    /// <param name="found">What the search found.</param>
+    /// <returns>Those inside the allowed folders, where each really leads, for another device; all of them otherwise.</returns>
+    /// <remarks>
+    /// The search follows a link to wherever it points, so a link inside an allowed folder to a repository outside it is
+    /// found and must be left out here, on the page and again when the ticked ones are enrolled (review, lens 1 run 1).
+    /// </remarks>
+    private List<EnrollmentEntry> WithinTheLimit(IReadOnlyList<EnrollmentEntry> found)
+    {
+        var limit = FolderLimit.For(HttpContext, directory);
+
+        return [.. found.Where(entry => limit.BrowseRefusal(entry.Workspace) is null)];
+    }
+
     /// <summary>Whether the folder or repository asked for is beyond what Settings lets another device reach, saying so.</summary>
     /// <returns>True when it is, with <see cref="Problems"/> saying why.</returns>
     /// <remarks>
     /// The folder dialog's limit held here too (<see cref="FolderLimit"/>, exchange #119): searching a folder for repositories
     /// lists what is in it, so it is browsing, and a repository typed by hand is held to the allowed folders as a browsed one
-    /// is. With browsing turned off, one typed repository is still enrolled, as Settings tells the person.
+    /// is. With browsing turned off, one typed repository is still enrolled if it is inside the allowed folders, as Settings
+    /// tells the person.
     /// </remarks>
     private bool BeyondTheLimit()
     {

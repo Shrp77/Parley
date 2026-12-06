@@ -736,7 +736,7 @@
                         <p class="dlg-lead">Make a repository on @machine an agent of @into. The next page lists the files that would be written. Nothing is written until you confirm there.</p>
                         @if (Model.Browsing.Limits && Model.Browsing.Reach == Parley.Configuration.FolderReach.Nowhere)
                         {
-                            <p class="field-help">Browsing folders from this device is turned off in <a href="/Settings#browsing-heading">Settings</a>. Type the repository's whole path.</p>
+                            <p class="field-help">Browsing folders from this device is turned off in <a href="/Settings#browsing-heading">Settings</a>. Type the repository's whole path. It must be inside the folders allowed there.</p>
                         }
                         <form class="enrol-form" method="get" action="/Projects/Enrol">
                             <h3>One repository</h3>

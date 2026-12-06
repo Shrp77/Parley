@@ -1,4 +1,4 @@
-﻿using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Parley.Configuration;
 using Parley.Core;
@@ -654,6 +654,9 @@ public sealed class IndexModel(BrokerDirectory directory, SeatBook seats) : Page
 
             // One more than the cap is read, so the reply can say the list was cut without counting every folder.
             var folders = Directory.EnumerateDirectories(here, "*", options)
+                // For another device, a child that is a link to a folder outside the allowed ones is left out, and its
+                // .git never looked at (review, lens 1 run 1).
+                .Where(full => !limit.Limits || limit.BrowseRefusal(full) is null)
                 .Select(full => new
                 {
                     // Drawn by the page as the folder's name, so neutralised; the path sent back is kept as it is.
