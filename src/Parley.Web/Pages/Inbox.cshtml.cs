@@ -132,6 +132,12 @@ public sealed class InboxModel(
     /// <summary>The Status of a question an agent asked the person back.</summary>
     public const string AskedYou = "Asked you";
 
+    /// <summary>The Status of an item its agent was asked about and has not yet answered (<see cref="StillOpenMark"/>).</summary>
+    public const string AskedIfStillOpen = "Asked if still open";
+
+    /// <summary>The Status of an item its agent, asked, left open.</summary>
+    public const string StillOpenWord = "Still open";
+
     /// <summary>The most of a message one row of the list shows under its line.</summary>
     internal const int GlimpseLongest = 200;
 
@@ -836,8 +842,8 @@ public sealed class InboxModel(
         notices.Add(string.Empty, null, "Inbox", says, problems.Count == 0);
 
         // The line above the grid counts what was asked (Banner), so the page repeats the sentence only when it says more:
-        // who was not asked again, or what did not go. The notice keeps it whole either way.
-        Outcome = already > 0 || problems.Count > 0 ? says : null;
+        // that nothing went, who was not asked again, or what did not go. The notice keeps it whole either way.
+        Outcome = asked == 0 || already > 0 || problems.Count > 0 ? says : null;
 
         Me = seats.Seats().FirstOrDefault()?.Seat;
 

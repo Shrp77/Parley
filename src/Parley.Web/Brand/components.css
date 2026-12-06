@@ -2962,8 +2962,8 @@ table.registry { display: table; width: 100%; }
     .dgrid-detail .facts dd + dt { margin-top: 0.5rem; }
 }
 
-/* A table that does not fit its card becomes cards, whatever the screen (the person's Tab S4, upright: the Inbox's
-   six columns need 46rem and a tablet's page beside the menu has about 36). Measured on the grid itself, so a tablet
+/* A table that does not fit its card becomes cards, whatever the screen (the person's Tab S4, upright: a table's
+   columns need up to 46rem and a tablet's page beside the menu has about 36). Measured on the grid itself, so a tablet
    held sideways, or any window wide enough, keeps the table, as the person asked of feature 042; only one too narrow
    for its columns stops scrolling sideways. The grid still scrolls down inside its view on a tablet. */
 .dgrid { container: dgrid / inline-size; }
@@ -3620,11 +3620,12 @@ dialog.fv::backdrop { background: var(--md-ext-scrim); }
 
 /* Waiting on you as one grid (owner, exchanges 151 and 152). It stays a grid on every screen: where the generic grid turns
    its rows into cards, this one moves columns under the row instead. Each rule names .inbox-grid so it outranks the
-   generic grid's narrow rules whatever their order. */
+   generic grid's narrow rules whatever their order. The widest layout's tracks, gaps and padding stay within the 46rem
+   where the narrower one takes over, or the grid would scroll sideways between the two (MaterialTokensTests). */
 .inbox-grid .dgrid-inner { min-width: 0; }
 .inbox-grid .dgrid-head, .inbox-grid .dgrid-line {
-    display: grid; column-gap: 0.8rem; row-gap: 0.15rem; align-items: center; padding: 0.6rem 1.1rem;
-    grid-template-columns: 4.2rem minmax(9rem, 1.3fr) minmax(7rem, 1fr) 6.8rem 11.5rem 4.4rem;
+    display: grid; column-gap: 0.7rem; row-gap: 0.15rem; align-items: center; padding: 0.6rem 1rem;
+    grid-template-columns: 4.2rem minmax(7.5rem, 1.3fr) minmax(6rem, 1fr) 6.8rem 11rem 4.4rem;
 }
 .inbox-grid .dgrid-head {
     position: sticky; top: 0; width: auto; height: auto; overflow: visible; clip-path: none; white-space: normal;
@@ -3656,7 +3657,6 @@ dialog.fv::backdrop { background: var(--md-ext-scrim); }
 .ig-chip .svgi.todo { color: var(--md-sys-color-tertiary); }
 .ig-chip .svgi.open { color: var(--md-sys-color-primary); }
 .ig-chip.asking { background: none; }
-.inbox-grid [data-row-owes][hidden] { display: none; }
 
 /* The one line after asking which are still open. */
 .inbox-banner {

@@ -181,6 +181,36 @@ public sealed partial class MaterialTokensTests
         }
     }
 
+    /// <summary>Waiting on you's widest layout fits the 46rem below which its narrower one takes over, so it never
+    /// scrolls sideways between the two.</summary>
+    /// <remarks>The Inbox's grid stays a grid instead of becoming cards, so the page-level <c>--min</c> check above does
+    /// not see it. Its tracks' least widths, its gaps and its padding were 49rem once, and a window a little over 46rem
+    /// scrolled the Reply column out of sight (gate round 4 on #132).</remarks>
+    [Fact]
+    public void Waiting_on_you_fits_before_its_narrow_layout_takes_over()
+    {
+        var css = File.ReadAllText(InRepository(Path.Combine("src", "Parley.Web", "Brand", "components.css")));
+
+        var block = System.Text.RegularExpressions.Regex.Match(css, @"\.inbox-grid \.dgrid-head, \.inbox-grid \.dgrid-line \{([^}]*)\}");
+        Assert.True(block.Success, "the inbox grid's widest layout was not found");
+        Assert.Contains("@container dgrid (max-width: 46rem)", css, StringComparison.Ordinal);
+
+        static double Rem(string text) => double.Parse(text, System.Globalization.CultureInfo.InvariantCulture);
+
+        var body = block.Groups[1].Value;
+        var columns = System.Text.RegularExpressions.Regex.Match(body, @"grid-template-columns: ([^;]+);").Groups[1].Value;
+        var tracks = System.Text.RegularExpressions.Regex.Matches(columns, @"minmax\(([0-9.]+)rem, [^)]+\)|([0-9.]+)rem");
+        var gap = Rem(System.Text.RegularExpressions.Regex.Match(body, @"column-gap: ([0-9.]+)rem").Groups[1].Value);
+        var sides = Rem(System.Text.RegularExpressions.Regex.Match(body, @"padding: [0-9.]+rem ([0-9.]+)rem").Groups[1].Value);
+
+        Assert.Equal(6, tracks.Count);
+
+        var least = tracks.Sum(track => Rem(track.Groups[1].Success ? track.Groups[1].Value : track.Groups[2].Value))
+            + (gap * (tracks.Count - 1)) + (sides * 2);
+
+        Assert.True(least <= 46, $"Waiting on you needs {least}rem at its least, past the 46rem its narrow layout takes over below");
+    }
+
     /// <summary>The composer's To line is one line however long the names, so on a phone it never hides the conversation.</summary>
     /// <remarks>A long agent name wrapped a piece at a time, and the line grew until it took the screen (the person's
     /// report, exchange #64). Each name sits in a span the stylesheet cuts with an ellipsis, the chip carries it whole as

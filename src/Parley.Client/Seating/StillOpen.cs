@@ -6,7 +6,7 @@ namespace Parley.Client.Seating;
 /// <param name="Asks">Every ask of the round: sent, kept from an earlier round still waiting on its reply, or refused.</param>
 /// <param name="Asked">How many Requests went.</param>
 /// <param name="About">How many questions they listed.</param>
-/// <param name="Already">How many agents were not asked again, because an earlier ask is still waiting on its reply.</param>
+/// <param name="Already">How many Requests were not sent again, one an agent and conversation, because an earlier ask is still waiting on its reply.</param>
 /// <param name="Problems">Each Request that did not go, with why.</param>
 public sealed record StillOpenRound(
     IReadOnlyList<StillOpenAsk> Asks, int Asked, int About, int Already, IReadOnlyList<string> Problems);
@@ -43,6 +43,11 @@ public static class StillOpen
     /// <summary>The state of an ask the agent has answered.</summary>
     public const string Replied = "Replied";
 
+    /// <summary>The state of an ask closed without the agent's reply: by the person, or with its conversation.</summary>
+    /// <remarks>An agent's own Result never ends an exchange <see cref="ExchangeOutcome.Closed"/>, so that outcome is how
+    /// it is told from a reply. It marks no item and counts toward no banner: the agent said nothing.</remarks>
+    public const string ClosedUnanswered = "Closed without its reply";
+
     /// <summary>The state of an ask the agent asked the person something back on.</summary>
     public const string AskedBack = "Asked you something back";
 
@@ -71,7 +76,7 @@ public static class StillOpen
 
         var standing = standings.LastOrDefault(row =>
             row.Ask.Exchange is not null
-            && row.State != CouldNotBeRead
+            && row.State is not (CouldNotBeRead or ClosedUnanswered)
             && string.Equals(row.Ask.Project, project, StringComparison.Ordinal)
             && row.Ask.Questions.Contains(exchange));
 
@@ -92,7 +97,9 @@ public static class StillOpen
     {
         ArgumentNullException.ThrowIfNull(standings);
 
-        var sent = standings.Where(row => row.Ask.Exchange is not null && row.State != CouldNotBeRead).ToList();
+        var sent = standings
+            .Where(row => row.Ask.Exchange is not null && row.State is not (CouldNotBeRead or ClosedUnanswered))
+            .ToList();
 
         if (sent.Count == 0)
         {
@@ -399,8 +406,8 @@ public static class StillOpen
     /// <returns>The standing.</returns>
     /// <exception cref="ArgumentNullException">An argument is <see langword="null"/>.</exception>
     /// <remarks>
-    /// The Request's exchange says whether the agent has replied, and each question's says whether it is still open,
-    /// whoever closed it.
+    /// The Request's exchange says whether the agent has replied, unless it was closed without a reply, and each
+    /// question's says whether it is still open, whoever closed it.
     /// </remarks>
     public static StillOpenStanding Standing(StillOpenAsk ask, long exchange, ConversationExport export)
     {
@@ -414,6 +421,11 @@ public static class StillOpen
 
         var closed = ask.Questions.Count(question => !open.Contains(question));
         var stillOpen = ask.Questions.Count - closed;
+
+        if (export.Exchanges.Any(snapshot => snapshot.ExchangeId == exchange && snapshot.Outcome == ExchangeOutcome.Closed))
+        {
+            return new StillOpenStanding(ask, closed, ClosedUnanswered, "Closed before the agent replied.");
+        }
 
         if (!open.Contains(exchange))
         {

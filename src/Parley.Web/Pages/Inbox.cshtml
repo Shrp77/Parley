@@ -17,8 +17,7 @@
    grid. Starting a conversation and asking which questions are still open open from the rail (the Actions section at the
    end). The title and filters stay where they are and the grid is what scrolls, with its header row held at its top. A message is one row; opening it shows the whole of it
    and the ways to answer it, and its line stays at the top of the grid while it is read, so who it is with and where are
-   always in sight and a press closes it from anywhere in it. There is no column for what was said: a line of it never fit
-   and told nothing the opened row does not (owner, 2026-11-13). *@
+   always in sight and a press closes it from anywhere in it. *@
 
 <div class="view">
     <div class="view-title">
@@ -220,7 +219,8 @@
             {
                 var payload = Payload.Read(item.Message.PayloadJson);
                 var owed = item.Items();
-                var mark = Model.MarkOf(projectName, item.Message.ExchangeId);
+                // A to-do is never asked about (SPEC.md §5.6), so an older ask that listed one marks nothing on it.
+                var mark = item.CanMarkDone ? null : Model.MarkOf(projectName, item.Message.ExchangeId);
 
                 @* A reply's exchange opens after the row, across the grid (_Layout's script), in the row's project. *@
                 <details class="dgrid-row" role="row" open="@Model.Kept(projectName, item.Message.ExchangeId)" data-project="@projectName" data-exchange-panel-after>
@@ -239,11 +239,11 @@
                             <span class="ig-chip@(mark is { Replied: false } ? " asking" : null)" data-row-owes>
                                 @if (mark is { Replied: true })
                                 {
-                                    <svg class="svgi open" viewBox="0 -960 960 960" width="16" height="16" aria-hidden="true" focusable="false"><path fill="currentColor" d="@FileIcons.Ring" /></svg><span>Still open</span>
+                                    <svg class="svgi open" viewBox="0 -960 960 960" width="16" height="16" aria-hidden="true" focusable="false"><path fill="currentColor" d="@FileIcons.Ring" /></svg><span>@InboxModel.StillOpenWord</span>
                                 }
                                 else if (mark is not null)
                                 {
-                                    <svg class="svgi" viewBox="0 -960 960 960" width="16" height="16" aria-hidden="true" focusable="false"><path fill="currentColor" d="@FileIcons.Hourglass" /></svg><span>Asked if still open</span>
+                                    <svg class="svgi" viewBox="0 -960 960 960" width="16" height="16" aria-hidden="true" focusable="false"><path fill="currentColor" d="@FileIcons.Hourglass" /></svg><span>@InboxModel.AskedIfStillOpen</span>
                                 }
                                 else if (item.CanMarkDone)
                                 {
