@@ -13,10 +13,11 @@ namespace Parley.Web;
 /// so a conversation with many files fills in over a few follows rather than holding up the first.
 /// </para>
 /// <para>
-/// <b>An answer is kept whatever it was.</b> A file the broker refuses or says is too large is kept as having no preview, under
-/// the same hash, so it is not asked for again at every draw and cannot hold the files after it back for ever. A broker that
-/// cannot be reached is not an answer: nothing is kept, and the draw asks for nothing more, since every read would fail the
-/// same way.
+/// <b>An answer that will not change is kept whatever it was.</b> A file the broker refuses or says is too large is kept as
+/// having no preview, under the same hash, so it is not asked for again at every draw and cannot hold the files after it back
+/// for ever. Two answers are not kept, because a later draw may get another: a refusal that the file changed (the broker says
+/// that of a file held for writing for a moment, as by a scanner just after placement), and a call that failed. Neither stops
+/// the draw: the files after it are still asked, within the same budget, so no one file can hold the rest back.
 /// </para>
 /// <para>
 /// Bounded at <see cref="Kept"/> entries, after which the store starts again: a glimpse is small and cheap to read back, and
@@ -126,9 +127,18 @@ public sealed class TextGlimpses
                 () => broker.ReadSharedFileAsync(conversation, file.Name.Value, file.Sha256, PlacedText.ShownLimitBytes, cancellationToken))
                 .ConfigureAwait(false);
 
+            // A failure of the call itself is not kept and stops nothing: this file is asked again at a later draw, within
+            // the same budget, and the files after it are still asked now.
             if (!read.Reachable)
             {
-                break;
+                continue;
+            }
+
+            // A file held for writing for a moment (a scanner just after placement) is refused as Changed, which a later
+            // draw may not be: only an answer that will not change is kept.
+            if (read.Value is { Refusal.Rejection: FileRejection.Changed })
+            {
+                continue;
             }
 
             var glimpse = read.Value is { Refusal: null, TooLarge: false, Bytes: { } bytes }

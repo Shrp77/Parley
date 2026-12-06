@@ -145,11 +145,8 @@ public sealed class IncludeManyModel(BrokerDirectory directory, EnrolmentRuns ru
             .Where(entry => string.Equals(entry.Name, agent.Role, StringComparison.Ordinal))
             .ToList();
 
-        if (found.Count > 0 && !EnrollCommand.NameIsUnique(registered, agent.Role))
-        {
-            return new IncludePick(name, null, SharedName);
-        }
-
+        // The last arm is the Register dialog's rule for a box (EnrollCommand.NameIsUnique, exactly one entry): a name several
+        // entries share is refused, so the page never includes an agent the dialog would not have offered a box for.
         return found switch
         {
             [] => new IncludePick(name, null, "This machine's agent list has no agent of that name."),
@@ -158,7 +155,7 @@ public sealed class IncludeManyModel(BrokerDirectory directory, EnrolmentRuns ru
             [var one] when Found is not null && one.Projects.Contains(Found.Name.Value, StringComparer.Ordinal) =>
                 new IncludePick(name, one, $"It is already in {Found.Name.Value}."),
             [var one] => new IncludePick(name, one, null),
-            // Not reached: a name several entries share was refused above.
+            // Several entries share the name.
             _ => new IncludePick(name, null, SharedName),
         };
     }

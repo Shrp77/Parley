@@ -692,7 +692,9 @@ public sealed class IndexModel(BrokerDirectory directory, SeatBook seats) : Page
 
         foreach (var folder in folders)
         {
-            if (!Path.IsPathRooted(folder))
+            // Fully qualified, not merely rooted: `\src\a` and `C:src\a` are rooted, and a place made of either would resolve
+            // against whatever drive or folder the console happens to be in.
+            if (!Path.IsPathFullyQualified(folder))
             {
                 return null;
             }
