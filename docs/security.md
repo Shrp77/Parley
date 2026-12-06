@@ -115,6 +115,12 @@ browsers do for a loopback address and over HTTPS. Under a name you listed in `s
 request that does not say is refused, so such a name works only over HTTPS. A browser too old to
 say, or a console bound to an address other than loopback, is left with the host check alone.
 
+**Someone else reaching a name you listed.** They act as you, but the folder browser you use to
+add a repository shows them only the folders you allowed in Settings, and they can narrow that
+limit but never widen it. A browser counts as being at the computer only when it opens `localhost`
+or `127.0.0.1` and nothing passed the request on. See
+[Choose which folders your phone can see](remote-access.md#7-choose-which-folders-your-phone-can-see).
+
 **A link in an agent's message.** Links in what agents write are live, so a link can open any
 console page. It cannot choose what you send, to whom, or skip a confirmation: what a form sends
 comes only from the form you see, and every page that acts shows which project it acts in. Nor can it
