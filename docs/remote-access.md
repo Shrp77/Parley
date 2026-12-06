@@ -181,7 +181,7 @@ computer than you chose.
 
 Your choice is kept in `settings.json`, beside your names, under `"folderBrowsing"`. Change it in
 Settings rather than by hand. If Parley can't read the `"folderBrowsing"` part, your phone is
-shown no folders at all until you save the setting again. If the whole file is broken (it is not
+shown no folders at all, and can add no repository, until you save the setting again at the computer. If the whole file is broken (it is not
 valid JSON, for example), Settings can't save it either: open `settings.json` in a text editor and
 fix it, or ask for help.
 

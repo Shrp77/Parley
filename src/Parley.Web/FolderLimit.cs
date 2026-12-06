@@ -11,8 +11,8 @@ namespace Parley.Web;
 /// </summary>
 /// <param name="OnThisMachine">Whether the request came from a browser on this machine.</param>
 /// <param name="Reach">How far another device may reach, as the settings say.</param>
-/// <param name="Folders">The folders another device may browse inside, as the settings say or, when they say none, the
-/// folder holding this machine's agents.</param>
+/// <param name="Folders">The folders another device may browse and enrol inside (under "Not at all", only enrol), as the
+/// settings say or, when they say none, the folder holding this machine's agents.</param>
 /// <param name="FoldersDefaulted">Whether <paramref name="Folders"/> came from the agents rather than the settings.</param>
 /// <remarks>
 /// <para>
@@ -31,7 +31,7 @@ public sealed record FolderLimit(bool OnThisMachine, FolderReach Reach, IReadOnl
 {
     /// <summary>What is said when browsing is turned off for other devices.</summary>
     public const string TurnedOff =
-        "Browsing folders from another device is turned off in Settings. Type the folder's whole path instead.";
+        "Browsing folders from another device is turned off in Settings. Type one repository's whole path instead; it must be inside the folders allowed there.";
 
     /// <summary>What is said when a path is outside the folders another device may browse.</summary>
     public const string Outside =
@@ -132,9 +132,9 @@ public sealed record FolderLimit(bool OnThisMachine, FolderReach Reach, IReadOnl
         return Limits && !Within(path) ? Outside : null;
     }
 
-    /// <summary>Whether a path is one of the allowed folders itself, so the dialog goes no higher.</summary>
+    /// <summary>Whether a path is an allowed folder that no other allowed folder holds, so the dialog goes no higher.</summary>
     /// <param name="path">A whole path.</param>
-    /// <returns>True when limited and the path is an allowed folder.</returns>
+    /// <returns>True when limited to inside the folders and the path is such a folder.</returns>
     public bool IsTop(string path)
     {
         ArgumentNullException.ThrowIfNull(path);
@@ -230,24 +230,13 @@ public sealed record FolderLimit(bool OnThisMachine, FolderReach Reach, IReadOnl
 
         var registered = WebCatalogue.Path(directory) is { } registry ? EnrollCommand.Registered(registry) : [];
 
-        // Each made whole first: the parent is worked out from text, and a hand-written `src\..\..` would otherwise become a
-        // drive's root once resolved, which as a limit is the whole drive (review, lens 2 run 1).
-        static string Whole(string path)
-        {
-            try
-            {
-                return Path.IsPathFullyQualified(path) ? Path.GetFullPath(path) : path;
-            }
-            catch (Exception unusable) when (unusable is ArgumentException or NotSupportedException or PathTooLongException)
-            {
-                // Left as written; CommonParent gives up on a path that is not whole.
-                return string.Empty;
-            }
-        }
-
+        // Each taken where it really leads first: the parent is worked out from text, so a hand-written `src\..\..` would
+        // otherwise become a drive's root once resolved (review, lens 2 run 1), and one repository written through a link
+        // such as `My Documents` and another written plainly would share only the profile, which as a limit is all of it
+        // (review, lens 2 run 2). A path that cannot be told reads as empty, and CommonParent gives up on it.
         return CommonParent(registered
             .Where(agent => agent.Row is not null)
-            .Select(agent => Whole(OneKindOfSlash(agent.Row!.Workspace))));
+            .Select(agent => Leads(OneKindOfSlash(agent.Row!.Workspace)) ?? string.Empty));
     }
 
     /// <summary>A path with this machine's own separator throughout.</summary>

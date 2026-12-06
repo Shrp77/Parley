@@ -413,6 +413,76 @@ public sealed partial class OtherDevicesBrowseOnlyWhatSettingsAllowTests : IDisp
     }
 
     [Fact]
+    public async Task Ticking_a_repository_reached_through_a_link_to_outside_enrols_nothing()
+    {
+        // Review, lens 3 run 2 on 6a3a9695: only the listing was held, so the filter on the ticked POST could go unnoticed.
+        Directory.CreateDirectory(Path.Combine(Outside, "secret", ".git"));
+        Directory.CreateDirectory(Path.Combine(Allowed, "repo-a", ".git"));
+        var linked = Path.Combine(Allowed, "linked");
+        Link(linked, Path.Combine(Outside, "secret"));
+        Save(FolderReach.Inside, Allowed);
+
+        using var console = new RoadmapConsole { Root = _root };
+        using var client = Client(console, otherDevice: true);
+
+        var page = await client.GetStringAsync(
+            new Uri($"/Projects/Enrol?project={RoadmapConsole.Project}&folder={Uri.EscapeDataString(Allowed)}", UriKind.Relative), Ct);
+        using var form = new FormUrlEncodedContent(
+        [
+            F("__RequestVerificationToken", Token().Match(page).Groups[1].Value),
+            F("Project", RoadmapConsole.Project),
+            F("Folder", Allowed),
+            F("Chosen", linked),
+        ]);
+        using var response = await client.PostAsync(new Uri("/Projects/Enrol?handler=Apply", UriKind.Relative), form, Ct);
+        var answer = await response.Content.ReadAsStringAsync(Ct);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Contains("Nothing was ticked, so nothing was enrolled.", answer, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task The_default_folder_is_where_the_agents_really_are_whatever_link_named_them()
+    {
+        // Review, lens 2 run 2 on 6a3a9695: the folder holding the agents was worked out from their paths as written, so one
+        // repository registered through a link (Windows' `My Documents` is one) and another written plainly shared only the
+        // folder above both, and everything in it became browsable from another device.
+        Directory.CreateDirectory(Path.Combine(Allowed, "repo-b"));
+        var alias = Path.Combine(_disk, "alias");
+        Link(alias, Allowed);
+
+        File.WriteAllText(
+            Path.Combine(_root, NodeCatalogue.DefaultFileName),
+            new System.Text.Json.Nodes.JsonObject
+            {
+                ["agents"] = new System.Text.Json.Nodes.JsonObject
+                {
+                    ["5b0e6c2a-8d41-4f3e-9a17-2c6d8e4f1a90"] = new System.Text.Json.Nodes.JsonObject
+                    {
+                        ["name"] = "orders",
+                        ["command"] = "claude",
+                        ["workspace"] = Path.Combine(Allowed, "repo-a"),
+                        ["projects"] = new System.Text.Json.Nodes.JsonObject(),
+                    },
+                    ["7c1f9e3b-2a64-4d8b-b05e-3f7a1c9d2e48"] = new System.Text.Json.Nodes.JsonObject
+                    {
+                        ["name"] = "billing",
+                        ["command"] = "claude",
+                        ["workspace"] = Path.Combine(alias, "repo-b"),
+                        ["projects"] = new System.Text.Json.Nodes.JsonObject(),
+                    },
+                },
+            }.ToJsonString());
+
+        var outside = await FoldersAsync(otherDevice: true, Outside);
+        var start = await FoldersAsync(otherDevice: true, string.Empty);
+
+        Assert.Equal(FolderLimit.Outside, outside.GetProperty("error").GetString());
+        // Where it really leads: on macOS the temp folder is itself reached through a link.
+        Assert.EndsWith(Path.DirectorySeparatorChar + "allowed", Assert.Single(Listed(start)), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Up_from_an_allowed_folder_inside_another_goes_to_the_one_holding_it()
     {
         var inner = Path.Combine(Allowed, "repo-a");

@@ -131,7 +131,7 @@ public sealed class ParleySettingsModel(BrokerDirectory directory) : PageModel
             BrowsingSaid = reach switch
             {
                 FolderReach.Anywhere => "Saved. Other devices may browse every folder on this machine.",
-                FolderReach.Nowhere => "Saved. Other devices cannot browse folders: they type the path instead.",
+                FolderReach.Nowhere => "Saved. Other devices cannot browse folders: they type a repository's path, which must be inside the folders listed.",
                 _ when folders.Count == 0 => "Saved. No folders are listed, so other devices cannot browse any until one is added here.",
                 _ => $"Saved. Other devices may browse only inside {folders.Count} {(folders.Count == 1 ? "folder" : "folders")}.",
             };

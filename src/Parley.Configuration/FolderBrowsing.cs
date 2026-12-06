@@ -4,7 +4,7 @@ namespace Parley.Configuration;
 /// <remarks>Ordered from narrowest to widest, so another device may only move a limit down this list.</remarks>
 public enum FolderReach
 {
-    /// <summary>No folder is listed: the person types the path.</summary>
+    /// <summary>No folder is listed or searched: the person types a repository's path, which must still be inside the folders.</summary>
     Nowhere = 0,
 
     /// <summary>Only inside the listed folders.</summary>
@@ -17,8 +17,8 @@ public enum FolderReach
 /// <summary>The folder dialog's limit for a device other than this machine, as <c>settings.json</c> keeps it.</summary>
 /// <param name="Reach">How far it reaches.</param>
 /// <param name="Folders">
-/// For <see cref="FolderReach.Inside"/>, the folders; null when the file names none, which the console reads as the folder
-/// holding this machine's agents.
+/// The folders, which bound another device under every reach but <see cref="FolderReach.Anywhere"/>; null when the file
+/// names none, which the console reads as the folder holding this machine's agents.
 /// </param>
 /// <remarks>
 /// <b>Only for another device</b> (owner, exchange #119): the person at this machine is never limited. The console decides

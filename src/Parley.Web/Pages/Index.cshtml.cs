@@ -785,9 +785,9 @@ public sealed class IndexModel(BrokerDirectory directory, SeatBook seats) : Page
     /// credentials there (<see cref="OffMachineLinks"/>).
     /// </para>
     /// <para>
-    /// <b>The one place the dialog's paths are judged.</b> Both what is asked for and every place offered pass here before
-    /// anything asks the disk about them, so a further limit on what a reader may browse is added here and holds for both.
-    /// An instance method for that reason: such a limit would read the request.
+    /// <b>Where a path off this machine is refused.</b> Both what is asked for and every place offered pass here before
+    /// anything asks the disk about them. The folder limit for another device is judged beside it, by
+    /// <see cref="FolderLimit.BrowseRefusal"/>.
     /// </para>
     /// </remarks>
     private string? RefusalFor(string path) =>

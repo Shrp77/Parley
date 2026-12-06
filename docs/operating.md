@@ -117,7 +117,8 @@ Open a project and its own pages appear under its name:
 **Settings** at the foot of the menu (under *More* on a phone) is Parley's own. It holds the console's theme (light, dark
 or the system's), its colors (one of the ready-made palettes, or your own from a color you pick)
 and density, kept in this browser only. It also holds how many days the Inbox's
-*Closed* view covers, which the terminal reads too.
+*Closed* view covers, which the terminal reads too. And it holds which folders a phone or tablet may browse when you add a repository from it (see
+[Opening the web console from your phone or tablet](remote-access.md#7-choose-which-folders-your-phone-can-see)).
 
 **The bell** at the top tells you when something needs you.
 
