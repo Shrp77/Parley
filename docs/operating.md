@@ -205,11 +205,12 @@ more than one, could not be listed, the graph says so in one line and does not r
 
 ### The Inbox
 
-The Inbox has three views. Every row opens its conversation.
+The Inbox has three views. A row under *In flight* or *Closed* opens its conversation; a row
+under *Waiting on you* opens in place.
 
 - **Waiting on you** is what agents asked you, as a grid: one row per item, with its number, who
   sent it, the conversation, when it came and its status, then the start of what it says underneath.
-  Once you have asked which are still open, a link to the agent's answer joins it. Open a row to read it whole and answer. There is one box: **Ask back** (or **Reply**, to a
+  Once an agent has answered your question about which are still open, a link to its answer joins the row. Open a row to read it whole and answer. There is one box: **Ask back** (or **Reply**, to a
   question the agent asked you) keeps it open and waits for the agent, and **Answer and close** sends
   your words as your result and asks how it ended. A *to do* is something an agent's result
   handed you to do, such as "Merge billing PR #152". It stays here until you deal with it: press
