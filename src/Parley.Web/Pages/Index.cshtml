@@ -34,6 +34,7 @@
             "repositories" => "M20 6h-8l-2-2H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2zm-2.06 11L15 15.28 12.06 17l.78-3.33-2.59-2.24 3.41-.29L15 8l1.34 3.14 3.41.29-2.59 2.24.78 3.33z",
             "history" => "M13 3a9 9 0 0 0-9 9H1l3.89 3.89.07.14L9 12H6c0-3.87 3.13-7 7-7s7 3.13 7 7-3.13 7-7 7c-1.93 0-3.68-.79-4.94-2.06l-1.42 1.42A8.954 8.954 0 0 0 13 21a9 9 0 0 0 0-18zm-1 5v5l4.28 2.54.72-1.21-3.5-2.08V8H12z",
             "chevron" => "M10 6 8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z",
+            "lock" => "M18 8h-1V6c0-2.76-2.24-5-5-5S7 3.24 7 6v2H6c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V10c0-1.1-.9-2-2-2zM9 6c0-1.66 1.34-3 3-3s3 1.34 3 3v2H9V6zm9 14H6V10h12v10zm-6-3c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2z",
             _ => throw new ArgumentOutOfRangeException(nameof(name), name, "No such icon."),
         };
 
@@ -733,6 +734,10 @@
 
                     <div class="dlg-panel new-repo" id="register-new" role="tabpanel" aria-labelledby="register-tab-new">
                         <p class="dlg-lead">Make a repository on @machine an agent of @into. The next page lists the files that would be written. Nothing is written until you confirm there.</p>
+                        @if (Model.Browsing.Limits && Model.Browsing.Reach == Parley.Configuration.FolderReach.Nowhere)
+                        {
+                            <p class="field-help">Browsing folders from this device is turned off in <a href="/Settings#browsing-heading">Settings</a>. Type the repository's whole path. It must be inside the folders allowed there.</p>
+                        }
                         <form class="enrol-form" method="get" action="/Projects/Enrol">
                             <h3>One repository</h3>
                             <input type="hidden" name="project" value="@into" />
@@ -758,6 +763,10 @@
                                 <button type="submit">Continue</button>
                             </div>
                         </form>
+                        @* Searching a folder lists what is in it, which is browsing; with browsing turned off for this device it
+                           is not offered, and the Enrol page refuses it too. *@
+                        @if (!(Model.Browsing.Limits && Model.Browsing.Reach == Parley.Configuration.FolderReach.Nowhere))
+                        {
                         <form class="enrol-form" method="get" action="/Projects/Enrol">
                             <h3>Every repository in a folder</h3>
                             <input type="hidden" name="project" value="@into" />
@@ -773,6 +782,7 @@
                             </div>
                             <div class="form-actions"><button type="submit">Find repositories</button></div>
                         </form>
+                        }
                     </div>
                 </div>
                 </div>
@@ -789,7 +799,7 @@
 
             @* Lists folders on the machine the console runs on, one level at a time, and fills in the path of whichever field
                asked. Without script the fields take a typed path and no Browse is offered. *@
-            <dialog class="folder-dialog" aria-labelledby="folder-title" data-folder-dialog>
+            <dialog class="folder-dialog" aria-labelledby="folder-title" data-folder-dialog data-browsing="@(Model.Browsing.Limits && Model.Browsing.Reach == Parley.Configuration.FolderReach.Nowhere ? "off" : "on")">
                 <div class="dlg-head">
                     <div>
                         <h2 id="folder-title">Choose a folder</h2>
@@ -797,6 +807,8 @@
                     </div>
                     <button type="button" class="icon-btn" aria-label="Cancel" title="Cancel" data-folder-cancel>@{ Svg("close", 22); }</button>
                 </div>
+                @* Shown when the console answers that this device is held to the folders Settings allows (exchange 119). *@
+                <p class="fd-limit" data-folder-limit hidden>@{ Svg("lock", 18); } <span>Limited to the folders set in <a href="/Settings#browsing-heading">Settings</a>.</span></p>
                 <div class="fd-bar">
                     <button type="button" class="icon-btn" aria-label="Up one folder" title="Up one folder" data-folder-up>@{ Svg("up", 22); }</button>
                     <nav class="fd-crumbs" aria-label="Folder path" data-folder-crumbs></nav>
@@ -817,6 +829,8 @@
                     <span data-icon="@FolderPlaceKind.Home">@{ Svg("home", 20); }</span>
                     <span data-icon="@FolderPlaceKind.Repositories">@{ Svg("repositories", 20); }</span>
                     <span data-icon="@FolderPlaceKind.Last">@{ Svg("history", 20); }</span>
+                    <span data-icon="@FolderPlaceKind.Allowed">@{ Svg("folder", 20); }</span>
+                    <span data-icon="lock">@{ Svg("lock", 18); }</span>
                     <span data-icon="folder">@{ Svg("folder", 22); }</span>
                     <span data-icon="open">@{ Svg("chevron", 22); }</span>
                 </template>
@@ -946,9 +960,10 @@
                     var up = folders.querySelector('[data-folder-up]');
                     var use = folders.querySelector('[data-folder-use]');
                     var icons = folders.querySelector('template[data-folder-icons]').content;
+                    var limitNote = folders.querySelector('[data-folder-limit]');
                     var lastKey = 'parley.folders.last';
                     var lastShownKey = 'parley.folders.last.shown';
-                    var target = null, opener = null, here = '', hereShown = '', trail = [], above = '', picked = null, pickedShown = '', places = null, asked = 0;
+                    var target = null, opener = null, here = '', hereShown = '', trail = [], above = '', picked = null, pickedShown = '', places = null, asked = 0, limited = false;
 
                     var icon = function (name) {
                         // A kind this page has no icon for is drawn as a folder rather than breaking the list.
@@ -982,7 +997,8 @@
                     var drawPlaces = function () {
                         placesList.replaceChildren();
                         var all = (places || []).slice();
-                        var last = lastUsed();
+                        // Held to the allowed folders, the last folder used may be one this device may not open.
+                        var last = limited ? '' : lastUsed();
                         if (last) { all.push({ kind: '@FolderPlaceKind.Last', name: 'Last used', path: last, shown: lastShown() }); }
                         var current = all.filter(function (place) { return place.path === here; })[0];
                         all.forEach(function (place) {
@@ -1009,9 +1025,10 @@
                         var top = document.createElement('button');
                         top.type = 'button';
                         top.className = 'crumb-btn';
-                        top.setAttribute('aria-label', 'This computer');
-                        top.title = 'This computer';
-                        top.appendChild(icon('computer'));
+                        var topName = limited ? 'Allowed folders' : 'This computer';
+                        top.setAttribute('aria-label', topName);
+                        top.title = topName;
+                        top.appendChild(icon(limited ? 'lock' : 'computer'));
                         top.addEventListener('click', function () { show('', true); });
                         crumbs.appendChild(top);
                         if (!here) { return; }
@@ -1025,6 +1042,14 @@
                             gap.setAttribute('aria-hidden', 'true');
                             gap.textContent = '›';
                             crumbs.appendChild(gap);
+                            if (step.locked && i !== steps.length - 1) {
+                                // Above the allowed folders: drawn so the person sees where they are, never pressed.
+                                var locked = document.createElement('span');
+                                locked.className = 'crumb-locked';
+                                locked.textContent = step.name;
+                                crumbs.appendChild(locked);
+                                return;
+                            }
                             if (i === steps.length - 1) {
                                 var now = document.createElement('span');
                                 now.className = 'crumb-here';
@@ -1050,10 +1075,14 @@
                         above = d.parent || '';
                         picked = null;
                         pickedShown = '';
+                        // The limit is the console's answer, never remembered: places read before it changed are dropped.
+                        if (!!d.limited !== limited) { places = null; }
+                        limited = !!d.limited;
+                        limitNote.hidden = !limited;
                         if (d.places) { places = d.places; }
                         up.disabled = !here;
                         list.replaceChildren();
-                        list.setAttribute('aria-label', here ? 'Folders in ' + (trail.length ? trail[trail.length - 1].name : hereShown) : 'Drives');
+                        list.setAttribute('aria-label', here ? 'Folders in ' + (trail.length ? trail[trail.length - 1].name : hereShown) : limited ? 'Allowed folders' : 'Drives');
                         (d.folders || []).forEach(function (f) {
                             var li = document.createElement('li');
                             li.setAttribute('role', 'option');
@@ -1154,6 +1183,9 @@
                         folders.close();
                     });
 
+                    // Browsing turned off for this device leaves the fields to take a typed path; the console refuses a
+                    // listing anyway, so this is only not offering what would be refused.
+                    if (folders.getAttribute('data-browsing') === 'off') { return; }
                     body.querySelectorAll('[data-browse]').forEach(function (button) {
                         button.hidden = false;
                         button.addEventListener('click', function () {

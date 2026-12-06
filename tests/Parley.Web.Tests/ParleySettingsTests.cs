@@ -24,10 +24,12 @@ public sealed class ParleySettingsTests
 
         Assert.Contains($"parley-web-ui {WebBuild.Version}", page, StringComparison.Ordinal);
 
-        // The appearance choices are kept by script in this browser and never sent. The one form that posts is the Inbox's
-        // closed window, which the terminal reads too (spec 036).
-        Assert.Single(System.Text.RegularExpressions.Regex.Matches(page, "method=\"post\"", System.Text.RegularExpressions.RegexOptions.IgnoreCase));
+        // The appearance choices are kept by script in this browser and never sent. The forms that post are the machine's
+        // own settings: the Inbox's closed window, which the terminal reads too (spec 036), and how far other devices may
+        // browse folders (exchange 119).
+        Assert.Equal(2, System.Text.RegularExpressions.Regex.Matches(page, "method=\"post\"", System.Text.RegularExpressions.RegexOptions.IgnoreCase).Count);
         Assert.Contains("action=\"/Settings?handler=Inbox\"", page, StringComparison.Ordinal);
+        Assert.Contains("action=\"/Settings?handler=Browsing\"", page, StringComparison.Ordinal);
         Assert.Contains("localStorage.setItem(key, value)", ScriptSource.Code(page, "function write(key, value)"), StringComparison.Ordinal);
     }
 
