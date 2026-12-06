@@ -287,79 +287,93 @@
                                 <p class="todo-or">Or answer in words</p>
                             }
 
-                            @if (item.OwesResult && owed.Count > 0)
-                            {
-                                @* One field per item the request carried. The broker checks the result against the
-                                   stored request and names the items it expected when they differ, so this form
-                                   cannot close the exchange on items nobody asked about. *@
-                                <form method="post" asp-page-handler="Result" class="reply" enctype="multipart/form-data">
-                                    <input type="hidden" name="For" value="@projectName" />
-                                    <input type="hidden" name="Exchange" value="@item.Message.ExchangeId" />
-                                    <input type="hidden" name="Conversation" value="@item.Message.ConversationId" />
-
-                                    @* Files go with the first item's words: the form sends one Result, and its files are named once. *@
-                                    @foreach (var id in owed)
-                                    {
-                                        <input type="hidden" name="Ids" value="@id" />
-                                        <partial name="_Composer" model="@(new Parley.Web.ComposerBox(
-                                            "Texts",
-                                            Model.KeptText(projectName, item.Message.ExchangeId, id),
-                                            Id: $"t-{item.Message.ExchangeId}-{id}",
-                                            Rows: 2,
-                                            Label: $"{id} — what was done, the answer, or what blocks it",
-                                            ShowKeys: false,
-                                            Attach: id == owed[0],
-                                            Attached: id == owed[0] ? Model.KeptFiles(projectName, item.Message.ExchangeId, "Result") : null,
-                                            Draft: $"{projectName}/result/{item.Message.ExchangeId}/{id}",
-                                            Mentions: Model.MentionsIn(projectName)))" />
-                                        @* Labelled on screen, not only for a screen reader: an unlabelled "Done" read as a
-                                           button or a state, not as the outcome the agent is told. *@
-                                        <label for="v-@item.Message.ExchangeId-@id">Outcome for @id</label>
-                                        <select name="Verdicts" id="v-@item.Message.ExchangeId-@id">
-                                            @foreach (var (value, says) in SeatVoice.Outcomes)
-                                            {
-                                                <option value="@value" selected="@(Model.KeptVerdict(projectName, item.Message.ExchangeId, id) == value)">@says</option>
-                                            }
-                                        </select>
-                                    }
-
-                                    <p class="composer-note">
-                                        Blocked is for a concrete blocker: something missing, a conflict, or a
-                                        permission you do not have. Name who can resolve it. @ComposerBox.Keys
-                                    </p>
-
-                                    <button type="submit">Send result and close</button>
-                                </form>
-                            }
-
                             @if (item.Owes)
                             {
-                                @* The other move a holder has: ask what was meant, or answer what they asked you.
-                                   Either way the turn goes to them. *@
-                                <form method="post" asp-page-handler="Clarify" class="reply" enctype="multipart/form-data">
+                                var exchange = item.Message.ExchangeId;
+                                var who = item.Message.From.Role;
+                                var what = item.CanMarkDone ? "to-do" : "request";
+
+                                @* **One box, two buttons** (owner, exchanges #130 and #133). The person answered in the wrong box and
+                                   closed conversations by mistake, so a row has one box and the button says which act it is: Ask
+                                   back hands the turn to the agent and keeps it open; Answer and close sends the words as the
+                                   person's Result, the second of two deliberate presses being how it ended. Ask back is the form's
+                                   own handler and its first submit button, so Enter, with script or without, never closes anything.
+                                   Without script the outcome is a plain select beside Answer and close; with it, the select goes and
+                                   Answer and close opens the menu. Close without answering is not here: it stays on All Agents'
+                                   Held-up work. No colour here is the alarm's: nothing about answering is an error. *@
+                                <form method="post" asp-page-handler="Clarify" class="reply one-box" enctype="multipart/form-data" data-one-box>
                                     <input type="hidden" name="For" value="@projectName" />
-                                    <input type="hidden" name="Exchange" value="@item.Message.ExchangeId" />
+                                    <input type="hidden" name="Exchange" value="@exchange" />
                                     <input type="hidden" name="Conversation" value="@item.Message.ConversationId" />
+                                    @if (item.OwesResult)
+                                    {
+                                        @* The request's one item (Delivered.Items): a Request is answered whole (SPEC.md §5.3). *@
+                                        <input type="hidden" name="Ids" value="@owed[0]" />
+                                    }
                                     <partial name="_Composer" model="@(new Parley.Web.ComposerBox(
-                                        "Clarification",
-                                        Model.Kept(projectName, item.Message.ExchangeId) ? Model.Clarification : null,
-                                        Id: $"c-{item.Message.ExchangeId}",
-                                        Rows: 2,
-                                        Label: item.OwesReply ? "Your reply" : "Or ask them to clarify",
+                                        "Texts",
+                                        Model.KeptWords(projectName, exchange),
+                                        Id: $"r-{exchange}",
+                                        Rows: 3,
+                                        Label: item.CanMarkDone ? $"Your words to {who}" : $"Your reply to {who}",
+                                        ShowKeys: false,
+                                        Required: false,
                                         Attach: true,
-                                        Attached: Model.KeptFiles(projectName, item.Message.ExchangeId, "Clarify"),
-                                        Draft: $"{projectName}/clarify/{item.Message.ExchangeId}",
+                                        Attached: Model.KeptFiles(projectName, exchange),
+                                        Draft: $"{projectName}/reply/{exchange}",
                                         Mentions: Model.MentionsIn(projectName)))" />
-                                    <button type="submit">@(item.OwesReply ? "Reply" : "Ask")</button>
-                                </form>
-                                @* For a question gone stale or answered elsewhere. Nothing is said on the person's behalf: the
-                                   broker writes that they closed it, and the conversation stays open. *@
-                                <form method="post" asp-page-handler="Close" class="reply">
-                                    <input type="hidden" name="For" value="@projectName" />
-                                    <input type="hidden" name="Exchange" value="@item.Message.ExchangeId" />
-                                    <label for="x-@item.Message.ExchangeId">Close without answering. Reason (optional; they are told it)</label>
-                                    <input id="x-@item.Message.ExchangeId" name="Clarification" maxlength="1000" />
-                                    <button type="submit" class="quiet">Close without answering</button>
+                                    <div class="ob-actions">
+                                        <button type="submit" class="tonal ob-ask" asp-page-handler="Clarify"><svg class="svgi" viewBox="0 -960 960 960" width="20" height="20" aria-hidden="true" focusable="false"><path fill="currentColor" d="@FileIcons.Reply" /></svg> @(item.OwesReply ? "Reply" : "Ask back")</button>
+                                        @if (item.OwesResult)
+                                        {
+                                            <span class="ob-close-wrap">
+                                                <label class="ob-outcome-label" for="v-@exchange">Ended as</label>
+                                                <select class="ob-outcome" name="Verdicts" id="v-@exchange">
+                                                    @foreach (var (value, label, _) in InboxModel.CloseAs)
+                                                    {
+                                                        <option value="@value" selected="@(Model.KeptVerdict(projectName, exchange, owed[0]) == value)">@label</option>
+                                                    }
+                                                </select>
+                                                <button type="submit" class="ob-close" asp-page-handler="Result" aria-haspopup="menu" aria-expanded="false" aria-controls="m-@exchange"><span class="icon" aria-hidden="true">check</span> Answer and close<span class="icon ob-caret" aria-hidden="true" hidden>expand_more</span></button>
+                                                <div class="ob-menu" id="m-@exchange" role="menu" aria-label="Send and close this @what as" hidden>
+                                                    <p class="ob-menu-head">Send and close this @what as</p>
+                                                    <ul>
+                                                        @{ var parted = false; }
+                                                        @foreach (var (value, label, says) in InboxModel.CloseAs)
+                                                        {
+                                                            @* The blocked outcomes are set apart: each says what blocks it, in place of a line. *@
+                                                            @if (says is null && !parted)
+                                                            {
+                                                                parted = true;
+                                                                <li class="ob-sep" role="separator"></li>
+                                                            }
+                                                            <li role="none">
+                                                                <button type="submit" role="menuitem" class="ob-item@(says is null ? " ob-blocked" : null)" asp-page-handler="Result" name="Verdicts" value="@value">
+                                                                    <span class="ob-item-label">@label</span>
+                                                                    @if (says is { Length: > 0 })
+                                                                    {
+                                                                        <span class="ob-item-sub">@says</span>
+                                                                    }
+                                                                </button>
+                                                            </li>
+                                                        }
+                                                        <li class="ob-note" role="none">For Blocked, say in your words who can resolve it.</li>
+                                                    </ul>
+                                                </div>
+                                            </span>
+                                        }
+                                    </div>
+                                    <ul class="ob-explain">
+                                        @if (item.OwesReply)
+                                        {
+                                            <li><svg class="svgi" viewBox="0 -960 960 960" width="16" height="16" aria-hidden="true" focusable="false"><path fill="currentColor" d="@FileIcons.Reply" /></svg><span><strong>Reply</strong> sends your words to @who and waits for them. Enter does this.</span></li>
+                                        }
+                                        else
+                                        {
+                                            <li><svg class="svgi" viewBox="0 -960 960 960" width="16" height="16" aria-hidden="true" focusable="false"><path fill="currentColor" d="@FileIcons.Reply" /></svg><span><strong>Ask back</strong> keeps this open and waits for @who. Enter does this.</span></li>
+                                            <li><span class="icon" aria-hidden="true">check</span><span><strong>Answer and close</strong> sends your words as your result and closes this @what. You pick how it ended; Done needs no words.</span></li>
+                                        }
+                                    </ul>
                                 </form>
                             }
                         </article>
@@ -411,6 +425,62 @@
     </section>
     }
 </div>
+
+@* **Answer and close opens how it ended** (owner, exchange #130). With script the plain select goes, its value disabled so
+   only the line pressed is sent, and the button opens the menu, each of whose lines is a send. Escape, a press outside it
+   or Tab away closes it. Ask back on an empty box sends nothing, as Enter does not. *@
+<script>
+    (function () {
+        document.querySelectorAll("form[data-one-box]").forEach(function (form) {
+            var box = form.querySelector("textarea[data-composer]");
+            var ask = form.querySelector(".ob-ask");
+            var close = form.querySelector(".ob-close");
+            var menu = form.querySelector(".ob-menu");
+            var select = form.querySelector(".ob-outcome");
+
+            form.addEventListener("submit", function (e) {
+                if (e.submitter === ask && box && box.value.trim() === "" && !form.querySelector(".attachment")) {
+                    e.preventDefault();
+                    box.focus();
+                }
+            });
+
+            if (!close || !menu || !select) { return; }
+
+            select.disabled = true;
+            select.hidden = true;
+            form.querySelectorAll(".ob-outcome-label").forEach(function (label) { label.hidden = true; });
+            form.querySelectorAll(".ob-caret").forEach(function (caret) { caret.hidden = false; });
+            close.type = "button";
+
+            var items = menu.querySelectorAll("[role=menuitem]");
+
+            function show(open) {
+                menu.hidden = !open;
+                close.setAttribute("aria-expanded", open ? "true" : "false");
+                if (open && items.length > 0) { items[0].focus(); }
+            }
+
+            close.addEventListener("click", function () { show(menu.hidden); });
+
+            menu.addEventListener("keydown", function (e) {
+                var at = Array.prototype.indexOf.call(items, document.activeElement);
+
+                if (e.key === "Escape") { e.preventDefault(); show(false); close.focus(); }
+                else if (e.key === "ArrowDown") { e.preventDefault(); items[(at + 1) % items.length].focus(); }
+                else if (e.key === "ArrowUp") { e.preventDefault(); items[(at - 1 + items.length) % items.length].focus(); }
+            });
+
+            document.addEventListener("click", function (e) {
+                if (!menu.hidden && !menu.contains(e.target) && !close.contains(e.target)) { show(false); }
+            });
+
+            menu.addEventListener("focusout", function (e) {
+                if (!menu.hidden && e.relatedTarget && !menu.contains(e.relatedTarget) && !close.contains(e.relatedTarget)) { show(false); }
+            });
+        });
+    })();
+</script>
 
 @section Actions {
     <details class="rail-act rail-act-main">

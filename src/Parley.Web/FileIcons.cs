@@ -31,6 +31,10 @@ public static class FileIcons
     /// <summary>A picture struck through: an image that was not shown.</summary>
     public const string NotShown = "m840-234-80-80v-446H314l-80-80h526q33 0 56.5 23.5T840-760v526ZM792-56l-64-64H200q-33 0-56.5-23.5T120-200v-528l-64-64 56-56 736 736-56 56ZM240-280l120-160 90 120 33-44-283-283v447h447l-80-80H240Zm297-257ZM424-424Z";
 
+    /// <summary>An arrow curving back: the Inbox's Ask back.</summary>
+    /// <remarks>Drawn, because the console's cut-down icon font has no reply arrow.</remarks>
+    public const string Reply = "M760-200v-160q0-50-35-85t-85-35H273l144 144-57 56-240-240 240-240 57 56-144 144h367q83 0 141.5 58.5T840-360v160h-80Z";
+
     /// <summary>A cross: close.</summary>
     public const string Close = "m256-200-56-56 224-224-224-224 56-56 224 224 224-224 56 56-224 224 224 224-56 56-224-224-224 224Z";
 }

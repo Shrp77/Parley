@@ -207,8 +207,10 @@ h1 .item-title { font-size: 0.7em; font-weight: 400; font-style: italic; color: 
 }
 
 /* A debt, not a decoration. The word "question" is in the tag beside the name and the
-   reply form is inside it, so the edge is the reminder rather than the statement. */
-.letter.owed { border-left: 3px solid var(--alarm); }
+   reply form is inside it, so the edge is the reminder rather than the statement. In the
+   primary colour, not the alarm's: the reply box sits inside it, and answering is not a fault
+   (owner, exchange 133). */
+.letter.owed { border-left: 3px solid var(--md-sys-color-primary); }
 
 .letter .attribution {
     display: flex;
@@ -2999,6 +3001,78 @@ form.mark-done {
 form.mark-done .todo-origin { flex: 1 1 100%; margin: 0; }
 form.mark-done .composer-note { margin: 0; color: inherit; opacity: 0.85; }
 .todo-or { margin: 0.75rem 0 0.25rem; font: var(--md-sys-typescale-label-large); color: var(--md-sys-color-on-surface-variant); }
+
+/* The Inbox's one reply box (owner, exchanges 130 and 133): the box, then Add files on the left and the two sends on the
+   right, then a line on what each does. Laid out as a grid because the composer's holder lays out as if it were not there,
+   so Add files is the form's own child. No alarm or error colour anywhere: answering is not a fault. */
+form.one-box {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    gap: 0.6rem;
+    margin: 0.75rem 0;
+    padding: 0.9rem 1rem;
+    border: 1px solid var(--md-sys-color-outline-variant);
+    border-radius: var(--md-sys-shape-corner-large);
+}
+form.one-box > *, form.one-box .composer-box > * { grid-column: 1 / -1; }
+form.one-box [hidden] { display: none !important; }
+form.one-box label { margin: 0; font: var(--md-sys-typescale-label-large); color: var(--md-sys-color-on-surface-variant); }
+form.one-box textarea { min-height: 5.5rem; }
+form.one-box .attach-pick { grid-column: 1; margin: 0; }
+form.one-box .ob-actions { grid-column: 2; }
+form.one-box:not(:has(.attach-pick:not([hidden]))) .ob-actions { grid-column: 1 / -1; }
+.ob-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 0.6rem; }
+.ob-actions button { white-space: nowrap; }
+.ob-actions .svgi { width: 1.25rem; height: 1.25rem; }
+.ob-close-wrap { position: relative; display: inline-flex; align-items: center; gap: 0.5rem; }
+.ob-close-wrap select { margin: 0; }
+.ob-caret { margin-right: -0.5rem; transition: transform var(--md-sys-motion-duration-short) var(--md-sys-motion-easing-standard); }
+.ob-close[aria-expanded="true"] .ob-caret { transform: rotate(180deg); }
+
+.ob-explain {
+    list-style: none; margin: 0; padding: 0.6rem 0.8rem; display: grid; gap: 0.35rem;
+    border-radius: var(--md-sys-shape-corner-medium); background: var(--md-sys-color-surface-container);
+    font: var(--md-sys-typescale-body-small); color: var(--md-sys-color-on-surface-variant);
+}
+.ob-explain li { display: flex; align-items: flex-start; gap: 0.5rem; margin: 0; padding: 0; border: 0; background: none; }
+.ob-explain .svgi, .ob-explain .icon { flex: none; margin-top: 0.1rem; width: 1rem; height: 1rem; font-size: 1rem; color: var(--md-sys-color-primary); }
+.ob-explain strong { color: var(--md-sys-color-on-surface); }
+
+/* The menu Answer and close opens: the second, deliberate press. Each line sends. Above the button, and a bottom sheet on a
+   phone, where a menu above would run off the top. */
+.ob-menu {
+    position: absolute; right: 0; bottom: calc(100% + 0.5rem); z-index: 50; width: min(24rem, 86vw);
+    padding: 0.4rem 0; text-align: left;
+    border-radius: var(--md-sys-shape-corner-large);
+    background: var(--md-sys-color-surface-container-highest); color: var(--md-sys-color-on-surface);
+    box-shadow: var(--md-sys-elevation-3);
+}
+.ob-menu ul { list-style: none; margin: 0; padding: 0; }
+.ob-menu li { margin: 0; padding: 0; border: 0; background: none; }
+.ob-menu-head { margin: 0; padding: 0.55rem 1rem 0.35rem; font: var(--md-sys-typescale-label-medium); color: var(--md-sys-color-on-surface-variant); }
+.ob-menu .ob-note { padding: 0.1rem 1rem 0.4rem; font: var(--md-sys-typescale-body-small); color: var(--md-sys-color-on-surface-variant); }
+.ob-menu .ob-sep { height: 1px; margin: 0.3rem 0; background: var(--md-sys-color-outline-variant); }
+button.ob-item {
+    display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 0.05rem;
+    width: 100%; min-height: 3rem; padding: 0.5rem 1rem; border: 0; border-radius: 0; text-align: left;
+    --md-btn-container: transparent; --md-btn-content: var(--md-sys-color-on-surface);
+    font: var(--md-sys-typescale-body-large); white-space: normal;
+}
+.ob-item-sub { font: var(--md-sys-typescale-body-small); color: var(--md-sys-color-on-surface-variant); }
+button.ob-blocked { min-height: 2.5rem; font: var(--md-sys-typescale-body-medium); }
+
+@media (max-width: 600px) {
+    form.one-box { padding: 0.75rem; }
+    form.one-box .ob-actions { grid-column: 1 / -1; }
+    .ob-actions > button, .ob-close-wrap { flex: 1 1 100%; }
+    .ob-close-wrap > button { flex: 1 1 auto; }
+    .ob-menu {
+        position: fixed; left: 0; right: 0; bottom: 0; width: auto; z-index: 1000;
+        max-height: 85vh; overflow-y: auto; padding-bottom: calc(0.6rem + env(safe-area-inset-bottom));
+        border-radius: var(--md-sys-shape-corner-extra-large) var(--md-sys-shape-corner-extra-large) 0 0;
+    }
+}
 
 /* A roadmap check's merge by the coordinator (feature 046): the switch, a line on what it does, and its words folded. */
 .check-merge { margin: 1rem 0; display: grid; gap: 0.5rem; }

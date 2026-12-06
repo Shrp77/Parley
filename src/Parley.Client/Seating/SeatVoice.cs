@@ -61,6 +61,15 @@ public sealed class SeatVoice(Wire.Agents.AgentsClient agents, Seat seat)
         ("blocked:permission", "Blocked: a permission I do not have")
     ];
 
+    /// <summary>The one outcome a person may send with no words.</summary>
+    /// <remarks>
+    /// <b>One press marks it done</b> (owner, exchange #133): "done" already says what came of it, so a person who did the
+    /// thing need not invent a sentence saying so. Every other outcome still needs words: an answer with none answers
+    /// nothing, and a blocker nobody named gives nobody anything to resolve. The broker and the schema take a Result with no
+    /// text (SPEC.md §5.3); this surface rule is what asked for words, and it still does for the rest.
+    /// </remarks>
+    public const string MayGoWithoutWords = "done";
+
     private readonly Wire.Agents.AgentsClient _agents = agents ?? throw new ArgumentNullException(nameof(agents));
 
     private readonly Seat _seat = seat ?? throw new ArgumentNullException(nameof(seat));
@@ -728,12 +737,13 @@ public sealed class SeatVoice(Wire.Agents.AgentsClient agents, Seat seat)
             return new Answered(false, "That request carried nothing to report on.");
         }
 
-        if (outcomes.FirstOrDefault(o => string.IsNullOrWhiteSpace(o.Text)) is { Id: { } blank })
+        if (outcomes.FirstOrDefault(o => string.IsNullOrWhiteSpace(o.Text) && o.Outcome != MayGoWithoutWords) is { Id: { } blank })
         {
             return new Answered(
                 false,
-                $"Write something for {blank}. A Result that says nothing closes the exchange while telling the " +
-                "requester nothing.");
+                (blank == PayloadShape.WholeRequest ? "Write what came of it. " : $"Write something for {blank}. ") +
+                "Only Done may go with no words: any other Result that says nothing closes the exchange while telling " +
+                "the requester nothing.");
         }
 
         var entries = new JsonArray();
@@ -747,7 +757,13 @@ public sealed class SeatVoice(Wire.Agents.AgentsClient agents, Seat seat)
                 return new Answered(false, $"'{chosen}' is not an outcome this surface offers.");
             }
 
-            var entry = new JsonObject { ["id"] = id, ["outcome"] = parts[0], ["text"] = text };
+            var entry = new JsonObject { ["id"] = id, ["outcome"] = parts[0] };
+
+            // No words is no text at all, never words made up for the person: the outcome is what they said.
+            if (!string.IsNullOrWhiteSpace(text))
+            {
+                entry["text"] = text;
+            }
 
             if (parts.Length == 2)
             {
