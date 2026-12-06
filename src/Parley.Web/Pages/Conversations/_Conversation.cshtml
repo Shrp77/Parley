@@ -191,14 +191,14 @@ else
                         @* The person chooses which question their words answer; the console never guesses (SPEC.md 5.6). *@
                         <p class="reply-line">
                             <strong>Waiting on you</strong>
-                            <button type="button" class="reply-to" data-exchange="@waiting.ExchangeId" data-agent="@waiting.From.Value" data-request="@(waiting.Type == Parley.Core.MessageType.Request ? "1" : "0")">Reply to this</button>
+                            <button type="button" class="reply-to" data-exchange="@waiting.ExchangeId" data-agent="@waiting.From.Value" data-request="@(Model.OpenedByAnAgent(waiting.ExchangeId) ? "1" : "0")">Reply to this</button>
                             @* One press sends the Done Result with no words, as the Inbox's Done does (owner, exchanges #133 and
                                #144). Only on an agent's Request: on the person's own, where the agent asked back, only that
                                agent sends the Result. Closing without answering is on All Agents' Held-up work alone.
                                A button rather than a form here: a form carries an antiforgery token that differs at every
                                render, and this region is compared by digest, so it would be replaced every few seconds. The
                                form it submits sits outside the region. *@
-                            @if (waiting.Type == Parley.Core.MessageType.Request)
+                            @if (Model.OpenedByAnAgent(waiting.ExchangeId))
                             {
                                 <button type="button" class="mark-done quiet" data-exchange="@waiting.ExchangeId">Mark as done</button>
                             }

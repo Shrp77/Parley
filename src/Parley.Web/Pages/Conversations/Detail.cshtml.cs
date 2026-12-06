@@ -347,6 +347,19 @@ public sealed class DetailModel(BrokerDirectory directory, SeatBook seats, Parle
         && WaitingOnYou.Any(on => on.Questions.Any(question => question.Exchange == message.ExchangeId))
         && Messages.Last(m => m.ExchangeId == message.ExchangeId).Id == message.Id;
 
+    /// <summary>Whether an exchange was opened by an agent's Request to the person, so the person's Result closes it.</summary>
+    /// <param name="exchangeId">The exchange.</param>
+    /// <returns>True when its first message is a Request to the person from somebody else.</returns>
+    /// <remarks>
+    /// Read from the exchange's first message, never the one waiting: after the person and the agent have each asked back
+    /// once, what waits is the agent's Clarify, and the Request is still the agent's to the person, whose Result closes it.
+    /// Reading the waiting message's type dropped Mark as done there, a to-do's included (owner, exchange #168).
+    /// </remarks>
+    public bool OpenedByAnAgent(long exchangeId) =>
+        Messages.FirstOrDefault(m => m.ExchangeId == exchangeId) is { Type: MessageType.Request } opened
+        && opened.To.Role == "human-user"
+        && opened.From.Role != "human-user";
+
     /// <summary>The outcome the person chose, when their words close an agent's Request as well as answer it.</summary>
     /// <remarks>Empty means a reply that leaves it open, which is a Clarify (SPEC.md 5.6).</remarks>
     [BindProperty, FromForm]

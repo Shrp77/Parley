@@ -82,6 +82,41 @@ public sealed class WaitingOnYouOnThePageTests
     }
 
     [Fact]
+    public async Task An_agents_request_asked_back_and_forth_can_still_be_marked_done()
+    {
+        // Owner, exchange #168: a to-do the person had asked back about, and the agent answered, showed no Mark as done,
+        // because the page read the waiting message's type, the agent's Clarify, rather than whose Request it is.
+        using var console = Asked();
+
+        console.Broker.Request(7, Orders, Person, "Merge PR #133.");
+
+        foreach (var (id, from, to, text) in new[] { (8L, Person, Orders, "Merged."), (9L, Orders, Person, "Thanks: mark it done.") })
+        {
+            console.Broker.Messages.Add(new Wire.Message
+            {
+                Id = id,
+                ExchangeId = 7,
+                Type = Wire.MessageType.Clarify,
+                From = from,
+                To = to,
+                ResponderModel = "test",
+                PayloadJson = $$"""{"text":"{{text}}"}""",
+                ConversationId = "shared",
+                CreatedUtc = $"2026-09-16T10:0{id}:00Z",
+            });
+        }
+
+        console.Broker.Edges.Add(new Wire.WaitingEdge { Waiter = Orders, WaitedOn = Person, ExchangeId = 7 });
+
+        using var client = console.CreateClient();
+
+        var page = await client.GetStringAsync(PageUri, TestContext.Current.CancellationToken);
+
+        Assert.Contains("class=\"mark-done quiet\" data-exchange=\"7\"", page, StringComparison.Ordinal);
+        Assert.Contains("data-exchange=\"7\" data-agent=\"" + Orders + "\" data-request=\"1\"", page, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task A_request_waiting_on_the_person_can_be_answered_or_closed_where_it_was_asked()
     {
         using var console = Asked();
