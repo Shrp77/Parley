@@ -197,7 +197,7 @@ else
    What you send is a message in this conversation, under your own seat's name, subject to every
    rule 7 refusal any other participant faces. When the broker cannot be reached as you, the first
    sentence in the panel says so. *@
-<form method="post" id="composer" class="composer" enctype="multipart/form-data"
+<form method="post" id="composer" class="composer" enctype="multipart/form-data" data-draft-until-sent
       data-keep-open="@(Model.SendProblem is { Length: > 0 } || (Model.Sent.Count > 0 && !Model.SentAsAsked) || Model.ReplyTo is not null || !string.IsNullOrEmpty(Model.Says) ? "true" : "false")"
       aria-label="Send to agents in this conversation">
     @* Hidden or not is remembered in this browser, and set before the form is drawn so a hidden one does not flash open.
@@ -288,6 +288,47 @@ else
         <button type="submit">Send</button>
     </div>
 </form>
+
+@if (Model.SentDraft is { } sentDraft)
+{
+    @* The words went to everybody, so this browser drops what it kept of them (the composer keeps a draft until told). *@
+    <span hidden data-draft-sent="@sentDraft"></span>
+}
+
+@{
+    Parley.Core.AgentName? me = Model.Seat is { } held
+        ? held.Name
+        : Parley.Core.ProjectName.TryCreate(Model.Project, out var named) ? Parley.Core.PersonSeat.On(named) : null;
+}
+@if (me is { } person)
+{
+    @* **A message shows at once, before the page catches up** (owner, exchange 139). The composer's script copies this for a
+       send it makes: the person's own message, dimmed with a dashed edge, Sending where the time goes, until the next read
+       draws the real one in its place. A send that did not go says so here, calmly, with Retry and Edit. Drawn by the server
+       so the person's colour and badge are the transcript's own; the script fills it with textContent only. *@
+    <template id="pending-turn">
+        <li class="turn slot-@Palette.SlotFor(person) is-pending" data-pending aria-live="polite">
+            <div class="who" aria-hidden="true">@Palette.BadgeFor(person)</div>
+            <div class="bubble" data-project="@Model.Project">
+                <p class="attribution">
+                    <strong>@person.Value</strong>
+                    <span class="arrow">to</span>
+                    <strong data-pending-to></strong>
+                    <span class="pend-state" data-pending-sending><span class="sending-spin" aria-hidden="true"></span> Sending…</span>
+                    <span class="pend-state pend-failed" data-pending-failed hidden><svg class="svgi" viewBox="0 -960 960 960" width="18" height="18" aria-hidden="true" focusable="false"><path fill="currentColor" d="@FileIcons.NotSent" /></svg> <span data-pending-label>Not sent</span></span>
+                </p>
+                <div class="pend-said"><p class="pend-words" data-pending-words></p></div>
+                <div class="pend-foot" data-pending-foot hidden>
+                    <span data-pending-why></span>
+                    <span class="pend-actions">
+                        <button type="button" class="tonal" data-pending-retry><svg class="svgi" viewBox="0 -960 960 960" width="18" height="18" aria-hidden="true" focusable="false"><path fill="currentColor" d="@FileIcons.Retry" /></svg> Retry</button>
+                        <button type="button" class="quiet" data-pending-edit><svg class="svgi" viewBox="0 -960 960 960" width="18" height="18" aria-hidden="true" focusable="false"><path fill="currentColor" d="@FileIcons.Edit" /></svg> Edit</button>
+                    </span>
+                </div>
+            </div>
+        </li>
+    </template>
+}
 
 @* Submitted by "Close without answering" on a message, which sits in the followed region. *@
 <form method="post" id="close-request" asp-page-handler="CloseRequest" asp-route-project="@Model.Project" asp-route-id="@Model.Id" hidden>
@@ -634,11 +675,17 @@ else
                 document.dispatchEvent(new CustomEvent("parley:followed"));
             }
 
-            function next() { window.setTimeout(read, every); }
+            function next() { window.setTimeout(function () { read(true); }, every); }
 
-            function read() {
+            var reading = false;
+
+            // `chained` is the loop's own read, which schedules the next; a read asked for now (a send just landed) does not,
+            // so there is still one loop. One read at a time either way.
+            function read(chained) {
                 // A tab nobody is looking at asks nobody anything; it reads again when it is shown.
-                if (document.hidden) { next(); return; }
+                if (document.hidden || reading) { if (chained) { next(); } return; }
+
+                reading = true;
 
                 fetch(url, { cache: "no-store", credentials: "same-origin" })
                     .then(function (r) {
@@ -662,8 +709,14 @@ else
                         // already showing announces nothing new, so this is once per outage.
                         if (uncertain) { uncertain.hidden = false; }
                     })
-                    .then(next);
+                    .then(function () {
+                        reading = false;
+                        if (chained) { next(); }
+                    });
             }
+
+            // For the composer's send: read now, so the message just sent takes the pending one's place.
+            window.parleyFollowNow = function () { read(false); };
 
             // Opened at the newest message, unless the address names one to go to. Again once everything has loaded,
             // because fonts and the recipients tree change the height after the first look, and a message just sent
@@ -1238,6 +1291,223 @@ else
 
                     if (note) { note.textContent = "Nobody is picked, so nothing was sent. Your files are still here."; note.hidden = false; }
                 }
+            });
+        })();
+
+        // **A message shows at once, before the page catches up** (owner, exchange 139). Send copies the pending-turn template
+        // to the end of the transcript, empties the box (the recipients stay), and posts the same form with fetch: the same
+        // handler, token and fields. The words stay in this browser's draft until the server says everybody took them (the
+        // form keeps its draft until told); then the transcript is read at once and the real message takes the pending one's
+        // place. A send that did not go keeps the bubble, says why in the console's words, and offers Retry (the same post
+        // again) and Edit (the words, recipients and reply put back). Nothing is built from markup: every word is textContent.
+        // A send carrying files is a plain post, because files a refused send placed come back only in the page it draws.
+        (function () {
+            var form = document.getElementById("composer");
+            var template = document.getElementById("pending-turn");
+            var region = document.getElementById("followed");
+
+            if (!form || !template || !region || !window.fetch || !window.FormData) { return; }
+
+            var box = form.querySelector("textarea[name=Says]");
+            var draft = box ? box.getAttribute("data-draft") : null;
+            var person = template.content.querySelector(".attribution strong").textContent;
+            var pendings = [];
+            var replyAgent = "";
+
+            document.addEventListener("click", function (e) {
+                var button = e.target.closest ? e.target.closest("button.reply-to") : null;
+                if (button) { replyAgent = button.getAttribute("data-agent") || ""; }
+            });
+
+            function q(node, hook) { return node.querySelector("[" + hook + "]"); }
+
+            function ids() { return [].map.call(region.querySelectorAll("li.turn[id]"), function (t) { return t.id; }); }
+
+            function end() { window.scrollTo({ top: document.documentElement.scrollHeight, left: 0, behavior: "instant" }); }
+
+            function snapshot() {
+                var reply = document.getElementById("reply-to");
+                var outcome = document.getElementById("reply-outcome");
+                var every = document.querySelector('input[name="Everyone"]');
+
+                return {
+                    says: box.value,
+                    targets: [].map.call(document.querySelectorAll('input[name="Targets"]:checked'), function (b) { return b.value; }),
+                    everyone: !!(every && every.checked),
+                    replyTo: reply ? reply.value : "",
+                    replyText: (document.getElementById("replying-text") || {}).textContent || "",
+                    outcome: outcome ? outcome.value : "",
+                    outcomeShown: outcome ? !outcome.hidden : false,
+                    to: reply && reply.value
+                        ? (replyAgent || "exchange " + reply.value)
+                        : every && every.checked
+                            ? "everyone in this conversation"
+                            : [].map.call(document.querySelectorAll('input[name="Targets"]:checked'), function (b) { return b.value; }).join(", ")
+                };
+            }
+
+            function restore(snap) {
+                box.value = box.value.trim() === "" ? snap.says : snap.says + "\n\n" + box.value;
+                box.dispatchEvent(new Event("input", { bubbles: true }));
+
+                document.querySelectorAll('input[name="Targets"], input[name="Everyone"]').forEach(function (b) {
+                    var on = b.name === "Everyone" ? snap.everyone : snap.targets.indexOf(b.value) >= 0;
+                    if (b.checked !== on) { b.checked = on; b.dispatchEvent(new Event("change", { bubbles: true })); }
+                });
+
+                if (snap.replyTo) {
+                    var reply = document.getElementById("reply-to");
+                    var bar = document.getElementById("replying");
+                    var said = document.getElementById("replying-text");
+                    var outcome = document.getElementById("reply-outcome");
+
+                    reply.value = snap.replyTo;
+                    said.textContent = snap.replyText;
+                    bar.hidden = false;
+                    outcome.value = snap.outcome;
+                    outcome.hidden = !snap.outcomeShown;
+                }
+
+                document.dispatchEvent(new CustomEvent("parley:compose"));
+                box.focus();
+            }
+
+            function place(p) {
+                if (p.node.isConnected) { return; }
+
+                var lists = region.querySelectorAll("ol.transcript");
+                var list = lists.length ? lists[lists.length - 1] : null;
+
+                if (!list) {
+                    list = document.createElement("ol");
+                    list.className = "transcript";
+                    region.appendChild(list);
+                }
+
+                list.appendChild(p.node);
+            }
+
+            function draw(p) {
+                var failed = p.state === "failed";
+
+                p.node.classList.toggle("is-pending", !failed);
+                p.node.classList.toggle("is-not-sent", failed);
+                q(p.node, "data-pending-sending").hidden = failed;
+                q(p.node, "data-pending-failed").hidden = !failed;
+                q(p.node, "data-pending-foot").hidden = !failed;
+                q(p.node, "data-pending-label").textContent = p.label || "Not sent";
+                q(p.node, "data-pending-why").textContent = p.why || "";
+            }
+
+            // What the console said about a send that did not reach everybody: its problem, and each recipient that refused.
+            function reasons(html) {
+                var page = new DOMParser().parseFromString(html, "text/html");
+                var composer = page.getElementById("composer");
+                var said = [];
+
+                if (!composer) { return ""; }
+
+                composer.querySelectorAll(".unreachable").forEach(function (line) { said.push(line.textContent.trim()); });
+                composer.querySelectorAll("ul.sent li").forEach(function (line) {
+                    var text = line.textContent.replace(/\s+/g, " ").trim();
+                    if (!/^\S+ Sent\./.test(text)) { said.push(text); }
+                });
+
+                return said.join(" ");
+            }
+
+            function send(p) {
+                p.state = "sending";
+                p.before = ids();
+                draw(p);
+                place(p);
+                end();
+
+                fetch(form.action, { method: "POST", body: p.data, credentials: "same-origin", cache: "no-store" })
+                    .then(function (reply) {
+                        if (!reply.ok) { throw new Error(String(reply.status)); }
+
+                        var went = reply.headers.get("@Parley.Web.Pages.Conversations.DetailModel.SendHeader");
+
+                        if (went === "all") {
+                            if (draft && window.parleyDraftSent) { window.parleyDraftSent(draft); }
+                            p.state = "landed";
+                            if (window.parleyFollowNow) { window.parleyFollowNow(); }
+                            return null;
+                        }
+
+                        return reply.text().then(function (html) {
+                            p.state = "failed";
+                            p.label = went === "some" ? "Not sent to everybody" : "Not sent";
+                            p.why = reasons(html) || (went === "some"
+                                ? "Some of them have it; the console did not say why the others do not."
+                                : "The console did not say why. Nothing was delivered.");
+                            draw(p);
+                            end();
+                            if (went === "some" && window.parleyFollowNow) { window.parleyFollowNow(); }
+                        });
+                    })
+                    .catch(function () {
+                        p.state = "failed";
+                        p.label = "Not sent";
+                        p.why = "This page could not reach the console. Nothing was delivered.";
+                        draw(p);
+                        end();
+                    });
+            }
+
+            // The transcript is replaced as it is followed: a message still on its way goes back at the end, and one that
+            // landed goes once the read holds a message from the person that was not there when it was sent.
+            document.addEventListener("parley:followed", function () {
+                pendings = pendings.filter(function (p) {
+                    if (p.state === "landed") {
+                        var arrived = [].some.call(region.querySelectorAll("li.turn[id]"), function (t) {
+                            return t.getAttribute("data-agent") === person && p.before.indexOf(t.id) < 0;
+                        });
+
+                        if (arrived) { if (p.node.isConnected) { p.node.remove(); } return false; }
+                    }
+
+                    place(p);
+                    return true;
+                });
+            });
+
+            form.addEventListener("submit", function (e) {
+                if (e.defaultPrevented || !box) { return; }
+
+                if (pendings.some(function (p) { return p.state === "sending"; })) { e.preventDefault(); return; }
+
+                var input = form.querySelector("input.attach-files");
+
+                if (form.querySelector(".attachment") || (input && input.files && input.files.length > 0) || box.value.trim() === "") { return; }
+
+                e.preventDefault();
+
+                var snap = snapshot();
+                var p = { snap: snap, data: new FormData(form), node: template.content.firstElementChild.cloneNode(true), state: "sending" };
+
+                q(p.node, "data-pending-to").textContent = snap.to;
+                q(p.node, "data-pending-words").textContent = snap.says;
+
+                q(p.node, "data-pending-retry").addEventListener("click", function () {
+                    if (p.state === "failed") { send(p); }
+                });
+
+                q(p.node, "data-pending-edit").addEventListener("click", function () {
+                    pendings = pendings.filter(function (other) { return other !== p; });
+                    p.node.remove();
+                    restore(p.snap);
+                });
+
+                pendings.push(p);
+
+                // Emptied as a sent box is; the draft keeps the words until the console says they went.
+                box.value = "";
+                var cancel = document.getElementById("reply-cancel");
+                if (snap.replyTo && cancel) { cancel.click(); }
+
+                send(p);
             });
         })();
 

@@ -480,6 +480,9 @@ input:not([type="checkbox"], [type="radio"], [type="range"], [type="hidden"], [t
 }
 
 input:user-invalid, textarea:user-invalid { border-color: var(--md-sys-color-error); }
+/* A box a send has just emptied is not a fault (owner, exchange 139): its words are on their way, shown in the transcript. */
+form[data-draft-until-sent] textarea:placeholder-shown:user-invalid { border-color: var(--md-sys-color-outline); }
+form[data-draft-until-sent] textarea:placeholder-shown:user-invalid:focus { border-color: var(--md-sys-color-primary); }
 input::placeholder, textarea::placeholder { color: var(--md-sys-color-on-surface-variant); opacity: 1; }
 input:disabled, textarea:disabled, select:disabled { color: color-mix(in srgb, var(--md-sys-color-on-surface) 38%, transparent); border-color: color-mix(in srgb, var(--md-sys-color-on-surface) 12%, transparent); cursor: not-allowed; }
 input[type="search"]::-webkit-search-cancel-button { filter: grayscale(1) opacity(0.6); cursor: pointer; }
@@ -3061,6 +3064,52 @@ button.ob-item {
 }
 .ob-item-sub { font: var(--md-sys-typescale-body-small); color: var(--md-sys-color-on-surface-variant); }
 button.ob-blocked { min-height: 2.5rem; font: var(--md-sys-typescale-body-medium); }
+
+/* A send on its way (owner, exchange 139): the box locks and dims, the pressed button keeps its colour and turns, and one calm
+   line says what happens next. A send that did not go says so in an outlined line, never in the error colours. */
+.sending-spin {
+    flex: none; display: inline-block; width: 1rem; height: 1rem; box-sizing: border-box; border-radius: 50%;
+    border: 2px solid color-mix(in srgb, currentColor 25%, transparent); border-top-color: currentColor;
+    animation: sending-spin 0.9s linear infinite; vertical-align: -0.15em;
+}
+@keyframes sending-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .sending-spin { animation: none; } }
+.ob-idle, .ob-busy { display: inline-flex; align-items: center; gap: 0.5rem; }
+form.one-box.is-sending textarea { opacity: 0.6; cursor: progress; }
+form.one-box.is-sending .attach-pick { opacity: 0.45; }
+form.one-box.is-sending button.ob-pressed { pointer-events: none; min-width: 9rem; }
+.ob-status {
+    display: flex; align-items: flex-start; gap: 0.6rem; margin: 0; padding: 0.6rem 0.8rem;
+    border-radius: var(--md-sys-shape-corner-medium); background: var(--md-sys-color-surface-container);
+    font: var(--md-sys-typescale-body-medium); color: var(--md-sys-color-on-surface-variant);
+}
+.ob-status .sending-spin { margin-top: 0.15rem; color: var(--md-sys-color-primary); }
+.ob-status.ob-failed { background: transparent; border: 1px solid var(--md-sys-color-outline); color: var(--md-sys-color-on-surface); }
+.ob-status.ob-failed .svgi { flex: none; margin-top: 0.05rem; color: var(--md-sys-color-on-surface-variant); }
+.dgrid .row-sending { display: inline-flex; align-items: center; gap: 0.45rem; color: var(--md-sys-color-on-surface-variant); font-weight: 500; }
+.dgrid .row-sending .sending-spin { color: var(--md-sys-color-primary); }
+.dgrid [data-row-owes][hidden], .dgrid .row-sending[hidden], .ob-idle[hidden], .ob-busy[hidden] { display: none; }
+
+/* The person's own message in a conversation, at once, until the next read draws the real one in its place (owner,
+   exchange 139): dimmed, with a dashed edge, Sending where the time goes. One that did not go keeps its words and says why,
+   in the outline colour, never the error colours. */
+.turn.is-pending .bubble { opacity: 0.72; border-style: dashed; }
+.turn.is-pending .who { opacity: 0.72; }
+.turn.is-not-sent .bubble { border: 1px dashed var(--md-sys-color-outline); }
+.turn.is-pending .attribution, .turn.is-not-sent .attribution { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.4rem; }
+.pend-words { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.pend-state { display: inline-flex; align-items: center; gap: 0.4rem; margin-left: auto; font: var(--md-sys-typescale-label-medium); color: var(--md-sys-color-on-surface-variant); white-space: nowrap; }
+.pend-state[hidden], .pend-foot[hidden] { display: none; }
+.pend-state .sending-spin { color: var(--md-sys-color-primary); }
+.pend-failed { color: var(--md-sys-color-on-surface); }
+.pend-failed .svgi { color: var(--md-sys-color-on-surface-variant); }
+.pend-foot {
+    display: flex; align-items: center; flex-wrap: wrap; gap: 0.5rem 1rem; margin-top: 0.6rem; padding-top: 0.6rem;
+    border-top: 1px solid var(--md-sys-color-outline-variant);
+    font: var(--md-sys-typescale-body-small); color: var(--md-sys-color-on-surface-variant);
+}
+.pend-actions { display: inline-flex; gap: 0.5rem; margin-left: auto; }
+.pend-actions button { min-height: 2.25rem; }
 
 @media (max-width: 600px) {
     form.one-box { padding: 0.75rem; }

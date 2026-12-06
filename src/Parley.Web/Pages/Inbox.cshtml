@@ -32,6 +32,11 @@
     {
         <p class="as-of" role="status">@said</p>
     }
+    @if (Model.SentDraft is { } sentDraft)
+    {
+        @* The words went, so this browser drops what it kept of them (the one box keeps a draft until it is told). *@
+        <span hidden data-draft-sent="@sentDraft"></span>
+    }
 
     @{
         // The same view, as the page's own reload: the filters kept, and marked so it is not counted as somebody here.
@@ -246,7 +251,7 @@
                         <span role="cell">@projectName</span>
                         <span role="cell" class="faint">@(item.Message.ConversationId is { Length: > 0 } c ? c : "")</span>
                         <span role="cell" class="faint">@item.Message.CreatedUtc.ToLocalTime().ToString("d MMM HH:mm", System.Globalization.CultureInfo.InvariantCulture)</span>
-                        <span role="cell" class="alarm">@(item.CanMarkDone ? "For you to do" : item.OwesResult ? "Owes a result" : "Owes a reply")</span>
+                        <span role="cell"><span class="alarm" data-row-owes>@(item.CanMarkDone ? "For you to do" : item.OwesResult ? "Owes a result" : "Owes a reply")</span><span class="row-sending" data-row-sending hidden><span class="sending-spin" aria-hidden="true"></span> Sending…</span></span>
                     </summary>
 
                     <div class="dgrid-detail">
@@ -301,7 +306,7 @@
                                    Without script the outcome is a plain select beside Answer and close; with it, the select goes and
                                    Answer and close opens the menu. Close without answering is not here: it stays on All Agents'
                                    Held-up work. No colour here is the alarm's: nothing about answering is an error. *@
-                                <form method="post" asp-page-handler="Clarify" class="reply one-box" enctype="multipart/form-data" data-one-box>
+                                <form method="post" asp-page-handler="Clarify" class="reply one-box" enctype="multipart/form-data" data-one-box data-draft-until-sent>
                                     <input type="hidden" name="For" value="@projectName" />
                                     <input type="hidden" name="Exchange" value="@exchange" />
                                     <input type="hidden" name="Conversation" value="@item.Message.ConversationId" />
@@ -323,7 +328,7 @@
                                         Draft: $"{projectName}/reply/{exchange}",
                                         Mentions: Model.MentionsIn(projectName)))" />
                                     <div class="ob-actions">
-                                        <button type="submit" class="tonal ob-ask" asp-page-handler="Clarify"><svg class="svgi" viewBox="0 -960 960 960" width="20" height="20" aria-hidden="true" focusable="false"><path fill="currentColor" d="@FileIcons.Reply" /></svg> @(item.OwesReply ? "Reply" : "Ask back")</button>
+                                        <button type="submit" class="tonal ob-ask" asp-page-handler="Clarify"><span class="ob-idle"><svg class="svgi" viewBox="0 -960 960 960" width="20" height="20" aria-hidden="true" focusable="false"><path fill="currentColor" d="@FileIcons.Reply" /></svg> @(item.OwesReply ? "Reply" : "Ask back")</span><span class="ob-busy" hidden><span class="sending-spin" aria-hidden="true"></span> Sending…</span></button>
                                         @if (item.OwesResult)
                                         {
                                             <span class="ob-close-wrap">
@@ -334,7 +339,7 @@
                                                         <option value="@value" selected="@(Model.KeptVerdict(projectName, exchange, owed[0]) == value)">@label</option>
                                                     }
                                                 </select>
-                                                <button type="submit" class="ob-close" asp-page-handler="Result" aria-haspopup="menu" aria-expanded="false" aria-controls="m-@exchange"><span class="icon" aria-hidden="true">check</span> Answer and close<span class="icon ob-caret" aria-hidden="true" hidden>expand_more</span></button>
+                                                <button type="submit" class="ob-close" asp-page-handler="Result" aria-haspopup="menu" aria-expanded="false" aria-controls="m-@exchange"><span class="ob-idle"><span class="icon" aria-hidden="true">check</span> Answer and close<span class="icon ob-caret" aria-hidden="true" hidden>expand_more</span></span><span class="ob-busy" hidden><span class="sending-spin" aria-hidden="true"></span> Closing…</span></button>
                                                 <div class="ob-menu" id="m-@exchange" role="menu" aria-label="Send and close this @what as" hidden>
                                                     <p class="ob-menu-head">Send and close this @what as</p>
                                                     <ul>
@@ -363,6 +368,8 @@
                                             </span>
                                         }
                                     </div>
+                                    @* Said when a send did not go, in the console's words; the words stay in the box (owner, exchange 139). *@
+                                    <p class="ob-status ob-failed" role="status" data-not-sent hidden><svg class="svgi" viewBox="0 -960 960 960" width="20" height="20" aria-hidden="true" focusable="false"><path fill="currentColor" d="@FileIcons.NotSent" /></svg><span><strong>Not sent:</strong> <span data-why></span> Your words are still here; send again when you are ready.</span></p>
                                     <ul class="ob-explain">
                                         @if (item.OwesReply)
                                         {
@@ -374,6 +381,10 @@
                                             <li><span class="icon" aria-hidden="true">check</span><span><strong>Answer and close</strong> sends your words as your result and closes this @what. You pick how it ended; Done needs no words.</span></li>
                                         }
                                     </ul>
+                                    @* While the words are on the way, in place of the two lines above. *@
+                                    <p class="ob-status" role="status" data-sending hidden
+                                       data-asking="Sending your @(item.OwesReply ? "reply" : "question") to @who. This item leaves Waiting on you once it has gone."
+                                       data-closing="Sending your result to @who. This item leaves Waiting on you once it has gone."><span class="sending-spin" aria-hidden="true"></span><span data-sending-words></span></p>
                                 </form>
                             }
                         </article>
@@ -428,7 +439,15 @@
 
 @* **Answer and close opens how it ended** (owner, exchange #130). With script the plain select goes, its value disabled so
    only the line pressed is sent, and the button opens the menu, each of whose lines is a send. Escape, a press outside it
-   or Tab away closes it. Ask back on an empty box sends nothing, as Enter does not. *@
+   or Tab away closes it. Ask back on an empty box sends nothing, as Enter does not.
+
+   **A reply shows as sending until it lands** (owner, exchange 139). The moment a send is pressed the box locks, the pressed
+   button says Sending or Closing, the row's line says Sending, and one calm line says what happens next. The form is sent
+   with fetch, as it would be sent anyway (same handler, its token, its fields), and the answer's Parley-Sent header says
+   whether the words went: when they did, the draft is dropped and the page is read again, so the item leaves; when they did
+   not, the box unlocks with the words kept and says why, in no alarm colour. A second press while one is on its way sends
+   nothing. A box carrying files is sent as a plain post, locked the same way, because files a refused send placed come back
+   only in the page the server draws; its draft is dropped by that page when the words went. *@
 <script>
     (function () {
         document.querySelectorAll("form[data-one-box]").forEach(function (form) {
@@ -437,12 +456,103 @@
             var close = form.querySelector(".ob-close");
             var menu = form.querySelector(".ob-menu");
             var select = form.querySelector(".ob-outcome");
+            var explain = form.querySelector(".ob-explain");
+            var sending = form.querySelector("[data-sending]");
+            var notSent = form.querySelector("[data-not-sent]");
+            var row = form.closest("details");
+            var busy = false;
+
+            function swap(button, on) {
+                if (!button) { return; }
+                button.querySelectorAll(".ob-idle").forEach(function (idle) { idle.hidden = on; });
+                button.querySelectorAll(".ob-busy").forEach(function (shown) { shown.hidden = !on; });
+                button.classList.toggle("ob-pressed", on);
+            }
+
+            function lock(closing) {
+                busy = true;
+                form.classList.add("is-sending");
+                form.setAttribute("aria-busy", "true");
+                if (box) { box.readOnly = true; }
+                form.querySelectorAll(".attach-pick, .attachment-remove").forEach(function (b) { b.disabled = true; });
+                if (menu) { menu.hidden = true; }
+                swap(closing ? close : ask, true);
+                if (closing) { ask.disabled = true; } else if (close) { close.disabled = true; }
+                if (notSent) { notSent.hidden = true; }
+                if (explain) { explain.hidden = true; }
+                if (sending) {
+                    sending.querySelector("[data-sending-words]").textContent = sending.getAttribute(closing ? "data-closing" : "data-asking");
+                    sending.hidden = false;
+                }
+                if (row) {
+                    row.querySelectorAll("[data-row-owes]").forEach(function (o) { o.hidden = true; });
+                    row.querySelectorAll("[data-row-sending]").forEach(function (o) { o.hidden = false; });
+                }
+            }
+
+            function unlock(why) {
+                busy = false;
+                form.classList.remove("is-sending");
+                form.removeAttribute("aria-busy");
+                if (box) { box.readOnly = false; }
+                form.querySelectorAll(".attach-pick, .attachment-remove").forEach(function (b) { b.disabled = false; });
+                swap(ask, false);
+                swap(close, false);
+                ask.disabled = false;
+                if (close) { close.disabled = false; }
+                if (sending) { sending.hidden = true; }
+                if (explain) { explain.hidden = false; }
+                if (notSent) {
+                    notSent.querySelector("[data-why]").textContent = why;
+                    notSent.hidden = false;
+                }
+                if (row) {
+                    row.querySelectorAll("[data-row-owes]").forEach(function (o) { o.hidden = false; });
+                    row.querySelectorAll("[data-row-sending]").forEach(function (o) { o.hidden = true; });
+                }
+                if (box) { box.focus(); }
+            }
 
             form.addEventListener("submit", function (e) {
-                if (e.submitter === ask && box && box.value.trim() === "" && !form.querySelector(".attachment")) {
+                var by = e.submitter || ask;
+
+                if (busy) { e.preventDefault(); return; }
+
+                if (by === ask && box && box.value.trim() === "" && !form.querySelector(".attachment")) {
                     e.preventDefault();
                     box.focus();
+                    return;
                 }
+
+                lock(by !== ask);
+
+                // Files go as a plain post: see above.
+                var input = form.querySelector("input.attach-files");
+                if (!window.fetch || form.querySelector(".attachment") || (input && input.files && input.files.length > 0)) { return; }
+
+                e.preventDefault();
+
+                var data;
+                try { data = new FormData(form, by); } catch (x) {
+                    data = new FormData(form);
+                    if (by.name) { data.append(by.name, by.value); }
+                }
+
+                fetch(by.formAction || form.action, { method: "POST", body: data, credentials: "same-origin", cache: "no-store" })
+                    .then(function (reply) {
+                        if (!reply.ok) { throw new Error(String(reply.status)); }
+
+                        if (reply.headers.get("@InboxModel.SentHeader") === "1") {
+                            if (window.parleyDraftSent && box) { window.parleyDraftSent(box.getAttribute("data-draft")); }
+                            location.replace(location.pathname + location.search);
+                            return;
+                        }
+
+                        var said = "";
+                        try { said = decodeURIComponent(reply.headers.get("@InboxModel.OutcomeHeader") || ""); } catch (x) { }
+                        unlock(said || "the console did not say why.");
+                    })
+                    .catch(function () { unlock("this page could not reach the console."); });
             });
 
             if (!close || !menu || !select) { return; }
@@ -461,7 +571,7 @@
                 if (open && items.length > 0) { items[0].focus(); }
             }
 
-            close.addEventListener("click", function () { show(menu.hidden); });
+            close.addEventListener("click", function () { if (!busy) { show(menu.hidden); } });
 
             menu.addEventListener("keydown", function (e) {
                 var at = Array.prototype.indexOf.call(items, document.activeElement);

@@ -69,8 +69,46 @@ public sealed class InboxModel(
             await PersonSeats.EnsureAsync(seats, directory, HttpContext.RequestAborted).ConfigureAwait(false);
         }
 
+        _answering = context.HandlerMethod?.MethodInfo.Name is nameof(OnPostResultAsync) or nameof(OnPostClarifyAsync);
+
         await next().ConfigureAwait(false);
+
+        if (_answering)
+        {
+            // Before the page is written, so the headers go with it.
+            Response.Headers[SentHeader] = _refused ? "0" : "1";
+            Response.Headers[OutcomeHeader] = Uri.EscapeDataString(Outcome ?? string.Empty);
+        }
     }
+
+    /// <summary>The header a reply's answer carries: <c>1</c> when its words went, <c>0</c> when they did not.</summary>
+    /// <remarks>
+    /// <b>A reply shows as sending until it lands</b> (owner, exchange 139). The page's script sends the one box with
+    /// <c>fetch</c> and reads this, never the page's words, to know whether to let the box go or to unlock it with the
+    /// words kept. A page that is drawn with no script never reads it.
+    /// </remarks>
+    public const string SentHeader = "Parley-Sent";
+
+    /// <summary>The header carrying what the page says became of the send, escaped as a URI component.</summary>
+    /// <remarks>Escaped, because a header holds only ASCII and the console's sentences do not.</remarks>
+    public const string OutcomeHeader = "Parley-Outcome";
+
+    /// <summary>The draft key of a box whose words just went, so the browser drops what it kept of them.</summary>
+    /// <remarks>
+    /// The one box keeps its draft until the server says the words went (<c>data-draft-until-sent</c>), because a send lost
+    /// on the way must not take them with it. This is how a send without the page's script, or one carrying files, says so.
+    /// </remarks>
+    public string? SentDraft => _answering && !_refused && For is { Length: > 0 } project ? DraftKey(project, Exchange) : null;
+
+    /// <summary>Whether this request is a row's Ask back or Answer and close.</summary>
+    private bool _answering;
+
+    /// <summary>The key a row's one box keeps its draft under.</summary>
+    /// <param name="project">The row's project.</param>
+    /// <param name="exchange">The row's exchange.</param>
+    /// <returns>The key: an exchange's number is one store's, so the project is in it.</returns>
+    public static string DraftKey(string project, long exchange) =>
+        string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{project}/reply/{exchange}");
 
     /// <summary>Each agent last asked which of its questions are still open, and where its answer stands now.</summary>
     public IReadOnlyList<StillOpenStanding> Asked { get; private set; } = [];

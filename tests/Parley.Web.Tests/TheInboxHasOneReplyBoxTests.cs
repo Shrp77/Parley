@@ -123,7 +123,7 @@ public sealed partial class TheInboxHasOneReplyBoxTests
         var form = FormIn(RowOf(await client.GetStringAsync(new Uri("/Inbox", UriKind.Relative), Ct), "Should the notes say"));
         var first = Regex.Match(form, """<button type="submit"[^>]*>""", RegexOptions.None, TimeSpan.FromSeconds(2)).Value;
 
-        Assert.Matches("""<form method="post" class="reply one-box" enctype="multipart/form-data" data-one-box action="[^"]*handler=Clarify""", form);
+        Assert.Matches("""<form method="post" class="reply one-box" enctype="multipart/form-data" data-one-box data-draft-until-sent action="[^"]*handler=Clarify""", form);
         Assert.Contains("ob-ask", first, StringComparison.Ordinal);
         Assert.Contains("handler=Clarify", first, StringComparison.Ordinal);
         Assert.Contains("Ask back", form, StringComparison.Ordinal);

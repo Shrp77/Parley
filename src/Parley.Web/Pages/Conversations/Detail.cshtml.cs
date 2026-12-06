@@ -26,6 +26,54 @@ namespace Parley.Web.Pages.Conversations;
 [RequestFormLimits(MultipartBodyLengthLimit = Parley.Web.Pages.Projects.FilesModel.PlaceLimitBytes)]
 public sealed class DetailModel(BrokerDirectory directory, SeatBook seats, Parley.Web.Notifications.NotificationLog notices) : PageModel
 {
+    /// <summary>The header a send's answer carries: <c>all</c>, <c>some</c> or <c>none</c> of the recipients took the words.</summary>
+    /// <remarks>
+    /// <b>A send shows as sending until it lands</b> (owner, exchange 139). The page's script posts the composer with
+    /// <c>fetch</c> and reads this, never the page's words, to know whether the pending message has landed or did not go.
+    /// </remarks>
+    public const string SendHeader = "Parley-Send";
+
+    /// <summary>Says in a header what became of a send, before the page is written.</summary>
+    /// <param name="context">The handler about to run.</param>
+    /// <param name="next">Runs it.</param>
+    /// <returns>When the handler has run.</returns>
+    public override async Task OnPageHandlerExecutionAsync(
+        Microsoft.AspNetCore.Mvc.Filters.PageHandlerExecutingContext context,
+        Microsoft.AspNetCore.Mvc.Filters.PageHandlerExecutionDelegate next)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        ArgumentNullException.ThrowIfNull(next);
+
+        _sending = context.HandlerMethod?.MethodInfo.Name == nameof(OnPostAsync);
+
+        await next().ConfigureAwait(false);
+
+        if (_sending)
+        {
+            Response.Headers[SendHeader] = SendState;
+        }
+    }
+
+    private bool _sending;
+
+    /// <summary>What became of a send: <c>all</c> when the words went to everybody and nothing is left to say, <c>some</c>
+    /// when some recipients took them, <c>none</c> otherwise.</summary>
+    /// <remarks>
+    /// Read off what the page keeps, not its words: the box is emptied only when everybody took them (a reply only when it
+    /// went), and a problem said after the words went (files that did not follow) is not "all".
+    /// </remarks>
+    public string SendState =>
+        Says is null && SendProblem is null && Sent.Count > 0 ? "all"
+        : Sent.Any(result => result.Outcome.StartsWith("Sent.", StringComparison.Ordinal)) ? "some"
+        : "none";
+
+    /// <summary>The composer's draft key, so the browser drops what it kept once a send went to everybody.</summary>
+    /// <remarks>The composer keeps its draft until the server says the words went (<c>data-draft-until-sent</c>).</remarks>
+    public string? SentDraft => _sending && SendState == "all" ? DraftKey : null;
+
+    /// <summary>The key the composer keeps its draft under: this project and conversation.</summary>
+    public string DraftKey => $"{Project}/conversation/{Id}";
+
     /// <summary>Which project this conversation belongs to.</summary>
     [BindProperty(SupportsGet = true)]
     public string? Project { get; set; }

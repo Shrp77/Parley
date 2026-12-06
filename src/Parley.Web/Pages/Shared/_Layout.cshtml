@@ -1182,8 +1182,11 @@
        was gone after answering another message first). Every box with a `data-draft` key saves its words in this browser as
        they are typed, and gets them back when it is drawn empty again: after a reload, a send elsewhere, or a return another
        day. A box the server drew with words in it shows those, since a refused send keeps exactly what was sent. A form
-       that is sent drops its drafts; a send the page itself stopped was never sent and keeps them. Files are not kept: a
-       page cannot hand back files the browser chose. *@
+       that is sent drops its drafts; a send the page itself stopped was never sent and keeps them. A form marked
+       `data-draft-until-sent` keeps them until the server says they went: the page it answers with names each such draft in
+       a `data-draft-sent` element, or its own script drops the draft once a send it made went (owner, exchange 139: a reply
+       lost on the way must never take its words with it). Files are not kept: a page cannot hand back files the browser
+       chose. *@
     <script>
         (function () {
             var prefix = "parley-draft:";
@@ -1221,6 +1224,13 @@
                 }
             } catch (e) { }
 
+            document.querySelectorAll("[data-draft-sent]").forEach(function (sent) {
+                try { store.removeItem(prefix + sent.getAttribute("data-draft-sent")); } catch (e) { }
+            });
+
+            // For a page's own script that sent a box's words and was told they went.
+            window.parleyDraftSent = function (key) { try { store.removeItem(prefix + key); } catch (e) { } };
+
             document.querySelectorAll("textarea[data-composer][data-draft]").forEach(function (box) {
                 var key = box.getAttribute("data-draft");
 
@@ -1248,6 +1258,7 @@
 
             document.addEventListener("submit", function (e) {
                 if (e.defaultPrevented || !(e.target instanceof HTMLFormElement)) { return; }
+                if (e.target.hasAttribute("data-draft-until-sent")) { return; }
 
                 e.target.querySelectorAll("textarea[data-draft]").forEach(function (box) { write(box.getAttribute("data-draft"), ""); });
             });
