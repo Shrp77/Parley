@@ -381,7 +381,7 @@ public sealed class EnrolModel(BrokerDirectory directory, EnrolmentRuns runs) : 
     {
         var limit = FolderLimit.For(HttpContext, directory);
 
-        return [.. found.Where(entry => limit.BrowseRefusal(entry.Workspace) is null)];
+        return [.. found.Where(entry => limit.EnrolRefusal(entry.Workspace) is null)];
     }
 
     /// <summary>Whether the folder or repository asked for is beyond what Settings lets another device reach, saying so.</summary>

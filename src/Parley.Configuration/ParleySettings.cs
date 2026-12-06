@@ -160,7 +160,7 @@ public static class ParleySettings
     /// How far the web console's folder dialog reaches for a device other than this machine: <c>webUi.folderBrowsing</c>.
     /// </summary>
     /// <param name="root">The deployment root.</param>
-    /// <returns>What the file says; <see cref="FolderBrowsing.Default"/> when nothing valid says.</returns>
+    /// <returns>What the file says; <see cref="FolderBrowsing.Default"/> when it says nothing, and <see cref="FolderBrowsing.Closed"/> when what it says cannot be read.</returns>
     /// <remarks>
     /// <para>
     /// <b>A file nobody can read narrows, never widens</b> (owner, exchange #119). A missing file or key is the default: only

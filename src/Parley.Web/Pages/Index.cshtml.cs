@@ -708,7 +708,7 @@ public sealed class IndexModel(BrokerDirectory directory, SeatBook seats) : Page
                 repo = LocalOpen.Entry(Path.Combine(full, ".git")) == LocalOpenStatus.Opened,
             }),
             capped = false,
-            error = allowed.Count == 0 ? "No folders are set for other devices to browse. Add one in Settings on this machine itself." : null,
+            error = allowed.Count == 0 ? $"No folder other devices may browse is set, or none of them can be opened. Check Settings on {Parley.Core.MachineName.Current} itself." : null,
             places = allowed.Select(full => new FolderPlace(
                 FolderPlaceKind.Allowed,
                 Path.GetFileName(Path.TrimEndingDirectorySeparator(full)) is { Length: > 0 } leaf ? leaf : full,

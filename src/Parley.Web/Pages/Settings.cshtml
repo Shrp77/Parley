@@ -212,7 +212,7 @@
             }
             else
             {
-                <p class="browse-add">No folders yet, so other devices cannot browse any.</p>
+                <p class="browse-add">@(chosen == Parley.Configuration.FolderReach.Anywhere ? "No folders listed. They matter only for the other two choices." : "No folders yet, so other devices cannot browse any.")</p>
             }
 
             @if (here)

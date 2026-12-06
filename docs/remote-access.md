@@ -176,8 +176,8 @@ Press **Save**.
 
 From your phone you can only **narrow** this: pick a smaller choice, or remove a folder with its
 **×**. To allow more, or to add a folder, sit at the Parley computer and change it there. That
-way, someone else on your tailnet who reaches the console can never open up more of your
-computer than you chose.
+way, someone else on your tailnet who reaches the console cannot widen what the folder dialog shows.
+They can still do anything else you can do in the console (see *Keep it private* below).
 
 Your choice is kept in `settings.json`, beside your names, under `"folderBrowsing"`. Change it in
 Settings rather than by hand. If Parley can't read the `"folderBrowsing"` part, your phone is

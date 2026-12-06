@@ -1,7 +1,7 @@
 namespace Parley.Configuration;
 
 /// <summary>How far the web console's folder dialog may reach for a device other than this machine.</summary>
-/// <remarks>Ordered from narrowest to widest, so another device may only move a limit down this list.</remarks>
+/// <remarks>Ordered from narrowest to widest, so another device may only move a limit toward the top of this list.</remarks>
 public enum FolderReach
 {
     /// <summary>No folder is listed or searched: the person types a repository's path, which must still be inside the folders.</summary>

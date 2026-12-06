@@ -275,7 +275,7 @@ public sealed partial class OtherDevicesBrowseOnlyWhatSettingsAllowTests : IDisp
 
         Assert.Contains("narrow this, not widen it", anywhere, StringComparison.Ordinal);
         Assert.Contains("narrow this, not widen it", another, StringComparison.Ordinal);
-        Assert.Contains("added only on this machine", added, StringComparison.Ordinal);
+        Assert.Contains("Folders can be added only on", added, StringComparison.Ordinal);
         Assert.Equal(new FolderBrowsing(FolderReach.Inside, [Allowed]).Reach, ParleySettings.ReadFolderBrowsing(_root).Reach);
         Assert.Equal([Allowed], ParleySettings.ReadFolderBrowsing(_root).Folders!);
     }
@@ -439,6 +439,55 @@ public sealed partial class OtherDevicesBrowseOnlyWhatSettingsAllowTests : IDisp
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Contains("Nothing was ticked, so nothing was enrolled.", answer, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Another_device_cannot_enrol_the_default_folder_itself_and_so_move_it_up()
+    {
+        // Review, lens 2 run 3 on 2543d788: with no folder saved, the limit is the folder holding the agents. That folder
+        // was itself inside the limit, so when it is a repository another device could enrol it, and the folder above it
+        // became the limit, and so on up.
+        Directory.CreateDirectory(Path.Combine(Allowed, ".git"));
+        Directory.CreateDirectory(Path.Combine(Allowed, "repo-a", ".git"));
+        Directory.CreateDirectory(Path.Combine(Allowed, "repo-b", ".git"));
+
+        File.WriteAllText(
+            Path.Combine(_root, NodeCatalogue.DefaultFileName),
+            new System.Text.Json.Nodes.JsonObject
+            {
+                ["agents"] = new System.Text.Json.Nodes.JsonObject
+                {
+                    ["5b0e6c2a-8d41-4f3e-9a17-2c6d8e4f1a90"] = new System.Text.Json.Nodes.JsonObject
+                    {
+                        ["name"] = "orders",
+                        ["command"] = "claude",
+                        ["workspace"] = Path.Combine(Allowed, "repo-a"),
+                        ["projects"] = new System.Text.Json.Nodes.JsonObject(),
+                    },
+                    ["7c1f9e3b-2a64-4d8b-b05e-3f7a1c9d2e48"] = new System.Text.Json.Nodes.JsonObject
+                    {
+                        ["name"] = "billing",
+                        ["command"] = "claude",
+                        ["workspace"] = Path.Combine(Allowed, "repo-b"),
+                        ["projects"] = new System.Text.Json.Nodes.JsonObject(),
+                    },
+                },
+            }.ToJsonString());
+
+        using var console = new RoadmapConsole { Root = _root };
+        using var phone = Client(console, otherDevice: true);
+        using var desk = Client(console, otherDevice: false);
+
+        var top = $"/Projects/Enrol?project={RoadmapConsole.Project}&workspace={Uri.EscapeDataString(Allowed)}&role=allowed";
+        var fromPhone = await phone.GetStringAsync(new Uri(top, UriKind.Relative), Ct);
+        var fromDesk = await desk.GetStringAsync(new Uri(top, UriKind.Relative), Ct);
+        var inside = await phone.GetStringAsync(
+            new Uri($"/Projects/Enrol?project={RoadmapConsole.Project}&workspace={Uri.EscapeDataString(Path.Combine(Allowed, "repo-a"))}&role=repo-a", UriKind.Relative), Ct);
+
+        Assert.Contains(WebUtility.HtmlEncode(FolderLimit.AtTheDefault), fromPhone, StringComparison.Ordinal);
+        Assert.DoesNotContain(WebUtility.HtmlEncode(FolderLimit.AtTheDefault), fromDesk, StringComparison.Ordinal);
+        Assert.DoesNotContain(WebUtility.HtmlEncode(FolderLimit.AtTheDefault), inside, StringComparison.Ordinal);
+        Assert.DoesNotContain(WebUtility.HtmlEncode(FolderLimit.Outside), inside, StringComparison.Ordinal);
     }
 
     [Fact]

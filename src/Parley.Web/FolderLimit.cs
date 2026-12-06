@@ -34,8 +34,16 @@ public sealed record FolderLimit(bool OnThisMachine, FolderReach Reach, IReadOnl
         "Browsing folders from another device is turned off in Settings. Type one repository's whole path instead; it must be inside the folders allowed there.";
 
     /// <summary>What is said when a path is outside the folders another device may browse.</summary>
-    public const string Outside =
-        "That folder is outside the folders set in Settings for other devices. To allow it, change Settings on this machine itself.";
+    /// <remarks>Names the computer: shown only on another device, where "this machine" reads as the phone in the person's
+    /// hand (review, lens 3 run 3).</remarks>
+    public static string Outside { get; } =
+        $"That folder is outside the folders set in Settings for other devices. To allow it, change Settings on {Parley.Core.MachineName.Current} itself.";
+
+    /// <summary>What is said when another device asks to enrol the folder holding this machine's agents itself.</summary>
+    /// <remarks>Enrolled, it would move the default limit up a level, so only the computer may (see
+    /// <see cref="EnrolRefusal"/>).</remarks>
+    public static string AtTheDefault { get; } =
+        $"From another device, a repository must be inside the folder holding your agents, not that folder itself. Enrol it on {Parley.Core.MachineName.Current} itself.";
 
     /// <summary>The headers a forwarder adds. A browser on this machine sends none of them.</summary>
     private static readonly string[] Forwarded =
@@ -120,16 +128,35 @@ public sealed record FolderLimit(bool OnThisMachine, FolderReach Reach, IReadOnl
     /// <param name="path">A whole path.</param>
     /// <returns>The sentence to show, or null.</returns>
     /// <remarks>
+    /// <para>
     /// <b>Held to the listed folders whether browsing is on or off</b> (review, lens 3 run 1 on 30c92fc5). Turning browsing
     /// off only hides Browse: the person types the path, and it must still be inside a listed folder. Otherwise "Not at
     /// all", which another device may choose because it is the narrowest, would let that device enrol a repository
     /// anywhere, which "Only inside these folders" refuses.
+    /// </para>
+    /// <para>
+    /// <b>Not the default folder itself</b> (review, lens 2 run 3 on 2543d788). While no folder is saved, the folder holding
+    /// this machine's agents is the limit, so an agent enrolled at that folder would move it up to the folder above, and
+    /// again from there: another device widening the limit. Inside it, never at it.
+    /// </para>
     /// </remarks>
     public string? EnrolRefusal(string path)
     {
         ArgumentNullException.ThrowIfNull(path);
 
-        return Limits && !Within(path) ? Outside : null;
+        if (!Limits)
+        {
+            return null;
+        }
+
+        if (!Within(path))
+        {
+            return Outside;
+        }
+
+        return FoldersDefaulted && Leads(path) is { } here && Folders.Select(Leads).Any(top => ParleySettings.PathComparer.Equals(top, here))
+            ? AtTheDefault
+            : null;
     }
 
     /// <summary>Whether a path is an allowed folder that no other allowed folder holds, so the dialog goes no higher.</summary>

@@ -120,7 +120,7 @@ public sealed class ParleySettingsModel(BrokerDirectory directory) : PageModel
         }
         else if (!limit.OnThisMachine && Widens(limit, reach, folders))
         {
-            Refuse("From another device you can narrow this, not widen it. To allow more, open Settings on this machine itself.");
+            Refuse($"From another device you can narrow this, not widen it. To allow more, open Settings on {Parley.Core.MachineName.Current} itself.");
         }
         else if (ParleySettings.WriteFolderBrowsing(root, new FolderBrowsing(reach, folders)) is { } refused)
         {
@@ -132,7 +132,7 @@ public sealed class ParleySettingsModel(BrokerDirectory directory) : PageModel
             {
                 FolderReach.Anywhere => "Saved. Other devices may browse every folder on this machine.",
                 FolderReach.Nowhere => "Saved. Other devices cannot browse folders: they type a repository's path, which must be inside the folders listed.",
-                _ when folders.Count == 0 => "Saved. No folders are listed, so other devices cannot browse any until one is added here.",
+                _ when folders.Count == 0 => $"Saved. No folders are listed, so other devices cannot browse any until one is added on {Parley.Core.MachineName.Current} itself.",
                 _ => $"Saved. Other devices may browse only inside {folders.Count} {(folders.Count == 1 ? "folder" : "folders")}.",
             };
         }
@@ -177,7 +177,7 @@ public sealed class ParleySettingsModel(BrokerDirectory directory) : PageModel
 
         if (!onThisMachine && !string.IsNullOrWhiteSpace(NewFolder))
         {
-            return ([], "Folders can be added only on this machine itself.");
+            return ([], $"Folders can be added only on {Parley.Core.MachineName.Current} itself.");
         }
 
         return folders.Count > ParleySettings.MostBrowsingFolders
