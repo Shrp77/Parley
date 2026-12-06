@@ -242,7 +242,8 @@ While the agents think about it, each item they were asked about says *Asked if 
 they close leave the list. The ones still open say *Still open*, and the Reply column links to what
 the agent said, which opens under the row. A line above the list counts them, for example "3 of 7
 closed. 4 still need you." Close it with its x. If you close an ask yourself before the agent
-answers, its items lose their marks and the line stops counting it, since the agent said nothing.
+answers, or move it to another conversation, its items lose their marks, since the agent said nothing
+there. The line still counts them as needing you.
 
 ### Reading a conversation
 

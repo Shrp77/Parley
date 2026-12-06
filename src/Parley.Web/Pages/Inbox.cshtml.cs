@@ -114,7 +114,15 @@ public sealed class InboxModel(
     public IReadOnlyList<StillOpenStanding> Asked { get; private set; } = [];
 
     /// <summary>The line above the list after asking which are still open, or <see langword="null"/> when nothing was asked.</summary>
-    public StillOpenBanner? Banner => StillOpen.Banner(Asked);
+    public StillOpenBanner? Banner => StillOpen.Banner(Asked, StillWaits);
+
+    /// <summary>Whether an item still waits on the person, as the list shows it.</summary>
+    /// <remarks>A project whose list could not be read answers yes, so the line never says nothing still needs the person
+    /// on the strength of a list it could not see.</remarks>
+    private bool StillWaits(string project, long exchange) =>
+        Projects.FirstOrDefault(pending => string.Equals(pending.Project, project, StringComparison.Ordinal)) is not { } pending
+        || pending.Problem is not null
+        || pending.Delivered.Any(item => item.Message.ExchangeId == exchange);
 
     /// <summary>What the latest asks did to one item, for its Status and Reply cells.</summary>
     /// <param name="project">The item's project.</param>

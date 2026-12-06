@@ -59,7 +59,8 @@ internal sealed class StillOpenView : TableDialog<StillOpenView>, IKeyTable<Stil
             ? ["Nobody has questions waiting on you here."]
             : rows.Select(row => Safe.Text(
                 $"{row.Ask.Agent.Value} in {row.Ask.Conversation}: {row.State}. " +
-                $"{row.Closed} of {row.Ask.Questions.Count} closed. {row.Detail}")),
+                (row.State == StillOpen.CouldNotBeRead ? string.Empty : $"{row.Closed} of {row.Ask.Questions.Count} closed. ") +
+                row.Detail)),
     ];
 
     /// <inheritdoc/>
