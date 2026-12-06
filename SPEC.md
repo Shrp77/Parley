@@ -3647,15 +3647,18 @@ which records nothing; it checks that the leading bytes are the signature of the
 WebP) and serves nothing when they are not, so a file named `.png` that holds a page or a script never reaches a
 browser; it names the type from the extension, turns content sniffing off, and serves under a policy that lets nothing in
 the file load, run or frame anything, whether it is shown in a page or opened on its own; and an image larger than 20 MiB
-is shown only when the person asks for it, up to 256 MiB (`large=true`), the most a surface shows or copies to open. That check is the one place Parley looks inside a placed file, and it is a
-surface's, never the broker's. What remains: a flaw in the browser's own image decoder, including one an image crafted to
+is shown only when the person asks for it, up to 256 MiB (`large=true`), the most a surface shows or copies to open. That check is the only place Parley inspects an image's bytes, and it is a
+surface's; a surface also reads a placed `.md` or `.txt` to draw it, under the third recorded reduction below, and the
+broker never looks inside a file. What remains: a flaw in the browser's own image decoder, including one an image crafted to
 expand to an enormous size could reach under that bound.
 
 **An operator surface shows a placed `.md` or `.txt` file in its conversation, and that is a third recorded reduction in
 the control.** A person on a phone or a tablet should read what an agent placed where it was placed, rather than open it
 on the broker's machine. A surface reads the file through `read_shared_file` (§10.2), which records nothing, only from the
 conversation it is showing and only for a name ending `.md` or `.txt`, and shows a file of up to 1 MiB; a larger one is
-not read to be shown and is offered as a download. What still holds: a model that reads the file reads any instructions
+not read to be shown and is offered as a download. A Markdown file of more than 64,000 characters is shown as written,
+with no formatting and no images, and so is one whose tables could ask for more than 20,000 cells; either is still
+offered as a download. What still holds: a model that reads the file reads any instructions
 in it, and showing it to the person changes nothing about that. What is new: another participant's text reaches the
 person's browser, and a Markdown file can show images. What answers it: the file is never served to the browser as a
 document. A surface draws it as markup of its own: a Markdown file as a message is drawn, so raw HTML stays words and

@@ -123,6 +123,7 @@ public sealed class PickingAnAgentOnThisMachineTests : IDisposable
 
         // A box to tick, carrying the agent's whole name, in a form that leads to the page that adds the ticked ones.
         Assert.Contains("action=\"/Projects/IncludeMany\"", alpha, StringComparison.Ordinal);
+        Assert.Contains("<input type=\"hidden\" name=\"from\" value=\"project\" />", alpha, StringComparison.Ordinal);
         Assert.Contains($"type=\"checkbox\" name=\"agent\" value=\"network@{MachineName.Current}\" data-pick-one", alpha, StringComparison.Ordinal);
 
         // Already in beta, so nothing to pick there; registering a repository stays offered.

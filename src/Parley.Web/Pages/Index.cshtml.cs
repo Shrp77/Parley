@@ -96,7 +96,17 @@ public sealed record RegisterPick(RegisteredAgent Agent, AgentName? Name, string
 /// <param name="Kind">What it is, one of <see cref="FolderPlaceKind"/>, which the page draws an icon for.</param>
 /// <param name="Name">What it is called on screen.</param>
 /// <param name="Path">The folder; empty for this computer's drives.</param>
-public sealed record FolderPlace(string Kind, string Name, string Path);
+public sealed record FolderPlace(string Kind, string Name, string Path)
+{
+    /// <summary>The folder as the page draws it, neutralised; <see cref="Path"/> is only ever asked for.</summary>
+    /// <remarks>A home folder or the registry's folders can hold any name a program on this machine gave them.</remarks>
+    public string Shown => HistoryText.Neutralised(Path);
+}
+
+/// <summary>One step of the folder dialog's trail.</summary>
+/// <param name="Name">The step's name, neutralised, which is all the page draws.</param>
+/// <param name="Full">The step's folder as it is, which the page only asks for.</param>
+public sealed record FolderCrumb(string Name, string Full);
 
 /// <summary>The kinds of place the folder dialog offers, each drawn with its own icon.</summary>
 /// <remarks>One list, read by the handler that offers the places and the page that draws their icons, so the two agree.</remarks>
@@ -559,7 +569,8 @@ public sealed class IndexModel(BrokerDirectory directory, SeatBook seats) : Page
     /// <remarks>
     /// Folders only, never a file's name or contents, and hidden and system folders are left out. The console answers only
     /// loopback host names, so the person at this machine is the only reader; the page's other handlers rest on the same
-    /// premise. The names are sent as data and drawn as text. Every path looked up, asked for or offered as a place, passes
+    /// premise. Every name and path is sent twice: neutralised, which is all the page draws, and as it is, which the page
+    /// only asks for again. Every path looked up, asked for or offered as a place, passes
     /// <see cref="RefusalFor"/> first.
     /// </remarks>
     public IActionResult OnGetFolders(string? path)
@@ -573,8 +584,10 @@ public sealed class IndexModel(BrokerDirectory directory, SeatBook seats) : Page
             return new JsonResult(new
             {
                 path = string.Empty,
+                shown = string.Empty,
+                crumbs = Array.Empty<FolderCrumb>(),
                 parent = (string?)null,
-                folders = roots.Select(name => new { name, full = name, repo = false }),
+                folders = roots.Select(name => new { name = HistoryText.Neutralised(name), full = name, shownFull = HistoryText.Neutralised(name), repo = false }),
                 capped = false,
                 error = (string?)null,
                 places = FolderPlaces(),
@@ -585,12 +598,18 @@ public sealed class IndexModel(BrokerDirectory directory, SeatBook seats) : Page
 
         if (RefusalFor(wanted) is { } refused)
         {
-            return new JsonResult(new { path = wanted, parent = (string?)null, folders = Array.Empty<object>(), capped = false, error = refused });
+            return Unlisted(wanted, refused);
         }
 
-        if (!Path.IsPathRooted(wanted) || !Directory.Exists(wanted))
+        // Fully qualified, not merely rooted: C:src and \src would be read against the console's own folder or drive.
+        if (!Path.IsPathFullyQualified(wanted))
         {
-            return new JsonResult(new { path = wanted, parent = (string?)null, folders = Array.Empty<object>(), capped = false, error = "There is no such folder." });
+            return Unlisted(wanted, OperatingSystem.IsWindows() ? "Type the whole path, starting with the drive." : "Type the whole path, starting with /.");
+        }
+
+        if (!Directory.Exists(wanted))
+        {
+            return Unlisted(wanted, "There is no such folder.");
         }
 
         var here = Path.GetFullPath(wanted);
@@ -611,6 +630,7 @@ public sealed class IndexModel(BrokerDirectory directory, SeatBook seats) : Page
                     // Drawn by the page as the folder's name, so neutralised; the path sent back is kept as it is.
                     name = HistoryText.Neutralised(Path.GetFileName(full)),
                     full,
+                    shownFull = HistoryText.Neutralised(full),
                     // A child, or its .git, that is a link off this machine is listed and never looked into.
                     repo = LocalOpen.Entry(Path.Combine(full, ".git")) == LocalOpenStatus.Opened,
                 })
@@ -620,12 +640,56 @@ public sealed class IndexModel(BrokerDirectory directory, SeatBook seats) : Page
 
             var capped = folders.Count > FolderCap;
 
-            return new JsonResult(new { path = here, parent, folders = folders.Take(FolderCap), capped, error = (string?)null });
+            return new JsonResult(new { path = here, shown = HistoryText.Neutralised(here), crumbs = Crumbs(here), parent, folders = folders.Take(FolderCap), capped, error = (string?)null });
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            return new JsonResult(new { path = here, parent, folders = Array.Empty<object>(), capped = false, error = "That folder cannot be read." });
+            return new JsonResult(new { path = here, shown = HistoryText.Neutralised(here), crumbs = Crumbs(here), parent, folders = Array.Empty<object>(), capped = false, error = "That folder cannot be read." });
         }
+    }
+
+    /// <summary>The folder dialog's answer for a path it lists nothing in, saying why.</summary>
+    /// <param name="wanted">The path as asked for, sent back as it is and, to be drawn, neutralised.</param>
+    /// <param name="error">The sentence to show.</param>
+    private static JsonResult Unlisted(string wanted, string error) =>
+        new(new
+        {
+            path = wanted,
+            shown = HistoryText.Neutralised(wanted),
+            crumbs = Array.Empty<FolderCrumb>(),
+            parent = (string?)null,
+            folders = Array.Empty<object>(),
+            capped = false,
+            error,
+        });
+
+    /// <summary>The steps of a folder's path, from its root down to it, for the dialog's trail.</summary>
+    /// <param name="here">A fully qualified folder.</param>
+    /// <returns>Each step's name to draw, neutralised, and its folder as it is, to ask for.</returns>
+    /// <remarks>
+    /// Made here rather than by splitting the path in the page, because a neutralised path is not the same length as the
+    /// path, so the page could not split the two alike, and every name it draws must be the neutralised one.
+    /// </remarks>
+    private static List<FolderCrumb> Crumbs(string here)
+    {
+        var root = Path.GetPathRoot(here) ?? string.Empty;
+        var steps = new List<FolderCrumb>();
+
+        for (var at = Path.TrimEndingDirectorySeparator(here); at.Length > root.Length; at = Path.TrimEndingDirectorySeparator(Path.GetDirectoryName(at) ?? root))
+        {
+            steps.Add(new FolderCrumb(HistoryText.Neutralised(Path.GetFileName(at)), at));
+        }
+
+        if (root.Length > 0)
+        {
+            // C:\ is drawn C:, and / as itself.
+            var name = root.Length > 1 ? root.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) : root;
+            steps.Add(new FolderCrumb(HistoryText.Neutralised(name.Length > 0 ? name : root), root));
+        }
+
+        steps.Reverse();
+
+        return steps;
     }
 
     /// <summary>The most folders the folder dialog is sent from one directory.</summary>

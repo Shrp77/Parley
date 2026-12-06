@@ -7,7 +7,7 @@ using Parley.Web.Pages.Shared;
 
 namespace Parley.Web.Pages.Projects;
 
-/// <summary>One agent ticked on All Agents, and whether it can be included in the project chosen.</summary>
+/// <summary>One agent ticked on All Agents or in a project's Register dialog, and whether it can be included in the project chosen.</summary>
 /// <param name="Name">The name ticked, as the browser sent it.</param>
 /// <param name="Agent">This machine's registry entry for it, when there is exactly one that can be used.</param>
 /// <param name="Why">Why it cannot be included, or null when it can.</param>
@@ -15,9 +15,13 @@ public sealed record IncludePick(string Name, RegisteredAgent? Agent, string? Wh
 
 /// <summary>
 /// Including several agents already on this machine in one project at once: the agents ticked on All Agents' bar (the owner,
-/// exchange #91).
+/// exchange #91), or in a project's Register dialog.
 /// </summary>
 /// <remarks>
+/// <para>
+/// <b>Two ways in, and the page speaks of the one taken.</b> The Register dialog sends <c>from=project</c> with its project,
+/// so the page sends the person back to that project and asks them to tick there; from All Agents it speaks of All Agents.
+/// </para>
 /// <para>
 /// <b>The Enrol page's act for one agent, done for each.</b> Each agent is found by its name in this machine's Agents
 /// registry, which is the one source of its folder (SPEC.md §4.1.2), and included by <see cref="EnrollCommand.EnrolAsync"/>,
@@ -41,6 +45,23 @@ public sealed class IncludeManyModel(BrokerDirectory directory, EnrolmentRuns ru
     /// <summary>The names ticked.</summary>
     [BindProperty(SupportsGet = true)]
     public IList<string> Agent { get; set; } = [];
+
+    /// <summary>Where the person came from: <see cref="FromAProject"/> for a project's Register dialog, anything else for All Agents.</summary>
+    /// <remarks>Only ever chooses words and a link back, so a link that sets it can do no more than that.</remarks>
+    [BindProperty(SupportsGet = true)]
+    public string? From { get; set; }
+
+    /// <summary>The value of <see cref="From"/> a project's Register dialog sends.</summary>
+    public const string FromAProject = "project";
+
+    /// <summary>Whether the person came from a project's Register dialog and that project was found.</summary>
+    public bool CameFromProject => string.Equals(From, FromAProject, StringComparison.Ordinal) && Found is not null;
+
+    /// <summary>Where Back and Not now lead: the project's agents for one reached from its Register dialog, else All Agents.</summary>
+    public string BackTo => CameFromProject ? "/?tab=agents&project=" + Uri.EscapeDataString(Found!.Name.Value) : "/?tab=agents";
+
+    /// <summary>The words of the link back.</summary>
+    public string BackWords => CameFromProject ? $"Back to {Found!.Name.Value}" : "Back to All Agents";
 
     /// <summary>The project, once found.</summary>
     public ProjectSettings? Found { get; private set; }
@@ -110,7 +131,9 @@ public sealed class IncludeManyModel(BrokerDirectory directory, EnrolmentRuns ru
 
         if (names.Count == 0)
         {
-            Problem = TickedAgents.NoneTicked;
+            Problem = CameFromProject
+                ? $"No agent was ticked. Tick the agents to add in {Found!.Name.Value}'s Register first."
+                : TickedAgents.NoneTicked;
 
             return;
         }

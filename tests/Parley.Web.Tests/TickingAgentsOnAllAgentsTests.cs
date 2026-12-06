@@ -380,6 +380,22 @@ public sealed partial class TickingAgentsOnAllAgentsTests : IDisposable
         Assert.Contains("No agent was ticked", page, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task Adding_from_a_projects_register_with_nothing_ticked_speaks_of_that_project_and_leads_back_to_it()
+    {
+        // Review gate round 2 on #129: the Register dialog leads here too, and the page spoke only of All Agents.
+        using var console = new TwoProjects(_root);
+        using var client = console.CreateClient();
+
+        var fromProject = await GetAsync(client, "/Projects/IncludeMany?project=alpha&from=project");
+        var fromAllAgents = await GetAsync(client, "/Projects/IncludeMany?project=alpha");
+
+        Assert.Contains("Tick the agents to add in alpha&#x27;s Register first.", fromProject, StringComparison.Ordinal);
+        Assert.Contains("<a href=\"/?tab=agents&amp;project=alpha\">Back to alpha</a>", fromProject, StringComparison.Ordinal);
+        Assert.Contains("Tick the agents on All Agents first.", fromAllAgents, StringComparison.Ordinal);
+        Assert.Contains("<a href=\"/?tab=agents\">Back to All Agents</a>", fromAllAgents, StringComparison.Ordinal);
+    }
+
     private bool IncludedIn(string project)
     {
         try

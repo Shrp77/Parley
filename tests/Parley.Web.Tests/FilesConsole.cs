@@ -123,6 +123,9 @@ public sealed class ScriptedOperators : HttpMessageHandler
     /// <summary>The bytes a read of each file returns, by name; a name not here is refused as no such file.</summary>
     public Dictionary<string, byte[]> Contents { get; } = new(StringComparer.Ordinal);
 
+    /// <summary>The names a read refuses as changed every time, as the broker does a file another program holds open.</summary>
+    public HashSet<string> ChangedOnEveryRead { get; } = new(StringComparer.Ordinal);
+
     /// <summary>Every read of a file asked for.</summary>
     public List<Wire.ReadSharedFileRequest> Read { get; } = [];
 
@@ -302,7 +305,7 @@ public sealed class ScriptedOperators : HttpMessageHandler
             return [new Wire.FetchFileFrame { Refusal = new Wire.FileRefusal { Rejection = Wire.FileRejection.NoSuchFile } }];
         }
 
-        if (asked.ExpectSha256.Length > 0 && asked.ExpectSha256 != file.Sha256)
+        if (ChangedOnEveryRead.Contains(asked.Name) || (asked.ExpectSha256.Length > 0 && asked.ExpectSha256 != file.Sha256))
         {
             return [new Wire.FetchFileFrame { Refusal = new Wire.FileRefusal { Rejection = Wire.FileRejection.Changed } }];
         }

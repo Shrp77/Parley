@@ -49,9 +49,15 @@ public static class MarkdownText
 
     /// <summary>The most characters that are formatted; a longer message is shown as the words it was written as.</summary>
     /// <remarks>
+    /// <para>
     /// The soft limit on a message, so no ordinary message reaches it. Markdown parsing is worse than linear on
     /// some input (a run of unclosed links took 0.7 s at 64,000 characters and 11 s at 256,000, and a crafted 32,768 still took about 0.27 s), a message may be 512,000
     /// long, and a followed conversation draws every message again every few seconds, so one such message would stall its page.
+    /// </para>
+    /// <para>
+    /// This bounds the time a parse takes, not what it builds: a pipe table is filled out to its widest row, so a short
+    /// text can still ask for millions of cells. <see cref="MaxTableCells"/> bounds that.
+    /// </para>
     /// </remarks>
     public const int MaxFormatted = 16_000;
 
@@ -66,11 +72,32 @@ public static class MarkdownText
 
     /// <summary>The most characters of a placed file that are formatted; a longer one is shown as the words it was written as.</summary>
     /// <remarks>
+    /// <para>
     /// Higher than <see cref="MaxFormatted"/> because a file is formatted once, when the person opens it, never again every
-    /// few seconds as a followed transcript is. Still bounded, for the same worse than linear parse: a crafted 64,000 took
-    /// under a second, where 256,000 took eleven.
+    /// few seconds as a followed transcript is. Still bounded, for the same worse than linear parse: a run of unclosed
+    /// links of 64,000 characters took under a second, where 256,000 took eleven.
+    /// </para>
+    /// <para>
+    /// It bounds the parse's time on such runs, not the size of what is drawn. A table's cells are bounded apart, by
+    /// <see cref="MaxTableCells"/>: 32,000 characters of table once asked for 32 million cells, 3.6 GB and three seconds
+    /// before a byte was drawn.
+    /// </para>
     /// </remarks>
     public const int MaxFormattedFile = 64_000;
+
+    /// <summary>The most table cells a text may ask for and still be formatted; past it, it is shown as written.</summary>
+    /// <remarks>
+    /// <para>
+    /// The parser fills every row of a pipe table out to its widest row, so a header of 4,000 columns over 8,000 rows of one
+    /// pipe each, 32,000 characters, becomes 32 million cells while it is parsed. The check has to come before the parse, so
+    /// it is made on the text (<see cref="TableCellsAtMost"/>), and it counts what the parser could make, never less.
+    /// </para>
+    /// <para>
+    /// Twenty thousand cells draw as a few hundred kilobytes in well under a second. It is above the count an honest table
+    /// asks for, even counted generously: thirty pipes a line over six hundred lines is 18,600.
+    /// </para>
+    /// </remarks>
+    public const int MaxTableCells = 20_000;
 
     /// <summary>Formats a placed Markdown file as a message is, showing the images it names that its conversation holds.</summary>
     /// <param name="text">The file's text, already decoded and neutralised.</param>
@@ -105,7 +132,7 @@ public static class MarkdownText
     /// <remarks>Read by the same parse <see cref="RenderFile"/> draws, so what is counted and zipped is what is shown.</remarks>
     public static IReadOnlyList<string> ImageReferences(string? text)
     {
-        if (string.IsNullOrEmpty(text) || text.Length > MaxFormattedFile)
+        if (string.IsNullOrEmpty(text) || TooLargeToFormat(text, MaxFormattedFile))
         {
             return [];
         }
@@ -168,7 +195,7 @@ public static class MarkdownText
             return HtmlString.Empty;
         }
 
-        if (text.Length > limit)
+        if (TooLargeToFormat(text, limit))
         {
             return new HtmlContentBuilder()
                 .AppendHtml("<p><em>Too long to format, so shown as written.</em></p><pre>")
@@ -206,6 +233,50 @@ public static class MarkdownText
         {
             return new HtmlContentBuilder().AppendHtml("<p>").Append(Shown(text)).AppendHtml("</p>");
         }
+    }
+
+    /// <summary>Whether a text is shown as written: longer than <paramref name="limit"/>, or able to ask for more table cells than are drawn.</summary>
+    private static bool TooLargeToFormat(string text, int limit) =>
+        text.Length > limit || TableCellsAtMost(text) > MaxTableCells;
+
+    /// <summary>The most table cells a text could make the parser build, counted on the text before it is parsed.</summary>
+    /// <param name="text">The text as written.</param>
+    /// <returns>A count never below what the parser would build; it stops counting once past <see cref="MaxTableCells"/>.</returns>
+    /// <remarks>
+    /// A table is one paragraph, and a paragraph never holds a blank line, so each run of lines between blank lines holds
+    /// at most one table's rows. Its columns are at most one more than the most pipes on any of its lines, whether or not
+    /// a pipe is escaped or in code, and its rows at most its lines. A run with no pipe holds no table. Counting a pipe the
+    /// parser would not is only ever a text shown as written that could have been formatted.
+    /// </remarks>
+    private static long TableCellsAtMost(string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+
+        long total = 0;
+        long lines = 0;
+        long widest = 0;
+
+        foreach (var line in text.AsSpan().EnumerateLines())
+        {
+            if (line.IsWhiteSpace())
+            {
+                total += widest == 0 ? 0 : lines * (widest + 1);
+                lines = 0;
+                widest = 0;
+
+                if (total > MaxTableCells)
+                {
+                    return total;
+                }
+
+                continue;
+            }
+
+            lines++;
+            widest = Math.Max(widest, line.Count('|'));
+        }
+
+        return total + (widest == 0 ? 0 : lines * (widest + 1));
     }
 
     /// <summary>Puts each image of a placed file in its place: the image when its conversation holds it, a note when not.</summary>

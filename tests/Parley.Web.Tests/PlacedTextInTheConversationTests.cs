@@ -344,6 +344,20 @@ public sealed class PlacedTextInTheConversationTests : IDisposable
         Assert.Matches(new Regex("<a href=\"/Conversations/Media\\?[^\"]*name=huge.png[^\"]*large=[Tt]rue[^\"]*\" target=\"_blank\" rel=\"noopener\">Show it</a>", RegexOptions.None, TimeSpan.FromSeconds(1)), body);
         Assert.DoesNotContain("<img", body, StringComparison.Ordinal);
         Assert.DoesNotContain("isn't in this conversation", body, StringComparison.Ordinal);
+
+        // Not shown, so neither counted nor zipped: the zip is the file and the images it shows (SPEC.md §9.5).
+        var huge = new SharedFile(
+            Conversation, Conversation, SharedFileName.Create("huge.png"), Parley.Client.Files.Placements.InlineLimitBytes + 1,
+            ContentHash.Of(big), null, DateTimeOffset.UnixEpoch);
+        Assert.Empty(Parley.Web.PlacedText.ImagesNamed(["huge.png"], [huge]));
+        Assert.Single(Parley.Web.PlacedText.ImagesNamed(["huge.png"], [huge with { SizeBytes = Parley.Client.Files.Placements.InlineLimitBytes }]));
+
+        using var response = await client.GetAsync(Document("big.md", notes, "Zip"), Ct);
+        await using var stream = await response.Content.ReadAsStreamAsync(Ct);
+        using var zip = new ZipArchive(stream, ZipArchiveMode.Read);
+
+        Assert.Equal(["big.md"], zip.Entries.Select(e => e.FullName));
+        Assert.DoesNotContain(_console.Broker.Read, r => r.Name == "huge.png");
     }
 
     [Fact]
@@ -379,6 +393,37 @@ public sealed class PlacedTextInTheConversationTests : IDisposable
         Assert.All(
             _console.Broker.Read.Where(r => Parley.Web.PlacedText.IsText(r.Name)).GroupBy(r => r.Name),
             group => Assert.Single(group));
+    }
+
+    [Fact]
+    public async Task Files_refused_as_changed_at_every_read_never_hold_back_a_file_never_asked()
+    {
+        // Review gate round 2 on #129: a Changed answer is not kept, but it took one of the draw's reads, so four such files
+        // listed first took every read of every draw and the file after them was never asked.
+        for (var i = 0; i < Parley.Web.TextGlimpses.ReadsPerDraw; i++)
+        {
+            Add($"busy{i}.txt", System.Text.Encoding.UTF8.GetBytes($"busy {i}\n"), $"2026-09-14T14:0{i}:00Z");
+            _console.Broker.ChangedOnEveryRead.Add($"busy{i}.txt");
+        }
+
+        Add("plain.txt", "the line that shows\n"u8.ToArray(), "2026-09-14T13:00:00Z");
+
+        using var client = _console.CreateClient();
+        var media = new Uri($"/Conversations/Media?project={FilesConsole.Project}&id={Conversation}", UriKind.Relative);
+
+        var body = string.Empty;
+
+        for (var draw = 0; draw < 3 && !body.Contains("the line that shows", StringComparison.Ordinal); draw++)
+        {
+            body = await client.GetStringAsync(media, Ct);
+        }
+
+        Assert.Contains("the line that shows", body, StringComparison.Ordinal);
+        Assert.Single(_console.Broker.Read, r => r.Name == "plain.txt");
+
+        // And the busy files, each asked once, wait before they are asked again.
+        await client.GetStringAsync(media, Ct);
+        Assert.All(Enumerable.Range(0, Parley.Web.TextGlimpses.ReadsPerDraw), i => Assert.Single(_console.Broker.Read, r => r.Name == $"busy{i}.txt"));
     }
 
     private static string RepositoryPath(string relative)

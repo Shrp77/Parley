@@ -182,4 +182,54 @@ public sealed class MarkdownTextTests
         Assert.Contains("<strong>x</strong>", Html(atBound), StringComparison.Ordinal);
         Assert.DoesNotContain("<strong>", Html(atBound + "a"), StringComparison.Ordinal);
     }
+
+    /// <summary>A pipe table: a header of <paramref name="columns"/> columns, then <paramref name="rows"/> rows of <paramref name="row"/>.</summary>
+    private static string Table(int columns, int rows, string row = "|") =>
+        "|" + string.Concat(Enumerable.Repeat("a|", columns)) + "\n|" + string.Concat(Enumerable.Repeat("-|", columns)) + "\n"
+        + string.Concat(Enumerable.Repeat(row + "\n", rows));
+
+    [Fact]
+    public void A_file_whose_table_would_fill_out_to_millions_of_cells_is_shown_as_written_at_once()
+    {
+        // Review gate round 2 on #129: Markdig fills every row out to the widest, so these 32,004 characters, well within
+        // the file bound, became 32 million cells, 3.6 GB and three seconds inside the parse.
+        var text = Table(4_000, 8_000);
+        Assert.True(text.Length < MarkdownText.MaxFormattedFile);
+        var watch = Stopwatch.StartNew();
+
+        using var written = new StringWriter();
+        MarkdownText.RenderFile(text, _ => null).WriteTo(written, HtmlEncoder.Default);
+        var html = written.ToString();
+
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(1), $"drawing took {watch.Elapsed}");
+        Assert.Contains("Too long to format", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("<td", html, StringComparison.Ordinal);
+        Assert.True(html.Length < text.Length * 4, $"drew {html.Length} characters from {text.Length}");
+        Assert.Empty(MarkdownText.ImageReferences(text + "\n\n![a](a.png)"));
+    }
+
+    [Fact]
+    public void A_message_whose_table_would_fill_out_past_the_cell_bound_is_shown_as_written_at_once()
+    {
+        // 2,000 columns over 4,000 rows is 8 million cells from 16,000 characters, within a message's bound.
+        var text = Table(2_000, 4_000)[..MarkdownText.MaxFormatted];
+        var watch = Stopwatch.StartNew();
+
+        var html = Html(text);
+
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(1), $"drawing took {watch.Elapsed}");
+        Assert.Contains("Too long to format", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("<td", html, StringComparison.Ordinal);
+        Assert.True(html.Length < text.Length * 4, $"drew {html.Length} characters from {text.Length}");
+    }
+
+    [Fact]
+    public void Ordinary_tables_are_still_formatted_and_their_images_named()
+    {
+        // Ten tables of 20 columns over 60 rows, apart: about 14,000 cells counted generously, each table far within the bound.
+        var text = string.Join("\n\n", Enumerable.Repeat(Table(20, 60, "|1|"), 10)) + "\n\n![a](a.png)";
+
+        Assert.Contains("<td>1</td>", Html(text), StringComparison.Ordinal);
+        Assert.Equal(["a.png"], MarkdownText.ImageReferences(text));
+    }
 }

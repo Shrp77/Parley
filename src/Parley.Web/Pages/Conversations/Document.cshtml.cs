@@ -306,7 +306,9 @@ public sealed class DocumentModel(BrokerDirectory directory) : PageModel
             }
             else
             {
-                Problem = read.Problem ?? read.Value?.Refusal?.Detail ?? "The broker would not read that file.";
+                // A refusal's detail is the broker's words, drawn neutralised as other broker text is.
+                Problem = read.Problem ?? (read.Value?.Refusal?.Detail is { Length: > 0 } detail ? HistoryText.Neutralised(detail) : null)
+                    ?? "The broker would not read that file.";
             }
         }
 

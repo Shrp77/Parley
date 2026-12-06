@@ -4,14 +4,14 @@
     ViewData["Title"] = Model.Found is { } titled ? $"Add agents to {titled.Name.Value}" : "Add agents to a project";
 }
 
-@* The agents ticked on All Agents (the owner, exchange #91): choose a project, see what would happen to each, then include
-   them. Nothing is written until Include is pressed. *@
+@* The agents ticked on All Agents (the owner, exchange #91) or in a project's Register dialog: choose a project, see what
+   would happen to each, then include them. Nothing is written until Include is pressed. The way back is the way in. *@
 <h1>@(Model.Found is { } heading ? $"Add agents to {heading.Name.Value}" : "Add agents to a project")</h1>
 
 @if (Model.Problem is { Length: > 0 } problem)
 {
     <p class="unreachable" role="alert">@problem</p>
-    <p>Nothing was written. <a href="/?tab=agents">Back to All Agents</a>.</p>
+    <p>Nothing was written. <a href="@Model.BackTo">@Model.BackWords</a>.</p>
 }
 else
 {
@@ -22,6 +22,10 @@ else
 
     @* The project is chosen by asking for this page again, so the list below is always about the project shown. *@
     <form method="get" class="view-card include-many-choose">
+        @if (Model.CameFromProject)
+        {
+            <input type="hidden" name="from" value="@IncludeManyModel.FromAProject" />
+        }
         @foreach (var pick in Model.Picks)
         {
             <input type="hidden" name="agent" value="@pick.Name" />
@@ -69,6 +73,10 @@ else
     {
         <form method="post" asp-page-handler="Apply" class="view-card include-card">
             <input type="hidden" name="Project" value="@project.Name.Value" />
+            @if (Model.CameFromProject)
+            {
+                <input type="hidden" name="From" value="@IncludeManyModel.FromAProject" />
+            }
             @foreach (var pick in Model.Includable)
             {
                 <input type="hidden" name="Agent" value="@pick.Name" />
@@ -79,13 +87,13 @@ else
             </p>
             <p class="actions">
                 <button type="submit">Include @Model.Includable.Count @(Model.Includable.Count == 1 ? "agent" : "agents") in @project.Name.Value</button>
-                <a class="button quiet" href="/?tab=agents">Not now</a>
+                <a class="button quiet" href="@Model.BackTo">Not now</a>
             </p>
         </form>
     }
     else if (Model.Found is { } chosen)
     {
-        <p>None of these can be added to @chosen.Name.Value, so there is nothing to do. <a href="/?tab=agents">Back to All Agents</a>.</p>
+        <p>None of these can be added to @chosen.Name.Value, so there is nothing to do. <a href="@Model.BackTo">@Model.BackWords</a>.</p>
     }
     else
     {

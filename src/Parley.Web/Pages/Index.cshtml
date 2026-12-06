@@ -679,6 +679,7 @@
                            whole names, which that page looks up again. *@
                         <form class="dlg-panel pick-agents" id="register-pick" role="tabpanel" aria-labelledby="register-tab-pick" method="get" action="/Projects/IncludeMany" data-pick-agents>
                             <input type="hidden" name="project" value="@into" />
+                            <input type="hidden" name="from" value="@Parley.Web.Pages.Projects.IncludeManyModel.FromAProject" />
                             <p class="dlg-lead">Pick an agent already on this machine: these are set up on @machine and are not in @into yet. Tick the ones to add.</p>
                             <div class="pick-tools" data-pick-tools hidden>
                                 <label class="check-all"><input type="checkbox" data-pick-every /> Select all</label>
@@ -703,7 +704,7 @@
                                         }
                                         else
                                         {
-                                            @* Two entries share this name, so the Add page could not tell which was meant: it is added
+                                            @* A name two entries share, or one that is not a name, so the Add page could not tell which was meant: it is added
                                                on its own, by its identity. *@
                                             <div class="pick-row pick-row-alone">
                                                 <a class="pick-one" href="/Projects/Enrol?project=@Uri.EscapeDataString(into)&amp;agent=@pick.Agent.Identity"
@@ -935,6 +936,8 @@
                     }
 
                     // The folder dialog. One level at a time from the console's own answer; every name drawn as text.
+                    // A path is drawn only as the console neutralised it (shown, shownFull, crumbs, a place's shown); the path
+                    // as it is goes only where it is asked for: data-full, the fetch and the field's value.
                     var list = folders.querySelector('[data-folder-list]');
                     var crumbs = folders.querySelector('[data-folder-crumbs]');
                     var placesList = folders.querySelector('[data-folder-places]');
@@ -944,7 +947,8 @@
                     var use = folders.querySelector('[data-folder-use]');
                     var icons = folders.querySelector('template[data-folder-icons]').content;
                     var lastKey = 'parley.folders.last';
-                    var target = null, opener = null, here = '', above = '', picked = null, places = null, asked = 0;
+                    var lastShownKey = 'parley.folders.last.shown';
+                    var target = null, opener = null, here = '', hereShown = '', trail = [], above = '', picked = null, pickedShown = '', places = null, asked = 0;
 
                     var icon = function (name) {
                         // A kind this page has no icon for is drawn as a folder rather than breaking the list.
@@ -952,12 +956,14 @@
                         return holder.firstElementChild.cloneNode(true);
                     };
                     var lastUsed = function () { try { return localStorage.getItem(lastKey) || ''; } catch (e) { return ''; } };
+                    var lastShown = function () { try { return localStorage.getItem(lastShownKey) || ''; } catch (e) { return ''; } };
                     var options = function () { return Array.prototype.slice.call(list.querySelectorAll('[role=option]')); };
                     var where = function () { return picked || here; };
+                    var whereShown = function () { return picked ? pickedShown : hereShown; };
                     var say = function (words) { status.textContent = words; status.hidden = !words; };
 
                     var footer = function () {
-                        chosen.textContent = where() || 'This computer';
+                        chosen.textContent = whereShown() || 'This computer';
                         use.disabled = !where();
                     };
 
@@ -968,6 +974,7 @@
                             each.tabIndex = on ? 0 : -1;
                         });
                         picked = option ? option.getAttribute('data-full') : null;
+                        pickedShown = option ? option.getAttribute('data-shown') || '' : '';
                         if (option && focus) { option.focus(); option.scrollIntoView({ block: 'nearest' }); }
                         footer();
                     };
@@ -976,14 +983,14 @@
                         placesList.replaceChildren();
                         var all = (places || []).slice();
                         var last = lastUsed();
-                        if (last) { all.push({ kind: 'last', name: 'Last used', path: last }); }
+                        if (last) { all.push({ kind: '@FolderPlaceKind.Last', name: 'Last used', path: last, shown: lastShown() }); }
                         var current = all.filter(function (place) { return place.path === here; })[0];
                         all.forEach(function (place) {
                             var li = document.createElement('li');
                             var button = document.createElement('button');
                             button.type = 'button';
                             button.className = 'fd-place';
-                            button.title = place.path || place.name;
+                            button.title = place.shown || place.name;
                             button.appendChild(icon(place.kind));
                             var name = document.createElement('span');
                             name.textContent = place.name;
@@ -1009,16 +1016,9 @@
                         crumbs.appendChild(top);
                         if (!here) { return; }
 
-                        // C:\a\b is C:\, then a, then b; /a/b is /, then a, then b.
-                        var sep = here.indexOf('\\') >= 0 || /^[A-Za-z]:/.test(here) ? '\\' : '/';
-                        var parts = here.split(/[\\/]/);
-                        var steps = [];
-                        var path = parts[0] === '' ? '/' : parts[0] + sep;
-                        steps.push({ name: parts[0] === '' ? '/' : parts[0], full: path });
-                        parts.slice(1).filter(function (part) { return part.length > 0; }).forEach(function (part) {
-                            path = path.charAt(path.length - 1) === sep ? path + part : path + sep + part;
-                            steps.push({ name: part, full: path });
-                        });
+                        // The console's steps, root first (C:\a\b is C:, then a, then b): each name neutralised to draw,
+                        // each folder as it is to ask for. A path it could not list is one step, as typed and neutralised.
+                        var steps = trail.length ? trail : [{ name: hereShown, full: here }];
                         steps.forEach(function (step, i) {
                             var gap = document.createElement('span');
                             gap.className = 'sep';
@@ -1045,17 +1045,21 @@
 
                     var draw = function (d) {
                         here = d.path || '';
+                        hereShown = d.shown || '';
+                        trail = d.crumbs || [];
                         above = d.parent || '';
                         picked = null;
+                        pickedShown = '';
                         if (d.places) { places = d.places; }
                         up.disabled = !here;
                         list.replaceChildren();
-                        list.setAttribute('aria-label', here ? 'Folders in ' + (here.split(/[\\/]/).filter(Boolean).pop() || here) : 'Drives');
+                        list.setAttribute('aria-label', here ? 'Folders in ' + (trail.length ? trail[trail.length - 1].name : hereShown) : 'Drives');
                         (d.folders || []).forEach(function (f) {
                             var li = document.createElement('li');
                             li.setAttribute('role', 'option');
                             li.setAttribute('aria-selected', 'false');
                             li.setAttribute('data-full', f.full);
+                            li.setAttribute('data-shown', f.shownFull);
                             li.tabIndex = -1;
                             var mark = document.createElement('span');
                             mark.className = 'fd-icon';
@@ -1064,7 +1068,7 @@
                             var name = document.createElement('span');
                             name.className = 'fd-name';
                             name.textContent = f.name;
-                            name.title = f.full;
+                            name.title = f.shownFull;
                             li.appendChild(name);
                             if (f.repo) {
                                 var chip = document.createElement('span');
@@ -1137,7 +1141,7 @@
                         if (!path || !target) { return; }
                         target.value = path;
                         target.dispatchEvent(new Event('input', { bubbles: true }));
-                        try { localStorage.setItem(lastKey, path); } catch (e) { }
+                        try { localStorage.setItem(lastKey, path); localStorage.setItem(lastShownKey, whereShown()); } catch (e) { }
                         if (target.id === 'register-workspace') {
                             var role = document.getElementById('register-role');
                             var name = path.split(/[\\/]/).filter(Boolean).pop() || '';

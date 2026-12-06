@@ -28,8 +28,12 @@ namespace Parley.Web.Pages.Conversations;
 /// <param name="directory">The projects and their brokers.</param>
 public sealed class MediaModel(BrokerDirectory directory) : PageModel
 {
-    /// <summary>The policy an image is served under: nothing in it loads, runs or frames anything.</summary>
-    internal const string ImagePolicy = "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; sandbox";
+    /// <summary>The policy an image is served under: nothing in it loads, runs or frames anything, and nothing frames it.</summary>
+    /// <remarks>
+    /// It replaces the console's own policy for the response, so it says <c>frame-ancestors 'none'</c> itself rather than
+    /// leaving that to <c>X-Frame-Options</c> alone. A download (the Document page's attachments) is served under it too.
+    /// </remarks>
+    internal const string ImagePolicy = "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; frame-ancestors 'none'; sandbox";
 
     /// <summary>Which project.</summary>
     [BindProperty(SupportsGet = true)]
