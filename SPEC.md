@@ -1157,8 +1157,8 @@ Request from the person in each conversation where that agent has questions wait
 listing them by exchange, and the words are fixed and shown to the person before they send them. It
 is an ordinary Request, so the agent answers it, and a question the agent judges settled it names in
 `settles` as above. The surface closes nothing and reads nothing from the reply; the facilitator's
-questions are not asked about, since it receives nobody's work, nor are to-dos (§5.3), which only the
-person marks done. An agent whose earlier ask is still
+questions are not asked about, since it receives nobody's work, nor are to-dos (§5.3): a to-do is a
+step for the person to take, not a question a later message could have answered. An agent whose earlier ask is still
 open is not asked again, unless a question has arrived since that the earlier ask did not list. The
 surface then shows where each answer stands, read from the conversation, either for each agent asked
 (waiting for its reply, asked something back, replied, or not sent, with how many of its questions are

@@ -154,8 +154,8 @@ public static class StillOpen
     /// <b>One implementation for every surface</b> (owner, 2026-11-06), so the console and the terminal ask the same agents
     /// the same thing. What is asked about is read from the broker here, never from what a surface last drew, so a screen
     /// left open cannot ask about a question already closed. Parley's own questions are left out: the facilitator receives
-    /// nobody's work. So are to-dos (owner, exchange #152): the person, never the agent, marks a to-do done, so there is
-    /// nothing for the agent to settle.
+    /// nobody's work. So are to-dos (owner, exchange #152): a to-do is a step for the person to take, not a question a
+    /// later message could have answered, so asking the agent about it would only ask it to repeat itself.
     /// </para>
     /// <para>
     /// <b>A second press does not ask twice.</b> An agent is asked again only once it has replied, or when a question has

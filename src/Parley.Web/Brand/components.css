@@ -3642,7 +3642,7 @@ dialog.fv::backdrop { background: var(--md-ext-scrim); }
 .inbox-grid .ig-project { display: none; }
 .inbox-grid .dgrid-line > * { overflow-wrap: normal; }
 .inbox-grid .exchange-ref { font-weight: 600; }
-.inbox-grid + .exchange-panel, .inbox-grid .exchange-panel { margin: 0; padding: 0.6rem 1.1rem 1rem; background: var(--quiet-wash); border-top: 1px solid var(--rule); }
+.inbox-grid .exchange-panel { margin: 0; padding: 0.6rem 1.1rem 1rem; background: var(--quiet-wash); border-top: 1px solid var(--rule); }
 
 /* Status: calm chips. Nothing about what is waiting is an error, so nothing is in the error colour. */
 .ig-chip {

@@ -122,8 +122,9 @@ public sealed class InboxModel(
     /// <returns>The mark, or <see langword="null"/> when it was not asked about.</returns>
     public StillOpenMark? MarkOf(string project, long exchange) => StillOpen.MarkFor(Asked, project, exchange);
 
-    /// <summary>The Status of a to-do handed to the person.</summary>
-    public const string ToDo = "To do";
+    /// <summary>The Status of a to-do handed to the person: <see cref="ResultTodos.Tag"/>, the one word for it, with a capital.</summary>
+    public static string ToDo { get; } =
+        string.Concat(ResultTodos.Tag[..1].ToUpperInvariant(), ResultTodos.Tag[1..]);
 
     /// <summary>The Status of a Request the person owes a Result for.</summary>
     public const string OwesAResult = "Owes a result";
@@ -132,31 +133,24 @@ public sealed class InboxModel(
     public const string AskedYou = "Asked you";
 
     /// <summary>The most of a message one row of the list shows under its line.</summary>
-    internal const int SaysLongest = 200;
+    internal const int GlimpseLongest = 200;
 
     /// <summary>The start of what a message says, on one line, for its row of the list.</summary>
     /// <param name="message">The message.</param>
-    /// <returns>Its words with every unprintable character and run of white space one space, cut at <see cref="SaysLongest"/>.</returns>
+    /// <returns>Its words with every unprintable character and run of white space one space, cut at <see cref="GlimpseLongest"/>.</returns>
     /// <remarks>
     /// Another participant's words, so neutralised before they are drawn (owner, exchange #152, a line under each row; the
     /// stylesheet cuts it to the row's width). Razor encodes them as it does every peer's words. Cut on a whole character, so
     /// half a surrogate pair is never drawn.
     /// </remarks>
-    public static string Says(Message message)
+    public static string Glimpse(Message message)
     {
         ArgumentNullException.ThrowIfNull(message);
 
         var words = string.Join(' ', PlacedText.Neutralised(PayloadShape.Spoken(message.PayloadJson))
             .Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
 
-        if (words.Length <= SaysLongest)
-        {
-            return words;
-        }
-
-        var cut = char.IsHighSurrogate(words[SaysLongest - 1]) ? SaysLongest - 1 : SaysLongest;
-
-        return words[..cut] + "…";
+        return words.Length <= GlimpseLongest ? words : HistoryText.Cut(words, GlimpseLongest) + "…";
     }
 
     /// <summary>Who is here.</summary>
