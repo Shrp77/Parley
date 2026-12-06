@@ -205,8 +205,7 @@ more than one, could not be listed, the graph says so in one line and does not r
 
 ### The Inbox
 
-The Inbox has three views. A row under *In flight* or *Closed* opens its conversation; a row
-under *Waiting on you* opens in place.
+The Inbox has three views. Every row opens in place, and each has a link to its conversation.
 
 - **Waiting on you** is what agents asked you, as a grid: one row per item, with its number, who
   sent it, the conversation, when it came and its status, then the start of what it says underneath.
@@ -242,7 +241,8 @@ Only the agent closes its own questions. Your to-dos are not included: you mark 
 While the agents think about it, each item they were asked about says *Asked if still open*. The ones
 they close leave the list. The ones still open say *Still open*, and the Reply column links to what
 the agent said, which opens under the row. A line above the list counts them, for example "3 of 7
-closed. 4 still need you." Close it with its x.
+closed. 4 still need you." Close it with its x. If you close an ask yourself before the agent
+answers, its items lose their marks and the line stops counting it, since the agent said nothing.
 
 ### Reading a conversation
 

@@ -1161,10 +1161,11 @@ questions are not asked about, since it receives nobody's work, nor are to-dos (
 step for the person to take, not a question a later message could have answered. An agent whose earlier ask is still
 open is not asked again, unless a question has arrived since that the earlier ask did not list. The
 surface then shows where each answer stands, read from the conversation, either for each agent asked
-(waiting for its reply, asked something back, replied, or not sent, with how many of its questions are
-closed) or on each question it listed, beside what waits on the person: asked, until the agent has
-replied, then still open, with the reply to read. A question the reply settled has closed and leaves
-what waits on the person.
+(waiting for its reply, asked something back, replied, closed without its reply, or not sent, with how
+many of its questions are closed) or on each question it listed, beside what waits on the person: asked,
+until the agent has replied, then still open, with the reply to read. A question the reply settled has
+closed and leaves what waits on the person. An ask closed without the agent's reply, by the person or with
+its conversation, says nothing of its questions.
 
 **A surface's count of what waits on the person counts these questions**: every open exchange an
 agent is waiting on the person for, from the wait-for graph (§10.2 `waiting()`), not the mail not yet
