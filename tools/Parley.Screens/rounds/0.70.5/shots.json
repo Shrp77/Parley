@@ -1,6 +1,7 @@
 // The site's shot list for Parley 0.70.5 (screens-spec-0.70.5.md, exchange #157), as pages and the clicks before each capture.
 // Paths may name {project}, {agent:role} and {exchange:label} from scenario.json.
 // Ask which are still open is pressed last: what it sends shows in every later page of the same console.
+// The gift-cards shot waits 2 seconds for its thumbnail to load, and the graph shot 4 seconds for the panel's first read (#158).
 {
   "theme": "dark",
   "scale": 1,
