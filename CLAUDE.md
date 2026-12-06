@@ -10,7 +10,7 @@ Read `SPEC.md` before changing protocol behaviour. Open design questions live in
 
 ## State
 
-- Version 0.70.6, protocol 0.26, schema 13. Nothing has been released, but **live stores hold work
+- Version 0.70.7, protocol 0.26, schema 13. Nothing has been released, but **live stores hold work
   in flight and are kept**: schema 1 is fixed (`SchemaOneIsFrozenTests` pins what
   `001_initial.sql` creates), and every schema change is a new migration, `002_…` onwards, that
   upgrades a store in place and keeps its rows. A new build is installed with `install.ps1 -Force
@@ -19,6 +19,10 @@ Read `SPEC.md` before changing protocol behaviour. Open design questions live in
   compatibility caveats.
 - Features 019–026, 028–032 and 034–048 are merged (035–041 together in #106, 042 and 043 together in #115, 044 in #120,
   045 in #121, 034 in #122, 046 in #125, 047 in #124, 048 in #128).
+- Another device browses only what Settings allows (exchange 119): the console's folder dialog, a folder searched for
+  repositories and one typed repository are held to `webUi.folderBrowsing` in `settings.json` (anywhere, only inside listed
+  folders, or not at all) for any request that is not a loopback name from a loopback address with no forwarder's header
+  (`FolderLimit`). This machine is never limited, and from another device the limit only narrows.
 - Feature 035, Material 3 across the web console, is merged: `specs/035-material-3-web-ui/`, with its audit
   of every page and control in `audit.md`.
   Feature 027, session-owned delivery, is not committed yet; its plan predates the rule above and must move its schema

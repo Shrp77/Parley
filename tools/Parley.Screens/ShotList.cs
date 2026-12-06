@@ -101,6 +101,10 @@ internal sealed record ShotList(string Theme, int Scale, int MaximumBytes, IRead
 /// </param>
 /// <param name="Actions">What to do on the page before the capture, in order.</param>
 /// <param name="Theme">This shot's theme, <c>dark</c> or <c>light</c>, when it differs from the list's; null for the list's.</param>
+/// <param name="Headers">
+/// Further request headers for every request the shot's page makes, such as <c>"X-Forwarded-For"</c>, which makes the
+/// console treat the browser as another device (a phone through Tailscale) rather than this machine.
+/// </param>
 internal sealed record Shot(
     string File,
     int Width,
@@ -110,7 +114,8 @@ internal sealed record Shot(
     bool Graph = false,
     IReadOnlyDictionary<string, string>? Storage = null,
     IReadOnlyList<ShotAction>? Actions = null,
-    string? Theme = null)
+    string? Theme = null,
+    IReadOnlyDictionary<string, string>? Headers = null)
 {
     /// <summary>The theme this shot is taken in.</summary>
     /// <param name="list">The list it belongs to.</param>

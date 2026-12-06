@@ -9,7 +9,8 @@ you are away from your desk, check what your agents are working on, and answer a
 them asked you, without opening the computer to the internet.
 
 This page takes you from nothing installed to the console open on your phone. It takes about
-fifteen minutes. You do six things:
+fifteen minutes. You do six things, and a seventh if you want to choose which folders your phone
+can see:
 
 1. Install Tailscale on the Parley computer and on your phone.
 2. Turn on HTTPS for your tailnet.
@@ -17,6 +18,7 @@ fifteen minutes. You do six things:
 4. Tell Tailscale to pass that name on to the console.
 5. Tell Parley the name is yours.
 6. Open the name on your phone.
+7. Optionally, choose which folders your phone can see when you add a repository.
 
 Step 5 is the one people miss. Until Parley knows the name, every page answers **400 Bad Request**.
 
@@ -155,6 +157,40 @@ for you. A green dot beside **human-user** at the top means you have taken your 
 
 Add it to your home screen, and next time it is one tap.
 
+## 7. Choose which folders your phone can see
+
+When you add a repository, the console's **Browse** button shows the folders on the Parley
+computer. From your phone or tablet, it shows only the folders you allow. On the computer itself,
+opened at `http://127.0.0.1:5280`, it always shows everything. If you open the console on the
+computer by its Tailscale name instead (a bookmark, say), it counts as another device too.
+
+Open **Settings** and find **Folder browsing from other devices**. A banner at the top says where
+you are: *You're on another device* on your phone, or *You're on* the computer's name when you are
+at the computer. Then pick one of three:
+
+| Choice | What your phone sees |
+|---|---|
+| **Anywhere** on the computer | Every drive and folder. |
+| **Only inside these folders** (the default) | Only the folders in the list, and the folders inside them. Browse starts there and cannot go above them. Until you change it, the list is the folder holding the repositories you have already added. Your phone can add a repository inside that folder, but not the folder itself, because that would move the list up a level. |
+| **Not at all** | No Browse button and no searching a folder for repositories. You type one repository's whole path instead, and it must still be inside the folders in the list. |
+
+Press **Save**.
+
+From your phone you can only **narrow** this: pick a smaller choice, or remove a folder with its
+**×**. To allow more, or to add a folder, sit at the Parley computer and change it there. That
+way, someone else on your tailnet who reaches the console cannot widen what the folder dialog shows.
+They can still do anything else you can do in the console (see *Keep it private* below).
+
+Your choice is kept in `settings.json`, beside your names, under `"folderBrowsing"`. Change it in
+Settings rather than by hand. If Parley can't read the `"folderBrowsing"` part, your phone is
+shown no folders at all, and can add no repository, until you save the setting again at the computer. If the whole file is broken (it is not
+valid JSON, for example), Settings can't save it either: open `settings.json` in a text editor and
+fix it, or ask for help.
+
+An SSH tunnel counts as being at the computer when your browser opens it as `localhost` or
+`127.0.0.1`, because then it arrives the same way. Anything you open by your Tailscale name counts
+as another device, however it is passed on.
+
 ## If it doesn't work
 
 | What you see | Why, and what to do |
@@ -164,6 +200,8 @@ Add it to your home screen, and next time it is one tap.
 | The broker's log says a name **was left out** | That entry is not a whole name: it has a `*`, an IP address, a port or `https://` in it. Write the full name, as in step 3. |
 | A certificate warning, or the page never loads on the first visit | HTTPS is not on for your tailnet. Do step 2, then run the command in step 4 again. |
 | The page can't be found or times out | Tailscale is off on your phone, or the phone is signed in to a different account. Open the Tailscale app, switch it on, and check that the computer appears in its list. |
+| *Limited to the folders set in Settings*, or a folder is refused | Your phone may browse only the folders you allowed in step 7. Pick one from the list, or add the folder in Settings at the computer. If the refused folder is the one holding your repositories, add it at the computer. |
+| Browse on your phone shows no folders at all | No folder can be shown. Until you save a list, the list is the folder holding the repositories you have added. So there is none when no repository is added yet, when your repositories share no folder but a drive (or `/`) or are on different drives, when one of them leads off the computer or is in a folder this account can't open, or when that folder itself is gone. With a list saved, there is none when every folder in it is gone, can't be opened (a network share, for example) or was removed. Add a folder in Settings at the computer. |
 | It worked, then stopped | The Parley computer is asleep or off, or the broker isn't running. On the computer, `parley autostart status` says whether the broker is set up to start. |
 
 ## Keep it private

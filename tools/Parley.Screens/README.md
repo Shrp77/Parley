@@ -122,6 +122,11 @@ then lists steps in order. Each step is one act a broker understands:
 An agent's `started` is `node` (its node started it, so it can be stopped and given turns), `outside` (opened
 outside Parley) or `gone` (registered, then gone). Its optional `model` is the model its messages say wrote them.
 
+An optional `settings` is the deployment's `settings.json`, written into the temporary root before the console
+starts. `{ "webUi": { "folderBrowsing": { "allow": "inside", "folders": [ "C:/src" ] } } }` limits which folders
+another device may browse. Folders named there must be on the machine taking the round, so a round that names a
+person's own folders stays out of `rounds/`.
+
 Only a request or a propose step takes a `label`, and later steps and shots use it to name what that step made.
 Files a step places must be inside the round's folder.
 
@@ -141,6 +146,8 @@ It can also have:
 - `storage` for other choices a person's browser keeps. `{ "parley.nav": "collapsed" }` folds the navigation
   rail and `{ "parley-convo-composer": "closed" }` folds a conversation's message box. Prefer this to clicking a
   toggle, which flips whatever state the page starts in.
+- `headers` sent with every request the page makes. `{ "X-Forwarded-For": "100.64.0.7" }` makes the console treat
+  the browser as another device, such as a phone through Tailscale, rather than the machine itself.
 - `actions` done before the capture, in order: `click`, `wait`, `scroll` (a selector, or `top`), `hide` (a
   selector to hide), `pause` (milliseconds), or `type` (a selector) with `text`, typed into it key by key, as into a
   filter. Selectors are Playwright's: CSS, `text=...` and the others.

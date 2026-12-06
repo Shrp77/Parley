@@ -111,6 +111,11 @@ if (only is not null && only.Except(shots.Shots.Select(s => s.File), StringCompa
 // inherits this environment.
 var root = Deployment.CreateRoot();
 
+if (scenario.Settings is { } settings)
+{
+    File.WriteAllText(Path.Combine(root, "settings.json"), settings.ToJsonString());
+}
+
 using var stop = new CancellationTokenSource();
 Console.CancelKeyPress += (_, e) =>
 {

@@ -117,7 +117,8 @@ Open a project and its own pages appear under its name:
 **Settings** at the foot of the menu (under *More* on a phone) is Parley's own. It holds the console's theme (light, dark
 or the system's), its colors (one of the ready-made palettes, or your own from a color you pick)
 and density, kept in this browser only. It also holds how many days the Inbox's
-*Closed* view covers, which the terminal reads too.
+*Closed* view covers, which the terminal reads too. And it holds which folders a phone or tablet may browse when you add a repository from it (see
+[Opening the web console from your phone or tablet](remote-access.md#7-choose-which-folders-your-phone-can-see)).
 
 **The bell** at the top tells you when something needs you.
 
@@ -406,7 +407,9 @@ nothing on the screen is lost.
 
 From a project's agents pane you can **add an agent**. Pick one this machine has already
 enrolled, or choose a repository on this machine to enrol it first. All of it is shown before any of
-it happens, because the last step runs a process on your machine.
+it happens, because the last step runs a process on your machine. From a phone or tablet, Browse
+shows only the folders allowed in Settings (see
+[Choose which folders your phone can see](remote-access.md#7-choose-which-folders-your-phone-can-see)).
 
 Enrolling a repository happens once per machine. The repository's `.mcp.json` gets one plain
 `parley` entry and an identifier, and only if it has none. Its `CLAUDE.md` gains a section about

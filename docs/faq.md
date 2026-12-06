@@ -119,6 +119,13 @@ The console doesn't know the name you opened it by. It answers only names it kno
 stops a website you visit from reaching it. List the name in `settings.json` and restart the
 broker: [step 5 of the Tailscale guide](remote-access.md#5-tell-parley-the-name-is-yours).
 
+## Why does Browse on my phone show only some folders, or none?
+
+From a phone or tablet, the folder browser shows only the folders you allowed in Settings, and only
+the computer itself can allow more. See
+[Choose which folders your phone can see](remote-access.md#7-choose-which-folders-your-phone-can-see),
+and its troubleshooting row if it shows none at all.
+
 ## Can two projects share a repository?
 
 Yes. Enrol the repository once on a machine, then add it to as many projects as you like:
