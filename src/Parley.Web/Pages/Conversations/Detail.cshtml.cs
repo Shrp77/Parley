@@ -357,8 +357,8 @@ public sealed class DetailModel(BrokerDirectory directory, SeatBook seats, Parle
     /// </remarks>
     public bool OpenedByAnAgent(long exchangeId) =>
         Messages.FirstOrDefault(m => m.ExchangeId == exchangeId) is { Type: MessageType.Request } opened
-        && opened.To.Role == "human-user"
-        && opened.From.Role != "human-user";
+        && PersonSeat.Is(opened.To)
+        && !PersonSeat.Is(opened.From);
 
     /// <summary>The outcome the person chose, when their words close an agent's Request as well as answer it.</summary>
     /// <remarks>Empty means a reply that leaves it open, which is a Clarify (SPEC.md 5.6).</remarks>
