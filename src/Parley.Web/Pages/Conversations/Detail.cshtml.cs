@@ -312,35 +312,43 @@ public sealed class DetailModel(BrokerDirectory directory, SeatBook seats, Parle
     [BindProperty, FromForm]
     public string? Outcome { get; set; }
 
-    /// <summary>The exchange the person is closing without answering.</summary>
+    /// <summary>The agent's Request the person marks done with one press.</summary>
     [BindProperty, FromForm]
-    public long Closing { get; set; }
+    public long Finishing { get; set; }
 
-    /// <summary>Closes one Request waiting on the person, without answering it (SPEC.md 10.2, <c>close_request</c>).</summary>
+    /// <summary>Sends the Done Result, with no words, on one agent's Request waiting on the person (SPEC.md §5.3).</summary>
     /// <returns>The page, saying what happened.</returns>
-    public async Task<IActionResult> OnPostCloseRequestAsync()
+    /// <remarks>
+    /// <b>Mark as done, not Close without answering</b> (owner, exchanges #133 and #144): the person did what was asked, and
+    /// the Inbox's Done already says so with no words. It is the person's own Result, through the seat, so the broker checks
+    /// the exchange is theirs to answer; closing without answering stays on All Agents' Held-up work.
+    /// </remarks>
+    public async Task<IActionResult> OnPostMarkDoneAsync()
     {
         if (directory.Find(Project) is not { } project)
         {
             return RedirectToPage("/Index");
         }
 
-        var read = await BrokerDirectory.ReadAsync(async () =>
-            await new BrokerClient(directory.ClientFor(project))
-                .CloseRequestAsync(Closing, cancellationToken: HttpContext.RequestAborted)
-                .ConfigureAwait(false)).ConfigureAwait(false);
+        var token = HttpContext.RequestAborted;
+        var seated = await PersonSeats.EnsureAsync(seats, directory, project, token).ConfigureAwait(false);
 
-        if (read is { Reachable: true, Value: true })
+        if (seated.Hold is not { } hold)
         {
-            seats.Held(project.Name.Value)?.Forget(Closing);
+            SendProblem = $"Nothing was marked done: {seated.Problem}";
+
+            await OnGetAsync().ConfigureAwait(false);
+
+            return Page();
         }
 
-        var said = !read.Reachable
-            ? read.Problem ?? "Its broker did not answer."
-            : read.Value ? "Closed, and they have been told." : "That request is not open, so nothing changed.";
+        var answered = await new SeatVoice(directory.AgentsFor(project), hold.Seat)
+            .ResultAsync(hold, Finishing, [(PayloadShape.WholeRequest, string.Empty, SeatVoice.MayGoWithoutWords)], token)
+            .ConfigureAwait(false);
 
-        Sent = [("Close", said)];
-        Tell(project.Name.Value, "Close", said);
+        Sent = [("Done", answered.Says)];
+        // The flag, not the words: a Result that went says "Sent, and…", which Tell's match on "Sent." reads as refused.
+        notices.Add(project.Name.Value, Id, "Done", answered.Says, answered.Closed);
 
         await OnGetAsync().ConfigureAwait(false);
 
@@ -691,7 +699,10 @@ public sealed class DetailModel(BrokerDirectory directory, SeatBook seats, Parle
 
         var hasFiles = Attachments.Count > 0 || Attached.Count > 0;
 
-        if ((ReplyTo is null && Targets.Count == 0) || (string.IsNullOrWhiteSpace(Says) && !hasFiles))
+        // Done alone may go with no words, as in the Inbox (SeatVoice.MayGoWithoutWords); everything else needs some.
+        var doneWithoutWords = ReplyTo is not null && Outcome == SeatVoice.MayGoWithoutWords;
+
+        if ((ReplyTo is null && Targets.Count == 0) || (string.IsNullOrWhiteSpace(Says) && !hasFiles && !doneWithoutWords))
         {
             SendProblem = ReplyTo is null && Targets.Count == 0
                 ? "Nobody was picked, so nothing was sent."

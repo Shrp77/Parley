@@ -192,10 +192,16 @@ else
                         <p class="reply-line">
                             <strong>Waiting on you</strong>
                             <button type="button" class="reply-to" data-exchange="@waiting.ExchangeId" data-agent="@waiting.From.Value" data-request="@(waiting.Type == Parley.Core.MessageType.Request ? "1" : "0")">Reply to this</button>
-                            @* A button rather than a form here: a form carries an antiforgery token that differs at every
+                            @* One press sends the Done Result with no words, as the Inbox's Done does (owner, exchanges #133 and
+                               #144). Only on an agent's Request: on the person's own, where the agent asked back, only that
+                               agent sends the Result. Closing without answering is on All Agents' Held-up work alone.
+                               A button rather than a form here: a form carries an antiforgery token that differs at every
                                render, and this region is compared by digest, so it would be replaced every few seconds. The
                                form it submits sits outside the region. *@
-                            <button type="button" class="close-request quiet" data-exchange="@waiting.ExchangeId">Close without answering</button>
+                            @if (waiting.Type == Parley.Core.MessageType.Request)
+                            {
+                                <button type="button" class="mark-done quiet" data-exchange="@waiting.ExchangeId">Mark as done</button>
+                            }
                         </p>
                     }
                     @if (Model.SettledBy(message) is { Length: > 0 } settled)

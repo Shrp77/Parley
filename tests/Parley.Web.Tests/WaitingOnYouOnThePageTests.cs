@@ -75,6 +75,10 @@ public sealed class WaitingOnYouOnThePageTests
             ScriptSource.Code(page, "button.reply-to"),
             StringComparison.Ordinal);
         Assert.DoesNotContain("hasAttribute(\"data-request\")", page, StringComparison.Ordinal);
+
+        // Mark as done is the person's Result, which only the receiver of a Request sends: not on their own Request.
+        Assert.DoesNotContain("class=\"mark-done quiet\" data-exchange=\"5\"", page, StringComparison.Ordinal);
+        Assert.Contains("class=\"mark-done quiet\" data-exchange=\"1\"", page, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -88,9 +92,10 @@ public sealed class WaitingOnYouOnThePageTests
         // On the message, so the person stays in the conversation. Three questions to the person; the fourth is not theirs.
         Assert.Equal(3, System.Text.RegularExpressions.Regex.Count(page, "class=\"reply-to\""));
         Assert.Contains("data-exchange=\"1\" data-agent=\"" + Orders + "\" data-request=\"1\"", page, StringComparison.Ordinal);
-        Assert.Equal(3, System.Text.RegularExpressions.Regex.Count(page, "class=\"close-request quiet\""));
-        Assert.Contains("class=\"close-request quiet\" data-exchange=\"3\"", page, StringComparison.Ordinal);
-        Assert.DoesNotContain("class=\"close-request quiet\" data-exchange=\"4\"", page, StringComparison.Ordinal);
+        Assert.Equal(3, System.Text.RegularExpressions.Regex.Count(page, "class=\"mark-done quiet\""));
+        Assert.Contains("class=\"mark-done quiet\" data-exchange=\"3\">Mark as done</button>", page, StringComparison.Ordinal);
+        Assert.DoesNotContain("class=\"mark-done quiet\" data-exchange=\"4\"", page, StringComparison.Ordinal);
+        Assert.DoesNotContain("Close without answering", page, StringComparison.Ordinal);
 
         // A form in the followed region would carry a new antiforgery token at each render, change the region's digest
         // and have it replaced every few seconds, which moves the reader.

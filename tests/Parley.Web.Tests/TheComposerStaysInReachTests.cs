@@ -63,7 +63,7 @@ public sealed partial class TheComposerStaysInReachTests
     {
         var page = await PageAsync();
 
-        Assert.Contains("id=\"close-request\"", page, StringComparison.Ordinal);
+        Assert.Contains("id=\"mark-done\"", page, StringComparison.Ordinal);
         Assert.Contains("form[hidden] { display: none; }", page, StringComparison.Ordinal);
     }
 
