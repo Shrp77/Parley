@@ -131,6 +131,9 @@ public sealed class RoadmapBroker : HttpMessageHandler
     /// <summary>Every Clarify sent as the person.</summary>
     public List<Wire.ClarifyRequest> Clarified { get; } = [];
 
+    /// <summary>Every Request a person closed without answering. Each one taken closes its exchange, as the broker does.</summary>
+    public List<Wire.CloseRequestRequest> ClosedUnanswered { get; } = [];
+
     /// <summary>Every stop a person asked for.</summary>
     public List<Wire.StopRequest> Stopped { get; } = [];
 
@@ -358,6 +361,20 @@ public sealed class RoadmapBroker : HttpMessageHandler
         }
     }
 
+    private Wire.DidItReply ClosedWithoutAnswer(Wire.CloseRequestRequest close)
+    {
+        ClosedUnanswered.Add(close);
+
+        var open = Edges.RemoveAll(edge => edge.ExchangeId == close.ExchangeId) > 0;
+
+        foreach (var exchange in ExportExchanges.Where(exchange => exchange.ExchangeId == close.ExchangeId))
+        {
+            exchange.State = Wire.ExchangeState.Closed;
+        }
+
+        return new Wire.DidItReply { Changed = open };
+    }
+
     /// <inheritdoc/>
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
@@ -482,6 +499,7 @@ public sealed class RoadmapBroker : HttpMessageHandler
                 "/parley.v1.Agents/Waiting" when Seats => new Wire.Notice { MessagesWaiting = MessagesWaiting },
                 "/parley.v1.Agents/Result" when Seats => new Wire.SayReply { Ok = true, MessageId = 900 },
                 "/parley.v1.Agents/Clarify" when Seats => new Wire.SayReply { Ok = true, MessageId = 901 },
+                "/parley.v1.Operators/CloseRequest" => ClosedWithoutAnswer(Wire.CloseRequestRequest.Parser.ParseFrom(payload)),
                 "/parley.v1.Operators/DescribeFlags" => new Wire.FlagsReply { Flags = { Flags } },
                 "/parley.v1.Operators/LocateExchange" => new Wire.LocateExchangeReply
                 {

@@ -6,12 +6,12 @@ namespace Parley.Web.Tests;
 public sealed partial class TheInboxKeepsItsServerGuardsTests
 {
     [Theory]
-    [InlineData("Result", "t-20-request")]
-    [InlineData("Clarify", "c-20")]
+    [InlineData("Result", "r-20")]
+    [InlineData("Clarify", "r-20")]
     public async Task Files_kept_from_a_refused_answer_go_back_only_into_the_box_they_were_sent_from(string handler, string box)
     {
-        // A row has two boxes, the Result's and the Clarify's, and each takes files. Without the form compared, the file kept
-        // from a refused Result came back in the Clarify box as well, one press from being named in a question instead.
+        // A row had two boxes, the Result's and the Clarify's, and the file kept from a refused Result came back in both. A
+        // row has one box now (owner, exchange #133), and the file comes back once, in it, whichever button was pressed.
         using var console = new TwoProjects();
 
         Asked(console.Alpha, "alpha", 20, Orders, "What alpha was asked.");
@@ -30,7 +30,6 @@ public sealed partial class TheInboxKeepsItsServerGuardsTests
             { new StringContent("request"), "Ids" },
             { new StringContent("Words"), "Texts" },
             { new StringContent("blocked:conflict"), "Verdicts" },
-            { new StringContent("A question"), "Clarification" },
             { new StringContent("alphas-screen.png"), "Attached" },
         };
 

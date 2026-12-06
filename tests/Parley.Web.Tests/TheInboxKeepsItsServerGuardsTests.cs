@@ -305,7 +305,6 @@ public sealed partial class TheInboxKeepsItsServerGuardsTests
             { new StringContent("request"), "Ids" },
             { new StringContent("Words for alpha alone"), "Texts" },
             { new StringContent("blocked:conflict"), "Verdicts" },
-            { new StringContent("A question for alpha alone"), "Clarification" },
             { new StringContent("alphas-screen.png"), "Attached" },
         };
 
@@ -319,7 +318,8 @@ public sealed partial class TheInboxKeepsItsServerGuardsTests
         var rows = after.Split("<details class=\"dgrid-row\" role=\"row\"");
         var alpha = Assert.Single(rows, row => row.Contains("What alpha was asked.", StringComparison.Ordinal));
         var beta = Assert.Single(rows, row => row.Contains("What beta was asked.", StringComparison.Ordinal));
-        var words = handler == "Result" ? "Words for alpha alone" : "A question for alpha alone";
+        // One box a row (owner, exchange #133), so the same words come back whichever button was pressed.
+        const string words = "Words for alpha alone";
 
         // Alpha's row comes back open with everything the person had put in it.
         Assert.StartsWith(" open=\"open\"", alpha, StringComparison.Ordinal);

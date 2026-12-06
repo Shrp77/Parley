@@ -43,8 +43,8 @@ public sealed class InboxTests
     {
         // By reading the page rather than driving it: no console here holds a live seat with work owed. The boxes used to
         // come back empty, so a reply over the limit lost everything typed. Conversations/Detail and the terminal keep it.
-        Assert.Contains("Model.KeptText(projectName, item.Message.ExchangeId, id),", Page, StringComparison.Ordinal);
-        Assert.Contains("Model.Kept(projectName, item.Message.ExchangeId) ? Model.Clarification : null,", Page, StringComparison.Ordinal);
+        // One box a row (owner, exchange #133), so one set of words goes back, whichever button was pressed.
+        Assert.Contains("Model.KeptWords(projectName, exchange),", Page, StringComparison.Ordinal);
         Assert.Contains(">@Model.Value</textarea>", File.ReadAllText(RepositoryPath("src/Parley.Web/Pages/Shared/_Composer.cshtml")), StringComparison.Ordinal);
         Assert.Contains("open=\"@Model.Kept(projectName, item.Message.ExchangeId)\"", Page, StringComparison.Ordinal);
         // Off the send's flag: its words were matched once, and a Result that went ("Sent, and…") read as refused.

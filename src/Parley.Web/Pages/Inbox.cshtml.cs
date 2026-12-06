@@ -69,8 +69,46 @@ public sealed class InboxModel(
             await PersonSeats.EnsureAsync(seats, directory, HttpContext.RequestAborted).ConfigureAwait(false);
         }
 
+        _answering = context.HandlerMethod?.MethodInfo.Name is nameof(OnPostResultAsync) or nameof(OnPostClarifyAsync);
+
         await next().ConfigureAwait(false);
+
+        if (_answering)
+        {
+            // Before the page is written, so the headers go with it.
+            Response.Headers[SentHeader] = _refused ? "0" : "1";
+            Response.Headers[OutcomeHeader] = Uri.EscapeDataString(Outcome ?? string.Empty);
+        }
     }
+
+    /// <summary>The header a reply's answer carries: <c>1</c> when its words went, <c>0</c> when they did not.</summary>
+    /// <remarks>
+    /// <b>A reply shows as sending until it lands</b> (owner, exchange 139). The page's script sends the one box with
+    /// <c>fetch</c> and reads this, never the page's words, to know whether to let the box go or to unlock it with the
+    /// words kept. A page that is drawn with no script never reads it.
+    /// </remarks>
+    public const string SentHeader = "Parley-Sent";
+
+    /// <summary>The header carrying what the page says became of the send, escaped as a URI component.</summary>
+    /// <remarks>Escaped, because a header holds only ASCII and the console's sentences do not.</remarks>
+    public const string OutcomeHeader = "Parley-Outcome";
+
+    /// <summary>The draft key of a box whose words just went, so the browser drops what it kept of them.</summary>
+    /// <remarks>
+    /// The one box keeps its draft until the server says the words went (<c>data-draft-until-sent</c>), because a send lost
+    /// on the way must not take them with it. This is how a send without the page's script, or one carrying files, says so.
+    /// </remarks>
+    public string? SentDraft => _answering && !_refused && For is { Length: > 0 } project ? DraftKey(project, Exchange) : null;
+
+    /// <summary>Whether this request is a row's Ask back or Answer and close.</summary>
+    private bool _answering;
+
+    /// <summary>The key a row's one box keeps its draft under.</summary>
+    /// <param name="project">The row's project.</param>
+    /// <param name="exchange">The row's exchange.</param>
+    /// <returns>The key: an exchange's number is one store's, so the project is in it.</returns>
+    public static string DraftKey(string project, long exchange) =>
+        string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{project}/reply/{exchange}");
 
     /// <summary>Each agent last asked which of its questions are still open, and where its answer stands now.</summary>
     public IReadOnlyList<StillOpenStanding> Asked { get; private set; } = [];
@@ -106,10 +144,6 @@ public sealed class InboxModel(
     /// <summary>Whether a send was just refused, so what the person wrote goes back in its boxes.</summary>
     private bool _refused;
 
-    /// <summary>Which form's files were kept when a send was refused: <c>Result</c> or <c>Clarify</c>.</summary>
-    /// <remarks>Both forms of a row answer one exchange, so the exchange alone would put the files back in both.</remarks>
-    private string? _filesFor;
-
     /// <summary>What the person pasted or dropped into a message box, to place and name in the message.</summary>
     [BindProperty, FromForm]
     public IList<IFormFile> Attachments { get; set; } = [];
@@ -119,13 +153,12 @@ public sealed class InboxModel(
     [BindProperty, FromForm]
     public IList<string> Attached { get; set; } = [];
 
-    /// <summary>The files a refused send kept for one form of a row, to go back in its box.</summary>
+    /// <summary>The files a refused send kept for a row, to go back in its one box.</summary>
     /// <param name="project">The row's project.</param>
     /// <param name="exchange">The row's exchange.</param>
-    /// <param name="form"><c>Result</c> or <c>Clarify</c>.</param>
     /// <returns>The kept files, or nothing.</returns>
-    public IReadOnlyList<string>? KeptFiles(string project, long exchange, string form) =>
-        Kept(project, exchange) && string.Equals(_filesFor, form, StringComparison.Ordinal) ? [.. Attached] : null;
+    public IReadOnlyList<string>? KeptFiles(string project, long exchange) =>
+        Kept(project, exchange) ? [.. Attached] : null;
 
     /// <summary>Whether this exchange's form was just refused, and holds what the person wrote.</summary>
     /// <param name="project">The row's project.</param>
@@ -139,13 +172,39 @@ public sealed class InboxModel(
     public bool Kept(string project, long exchange) =>
         _refused && exchange == Exchange && string.Equals(project, For, StringComparison.Ordinal);
 
-    /// <summary>What the person wrote in an item's box, when the send was refused.</summary>
+    /// <summary>What the person wrote in a row's box, when the send was refused.</summary>
     /// <param name="project">The row's project.</param>
     /// <param name="exchange">The exchange.</param>
-    /// <param name="id">The item.</param>
     /// <returns>Their words, or nothing.</returns>
-    public string? KeptText(string project, long exchange, string id) =>
-        Kept(project, exchange) && Ids.IndexOf(id) is >= 0 and var at && at < Texts.Count ? Texts[at] : null;
+    public string? KeptWords(string project, long exchange) =>
+        Kept(project, exchange) ? Said : null;
+
+    /// <summary>The lines of Answer and close's menu: each outcome a person may give, as the menu says it.</summary>
+    /// <remarks>
+    /// Read from <see cref="SeatVoice.Outcomes"/>, so the menu and the plain select a page with no script shows can never
+    /// offer different outcomes. The three that end the work say in a line what they tell the agent; the blocked ones say
+    /// it in their own words.
+    /// </remarks>
+    public static IReadOnlyList<(string Value, string Label, string? Says)> CloseAs { get; } =
+    [
+        .. SeatVoice.Outcomes.Select(outcome => (
+            outcome.Value,
+            outcome.Says.Split(" — ", 2)[0],
+            outcome.Value switch
+            {
+                "done" => "You did what was asked. Needs no words.",
+                "answered" => "Your words are the answer.",
+                "acknowledged" => "Nothing further to do.",
+                _ => (string?)null,
+            })),
+    ];
+
+    /// <summary>The words in a row's one box.</summary>
+    /// <remarks>
+    /// <b>One box, two buttons</b> (owner, exchanges #130 and #133): Ask back and Answer and close send the same words, so the
+    /// box has one name, <c>Texts</c>, which a Result reads as its item's words and a Clarify reads as its own.
+    /// </remarks>
+    private string? Said => Texts.Count > 0 ? Texts[0] : null;
 
     /// <summary>The outcome the person chose for an item, when the send was refused.</summary>
     /// <param name="project">The row's project.</param>
@@ -174,10 +233,6 @@ public sealed class InboxModel(
     /// <summary>The outcome chosen for each, in the same order.</summary>
     [BindProperty, FromForm]
     public IList<string> Verdicts { get; set; } = [];
-
-    /// <summary>A clarification, or the reply to one.</summary>
-    [BindProperty, FromForm]
-    public string? Clarification { get; set; }
 
     /// <summary>Text a message must contain (who sent it, its conversation or its words); empty for every message.</summary>
     /// <remarks>
@@ -514,8 +569,6 @@ public sealed class InboxModel(
             .Where(r => !string.IsNullOrWhiteSpace(r.Id))
             .ToList();
 
-        _filesFor = "Result";
-
         if (await PlaceFilesAsync(directory.Find(For)!).ConfigureAwait(false) is { } placeProblem)
         {
             return await RefusedAsync(seat, placeProblem).ConfigureAwait(false);
@@ -591,11 +644,11 @@ public sealed class InboxModel(
         return Page();
     }
 
-    /// <summary>Asks for a clarification on one exchange, or replies to one.</summary>
+    /// <summary>Asks back on one exchange, or replies to what was asked: the row's Ask back or Reply.</summary>
     /// <returns>The page, saying what happened.</returns>
     /// <remarks>
     /// One handler for both, because on the wire they are one message: a Clarify hands the turn to the other
-    /// side, whichever side sends it.
+    /// side, whichever side sends it. It is the form's own handler, so Enter in the box does this and never closes anything.
     /// </remarks>
     public async Task<IActionResult> OnPostClarifyAsync()
     {
@@ -606,15 +659,13 @@ public sealed class InboxModel(
             return await NotSeatedAsync(followUp: false, "sent", why ?? "Your seat in that project could not be taken.").ConfigureAwait(false);
         }
 
-        _filesFor = "Clarify";
-
         if (await PlaceFilesAsync(directory.Find(For)!).ConfigureAwait(false) is { } placeProblem)
         {
             return await RefusedAsync(seat, placeProblem).ConfigureAwait(false);
         }
 
         var sent = await voice
-            .ClarifyAsync(hold, Exchange, Attaching.Message(Clarification, Attached), HttpContext.RequestAborted)
+            .ClarifyAsync(hold, Exchange, Attaching.Message(Said, Attached), HttpContext.RequestAborted)
             .ConfigureAwait(false);
 
         // Read off the flag, never the words: a Result that went says "Sent, and…", which a match on "Sent." took as refused.
@@ -631,7 +682,14 @@ public sealed class InboxModel(
 
     /// <summary>Closes one Request without answering it.</summary>
     /// <returns>The page, saying what happened.</returns>
-    /// <remarks>The question may be stale, or answered elsewhere. The conversation stays open and the other side is told.</remarks>
+    /// <remarks>
+    /// <para>The question may be stale, or answered elsewhere. The conversation stays open and the other side is told.</para>
+    /// <para>
+    /// <b>Not offered in the Inbox's rows</b> (owner, exchange #133: the person closed conversations by mistake beside the
+    /// buttons that answer). All Agents' Held-up work submits it, so the act and its words stay this page's. No reason is
+    /// taken: that form never sent one.
+    /// </para>
+    /// </remarks>
     public async Task<IActionResult> OnPostCloseAsync()
     {
         var (seat, hold, _, why) = await SeatedAsync().ConfigureAwait(false);
@@ -643,10 +701,7 @@ public sealed class InboxModel(
 
         var read = await BrokerDirectory.ReadAsync(async () =>
             await new BrokerClient(directory.ClientFor(project))
-                .CloseRequestAsync(
-                    Exchange,
-                    string.IsNullOrWhiteSpace(Clarification) ? null : Clarification,
-                    HttpContext.RequestAborted)
+                .CloseRequestAsync(Exchange, null, HttpContext.RequestAborted)
                 .ConfigureAwait(false)).ConfigureAwait(false);
 
         if (read is { Reachable: true, Value: true })

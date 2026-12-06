@@ -93,26 +93,22 @@ public sealed partial class AttachingInTheInboxTests
     }
 
     [Fact]
-    public async Task Both_message_forms_on_a_row_take_files_and_the_close_form_does_not()
+    public async Task The_one_reply_box_takes_files_for_both_its_sends()
     {
+        // One form, whose Ask back and Answer and close send the same box and the same files (owner, exchange #133).
         using var console = Asked();
         using var client = console.CreateClient();
 
         var page = await client.GetStringAsync(new Uri("/Inbox", UriKind.Relative), Ct);
+        var form = Regex.Match(page, @"<form[^>]*data-one-box[^>]*>.*?</form>", RegexOptions.Singleline, TimeSpan.FromSeconds(2)).Value;
 
-        foreach (var handler in new[] { "Result", "Clarify" })
-        {
-            var form = Regex.Match(page, $@"<form[^>]*handler={handler}[^>]*>.*?</form>", RegexOptions.Singleline, TimeSpan.FromSeconds(2)).Value;
-
-            Assert.Contains("enctype=\"multipart/form-data\"", form, StringComparison.Ordinal);
-            Assert.Contains("data-attach", form, StringComparison.Ordinal);
-            Assert.Contains("name=\"Attachments\"", form, StringComparison.Ordinal);
-            Assert.Contains("name=\"Conversation\" value=\"shared\"", form, StringComparison.Ordinal);
-        }
-
-        var close = Regex.Match(page, @"<form[^>]*handler=Close[^>]*>.*?</form>", RegexOptions.Singleline, TimeSpan.FromSeconds(2)).Value;
-
-        Assert.DoesNotContain("name=\"Attachments\"", close, StringComparison.Ordinal);
+        Assert.Contains("enctype=\"multipart/form-data\"", form, StringComparison.Ordinal);
+        Assert.Contains("data-attach", form, StringComparison.Ordinal);
+        Assert.Contains("name=\"Attachments\"", form, StringComparison.Ordinal);
+        Assert.Contains("name=\"Conversation\" value=\"shared\"", form, StringComparison.Ordinal);
+        Assert.Contains("handler=Clarify", form, StringComparison.Ordinal);
+        Assert.Contains("handler=Result", form, StringComparison.Ordinal);
+        Assert.DoesNotMatch(@"<form[^>]*handler=Close", page);
     }
 
     [Fact]

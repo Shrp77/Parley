@@ -250,12 +250,12 @@ public sealed class OneMessageViewAndOneComposerTests
         Assert.Contains("<strong>new</strong>", body, StringComparison.Ordinal);
         Assert.Contains("<li>yes</li>", body, StringComparison.Ordinal);
         Assert.DoesNotContain("**new**", body, StringComparison.Ordinal);
-        Assert.Matches("""<textarea data-composer id="t-1-request" name="Texts" """, page);
-        Assert.Matches("""<textarea data-composer id="c-1" name="Clarification" """, page);
+        // One box a row (owner, exchange #133): Ask back and Answer and close send the same words.
+        Assert.Single(Regex.Matches(page, "<textarea data-composer ", RegexOptions.None, TimeSpan.FromSeconds(2)));
+        Assert.Matches("""<textarea data-composer id="r-1" name="Texts" """, page);
 
-        // Each keeps its draft under its own exchange, in its own project: an exchange's number is one store's.
-        Assert.Contains($"data-draft=\"{RoadmapConsole.Project}/result/1/request\"", page, StringComparison.Ordinal);
-        Assert.Contains($"data-draft=\"{RoadmapConsole.Project}/clarify/1\"", page, StringComparison.Ordinal);
+        // It keeps its draft under its own exchange, in its own project: an exchange's number is one store's.
+        Assert.Contains($"data-draft=\"{RoadmapConsole.Project}/reply/1\"", page, StringComparison.Ordinal);
     }
 
     private static string RepositoryPath(string relative)

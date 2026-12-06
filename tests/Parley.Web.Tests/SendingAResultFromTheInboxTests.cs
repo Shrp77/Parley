@@ -190,15 +190,16 @@ public sealed partial class SendingAResultFromTheInboxTests
     }
 
     [Fact]
-    public async Task The_outcome_of_each_item_is_labelled_on_screen()
+    public async Task The_outcome_is_labelled_on_screen_without_script()
     {
+        // Without script Answer and close sends the outcome a plain select beside it says, labelled for what it is.
         using var console = Asked();
         using var client = console.CreateClient();
 
         var page = await client.GetStringAsync(new Uri("/Inbox", UriKind.Relative), Ct);
 
         Assert.Matches(
-            $"""<label for="v-{Exchange}-request">Outcome for request</label>\s*<select name="Verdicts" id="v-{Exchange}-request">""",
+            $"""<label class="ob-outcome-label" for="v-{Exchange}">Ended as</label>\s*<select class="ob-outcome" name="Verdicts" id="v-{Exchange}">""",
             page);
     }
 }

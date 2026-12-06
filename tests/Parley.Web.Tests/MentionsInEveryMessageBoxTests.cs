@@ -123,7 +123,8 @@ public sealed class MentionsInEveryMessageBoxTests
         using var client = console.CreateClient();
         var page = await client.GetStringAsync(new Uri("/Inbox", UriKind.Relative), TestContext.Current.CancellationToken);
 
-        foreach (var id in new[] { "t-1-request", "c-1" })
+        // One box a row (owner, exchange #133): Ask back and Answer and close send the same words.
+        foreach (var id in new[] { "r-1" })
         {
             var box = Regex.Match(page, $"<textarea data-composer id=\"{id}\"[^>]*>", RegexOptions.None, TimeSpan.FromSeconds(2)).Value;
 
