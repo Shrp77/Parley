@@ -10,6 +10,8 @@ namespace Parley.Screens;
 /// <param name="Agents">Who takes part, besides the person.</param>
 /// <param name="Steps">What happens, in order.</param>
 /// <param name="Description">The project's description, or null.</param>
+/// <param name="Settings">The deployment's <c>settings.json</c>, written into the root before the console starts; null
+/// for none.</param>
 /// <remarks>
 /// <para>
 /// <b>A file, not code, because it changes every round and the code should not.</b> The site's agent sends what each
@@ -28,7 +30,8 @@ internal sealed record Scenario(
     string Machine,
     IReadOnlyList<ScenarioAgent> Agents,
     IReadOnlyList<ScenarioStep> Steps,
-    string? Description = null)
+    string? Description = null,
+    System.Text.Json.Nodes.JsonObject? Settings = null)
 {
     /// <summary>The word a scenario uses for the person.</summary>
     public const string Person = "person";

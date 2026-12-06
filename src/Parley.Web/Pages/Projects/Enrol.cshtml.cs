@@ -110,7 +110,7 @@ public sealed class EnrolModel(BrokerDirectory directory, EnrolmentRuns runs) : 
             return Page();
         }
 
-        if (OffThisMachine())
+        if (OffThisMachine() || BeyondTheLimit())
         {
             return Page();
         }
@@ -167,7 +167,7 @@ public sealed class EnrolModel(BrokerDirectory directory, EnrolmentRuns runs) : 
 
             wanted = [Picked!.Row!];
         }
-        else if (OffThisMachine())
+        else if (OffThisMachine() || BeyondTheLimit())
         {
             return Page();
         }
@@ -365,6 +365,39 @@ public sealed class EnrolModel(BrokerDirectory directory, EnrolmentRuns runs) : 
         }
 
         Problems = [LocalPath.OffThisMachine];
+        Entries = [];
+
+        return true;
+    }
+
+    /// <summary>Whether the folder or repository asked for is beyond what Settings lets another device reach, saying so.</summary>
+    /// <returns>True when it is, with <see cref="Problems"/> saying why.</returns>
+    /// <remarks>
+    /// The folder dialog's limit held here too (<see cref="FolderLimit"/>, exchange #119): searching a folder for repositories
+    /// lists what is in it, so it is browsing, and a repository typed by hand is held to the allowed folders as a browsed one
+    /// is. With browsing turned off, one typed repository is still enrolled, as Settings tells the person.
+    /// </remarks>
+    private bool BeyondTheLimit()
+    {
+        var limit = FolderLimit.For(HttpContext, directory);
+
+        if (!limit.Limits)
+        {
+            return false;
+        }
+
+        var refused = FolderMode
+            ? limit.BrowseRefusal(Folder!.Trim())
+            : Workspace is { Length: > 0 } workspace && !string.IsNullOrWhiteSpace(workspace)
+                ? limit.EnrolRefusal(workspace.Trim())
+                : null;
+
+        if (refused is null)
+        {
+            return false;
+        }
+
+        Problems = [refused];
         Entries = [];
 
         return true;

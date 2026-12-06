@@ -1,4 +1,4 @@
-using Microsoft.AspNetCore.Mvc;
+﻿using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Parley.Configuration;
 using Parley.Core;
@@ -105,8 +105,10 @@ public sealed record FolderPlace(string Kind, string Name, string Path)
 
 /// <summary>One step of the folder dialog's trail.</summary>
 /// <param name="Name">The step's name, neutralised, which is all the page draws.</param>
-/// <param name="Full">The step's folder as it is, which the page only asks for.</param>
-public sealed record FolderCrumb(string Name, string Full);
+/// <param name="Full">The step's folder as it is, which the page only asks for; empty for a locked step.</param>
+/// <param name="Locked">Whether the step is above the folders another device may browse, so it is drawn and never
+/// pressed.</param>
+public sealed record FolderCrumb(string Name, string Full, bool Locked = false);
 
 /// <summary>The kinds of place the folder dialog offers, each drawn with its own icon.</summary>
 /// <remarks>One list, read by the handler that offers the places and the page that draws their icons, so the two agree.</remarks>
@@ -120,6 +122,9 @@ public static class FolderPlaceKind
 
     /// <summary>The deepest folder holding every agent's folder on this machine.</summary>
     public const string Repositories = "repositories";
+
+    /// <summary>A folder Settings allows another device to browse inside, offered only to that device.</summary>
+    public const string Allowed = "allowed";
 
     /// <summary>The folder last chosen in this browser. Never sent by the console: the page adds it from what the browser
     /// remembers, and it is looked up as a typed path is when chosen.</summary>
@@ -265,6 +270,13 @@ public sealed record HeldUpCount(int Agents, string Href, bool SomethingUnread =
 /// <param name="seats">The seats this console is holding.</param>
 public sealed class IndexModel(BrokerDirectory directory, SeatBook seats) : PageModel
 {
+    private FolderLimit? _browsing;
+
+    /// <summary>How far this request may browse this machine's folders, read once a request.</summary>
+    /// <remarks>The page reads it to leave Browse out where browsing is turned off; the folder handler reads it again
+    /// itself, because the page's answer only decides what is offered.</remarks>
+    public FolderLimit Browsing => _browsing ??= FolderLimit.For(HttpContext, directory);
+
     /// <summary>The projects named in this machine's manifest.</summary>
     public IReadOnlyList<ProjectSettings> Projects { get; private set; } = [];
 
@@ -447,14 +459,8 @@ public sealed class IndexModel(BrokerDirectory directory, SeatBook seats) : Page
             AgentName? name = offered.UniqueName && MachineName.TryNameHere(agent.Name, out var whole) ? whole : null;
             var label = name?.Role ?? HistoryText.Neutralised(agent.Name ?? agent.Identity.ToString());
 
-            return new RegisterPick(agent, name, label, HistoryText.Neutralised(OneKindOfSlash(agent.Row!.Workspace)));
+            return new RegisterPick(agent, name, label, HistoryText.Neutralised(FolderLimit.OneKindOfSlash(agent.Row!.Workspace)));
         })];
-
-    /// <summary>A path with this machine's own separator throughout.</summary>
-    /// <remarks>A registry written by hand, or on another platform's habits, may mix the two, and a list mixing them reads as
-    /// two kinds of path.</remarks>
-    private static string OneKindOfSlash(string path) =>
-        path.Replace(Path.AltDirectorySeparatorChar, Path.DirectorySeparatorChar);
 
     /// <summary>Holds the agents tab to the project it was opened inside, when the address names one.</summary>
     /// <remarks>
@@ -567,16 +573,28 @@ public sealed class IndexModel(BrokerDirectory directory, SeatBook seats) : Page
     /// <returns>The directory, the one above it, the folders in it with whether each is a repository, and whether the list
     /// was cut at <see cref="FolderCap"/>; for the drives, also the places the dialog offers to start from.</returns>
     /// <remarks>
-    /// Folders only, never a file's name or contents, and hidden and system folders are left out. The console answers only
-    /// loopback host names, so the person at this machine is the only reader; the page's other handlers rest on the same
-    /// premise. Every name and path is sent twice: neutralised, which is all the page draws, and as it is, which the page
-    /// only asks for again. Every path looked up, asked for or offered as a place, passes
-    /// <see cref="RefusalFor"/> first.
+    /// <para>
+    /// Folders only, never a file's name or contents, and hidden and system folders are left out. Every name and path is
+    /// sent twice: neutralised, which is all the page draws, and as it is, which the page only asks for again. Every path
+    /// looked up, asked for or offered as a place, passes <see cref="RefusalFor"/> first.
+    /// </para>
+    /// <para>
+    /// <b>Another device sees only what Settings allows it</b> (<see cref="FolderLimit"/>, exchange #119). With a limit, the
+    /// top of the dialog is the allowed folders rather than the drives, the trail above an allowed folder cannot be pressed,
+    /// and Up from an allowed folder goes back to that list. With browsing turned off nothing is listed at all.
+    /// </para>
     /// </remarks>
     public IActionResult OnGetFolders(string? path)
     {
+        var limit = FolderLimit.For(HttpContext, directory);
+
         if (string.IsNullOrWhiteSpace(path))
         {
+            if (limit.Limits)
+            {
+                return AllowedFolders(limit);
+            }
+
             var roots = OperatingSystem.IsWindows()
                 ? DriveInfo.GetDrives().Where(drive => drive.IsReady).Select(drive => drive.Name)
                 : ["/"];
@@ -591,6 +609,7 @@ public sealed class IndexModel(BrokerDirectory directory, SeatBook seats) : Page
                 capped = false,
                 error = (string?)null,
                 places = FolderPlaces(),
+                limited = false,
             });
         }
 
@@ -598,22 +617,32 @@ public sealed class IndexModel(BrokerDirectory directory, SeatBook seats) : Page
 
         if (RefusalFor(wanted) is { } refused)
         {
-            return Unlisted(wanted, refused);
+            return Unlisted(wanted, refused, limit.Limits);
+        }
+
+        if (Path.IsPathFullyQualified(wanted) && limit.BrowseRefusal(wanted) is { } outside)
+        {
+            return Unlisted(wanted, outside, limited: true);
         }
 
         // Fully qualified, not merely rooted: C:src and \src would be read against the console's own folder or drive.
         if (!Path.IsPathFullyQualified(wanted))
         {
-            return Unlisted(wanted, OperatingSystem.IsWindows() ? "Type the whole path, starting with the drive." : "Type the whole path, starting with /.");
+            return Unlisted(wanted, OperatingSystem.IsWindows() ? "Type the whole path, starting with the drive." : "Type the whole path, starting with /.", limit.Limits);
         }
 
         if (!Directory.Exists(wanted))
         {
-            return Unlisted(wanted, "There is no such folder.");
+            return Unlisted(wanted, "There is no such folder.", limit.Limits);
         }
 
         var here = Path.GetFullPath(wanted);
-        var parent = Path.GetDirectoryName(here.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)) ?? string.Empty;
+
+        // From an allowed folder, Up goes back to the list of them: the folder above is not this device's to open.
+        var parent = limit.Limits && limit.IsTop(here)
+            ? string.Empty
+            : Path.GetDirectoryName(here.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)) ?? string.Empty;
+        var crumbs = Crumbs(here, limit);
 
         try
         {
@@ -640,18 +669,56 @@ public sealed class IndexModel(BrokerDirectory directory, SeatBook seats) : Page
 
             var capped = folders.Count > FolderCap;
 
-            return new JsonResult(new { path = here, shown = HistoryText.Neutralised(here), crumbs = Crumbs(here), parent, folders = folders.Take(FolderCap), capped, error = (string?)null });
+            return new JsonResult(new { path = here, shown = HistoryText.Neutralised(here), crumbs, parent, folders = folders.Take(FolderCap), capped, error = (string?)null, limited = limit.Limits });
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            return new JsonResult(new { path = here, shown = HistoryText.Neutralised(here), crumbs = Crumbs(here), parent, folders = Array.Empty<object>(), capped = false, error = "That folder cannot be read." });
+            return new JsonResult(new { path = here, shown = HistoryText.Neutralised(here), crumbs, parent, folders = Array.Empty<object>(), capped = false, error = "That folder cannot be read.", limited = limit.Limits });
         }
+    }
+
+    /// <summary>The folder dialog's top for another device with a limit: the allowed folders, or why there are none.</summary>
+    /// <param name="limit">The limit for this request.</param>
+    /// <returns>The allowed folders that are there, listed and offered as places.</returns>
+    private JsonResult AllowedFolders(FolderLimit limit)
+    {
+        if (limit.Reach == FolderReach.Nowhere)
+        {
+            return Unlisted(string.Empty, FolderLimit.TurnedOff, limited: true);
+        }
+
+        var allowed = limit.Folders
+            .Where(folder => RefusalFor(folder) is null && LocalOpen.Folder(folder) == LocalOpenStatus.Opened)
+            .ToList();
+
+        return new JsonResult(new
+        {
+            path = string.Empty,
+            shown = string.Empty,
+            crumbs = Array.Empty<FolderCrumb>(),
+            parent = (string?)null,
+            folders = allowed.Select(full => new
+            {
+                name = HistoryText.Neutralised(Path.GetFileName(Path.TrimEndingDirectorySeparator(full)) is { Length: > 0 } leaf ? leaf : full),
+                full,
+                shownFull = HistoryText.Neutralised(full),
+                repo = LocalOpen.Entry(Path.Combine(full, ".git")) == LocalOpenStatus.Opened,
+            }),
+            capped = false,
+            error = allowed.Count == 0 ? "No folders are set for other devices to browse. Add one in Settings on this machine itself." : null,
+            places = allowed.Select(full => new FolderPlace(
+                FolderPlaceKind.Allowed,
+                Path.GetFileName(Path.TrimEndingDirectorySeparator(full)) is { Length: > 0 } leaf ? leaf : full,
+                full)).ToList(),
+            limited = true,
+        });
     }
 
     /// <summary>The folder dialog's answer for a path it lists nothing in, saying why.</summary>
     /// <param name="wanted">The path as asked for, sent back as it is and, to be drawn, neutralised.</param>
     /// <param name="error">The sentence to show.</param>
-    private static JsonResult Unlisted(string wanted, string error) =>
+    /// <param name="limited">Whether this request is held to the limit Settings sets for other devices.</param>
+    private static JsonResult Unlisted(string wanted, string error, bool limited) =>
         new(new
         {
             path = wanted,
@@ -661,16 +728,18 @@ public sealed class IndexModel(BrokerDirectory directory, SeatBook seats) : Page
             folders = Array.Empty<object>(),
             capped = false,
             error,
+            limited,
         });
 
     /// <summary>The steps of a folder's path, from its root down to it, for the dialog's trail.</summary>
     /// <param name="here">A fully qualified folder.</param>
+    /// <param name="limit">The limit for this request: steps above an allowed folder are drawn and cannot be pressed.</param>
     /// <returns>Each step's name to draw, neutralised, and its folder as it is, to ask for.</returns>
     /// <remarks>
     /// Made here rather than by splitting the path in the page, because a neutralised path is not the same length as the
     /// path, so the page could not split the two alike, and every name it draws must be the neutralised one.
     /// </remarks>
-    private static List<FolderCrumb> Crumbs(string here)
+    private static List<FolderCrumb> Crumbs(string here, FolderLimit limit)
     {
         var root = Path.GetPathRoot(here) ?? string.Empty;
         var steps = new List<FolderCrumb>();
@@ -689,7 +758,16 @@ public sealed class IndexModel(BrokerDirectory directory, SeatBook seats) : Page
 
         steps.Reverse();
 
-        return steps;
+        if (!limit.Limits)
+        {
+            return steps;
+        }
+
+        // Every step above the first allowed one is shown and never offered, and its folder is not sent: the page has
+        // nothing to ask for there.
+        var top = steps.FindIndex(step => limit.IsTop(step.Full));
+
+        return [.. steps.Select((step, i) => i < top || top < 0 ? new FolderCrumb(step.Name, string.Empty, Locked: true) : step)];
     }
 
     /// <summary>The most folders the folder dialog is sent from one directory.</summary>
@@ -735,74 +813,9 @@ public sealed class IndexModel(BrokerDirectory directory, SeatBook seats) : Page
 
         Offer(FolderPlaceKind.Home, "Home", Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
 
-        var registered = WebCatalogue.Path(directory) is { } registry ? EnrollCommand.Registered(registry) : [];
-        Offer(FolderPlaceKind.Repositories, "Repositories", CommonParent(registered
-            .Where(agent => agent.Row is not null)
-            .Select(agent => OneKindOfSlash(agent.Row!.Workspace))));
+        Offer(FolderPlaceKind.Repositories, "Repositories", FolderLimit.Repositories(directory));
 
         return places;
-    }
-
-    /// <summary>The deepest folder that holds every one of these folders, worked out from their text alone.</summary>
-    /// <param name="folders">Absolute folders.</param>
-    /// <returns>The folder, or null when there are none, one is not absolute, they share no folder, or the one they share
-    /// is a root.</returns>
-    /// <remarks>Text only, so nothing here asks the disk, or another machine, about any of them.</remarks>
-    private static string? CommonParent(IEnumerable<string> folders)
-    {
-        var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
-        var separator = Path.DirectorySeparatorChar;
-        List<string>? shared = null;
-
-        foreach (var folder in folders)
-        {
-            // Fully qualified, not merely rooted: `\src\a` and `C:src\a` are rooted, and a place made of either would resolve
-            // against whatever drive or folder the console happens to be in.
-            if (!Path.IsPathFullyQualified(folder))
-            {
-                return null;
-            }
-
-            var above = Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(folder));
-
-            if (string.IsNullOrEmpty(above))
-            {
-                return null;
-            }
-
-            var parts = above.Split(separator);
-
-            if (shared is null)
-            {
-                shared = [.. parts];
-
-                continue;
-            }
-
-            var same = 0;
-
-            while (same < shared.Count && same < parts.Length && string.Equals(shared[same], parts[same], comparison))
-            {
-                same++;
-            }
-
-            shared.RemoveRange(same, shared.Count - same);
-        }
-
-        if (shared is null || shared.All(part => part.Length == 0))
-        {
-            return null;
-        }
-
-        var joined = string.Join(separator, shared);
-
-        // "C:" alone names the drive's current folder rather than its root.
-        if (joined.EndsWith(':'))
-        {
-            joined += separator;
-        }
-
-        return string.Equals(Path.GetPathRoot(joined), joined, comparison) ? null : joined;
     }
 
     /// <summary>The longest one project's broker is waited for, so one that is down delays the grid by no more than this.</summary>

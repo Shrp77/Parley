@@ -113,6 +113,140 @@
     }
 </section>
 
+@{
+    var machine = Parley.Core.MachineName.Current;
+    var limit = Model.Browsing;
+    var here = limit.OnThisMachine;
+    var chosen = limit.Reach;
+    string Lock() => "M18 8h-1V6c0-2.76-2.24-5-5-5S7 3.24 7 6v2H6c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V10c0-1.1-.9-2-2-2zM9 6c0-1.66 1.34-3 3-3s3 1.34 3 3v2H9V6zm9 14H6V10h12v10zm-6-3c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2z";
+    // From another device a choice wider than the one saved cannot be picked: the server refuses it as well.
+    bool Wider(Parley.Configuration.FolderReach reach) => !here && reach > chosen;
+}
+
+@* Exchange 119: how far the folder dialog reaches for a phone or tablet. The person at this machine is never limited. *@
+<section aria-labelledby="browsing-heading" class="settings-section">
+    <h2 id="browsing-heading">Folder browsing from other devices</h2>
+
+    <p>When you add a repository, Browse shows the folders on @machine. Choose how much a phone or tablet may see.</p>
+
+    <div class="browse-where @(here ? "here" : null)" role="note">
+        <svg class="svg-icon" viewBox="0 0 24 24" width="28" height="28" aria-hidden="true" focusable="false"><path fill="currentColor" d="@(here ? "M20 18c1.1 0 1.99-.9 1.99-2L22 6c0-1.1-.9-2-2-2H4c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2H0v2h24v-2h-4zM4 6h16v10H4V6z" : "M18.5 0h-14A2.5 2.5 0 0 0 2 2.5v19A2.5 2.5 0 0 0 4.5 24h14a2.5 2.5 0 0 0 2.5-2.5v-19A2.5 2.5 0 0 0 18.5 0zm-7 23c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5 1.5.67 1.5 1.5-.67 1.5-1.5 1.5zm7.5-4H4V3h15v16z")" /></svg>
+        <div>
+            @if (here)
+            {
+                <p><strong>You're on @machine itself.</strong> Browsing here is never limited.</p>
+                <p>
+                    An SSH tunnel arrives as @machine itself, so it counts as being on the machine.
+                    @if (Model.OtherDeviceNames.Count > 0)
+                    {
+                        <text>Other devices reach this console through </text>@for (var i = 0; i < Model.OtherDeviceNames.Count; i++)
+                        {
+                            @(i > 0 ? ", " : null)<code>@Model.OtherDeviceNames[i]</code>
+                        }<text>.</text>
+                    }
+                    else
+                    {
+                        <text>No other device can reach this console yet: no names are listed in settings.json (webUi.hosts).</text>
+                    }
+                </p>
+            }
+            else
+            {
+                <p><strong>You're on another device</strong>, through <code>@Parley.Core.HistoryText.Neutralised(Model.ReachedBy)</code>.</p>
+                <p>The limit below applies to this device.</p>
+            }
+        </div>
+    </div>
+
+    <form method="post" asp-page-handler="Browsing">
+        @* The form's first submit button is the one Enter presses in the Add box; without this it would be the first
+           folder's remove button. *@
+        <button type="submit" class="visually-hidden" tabindex="-1" aria-hidden="true">Save</button>
+        <fieldset>
+            <legend>Other devices may browse</legend>
+
+            @if (!here)
+            {
+                <p class="browse-narrow"><svg class="svg-icon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><path fill="currentColor" d="@Lock()" /></svg>
+                    <span>From another device you can narrow this, not widen it. To allow more, open Settings on @machine itself.</span></p>
+            }
+
+            <label class="browse-choice @(Wider(Parley.Configuration.FolderReach.Anywhere) ? "locked" : null)">
+                <input type="radio" name="Allow" value="anywhere" checked="@(chosen == Parley.Configuration.FolderReach.Anywhere)" disabled="@Wider(Parley.Configuration.FolderReach.Anywhere)" />
+                <span class="choice-name">Anywhere on @machine
+                    @if (Wider(Parley.Configuration.FolderReach.Anywhere))
+                    {
+                        <span class="browse-tag"><svg class="svg-icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false"><path fill="currentColor" d="@Lock()" /></svg>At @machine only</span>
+                    }
+                </span>
+                <span class="choice-help">Every drive and folder this account can read.</span>
+            </label>
+
+            <label class="browse-choice @(Wider(Parley.Configuration.FolderReach.Inside) ? "locked" : null)">
+                <input type="radio" name="Allow" value="inside" checked="@(chosen == Parley.Configuration.FolderReach.Inside)" disabled="@Wider(Parley.Configuration.FolderReach.Inside)" />
+                <span class="choice-name">Only inside these folders <span class="browse-tag recommended">Recommended</span>
+                    @if (Wider(Parley.Configuration.FolderReach.Inside))
+                    {
+                        <span class="browse-tag"><svg class="svg-icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false"><path fill="currentColor" d="@Lock()" /></svg>At @machine only</span>
+                    }
+                </span>
+                <span class="choice-help">Browse starts here and cannot go above them.@(limit.FoldersDefaulted ? " Until you save, this is the folder holding this machine's agents." : null)</span>
+            </label>
+
+            @if (limit.Folders.Count > 0)
+            {
+                <ul class="browse-folders" aria-label="Folders other devices may browse">
+                    @foreach (var folder in limit.Folders)
+                    {
+                        var shown = Parley.Core.HistoryText.Neutralised(folder);
+                        <li>
+                            <input type="hidden" name="Folders" value="@folder" />
+                            <svg class="svg-icon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><path fill="currentColor" d="M10 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2h-8l-2-2z" /></svg>
+                            <code>@shown</code>
+                            <button type="submit" class="icon-btn" name="Drop" value="@folder" aria-label="Remove @shown" title="Remove @shown (saves at once)">
+                                <svg class="svg-icon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><path fill="currentColor" d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z" /></svg>
+                            </button>
+                        </li>
+                    }
+                </ul>
+            }
+            else
+            {
+                <p class="browse-add">No folders yet, so other devices cannot browse any.</p>
+            }
+
+            @if (here)
+            {
+                <div class="browse-add">
+                    <label class="visually-hidden" for="browse-new">Folder to add</label>
+                    <input id="browse-new" name="NewFolder" autocomplete="off" spellcheck="false" placeholder="@(OperatingSystem.IsWindows() ? @"C:\src" : "/home/you/src")" />
+                    <button type="submit" class="tonal">Add a folder</button>
+                </div>
+            }
+            else
+            {
+                <p class="browse-add"><span class="browse-tag"><svg class="svg-icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false"><path fill="currentColor" d="@Lock()" /></svg>Folders are added at @machine only</span></p>
+            }
+
+            <label class="browse-choice">
+                <input type="radio" name="Allow" value="nowhere" checked="@(chosen == Parley.Configuration.FolderReach.Nowhere)" />
+                <span class="choice-name">Not at all</span>
+                <span class="choice-help">Browse is hidden. Type the folder's path instead.</span>
+            </label>
+        </fieldset>
+
+        <div class="browse-save">
+            <p>On @machine itself, browsing is never limited.</p>
+            <button type="submit">Save</button>
+        </div>
+    </form>
+
+    @if (Model.BrowsingSaid is { Length: > 0 } browsingSaid)
+    {
+        <p class="@(Model.BrowsingRefused ? "unreachable" : "composer-note")" role="status">@browsingSaid</p>
+    }
+</section>
+
 <section aria-labelledby="about-heading" class="settings-section">
     <h2 id="about-heading">About this machine</h2>
 

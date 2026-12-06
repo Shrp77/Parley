@@ -1,0 +1,313 @@
+using System.Net;
+using Parley.Client;
+using Parley.Configuration;
+using Parley.Setup;
+
+namespace Parley.Web;
+
+/// <summary>
+/// The folder dialog's limit as it applies to one request: none for the person at this machine, the one in
+/// <c>settings.json</c> for any other device.
+/// </summary>
+/// <param name="OnThisMachine">Whether the request came from a browser on this machine.</param>
+/// <param name="Reach">How far another device may reach, as the settings say.</param>
+/// <param name="Folders">The folders another device may browse inside, as the settings say or, when they say none, the
+/// folder holding this machine's agents.</param>
+/// <param name="FoldersDefaulted">Whether <paramref name="Folders"/> came from the agents rather than the settings.</param>
+/// <remarks>
+/// <para>
+/// <b>Why another device is limited and this machine is not</b> (owner, exchange #119): the console has no sign-in, and the
+/// person reaches it from a tablet through a name a forwarder such as Tailscale's <c>serve</c> hands to this loopback console
+/// (<c>webUi.hosts</c>). Whoever else can reach that name sees what the dialog lists. At this machine the person can open
+/// any folder anyway.
+/// </para>
+/// <para>
+/// <b>The server is the guard.</b> The dialog hides what it may not open, and every path a request names is judged here
+/// before the disk is asked about it: the folders listed, the places offered, a folder searched for repositories, and a
+/// repository enrolled.
+/// </para>
+/// </remarks>
+public sealed record FolderLimit(bool OnThisMachine, FolderReach Reach, IReadOnlyList<string> Folders, bool FoldersDefaulted)
+{
+    /// <summary>What is said when browsing is turned off for other devices.</summary>
+    public const string TurnedOff =
+        "Browsing folders from another device is turned off in Settings. Type the folder's whole path instead.";
+
+    /// <summary>What is said when a path is outside the folders another device may browse.</summary>
+    public const string Outside =
+        "That folder is outside the folders set in Settings for other devices. To allow it, change Settings on this machine itself.";
+
+    /// <summary>The headers a forwarder adds. A browser on this machine sends none of them.</summary>
+    private static readonly string[] Forwarded =
+        ["Forwarded", "X-Forwarded-For", "X-Forwarded-Host", "X-Forwarded-Proto", "X-Real-IP", "Tailscale-User-Login"];
+
+    /// <summary>The host names a browser on this machine reaches a loopback console by.</summary>
+    private static readonly string[] Loopback = ["localhost", "127.0.0.1", "[::1]"];
+
+    /// <summary>Whether the folder dialog is limited for this request.</summary>
+    public bool Limits => !OnThisMachine && Reach != FolderReach.Anywhere;
+
+    /// <summary>The limit for one request.</summary>
+    /// <param name="context">The request.</param>
+    /// <param name="directory">The projects this console serves, whose root holds the settings.</param>
+    /// <returns>The limit.</returns>
+    public static FolderLimit For(HttpContext context, BrokerDirectory directory)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        ArgumentNullException.ThrowIfNull(directory);
+
+        var browsing = directory.ManifestPath is { Length: > 0 } root
+            ? ParleySettings.ReadFolderBrowsing(root)
+            : FolderBrowsing.Default;
+
+        var defaulted = browsing.Folders is null;
+        var folders = browsing.Folders
+            ?? (Repositories(directory) is { } repositories ? [repositories] : []);
+
+        return new FolderLimit(FromThisMachine(context), browsing.Reach, folders, defaulted);
+    }
+
+    /// <summary>Whether a request came from a browser on this machine.</summary>
+    /// <param name="context">The request.</param>
+    /// <returns>True only for a loopback host name, from a loopback address, with no forwarder's header.</returns>
+    /// <remarks>
+    /// <para>
+    /// <b>Narrow on purpose.</b> Each test alone is enough to say "another device": a listed name (<c>webUi.hosts</c>), the
+    /// machine's own name, an address the console was told to bind, a connection from another address, or a header only a
+    /// forwarder adds. An SSH tunnel's far end arrives as loopback with none of those, so it counts as this machine, which is
+    /// what the person was told (exchange #119): it needs this machine's own sign-in to open.
+    /// </para>
+    /// <para>
+    /// The Host header is read as sent, as the host check reads it, because <c>Request.Host</c> decodes an <c>xn--</c> label.
+    /// A connection with no address is a test host's in-memory one; it is judged by the rest.
+    /// </para>
+    /// </remarks>
+    public static bool FromThisMachine(HttpContext context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+
+        var host = new HostString(context.Request.Headers.Host.ToString()).Host;
+
+        if (!Loopback.Contains(host, StringComparer.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        if (context.Connection.RemoteIpAddress is { } from && !IPAddress.IsLoopback(from))
+        {
+            return false;
+        }
+
+        return !Forwarded.Any(context.Request.Headers.ContainsKey);
+    }
+
+    /// <summary>Why a folder may not be listed or searched for this request, or null when it may.</summary>
+    /// <param name="path">A whole path.</param>
+    /// <returns>The sentence to show, or null.</returns>
+    /// <remarks>Judged where the path really leads, every link followed, so a link inside an allowed folder to a folder
+    /// outside it is outside.</remarks>
+    public string? BrowseRefusal(string path)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+
+        return !Limits ? null
+            : Reach == FolderReach.Nowhere ? TurnedOff
+            : Within(path) ? null
+            : Outside;
+    }
+
+    /// <summary>Why one repository may not be enrolled for this request, or null when it may.</summary>
+    /// <param name="path">A whole path.</param>
+    /// <returns>The sentence to show, or null.</returns>
+    /// <remarks>
+    /// With browsing turned off the person types the path, as Settings tells them, so one typed repository is enrolled
+    /// wherever it is; only a folder's contents are kept from another device then. Inside the listed folders, a typed path
+    /// is held to them as a browsed one is.
+    /// </remarks>
+    public string? EnrolRefusal(string path)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+
+        return Limits && Reach == FolderReach.Inside && !Within(path) ? Outside : null;
+    }
+
+    /// <summary>Whether a path is one of the allowed folders itself, so the dialog goes no higher.</summary>
+    /// <param name="path">A whole path.</param>
+    /// <returns>True when limited and the path is an allowed folder.</returns>
+    public bool IsTop(string path)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+
+        if (!Limits || Reach != FolderReach.Inside)
+        {
+            return false;
+        }
+
+        var here = Leads(path);
+
+        return here is not null && Folders.Select(Leads).Any(folder => folder is not null && ParleySettings.PathComparer.Equals(folder, here));
+    }
+
+    /// <summary>Whether a folder is one of the allowed folders or inside one, whoever is asking.</summary>
+    /// <param name="path">A whole path.</param>
+    /// <returns>True when it is, judged where each really leads.</returns>
+    /// <remarks>For Settings, which lets another device list only folders already allowed.</remarks>
+    public bool Holds(string path)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+
+        return Within(path);
+    }
+
+    /// <summary>Whether a path is an allowed folder or inside one, judged where each really leads.</summary>
+    private bool Within(string path)
+    {
+        if (Leads(path) is not { } here)
+        {
+            return false;
+        }
+
+        foreach (var folder in Folders)
+        {
+            if (Leads(folder) is not { } top)
+            {
+                continue;
+            }
+
+            if (ParleySettings.PathComparer.Equals(here, top))
+            {
+                return true;
+            }
+
+            var withSeparator = top.EndsWith(Path.DirectorySeparatorChar) ? top : top + Path.DirectorySeparatorChar;
+
+            if (here.StartsWith(withSeparator, OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>Where a path really leads, as one kind of path, or null when it cannot be told.</summary>
+    /// <remarks>
+    /// A path that leads off this machine, or one whose links cannot be read, is never within anything. A path past what is
+    /// there keeps its missing parts as written, which <see cref="LocalOpen.Reach"/> resolves no further.
+    /// </remarks>
+    private static string? Leads(string path)
+    {
+        try
+        {
+            if (!Path.IsPathFullyQualified(path))
+            {
+                return null;
+            }
+
+            var full = Path.GetFullPath(path);
+
+            if (LocalOpen.Reach(full, out var reached) == LocalOpenStatus.OffThisMachine)
+            {
+                return null;
+            }
+
+            var kept = Path.TrimEndingDirectorySeparator(Path.GetFullPath(reached));
+
+            return kept.Length > 0 && kept[^1] == ':' ? kept + Path.DirectorySeparatorChar : kept;
+        }
+        catch (Exception unusable) when (unusable is ArgumentException or NotSupportedException or IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>The deepest folder holding every agent's folder in this machine's Agents registry.</summary>
+    /// <param name="directory">The projects this console serves.</param>
+    /// <returns>The folder, or null when there is no registry, no agent, or the one folder they share is a root.</returns>
+    public static string? Repositories(BrokerDirectory directory)
+    {
+        ArgumentNullException.ThrowIfNull(directory);
+
+        var registered = WebCatalogue.Path(directory) is { } registry ? EnrollCommand.Registered(registry) : [];
+
+        return CommonParent(registered
+            .Where(agent => agent.Row is not null)
+            .Select(agent => OneKindOfSlash(agent.Row!.Workspace)));
+    }
+
+    /// <summary>A path with this machine's own separator throughout.</summary>
+    /// <param name="path">A path.</param>
+    /// <returns>The path with one kind of separator.</returns>
+    /// <remarks>A registry written by hand, or on another platform's habits, may mix the two, and a list mixing them reads as
+    /// two kinds of path.</remarks>
+    public static string OneKindOfSlash(string path)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+
+        return path.Replace(Path.AltDirectorySeparatorChar, Path.DirectorySeparatorChar);
+    }
+
+    /// <summary>The deepest folder that holds every one of these folders, worked out from their text alone.</summary>
+    /// <param name="folders">Absolute folders.</param>
+    /// <returns>The folder, or null when there are none, one is not absolute, they share no folder, or the one they share
+    /// is a root.</returns>
+    /// <remarks>Text only, so nothing here asks the disk, or another machine, about any of them.</remarks>
+    public static string? CommonParent(IEnumerable<string> folders)
+    {
+        ArgumentNullException.ThrowIfNull(folders);
+
+        var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        var separator = Path.DirectorySeparatorChar;
+        List<string>? shared = null;
+
+        foreach (var folder in folders)
+        {
+            // Fully qualified, not merely rooted: `\src\a` and `C:src\a` are rooted, and a place made of either would resolve
+            // against whatever drive or folder the console happens to be in.
+            if (!Path.IsPathFullyQualified(folder))
+            {
+                return null;
+            }
+
+            var above = Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(folder));
+
+            if (string.IsNullOrEmpty(above))
+            {
+                return null;
+            }
+
+            var parts = above.Split(separator);
+
+            if (shared is null)
+            {
+                shared = [.. parts];
+
+                continue;
+            }
+
+            var same = 0;
+
+            while (same < shared.Count && same < parts.Length && string.Equals(shared[same], parts[same], comparison))
+            {
+                same++;
+            }
+
+            shared.RemoveRange(same, shared.Count - same);
+        }
+
+        if (shared is null || shared.All(part => part.Length == 0))
+        {
+            return null;
+        }
+
+        var joined = string.Join(separator, shared);
+
+        // "C:" alone names the drive's current folder rather than its root.
+        if (joined.EndsWith(':'))
+        {
+            joined += separator;
+        }
+
+        return string.Equals(Path.GetPathRoot(joined), joined, comparison) ? null : joined;
+    }
+}

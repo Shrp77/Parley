@@ -406,6 +406,11 @@ internal sealed class Camera : IAsyncDisposable
             _ = await page.EvaluateAsync(setting).ConfigureAwait(false);
         }
 
+        if (shot.Headers is { Count: > 0 } headers)
+        {
+            await page.SetExtraHTTPHeadersAsync(headers).ConfigureAwait(false);
+        }
+
         // A page renamed in the console answers 404 with a page of its own, which would otherwise be captured at the
         // right size and pass every other check.
         var response = await page.GotoAsync(url.AbsoluteUri, new PageGotoOptions { WaitUntil = WaitUntilState.Load }).ConfigureAwait(false);

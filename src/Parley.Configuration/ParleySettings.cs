@@ -144,6 +144,284 @@ public static class ParleySettings
         return labels[^1].Any(c => c is >= 'a' and <= 'z');
     }
 
+    private const string FolderBrowsingKey = "folderBrowsing";
+
+    private const string AllowKey = "allow";
+
+    private const string FoldersKey = "folders";
+
+    /// <summary>The most folders another device may be allowed to browse inside.</summary>
+    public const int MostBrowsingFolders = 32;
+
+    /// <summary>The longest folder path the list takes.</summary>
+    public const int LongestBrowsingFolder = 1024;
+
+    /// <summary>
+    /// How far the web console's folder dialog reaches for a device other than this machine: <c>webUi.folderBrowsing</c>.
+    /// </summary>
+    /// <param name="root">The deployment root.</param>
+    /// <returns>What the file says; <see cref="FolderBrowsing.Default"/> when nothing valid says.</returns>
+    /// <remarks>
+    /// <para>
+    /// <b>A file nobody can read narrows, never widens</b> (owner, exchange #119). A missing file or key is the default: only
+    /// inside the folders, with the folders left unsaid so the console starts from where this machine's agents are. Anything
+    /// present but unreadable (a wrong type, an unknown word, a folder that is not a whole path) reads as
+    /// <see cref="FolderReach.Nowhere"/>, because guessing at what a person meant by a broken limit must not open more than they
+    /// chose.
+    /// </para>
+    /// </remarks>
+    public static FolderBrowsing ReadFolderBrowsing(string root)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(root);
+
+        var path = Path.Combine(root, FileName);
+
+        try
+        {
+            var (status, text) = LocalOpen.ReadText(path, json: true);
+
+            if (text is null)
+            {
+                return status == LocalOpenStatus.Missing ? FolderBrowsing.Default : FolderBrowsing.Closed;
+            }
+
+            if (StrictJson.Parse(text) is not JsonObject document)
+            {
+                return FolderBrowsing.Closed;
+            }
+
+            if (document[WebUi] is not { } webUiNode)
+            {
+                return document.ContainsKey(WebUi) ? FolderBrowsing.Closed : FolderBrowsing.Default;
+            }
+
+            if (webUiNode is not JsonObject webUi)
+            {
+                return FolderBrowsing.Closed;
+            }
+
+            if (!webUi.ContainsKey(FolderBrowsingKey))
+            {
+                return FolderBrowsing.Default;
+            }
+
+            if (webUi[FolderBrowsingKey] is not JsonObject browsing
+                || browsing[AllowKey] is not JsonValue allowValue
+                || allowValue.GetValueKind() != JsonValueKind.String
+                || ParseReach(allowValue.GetValue<string>()) is not { } reach)
+            {
+                return FolderBrowsing.Closed;
+            }
+
+            if (!browsing.ContainsKey(FoldersKey))
+            {
+                return new FolderBrowsing(reach, null);
+            }
+
+            if (browsing[FoldersKey] is not JsonArray listed || listed.Count > MostBrowsingFolders)
+            {
+                return FolderBrowsing.Closed;
+            }
+
+            var folders = new List<string>();
+
+            foreach (var entry in listed)
+            {
+                if (entry is not JsonValue value
+                    || value.GetValueKind() != JsonValueKind.String
+                    || BrowsingFolderProblem(value.GetValue<string>()) is not null)
+                {
+                    return FolderBrowsing.Closed;
+                }
+
+                folders.Add(BrowsingFolder(value.GetValue<string>()));
+            }
+
+            return new FolderBrowsing(reach, folders);
+        }
+        catch (Exception unreadable) when (unreadable is JsonException or IOException or UnauthorizedAccessException or FormatException or InvalidOperationException)
+        {
+            return FolderBrowsing.Closed;
+        }
+    }
+
+    /// <summary>Sets how far the web console's folder dialog reaches for a device other than this machine.</summary>
+    /// <param name="root">The deployment root.</param>
+    /// <param name="browsing">The limit; its folders are written as given, each once.</param>
+    /// <returns><see langword="null"/> when it was written, or why it was not, in words for the person.</returns>
+    /// <remarks>
+    /// Whether the person may make this change from where they are is the console's to decide before it calls this; this
+    /// only checks the limit is one that can be read back as written.
+    /// </remarks>
+    public static string? WriteFolderBrowsing(string root, FolderBrowsing browsing)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(root);
+        ArgumentNullException.ThrowIfNull(browsing);
+
+        var folders = browsing.Folders ?? [];
+
+        if (folders.Count > MostBrowsingFolders)
+        {
+            return $"At most {MostBrowsingFolders} folders can be listed.";
+        }
+
+        foreach (var folder in folders)
+        {
+            if (BrowsingFolderProblem(folder) is { } problem)
+            {
+                return problem;
+            }
+        }
+
+        var path = Path.Combine(root, FileName);
+
+        try
+        {
+            JsonObject document;
+
+            var (status, text) = LocalOpen.ReadText(path, json: true);
+
+            if (status == LocalOpenStatus.OffThisMachine)
+            {
+                return $"{path} leads off this machine, so it was left as it is.";
+            }
+
+            if (text is not null)
+            {
+                if (StrictJson.Parse(text) is not JsonObject read)
+                {
+                    return $"{path} does not hold a JSON object, so it was left as it is.";
+                }
+
+                document = read;
+            }
+            else
+            {
+                Directory.CreateDirectory(root);
+                document = [];
+            }
+
+            if (document[WebUi] is not JsonObject webUi)
+            {
+                if (document.ContainsKey(WebUi))
+                {
+                    return $"{path} has a \"{WebUi}\" that is not an object, so it was left as it is.";
+                }
+
+                webUi = [];
+                document[WebUi] = webUi;
+            }
+
+            var written = new JsonArray();
+
+            foreach (var folder in folders.Select(BrowsingFolder).Distinct(PathComparer))
+            {
+                written.Add(folder);
+            }
+
+            // Keeps any other key somebody put beside these two.
+            if (webUi[FolderBrowsingKey] is not JsonObject kept)
+            {
+                kept = [];
+                webUi[FolderBrowsingKey] = kept;
+            }
+
+            kept[AllowKey] = ReachWord(browsing.Reach);
+            kept[FoldersKey] = written;
+
+            ProjectFolder.Commit(path, document);
+
+            return null;
+        }
+        catch (JsonException unparsed)
+        {
+            return $"{path} could not be read as JSON, so it was left as it is: {unparsed.Message}";
+        }
+        catch (Exception failed) when (failed is IOException or UnauthorizedAccessException)
+        {
+            return $"{path} could not be written: {failed.Message}";
+        }
+    }
+
+    /// <summary>Why a folder cannot be one another device is allowed to browse inside, or null when it can.</summary>
+    /// <param name="folder">The folder as the person gave it.</param>
+    /// <returns>The sentence to show, or null.</returns>
+    /// <remarks>
+    /// A whole path only: a relative one would be read against whatever folder the console was started in. No control
+    /// characters, so the list draws as it is stored.
+    /// </remarks>
+    public static string? BrowsingFolderProblem(string? folder)
+    {
+        var trimmed = folder?.Trim() ?? string.Empty;
+
+        if (trimmed.Length == 0)
+        {
+            return "Give the folder's whole path.";
+        }
+
+        if (trimmed.Length > LongestBrowsingFolder)
+        {
+            return $"A folder's path is at most {LongestBrowsingFolder} characters.";
+        }
+
+        if (trimmed.Any(char.IsControl))
+        {
+            return "A folder's path cannot hold control characters.";
+        }
+
+        try
+        {
+            if (!Path.IsPathFullyQualified(trimmed))
+            {
+                return OperatingSystem.IsWindows()
+                    ? $"\"{trimmed}\" is not a whole path. Start it with the drive, as C:\\src."
+                    : $"\"{trimmed}\" is not a whole path. Start it with /.";
+            }
+
+            _ = Path.GetFullPath(trimmed);
+        }
+        catch (Exception unusable) when (unusable is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            return $"\"{trimmed}\" is not a path this machine can use.";
+        }
+
+        return null;
+    }
+
+    /// <summary>A folder as the list keeps it: whole, with no trailing separator except a drive's or the root's own.</summary>
+    /// <param name="folder">A folder that passed <see cref="BrowsingFolderProblem"/>.</param>
+    /// <returns>The folder as kept.</returns>
+    public static string BrowsingFolder(string folder)
+    {
+        ArgumentNullException.ThrowIfNull(folder);
+
+        var full = Path.GetFullPath(folder.Trim());
+        var trimmed = Path.TrimEndingDirectorySeparator(full);
+
+        // "C:" alone names the drive's current folder rather than its root.
+        return trimmed.Length > 0 && trimmed[^1] == ':' ? full : trimmed;
+    }
+
+    /// <summary>How two folders are compared: without case on Windows, where the file system ignores it.</summary>
+    public static StringComparer PathComparer { get; } =
+        OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+
+    private static FolderReach? ParseReach(string word) => word switch
+    {
+        "anywhere" => FolderReach.Anywhere,
+        "inside" => FolderReach.Inside,
+        "nowhere" => FolderReach.Nowhere,
+        _ => null,
+    };
+
+    private static string ReachWord(FolderReach reach) => reach switch
+    {
+        FolderReach.Anywhere => "anywhere",
+        FolderReach.Inside => "inside",
+        FolderReach.Nowhere => "nowhere",
+        _ => throw new ArgumentOutOfRangeException(nameof(reach), reach, "Not a reach this file knows."),
+    };
+
     /// <summary>How many days the Inbox's Closed view covers.</summary>
     /// <param name="root">The deployment root.</param>
     /// <returns>The window, or <see cref="DefaultClosedDays"/> when nothing valid says.</returns>

@@ -3707,3 +3707,34 @@ dialog.fv::backdrop { background: var(--md-ext-scrim); }
 }
 /* The kind of message in an opened row's attribution: named, never in the error colour. */
 .tag.kind { color: var(--md-sys-color-on-surface-variant); border-color: var(--md-sys-color-outline); }
+/* Folder browsing from other devices (exchange 119): the dialog's limit banner and its locked trail steps. */
+.fd-limit { display: flex; align-items: center; gap: 0.5rem; margin: 0 1.5rem 0.5rem; padding: 0.6rem 1rem; border-radius: var(--md-sys-shape-corner-medium); background: var(--md-sys-color-tertiary-container); color: var(--md-sys-color-on-tertiary-container); font: var(--md-sys-typescale-body-medium); }
+.fd-limit[hidden] { display: none; }
+.fd-limit a { color: inherit; }
+.crumb-locked { flex: none; padding: 0 0.6rem; color: var(--md-sys-color-on-surface-variant); opacity: 0.7; font: var(--md-sys-typescale-label-large); white-space: nowrap; }
+/* The Settings section: where the person is, then the three choices as cards. */
+.browse-where { display: flex; align-items: flex-start; gap: 0.9rem; margin: 0 0 1rem; padding: 1rem 1.25rem; border-radius: var(--md-sys-shape-corner-large); background: var(--md-sys-color-tertiary-container); color: var(--md-sys-color-on-tertiary-container); }
+.browse-where.here { background: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); }
+.browse-where p { margin: 0; }
+.browse-where p + p { margin-top: 0.3rem; }
+.browse-where .svg-icon { flex: none; margin-top: 0.15rem; }
+.browse-narrow { display: flex; align-items: flex-start; gap: 0.6rem; margin: 0 0 0.75rem; padding: 0.6rem 0.9rem; border: 1px solid var(--md-sys-color-outline-variant); border-radius: var(--md-sys-shape-corner-medium); }
+.browse-choice { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 0.75rem; row-gap: 0.15rem; align-items: start; margin: 0 0 0.25rem; padding: 0.75rem; border-radius: var(--md-sys-shape-corner-medium); cursor: pointer; }
+.browse-choice:has(input:checked) { background: var(--md-sys-color-surface-container-high); }
+.browse-choice input { margin: 0.2rem 0 0; }
+.browse-choice .choice-name { font: var(--md-sys-typescale-title-medium); display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+.browse-choice .choice-help { grid-column: 2; color: var(--md-sys-color-on-surface-variant); }
+.browse-choice.locked { cursor: not-allowed; opacity: 0.6; }
+.browse-tag { display: inline-flex; align-items: center; gap: 0.25rem; font: var(--md-sys-typescale-label-medium); color: var(--md-sys-color-on-surface-variant); }
+.browse-tag.recommended { padding: 0 0.5rem; border-radius: var(--md-sys-shape-corner-small); background: var(--md-sys-color-primary-container); color: var(--md-sys-color-on-primary-container); }
+.browse-folders { list-style: none; margin: 0.25rem 0 0.75rem 2.25rem; padding: 0; border: 1px solid var(--md-sys-color-outline-variant); border-radius: var(--md-sys-shape-corner-medium); }
+.browse-folders li { display: flex; align-items: center; gap: 0.6rem; margin: 0; padding: 0.4rem 0.5rem 0.4rem 0.9rem; border: 0; border-top: 1px solid var(--md-sys-color-outline-variant); background: none; }
+.browse-folders li:first-child { border-top: 0; }
+.browse-folders code { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.browse-add { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin: 0 0 0.75rem 2.25rem; }
+.browse-add input { flex: 1 1 16rem; min-width: 0; }
+.browse-save { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem; margin: 0.75rem 0 0; }
+.browse-save p { margin: 0; color: var(--md-sys-color-on-surface-variant); }
+@media (max-width: 37.49rem) {
+    .browse-folders, .browse-add { margin-left: 0; }
+}

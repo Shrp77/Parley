@@ -155,6 +155,35 @@ for you. A green dot beside **human-user** at the top means you have taken your 
 
 Add it to your home screen, and next time it is one tap.
 
+## 7. Choose which folders your phone can see
+
+When you add a repository, the console's **Browse** button shows the folders on the Parley
+computer. From your phone or tablet, it shows only the folders you allow. On the computer itself,
+it always shows everything.
+
+Open **Settings** and find **Folder browsing from other devices**. A banner at the top says where
+you are: *You're on another device* on your phone, or *You're on* the computer's name when you are
+at the computer. Then pick one of three:
+
+| Choice | What your phone sees |
+|---|---|
+| **Anywhere** on the computer | Every drive and folder. |
+| **Only inside these folders** (the default) | Only the folders in the list, and the folders inside them. Browse starts there and cannot go above them. Until you change it, the list is the folder holding the repositories you have already added. |
+| **Not at all** | No Browse button. You type the repository's whole path instead. |
+
+Press **Save**.
+
+From your phone you can only **narrow** this: pick a smaller choice, or remove a folder with its
+**×**. To allow more, or to add a folder, sit at the Parley computer and change it there. That
+way, someone else on your tailnet who reaches the console can never open up more of your
+computer than you chose.
+
+Your choice is kept in `settings.json`, beside your names, under `"folderBrowsing"`. Change it in
+Settings rather than by hand. If the file holds something Parley can't read there, your phone
+is shown no folders at all until you save again at the computer.
+
+An SSH tunnel to the computer counts as being at the computer, because it arrives the same way.
+
 ## If it doesn't work
 
 | What you see | Why, and what to do |
@@ -164,6 +193,7 @@ Add it to your home screen, and next time it is one tap.
 | The broker's log says a name **was left out** | That entry is not a whole name: it has a `*`, an IP address, a port or `https://` in it. Write the full name, as in step 3. |
 | A certificate warning, or the page never loads on the first visit | HTTPS is not on for your tailnet. Do step 2, then run the command in step 4 again. |
 | The page can't be found or times out | Tailscale is off on your phone, or the phone is signed in to a different account. Open the Tailscale app, switch it on, and check that the computer appears in its list. |
+| *Limited to the folders set in Settings*, or a folder is refused | Your phone may browse only the folders you allowed in step 7. Pick one from the list, or add the folder in Settings at the computer. |
 | It worked, then stopped | The Parley computer is asleep or off, or the broker isn't running. On the computer, `parley autostart status` says whether the broker is set up to start. |
 
 ## Keep it private
