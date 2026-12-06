@@ -113,6 +113,52 @@ public sealed class InboxModel(
     /// <summary>Each agent last asked which of its questions are still open, and where its answer stands now.</summary>
     public IReadOnlyList<StillOpenStanding> Asked { get; private set; } = [];
 
+    /// <summary>The line above the list after asking which are still open, or <see langword="null"/> when nothing was asked.</summary>
+    public StillOpenBanner? Banner => StillOpen.Banner(Asked);
+
+    /// <summary>What the latest asks did to one item, for its Status and Reply cells.</summary>
+    /// <param name="project">The item's project.</param>
+    /// <param name="exchange">The item's exchange.</param>
+    /// <returns>The mark, or <see langword="null"/> when it was not asked about.</returns>
+    public StillOpenMark? MarkOf(string project, long exchange) => StillOpen.MarkFor(Asked, project, exchange);
+
+    /// <summary>The Status of a to-do handed to the person.</summary>
+    public const string ToDo = "To do";
+
+    /// <summary>The Status of a Request the person owes a Result for.</summary>
+    public const string OwesAResult = "Owes a result";
+
+    /// <summary>The Status of a question an agent asked the person back.</summary>
+    public const string AskedYou = "Asked you";
+
+    /// <summary>The most of a message one row of the list shows under its line.</summary>
+    internal const int SaysLongest = 200;
+
+    /// <summary>The start of what a message says, on one line, for its row of the list.</summary>
+    /// <param name="message">The message.</param>
+    /// <returns>Its words with every unprintable character and run of white space one space, cut at <see cref="SaysLongest"/>.</returns>
+    /// <remarks>
+    /// Another participant's words, so neutralised before they are drawn (owner, exchange #152, a line under each row; the
+    /// stylesheet cuts it to the row's width). Razor encodes them as it does every peer's words. Cut on a whole character, so
+    /// half a surrogate pair is never drawn.
+    /// </remarks>
+    public static string Says(Message message)
+    {
+        ArgumentNullException.ThrowIfNull(message);
+
+        var words = string.Join(' ', PlacedText.Neutralised(PayloadShape.Spoken(message.PayloadJson))
+            .Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+
+        if (words.Length <= SaysLongest)
+        {
+            return words;
+        }
+
+        var cut = char.IsHighSurrogate(words[SaysLongest - 1]) ? SaysLongest - 1 : SaysLongest;
+
+        return words[..cut] + "…";
+    }
+
     /// <summary>Who is here.</summary>
     public Seat? Me { get; private set; }
 
@@ -792,8 +838,12 @@ public sealed class InboxModel(
         }
 
         stillOpen.Replace(projects, asks);
-        Outcome = StillOpen.Says(new StillOpenRound(asks, asked, about, already, problems));
-        notices.Add(string.Empty, null, "Inbox", Outcome, problems.Count == 0);
+        var says = StillOpen.Says(new StillOpenRound(asks, asked, about, already, problems));
+        notices.Add(string.Empty, null, "Inbox", says, problems.Count == 0);
+
+        // The line above the grid counts what was asked (Banner), so the page repeats the sentence only when it says more:
+        // who was not asked again, or what did not go. The notice keeps it whole either way.
+        Outcome = already > 0 || problems.Count > 0 ? says : null;
 
         Me = seats.Seats().FirstOrDefault()?.Seat;
 

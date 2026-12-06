@@ -34,6 +34,96 @@ public static class StillOpen
     /// <summary>How much of each question is quoted back, so the agent can tell which one is meant.</summary>
     public const int Quoted = 200;
 
+    /// <summary>The state of an ask that was not sent.</summary>
+    public const string NotSent = "Not sent";
+
+    /// <summary>The state of an ask whose conversation could not be read.</summary>
+    public const string CouldNotBeRead = "Could not be read";
+
+    /// <summary>The state of an ask the agent has answered.</summary>
+    public const string Replied = "Replied";
+
+    /// <summary>The state of an ask the agent asked the person something back on.</summary>
+    public const string AskedBack = "Asked you something back";
+
+    /// <summary>The state of an ask still waiting on the agent.</summary>
+    public const string Waiting = "Waiting for its reply";
+
+    /// <summary>What the latest asks did to one item still waiting on the person, if they asked about it.</summary>
+    /// <param name="standings">Where each of the latest asks stands, from <see cref="StandingAsync"/>.</param>
+    /// <param name="project">The item's project.</param>
+    /// <param name="exchange">The item's exchange.</param>
+    /// <returns>The mark, or <see langword="null"/> when no sent ask listed the item.</returns>
+    /// <exception cref="ArgumentNullException">An argument is <see langword="null"/>.</exception>
+    /// <remarks>
+    /// <para>
+    /// <b>Only what the record says</b> (SPEC.md §5.6). The item is still waiting, so whatever the agent replied, it did not
+    /// settle this one: a reply means it is still open. Nothing is read from the reply's words.
+    /// </para>
+    /// <para>
+    /// An item two asks listed takes the later one, since an ask is sent again only when a new question joined it.
+    /// </para>
+    /// </remarks>
+    public static StillOpenMark? MarkFor(IReadOnlyList<StillOpenStanding> standings, string project, long exchange)
+    {
+        ArgumentNullException.ThrowIfNull(standings);
+        ArgumentNullException.ThrowIfNull(project);
+
+        var standing = standings.LastOrDefault(row =>
+            row.Ask.Exchange is not null
+            && row.State != CouldNotBeRead
+            && string.Equals(row.Ask.Project, project, StringComparison.Ordinal)
+            && row.Ask.Questions.Contains(exchange));
+
+        return standing is { Ask.Exchange: { } ask }
+            ? new StillOpenMark(standing.State == Replied, ask)
+            : null;
+    }
+
+    /// <summary>The one line the Inbox shows above its list after a press, if anything was asked.</summary>
+    /// <param name="standings">Where each of the latest asks stands, from <see cref="StandingAsync"/>.</param>
+    /// <returns>The line, or <see langword="null"/> when nothing was sent.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="standings"/> is <see langword="null"/>.</exception>
+    /// <remarks>
+    /// Counted over the asks that went (owner, exchange #152): while any agent has still to reply it says who was asked and
+    /// that closed items leave the list; once every one has, how many closed and how many still need the person.
+    /// </remarks>
+    public static StillOpenBanner? Banner(IReadOnlyList<StillOpenStanding> standings)
+    {
+        ArgumentNullException.ThrowIfNull(standings);
+
+        var sent = standings.Where(row => row.Ask.Exchange is not null && row.State != CouldNotBeRead).ToList();
+
+        if (sent.Count == 0)
+        {
+            return null;
+        }
+
+        var about = sent.Sum(row => row.Ask.Questions.Count);
+        var closed = sent.Sum(row => row.Closed);
+        var agents = sent.Select(row => row.Ask.Agent).Distinct().Count();
+        var key = string.Join(',', sent.Select(row => string.Create(
+            System.Globalization.CultureInfo.InvariantCulture, $"{row.Ask.Project}/{row.Ask.Exchange}")));
+
+        if (sent.Any(row => row.State != Replied))
+        {
+            return new StillOpenBanner(
+                $"Asked {agents} {(agents == 1 ? "agent" : "agents")} about {about} {(about == 1 ? "item" : "items")}. " +
+                "Items they close leave this list.",
+                Finished: false,
+                key);
+        }
+
+        var left = about - closed;
+
+        return new StillOpenBanner(
+            left == 0
+                ? $"{closed} of {about} closed. Nothing they were asked about still needs you."
+                : $"{closed} of {about} closed. {left} still {(left == 1 ? "needs" : "need")} you.",
+            Finished: true,
+            key);
+    }
+
     /// <summary>Writes the Request for one agent's questions in one conversation.</summary>
     /// <param name="questions">Each open exchange and what the agent last said on it.</param>
     /// <returns>The words of the Request.</returns>
@@ -64,7 +154,8 @@ public static class StillOpen
     /// <b>One implementation for every surface</b> (owner, 2026-11-06), so the console and the terminal ask the same agents
     /// the same thing. What is asked about is read from the broker here, never from what a surface last drew, so a screen
     /// left open cannot ask about a question already closed. Parley's own questions are left out: the facilitator receives
-    /// nobody's work.
+    /// nobody's work. So are to-dos (owner, exchange #152): the person, never the agent, marks a to-do done, so there is
+    /// nothing for the agent to settle.
     /// </para>
     /// <para>
     /// <b>A second press does not ask twice.</b> An agent is asked again only once it has replied, or when a question has
@@ -92,7 +183,7 @@ public static class StillOpen
         var (asked, about, already) = (0, 0, 0);
 
         var groups = owed
-            .Where(item => item.Message.ConversationId is { Length: > 0 } && !Facilitation.Is(item.Message.From))
+            .Where(item => item.Message.ConversationId is { Length: > 0 } && !Facilitation.Is(item.Message.From) && !item.CanMarkDone)
             .GroupBy(item => (item.Message.From, Conversation: item.Message.ConversationId!));
 
         foreach (var group in groups)
@@ -283,7 +374,7 @@ public static class StillOpen
         {
             if (ask.Exchange is not { } exchange)
             {
-                rows.Add(new StillOpenStanding(ask, 0, "Not sent", ask.Said));
+                rows.Add(new StillOpenStanding(ask, 0, NotSent, ask.Said));
                 continue;
             }
 
@@ -291,7 +382,7 @@ public static class StillOpen
 
             rows.Add(read.Value is { } export
                 ? Standing(ask, exchange, export)
-                : new StillOpenStanding(ask, 0, "Could not be read", read.Problem ?? string.Empty));
+                : new StillOpenStanding(ask, 0, CouldNotBeRead, read.Problem ?? string.Empty));
         }
 
         return rows;
@@ -322,15 +413,15 @@ public static class StillOpen
 
         if (!open.Contains(exchange))
         {
-            return new StillOpenStanding(ask, closed, "Replied",
+            return new StillOpenStanding(ask, closed, Replied,
                 stillOpen == 0 ? "Every question is closed." : $"{stillOpen} still open.");
         }
 
         var last = export.Messages.LastOrDefault(message => message.ExchangeId == exchange);
 
         return last is { Type: MessageType.Clarify } && last.From == ask.Agent
-            ? new StillOpenStanding(ask, closed, "Asked you something back", "Answer it where it was asked.")
-            : new StillOpenStanding(ask, closed, "Waiting for its reply", ask.Said);
+            ? new StillOpenStanding(ask, closed, AskedBack, "Answer it where it was asked.")
+            : new StillOpenStanding(ask, closed, Waiting, ask.Said);
     }
 
     private static string Quote(string said)

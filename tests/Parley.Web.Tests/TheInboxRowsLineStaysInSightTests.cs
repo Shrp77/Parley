@@ -6,11 +6,13 @@ using Wire = Parley.Transport;
 
 namespace Parley.Web.Tests;
 
-/// <summary>The Inbox's grid has no column for what was said, and an open row's line stays in sight while it is read.</summary>
+/// <summary>Waiting on you's rows name their item and show the start of what it says under the line, cut to fit, and an open
+/// row's line stays in sight while it is read.</summary>
 /// <remarks>
 /// <b>The owner, 2026-11-13:</b> "remove the Message column - it ALWAYS overflows and doesn't really help", and keep the
-/// From, Type, Project and Conversation line visible while the entry's contents scroll, so it is clear who the person is
-/// writing to and the row can be closed without scrolling back.
+/// row's line visible while the entry's contents scroll, so it is clear who the person is writing to and the row can be
+/// closed without scrolling back. <b>Then, exchange #152:</b> the approved grid gives the words a line of their own under the
+/// row, cut to its width, instead of a column, so they never overflow one.
 /// </remarks>
 [Integration]
 public sealed class TheInboxRowsLineStaysInSightTests
@@ -21,7 +23,7 @@ public sealed class TheInboxRowsLineStaysInSightTests
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     [Fact]
-    public async Task Waiting_has_no_message_column_and_the_words_are_only_in_the_opened_row()
+    public async Task Waiting_names_each_item_and_says_the_start_of_it_on_a_line_of_its_own()
     {
         using var console = new RoadmapConsole();
 
@@ -58,17 +60,18 @@ public sealed class TheInboxRowsLineStaysInSightTests
         var page = await client.GetStringAsync(new Uri("/Inbox", UriKind.Relative), Ct);
 
         var head = Regex.Match(page, "<div class=\"dgrid-head\" role=\"row\">(.*?)</div>", RegexOptions.Singleline, TimeSpan.FromSeconds(2)).Groups[1].Value;
-        var columns = Regex.Matches(head, "<span role=\"columnheader\">([^<]*)</span>", RegexOptions.None, TimeSpan.FromSeconds(2))
+        var columns = Regex.Matches(head, "<span role=\"columnheader\" class=\"[^\"]*\">([^<]*)</span>", RegexOptions.None, TimeSpan.FromSeconds(2))
             .Select(match => match.Groups[1].Value)
             .ToList();
 
-        Assert.Equal(["From", "Type", "Project", "Conversation", "When", "Status"], columns);
+        Assert.Equal(["Item", "From", "Conversation", "Received", "Status", "Reply"], columns);
 
         var line = Regex.Match(page, "<summary class=\"dgrid-line\">(.*?)</summary>", RegexOptions.Singleline, TimeSpan.FromSeconds(2)).Groups[1].Value;
 
-        Assert.Equal(columns.Count, Regex.Matches(line, "<span role=\"cell\"", RegexOptions.None, TimeSpan.FromSeconds(2)).Count);
-        Assert.DoesNotContain("Which schema do we keep?", line, StringComparison.Ordinal);
-        Assert.Contains("Which schema do we keep?", page, StringComparison.Ordinal);
+        // A cell under each heading, and one more: the line under the row, which has no heading of its own.
+        Assert.Equal(columns.Count + 1, Regex.Matches(line, "<span role=\"cell\"", RegexOptions.None, TimeSpan.FromSeconds(2)).Count);
+        Assert.Contains("<span role=\"cell\" class=\"ig-item\">#1</span>", line, StringComparison.Ordinal);
+        Assert.Contains("<span role=\"cell\" class=\"ig-says\">Which schema do we keep?</span>", line, StringComparison.Ordinal);
     }
 
     [Fact]

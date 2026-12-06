@@ -1294,7 +1294,8 @@
 
                 if (!holder || !/^[0-9]+$/.test(number || "")) { return; }
 
-                var line = button.closest("p, li, blockquote, td, th, h1, h2, h3, h4, h5, h6") || button.parentElement;
+                // A grid row that says so takes the panel after the whole row (the Inbox's Reply), not inside its line.
+                var line = button.closest("[data-exchange-panel-after], p, li, blockquote, td, th, h1, h2, h3, h4, h5, h6") || button.parentElement;
                 var panel = document.createElement("div");
 
                 panel.id = "exchange-panel-" + (++made);
