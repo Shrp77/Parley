@@ -61,8 +61,9 @@ web console's **Settings** page, at the foot of the menu on the left (under *Mor
   It is kept in `settings.json` beside the `projects` folder, so the terminal's Inbox uses the
   same number.
 - **Which folders another device may browse.** When you open the console from a phone or tablet,
-  **Browse** shows only the folders you allow: anywhere, only inside folders you list (the
-  default), or not at all. It is kept in `settings.json` as `webUi.folderBrowsing`. From another
+  **Browse** shows only the folders you allow: anywhere, only inside the folders listed
+  (the default, which until you save a list is the folder holding the repositories already added),
+  or not at all. It is kept in `settings.json` as `webUi.folderBrowsing`. From another
   device it can only be narrowed. See
   [Choose which folders your phone can see](remote-access.md#7-choose-which-folders-your-phone-can-see).
 - **The console's theme, colors and density.** These are kept in your browser only.

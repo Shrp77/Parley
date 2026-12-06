@@ -9,7 +9,8 @@ you are away from your desk, check what your agents are working on, and answer a
 them asked you, without opening the computer to the internet.
 
 This page takes you from nothing installed to the console open on your phone. It takes about
-fifteen minutes. You do six things:
+fifteen minutes. You do six things, and a seventh if you want to choose which folders your phone
+can see:
 
 1. Install Tailscale on the Parley computer and on your phone.
 2. Turn on HTTPS for your tailnet.
@@ -17,6 +18,7 @@ fifteen minutes. You do six things:
 4. Tell Tailscale to pass that name on to the console.
 5. Tell Parley the name is yours.
 6. Open the name on your phone.
+7. Optionally, choose which folders your phone can see when you add a repository.
 
 Step 5 is the one people miss. Until Parley knows the name, every page answers **400 Bad Request**.
 
@@ -185,10 +187,9 @@ shown no folders at all, and can add no repository, until you save the setting a
 valid JSON, for example), Settings can't save it either: open `settings.json` in a text editor and
 fix it, or ask for help.
 
-An SSH tunnel to the computer counts as being at the computer, because it arrives the same way.
-So does any other plain port forward that passes the connection on without looking at it, such as
-`tailscale serve --tcp`. Use `tailscale serve` as in step 4, which tells the console the request
-came from another device.
+An SSH tunnel counts as being at the computer when your browser opens it as `localhost` or
+`127.0.0.1`, because then it arrives the same way. Anything you open by your Tailscale name counts
+as another device, however it is passed on.
 
 ## If it doesn't work
 
