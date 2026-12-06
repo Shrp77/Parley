@@ -17,8 +17,12 @@ Read `SPEC.md` before changing protocol behaviour. Open design questions live in
   -Hidden`, never `-Reset`. `-Force` ends the broker and every `parley-mcp`, so every tool on a
   machine is one build: **the wire, enums and protocol still change freely**, with no
   compatibility caveats.
-- Features 019–026, 028–032 and 035–045 are merged (035–041 together in #106, 042 and 043 together in #115, 044 in #120,
-  045 in #121).
+- Features 019–026, 028–032 and 034–048 are merged (035–041 together in #106, 042 and 043 together in #115, 044 in #120,
+  045 in #121, 034 in #122, 046 in #125, 047 in #124, 048 in #128).
+- Another device browses only what Settings allows (exchange 119): the console's folder dialog, a folder searched for
+  repositories and one typed repository are held to `webUi.folderBrowsing` in `settings.json` (anywhere, only inside listed
+  folders, or not at all) for any request that is not a loopback name from a loopback address with no forwarder's header
+  (`FolderLimit`). This machine is never limited, and from another device the limit only narrows.
 - Feature 035, Material 3 across the web console, is merged: `specs/035-material-3-web-ui/`, with its audit
   of every page and control in `audit.md`.
   Feature 027, session-owned delivery, is not committed yet; its plan predates the rule above and must move its schema
@@ -34,10 +38,6 @@ Read `SPEC.md` before changing protocol behaviour. Open design questions live in
   the same conversation are shown and nothing else is fetched (SPEC.md §9.5, the third recorded reduction). The Agents
   grid is one line an agent, Register is a two-tab dialog (tick agents on this machine, or a new repository), and Browse
   opens a Choose a folder dialog (exchange #115). UI work starts with high-fidelity mockups the owner approves.
-- Another device browses only what Settings allows (exchange 119): the console's folder dialog, a folder searched for
-  repositories and one typed repository are held to `webUi.folderBrowsing` in `settings.json` (anywhere, only inside listed
-  folders, or not at all) for any request that is not a loopback name from a loopback address with no forwarder's header
-  (`FolderLimit`). This machine is never limited, and from another device the limit only narrows.
 - Feature 036, the Inbox following an exchange after it is answered (In flight, Closed, follow-up, `exchange #N`
   references), is merged: `specs/036-inbox-follows-exchanges/`.
 - Feature 038, a person stopping or restarting an agent its node started (SPEC.md §11.1's third way an agent ends), is
@@ -45,7 +45,7 @@ Read `SPEC.md` before changing protocol behaviour. Open design questions live in
 - Feature 039, background work an agent starts and ends a turn with, shown as waiting on its background work (SPEC.md §11.6), is merged:
   `specs/039-background-work/`.
 - Feature 040, agents reading the exchange history (`read_exchange`, `search_history`, each read shown to the person), is
-  merged: `specs/040-agent-history/`. It took migration 009; feature 027's moves to 012. A read is a
+  merged: `specs/040-agent-history/`. It took migration 009. A read is a
   bounded, framed record that changes nothing, and the person is shown each reader (SPEC.md §5.8).
 <!-- SPECKIT START -->
 - Feature 041, a graph panel pinned to every console page and a person's freeze on an agent (SPEC.md §14), is merged:
@@ -74,15 +74,15 @@ Read `SPEC.md` before changing protocol behaviour. Open design questions live in
   closure poll there waiting on them, in the Result's transaction (SPEC.md §5.0). A to-do the broker refuses never costs
   the Result: the reply names it with why.
 - Feature 034, project membership leaving `.mcp.json` for one Agents registry per machine that projects include agents from,
-  has passed its review gate as #122 and waits on the owner's merge (`specs/034-membership-out-of-launch-config/`). It changes
+  is merged (#122, `specs/034-membership-out-of-launch-config/`). It changes
   `node.json` and no store schema. A repository from before it is moved with `parley enroll --move`, then `--apply`, or by
   `install.ps1 -Migrate -Yes`; the plugin's hook finds the agent through `parley waiting` with no agent.
-- Feature 046, a project's coordinator (scope 1), is on its branch: `specs/046-project-coordinator/`. The person names one
+- Feature 046, a project's coordinator (scope 1), is merged (#125): `specs/046-project-coordinator/`. The person names one
   agent per project; a roadmap check sent with the merge on is recorded by the broker (migration 012), which sends the
   coordinator the person's words and every answer quoted once nothing the check asked is waited on, at most once, attributed
   `parley:merge` (SPEC.md §5.7). The coordinator gains no operation. Quoting the answers unseen is a recorded reduction the
   owner chose. A coordinator that runs the roadmap (scope 2) is a later feature. Every surface marks the coordinator's row.
-- Feature 048, the person archiving, restoring and deleting a roadmap (SPEC.md §5.7), is on its branch:
+- Feature 048, the person archiving, restoring and deleting a roadmap (SPEC.md §5.7), is merged (#128):
   `specs/048-archive-roadmaps/`. Archiving changes nothing but the roadmap's place in the list; deleting takes only an
   archived roadmap, with its title typed (compared by the broker too), keeps every conversation, and never reuses its number
   (migration 013).

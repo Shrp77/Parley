@@ -89,7 +89,7 @@
     {
         @* **One line, and the list says the rest** (owner, exchanges #151 and #152). After asking which are still open, each
            item's Status and Reply say where it stands, and closed items leave the list; this line only counts. Put away, it
-           stays away in this browser until something new is asked or every agent has replied. *@
+           stays away in this browser until something new is asked or nobody is left to wait on. *@
         var bannerKey = banner.Key + (banner.Finished ? "/done" : "");
         <p class="inbox-banner" role="status" data-banner="@bannerKey">
             <svg class="svgi" viewBox="0 -960 960 960" width="20" height="20" aria-hidden="true" focusable="false"><path fill="currentColor" d="@(banner.Finished ? FileIcons.Finished : FileIcons.Info)" /></svg>

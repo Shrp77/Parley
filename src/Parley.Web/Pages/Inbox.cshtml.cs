@@ -114,7 +114,26 @@ public sealed class InboxModel(
     public IReadOnlyList<StillOpenStanding> Asked { get; private set; } = [];
 
     /// <summary>The line above the list after asking which are still open, or <see langword="null"/> when nothing was asked.</summary>
-    public StillOpenBanner? Banner => StillOpen.Banner(Asked);
+    /// <remarks>Asks in a project this console no longer serves (removed, or renamed, which is removing it) are left out:
+    /// nothing of theirs is listed, and counted they would read as still needing the person until the console restarts
+    /// (review of #133).</remarks>
+    public StillOpenBanner? Banner =>
+        StillOpen.Banner([.. Asked.Where(row => _served.Contains(row.Ask.Project))], StillWaits);
+
+    /// <summary>Whether an item still waits on the person, as the list shows it.</summary>
+    /// <remarks>Only a project whose list was read answers from it, empty or not; any other answers yes, so the line never
+    /// says nothing still needs the person on the strength of a list it could not see. A list read and found empty is
+    /// recorded as read, or a person whose items had all closed was told they all still waited (review of #133).</remarks>
+    private bool StillWaits(string project, long exchange) =>
+        !_listsRead.Contains(project)
+        || Projects.Any(pending => string.Equals(pending.Project, project, StringComparison.Ordinal)
+            && pending.Delivered.Any(item => item.Message.ExchangeId == exchange));
+
+    /// <summary>The projects whose list of what waits on the person was read this request, empty or not.</summary>
+    private readonly HashSet<string> _listsRead = new(StringComparer.Ordinal);
+
+    /// <summary>The projects this console serves, as of this request.</summary>
+    private readonly HashSet<string> _served = new(StringComparer.Ordinal);
 
     /// <summary>What the latest asks did to one item, for its Status and Reply cells.</summary>
     /// <param name="project">The item's project.</param>
@@ -1010,6 +1029,7 @@ public sealed class InboxModel(
                 if (read.Problem is null)
                 {
                     owed = read.Value ?? [];
+                    _listsRead.Add(hold.Project);
                 }
                 else
                 {
@@ -1039,6 +1059,11 @@ public sealed class InboxModel(
                 unseated.Add($"{project.Name.Value}: {cannotSeat}");
             }
 
+            if (read.Problem is null)
+            {
+                _listsRead.Add(project.Name.Value);
+            }
+
             if (read.Problem is null && read.Value is { Count: > 0 } owedHere)
             {
                 pending.Add(new Pending(project.Name.Value, 0, null, owedHere));
@@ -1047,6 +1072,7 @@ public sealed class InboxModel(
 
         Projects = pending;
         NotDelivered = unseated;
+        _served.UnionWith(directory.Projects.Select(project => project.Name.Value));
 
         // The three views (spec 036), read for every project whatever is shown, so each view's count is right on every page.
         // Read only: no delivery is taken here.
