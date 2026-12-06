@@ -1,0 +1,48 @@
+@model Parley.Web.Pages.Conversations.DetailModel
+@using Parley.Core
+@*
+    The Choose recipients dialog's rows (exchange 128): who is in this conversation, then the project's agents not in it
+    yet, each with its badge, name, machine, ownership line and state.
+
+    Its boxes belong to no form and carry no name: each ticks the recipients tree's box for the same agent
+    (`data-for`), which is what the composer sends, remembers and draws as chips. So there is one list of who a message
+    goes to, and this is a way of ticking it.
+
+    Drawn twice: in the dialog, and in a template inside the region a following page replaces, so an open dialog takes
+    fresh states and newly enrolled agents without a reload. `data-find` is what the filter matches, in lower case.
+*@
+@{
+    var rows = Model.RecipientRows();
+    var groups = new (string Label, IReadOnlyList<Parley.Web.Pages.Conversations.RecipientRow> Rows)[]
+    {
+        ("In this conversation", [.. rows.Where(row => row.InIt)]),
+        ($"Others in {Model.Project}, not in it yet", [.. rows.Where(row => !row.InIt)]),
+    };
+}
+@foreach (var (label, members) in groups.Where(group => group.Rows.Count > 0))
+{
+    <section class="rcp-group" aria-label="@label">
+        <h3 class="rcp-heading" aria-hidden="true">@label <span class="rcp-count">@members.Count</span></h3>
+        <ul class="rcp-list">
+            @foreach (var row in members)
+            {
+                var who = row.Name;
+
+                <li data-find="@($"{who.Role} {who.Machine} {row.Owns}".ToLowerInvariant())">
+                    <label class="rcp-row slot-@Palette.SlotFor(who)">
+                        <input type="checkbox" data-for="@who.Value" />
+                        <span class="who" aria-hidden="true">@Palette.BadgeFor(who)</span>
+                        <span class="rcp-words">
+                            <span class="rcp-name" title="@who.Value"><bdi>@who.Role</bdi> <span class="rcp-machine">@@@(who.Machine)@(row.You ? " · you" : null)</span></span>
+                            @if (row.Owns is { } owns)
+                            {
+                                <span class="rcp-owns" title="@owns">@owns</span>
+                            }
+                        </span>
+                        <span class="rcp-state rcp-@row.Tone"><span class="rcp-dot" aria-hidden="true"></span>@row.State</span>
+                    </label>
+                </li>
+            }
+        </ul>
+    </section>
+}

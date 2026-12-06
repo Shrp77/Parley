@@ -248,6 +248,46 @@ public sealed class DetailModel(BrokerDirectory directory, SeatBook seats, Parle
             ? $"{Activities.Mark(doing)} {says}"
             : null;
 
+    /// <summary>Everyone the recipients tree offers, as the Choose recipients dialog draws them.</summary>
+    /// <returns>The participants, the person first, then the project's agents not in it yet, each by role.</returns>
+    /// <remarks>
+    /// The same people and the same state words as the tree (<see cref="Doing"/>, then the registry), so the dialog and
+    /// the tree cannot disagree about who is offered or what each is doing; the mark becomes the dot's colour.
+    /// </remarks>
+    public IReadOnlyList<RecipientRow> RecipientRows()
+    {
+        RecipientRow Row(AgentName who, bool inIt)
+        {
+            Roll.TryGetValue(who.Value, out var known);
+
+            var (state, tone) = ParticipantActivity.TryGetValue(who, out var doing)
+                    && Activities.Says(doing, DateTimeOffset.UtcNow) is { Length: > 0 } says
+                ? (says, doing.Doing switch
+                {
+                    Parley.Client.Views.Doing.Working or Parley.Client.Views.Doing.Background => "working",
+                    Parley.Client.Views.Doing.Stopped => "stopped",
+                    Parley.Client.Views.Doing.NotRunning => "off",
+                    _ => "on",
+                })
+                : known is null
+                    ? ("not in the registry", "off")
+                    : (Roster.State(known), known.Status == AgentStatus.Active && known.Presence is AgentPresence.Running or AgentPresence.Here ? "on" : "off");
+
+            return new RecipientRow(who, inIt, PersonSeat.Is(who), known is not null && Roster.HasStatedWhatItOwns(known) ? known.Owns : null, state, tone);
+        }
+
+        static IEnumerable<AgentName> InOrder(IEnumerable<AgentName> names) =>
+            names.OrderBy(who => !PersonSeat.Is(who)).ThenBy(who => who.Role, StringComparer.Ordinal).ThenBy(who => who.Machine, StringComparer.Ordinal);
+
+        var inIt = new HashSet<string>(Participants.Select(p => p.Value), StringComparer.Ordinal);
+
+        return
+        [
+            .. InOrder(Participants.Distinct()).Select(who => Row(who, inIt: true)),
+            .. InOrder(NotInIt.Where(who => !inIt.Contains(who.Value)).Distinct()).Select(who => Row(who, inIt: false)),
+        ];
+    }
+
     /// <summary>Why this project could not be read, when it could not.</summary>
     public string? Problem { get; private set; }
 

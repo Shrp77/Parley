@@ -124,18 +124,31 @@ internal sealed record Shot(
 /// <param name="Scroll">A selector to scroll into view, or <c>top</c>.</param>
 /// <param name="Hide">A selector whose elements are hidden, such as a notice that would date the shot.</param>
 /// <param name="Pause">Milliseconds to wait, for something that settles with no element to wait on.</param>
+/// <param name="Type">A selector to type <paramref name="Text"/> into, key by key, as a person would, such as a filter.</param>
+/// <param name="Text">What to type; only with <paramref name="Type"/>.</param>
 /// <remarks>
 /// Selectors are Playwright's: CSS by default, and <c>text=</c>, <c>role=</c> and the others. A selector that matches
 /// nothing fails the shot after <see cref="Camera.ActionTimeout"/>, saying which, rather than capturing the wrong page.
 /// </remarks>
-internal sealed record ShotAction(string? Click = null, string? Wait = null, string? Scroll = null, string? Hide = null, int Pause = 0)
+internal sealed record ShotAction(
+    string? Click = null, string? Wait = null, string? Scroll = null, string? Hide = null, int Pause = 0, string? Type = null, string? Text = null)
 {
     /// <summary>Says what is wrong with the action, or null.</summary>
     /// <returns>The problem, or null.</returns>
     public string? Problem()
     {
-        var set = new[] { Click, Wait, Scroll, Hide }.Count(s => s is not null) + (Pause > 0 ? 1 : 0);
+        var set = new[] { Click, Wait, Scroll, Hide, Type }.Count(s => s is not null) + (Pause > 0 ? 1 : 0);
 
-        return set == 1 ? (Pause > 5000 ? "pause at most 5000 ms" : null) : "an action sets exactly one of click, wait, scroll, hide, pause";
+        if (set != 1)
+        {
+            return "an action sets exactly one of click, wait, scroll, hide, pause, type";
+        }
+
+        if ((Type is null) != (Text is null))
+        {
+            return "type and text go together";
+        }
+
+        return Pause > 5000 ? "pause at most 5000 ms" : null;
     }
 }

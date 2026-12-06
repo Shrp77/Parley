@@ -478,6 +478,10 @@ internal sealed class Camera : IAsyncDisposable
         {
             await page.Locator(scroll).First.ScrollIntoViewIfNeededAsync().ConfigureAwait(false);
         }
+        else if (action.Type is { } type)
+        {
+            await page.Locator(type).First.PressSequentiallyAsync(action.Text ?? string.Empty).ConfigureAwait(false);
+        }
         else if (action.Hide is { } hide)
         {
             _ = await page.Locator(hide).EvaluateAllAsync<bool>("els => els.forEach(e => e.style.visibility = 'hidden') || true").ConfigureAwait(false);
