@@ -243,7 +243,7 @@ they close leave the list. The ones still open say *Still open*, and the Reply c
 the agent said, which opens under the row. A line above the list counts them, for example "3 of 7
 closed. 4 still need you." Close it with its x. If you close an ask yourself before the agent
 answers, or move it to another conversation, its items lose their marks, since the agent said nothing
-there. The line still counts them as needing you.
+there. While another ask still draws the line, it counts them as needing you.
 
 ### Reading a conversation
 

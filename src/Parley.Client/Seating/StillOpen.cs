@@ -92,7 +92,7 @@ public static class StillOpen
     /// An item in a project whose list could not be read should answer yes.</param>
     /// <returns>The line, or <see langword="null"/> when nothing was sent or nothing sent can be read as answered or
     /// waiting (each ask closed without its reply, moved, or not read).</returns>
-    /// <exception cref="ArgumentNullException"><paramref name="standings"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentNullException">An argument is <see langword="null"/>.</exception>
     /// <remarks>
     /// <para>
     /// Counted over the asks that went (owner, exchange #152): while any agent has still to reply it says who was asked and
