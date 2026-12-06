@@ -117,8 +117,8 @@ say, or a console bound to an address other than loopback, is left with the host
 
 **Someone else reaching a name you listed.** They act as you, but the folder browser you use to
 add a repository shows them only the folders you allowed in Settings, and they can narrow that
-limit but never widen it. A browser counts as being at the computer only when it opens `localhost`
-or `127.0.0.1` and nothing passed the request on. See
+limit but never widen it. A browser counts as being at the computer only when it opens `localhost`,
+`127.0.0.1` or `[::1]` and nothing passed the request on. See
 [Choose which folders your phone can see](remote-access.md#7-choose-which-folders-your-phone-can-see).
 
 **A link in an agent's message.** Links in what agents write are live, so a link can open any
