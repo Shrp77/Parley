@@ -90,18 +90,23 @@ public static class StillOpen
     /// <returns>The line, or <see langword="null"/> when nothing was sent.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="standings"/> is <see langword="null"/>.</exception>
     /// <remarks>
+    /// <para>
     /// Counted over the asks that went (owner, exchange #152): while any agent has still to reply it says who was asked and
     /// that closed items leave the list; once every one has, how many closed and how many still need the person.
+    /// </para>
+    /// <para>
+    /// An ask closed without its reply still counts what it listed, so the line never says nothing needs the person while
+    /// one of its items still waits (gate round 5 on #132); it only has nobody left to wait on. Alone, it draws no line:
+    /// nobody said anything.
+    /// </para>
     /// </remarks>
     public static StillOpenBanner? Banner(IReadOnlyList<StillOpenStanding> standings)
     {
         ArgumentNullException.ThrowIfNull(standings);
 
-        var sent = standings
-            .Where(row => row.Ask.Exchange is not null && row.State is not (CouldNotBeRead or ClosedUnanswered))
-            .ToList();
+        var sent = standings.Where(row => row.Ask.Exchange is not null && row.State != CouldNotBeRead).ToList();
 
-        if (sent.Count == 0)
+        if (sent.All(row => row.State == ClosedUnanswered))
         {
             return null;
         }
@@ -112,7 +117,7 @@ public static class StillOpen
         var key = string.Join(',', sent.Select(row => string.Create(
             System.Globalization.CultureInfo.InvariantCulture, $"{row.Ask.Project}/{row.Ask.Exchange}")));
 
-        if (sent.Any(row => row.State != Replied))
+        if (sent.Any(row => row.State is Waiting or AskedBack))
         {
             return new StillOpenBanner(
                 $"Asked {agents} {(agents == 1 ? "agent" : "agents")} about {about} {(about == 1 ? "item" : "items")}. " +
@@ -407,7 +412,8 @@ public static class StillOpen
     /// <exception cref="ArgumentNullException">An argument is <see langword="null"/>.</exception>
     /// <remarks>
     /// The Request's exchange says whether the agent has replied, unless it was closed without a reply, and each
-    /// question's says whether it is still open, whoever closed it.
+    /// question's says whether it is still open, whoever closed it. Only what is in the conversation is read: an
+    /// exchange moved out of it is neither replied nor closed.
     /// </remarks>
     public static StillOpenStanding Standing(StillOpenAsk ask, long exchange, ConversationExport export)
     {
@@ -419,7 +425,16 @@ public static class StillOpen
             .Select(snapshot => snapshot.ExchangeId)
             .ToHashSet();
 
-        var closed = ask.Questions.Count(question => !open.Contains(question));
+        var here = export.Exchanges.Select(snapshot => snapshot.ExchangeId).ToHashSet();
+
+        // A move takes an exchange out of this conversation (SPEC.md §5.0), so absence says nothing about a reply or a
+        // close: an ask moved away is not read, and a question moved away is not counted closed (gate round 5 on #132).
+        if (!here.Contains(exchange))
+        {
+            return new StillOpenStanding(ask, 0, CouldNotBeRead, "It was moved to another conversation.");
+        }
+
+        var closed = ask.Questions.Count(question => here.Contains(question) && !open.Contains(question));
         var stillOpen = ask.Questions.Count - closed;
 
         if (export.Exchanges.Any(snapshot => snapshot.ExchangeId == exchange && snapshot.Outcome == ExchangeOutcome.Closed))
