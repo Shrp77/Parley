@@ -45,7 +45,8 @@ public static class StillOpen
 
     /// <summary>The state of an ask closed without the agent's reply: by the person, or with its conversation.</summary>
     /// <remarks>An agent's own Result never ends an exchange <see cref="ExchangeOutcome.Closed"/>, so that outcome is how
-    /// it is told from a reply. It marks no item and counts toward no banner: the agent said nothing.</remarks>
+    /// it is told from a reply. It marks no item, since the agent said nothing, but the line still counts what it
+    /// listed (<see cref="Banner"/>).</remarks>
     public const string ClosedUnanswered = "Closed without its reply";
 
     /// <summary>The state of an ask the agent asked the person something back on.</summary>
@@ -87,32 +88,43 @@ public static class StillOpen
 
     /// <summary>The one line the Inbox shows above its list after a press, if anything was asked.</summary>
     /// <param name="standings">Where each of the latest asks stands, from <see cref="StandingAsync"/>.</param>
-    /// <returns>The line, or <see langword="null"/> when nothing was sent.</returns>
-    /// <exception cref="ArgumentNullException"><paramref name="standings"/> is <see langword="null"/>.</exception>
+    /// <param name="stillWaits">Whether an item, by project and exchange, still waits on the person: what the list shows.
+    /// An item in a project whose list could not be read should answer yes.</param>
+    /// <returns>The line, or <see langword="null"/> when nothing was sent or nothing sent can be read as answered or
+    /// waiting (each ask closed without its reply, moved, or not read).</returns>
+    /// <exception cref="ArgumentNullException">An argument is <see langword="null"/>.</exception>
     /// <remarks>
     /// <para>
     /// Counted over the asks that went (owner, exchange #152): while any agent has still to reply it says who was asked and
     /// that closed items leave the list; once every one has, how many closed and how many still need the person.
     /// </para>
     /// <para>
-    /// An ask closed without its reply still counts what it listed, so the line never says nothing needs the person while
-    /// one of its items still waits (gate round 5 on #132); it only has nobody left to wait on. Alone, it draws no line:
-    /// nobody said anything.
+    /// <b>Counted from the list, not from the asks' conversations.</b> Whether an item was closed is whether it has left
+    /// what waits on the person, so an item moved to another conversation, closed by the person, or listed by two asks is
+    /// counted once and as it stands; reading each ask's conversation guessed wrong about moved items both ways (gate
+    /// rounds 5 and 6 on #132). An ask closed without its reply, moved, or not read still counts what it listed; it only
+    /// has nobody left to wait on. Such asks alone draw no line: nobody said anything that can be read.
     /// </para>
     /// </remarks>
-    public static StillOpenBanner? Banner(IReadOnlyList<StillOpenStanding> standings)
+    public static StillOpenBanner? Banner(IReadOnlyList<StillOpenStanding> standings, Func<string, long, bool> stillWaits)
     {
         ArgumentNullException.ThrowIfNull(standings);
+        ArgumentNullException.ThrowIfNull(stillWaits);
 
-        var sent = standings.Where(row => row.Ask.Exchange is not null && row.State != CouldNotBeRead).ToList();
+        var sent = standings.Where(row => row.Ask.Exchange is not null).ToList();
 
-        if (sent.All(row => row.State == ClosedUnanswered))
+        if (sent.All(row => row.State is ClosedUnanswered or CouldNotBeRead))
         {
             return null;
         }
 
-        var about = sent.Sum(row => row.Ask.Questions.Count);
-        var closed = sent.Sum(row => row.Closed);
+        var listed = sent
+            .SelectMany(row => row.Ask.Questions.Select(question => (row.Ask.Project, Exchange: question)))
+            .Distinct()
+            .ToList();
+        var about = listed.Count;
+        var left = listed.Count(item => stillWaits(item.Project, item.Exchange));
+        var closed = about - left;
         var agents = sent.Select(row => row.Ask.Agent).Distinct().Count();
         var key = string.Join(',', sent.Select(row => string.Create(
             System.Globalization.CultureInfo.InvariantCulture, $"{row.Ask.Project}/{row.Ask.Exchange}")));
@@ -125,8 +137,6 @@ public static class StillOpen
                 Finished: false,
                 key);
         }
-
-        var left = about - closed;
 
         return new StillOpenBanner(
             left == 0
@@ -431,7 +441,9 @@ public static class StillOpen
         // close: an ask moved away is not read, and a question moved away is not counted closed (gate round 5 on #132).
         if (!here.Contains(exchange))
         {
-            return new StillOpenStanding(ask, 0, CouldNotBeRead, "It was moved to another conversation.");
+            return new StillOpenStanding(ask, 0, CouldNotBeRead, export.Destroyed is null
+                ? "It was moved to another conversation."
+                : "Its conversation was destroyed.");
         }
 
         var closed = ask.Questions.Count(question => here.Contains(question) && !open.Contains(question));
