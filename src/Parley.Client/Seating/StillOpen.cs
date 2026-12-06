@@ -316,20 +316,24 @@ public static class StillOpen
     /// <param name="round">The round, or several summed.</param>
     /// <returns>The sentence.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="round"/> is <see langword="null"/>.</exception>
+    /// <remarks>
+    /// <b>Requests, never agents</b>: an agent is asked once in each conversation it has questions in, so one agent may hold
+    /// several asks, and a sentence that called them agents disagreed with the Inbox's own count of agents (exchange #157).
+    /// </remarks>
     public static string Says(StillOpenRound round)
     {
         ArgumentNullException.ThrowIfNull(round);
 
         var sent = round.Asked == 0
-            ? "Nobody was asked."
+            ? round.Already > 0 ? "Nothing new was sent." : "Nobody was asked."
             : $"Asked about {round.About} {(round.About == 1 ? "question" : "questions")} in {round.Asked} " +
               $"{(round.Asked == 1 ? "request" : "requests")}. Each agent closes the ones already answered when it replies.";
 
         if (round.Already > 0)
         {
             sent += round.Already == 1
-                ? " One agent was already asked and has not replied yet, so it was not asked again."
-                : $" {round.Already} agents were already asked and have not replied yet, so they were not asked again.";
+                ? " One request is still waiting on its reply, so it was not sent again."
+                : $" {round.Already} requests are still waiting on their replies, so they were not sent again.";
         }
 
         return round.Problems.Count == 0 ? sent : sent + " Not sent: " + string.Join(" ", round.Problems);
