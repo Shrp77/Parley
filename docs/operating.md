@@ -407,7 +407,9 @@ nothing on the screen is lost.
 
 From a project's agents pane you can **add an agent**. Pick one this machine has already
 enrolled, or choose a repository on this machine to enrol it first. All of it is shown before any of
-it happens, because the last step runs a process on your machine.
+it happens, because the last step runs a process on your machine. From a phone or tablet, Browse
+shows only the folders allowed in Settings (see
+[Choose which folders your phone can see](remote-access.md#7-choose-which-folders-your-phone-can-see)).
 
 Enrolling a repository happens once per machine. The repository's `.mcp.json` gets one plain
 `parley` entry and an identifier, and only if it has none. Its `CLAUDE.md` gains a section about
