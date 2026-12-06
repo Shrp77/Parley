@@ -200,15 +200,16 @@ public static partial class PlacedText
 
     /// <summary>Whether a name may be an entry in a zip this console makes.</summary>
     /// <param name="name">The name.</param>
-    /// <returns>Whether it is a placed file's name with no separator, no drive and no <c>..</c>.</returns>
+    /// <returns>Whether it is a placed file's name with no separator and no drive, and is not <c>..</c>.</returns>
     /// <remarks>
-    /// Placed names already obey a rule that allows none of these; this is checked again where the zip is written, so an
-    /// entry can never name a place outside the folder it is unpacked into, whatever reached it.
+    /// Placed names already allow no separator, no drive and no leading dot; this is checked again where the zip is written,
+    /// so an entry can never name a place outside the folder it is unpacked into, whatever reached it. Two dots inside a
+    /// name (<c>notes..v2.md</c>) are a placed name like any other: with no separator they are one segment, never a step up.
     /// </remarks>
     public static bool SafeEntryName(string? name) =>
         !string.IsNullOrEmpty(name)
         && name.IndexOfAny(['/', '\\', ':']) < 0
-        && !name.Contains("..", StringComparison.Ordinal)
+        && name != ".."
         && SharedFileName.TryCreate(name, out var valid)
         && string.Equals(valid.Value, name, StringComparison.Ordinal);
 

@@ -142,7 +142,15 @@ public static class MarkdownText
             var names = new List<string>();
             var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-            foreach (var link in Markdown.Parse(text, Pipeline).Descendants<LinkInline>())
+            var document = Markdown.Parse(text, Pipeline);
+
+            // A file shown as written names no images, so its tile counts none and its zip holds none.
+            if (LinksTooLong(document, MaxFormattedFile))
+            {
+                return [];
+            }
+
+            foreach (var link in document.Descendants<LinkInline>())
             {
                 if (link.IsImage && BareImageName(link.Url) is { } name && seen.Add(name))
                 {
@@ -178,7 +186,7 @@ public static class MarkdownText
         if (name.Contains('/', StringComparison.Ordinal)
             || name.Contains('\\', StringComparison.Ordinal)
             || name.Contains(':', StringComparison.Ordinal)
-            || name.Contains("..", StringComparison.Ordinal)
+            || name == ".."
             || !SharedFileName.TryCreate(name, out var valid)
             || !ImageSignature.IsImageName(valid.Value))
         {
@@ -197,17 +205,17 @@ public static class MarkdownText
 
         if (WhyNotFormatted(text, limit) is { } why)
         {
-            return new HtmlContentBuilder()
-                .AppendHtml("<p><em>")
-                .Append(why)
-                .AppendHtml("</em></p><pre>")
-                .Append(Shown(text))
-                .AppendHtml("</pre>");
+            return AsWritten(why, text);
         }
 
         try
         {
             var document = Markdown.Parse(text, Pipeline);
+
+            if (LinksTooLong(document, limit))
+            {
+                return AsWritten("Too many repeated links to format, so shown as written.", text);
+            }
 
             if (placed is null)
             {
@@ -235,6 +243,45 @@ public static class MarkdownText
         {
             return new HtmlContentBuilder().AppendHtml("<p>").Append(Shown(text)).AppendHtml("</p>");
         }
+    }
+
+    /// <summary>A text drawn as written, under the reason it is not formatted.</summary>
+    /// <param name="why">The reason, in the page's words.</param>
+    /// <param name="text">The text as written.</param>
+    /// <returns>The reason, then the text, neutralised, in a block that keeps its lines.</returns>
+    private static IHtmlContent AsWritten(string why, string text) =>
+        new HtmlContentBuilder()
+            .AppendHtml("<p><em>")
+            .Append(why)
+            .AppendHtml("</em></p><pre>")
+            .Append(Shown(text))
+            .AppendHtml("</pre>");
+
+    /// <summary>Whether the links a parse made would write more than the text could on its own.</summary>
+    /// <param name="document">The parsed text.</param>
+    /// <param name="limit">The most characters formatted.</param>
+    /// <returns>True when the addresses and titles of every link and image together pass twice <paramref name="limit"/>.</returns>
+    /// <remarks>
+    /// A reference definition is written once and copied into the page at every use, so a short text that defines one long
+    /// address and uses it thousands of times asks for far more than its own length (gate round 4 on #129: a 64 KB file wrote
+    /// 146 MB). Written out, links can only repeat what the text holds, so twice the formatting limit is room for every text
+    /// that writes its addresses where it uses them, and for any reuse a person would make.
+    /// </remarks>
+    private static bool LinksTooLong(MarkdownDocument document, int limit)
+    {
+        long total = 0;
+
+        foreach (var link in document.Descendants<LinkInline>())
+        {
+            total += (link.Url?.Length ?? 0) + (link.Title?.Length ?? 0);
+
+            if (total > 2L * limit)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>Whether a text is shown as written: longer than <paramref name="limit"/>, or able to ask for more table cells than are drawn.</summary>

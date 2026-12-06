@@ -252,7 +252,7 @@ public sealed class PlacedTextInTheConversationTests : IDisposable
     [InlineData("..\\escape.png")]
     [InlineData("folder/escape.png")]
     [InlineData("C:escape.png")]
-    [InlineData("a..png")]
+    [InlineData("..")]
     [InlineData("")]
     public void A_zip_entry_cannot_name_a_place_outside_its_folder(string name)
     {

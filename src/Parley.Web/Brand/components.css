@@ -3230,6 +3230,8 @@ form.mark-done .composer-note { margin: 0; color: inherit; opacity: 0.85; }
     .fd-place .svg-icon { width: 18px; height: 18px; }
     .fd-chosen { flex-basis: 100%; }
     .fd-actions button:last-child { flex: 1 1 auto; justify-content: center; }
+}
+
 /* ------------------------------------------------------------------------------------------------------------------------
    A placed .md or .txt file opened where it is (SPEC.md §9.5): the tile in the transcript and Media, the viewer over the
    page (a dialog, the whole screen on a phone), and the same body as a page of its own without script. Ported from the

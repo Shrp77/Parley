@@ -3657,7 +3657,8 @@ the control.** A person on a phone or a tablet should read what an agent placed 
 on the broker's machine. A surface reads the file through `read_shared_file` (§10.2), which records nothing, only from the
 conversation it is showing and only for a name ending `.md` or `.txt`, and shows a file of up to 1 MiB; a larger one is
 not read to be shown and is offered as a download. A Markdown file of more than 64,000 characters is shown as written,
-with no formatting and no images, and so is one whose tables could ask for more than 20,000 cells; either is still
+with no formatting and no images, and so is one whose tables could ask for more than 20,000 cells, or whose links written out would pass twice the
+length it may be formatted at (one address defined once and used many times); each is still
 offered as a download. What still holds: a model that reads the file reads any instructions
 in it, and showing it to the person changes nothing about that. What is new: another participant's text reaches the
 person's browser, and a Markdown file can show images. What answers it: the file is never served to the browser as a
@@ -3665,7 +3666,7 @@ document. A surface draws it as markup of its own: a Markdown file as a message 
 only `http` and `https` links are links, and a text file as numbered lines; every character that could break, hide or
 reorder a line becomes a space, one for one. An image the Markdown names by a bare name, such as `flow.png` or
 `./flow.png`, is shown when its own conversation holds an image placed under that name, served as any placed image is
-(above); anything else it names, an address of any scheme, a path with a folder or a name the conversation does not
+(above), and one larger than is shown without being asked for is a link to show it, not counted and not zipped; anything else it names, an address of any scheme, a path with a folder or a name the conversation does not
 hold, is shown as a note and never fetched. A download, of the file alone or as a zip with the images it shows, is an
 attachment, typed as text or a zip, with content sniffing off and the same policy as an image; each image in a zip is
 read the same way and checked as an image is, and a zip holds at most 256 MiB. A surface on the broker's machine may

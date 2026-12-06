@@ -244,6 +244,44 @@ public sealed class MarkdownTextTests
     }
 
     [Fact]
+    public void A_file_that_reuses_one_long_reference_thousands_of_times_is_shown_as_written()
+    {
+        // Gate round 4 on #129: a 64 KB file of one 31,000-character definition used 4,700 times wrote 146 MB.
+        var text = "[a]: https://example.com/" + new string('a', 31_000) + "\n\n"
+            + string.Concat(Enumerable.Repeat("[x][a] ![y][a] ", 2_000));
+        Assert.True(text.Length < MarkdownText.MaxFormattedFile);
+
+        using var written = new StringWriter();
+        MarkdownText.RenderFile(text, _ => null).WriteTo(written, HtmlEncoder.Default);
+        var html = written.ToString();
+
+        Assert.Contains("Too many repeated links to format", html, StringComparison.Ordinal);
+        Assert.True(html.Length < text.Length * 4, $"drew {html.Length} characters from {text.Length}");
+        Assert.Empty(MarkdownText.ImageReferences(text));
+    }
+
+    [Fact]
+    public void A_message_that_reuses_one_long_reference_is_shown_as_written()
+    {
+        var text = "[a]: https://example.com/" + new string('a', 7_000) + "\n\n"
+            + string.Concat(Enumerable.Repeat("[x][a] ", 1_200));
+        Assert.True(text.Length < MarkdownText.MaxFormatted);
+
+        var html = Html(text);
+
+        Assert.Contains("Too many repeated links to format", html, StringComparison.Ordinal);
+        Assert.True(html.Length < text.Length * 4, $"drew {html.Length} characters from {text.Length}");
+    }
+
+    [Fact]
+    public void A_text_that_writes_its_links_where_it_uses_them_is_still_formatted()
+    {
+        var text = string.Concat(Enumerable.Repeat("[docs](https://example.com/a/long/path/to/the/docs) and ", 200));
+
+        Assert.Contains("<a href=\"https://example.com/a/long/path/to/the/docs\"", Html(text), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Ordinary_tables_are_still_formatted_and_their_images_named()
     {
         // Ten tables of 20 columns over 60 rows, apart: about 14,000 cells counted generously, each table far within the bound.
