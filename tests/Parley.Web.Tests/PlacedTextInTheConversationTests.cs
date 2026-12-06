@@ -426,6 +426,56 @@ public sealed class PlacedTextInTheConversationTests : IDisposable
         Assert.All(Enumerable.Range(0, Parley.Web.TextGlimpses.ReadsPerDraw), i => Assert.Single(_console.Broker.Read, r => r.Name == $"busy{i}.txt"));
     }
 
+    [Fact]
+    public async Task A_text_file_of_only_line_breaks_is_one_block_and_a_bounded_body()
+    {
+        // Gate round 5 on #129: a line was an element of its own, so 1 MiB of line breaks drew 31 MB.
+        var breaks = new byte[(int)Parley.Web.PlacedText.ShownLimitBytes];
+        Array.Fill(breaks, (byte)'\n');
+        Add("breaks.txt", breaks, "2026-09-14T15:00:00Z");
+
+        using var client = _console.CreateClient();
+
+        var body = await client.GetStringAsync(Document("breaks.txt", breaks, "Body"), Ct);
+
+        Assert.True(body.Length < 3 * 1024 * 1024, $"the body is {body.Length} characters");
+        Assert.DoesNotContain("class=\"ln\"", body, StringComparison.Ordinal);
+        Assert.DoesNotContain("<textarea", body, StringComparison.Ordinal);
+        Assert.Contains("Numbered up to 5,000 lines; this file has 1,048,576.", body, StringComparison.Ordinal);
+        Assert.Contains("<pre class=\"fv-plain\"><code>", body, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_text_file_within_the_line_bound_keeps_its_numbered_lines()
+    {
+        var text = System.Text.Encoding.UTF8.GetBytes(string.Concat(Enumerable.Range(1, 3_000).Select(i => $"line {i}\n")));
+        Add("long.txt", text, "2026-09-14T15:00:00Z");
+
+        using var client = _console.CreateClient();
+
+        var body = await client.GetStringAsync(Document("long.txt", text, "Body"), Ct);
+
+        Assert.Equal(3_000, Regex.Matches(body, "<span class=\"ln\">", RegexOptions.None, TimeSpan.FromSeconds(5)).Count);
+        Assert.Contains("<span class=\"ln\">line 3000</span>", body, StringComparison.Ordinal);
+        Assert.DoesNotContain("Numbered up to", body, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("flow.png")]
+    [InlineData("miss.png")]
+    public async Task A_markdown_file_of_thousands_of_short_image_references_is_a_bounded_body(string target)
+    {
+        var notes = System.Text.Encoding.UTF8.GetBytes($"[r]: {target}\n\n" + string.Concat(Enumerable.Repeat("![r]", 15_000)));
+        Add("many.md", notes, "2026-09-14T15:00:00Z");
+
+        using var client = _console.CreateClient();
+
+        var body = await client.GetStringAsync(Document("many.md", notes, "Body"), Ct);
+
+        Assert.True(body.Length < 512 * 1024, $"the body is {body.Length} characters");
+        Assert.Contains("This file shows its first 64 images", body, StringComparison.Ordinal);
+    }
+
     private static string RepositoryPath(string relative)
     {
         var directory = new DirectoryInfo(AppContext.BaseDirectory);

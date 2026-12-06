@@ -252,9 +252,11 @@ with line numbers. Each has **Copy text** (where the browser keeps the clipboard
 by its plain `http` address, it selects the words for you to copy) and **Download**; a Markdown file with images also offers
 **Download with images (.zip)**. When the console runs on the broker's machine, **Open on this
 computer** opens the file in its own app. A file over 1 MiB is not shown: its card says so and
-offers the download. A Markdown file over 64,000 characters, or one with very many lines holding `|` (they could make
-a very large table), is shown as written, with no formatting and no images, and says which; it still
-offers the download. Tap outside the file, or press Escape, to close it. **Media** lists a
+offers the download. A Markdown file over 64,000 characters, one with very many lines holding `|` (they could make
+a very large table), one that repeats the same long link or image very many times, or one whose page would come to
+more than 1 MiB, is shown as written, with no formatting and no images, and says which; it still offers the download.
+A Markdown file shows its first 64 images, and the rest by their words. A text file of more than 5,000 lines shows
+without line numbers, and says so. Tap outside the file, or press Escape, to close it. **Media** lists a
 conversation's images as a grid and its other files as a list, newest first.
 
 In the box, each agent on the To line is a chip. Its **x** takes that agent off the To line.

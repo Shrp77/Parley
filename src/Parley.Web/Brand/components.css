@@ -3328,6 +3328,8 @@ dialog.fv::backdrop { background: var(--md-ext-scrim); }
     font-family: var(--md-ref-typeface-mono); font-size: 0.875rem; line-height: 1.55; counter-reset: ln;
 }
 .fv-txt code { font: inherit; background: none; padding: 0; }
+.fv-txt pre.fv-plain { padding-left: 1rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+.fv-txt .fv-unnumbered { margin: 0; padding: 0.75rem 1rem 0; color: var(--md-sys-color-on-surface-variant); font: var(--md-sys-typescale-body-small); }
 .fv-txt .ln { display: block; position: relative; padding-left: 3.6rem; white-space: pre-wrap; overflow-wrap: anywhere; counter-increment: ln; }
 .fv-txt .ln::before {
     content: counter(ln); position: absolute; left: 0; width: 2.6rem; text-align: right;

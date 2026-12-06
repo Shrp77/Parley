@@ -255,7 +255,7 @@ public sealed class MarkdownTextTests
         MarkdownText.RenderFile(text, _ => null).WriteTo(written, HtmlEncoder.Default);
         var html = written.ToString();
 
-        Assert.Contains("Too many repeated links to format", html, StringComparison.Ordinal);
+        Assert.Contains("Too many repeated links and images to format", html, StringComparison.Ordinal);
         Assert.True(html.Length < text.Length * 4, $"drew {html.Length} characters from {text.Length}");
         Assert.Empty(MarkdownText.ImageReferences(text));
     }
@@ -269,7 +269,7 @@ public sealed class MarkdownTextTests
 
         var html = Html(text);
 
-        Assert.Contains("Too many repeated links to format", html, StringComparison.Ordinal);
+        Assert.Contains("Too many repeated links and images to format", html, StringComparison.Ordinal);
         Assert.True(html.Length < text.Length * 4, $"drew {html.Length} characters from {text.Length}");
     }
 
@@ -279,6 +279,64 @@ public sealed class MarkdownTextTests
         var text = string.Concat(Enumerable.Repeat("[docs](https://example.com/a/long/path/to/the/docs) and ", 200));
 
         Assert.Contains("<a href=\"https://example.com/a/long/path/to/the/docs\"", Html(text), StringComparison.Ordinal);
+    }
+
+    /// <summary>Blocks of quotes ten deep, each a few characters that draw as almost three hundred.</summary>
+    private static string Quotes(int blocks) => string.Concat(Enumerable.Repeat(new string('>', 10) + "a\n\n", blocks));
+
+    [Fact]
+    public void A_message_whose_markup_would_pass_the_output_cap_is_shown_as_written_and_one_just_under_is_formatted()
+    {
+        // Gate round 5 on #129: every round found another shape that draws far more than it is long, so what is drawn is
+        // capped as it is written. Nested quotes are one such shape no other check stops.
+        var one = Html(Quotes(1)).Length;
+        var per = Html(Quotes(2)).Length - one;
+        var fits = (MarkdownText.MaxDrawn - (one - per)) / per;
+        Assert.True(Quotes(fits + 1).Length <= MarkdownText.MaxFormatted, "the shape is longer than a message is formatted at");
+
+        var under = Html(Quotes(fits));
+        var over = Html(Quotes(fits + 1));
+
+        Assert.DoesNotContain("Too large to format", under, StringComparison.Ordinal);
+        Assert.Contains("<blockquote>", under, StringComparison.Ordinal);
+        Assert.True(under.Length <= MarkdownText.MaxDrawn, $"drew {under.Length}");
+        Assert.Contains("Too large to format, so shown as written.", over, StringComparison.Ordinal);
+        Assert.DoesNotContain("<blockquote>", over, StringComparison.Ordinal);
+        Assert.True(over.Length < Quotes(fits + 1).Length * 6, $"drew {over.Length}");
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_file_of_one_short_image_reference_used_thousands_of_times_draws_its_first_images_and_words_for_the_rest(bool held)
+    {
+        // Gate round 5 on #129: `![r]` is four characters, and each drew 1.5 KB of figure or half a kilobyte of note.
+        var text = "[r]: flow.png\n\n" + string.Concat(Enumerable.Repeat("![r]", 15_990));
+        Assert.True(text.Length <= MarkdownText.MaxFormattedFile);
+        var asked = 0;
+
+        using var written = new StringWriter();
+        MarkdownText.RenderFile(text, name =>
+        {
+            asked++;
+            return held ? new PlacedImage(name, "/img?x=1", "cap") : null;
+        }).WriteTo(written, HtmlEncoder.Default);
+        var html = written.ToString();
+
+        Assert.DoesNotContain("to format, so shown as written", html, StringComparison.Ordinal);
+        Assert.Contains($"This file shows its first {MarkdownText.MaxImagesDrawn} images", html, StringComparison.Ordinal);
+        Assert.Equal(MarkdownText.MaxImagesDrawn, asked);
+        Assert.True(html.Length < 256 * 1024, $"drew {html.Length} characters from {text.Length}");
+        Assert.Equal(["flow.png"], MarkdownText.ImageReferences(text));
+    }
+
+    [Fact]
+    public void Images_past_the_first_drawn_are_neither_counted_nor_looked_up()
+    {
+        var text = string.Concat(Enumerable.Range(0, MarkdownText.MaxImagesDrawn + 5).Select(i => $"![{i}](i{i}.png) "));
+
+        Assert.Equal(MarkdownText.MaxImagesDrawn, MarkdownText.ImageReferences(text).Count);
+        Assert.DoesNotContain("i64.png", MarkdownText.ImageReferences(text));
     }
 
     [Fact]

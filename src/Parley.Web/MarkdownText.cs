@@ -68,7 +68,7 @@ public static class MarkdownText
     /// Text the parser refuses, such as nesting too deep to walk, is shown as plain encoded words. The words matter more
     /// than their formatting, and a message must not be able to take down the page that shows it.
     /// </remarks>
-    public static IHtmlContent Render(string? text) => Render(text, MaxFormatted, placed: null);
+    public static IHtmlContent Render(string? text) => Render(text, MaxFormatted, MaxDrawn, placed: null);
 
     /// <summary>The most characters of a placed file that are formatted; a longer one is shown as the words it was written as.</summary>
     /// <remarks>
@@ -99,6 +99,40 @@ public static class MarkdownText
     /// </remarks>
     public const int MaxTableCells = 20_000;
 
+    /// <summary>The most characters of markup one message may draw; past it, it is shown as written.</summary>
+    /// <remarks>
+    /// <para>
+    /// <b>The backstop for every way a short text can ask for a long page.</b> Each gate round on #129 found another
+    /// (table cells, lines the parser sees, reference links, a placed file's images), and the specific checks before it
+    /// (<see cref="MaxTableCells"/>, the links' length, <see cref="MaxImagesDrawn"/>) stop the known ones before the
+    /// parse or before the console adds its own markup. This one is counted as the markup is written, so whatever the
+    /// parser or this console makes, known or not, stops here: the writer gives up as soon as it passes the cap, so neither
+    /// the memory nor the time spent can pass it either.
+    /// </para>
+    /// <para>
+    /// 256 KiB is sixteen times <see cref="MaxFormatted"/>: an honest message, whose markup is a few times its words, is
+    /// far within it, and a followed transcript that draws every message again every few seconds is not held up by one.
+    /// </para>
+    /// </remarks>
+    public const int MaxDrawn = 256 * 1024;
+
+    /// <summary>The most characters of markup one placed file may draw; past it, it is shown as written.</summary>
+    /// <remarks>
+    /// <see cref="MaxDrawn"/>'s backstop for a file, at sixteen times <see cref="MaxFormattedFile"/> as that is for a
+    /// message. A file is drawn once, when the person opens it, and room is kept for <see cref="MaxImagesDrawn"/> images,
+    /// each about 1.5 KB of markup the console makes.
+    /// </remarks>
+    public const int MaxDrawnFile = 1024 * 1024;
+
+    /// <summary>The most images a placed Markdown file draws; each one after is shown by its words alone.</summary>
+    /// <remarks>
+    /// An image is drawn as markup the console makes (a figure of about 1.5 KB, or a note with an icon), far longer than the
+    /// four characters <c>![r]</c> that ask for it once a reference names it, so the count is bounded rather than the
+    /// address's length. 64 is <see cref="TextGlimpses.ImagesKept"/>, the most a tile counts, and more than a person
+    /// reads in one file; the images past it are not looked up, counted or zipped.
+    /// </remarks>
+    public const int MaxImagesDrawn = 64;
+
     /// <summary>Formats a placed Markdown file as a message is, showing the images it names that its conversation holds.</summary>
     /// <param name="text">The file's text, already decoded and neutralised.</param>
     /// <param name="placed">
@@ -123,7 +157,7 @@ public static class MarkdownText
     {
         ArgumentNullException.ThrowIfNull(placed);
 
-        return Render(text, MaxFormattedFile, placed);
+        return Render(text, MaxFormattedFile, MaxDrawnFile, placed);
     }
 
     /// <summary>The bare names of the images a placed Markdown file refers to, each once, in the order first named.</summary>
@@ -150,9 +184,10 @@ public static class MarkdownText
                 return [];
             }
 
-            foreach (var link in document.Descendants<LinkInline>())
+            // Only the images drawn: those past MaxImagesDrawn are shown by their words, so they are neither counted nor zipped.
+            foreach (var link in document.Descendants<LinkInline>().Where(link => link.IsImage).Take(MaxImagesDrawn))
             {
-                if (link.IsImage && BareImageName(link.Url) is { } name && seen.Add(name))
+                if (BareImageName(link.Url) is { } name && seen.Add(name))
                 {
                     names.Add(name);
                 }
@@ -170,8 +205,8 @@ public static class MarkdownText
     /// <param name="reference">The reference as written, such as <c>flow.png</c> or <c>./flow.png</c>.</param>
     /// <returns>The name, or <see langword="null"/> for anything else.</returns>
     /// <remarks>
-    /// A name, not an address: no scheme, no folder, no <c>..</c>, and nothing outside the characters a placed file's name
-    /// is made of (<see cref="SharedFileName"/>), with an image's extension. One leading <c>./</c> is allowed because it
+    /// A name, not an address: no scheme, no folder, not <c>..</c> (two dots inside a name are one segment), and nothing
+    /// outside the characters a placed file's name is made of (<see cref="SharedFileName"/>), with an image's extension. One leading <c>./</c> is allowed because it
     /// means the same file. Nothing is decoded, so <c>%2F</c> is refused rather than turned into a separator.
     /// </remarks>
     public static string? BareImageName(string? reference)
@@ -196,7 +231,7 @@ public static class MarkdownText
         return valid.Value;
     }
 
-    private static IHtmlContent Render(string? text, int limit, Func<string, PlacedImage?>? placed)
+    private static IHtmlContent Render(string? text, int limit, int drawn, Func<string, PlacedImage?>? placed)
     {
         if (string.IsNullOrEmpty(text))
         {
@@ -214,7 +249,7 @@ public static class MarkdownText
 
             if (LinksTooLong(document, limit))
             {
-                return AsWritten("Too many repeated links to format, so shown as written.", text);
+                return AsWritten("Too many repeated links and images to format, so shown as written.", text);
             }
 
             if (placed is null)
@@ -230,7 +265,7 @@ public static class MarkdownText
 
             Neutralise(document);
 
-            using var written = new StringWriter();
+            using var written = new CappedWriter(drawn);
             var renderer = new HtmlRenderer(written);
 
             Pipeline.Setup(renderer);
@@ -238,6 +273,10 @@ public static class MarkdownText
             written.Flush();
 
             return new HtmlString(written.ToString());
+        }
+        catch (DrawnTooMuch)
+        {
+            return AsWritten("Too large to format, so shown as written.", text);
         }
         catch (Exception failure) when (failure is InvalidOperationException or ArgumentException or IndexOutOfRangeException or NullReferenceException)
         {
@@ -254,8 +293,70 @@ public static class MarkdownText
             .AppendHtml("<p><em>")
             .Append(why)
             .AppendHtml("</em></p><pre>")
-            .Append(Shown(text))
+            // The parser drops a line break just after <pre>, so a text that starts with one is given one more to drop.
+            .AppendHtml(text.StartsWith('\n') || text.StartsWith('\r') ? "\n" : string.Empty)
+            .AppendHtml(Plain(text))
             .AppendHtml("</pre>");
+
+    /// <summary>Text drawn as it was written, for a block that keeps its lines: neutralised and encoded, line breaks kept.</summary>
+    /// <param name="text">The text.</param>
+    /// <returns>Markup safe to write inside a <c>pre</c>.</returns>
+    /// <remarks>
+    /// The encoder writes a line break as <c>&amp;#xA;</c>, five characters for one, so a file of only line breaks drew five
+    /// times its length (gate round 5 on #129). A line break means nothing to markup, so it is put back as itself.
+    /// </remarks>
+    public static IHtmlContent Plain(string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+
+        return new HtmlString(System.Text.Encodings.Web.HtmlEncoder.Default.Encode(Shown(text)).Replace("&#xA;", "\n", StringComparison.Ordinal));
+    }
+
+    /// <summary>Thrown by <see cref="CappedWriter"/> once the markup passes its cap, and caught only by the shared <c>Render</c>.</summary>
+    private sealed class DrawnTooMuch : Exception
+    {
+    }
+
+    /// <summary>A writer that gives up, by throwing <see cref="DrawnTooMuch"/>, as soon as what it holds passes a cap.</summary>
+    /// <param name="cap">The most characters it holds.</param>
+    /// <remarks>
+    /// Every write the renderer makes passes through one of these overrides, so the text held never grows past the cap by
+    /// more than one write, and the render stops there rather than finishing a page that will not be drawn.
+    /// </remarks>
+    private sealed class CappedWriter(int cap) : StringWriter(System.Globalization.CultureInfo.InvariantCulture)
+    {
+        public override void Write(char value)
+        {
+            Room(1);
+            base.Write(value);
+        }
+
+        public override void Write(char[] buffer, int index, int count)
+        {
+            Room(count);
+            base.Write(buffer, index, count);
+        }
+
+        public override void Write(ReadOnlySpan<char> buffer)
+        {
+            Room(buffer.Length);
+            base.Write(buffer);
+        }
+
+        public override void Write(string? value)
+        {
+            Room(value?.Length ?? 0);
+            base.Write(value);
+        }
+
+        private void Room(int more)
+        {
+            if ((long)GetStringBuilder().Length + more > cap)
+            {
+                throw new DrawnTooMuch();
+            }
+        }
+    }
 
     /// <summary>Whether the links a parse made would write more than the text could on its own.</summary>
     /// <param name="document">The parsed text.</param>
@@ -264,8 +365,11 @@ public static class MarkdownText
     /// <remarks>
     /// A reference definition is written once and copied into the page at every use, so a short text that defines one long
     /// address and uses it thousands of times asks for far more than its own length (gate round 4 on #129: a 64 KB file wrote
-    /// 146 MB). Written out, links can only repeat what the text holds, so twice the formatting limit is room for every text
-    /// that writes its addresses where it uses them, and for any reuse a person would make.
+    /// 146 MB). Twice the formatting limit is room for every text that writes its addresses where it uses them, and for any
+    /// reuse a person would make. It counts what a link copies from the text, its address and title; it does not bound the
+    /// markup around them. A placed file's image is drawn as markup the console makes, far longer than its address, so
+    /// images are bounded by count (<see cref="MaxImagesDrawn"/>), and the output cap (<see cref="MaxDrawn"/>) stands
+    /// behind both.
     /// </remarks>
     private static bool LinksTooLong(MarkdownDocument document, int limit)
     {
@@ -388,10 +492,27 @@ public static class MarkdownText
     /// </remarks>
     private static void ShowPlaced(MarkdownDocument document, Func<string, PlacedImage?> placed)
     {
+        var drawn = 0;
+
         foreach (var image in document.Descendants<LinkInline>().Where(link => link.IsImage).ToList())
         {
-            var reference = image.GetDynamicUrl?.Invoke() ?? image.Url ?? string.Empty;
             var words = Words(image);
+
+            // Past the bound an image is its own words, which the text holds, and is never looked up. The first such says
+            // once, in plain words, why the rest are not shown.
+            if (drawn++ >= MaxImagesDrawn)
+            {
+                if (drawn == MaxImagesDrawn + 1)
+                {
+                    image.InsertBefore(new HtmlInline(
+                        $"<span class=\"fv-ref-why\">This file shows its first {MaxImagesDrawn} images; the rest by their words.</span> "));
+                }
+
+                image.ReplaceBy(new LiteralInline(words), copyChildren: false);
+                continue;
+            }
+
+            var reference = image.GetDynamicUrl?.Invoke() ?? image.Url ?? string.Empty;
             var name = BareImageName(reference);
             var found = name is null ? null : placed(name);
 

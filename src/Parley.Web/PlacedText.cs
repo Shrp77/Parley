@@ -103,6 +103,26 @@ public static partial class PlacedText
         return builder.ToString();
     }
 
+    /// <summary>The most lines a text file is drawn with, one numbered element each; a longer one is drawn as one block.</summary>
+    /// <remarks>
+    /// A line is an element of its own, so a file of only line breaks (1 MiB, the most shown) would be a million elements and
+    /// 31 MB of markup that hangs the browser (gate round 5 on #129). Five thousand lines is far past what a person reads
+    /// numbered on a phone, and its markup stays a few hundred kilobytes; past it the text is one block, as long as the file.
+    /// </remarks>
+    public const int MaxNumberedLines = 5_000;
+
+    /// <summary>How many lines <see cref="Lines"/> would give, counted without making them.</summary>
+    /// <param name="shown">Text from <see cref="Shown"/>.</param>
+    /// <returns>The count; a final line break does not add an empty line.</returns>
+    public static int LineCount(string shown)
+    {
+        ArgumentNullException.ThrowIfNull(shown);
+
+        var breaks = shown.AsSpan().Count('\n');
+
+        return shown.Length > 0 && shown[^1] == '\n' ? Math.Max(1, breaks) : breaks + 1;
+    }
+
     /// <summary>The text's lines, for a text file's numbered view.</summary>
     /// <param name="shown">Text from <see cref="Shown"/>.</param>
     /// <returns>Its lines; a final line break does not add an empty line.</returns>

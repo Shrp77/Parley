@@ -116,26 +116,38 @@
 
         files.addEventListener("click", function (e) {
             var copy = e.target.closest ? e.target.closest(".fv-copy") : null;
-            var source = files.querySelector("textarea.fv-source");
-            if (!copy || !source) { return; }
+            var drawn = files.querySelector(".fv-body");
+            if (!copy || !drawn) { return; }
             var words = copy.querySelector(".fv-copy-words");
             function say(text) { if (words) { words.textContent = text; } }
+
+            // The words as drawn: the numbered lines' text without their numbers, which the stylesheet draws, or the one block
+            // past the line bound, or a Markdown file's formatted words. The page carries no second copy of the file.
+            var lines = drawn.querySelectorAll(".ln");
+            var plain = drawn.querySelector("pre.fv-plain");
+            var text = lines.length
+                ? Array.prototype.map.call(lines, function (line) { return line.textContent === " " ? "" : line.textContent; }).join("\n")
+                : plain ? plain.textContent : drawn.innerText;
+            var source = null;
 
             // The clipboard is offered only to a secure page, and a console opened by its address on a tablet is plain
             // http, so without it the words are selected in a box of their own and copied as a selection is, or, where
             // even that is refused, left selected for the person to copy.
             function byHand() {
-                source.hidden = false;
-                source.removeAttribute("aria-hidden");
+                // Made only when asked for, so the file is in the page once.
+                source = files.querySelector("textarea.fv-source-shown") || document.createElement("textarea");
+                source.readOnly = true;
+                source.value = text;
                 source.setAttribute("aria-label", "The words to copy");
-                source.classList.add("fv-source-shown");
+                source.className = "fv-source-shown";
+                if (!source.parentNode) { copy.closest(".fv-foot").before(source); }
+                source.hidden = false;
                 source.focus();
                 source.select();
                 var copied = false;
                 try { copied = document.execCommand("copy"); } catch (x) { copied = false; }
                 if (copied) {
-                    source.hidden = true;
-                    source.classList.remove("fv-source-shown");
+                    source.remove();
                     say("Copied");
                 } else {
                     say("Press and hold to copy");
@@ -143,7 +155,7 @@
             }
 
             if (navigator.clipboard && window.isSecureContext) {
-                navigator.clipboard.writeText(source.value).then(function () { say("Copied"); }, byHand);
+                navigator.clipboard.writeText(text).then(function () { say("Copied"); }, byHand);
             } else {
                 byHand();
             }

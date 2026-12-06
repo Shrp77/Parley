@@ -75,17 +75,24 @@ else
     }
     else
     {
+        var text = Model.Text ?? string.Empty;
+        var lines = PlacedText.LineCount(text);
+
         @* Numbered by the stylesheet, so copying the words takes no numbers with them. An empty line holds a space so it keeps
-           its height. *@
+           its height. Past PlacedText.MaxNumberedLines a line is not an element of its own: the text is one block. *@
         <div class="fv-body fv-txt">
-            <pre><code>@foreach (var line in PlacedText.Lines(Model.Text ?? string.Empty))
+            @if (lines <= PlacedText.MaxNumberedLines)
+            {
+                <pre><code>@foreach (var line in PlacedText.Lines(text))
 {<span class="ln">@(line.Length == 0 ? " " : line)</span>}</code></pre>
+            }
+            else
+            {
+                <p class="fv-unnumbered">Numbered up to @(PlacedText.MaxNumberedLines.ToString("N0", System.Globalization.CultureInfo.InvariantCulture)) lines; this file has @(lines.ToString("N0", System.Globalization.CultureInfo.InvariantCulture)).</p>
+                <pre class="fv-plain"><code>@MarkdownText.Plain(text)</code></pre>
+            }
         </div>
     }
-
-    @* What Copy text copies: the words as shown, never markup. A text area's contents are inert, and the line break after
-       its tag is the one the parser drops, so a file that starts with an empty line keeps it. *@
-    <textarea class="fv-source" hidden readonly aria-hidden="true" tabindex="-1">@("\n" + Model.Text)</textarea>
 
     <div class="fv-foot@(zipped > 0 ? " fv-foot-zip" : string.Empty)">
         @if (zipped > 0)
