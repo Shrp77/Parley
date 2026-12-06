@@ -195,10 +195,12 @@ public static class MarkdownText
             return HtmlString.Empty;
         }
 
-        if (TooLargeToFormat(text, limit))
+        if (WhyNotFormatted(text, limit) is { } why)
         {
             return new HtmlContentBuilder()
-                .AppendHtml("<p><em>Too long to format, so shown as written.</em></p><pre>")
+                .AppendHtml("<p><em>")
+                .Append(why)
+                .AppendHtml("</em></p><pre>")
                 .Append(Shown(text))
                 .AppendHtml("</pre>");
         }
@@ -236,8 +238,18 @@ public static class MarkdownText
     }
 
     /// <summary>Whether a text is shown as written: longer than <paramref name="limit"/>, or able to ask for more table cells than are drawn.</summary>
-    private static bool TooLargeToFormat(string text, int limit) =>
-        text.Length > limit || TableCellsAtMost(text) > MaxTableCells;
+    private static bool TooLargeToFormat(string text, int limit) => WhyNotFormatted(text, limit) is not null;
+
+    /// <summary>Why a text is shown as written, in the words the page says it with, or null when it is formatted.</summary>
+    /// <param name="text">The text as written.</param>
+    /// <param name="limit">The most characters formatted.</param>
+    /// <returns>The reason, or null.</returns>
+    /// <remarks>Two reasons, said apart: a short file with many lines holding <c>|</c> is not too long, and saying so
+    /// would send the person looking for a length that is not there.</remarks>
+    private static string? WhyNotFormatted(string text, int limit) =>
+        text.Length > limit ? "Too long to format, so shown as written."
+        : TableCellsAtMost(text) > MaxTableCells ? "Too many table cells to format, so shown as written."
+        : null;
 
     /// <summary>The most table cells a text could make the parser build, counted on the text before it is parsed.</summary>
     /// <param name="text">The text as written.</param>

@@ -202,7 +202,7 @@ public sealed class MarkdownTextTests
         var html = written.ToString();
 
         Assert.True(watch.Elapsed < TimeSpan.FromSeconds(1), $"drawing took {watch.Elapsed}");
-        Assert.Contains("Too long to format", html, StringComparison.Ordinal);
+        Assert.Contains("Too many table cells to format", html, StringComparison.Ordinal);
         Assert.DoesNotContain("<td", html, StringComparison.Ordinal);
         Assert.True(html.Length < text.Length * 4, $"drew {html.Length} characters from {text.Length}");
         Assert.Empty(MarkdownText.ImageReferences(text + "\n\n![a](a.png)"));
@@ -218,7 +218,7 @@ public sealed class MarkdownTextTests
         var html = Html(text);
 
         Assert.True(watch.Elapsed < TimeSpan.FromSeconds(1), $"drawing took {watch.Elapsed}");
-        Assert.Contains("Too long to format", html, StringComparison.Ordinal);
+        Assert.Contains("Too many table cells to format", html, StringComparison.Ordinal);
         Assert.DoesNotContain("<td", html, StringComparison.Ordinal);
         Assert.True(html.Length < text.Length * 4, $"drew {html.Length} characters from {text.Length}");
     }
@@ -239,7 +239,7 @@ public sealed class MarkdownTextTests
 
         var html = Html(text);
 
-        Assert.Contains("Too long to format", html, StringComparison.Ordinal);
+        Assert.Contains("Too many table cells to format", html, StringComparison.Ordinal);
         Assert.DoesNotContain("<td", html, StringComparison.Ordinal);
     }
 
