@@ -64,17 +64,39 @@
             // top). Kept just before each: a post from the list (a form in main; the rail's forms, such as Ask which are
             // still open, are not the list and start at the top), a send that went, a reload because something changed.
             // Only the page drawn next takes it back, and only soon after, so arriving here by a link still starts at the top.
-            window.parleyInboxKeepPlace = function () {
+            //
+            // **By the row, not by the distance scrolled** (lens 1 on #137). A send is pressed inside an open row, and the
+            // page drawn next has that row closed or gone, so the same distance lands a whole open row further down. The row
+            // pressed in, and the one after it, are kept with how far down the list's view it sat; the restore puts that row,
+            // or the next if it has gone, back there. The distance is kept as well, for a reload with no row pressed.
+            window.parleyInboxScroller = function () {
+                var grid = document.querySelector(".dgrid");
+                return grid && grid.scrollHeight > grid.clientHeight ? grid : null;
+            };
+            window.parleyInboxKeepPlace = function (from) {
                 try {
                     var grid = document.querySelector(".dgrid");
-                    sessionStorage.setItem("parley.inbox.place", JSON.stringify({ at: Date.now(), y: window.scrollY, grid: grid ? grid.scrollTop : 0 }));
+                    var kept = { at: Date.now(), y: window.scrollY, grid: grid ? grid.scrollTop : 0 };
+                    var row = from && from.closest ? from.closest("details.dgrid-row[data-place]") : null;
+
+                    if (row) {
+                        var scroller = window.parleyInboxScroller();
+                        var top = scroller ? scroller.getBoundingClientRect().top : 0;
+                        var next = row.nextElementSibling;
+                        while (next && !next.matches("details.dgrid-row[data-place]")) { next = next.nextElementSibling; }
+                        kept.row = row.getAttribute("data-place");
+                        kept.next = next ? next.getAttribute("data-place") : null;
+                        kept.top = row.getBoundingClientRect().top - top;
+                    }
+
+                    sessionStorage.setItem("parley.inbox.place", JSON.stringify(kept));
                 } catch (x) { }
             };
             window.parleyInboxForgetPlace = function () {
                 try { sessionStorage.removeItem("parley.inbox.place"); } catch (x) { }
             };
             document.addEventListener("submit", function (e) {
-                if (e.target.matches && e.target.matches("main form[method=post]")) { window.parleyInboxKeepPlace(); }
+                if (e.target.matches && e.target.matches("main form[method=post]")) { window.parleyInboxKeepPlace(e.target); }
             }, true);
 
             function busy() {
@@ -240,7 +262,7 @@
                 var mark = item.CanMarkDone ? null : Model.MarkOf(projectName, item.Message.ExchangeId);
 
                 @* A reply's exchange opens after the row, across the grid (_Layout's script), in the row's project. *@
-                <details class="dgrid-row" role="row" open="@Model.Kept(projectName, item.Message.ExchangeId)" data-project="@projectName" data-exchange-panel-after>
+                <details class="dgrid-row" role="row" open="@Model.Kept(projectName, item.Message.ExchangeId)" data-project="@projectName" data-place="@projectName/@item.Message.ExchangeId" data-exchange-panel-after>
                     <summary class="dgrid-line">
                         <span role="cell" class="ig-item">#@item.Message.ExchangeId</span>
                         <span role="cell" class="ig-from">
@@ -586,7 +608,7 @@
 
                         if (reply.headers.get("@InboxModel.SentHeader") === "1") {
                             if (window.parleyDraftSent && box) { window.parleyDraftSent(box.getAttribute("data-draft")); }
-                            if (window.parleyInboxKeepPlace) { window.parleyInboxKeepPlace(); }
+                            if (window.parleyInboxKeepPlace) { window.parleyInboxKeepPlace(form); }
                             location.replace(location.pathname + location.search);
                             return;
                         }
@@ -653,8 +675,30 @@
             window.addEventListener(name, function () { moved = true; }, { once: true, passive: true, capture: true });
         });
 
+        function row(key) {
+            return typeof key === "string" && key ? document.querySelector('details.dgrid-row[data-place="' + CSS.escape(key) + '"]') : null;
+        }
+
         function put() {
             if (moved) { return; }
+
+            // The row pressed in, or the one after it when it has left the list, back where it sat in the list's view. Not
+            // above the view, and not below its middle: a row scrolled far up while its box was written comes back with its
+            // line in sight.
+            var target = row(kept.row) || row(kept.next);
+
+            if (target && typeof kept.top === "number" && isFinite(kept.top)) {
+                var scroller = window.parleyInboxScroller ? window.parleyInboxScroller() : null;
+                var top = scroller ? scroller.getBoundingClientRect().top : 0;
+                var height = scroller ? scroller.clientHeight : window.innerHeight;
+                var want = Math.max(0, Math.min(kept.top, height / 2));
+                var by = target.getBoundingClientRect().top - top - want;
+
+                if (scroller) { scroller.scrollTop += by; } else { window.scrollBy(0, by); }
+
+                return;
+            }
+
             if (typeof kept.y === "number" && kept.y > 0) { window.scrollTo(0, kept.y); }
             var grid = document.querySelector(".dgrid");
             if (grid && typeof kept.grid === "number" && kept.grid > 0) { grid.scrollTop = kept.grid; }

@@ -61,7 +61,7 @@
         {
             var kept = Model.FollowUpKept(project, row.Exchange);
 
-            <details class="dgrid-row" role="row" open="@kept" data-exchange-row="@row.Exchange">
+            <details class="dgrid-row" role="row" open="@kept" data-exchange-row="@row.Exchange" data-place="@project/@row.Exchange">
                 <summary class="dgrid-line">
                     <span role="cell">
                         <span class="who slot-@Palette.SlotFor(row.Agent)" aria-hidden="true" style="display:inline-grid;vertical-align:middle;margin-right:0.5rem;width:1.6rem;height:1.6rem;font-size:0.58rem;">@Palette.BadgeFor(row.Agent)</span>

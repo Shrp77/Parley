@@ -137,6 +137,9 @@ public sealed partial class MarkingATodoDoneFromTheInboxTests
         Assert.Contains("Marked done", after, StringComparison.Ordinal);
         Assert.Contains($"Project: {RoadmapConsole.Project}", after, StringComparison.Ordinal);
         Assert.Contains("Search: billing", after, StringComparison.Ordinal);
+
+        // The row a send is pressed in is what the place is kept by (the script), so every row names itself.
+        Assert.Contains($"data-place=\"{RoadmapConsole.Project}/{Exchange}\"", before, StringComparison.Ordinal);
     }
 
     [Fact]
