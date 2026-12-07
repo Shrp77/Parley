@@ -95,7 +95,7 @@ public sealed class AResultStaysOfferedAfterAskingBackTests
         }
         else
         {
-            Assert.Equal("You owe no result.", seated.Shell.Said);
+            Assert.Equal(Shell.NoResultOwed, seated.Shell.Said);
         }
     }
 }

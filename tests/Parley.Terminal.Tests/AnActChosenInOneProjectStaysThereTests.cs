@@ -113,6 +113,36 @@ public sealed class AnActChosenInOneProjectStaysThereTests
     }
 
     [Fact]
+    public async Task A_result_asked_for_while_moving_to_beta_never_closes_betas_exchange()
+    {
+        // Lens 1 on #136: Send result pressed while the move to beta was still under way offered alpha's mail, and the
+        // Result went to beta's exchange of the same number, because the seat holding the mail was still alpha's.
+        await using var seated = await Seated.OpenAsync(Ct, withBeta: true);
+        var exchange = await AskedInBothAsync(seated);
+
+        var moving = seated.Shell.GoAsync(ViewPlace.Into(Seated.Beta));
+        await seated.Shell.SendResult();
+        await moving;
+        await seated.Shell.Settled;
+
+        if (seated.Session.App.TopRunnableView is ChoiceDialog chooser)
+        {
+            seated.Session.Row(chooser.Choices, Ask);
+            chooser.Choices.InvokeCommand(Command.Accept);
+            await seated.Shell.Settled;
+
+            if (seated.Session.App.TopRunnableView is FormDialog form)
+            {
+                form.Fill(1, "Half up, net of tax.");
+                form.Finish(taken: true);
+                await seated.Shell.Settled;
+            }
+        }
+
+        await AssertBetaUntouchedAsync(seated, exchange);
+    }
+
+    [Fact]
     public async Task A_request_written_in_alpha_is_sent_in_alpha()
     {
         await using var seated = await Seated.OpenAsync(Ct, withBeta: true);

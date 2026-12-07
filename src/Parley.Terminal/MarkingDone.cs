@@ -35,7 +35,8 @@ internal sealed partial class Shell
     private static string Waiting(WaitingQuestion question) =>
         question.TodoFrom is null ? "waiting" : $"waiting, {ResultTodos.Tag}";
 
-    /// <summary>What every act from the room's list says when that list was not read for what is open now.</summary>
+    /// <summary>What an act from the room's list says when that list was not read for what is open now.</summary>
+    /// <remarks>Send result says it too when the seat holding the mail is not this project's.</remarks>
     internal const string RoomFromElsewhere =
         "The list of what waits on you was read for another project or conversation, so nothing was done. Open the conversation again, then try once more.";
 

@@ -4390,6 +4390,17 @@ internal sealed partial class Shell : Window
         "Your seat is held, but this view has no project to speak into, so nothing was sent. " +
         "Press Escape to the projects list and open the project again.";
 
+    /// <summary>What Send result says when nothing in the mail or the conversation open is owed a Result.</summary>
+    internal const string NoResultOwed = "Nothing in your mail or in this conversation is owed a result.";
+
+    /// <summary>What Send result says when the mail holds nothing owed and no conversation is open to look in.</summary>
+    /// <remarks>
+    /// An agent's Request asked back and forth is found only in its conversation's list, so with none open this cannot say
+    /// that nothing is owed.
+    /// </remarks>
+    private const string NoResultOwedInMail =
+        "No request in your mail is owed a result. Open a conversation to answer one that was asked back and forth there.";
+
     /// <summary>Sends the Result of one of the Requests this person owes.</summary>
     /// <returns>When the dialog has been opened.</returns>
     /// <remarks>
@@ -4398,15 +4409,30 @@ internal sealed partial class Shell : Window
     /// stored Request, so the form cannot close an exchange on items nobody asked about.
     /// </para>
     /// <para>
-    /// Offered from the mail this seat collected and from the room, each exchange once, and each line names its exchange:
-    /// the line chosen is found by its words, and two questions that start alike would otherwise read the same and send the
-    /// Result to the first.
+    /// Offered from the mail this seat collected and from the room, each exchange once, and each line starts with its
+    /// exchange: the line chosen is found by its words, and two questions that start alike would otherwise read the same and
+    /// send the Result to the first.
+    /// </para>
+    /// <para>
+    /// <b>Only from this project's seat and this project's room.</b> An exchange number is unique only within a project, and
+    /// the Result goes to the project in view, so mail held by another project's seat, or a room read for another project
+    /// or conversation, would close whatever has the same number here (lens 1 reproduced it while moving between projects).
     /// </para>
     /// </remarks>
     internal Task SendResult()
     {
         if (App is not { } app || Held is not { } hold || Voice() is not { } voice || Current is not { } project)
         {
+            return Task.CompletedTask;
+        }
+
+        var waiting = Room.Snapshot;
+
+        if ((waiting.Items.Count > 0 && !ReadFor(waiting, project))
+            || VoiceIn(project) is not { } here || !ReferenceEquals(here.Holding, hold))
+        {
+            Said = RoomFromElsewhere;
+
             return Task.CompletedTask;
         }
 
@@ -4417,12 +4443,10 @@ internal sealed partial class Shell : Window
 
         // **An agent's Request asked back and forth is still owed a Result** (owner, exchange #178). The mail this seat
         // collected holds only the agent's latest word, a Clarify by then, so the room, read from who opened each exchange,
-        // adds what the mail no longer says, as the reply picker does. Only a room read for the project and conversation in
-        // view: an exchange number is unique only within a project. A room read elsewhere adds nothing, and the mail is
-        // still offered.
-        var waiting = Room.Snapshot;
+        // adds what the mail no longer says, as the reply picker does.
+        var roomRead = ReadFor(waiting, project);
 
-        if (ReadFor(waiting, project))
+        if (roomRead)
         {
             foreach (var item in waiting.Items)
             {
@@ -4438,14 +4462,17 @@ internal sealed partial class Shell : Window
 
         if (owed.Count == 0)
         {
-            Said = "You owe no result.";
+            // "Nothing owed" only as far as was looked: with no conversation open its list was not read, and an agent's
+            // Request asked back and forth is found only there.
+            Said = roomRead ? NoResultOwed : NoResultOwedInMail;
 
             return Task.CompletedTask;
         }
 
+        // The number first, where nothing an agent wrote can push it out of sight.
         owed = [.. owed.Select(one => one with
         {
-            Label = $"{one.Label} (exchange #{one.Exchange.ToString(System.Globalization.CultureInfo.InvariantCulture)})",
+            Label = $"#{one.Exchange.ToString(System.Globalization.CultureInfo.InvariantCulture)} {one.Label}",
         })];
 
         var choosing = Prompting.Choose(
