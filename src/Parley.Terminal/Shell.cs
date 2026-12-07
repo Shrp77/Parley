@@ -4393,23 +4393,20 @@ internal sealed partial class Shell : Window
     /// <summary>Sends the Result of one of the Requests this person owes.</summary>
     /// <returns>When the dialog has been opened.</returns>
     /// <remarks>
-    /// The item identifiers come from the Request as delivered. The broker checks the Result against
-    /// the stored Request and names the items it expected when they do not match, so the form cannot
-    /// close an exchange on items nobody asked about.
+    /// <para>
+    /// A Request is answered whole (<see cref="PayloadShape.WholeRequest"/>), and the broker checks the Result against the
+    /// stored Request, so the form cannot close an exchange on items nobody asked about.
+    /// </para>
+    /// <para>
+    /// Offered from the mail this seat collected and from the room, each exchange once, and each line names its exchange:
+    /// the line chosen is found by its words, and two questions that start alike would otherwise read the same and send the
+    /// Result to the first.
+    /// </para>
     /// </remarks>
     internal Task SendResult()
     {
         if (App is not { } app || Held is not { } hold || Voice() is not { } voice || Current is not { } project)
         {
-            return Task.CompletedTask;
-        }
-
-        var waiting = Room.Snapshot;
-
-        if (waiting.Items.Count > 0 && !ReadFor(waiting, project))
-        {
-            Said = RoomFromElsewhere;
-
             return Task.CompletedTask;
         }
 
@@ -4420,15 +4417,22 @@ internal sealed partial class Shell : Window
 
         // **An agent's Request asked back and forth is still owed a Result** (owner, exchange #178). The mail this seat
         // collected holds only the agent's latest word, a Clarify by then, so the room, read from who opened each exchange,
-        // adds what the mail no longer says, as the reply picker does.
-        foreach (var item in waiting.Items)
+        // adds what the mail no longer says, as the reply picker does. Only a room read for the project and conversation in
+        // view: an exchange number is unique only within a project. A room read elsewhere adds nothing, and the mail is
+        // still offered.
+        var waiting = Room.Snapshot;
+
+        if (ReadFor(waiting, project))
         {
-            foreach (var question in item.Questions.Where(q => q.ResultOwed && owed.All(c => c.Exchange != q.Exchange)))
+            foreach (var item in waiting.Items)
             {
-                owed.Add((
-                    Safe.Text($"{item.Peer.Value} ({Waiting(question)}): {Cut(question.Asked)}"),
-                    question.Exchange,
-                    $"From {Safe.Text(item.Peer.Value)}:{Environment.NewLine}{Safe.Text(question.Asked)}"));
+                foreach (var question in item.Questions.Where(q => q.ResultOwed && owed.All(c => c.Exchange != q.Exchange)))
+                {
+                    owed.Add((
+                        Safe.Text($"{item.Peer.Value} ({Waiting(question)}): {Cut(question.Asked)}"),
+                        question.Exchange,
+                        $"From {Safe.Text(item.Peer.Value)}:{Environment.NewLine}{Safe.Text(question.Asked)}"));
+                }
             }
         }
 
@@ -4438,6 +4442,11 @@ internal sealed partial class Shell : Window
 
             return Task.CompletedTask;
         }
+
+        owed = [.. owed.Select(one => one with
+        {
+            Label = $"{one.Label} (exchange #{one.Exchange.ToString(System.Globalization.CultureInfo.InvariantCulture)})",
+        })];
 
         var choosing = Prompting.Choose(
             Participation.ResultTitle,

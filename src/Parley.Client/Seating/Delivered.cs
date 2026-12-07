@@ -49,8 +49,8 @@ public sealed record Delivered(Message Message)
 
     /// <summary>Gets a value indicating whether the person now owes a Result on this exchange.</summary>
     /// <value>
-    /// <see langword="true"/> on an agent's Request to the person, the message being the Request or the agent's reply to the
-    /// person asking back.
+    /// <see langword="true"/> on an agent's Request to the person: the Request itself, or, where <see cref="ResultOwedHere"/>
+    /// was read, the agent's reply to the person asking back.
     /// </value>
     /// <remarks>
     /// <para>
