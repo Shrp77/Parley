@@ -320,6 +320,28 @@ public sealed class InboxModel(
     [BindProperty(SupportsGet = true)]
     public int Older { get; set; }
 
+    /// <summary>The filters in force, as route values for a form that posts back to this page.</summary>
+    /// <value>Only the ones that are set, keyed by the names the filter form uses.</value>
+    /// <remarks>
+    /// Every form here posts back to this page and is answered with the page drawn again, so a form that leaves these out
+    /// draws every project after the person had chosen one (owner, exchange #180). One set, so no form can leave one out.
+    /// A submit button that sets its own <c>formaction</c> replaces the form's address, so it carries the set too.
+    /// </remarks>
+    public IDictionary<string, string> FilterRoute
+    {
+        get
+        {
+            var route = new Dictionary<string, string>(StringComparer.Ordinal);
+
+            if (!string.IsNullOrEmpty(View)) { route["view"] = View; }
+            if (Older > 0) { route["older"] = Older.ToString(System.Globalization.CultureInfo.InvariantCulture); }
+            if (!string.IsNullOrEmpty(Scope)) { route["scope"] = Scope; }
+            if (!string.IsNullOrEmpty(Q)) { route["q"] = Q; }
+
+            return route;
+        }
+    }
+
     /// <summary>The agent a follow-up goes to.</summary>
     [BindProperty, FromForm]
     public string? Agent { get; set; }

@@ -125,6 +125,11 @@ public sealed partial class MarkingATodoDoneFromTheInboxTests
         Assert.Contains($"scope={RoadmapConsole.Project}", action, StringComparison.Ordinal);
         Assert.Contains("q=billing", action, StringComparison.Ordinal);
 
+        // Every address the page posts to carries them, a button's own formaction included: one left out is this bug again.
+        var posts = Regex.Matches(before, "(?:action|formaction)=\"(/Inbox\\?[^\"]*handler=[^\"]*)\"").Select(m => m.Groups[1].Value).ToList();
+        Assert.True(posts.Count >= 4, $"expected the page's post addresses, found {posts.Count}");
+        Assert.All(posts, post => Assert.Contains($"scope={RoadmapConsole.Project}", post, StringComparison.Ordinal));
+
         using var posted = Done(before);
         using var response = await client.PostAsync(new Uri(action, UriKind.Relative), posted, Ct);
         var after = await response.Content.ReadAsStringAsync(Ct);
