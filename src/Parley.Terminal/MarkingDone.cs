@@ -36,7 +36,7 @@ internal sealed partial class Shell
         question.TodoFrom is null ? "waiting" : $"waiting, {ResultTodos.Tag}";
 
     /// <summary>What an act from the room's list says when that list was not read for what is open now.</summary>
-    /// <remarks>Send result says it too when the seat holding the mail is not this project's.</remarks>
+    /// <remarks>Send result and Clarify say it too when the seat holding the mail is not this project's.</remarks>
     internal const string RoomFromElsewhere =
         "The list of what waits on you was read for another project or conversation, so nothing was done. Open the conversation again, then try once more.";
 
@@ -54,6 +54,44 @@ internal sealed partial class Shell
         && StillReading(project, conversation)
         && string.Equals(waiting.Project, project.Name.Value, StringComparison.Ordinal)
         && string.Equals(waiting.Conversation, conversation, StringComparison.Ordinal);
+
+    /// <summary>
+    /// Whether an exchange number picked from the person's mail or the room's list means this project's exchange.
+    /// </summary>
+    /// <param name="waiting">The room's list, read once by the caller for both this check and what it then offers.</param>
+    /// <param name="project">The project the act would go to.</param>
+    /// <param name="hold">The seat whose mail would be offered.</param>
+    /// <returns>True when the list, if it holds anything, was read here, and the seat is this project's.</returns>
+    /// <remarks>
+    /// Send result and Clarify both offer the mail and the list together, and both send by number into
+    /// <paramref name="project"/>. While the person moves to another project, either can still be another project's
+    /// (lens 1 on #136), and a number from it would land on whatever has that number here.
+    /// </remarks>
+    private bool OfferedHere(WaitingList waiting, ProjectSettings project, SeatHold hold) =>
+        (waiting.Items.Count == 0 || ReadFor(waiting, project))
+        && VoiceIn(project) is { } here
+        && ReferenceEquals(here.Holding, hold);
+
+    /// <summary>A line for a picker from a question in the room's list.</summary>
+    /// <param name="peer">The agent waiting.</param>
+    /// <param name="question">What it waits on.</param>
+    /// <returns>The line, its exchange, and the whole question to show above the form.</returns>
+    private static (string Label, long Exchange, string Shown) RoomLine(AgentName peer, WaitingQuestion question) => (
+        Safe.Text($"{peer.Value} ({Waiting(question)}): {Cut(question.Asked)}"),
+        question.Exchange,
+        $"From {Safe.Text(peer.Value)}:{Environment.NewLine}{Safe.Text(question.Asked)}");
+
+    /// <summary>Puts each picker line's exchange number first.</summary>
+    /// <param name="lines">The lines, one per exchange.</param>
+    /// <returns>The same lines, each starting <c>#N </c>.</returns>
+    /// <remarks>
+    /// A picker finds the line chosen by its words, and a line holds only the start of what was asked, so two questions
+    /// that start alike would read the same and the act would go to the first (lens 1 on #136 reproduced it in Clarify).
+    /// The number first keeps every line distinct, where nothing an agent wrote can push it out of sight.
+    /// </remarks>
+    private static List<(string Label, long Exchange, string Shown)> Numbered(
+        IEnumerable<(string Label, long Exchange, string Shown)> lines) =>
+        [.. lines.Select(one => one with { Label = $"#{one.Exchange.ToString(CultureInfo.InvariantCulture)} {one.Label}" })];
 
     /// <summary>The to-dos waiting on the person in the conversation on screen, oldest first within each agent.</summary>
     internal IReadOnlyList<(AgentName Peer, WaitingQuestion Todo)> TodosWaiting => TodosIn(Room.Snapshot);

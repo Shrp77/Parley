@@ -4428,8 +4428,7 @@ internal sealed partial class Shell : Window
 
         var waiting = Room.Snapshot;
 
-        if ((waiting.Items.Count > 0 && !ReadFor(waiting, project))
-            || VoiceIn(project) is not { } here || !ReferenceEquals(here.Holding, hold))
+        if (!OfferedHere(waiting, project, hold))
         {
             Said = RoomFromElsewhere;
 
@@ -4452,10 +4451,7 @@ internal sealed partial class Shell : Window
             {
                 foreach (var question in item.Questions.Where(q => q.ResultOwed && owed.All(c => c.Exchange != q.Exchange)))
                 {
-                    owed.Add((
-                        Safe.Text($"{item.Peer.Value} ({Waiting(question)}): {Cut(question.Asked)}"),
-                        question.Exchange,
-                        $"From {Safe.Text(item.Peer.Value)}:{Environment.NewLine}{Safe.Text(question.Asked)}"));
+                    owed.Add(RoomLine(item.Peer, question));
                 }
             }
         }
@@ -4469,11 +4465,7 @@ internal sealed partial class Shell : Window
             return Task.CompletedTask;
         }
 
-        // The number first, where nothing an agent wrote can push it out of sight.
-        owed = [.. owed.Select(one => one with
-        {
-            Label = $"#{one.Exchange.ToString(System.Globalization.CultureInfo.InvariantCulture)} {one.Label}",
-        })];
+        owed = Numbered(owed);
 
         var choosing = Prompting.Choose(
             Participation.ResultTitle,
@@ -4504,7 +4496,7 @@ internal sealed partial class Shell : Window
             // open for as long as a person takes to choose, and the idle sweep runs on every draw.
             Queue(cancellationToken =>
             {
-                if (VoiceIn(project) is not { } seat)
+                if (VoiceIn(project) is null)
                 {
                     Said = Participation.Gone;
 
@@ -5531,7 +5523,7 @@ internal sealed partial class Shell : Window
 
         var waiting = Room.Snapshot;
 
-        if (waiting.Items.Count > 0 && !ReadFor(waiting, project))
+        if (!OfferedHere(waiting, project, hold))
         {
             Said = RoomFromElsewhere;
 
@@ -5547,10 +5539,7 @@ internal sealed partial class Shell : Window
         {
             foreach (var question in item.Questions.Where(q => choices.All(c => c.Exchange != q.Exchange)))
             {
-                choices.Add((
-                    Safe.Text($"{item.Peer.Value} ({Waiting(question)}): {Cut(question.Asked)}"),
-                    question.Exchange,
-                    $"From {Safe.Text(item.Peer.Value)}:{Environment.NewLine}{Safe.Text(question.Asked)}"));
+                choices.Add(RoomLine(item.Peer, question));
             }
         }
 
@@ -5560,6 +5549,8 @@ internal sealed partial class Shell : Window
 
             return Task.CompletedTask;
         }
+
+        choices = Numbered(choices);
 
         var choosing = Prompting.Choose(Participation.ClarifyTitle, "Which one?", [.. choices.Select(c => c.Label)]);
         var picking = Prompting.Open(app, choosing);

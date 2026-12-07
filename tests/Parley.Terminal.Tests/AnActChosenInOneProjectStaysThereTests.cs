@@ -143,6 +143,45 @@ public sealed class AnActChosenInOneProjectStaysThereTests
     }
 
     [Fact]
+    public async Task Mail_held_by_alphas_seat_is_never_offered_while_moving_to_beta()
+    {
+        // Lens 1 on #136: the test above is refused by the room's list, read for alpha, before the seat is looked at. Here
+        // alpha's open conversation has nothing waiting, so the list is empty and only the seat check stands between
+        // alpha's mail and beta's exchange of the same number. Send result and Clarify both offer that mail.
+        foreach (var act in new Func<Shell, Task>[] { shell => shell.SendResult(), shell => shell.Clarify() })
+        {
+            await using var seated = await Seated.OpenAsync(Ct, withBeta: true);
+            var exchange = await AskedInBothAsync(seated);
+
+            _ = await seated.AsksAsync(seated.Person, Seated.Orders, "is the export ready?", "quiet-talk", Ct);
+            await Walking.GoAsync(seated.Shell, Viewing.Conversation, "quiet-talk");
+            await seated.Shell.Settled;
+            Assert.Empty(seated.Shell.Room.Snapshot.Items);
+
+            var moving = seated.Shell.GoAsync(ViewPlace.Into(Seated.Beta));
+            await act(seated.Shell);
+            await moving;
+            await seated.Shell.Settled;
+
+            if (seated.Session.App.TopRunnableView is ChoiceDialog chooser)
+            {
+                seated.Session.Row(chooser.Choices, Ask);
+                chooser.Choices.InvokeCommand(Command.Accept);
+                await seated.Shell.Settled;
+
+                if (seated.Session.App.TopRunnableView is FormDialog form)
+                {
+                    form.Fill(0, "Half up, net of tax.");
+                    form.Finish(taken: true);
+                    await seated.Shell.Settled;
+                }
+            }
+
+            await AssertBetaUntouchedAsync(seated, exchange);
+        }
+    }
+
+    [Fact]
     public async Task A_request_written_in_alpha_is_sent_in_alpha()
     {
         await using var seated = await Seated.OpenAsync(Ct, withBeta: true);
