@@ -683,7 +683,8 @@ public sealed class ExchangeRepository(SqliteConnection connection)
             new CommandDefinition(
                 """
                 SELECT id AS Id, state AS State, opened_utc AS OpenedUtc, closed_utc AS ClosedUtc,
-                       outcome AS Outcome, settled_by AS SettledBy, request_group AS RequestGroup
+                       outcome AS Outcome, settled_by AS SettledBy, request_group AS RequestGroup,
+                       requester AS Requester
                   FROM exchanges
                  WHERE conversation_id = @Conversation
                  ORDER BY id;
@@ -698,7 +699,8 @@ public sealed class ExchangeRepository(SqliteConnection connection)
             r.ClosedUtc is null ? null : ExchangeRow.ParseTimestamp(r.ClosedUtc),
             OutcomeTokens.ParseExchange(r.Outcome),
             r.SettledBy,
-            r.RequestGroup))];
+            r.RequestGroup,
+            AgentName.Create(r.Requester)))];
     }
 
     /// <summary>Where the Request to a role an exchange belongs to stands (SPEC.md §5.5).</summary>
@@ -799,6 +801,8 @@ public sealed class ExchangeRepository(SqliteConnection connection)
         public long? SettledBy { get; init; }
 
         public string? RequestGroup { get; init; }
+
+        public string Requester { get; init; } = string.Empty;
     }
 
     private sealed class ProgressRow

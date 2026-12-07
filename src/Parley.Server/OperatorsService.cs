@@ -967,7 +967,8 @@ public sealed class OperatorsService : Wire.Operators.OperatorsBase
             ClosedUtc = e.ClosedUtc?.ToString("O", CultureInfo.InvariantCulture) ?? string.Empty,
             Outcome = Conversions.Out(e.Outcome),
             SettledBy = e.SettledBy ?? 0,
-            RequestGroup = e.RequestGroup ?? string.Empty
+            RequestGroup = e.RequestGroup ?? string.Empty,
+            Requester = e.Requester?.Value ?? string.Empty
         }));
 
         return reply;

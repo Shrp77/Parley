@@ -211,8 +211,9 @@ The Inbox has three views. Every row opens in place, and each has a link to its 
 - **Waiting on you** is what agents asked you, as a grid: one row per item, with its number, who
   sent it, the conversation, when it came and its status, then the start of what it says underneath.
   Once an agent has answered your question about which are still open, a link to its answer joins the row. Open a row to read it whole and answer. There is one box. On a request: **Ask back** keeps it open and waits for the agent, and
-  **Answer and close** sends your words as your result and asks how it ended. On a question the
-  agent asked you: **Reply**. A *to do* is something an agent's result
+  **Answer and close** sends your words as your result and asks how it ended. A request stays a request however
+  many times you and the agent ask each other back. On a question the agent asked about your own
+  request: **Reply**. A *to do* is something an agent's result
   handed you to do, such as "Merge billing PR #152". It stays here until you deal with it: press
   **Mark done** once you have done it (the agent is sent "Done." from you), or answer it in words.
   If the agents have asked to close the conversation while it waited on you, marking done the

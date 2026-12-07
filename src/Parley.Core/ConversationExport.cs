@@ -15,11 +15,21 @@
 /// <param name="RequestGroup">
 /// For one member of a Request to a role, the group every member shares (SPEC.md §5.5); otherwise <see langword="null"/>.
 /// </param>
+/// <param name="Requester">
+/// Who opened it with the Request, as the broker recorded it; <see langword="null"/> where a reader was not told.
+/// </param>
 /// <remarks>
+/// <para>
 /// State and outcome are read rather than inferred from the messages present, and the difference is
 /// the whole reason this exists. A person opens a conversation because something went wrong, and a
 /// transcript that could not tell work ended by the person from work its receiver finished would be
 /// the most misleading thing a surface could show.
+/// </para>
+/// <para>
+/// The requester is read for the same reason. Who owes the Result is the receiver, and a summary that holds only each
+/// sender's newest message cannot say who opened an exchange once both sides have asked back: the opening Request is no
+/// longer anybody's newest (owner, exchange #178).
+/// </para>
 /// </remarks>
 public sealed record ExchangeSnapshot(
     long ExchangeId,
@@ -28,7 +38,8 @@ public sealed record ExchangeSnapshot(
     DateTimeOffset? ClosedUtc,
     ExchangeOutcome? Outcome = null,
     long? SettledBy = null,
-    string? RequestGroup = null);
+    string? RequestGroup = null,
+    AgentName? Requester = null);
 
 /// <summary>
 /// Everything one conversation holds: its messages, and where each exchange stands.

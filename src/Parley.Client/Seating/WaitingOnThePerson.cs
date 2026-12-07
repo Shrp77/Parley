@@ -87,10 +87,10 @@ public static class WaitingOnThePerson
                 .SelectMany(export => WaitingOnYou.From(export, onMe, me)
                     .SelectMany(on => on.Questions)
                     .Where(question => question.At is not null)
-                    .Select(question => (question.TodoFrom, Message: export.Messages.FirstOrDefault(m => m.Id == question.At)))
+                    .Select(question => (question.TodoFrom, question.ResultOwed, Message: export.Messages.FirstOrDefault(m => m.Id == question.At)))
                     .Where(pair => pair.Message is not null))
                 .OrderBy(pair => pair.Message!.CreatedUtc)
-                .Select(pair => new Delivered(pair.Message!) { TodoFrom = pair.TodoFrom }),
+                .Select(pair => new Delivered(pair.Message!) { TodoFrom = pair.TodoFrom, ResultOwedHere = pair.ResultOwed }),
         ];
     }
 }
