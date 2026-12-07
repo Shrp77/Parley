@@ -36,7 +36,9 @@ internal sealed partial class Shell
         question.TodoFrom is null ? "waiting" : $"waiting, {ResultTodos.Tag}";
 
     /// <summary>What an act from the room's list says when that list was not read for what is open now.</summary>
-    /// <remarks>Send result and Clarify say it too when the seat holding the mail is not this project's.</remarks>
+    /// <remarks>
+    /// Send result, Clarify and Close without answering say it too when the seat holding the mail is not this project's.
+    /// </remarks>
     internal const string RoomFromElsewhere =
         "The list of what waits on you was read for another project or conversation, so nothing was done. Open the conversation again, then try once more.";
 
@@ -63,8 +65,8 @@ internal sealed partial class Shell
     /// <param name="hold">The seat whose mail would be offered.</param>
     /// <returns>True when the list, if it holds anything, was read here, and the seat is this project's.</returns>
     /// <remarks>
-    /// Send result and Clarify both offer the mail and the list together, and both send by number into
-    /// <paramref name="project"/>. While the person moves to another project, either can still be another project's
+    /// Send result, Clarify and Close without answering all offer the mail and the list together, and all act by number in
+    /// <paramref name="project"/>. While the person moves to another project, either one can still be another project's
     /// (lens 1 on #136), and a number from it would land on whatever has that number here.
     /// </remarks>
     private bool OfferedHere(WaitingList waiting, ProjectSettings project, SeatHold hold) =>

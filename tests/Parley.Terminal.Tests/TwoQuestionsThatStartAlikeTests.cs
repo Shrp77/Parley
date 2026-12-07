@@ -6,7 +6,7 @@ using Xunit;
 namespace Parley.Terminal.Tests;
 
 /// <summary>
-/// That the person's reply goes on the exchange they picked when two questions in the picker start with the same words.
+/// That what the person sends or closes goes on the exchange they picked when two questions in a picker start alike.
 /// </summary>
 /// <remarks>
 /// Lens 1 on #136 reproduced it in Clarify: a picker finds the line chosen by its words, and a line holds only the start
@@ -33,7 +33,7 @@ public sealed class TwoQuestionsThatStartAlikeTests
 
         await seated.Shell.Clarify();
         var chooser = (ChoiceDialog)seated.Session.Find(Participation.ClarifyTitle);
-        seated.Session.Row(chooser.Choices, "#" + second.ToString(System.Globalization.CultureInfo.InvariantCulture) + " ");
+        seated.Session.Row(chooser.Choices, Numbered(second));
         chooser.Choices.InvokeCommand(Command.Accept);
 
         var form = Assert.IsType<FormDialog>(seated.Session.App.TopRunnableView);
@@ -45,4 +45,32 @@ public sealed class TwoQuestionsThatStartAlikeTests
         Assert.Contains(export.Messages, m => m.ExchangeId == second && m.Type == MessageType.Clarify && m.From == seated.Person);
         Assert.DoesNotContain(export.Messages, m => m.ExchangeId == first && m.From == seated.Person);
     }
+
+    [Fact]
+    public async Task Closing_the_second_of_two_alike_requests_closes_the_second()
+    {
+        // Lens 1 on #136 reproduced it here too: Close without answering offers the same list and found the line by its words.
+        await using var seated = await Seated.OpenAsync(Ct);
+        var first = await seated.AsksAsync(Seated.Orders, seated.Person, Shared + "the first.", Seated.Conversation, Ct);
+        var second = await seated.AsksAsync(Seated.Orders, seated.Person, Shared + "the second.", Seated.Conversation, Ct);
+
+        await Walking.GoAsync(seated.Shell, Viewing.Conversation, Seated.Conversation);
+        await seated.Shell.Settled;
+
+        await seated.Shell.CloseRequest();
+        var chooser = (ChoiceDialog)seated.Session.Find(ClosingARequest.Title);
+        seated.Session.Row(chooser.Choices, Numbered(second));
+        chooser.Choices.InvokeCommand(Command.Accept);
+
+        var reason = Assert.IsType<TextDialog>(seated.Session.App.TopRunnableView);
+        reason.Finish(taken: true);
+        await seated.Shell.Settled;
+
+        var export = await seated.Operators.ExportAsync(Seated.Conversation, Ct);
+        Assert.Equal(ExchangeState.Closed, export.Exchanges.Single(e => e.ExchangeId == second).State);
+        Assert.Equal(ExchangeState.Open, export.Exchanges.Single(e => e.ExchangeId == first).State);
+    }
+
+    private static string Numbered(long exchange) =>
+        "#" + exchange.ToString(System.Globalization.CultureInfo.InvariantCulture) + " ";
 }

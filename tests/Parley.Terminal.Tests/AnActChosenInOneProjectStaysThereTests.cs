@@ -147,8 +147,14 @@ public sealed class AnActChosenInOneProjectStaysThereTests
     {
         // Lens 1 on #136: the test above is refused by the room's list, read for alpha, before the seat is looked at. Here
         // alpha's open conversation has nothing waiting, so the list is empty and only the seat check stands between
-        // alpha's mail and beta's exchange of the same number. Send result and Clarify both offer that mail.
-        foreach (var act in new Func<Shell, Task>[] { shell => shell.SendResult(), shell => shell.Clarify() })
+        // alpha's mail and beta's exchange of the same number. Send result, Clarify and Close without answering all offer
+        // that mail; with the check, none opens its list.
+        foreach (var (title, act) in new (string, Func<Shell, Task>)[]
+        {
+            (Participation.ResultTitle, shell => shell.SendResult()),
+            (Participation.ClarifyTitle, shell => shell.Clarify()),
+            (ClosingARequest.Title, shell => shell.CloseRequest()),
+        })
         {
             await using var seated = await Seated.OpenAsync(Ct, withBeta: true);
             var exchange = await AskedInBothAsync(seated);
@@ -160,23 +166,11 @@ public sealed class AnActChosenInOneProjectStaysThereTests
 
             var moving = seated.Shell.GoAsync(ViewPlace.Into(Seated.Beta));
             await act(seated.Shell);
+            var offered = seated.Session.Has(title);
             await moving;
             await seated.Shell.Settled;
 
-            if (seated.Session.App.TopRunnableView is ChoiceDialog chooser)
-            {
-                seated.Session.Row(chooser.Choices, Ask);
-                chooser.Choices.InvokeCommand(Command.Accept);
-                await seated.Shell.Settled;
-
-                if (seated.Session.App.TopRunnableView is FormDialog form)
-                {
-                    form.Fill(0, "Half up, net of tax.");
-                    form.Finish(taken: true);
-                    await seated.Shell.Settled;
-                }
-            }
-
+            Assert.False(offered, $"{title}: alpha's mail was offered while moving to beta");
             await AssertBetaUntouchedAsync(seated, exchange);
         }
     }

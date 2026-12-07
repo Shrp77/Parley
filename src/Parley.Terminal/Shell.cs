@@ -5844,10 +5844,11 @@ internal sealed partial class Shell : Window
         }
 
         // The room's list is drawn from a read that can land after the person moved on, and closing from it closed another
-        // project's exchange of the same number (lens 2): act on it only when it was read for what is open now.
+        // project's exchange of the same number (lens 2): act on it only when it, and the seat whose mail is offered, are
+        // this project's (lens 1 on #136 closed beta's exchange from alpha's mail).
         var waiting = Room.Snapshot;
 
-        if (waiting.Items.Count > 0 && !ReadFor(waiting, project))
+        if (!OfferedHere(waiting, project, hold))
         {
             Said = RoomFromElsewhere;
 
@@ -5856,14 +5857,14 @@ internal sealed partial class Shell : Window
 
         var choices = hold.Delivered
             .Where(one => one.Owes)
-            .Select(one => (Label: Participation.Label(one), Exchange: one.Message.ExchangeId))
+            .Select(one => (Label: Participation.Label(one), Exchange: one.Message.ExchangeId, Shown: string.Empty))
             .ToList();
 
         foreach (var item in waiting.Items)
         {
             foreach (var question in item.Questions.Where(q => choices.All(c => c.Exchange != q.Exchange)))
             {
-                choices.Add((Safe.Text($"{item.Peer.Value} ({Waiting(question)}): {Cut(question.Asked)}"), question.Exchange));
+                choices.Add(RoomLine(item.Peer, question));
             }
         }
 
@@ -5874,7 +5875,9 @@ internal sealed partial class Shell : Window
             return Task.CompletedTask;
         }
 
-        return ClosingARequest.OpenAsync(app, new BrokerClient(_directory.ClientFor(project)), hold, choices, Queue, async said =>
+        var lines = Numbered(choices).Select(one => (one.Label, one.Exchange)).ToList();
+
+        return ClosingARequest.OpenAsync(app, new BrokerClient(_directory.ClientFor(project)), hold, lines, Queue, async said =>
         {
             Said = said;
 
