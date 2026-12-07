@@ -110,6 +110,39 @@ public sealed partial class MarkingATodoDoneFromTheInboxTests
     }
 
     [Fact]
+    public async Task Mark_done_under_a_filter_comes_back_to_the_same_filter()
+    {
+        // Owner, exchange #180: filtered on a project, marking a to-do done drew the page again with every project, because
+        // the form posted to the page with no filters in its address.
+        using var console = Waiting(ResultTodos.GroupFor(RaisedBy));
+        using var client = console.CreateClient();
+
+        var before = await client.GetStringAsync(new Uri($"/Inbox?scope={RoadmapConsole.Project}&q=billing", UriKind.Relative), Ct);
+        var form = Regex.Match(before, "<form [^>]*class=\"reply mark-done\"[^>]*>").Value;
+        var action = System.Net.WebUtility.HtmlDecode(Regex.Match(form, "action=\"([^\"]+)\"").Groups[1].Value);
+
+        Assert.Contains("handler=Done", action, StringComparison.Ordinal);
+        Assert.Contains($"scope={RoadmapConsole.Project}", action, StringComparison.Ordinal);
+        Assert.Contains("q=billing", action, StringComparison.Ordinal);
+
+        // Every address the page posts to carries them, a button's own formaction included: one left out is this bug again.
+        var posts = Regex.Matches(before, "(?:action|formaction)=\"(/Inbox\\?[^\"]*handler=[^\"]*)\"").Select(m => m.Groups[1].Value).ToList();
+        Assert.True(posts.Count >= 4, $"expected the page's post addresses, found {posts.Count}");
+        Assert.All(posts, post => Assert.Contains($"scope={RoadmapConsole.Project}", post, StringComparison.Ordinal));
+
+        using var posted = Done(before);
+        using var response = await client.PostAsync(new Uri(action, UriKind.Relative), posted, Ct);
+        var after = await response.Content.ReadAsStringAsync(Ct);
+
+        Assert.Contains("Marked done", after, StringComparison.Ordinal);
+        Assert.Contains($"Project: {RoadmapConsole.Project}", after, StringComparison.Ordinal);
+        Assert.Contains("Search: billing", after, StringComparison.Ordinal);
+
+        // The row a send is pressed in is what the place is kept by (the script), so every row names itself.
+        Assert.Contains($"data-place=\"{RoadmapConsole.Project}/{Exchange}\"", before, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task A_question_is_offered_no_mark_done_and_a_form_naming_it_sends_nothing()
     {
         using var console = Waiting(group: null);
