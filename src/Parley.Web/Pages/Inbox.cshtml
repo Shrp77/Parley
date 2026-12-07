@@ -60,6 +60,22 @@
             var seen = note.getAttribute("data-digest");
             var asking = false;
 
+            // **The page's own reloads keep the reader's place** (owner, exchange #180: answering scrolled the list to the
+            // top). Kept just before each: a post from the page, a send that went, a reload because something changed. Only
+            // the page drawn next takes it back, and only soon after, so arriving here by a link still starts at the top.
+            window.parleyInboxKeepPlace = function () {
+                try {
+                    var grid = document.querySelector(".dgrid");
+                    sessionStorage.setItem("parley.inbox.place", JSON.stringify({ at: Date.now(), y: window.scrollY, grid: grid ? grid.scrollTop : 0 }));
+                } catch (x) { }
+            };
+            window.parleyInboxForgetPlace = function () {
+                try { sessionStorage.removeItem("parley.inbox.place"); } catch (x) { }
+            };
+            document.addEventListener("submit", function (e) {
+                if (e.target.matches && e.target.matches("main form[method=post]")) { window.parleyInboxKeepPlace(); }
+            }, true);
+
             function busy() {
                 var focused = document.activeElement;
                 if (focused && focused.matches("input, textarea, select")) { return true; }
@@ -74,7 +90,7 @@
                     .then(function (reply) { return reply.ok ? reply.json() : null; })
                     .then(function (said) {
                         if (!said || said.digest === seen) { return; }
-                        if (busy()) { note.hidden = false; } else { location.replace(note.getAttribute("data-url")); }
+                        if (busy()) { note.hidden = false; } else { window.parleyInboxKeepPlace(); location.replace(note.getAttribute("data-url")); }
                     })
                     .catch(function () { })
                     .then(function () { asking = false; });
@@ -298,7 +314,7 @@
                                 @* **One press for the common case** (spec 045): the person did the thing, and says so. It is a Result
                                    from them, so the words it sends are said beside the button, before the press. Answering in words
                                    stays below, for a to-do that is really a question or that could not be done. *@
-                                <form method="post" asp-page-handler="Done" class="reply mark-done">
+                                <form method="post" asp-page-handler="Done" asp-route-view="@Model.View" asp-route-older="@(Model.Older > 0 ? Model.Older : null)" asp-route-scope="@Model.Scope" asp-route-q="@Model.Q" class="reply mark-done">
                                     <input type="hidden" name="For" value="@projectName" />
                                     <input type="hidden" name="Exchange" value="@item.Message.ExchangeId" />
                                     <p class="todo-origin">
@@ -328,7 +344,7 @@
                                    Without script the outcome is a plain select beside Answer and close; with it, the select goes and
                                    Answer and close opens the menu. Close without answering is not here: it stays on All Agents'
                                    Held-up work. No colour here is the alarm's: nothing about answering is an error. *@
-                                <form method="post" asp-page-handler="Clarify" class="reply one-box" enctype="multipart/form-data" data-one-box data-draft-until-sent>
+                                <form method="post" asp-page-handler="Clarify" asp-route-view="@Model.View" asp-route-older="@(Model.Older > 0 ? Model.Older : null)" asp-route-scope="@Model.Scope" asp-route-q="@Model.Q" class="reply one-box" enctype="multipart/form-data" data-one-box data-draft-until-sent>
                                     <input type="hidden" name="For" value="@projectName" />
                                     <input type="hidden" name="Exchange" value="@exchange" />
                                     <input type="hidden" name="Conversation" value="@item.Message.ConversationId" />
@@ -350,7 +366,7 @@
                                         Draft: $"{projectName}/reply/{exchange}",
                                         Mentions: Model.MentionsIn(projectName)))" />
                                     <div class="ob-actions">
-                                        <button type="submit" class="tonal ob-ask" asp-page-handler="Clarify"><span class="ob-idle"><svg class="svgi" viewBox="0 -960 960 960" width="20" height="20" aria-hidden="true" focusable="false"><path fill="currentColor" d="@FileIcons.Reply" /></svg> @(item.OwesReply ? "Reply" : "Ask back")</span><span class="ob-busy" hidden><span class="sending-spin" aria-hidden="true"></span> Sending…</span></button>
+                                        <button type="submit" class="tonal ob-ask" asp-page-handler="Clarify" asp-route-view="@Model.View" asp-route-older="@(Model.Older > 0 ? Model.Older : null)" asp-route-scope="@Model.Scope" asp-route-q="@Model.Q"><span class="ob-idle"><svg class="svgi" viewBox="0 -960 960 960" width="20" height="20" aria-hidden="true" focusable="false"><path fill="currentColor" d="@FileIcons.Reply" /></svg> @(item.OwesReply ? "Reply" : "Ask back")</span><span class="ob-busy" hidden><span class="sending-spin" aria-hidden="true"></span> Sending…</span></button>
                                         @if (item.OwesResult)
                                         {
                                             <span class="ob-close-wrap">
@@ -361,7 +377,7 @@
                                                         <option value="@value" selected="@(Model.KeptVerdict(projectName, exchange, owed[0]) == value)">@label</option>
                                                     }
                                                 </select>
-                                                <button type="submit" class="ob-close" asp-page-handler="Result" aria-haspopup="menu" aria-expanded="false" aria-controls="m-@exchange"><span class="ob-idle"><span class="icon" aria-hidden="true">check</span> Answer and close<span class="icon ob-caret" aria-hidden="true" hidden>expand_more</span></span><span class="ob-busy" hidden><span class="sending-spin" aria-hidden="true"></span> Closing…</span></button>
+                                                <button type="submit" class="ob-close" asp-page-handler="Result" asp-route-view="@Model.View" asp-route-older="@(Model.Older > 0 ? Model.Older : null)" asp-route-scope="@Model.Scope" asp-route-q="@Model.Q" aria-haspopup="menu" aria-expanded="false" aria-controls="m-@exchange"><span class="ob-idle"><span class="icon" aria-hidden="true">check</span> Answer and close<span class="icon ob-caret" aria-hidden="true" hidden>expand_more</span></span><span class="ob-busy" hidden><span class="sending-spin" aria-hidden="true"></span> Closing…</span></button>
                                                 <div class="ob-menu" id="m-@exchange" role="menu" aria-label="Send and close this @what as" hidden>
                                                     <p class="ob-menu-head">Send and close this @what as</p>
                                                     <ul>
@@ -375,7 +391,7 @@
                                                                 <li class="ob-sep" role="separator"></li>
                                                             }
                                                             <li role="none">
-                                                                <button type="submit" role="menuitem" class="ob-item@(says is null ? " ob-blocked" : null)" asp-page-handler="Result" name="Verdicts" value="@value">
+                                                                <button type="submit" role="menuitem" class="ob-item@(says is null ? " ob-blocked" : null)" asp-page-handler="Result" asp-route-view="@Model.View" asp-route-older="@(Model.Older > 0 ? Model.Older : null)" asp-route-scope="@Model.Scope" asp-route-q="@Model.Q" name="Verdicts" value="@value">
                                                                     <span class="ob-item-label">@label</span>
                                                                     @if (says is { Length: > 0 })
                                                                     {
@@ -514,6 +530,8 @@
 
             function unlock(why) {
                 busy = false;
+                // Nothing reloads after a send that did not go, so the place kept when it was pressed is not taken back later.
+                if (window.parleyInboxForgetPlace) { window.parleyInboxForgetPlace(); }
                 form.classList.remove("is-sending");
                 form.removeAttribute("aria-busy");
                 if (box) { box.readOnly = false; }
@@ -542,6 +560,7 @@
 
                 if (by === ask && box && box.value.trim() === "" && !form.querySelector(".attachment")) {
                     e.preventDefault();
+                    if (window.parleyInboxForgetPlace) { window.parleyInboxForgetPlace(); }
                     box.focus();
                     return;
                 }
@@ -566,6 +585,7 @@
 
                         if (reply.headers.get("@InboxModel.SentHeader") === "1") {
                             if (window.parleyDraftSent && box) { window.parleyDraftSent(box.getAttribute("data-draft")); }
+                            if (window.parleyInboxKeepPlace) { window.parleyInboxKeepPlace(); }
                             location.replace(location.pathname + location.search);
                             return;
                         }
@@ -614,6 +634,36 @@
     })();
 </script>
 
+@* Where the reader was, taken back after the page's own reload (kept by parleyInboxKeepPlace above). Here, after the list,
+   because the rows are drawn by the server and are all present by now; again once everything has loaded, in case an image
+   above them changed the height. A wheel, key or touch first wins over it. *@
+<script>
+    (function () {
+        var kept = null;
+        try {
+            kept = JSON.parse(sessionStorage.getItem("parley.inbox.place") || "null");
+            sessionStorage.removeItem("parley.inbox.place");
+        } catch (x) { }
+
+        if (!kept || typeof kept.at !== "number" || Date.now() - kept.at > 30000) { return; }
+
+        var moved = false;
+        ["wheel", "keydown", "pointerdown", "touchstart"].forEach(function (name) {
+            window.addEventListener(name, function () { moved = true; }, { once: true, passive: true, capture: true });
+        });
+
+        function put() {
+            if (moved) { return; }
+            if (typeof kept.y === "number" && kept.y > 0) { window.scrollTo(0, kept.y); }
+            var grid = document.querySelector(".dgrid");
+            if (grid && typeof kept.grid === "number" && kept.grid > 0) { grid.scrollTop = kept.grid; }
+        }
+
+        put();
+        window.addEventListener("load", put, { once: true });
+    })();
+</script>
+
 @section Actions {
     <details class="rail-act rail-act-main">
         <summary title="Start a conversation"><span class="icon" aria-hidden="true">add</span><span class="rail-label">Start a conversation</span></summary>
@@ -655,7 +705,7 @@
             <div class="act-panel">
                 @* **Asking, never closing** (SPEC.md §5.6). The words go out under the person's name, so they are shown before the
                    press. Each agent closes the questions already answered when it replies; this page closes nothing. *@
-                <form method="post" asp-page-handler="StillOpen" class="still-open" aria-label="Ask which are still open">
+                <form method="post" asp-page-handler="StillOpen" asp-route-view="@Model.View" asp-route-older="@(Model.Older > 0 ? Model.Older : null)" asp-route-scope="@Model.Scope" asp-route-q="@Model.Q" class="still-open" aria-label="Ask which are still open">
                     <p>
                         Some of these may have been answered somewhere else. Ask each agent which of its questions are still open:
                         each one gets a request from you in every conversation it has questions in, and closes the ones already

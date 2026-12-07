@@ -73,7 +73,7 @@ public sealed class TheInboxScriptKeepsItsGuardsTests
         ScriptSource.Once(
             Reload,
             "if (!said || said.digest === seen) { return; } " +
-            "if (busy()) { note.hidden = false; } else { location.replace(note.getAttribute(\"data-url\")); }",
+            "if (busy()) { note.hidden = false; } else { window.parleyInboxKeepPlace(); location.replace(note.getAttribute(\"data-url\")); }",
             "the page no longer reloads only when the digest changed, and waits while busy");
         Assert.Contains("data-digest=\"@Model.Digest\"", Inbox, StringComparison.Ordinal);
     }
