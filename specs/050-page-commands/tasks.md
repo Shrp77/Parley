@@ -6,7 +6,7 @@
       on failure (`_Layout.cshtml`).
 - [x] T004 Main + More: the main command, the More menu holding the rest, closing on outside tap, Escape and a pick.
 - [x] T005 Panels placed against the window when opened from the strip or More; a conversation's popped box under the
-      pinned strip (`--pc-h`).
+      pinned strip (`--cmd-h`).
 - [x] T006 The existing outside-tap and Escape handlers and the timed reload's guard see both homes.
 - [x] T007 CSS for Toolbar, Pinned bar, With the filters and Main + More at desktop, tablet and phone widths; a
       conversation's order (Waiting on you, This conversation, Who to write to, Find, Show only some, Open the panel).

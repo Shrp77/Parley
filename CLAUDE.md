@@ -54,7 +54,7 @@ Read `SPEC.md` before changing protocol behaviour. Open design questions live in
   it to outlast one, by the broker's next start, which lets it lapse and clears it once the start it owes has been asked. It took
   migration 011.
 - Feature 042, the web console's theme and layout refresh (the Frost look and palettes the person picks, and a layout for
-  phone, tablet and desktop on the Material 3 base: a bottom bar and More on a phone, each page's commands in the menu, agents
+  phone, tablet and desktop on the Material 3 base: a bottom bar and More on a phone, each page's commands in the menu (since feature 050 one of five places the person picks), agents
   grouped by state with an A to Z view, Add files and Choose recipients in every message box, and the graph panel showing
   work under way with a filter by project and agent), is merged (#115, with 043):
   `specs/042-theme-and-layout-refresh/`. The person's inspiration images are in the git-ignored `artifacts/inspiration/`.

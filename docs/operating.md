@@ -95,7 +95,9 @@ On a phone the menu is a bar along the bottom of the screen, with your main plac
 - **Toolbar**: a row of buttons, each with its words, just under the title. On a phone the row is
   one line you swipe sideways.
 - **Pinned bar**: the title and its commands share a bar that stays at the top as you scroll.
-- **With the filters**: the commands sit on the right of the page's *Filter* row.
+- **With the filters**: the commands sit on the right of the page's *Filter* row. A page with no
+  *Filter* row has a row of its own under the title. On a phone they take a line of their own under
+  the *Filter* row.
 - **Side menu**: the commands stay in the menu down the left side, under the places. On a phone
   they are a strip under the top bar.
 
@@ -134,8 +136,8 @@ Open a project and its own pages appear under its name:
   one. Its conversations stay behind, and each machine's agents must be added to the new project again.
 
 **Settings** at the foot of the menu (under *More* on a phone) is Parley's own. It holds the console's theme (light, dark
-or the system's), its colors (one of the ready-made palettes, or your own from a color you pick)
-and density, kept in this browser only. It also holds how many days the Inbox's
+or the system's), its colors (one of the ready-made palettes, or your own from a color you pick),
+its density and where a page puts its commands, kept in this browser only. It also holds how many days the Inbox's
 *Closed* view covers, which the terminal reads too. And it holds which folders a phone or tablet may browse when you add a repository from it (see
 [Opening the web console from your phone or tablet](remote-access.md#7-choose-which-folders-your-phone-can-see)).
 

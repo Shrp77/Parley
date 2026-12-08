@@ -37,7 +37,8 @@ command.
 
 1. **Given** a browser that has never chosen a layout, **When** the person opens a page with commands, **Then** the page's
    main command is a button at the end of its title line and every other command is in a More menu beside it.
-2. **Given** that layout, **When** the person picks a command from More that has a panel (such as Start a conversation),
+2. **Given** that layout, **When** the person picks a command from More that has a panel (such as the Inbox's Ask which
+   are still open),
    **Then** the same panel opens as opens today, fully inside the window.
 3. **Given** a conversation page, **When** the person scrolls through its messages, **Then** its main command and More stay
    in view at the top, and the strip of dates beside the messages is not covered.
@@ -75,7 +76,7 @@ Each other tile gives its layout on every page with commands:
 - **Toolbar**: a row of buttons, each with its words, just under the page's title. The main one is filled. On a tablet the
   row wraps; on a phone it is one line that scrolls sideways. In a conversation the row stays at the top.
 - **Pinned bar**: the page's title and its commands share one bar that stays at the top as the page scrolls. On a tablet
-  or phone the commands take a second line in the bar, which scrolls sideways.
+  or phone the commands take a second line in the bar, which wraps on a tablet and scrolls sideways on a phone.
 - **With the filters**: the commands sit on the right of the page's Filter row; what narrows the page is on the left. A
   page with no Filter row gets a row of its own in the same place. In a conversation, Find and Show only some are on the
   left and the other tools on the right.

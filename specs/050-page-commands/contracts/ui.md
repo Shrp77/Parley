@@ -6,5 +6,6 @@
   holds menus and forms, not a set of like buttons.
 - `details.pc-more` > `.pc-more-list`: Main + More's menu; holds the moved commands themselves.
 - `.pc-title`: a title row the placer makes around a bare `h1`.
-- `--pc-h`: the pinned strip's height, for what must sit below it.
+- `--cmd-h` on `<body>`: the pinned strip's or pinned title's height, for what must sit below it; 0 while a
+  conversation's panel is kept open.
 - Settings: `input[name=commands]` radios inside the Page commands fieldset.

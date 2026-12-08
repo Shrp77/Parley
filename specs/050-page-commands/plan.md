@@ -77,7 +77,8 @@ Directory.Build.props, CLAUDE.md             0.70.12
    the buttons apart from that.
 5. **Panels**: a command's `.act-panel` opened from the strip or from More is placed `position: fixed` under its button,
    clamped inside the window, by one `toggle` listener (the mockup's rule). A conversation's popped box sits under the
-   pinned strip (`--pc-h`, measured once and on resize), as `--cmd-h` does on a phone today.
+   pinned strip: `--cmd-h`, set on the body from the strip's height and measured again whenever it changes (a
+   `ResizeObserver`), as the side menu's bar sets it on a phone.
 6. **Menu behaviour**: the existing outside-tap and Escape handlers match `:is(.rail-actions, .page-commands)`; More closes
    the same way, and picking an item that is a plain button or link closes it.
 7. **Settings**: a fieldset like Density, five radio tiles with the approved pictures; the appearance script stores the
