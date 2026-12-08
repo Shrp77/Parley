@@ -52,6 +52,9 @@ public sealed class WhereAPagePutsItsCommandsTests
             "the stored choice is no longer held to the layouts there are");
         ScriptSource.Once(script, "document.documentElement.setAttribute(\"data-commands\", commands);", "the choice is no longer set on the page");
 
+        // And nothing else sets it, so a second assignment beside the pinned ones cannot let an unknown value through.
+        Assert.Equal(["commands = \"main-more\"", "commands = kept"], ScriptSource.Assignments(script, "commands"));
+
         // In the head, before the stylesheet, so the side menu's copy is hidden before it is ever drawn.
         var head = Layout[..Layout.IndexOf("<link", StringComparison.Ordinal)];
         Assert.Contains("localStorage.getItem(\"parley.commands\")", head, StringComparison.Ordinal);
@@ -61,10 +64,13 @@ public sealed class WhereAPagePutsItsCommandsTests
     public void The_side_menus_copy_is_hidden_only_while_another_layout_is_chosen()
     {
         // With no script there is no attribute, so the side menu keeps the commands, where they work.
-        Assert.Contains(
-            "html[data-commands]:not([data-commands=\"rail\"]) .rail-actions { display: none; }",
-            ScriptSource.Page("src/Parley.Web/Brand/components.css"),
-            StringComparison.Ordinal);
+        var styles = ScriptSource.Page("src/Parley.Web/Brand/components.css");
+
+        Assert.Contains("html[data-commands]:not([data-commands=\"rail\"]) .rail-actions { display: none; }", styles, StringComparison.Ordinal);
+
+        // And it is the only rule keyed on the choice that hides them, so Side menu cannot lose them to a second one.
+        var hiding = Regex.Matches(styles, @"[^{}]*data-commands[^{}]*\.rail-actions[^{}]*\{[^}]*display:\s*none", RegexOptions.None, TimeSpan.FromSeconds(2));
+        Assert.Single(hiding);
     }
 
     [Fact]
@@ -109,6 +115,17 @@ public sealed class WhereAPagePutsItsCommandsTests
             "kept = write(\"parley.commands\", input.value === \"main-more\" ? null : input.value);",
             "Settings no longer keeps the choice, or no longer forgets it for the default");
         ScriptSource.Once(script, "root.setAttribute(\"data-commands\", input.value);", "Settings no longer applies the choice at once");
+
+        // What it shows as chosen is read with the same four the frame accepts, anything else showing Main + More.
+        ScriptSource.Once(
+            script,
+            "var commands = read(\"parley.commands\"), layouts = [\"toolbar\", \"pinned\", \"filters\", \"rail\"];",
+            "Settings no longer reads the choice with the layouts the frame accepts");
+        ScriptSource.Once(
+            script,
+            "(layouts.indexOf(commands) >= 0 ? commands : \"main-more\")",
+            "Settings no longer shows an unknown choice as Main + More");
+        Assert.Single(ScriptSource.Assignments(script, "layouts"));
     }
 
     [Fact]
