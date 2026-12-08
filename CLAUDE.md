@@ -86,7 +86,7 @@ Read `SPEC.md` before changing protocol behaviour. Open design questions live in
   `specs/048-archive-roadmaps/`. Archiving changes nothing but the roadmap's place in the list; deleting takes only an
   archived roadmap, with its title typed (compared by the broker too), keeps every conversation, and never reuses its number
   (migration 013).
-Current plan: `specs/048-archive-roadmaps/plan.md`
+Current plan: `specs/050-page-commands/plan.md`
 <!-- SPECKIT END -->
 - A person speaks to an agent only with a Request. An agent's row menu in the terminal has one
   ownership entry, *What this agent is responsible for* (`Alt+n`).

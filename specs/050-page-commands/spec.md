@@ -97,7 +97,8 @@ mockups.
 
 ### Edge Cases
 
-- Script is off: the choice cannot be read, so pages draw in the default layout, and every command still works.
+- Script is off: the choice cannot be read, and moving a command needs script, so pages draw their commands in the side
+  menu, as today, and every command still works.
 - The browser's storage refuses the choice (private mode, full): the pick applies to the page in view and Settings says
   it could not be kept, as Theme does today.
 - A stored value that is not one of the five (an old or hand-edited one) is read as the default.
@@ -126,7 +127,8 @@ mockups.
 - **FR-008**: A panel opened from a row that scrolls sideways, or from More, MUST be drawn whole inside the window.
 - **FR-009**: Where a layout pins commands at the top, the conversation's strip of dates and any jump to a message MUST
   sit below them.
-- **FR-010**: With script off, pages MUST draw in the default layout and every command MUST work.
+- **FR-010**: With script off, pages MUST draw their commands in the side menu, as today, and every command MUST work.
+  If placing the commands fails, the page MUST fall back to the side menu rather than lose them.
 - **FR-011**: Every layout MUST work with a keyboard, a mouse and touch, and every command MUST keep its accessible name.
 
 ### Key Entities
