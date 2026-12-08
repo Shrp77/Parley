@@ -1522,7 +1522,7 @@ li.turn { scroll-margin-top: calc(var(--frame) + var(--cmd-h, 0px) + 1rem); }
    rail it describes. Not `.rail`, which is the navigation rail. */
 .minimap {
     position: sticky;
-    top: calc(var(--frame) + 1rem);
+    top: calc(var(--frame) + var(--cmd-h, 0px) + 1rem);
     min-width: 0;
 }
 
@@ -2175,7 +2175,7 @@ header .build { font: var(--md-sys-typescale-body-small); }
        would have nowhere to be. */
     /* Pinned under the top bar while the transcript scrolls, so where the reader is in the conversation stays in sight
        (the person's feedback on feature 042). Solid, as it lies over the messages. */
-    .minimap { top: calc(var(--frame) + 0.5rem); z-index: 2; order: -1; }
+    .minimap { top: calc(var(--frame) + var(--cmd-h, 0px) + 0.5rem); z-index: 2; order: -1; }
     .minimap .timeline { background: var(--md-sys-color-surface-container-low); box-shadow: var(--md-sys-elevation-1); }
 
     /* One line, however long, scrolled sideways by touch and by the page as the reader moves through the conversation.
@@ -2498,17 +2498,17 @@ html[data-rail-open] { --rail-drawn: 16rem; }
 .rail-actions .strip-note { writing-mode: horizontal-tb; padding: 0 1rem; font: var(--md-sys-typescale-label-small); color: var(--ink-faint); }
 .panel-strip .rail-label { white-space: nowrap; }
 .convo-page .panel-strip .rail-label { position: absolute; left: -100rem; }
-body:has(.convo-page:not(.panel-closed)) .rail-actions { display: none; }
+body:has(.convo-page:not(.panel-closed)) :is(.rail-actions, .page-commands) { display: none; }
 
 
 /* With its commands in the rail, a closed panel leaves the conversation the whole width, and the box an item brings out
    lies beside the rail. */
-body:has(.rail-actions .panel-strip) .convo-page.panel-closed { grid-template-columns: minmax(0, 1fr); }
-body:has(.rail-actions .panel-strip) .panel-closed .convo-panel { display: contents; }
-body:has(.rail-actions .panel-strip) .panel-closed[data-pop] .panel-body,
-body:has(.rail-actions .panel-strip) .panel-closed .panel-body:has(.move-bar:not([hidden])) {
+body:has(:is(.rail-actions, .page-commands) .panel-strip) .convo-page.panel-closed { grid-template-columns: minmax(0, 1fr); }
+body:has(:is(.rail-actions, .page-commands) .panel-strip) .panel-closed .convo-panel { display: contents; }
+body:has(:is(.rail-actions, .page-commands) .panel-strip) .panel-closed[data-pop] .panel-body,
+body:has(:is(.rail-actions, .page-commands) .panel-strip) .panel-closed .panel-body:has(.move-bar:not([hidden])) {
     position: fixed;
-    top: calc(var(--frame) + 0.5rem);
+    top: calc(var(--frame) + var(--cmd-h, 0px) + 0.5rem);
     left: calc(var(--rail-drawn) + 1.75rem);
     z-index: 34;
     width: min(26rem, calc(100vw - var(--rail-drawn) - 2.5rem));
@@ -2647,6 +2647,12 @@ table.registry { display: table; width: 100%; }
 .pic-accent { fill: var(--md-sys-color-primary); }
 .pic-stroke { stroke: var(--md-sys-color-primary); stroke-width: 2; stroke-linecap: round; fill: none; }
 .pic-card { fill: var(--md-sys-color-primary-container); }
+.pic-outline { fill: none; stroke: var(--md-sys-color-outline); stroke-width: 1; }
+.pic-dot { fill: var(--md-sys-color-on-surface); }
+/* Page commands (feature 050): five tiles need the card's whole width and pictures large enough to read. */
+.commands-card { grid-column: 1 / -1; }
+.commands-tiles { grid-auto-flow: row; grid-template-columns: repeat(auto-fit, minmax(7.5rem, 1fr)); }
+.commands-tiles .tile svg { width: 7.5rem; height: 4.7rem; }
 
 .palette-menu { position: relative; }
 .palette-menu > summary { display: flex; align-items: center; gap: 0.75rem; min-height: 3rem; padding: 0 2.75rem 0 0.75rem; list-style: none; cursor: pointer; border: 1px solid var(--md-sys-color-outline); border-radius: var(--md-sys-shape-corner-extra-small); background: var(--md-sys-color-surface-container-lowest); font: var(--md-sys-typescale-body-large); }
@@ -2926,8 +2932,8 @@ table.registry { display: table; width: 100%; }
     .rail-actions .strip-button { width: 2.75rem; min-width: 2.75rem; min-height: 2.75rem; padding: 0; justify-content: center; }
     .rail-actions .strip-button .rail-label { position: absolute; left: -100rem; }
     .rail-actions .strip-count { left: auto; right: -0.25rem; top: -0.25rem; }
-    body:has(.rail-actions .panel-strip) .panel-closed[data-pop] .panel-body,
-    body:has(.rail-actions .panel-strip) .panel-closed .panel-body:has(.move-bar:not([hidden])) {
+    body:has(:is(.rail-actions, .page-commands) .panel-strip) .panel-closed[data-pop] .panel-body,
+    body:has(:is(.rail-actions, .page-commands) .panel-strip) .panel-closed .panel-body:has(.move-bar:not([hidden])) {
         top: calc(var(--frame) + var(--cmd-h) + 0.5rem); left: 0.75rem; width: auto; right: 0.75rem;
         max-height: calc(100dvh - var(--frame) - var(--cmd-h) - var(--bar-h) - var(--composer-h, 4rem) - 1.5rem);
     }
@@ -3737,4 +3743,143 @@ dialog.fv::backdrop { background: var(--md-ext-scrim); }
 .browse-save p { margin: 0; color: var(--md-sys-color-on-surface-variant); }
 @media (max-width: 37.49rem) {
     .browse-folders, .browse-add { margin-left: 0; }
+}
+
+
+/* ---- Where a page puts its commands (feature 050) ------------------------------------------------------------------------
+   The server draws a page's commands once, in the side menu. Unless the person chose Side menu on Settings, the layout's
+   script moves that one section into the page, as .page-commands, and these place it: Main + More (the default), Toolbar,
+   Pinned bar or With the filters. Until it is moved the side menu's copy is not drawn, so nothing jumps; with no script
+   there is no data-commands and the side menu keeps it. Nothing here is frosted or transformed: a fixed panel inside a
+   box that is would be placed against that box and cut off by a strip that scrolls sideways. The doubled class outranks
+   the side menu's own rules for the same items, which are written for a rail. */
+html[data-commands]:not([data-commands="rail"]) .rail-actions { display: none; }
+body:has(.convo-page:not(.panel-closed)) { --cmd-h: 0px !important; }
+
+html[data-commands] .page-commands.page-commands { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; padding: 0; min-width: 0; }
+html[data-commands] .page-commands.page-commands :is(.rail-act, .rail-form) { display: contents; }
+html[data-commands] .page-commands.page-commands > .rail-act, html[data-commands] .page-commands.page-commands .pc-more { position: relative; flex: none; display: block; }
+html[data-commands] .page-commands.page-commands [hidden] { display: none; }
+html[data-commands] .page-commands.page-commands :is(.rail-act > summary, .strip-button, .rail-link, .pc-more > summary) {
+    position: relative;
+    display: inline-flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    width: auto;
+    min-width: 0;
+    height: auto;
+    min-height: 2.5rem;
+    margin: 0;
+    padding: 0 1rem;
+    border: 1px solid var(--md-sys-color-outline-variant);
+    border-radius: var(--md-sys-shape-corner-full);
+    background: var(--md-sys-color-surface-container-low);
+    box-shadow: none;
+    color: var(--md-sys-color-primary);
+    font: var(--md-sys-typescale-label-large);
+    white-space: nowrap;
+    text-decoration: none;
+    list-style: none;
+    cursor: pointer;
+}
+html[data-commands] .page-commands.page-commands :is(.rail-act > summary, .strip-button, .rail-link, .pc-more > summary) :is(.icon, .strip-glyph, .project-mark) { box-sizing: border-box; width: 1.125rem; height: 1.125rem; padding: 0; font-size: 1.125rem; background: none; }
+html[data-commands] .page-commands.page-commands :is(.rail-act > summary, .strip-button, .rail-link, .pc-more > summary):hover,
+html[data-commands] .page-commands.page-commands :is(.rail-act[open] > summary, .strip-button[aria-expanded="true"], .pc-more[open] > summary) { background: color-mix(in srgb, var(--md-sys-color-primary) var(--md-sys-state-hover), var(--md-sys-color-surface-container-low)); }
+html[data-commands] .page-commands.page-commands .rail-act > summary::-webkit-details-marker, .pc-more > summary::-webkit-details-marker { display: none; }
+html[data-commands] .page-commands.page-commands .rail-label, html[data-commands] .convo-page .page-commands .panel-strip .rail-label { position: static; max-width: none; font: inherit; white-space: nowrap; }
+html[data-commands] .page-commands.page-commands .danger-link { color: var(--md-sys-color-error); }
+/* The page's main command is filled; in a conversation Waiting on you, which counts what waits, is tonal. */
+html[data-commands] .page-commands.page-commands .rail-act-main > summary { border-color: transparent; background: var(--md-sys-color-primary); color: var(--md-sys-color-on-primary); box-shadow: var(--md-sys-elevation-1); }
+html[data-commands] .page-commands.page-commands .rail-act-main > summary:hover, html[data-commands] .page-commands.page-commands .rail-act-main[open] > summary { background: color-mix(in srgb, var(--md-sys-color-on-primary) var(--md-sys-state-hover), var(--md-sys-color-primary)); }
+html[data-commands] .page-commands.page-commands [data-pop="waiting"] { border-color: transparent; background: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); }
+html[data-commands] .page-commands.page-commands .strip-count { position: static; display: inline-grid; place-items: center; min-width: 1.25rem; height: 1.25rem; padding: 0 0.3rem; border-radius: var(--md-sys-shape-corner-full); font: var(--md-sys-typescale-label-small); color: var(--md-sys-color-on-error); background: var(--md-sys-color-error); }
+html[data-commands] .page-commands.page-commands .strip-count:empty { display: none; }
+html[data-commands] .page-commands.page-commands .strip-note { writing-mode: horizontal-tb; padding: 0 0.5rem; font: var(--md-sys-typescale-label-small); color: var(--ink-faint); }
+
+/* A conversation's tools, in one strip, most pressing first. */
+html[data-commands] .page-commands.page-commands .panel-strip { display: flex; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 0.5rem; width: auto; padding: 0; background: none; box-shadow: none; }
+html[data-commands] .page-commands .panel-strip [data-pop="waiting"] { order: 1; }
+html[data-commands] .page-commands .panel-strip [data-pop="about"] { order: 2; }
+html[data-commands] .page-commands .panel-strip [data-pop="to"] { order: 3; }
+html[data-commands] .page-commands .panel-strip [data-pop="find"] { order: 4; }
+html[data-commands] .page-commands .panel-strip [data-pop="filter"] { order: 5; }
+html[data-commands] .page-commands .panel-strip #panel-open { order: 6; }
+html[data-commands] .page-commands .panel-strip .strip-note { order: 7; }
+html[data-commands] .page-commands .panel-strip .pc-more { order: 8; }
+
+/* Pinned at the top of a conversation, in every layout: it opens at its newest message, so commands left at its start
+   would be out of reach. The dates beside it and where a jump lands sit below (--cmd-h, set by the script). */
+html[data-commands] .page-commands.pc-pinned-strip { position: sticky; top: var(--frame); z-index: 6; margin: 0 0 0.75rem; padding: 0.5rem 0.75rem; border-radius: var(--md-sys-shape-corner-large); background: var(--md-sys-color-surface-container); box-shadow: var(--md-sys-elevation-1); }
+html[data-commands] .page-commands.pc-pinned-strip .panel-strip { flex: 1 1 auto; }
+html[data-commands] .page-commands.pc-main-more.pc-pinned-strip .panel-strip { justify-content: flex-end; }
+
+/* Main + More: the main command, then the menu; on a title line, at its end. */
+.pc-more-list { position: absolute; right: 0; top: calc(100% + 0.5rem); z-index: 40; display: grid; min-width: 16rem; max-width: calc(100vw - 1.5rem); padding: 0.5rem 0; background: var(--md-sys-color-surface-container); border-radius: var(--md-sys-shape-corner-large); box-shadow: var(--md-sys-elevation-3); }
+html[data-commands] .page-commands.page-commands .pc-more-list { flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: 0; padding: 0.5rem 0; background: var(--md-sys-color-surface-container); box-shadow: var(--md-sys-elevation-3); }
+html[data-commands] .page-commands.page-commands .pc-more-list :is(.rail-act > summary, .strip-button, .rail-link) { display: flex; justify-content: flex-start; gap: 0.9rem; width: 100%; min-height: 3rem; padding: 0 1.25rem; border: 0; border-radius: 0; background: none; box-shadow: none; color: var(--md-sys-color-on-surface); text-align: start; }
+html[data-commands] .page-commands.page-commands .pc-more-list :is(.rail-act > summary, .strip-button, .rail-link):hover { background: color-mix(in srgb, var(--md-sys-color-on-surface) var(--md-sys-state-hover), transparent); }
+html[data-commands] .page-commands.page-commands .pc-more-list :is(.icon, .strip-glyph) { width: 1.5rem; height: 1.5rem; font-size: 1.5rem; color: var(--md-sys-color-on-surface-variant); }
+html[data-commands] .page-commands.page-commands .pc-more-list > .rail-act { display: block; }
+html[data-commands] .page-commands.page-commands .pc-more-list .rail-act-main > summary { background: none; color: var(--md-sys-color-on-surface); box-shadow: none; }
+html[data-commands] .page-commands.page-commands .pc-more-list [data-pop] { order: 0; }
+.view-title:has(> .page-commands) { flex-wrap: wrap; align-items: center; }
+/* The commands end the title's line. A wide window keeps a line of description (as-of) between, pushed to the right
+   with them; a narrower one moves it under the title, so the commands keep their place. */
+.view-title > .page-commands { order: 2; margin-left: auto; }
+@media (min-width: 75rem) {
+    .view-title:has(> .page-commands) > .as-of { order: 1; margin-left: auto; }
+    .view-title > .as-of ~ .page-commands { margin-left: 1rem; }
+}
+@media (max-width: 74.99rem) {
+    .view-title:has(> .page-commands) > .as-of { order: 3; flex-basis: 100%; margin: 0; }
+}
+
+/* Toolbar: a row under the title; it wraps on a tablet, and on a phone is one line swiped sideways. */
+html[data-commands] .page-commands.pc-toolbar:not(.pc-pinned-strip) { margin: 0.75rem 0 1.25rem; }
+
+/* Pinned bar: the title and its commands share one bar that stays at the top. */
+.view-title.pc-pinned-title { position: sticky; top: var(--frame); z-index: 6; gap: 0.25rem 1rem; margin: 0.75rem 0 1rem; padding: 0.5rem 0.5rem 0.5rem 1.25rem; border-radius: var(--md-sys-shape-corner-large); background: var(--md-sys-color-surface-container-high); box-shadow: var(--md-sys-elevation-2); }
+.view-title.pc-pinned-title h1 { min-width: 0; font: var(--md-sys-typescale-title-large); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 63.99rem) {
+    .view-title.pc-pinned-title { padding: 0.5rem 0.75rem; }
+    .view-title.pc-pinned-title > .page-commands { flex-basis: 100%; margin-left: 0; }
+}
+
+/* With the filters: on the right of the Filter row; a page with no Filter row has a row of its own there. */
+.filter-bar > .page-commands { margin-left: auto; }
+.filter-bar > .page-commands ~ .tally { margin-left: 0.5rem; }
+html[data-commands] .page-commands.pc-filters:not(.pc-pinned-strip):not(.filter-bar > *) { justify-content: flex-end; margin: 0.75rem 0 1.25rem; }
+html[data-commands] .page-commands.pc-filters .panel-strip { justify-content: flex-end; }
+html[data-commands] .page-commands.pc-filters .panel-strip [data-pop="find"] { order: -2; }
+html[data-commands] .page-commands.pc-filters .panel-strip [data-pop="filter"] { order: -1; margin-right: auto; }
+html[data-commands] .page-commands.pc-filters .panel-strip [data-pop="find"]:not([hidden]):has(+ [data-pop="filter"][hidden]) { margin-right: auto; }
+
+/* A phone: rows that do not fit are one line swiped sideways; the far end fades under a strip of the row's own color,
+   never a mask, which would hide each command's panel. More is the three dots alone. */
+@media (max-width: 37.49rem) {
+    html[data-commands] .page-commands.page-commands:is(.pc-toolbar, .pc-filters):not(.filter-bar > *),
+    html[data-commands] .page-commands.page-commands .panel-strip,
+    html[data-commands] .view-title.pc-pinned-title > .page-commands { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+    html[data-commands] .page-commands.page-commands .pc-more-list { overflow: visible; }
+    html[data-commands] .page-commands.page-commands :is(.rail-act > summary, .strip-button, .rail-link) { flex: none; }
+    html[data-commands] .page-commands.page-commands.pc-pinned-strip { padding: 0.375rem 0.5rem; }
+    .pc-more > summary .pc-more-label { position: absolute; left: -100rem; }
+    html[data-commands] .page-commands.page-commands .pc-more > summary { width: 2.5rem; padding: 0; }
+    .filter-bar > .page-commands { flex-basis: 100%; margin-left: 0; overflow-x: auto; flex-wrap: nowrap; scrollbar-width: none; }
+}
+/* Main + More never scrolls sideways: it is two buttons, and a row that scrolled would cut its menu off. */
+html[data-commands] .page-commands.pc-main-more.page-commands .panel-strip { flex-wrap: wrap; overflow: visible; }
+@media (max-width: 37.49rem) {
+    /* A row that scrolls starts at its start: lined up to its end, what did not fit would be off its start, out of reach. */
+    html[data-commands] .page-commands.page-commands:not(.pc-main-more) .panel-strip,
+    html[data-commands] .page-commands.page-commands.pc-filters:not(.filter-bar > *) { justify-content: flex-start; }
+    html[data-commands] .page-commands.page-commands.pc-filters .panel-strip [data-pop] { margin-right: 0; }
+    /* The far end fades, so a row that goes on reads as going on: a strip of the row's own color laid over its end. */
+    html[data-commands] .page-commands.page-commands:not(.pc-main-more) .panel-strip::after,
+    html[data-commands] .page-commands.page-commands:is(.pc-toolbar, .pc-filters):not(.filter-bar > *):not(.pc-pinned-strip)::after,
+    html[data-commands] .view-title.pc-pinned-title > .page-commands::after { content: ""; order: 99; position: sticky; right: 0; flex: none; align-self: stretch; width: 1.5rem; margin-left: -1rem; pointer-events: none; background: linear-gradient(to right, transparent, var(--pc-fade, var(--md-sys-color-surface))); }
+    html[data-commands] .page-commands.pc-pinned-strip { --pc-fade: var(--md-sys-color-surface-container); }
+    html[data-commands] .view-title.pc-pinned-title { --pc-fade: var(--md-sys-color-surface-container-high); }
 }

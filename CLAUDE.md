@@ -10,7 +10,7 @@ Read `SPEC.md` before changing protocol behaviour. Open design questions live in
 
 ## State
 
-- Version 0.70.11, protocol 0.26, schema 13. Nothing has been released, but **live stores hold work
+- Version 0.70.12, protocol 0.26, schema 13. Nothing has been released, but **live stores hold work
   in flight and are kept**: schema 1 is fixed (`SchemaOneIsFrozenTests` pins what
   `001_initial.sql` creates), and every schema change is a new migration, `002_…` onwards, that
   upgrades a store in place and keeps its rows. A new build is installed with `install.ps1 -Force
@@ -86,6 +86,10 @@ Read `SPEC.md` before changing protocol behaviour. Open design questions live in
   `specs/048-archive-roadmaps/`. Archiving changes nothing but the roadmap's place in the list; deleting takes only an
   archived roadmap, with its title typed (compared by the broker too), keeps every conversation, and never reuses its number
   (migration 013).
+- Feature 050, where a page puts its commands (exchanges #189, #191, #200), is in progress: `specs/050-page-commands/`.
+  The server still draws a page's commands once, in the side menu; the frame's script moves that one section into the
+  page by the browser's choice on Settings (Main + More by default, Toolbar, Pinned bar, With the filters, Side menu),
+  kept in `localStorage` (`parley.commands`). With no script, or if placing fails, they stay in the side menu.
 Current plan: `specs/050-page-commands/plan.md`
 <!-- SPECKIT END -->
 - A person speaks to an agent only with a Request. An agent's row menu in the terminal has one

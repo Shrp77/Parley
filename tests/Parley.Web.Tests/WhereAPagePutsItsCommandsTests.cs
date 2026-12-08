@@ -1,0 +1,121 @@
+using System.Text.RegularExpressions;
+using Xunit;
+
+namespace Parley.Web.Tests;
+
+/// <summary>
+/// Feature 050: the person chooses on Settings where a page puts its commands, Main + More unless they choose another, and
+/// the frame moves the side menu's one copy of them into the page without ever losing them.
+/// </summary>
+/// <remarks>
+/// There is no script engine in these tests, so the frame's scripts are read from its source through
+/// <see cref="ScriptSource"/>, comments out and whitespace folded, and held to the statements that make each guard. The
+/// layouts themselves are held by screens of every page with commands, taken with the screens tool.
+/// </remarks>
+[Integration]
+public sealed class WhereAPagePutsItsCommandsTests
+{
+    private static readonly string[] Layouts = ["toolbar", "pinned", "filters", "main-more", "rail"];
+
+    private static string Layout => ScriptSource.Page("src/Parley.Web/Pages/Shared/_Layout.cshtml");
+
+    [Fact]
+    public async Task Settings_offers_the_five_layouts_with_main_and_more_chosen_when_nothing_is()
+    {
+        using var console = new TranscriptConsole();
+        using var client = console.CreateClient();
+
+        var page = await client.GetStringAsync(new Uri("/Settings", UriKind.Relative), TestContext.Current.CancellationToken);
+
+        Assert.Contains("<legend>Page commands</legend>", page, StringComparison.Ordinal);
+
+        foreach (var layout in Layouts)
+        {
+            Assert.Contains($"name=\"commands\" value=\"{layout}\"", page, StringComparison.Ordinal);
+        }
+
+        // Exactly the five, each a tile with its picture, and only Main + More drawn chosen.
+        Assert.Equal(5, Regex.Matches(page, "name=\"commands\"", RegexOptions.None, TimeSpan.FromSeconds(1)).Count);
+        Assert.Matches(new Regex("name=\"commands\" value=\"main-more\" checked", RegexOptions.None, TimeSpan.FromSeconds(1)), page);
+        Assert.Single(Regex.Matches(page, "name=\"commands\" value=\"[a-z-]+\" checked", RegexOptions.None, TimeSpan.FromSeconds(1)));
+    }
+
+    [Fact]
+    public void The_choice_is_read_before_the_first_paint_and_anything_unknown_is_main_and_more()
+    {
+        var script = ScriptSource.Code(Layout, "parley.commands");
+
+        ScriptSource.Once(script, "var commands = \"main-more\";", "nothing chosen is no longer Main + More");
+        ScriptSource.Once(
+            script,
+            "if (kept === \"toolbar\" || kept === \"pinned\" || kept === \"filters\" || kept === \"rail\") { commands = kept; }",
+            "the stored choice is no longer held to the layouts there are");
+        ScriptSource.Once(script, "document.documentElement.setAttribute(\"data-commands\", commands);", "the choice is no longer set on the page");
+
+        // In the head, before the stylesheet, so the side menu's copy is hidden before it is ever drawn.
+        var head = Layout[..Layout.IndexOf("<link", StringComparison.Ordinal)];
+        Assert.Contains("localStorage.getItem(\"parley.commands\")", head, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void The_side_menus_copy_is_hidden_only_while_another_layout_is_chosen()
+    {
+        // With no script there is no attribute, so the side menu keeps the commands, where they work.
+        Assert.Contains(
+            "html[data-commands]:not([data-commands=\"rail\"]) .rail-actions { display: none; }",
+            ScriptSource.Page("src/Parley.Web/Brand/components.css"),
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Placing_the_commands_shows_the_side_menus_copy_again_if_anything_goes_wrong()
+    {
+        var script = ScriptSource.Code(Layout, "section.classList.add(\"page-commands\"");
+
+        ScriptSource.Once(
+            script,
+            "if (!section || !layout || layout === \"rail\") { return; }",
+            "the placer no longer leaves Side menu, and a page with no commands, alone");
+        ScriptSource.Once(
+            script,
+            "} catch (e) { root.setAttribute(\"data-commands\", \"rail\"); }",
+            "a failure to place the commands no longer gives them back to the side menu");
+
+        // It moves the one section the server drew, never a copy: every command keeps its one form and handler.
+        Assert.DoesNotContain("cloneNode", script, StringComparison.Ordinal);
+        Assert.DoesNotContain("innerHTML = section", script, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void The_placer_runs_on_no_framed_page_and_before_the_pages_own_scripts()
+    {
+        var placer = Layout.IndexOf("section.classList.add(\"page-commands\"", StringComparison.Ordinal);
+        var scripts = Layout.IndexOf("RenderSectionAsync(\"Scripts\"", StringComparison.Ordinal);
+
+        Assert.True(placer > 0 && scripts > placer, "the placer must run before a page's own scripts find its tools");
+
+        // Drawn only where the side menu drew commands: a framed page has none.
+        var guard = Layout.LastIndexOf("@if (IsSectionDefined(\"Actions\") && !embedded)", placer, StringComparison.Ordinal);
+        Assert.True(guard > Layout.IndexOf("@RenderBody()", StringComparison.Ordinal), "the placer is no longer drawn only for a page with commands that is not framed");
+    }
+
+    [Fact]
+    public void Settings_keeps_the_choice_and_forgets_it_for_main_and_more()
+    {
+        var script = ScriptSource.Code(ScriptSource.Page("src/Parley.Web/Pages/Settings.cshtml"), "parley.commands");
+
+        ScriptSource.Once(
+            script,
+            "kept = write(\"parley.commands\", input.value === \"main-more\" ? null : input.value);",
+            "Settings no longer keeps the choice, or no longer forgets it for the default");
+        ScriptSource.Once(script, "root.setAttribute(\"data-commands\", input.value);", "Settings no longer applies the choice at once");
+    }
+
+    [Fact]
+    public void The_timed_reload_waits_while_the_more_menu_is_open()
+    {
+        var script = ScriptSource.Code(Layout, "meta[name=parley-reload]");
+
+        Assert.Contains("details.pc-more[open]", script, StringComparison.Ordinal);
+    }
+}
