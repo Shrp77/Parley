@@ -14,8 +14,9 @@
 }
 
 @{
-    // The conversation's commands, drawn once: in the side menu, or in the page when it is framed (feature 042). Each says
-    // its name beside its icon, which the side menu shows when it is unfolded.
+    // The conversation's commands, drawn once: in the side menu, or in the page when it is framed (feature 042). Unless the
+    // person chose Side menu, the frame's placer moves them to the top of the conversation (feature 050). Each says its name
+    // beside its icon, which the side menu shows when it is unfolded and the page's strip always shows.
     Func<object?, Microsoft.AspNetCore.Html.IHtmlContent> strip = @<div class="panel-strip">
         <button type="button" id="panel-open" class="strip-button" title="Open the panel" aria-label="Open the panel"><span class="icon" aria-hidden="true">chevron_right</span><span class="rail-label" aria-hidden="true">Open the panel</span></button>
         <button type="button" class="strip-button" data-pop="about" aria-controls="panel-body" aria-expanded="false" title="This conversation: its name, files, export, spin off and move" aria-label="This conversation"><span class="icon" aria-hidden="true">info</span><span class="rail-label" aria-hidden="true">This conversation</span></button>
@@ -38,7 +39,7 @@
 <aside class="convo-panel" id="convo-panel" aria-label="This conversation">
     @* Closed or open is remembered in this browser, once for a wide window and once for a narrow one, and set before the
        panel is drawn so a closed panel does not flash open. Every window starts with it closed: its boxes are this page's
-       commands, reached from the side menu like every page's (feature 042), and the panel is a column a person chooses to
+       commands, reached where every page's are (features 042, 050), and the panel is a column a person chooses to
        keep open. The width is the page script's `narrow` too. *@
     <script>
         try {
@@ -56,7 +57,8 @@
     @* What a closed panel leaves: the way to open it, an icon for each of its boxes, which brings out just that box while
        the pointer is on it (or until a click puts it away again), and the way through what is waiting. They are this page's
        commands, so they are drawn where every page's commands are, in the side menu under its navigation (feature 042),
-       and in the page only when it is framed, where there is no side menu. *@
+       whence the frame's placer may move them into the page (feature 050), and in the page itself when it is framed,
+       where there is no side menu. *@
     @if (framed)
     {
         @strip(null)

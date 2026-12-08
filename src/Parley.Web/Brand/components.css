@@ -2881,8 +2881,8 @@ table.registry { display: table; width: 100%; }
     .composer { bottom: var(--bar-h); }
     .new-below { left: 50%; bottom: calc(var(--composer-h, 9rem) + var(--bar-h) + 1rem); }
 
-    /* A page's commands are a bar pinned under the top bar, on every page that has any, swiped sideways when they do not
-       fit (feature 042); each opens its panel just under the bar. What is pinned below the top bar sits below this bar too
+    /* In the Side menu layout (feature 050), a page's commands are a bar pinned under the top bar, on every page that has
+       any, swiped sideways when they do not fit (feature 042); each opens its panel just under the bar. What is pinned below the top bar sits below this bar too
        (--cmd-h), and the page starts under it. */
     /* Only while the bar is drawn: not in a framed page, which has no rail, nor while a conversation's panel is kept open,
        which holds the same commands. */
@@ -3754,7 +3754,14 @@ dialog.fv::backdrop { background: var(--md-ext-scrim); }
    box that is would be placed against that box and cut off by a strip that scrolls sideways. The doubled class outranks
    the side menu's own rules for the same items, which are written for a rail. */
 html[data-commands]:not([data-commands="rail"]) .rail-actions { display: none; }
+/* While a conversation's panel is kept open as a column it holds the same tools, so the strip gives way, as the side
+   menu's copy does, and nothing below makes room for it: the script's measure, set on the body, is overruled. */
+html[data-commands] body:has(.convo-page:not(.panel-closed)) .page-commands.page-commands { display: none; }
 body:has(.convo-page:not(.panel-closed)) { --cmd-h: 0px !important; }
+/* An open command, or More, is drawn above what else is pinned: a box a pointer brings out from a conversation's tool,
+   and the graph's tab, which would otherwise sit over a panel's edge. */
+html[data-commands] .page-commands.pc-pinned-strip:has(details[open]) { z-index: 36; }
+body:has(.page-commands details[open]) .pg-tab { visibility: hidden; }
 
 html[data-commands] .page-commands.page-commands { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; padding: 0; min-width: 0; }
 html[data-commands] .page-commands.page-commands :is(.rail-act, .rail-form) { display: contents; }
@@ -3809,7 +3816,7 @@ html[data-commands] .page-commands .panel-strip #panel-open { order: 6; }
 html[data-commands] .page-commands .panel-strip .strip-note { order: 7; }
 html[data-commands] .page-commands .panel-strip .pc-more { order: 8; }
 
-/* Pinned at the top of a conversation, in every layout: it opens at its newest message, so commands left at its start
+/* Pinned at the top of a conversation, in every layout but Side menu: it opens at its newest message, so commands left at its start
    would be out of reach. The dates beside it and where a jump lands sit below (--cmd-h, set by the script). */
 html[data-commands] .page-commands.pc-pinned-strip { position: sticky; top: var(--frame); z-index: 6; margin: 0 0 0.75rem; padding: 0.5rem 0.75rem; border-radius: var(--md-sys-shape-corner-large); background: var(--md-sys-color-surface-container); box-shadow: var(--md-sys-elevation-1); }
 html[data-commands] .page-commands.pc-pinned-strip .panel-strip { flex: 1 1 auto; }

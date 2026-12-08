@@ -72,8 +72,8 @@ Directory.Build.props, CLAUDE.md             0.70.12
      (else a row of its own after the title);
    - a conversation (`.convo-page`): first in the conversation column, pinned, in every layout but Side menu.
    On any exception it sets `data-commands="rail"`, which shows the section where the server drew it.
-4. **Main + More**: the section's main command (`.rail-act-main`; in a conversation, Waiting on you while it shows) stays a
-   button; the rest move into a `details.pc-more` list. Order in a conversation is set with CSS `order`, never by moving
+4. **Main + More**: the section's main command (`.rail-act-main`; in a conversation, Waiting on you, which shows only
+   while something waits, leaving More alone otherwise) stays a button; the rest move into a `details.pc-more` list. Order in a conversation is set with CSS `order`, never by moving
    the buttons apart from that.
 5. **Panels**: a command's `.act-panel` opened from the strip or from More is placed `position: fixed` under its button,
    clamped inside the window, by one `toggle` listener (the mockup's rule). A conversation's popped box sits under the

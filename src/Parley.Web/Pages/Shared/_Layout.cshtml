@@ -350,7 +350,8 @@
         @* What this page offers (start a conversation, create a project, register an agent, a conversation's tools), after
            the navigation under a separator headed with the page's name, in the same place on every page (the person's
            feedback on feature 042: where to go first, then what to do here). On a phone the same commands are a bar under
-           the top bar. Each opens with no script. A page names the heading with ViewData["CommandsTitle"] when its title
+           the top bar. That is the Side menu layout, and what a browser with no script keeps: otherwise the placer after
+           the page moves this one section into the page (feature 050). Each opens with no script. A page names the heading with ViewData["CommandsTitle"] when its title
            would not do (a conversation's, whose name is in the top bar). A framed page has no rail, so its commands, if
            any, are drawn by the page itself. *@
         @if (IsSectionDefined("Actions") && !embedded)
@@ -539,10 +540,17 @@
 
                 if (!section || !layout || layout === "rail") { return; }
 
+                // A section the page drew with no command in it (Files while it asks to confirm, All Agents) stays where it
+                // is, hidden: moved, it would be an empty row, or a pinned title bar with nothing to pin.
+                if (!section.querySelector(".rail-act, .rail-form, .rail-link, .strip-button, a, button, form")) { return; }
+
+                var home = section.parentNode;
+                var after = section.nextSibling;
+
                 try {
                     var main = document.getElementById("main");
                     var convo = main.querySelector(".convo-main");
-                    var title = main.querySelector(".view-title") || null;
+                    var title = main.querySelector(".view-title");
 
                     if (!convo && !title) {
                         // A page whose title is a bare heading: give it a title row to share.
@@ -583,10 +591,22 @@
                         if (layout === "pinned") { title.classList.add("pc-pinned-title"); }
                     }
 
-                    pinned();
-                    window.addEventListener("resize", pinned);
+                    // Measured whenever the strip changes height, not only once: the page's script shows its tools after
+                    // this runs, the follow loop shows and hides Waiting on you, and fonts arrive late.
+                    var pin = document.querySelector(".page-commands.pc-pinned-strip, .pc-pinned-title");
+
+                    if (pin) {
+                        pinned();
+
+                        if (window.ResizeObserver) { new ResizeObserver(pinned).observe(pin); } else { window.addEventListener("resize", pinned); }
+                    }
                 } catch (e) {
+                    // Back where the server drew it, as the side menu's again, so the commands are never lost.
                     root.setAttribute("data-commands", "rail");
+                    section.classList.remove("page-commands", "pc-" + layout, "pc-pinned-strip");
+                    section.classList.add("rail-actions");
+
+                    if (section.parentNode !== home) { home.insertBefore(section, after); }
                 }
 
                 // Main + More: the page's main command stays a button; everything else goes, itself, into one menu. A

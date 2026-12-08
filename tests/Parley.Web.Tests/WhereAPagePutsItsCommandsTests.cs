@@ -9,8 +9,8 @@ namespace Parley.Web.Tests;
 /// </summary>
 /// <remarks>
 /// There is no script engine in these tests, so the frame's scripts are read from its source through
-/// <see cref="ScriptSource"/>, comments out and whitespace folded, and held to the statements that make each guard. The
-/// layouts themselves are held by screens of every page with commands, taken with the screens tool.
+/// <see cref="ScriptSource"/>, comments out and whitespace folded, and held to the statements that make each guard. How
+/// each layout looks, and that its commands work, is checked in a browser during review, not here.
 /// </remarks>
 [Integration]
 public sealed class WhereAPagePutsItsCommandsTests
@@ -84,8 +84,18 @@ public sealed class WhereAPagePutsItsCommandsTests
             "the placer no longer leaves Side menu, and a page with no commands, alone");
         ScriptSource.Once(
             script,
-            "} catch (e) { root.setAttribute(\"data-commands\", \"rail\"); }",
+            "} catch (e) { root.setAttribute(\"data-commands\", \"rail\");",
             "a failure to place the commands no longer gives them back to the side menu");
+
+        // And the failure puts the section back where the server drew it, as the side menu's again.
+        ScriptSource.Once(script, "section.classList.add(\"rail-actions\");", "a failure no longer gives the section back its side menu class");
+        ScriptSource.Once(script, "if (section.parentNode !== home) { home.insertBefore(section, after); }", "a failure no longer moves the section back");
+
+        // A section with no command in it is left where it is, so it adds no empty row and no empty pinned bar.
+        ScriptSource.Once(
+            script,
+            "if (!section.querySelector(\".rail-act, .rail-form, .rail-link, .strip-button, a, button, form\")) { return; }",
+            "an empty section is moved into the page");
 
         // It moves the one section the server drew, never a copy: every command keeps its one form and handler.
         Assert.DoesNotContain("cloneNode", script, StringComparison.Ordinal);
