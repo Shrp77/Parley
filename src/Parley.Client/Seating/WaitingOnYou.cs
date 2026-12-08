@@ -10,7 +10,17 @@ namespace Parley.Client.Seating;
 /// <param name="TodoFrom">
 /// For a to-do (SPEC.md §5.3), the exchange whose Result handed it over, from the broker's record; null for a question.
 /// </param>
-public sealed record WaitingQuestion(long Exchange, DateTimeOffset AskedUtc, long? At, string Asked, long? TodoFrom = null);
+/// <param name="ResultOwed">
+/// Whether the agent opened the exchange with its Request to the person, so the person's Result is what closes it; false
+/// for the person's own Request that the agent asked back about, which only the agent closes.
+/// </param>
+/// <remarks>
+/// <paramref name="ResultOwed"/> is read from who opened the exchange, as the broker recorded it, never from the type of
+/// the agent's latest message: after the person and the agent have each asked back once, that message is a Clarify and
+/// the Request is still the agent's (owner, exchange #178).
+/// </remarks>
+public sealed record WaitingQuestion(
+    long Exchange, DateTimeOffset AskedUtc, long? At, string Asked, long? TodoFrom = null, bool ResultOwed = false);
 
 /// <summary>One agent and every question of its waiting on the person in a conversation.</summary>
 /// <param name="Peer">The agent.</param>
@@ -64,23 +74,30 @@ public static class WaitingOnYou
                 group.Key,
                 [.. group
                     .OrderBy(edge => edge.ExchangeId)
-                    .Select(edge => Question(export, open[edge.ExchangeId], group.Key))]))];
+                    .Select(edge => Question(export, open[edge.ExchangeId], group.Key, me))]))];
     }
 
     /// <summary>One question, as the conversation holds it.</summary>
     /// <param name="export">The conversation.</param>
     /// <param name="exchange">Its exchange.</param>
     /// <param name="peer">The agent waiting on it.</param>
+    /// <param name="me">The person.</param>
     /// <returns>The question.</returns>
-    private static WaitingQuestion Question(ConversationExport export, ExchangeSnapshot exchange, AgentName peer)
+    private static WaitingQuestion Question(ConversationExport export, ExchangeSnapshot exchange, AgentName peer, AgentName me)
     {
         var said = export.Messages.LastOrDefault(m => m.ExchangeId == exchange.ExchangeId && m.From == peer);
+
+        // The opening Request, when the export holds it, says who opened the exchange as well as the broker's record does;
+        // a summary holds only each sender's newest message, so the record is read first.
+        var opener = exchange.Requester
+            ?? export.Messages.FirstOrDefault(m => m.ExchangeId == exchange.ExchangeId && m.Type == MessageType.Request)?.From;
 
         return new WaitingQuestion(
             exchange.ExchangeId,
             said?.CreatedUtc ?? exchange.OpenedUtc,
             said?.Id,
             said is null ? string.Empty : PayloadShape.Spoken(said.PayloadJson),
-            ResultTodos.RaisedBy(exchange.RequestGroup));
+            ResultTodos.RaisedBy(exchange.RequestGroup),
+            opener is { } opened && opened != me);
     }
 }

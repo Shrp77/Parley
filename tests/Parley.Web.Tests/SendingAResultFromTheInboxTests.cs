@@ -202,4 +202,82 @@ public sealed partial class SendingAResultFromTheInboxTests
             $"""<label class="ob-outcome-label" for="v-{Exchange}">Ended as</label>\s*<select class="ob-outcome" name="Verdicts" id="v-{Exchange}">""",
             page);
     }
+
+    [Fact]
+    public async Task An_agents_request_asked_back_and_forth_can_still_be_answered_and_closed()
+    {
+        // Owner, exchange #178: after a reply each way, an agent's Request offered only Reply, because the row read the
+        // agent's latest message, a Clarify, rather than who opened the exchange. The summary the Inbox reads holds only
+        // each sender's newest message, so the opening Request is not in it: the broker's record of the requester decides.
+        using var console = AskedBackAndForth(opener: Orders);
+        using var client = console.CreateClient();
+
+        var page = await client.GetStringAsync(new Uri("/Inbox", UriKind.Relative), Ct);
+
+        Assert.Contains("Thanks: is the export on now?", page, StringComparison.Ordinal);
+        Assert.Contains($"id=\"v-{Exchange}\"", page, StringComparison.Ordinal);
+        Assert.Contains("Answer and close", page, StringComparison.Ordinal);
+        Assert.Contains("Ask back", page, StringComparison.Ordinal);
+        Assert.Contains(Parley.Web.Pages.InboxModel.OwesAResult, page, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task The_persons_own_request_asked_back_and_forth_offers_only_a_reply()
+    {
+        // The other side of the same rule: on the person's own Request only the agent sends the Result, however the turns went.
+        using var console = AskedBackAndForth(opener: Person);
+        using var client = console.CreateClient();
+
+        var page = await client.GetStringAsync(new Uri("/Inbox", UriKind.Relative), Ct);
+
+        Assert.Contains("Thanks: is the export on now?", page, StringComparison.Ordinal);
+        Assert.DoesNotContain($"id=\"v-{Exchange}\"", page, StringComparison.Ordinal);
+        Assert.DoesNotContain("Answer and close", page, StringComparison.Ordinal);
+        Assert.Contains("<strong>Reply</strong> sends your words", page, StringComparison.Ordinal);
+    }
+
+    /// <summary>An exchange each side has asked back on once, as the Inbox's summary holds it: each sender's newest message.</summary>
+    /// <param name="opener">Who opened it with the Request, as the broker recorded it.</param>
+    /// <returns>The console.</returns>
+    private static RoadmapConsole AskedBackAndForth(string opener)
+    {
+        var console = new RoadmapConsole();
+
+        console.Broker.Seats = true;
+        console.Broker.Registry.Add(new Wire.RegistryRow
+        {
+            Name = Person,
+            Adapter = "parley-console",
+            Tier = Wire.AgentTier.Full,
+            Status = Wire.AgentStatus.Active,
+        });
+        console.Broker.Conversations.Add(new Wire.ConversationSummary { ConversationId = "shared", HasOpenExchange = true });
+
+        foreach (var (id, from, to, text) in new[] { (411L, Person, Orders, "Turned on."), (412L, Orders, Person, "Thanks: is the export on now?") })
+        {
+            console.Broker.ExportMessages.Add(new Wire.Message
+            {
+                Id = id,
+                ExchangeId = Exchange,
+                Type = Wire.MessageType.Clarify,
+                From = from,
+                To = to,
+                ResponderModel = "test",
+                PayloadJson = "{\"text\":" + JsonSerializer.Serialize(text) + "}",
+                ConversationId = "shared",
+                CreatedUtc = $"2026-11-06T10:{id - 400:00}:00Z",
+            });
+        }
+
+        console.Broker.ExportExchanges.Add(new Wire.ExchangeSnapshot
+        {
+            ExchangeId = Exchange,
+            State = Wire.ExchangeState.Open,
+            OpenedUtc = "2026-11-06T10:00:00Z",
+            Requester = opener,
+        });
+        console.Broker.Edges.Add(new Wire.WaitingEdge { Waiter = Orders, WaitedOn = Person, ExchangeId = Exchange });
+
+        return console;
+    }
 }

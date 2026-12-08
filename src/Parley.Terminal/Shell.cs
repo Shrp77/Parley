@@ -4390,12 +4390,34 @@ internal sealed partial class Shell : Window
         "Your seat is held, but this view has no project to speak into, so nothing was sent. " +
         "Press Escape to the projects list and open the project again.";
 
+    /// <summary>What Send result says when nothing in the mail or the conversation open is owed a Result.</summary>
+    internal const string NoResultOwed = "Nothing in your mail or in this conversation is owed a result.";
+
+    /// <summary>What Send result says when the mail holds nothing owed and no conversation is open to look in.</summary>
+    /// <remarks>
+    /// An agent's Request asked back and forth is found only in its conversation's list, so with none open this cannot say
+    /// that nothing is owed.
+    /// </remarks>
+    private const string NoResultOwedInMail =
+        "No request in your mail is owed a result. Open a conversation to answer one that was asked back and forth there.";
+
     /// <summary>Sends the Result of one of the Requests this person owes.</summary>
     /// <returns>When the dialog has been opened.</returns>
     /// <remarks>
-    /// The item identifiers come from the Request as delivered. The broker checks the Result against
-    /// the stored Request and names the items it expected when they do not match, so the form cannot
-    /// close an exchange on items nobody asked about.
+    /// <para>
+    /// A Request is answered whole (<see cref="PayloadShape.WholeRequest"/>), and the broker checks the Result against the
+    /// stored Request, so the form cannot close an exchange on items nobody asked about.
+    /// </para>
+    /// <para>
+    /// Offered from the mail this seat collected and from the room, each exchange once, and each line starts with its
+    /// exchange: the line chosen is found by its words, and two questions that start alike would otherwise read the same and
+    /// send the Result to the first.
+    /// </para>
+    /// <para>
+    /// <b>Only from this project's seat and this project's room.</b> An exchange number is unique only within a project, and
+    /// the Result goes to the project in view, so mail held by another project's seat, or a room read for another project
+    /// or conversation, would close whatever has the same number here (lens 1 reproduced it while moving between projects).
+    /// </para>
     /// </remarks>
     internal Task SendResult()
     {
@@ -4404,19 +4426,51 @@ internal sealed partial class Shell : Window
             return Task.CompletedTask;
         }
 
-        var owed = hold.Delivered.Where(one => one.OwesResult).ToList();
+        var waiting = Room.Snapshot;
 
-        if (owed.Count == 0)
+        if (!OfferedHere(waiting, project, hold))
         {
-            Said = "You owe no result.";
+            Said = RoomFromElsewhere;
 
             return Task.CompletedTask;
         }
 
+        var owed = hold.Delivered
+            .Where(one => one.OwesResult)
+            .Select(one => (Label: Participation.Label(one), Exchange: one.Message.ExchangeId, Shown: Participation.Asked(one)))
+            .ToList();
+
+        // **An agent's Request asked back and forth is still owed a Result** (owner, exchange #178). The mail this seat
+        // collected holds only the agent's latest word, a Clarify by then, so the room, read from who opened each exchange,
+        // adds what the mail no longer says, as the reply picker does.
+        var roomRead = ReadFor(waiting, project);
+
+        if (roomRead)
+        {
+            foreach (var item in waiting.Items)
+            {
+                foreach (var question in item.Questions.Where(q => q.ResultOwed && owed.All(c => c.Exchange != q.Exchange)))
+                {
+                    owed.Add(RoomLine(item.Peer, question));
+                }
+            }
+        }
+
+        if (owed.Count == 0)
+        {
+            // "Nothing owed" only as far as was looked: with no conversation open its list was not read, and an agent's
+            // Request asked back and forth is found only there.
+            Said = roomRead ? NoResultOwed : NoResultOwedInMail;
+
+            return Task.CompletedTask;
+        }
+
+        owed = Numbered(owed);
+
         var choosing = Prompting.Choose(
             Participation.ResultTitle,
             "Which request?",
-            [.. owed.Select(Participation.Label)]);
+            [.. owed.Select(one => one.Label)]);
 
         var token = Prompting.Open(app, choosing);
 
@@ -4424,9 +4478,9 @@ internal sealed partial class Shell : Window
         {
             Prompting.Close(app, token);
 
-            var chosen = owed.Find(one => Participation.Label(one) == picked);
+            var at = owed.FindIndex(one => one.Label == picked);
 
-            if (chosen is null)
+            if (at < 0)
             {
                 Said = picked is null
                     ? string.Empty
@@ -4435,21 +4489,21 @@ internal sealed partial class Shell : Window
                 return;
             }
 
-            var exchange = chosen.Message.ExchangeId;
+            var (_, exchange, shown) = owed[at];
 
             // Asked for again rather than used as captured, for the reason `Compose` carries — and
             // more sharply here, because answering settles somebody else's exchange. A dialog is
             // open for as long as a person takes to choose, and the idle sweep runs on every draw.
             Queue(cancellationToken =>
             {
-                if (VoiceIn(project) is not { } seat)
+                if (VoiceIn(project) is null)
                 {
                     Said = Participation.Gone;
 
                     return Task.CompletedTask;
                 }
 
-                return ResolveAsync(app, project, seat.Holding, chosen, exchange, cancellationToken);
+                return ResolveAsync(app, project, shown, exchange, cancellationToken);
             });
         };
 
@@ -5469,7 +5523,7 @@ internal sealed partial class Shell : Window
 
         var waiting = Room.Snapshot;
 
-        if (waiting.Items.Count > 0 && !ReadFor(waiting, project))
+        if (!OfferedHere(waiting, project, hold))
         {
             Said = RoomFromElsewhere;
 
@@ -5485,10 +5539,7 @@ internal sealed partial class Shell : Window
         {
             foreach (var question in item.Questions.Where(q => choices.All(c => c.Exchange != q.Exchange)))
             {
-                choices.Add((
-                    Safe.Text($"{item.Peer.Value} ({Waiting(question)}): {Cut(question.Asked)}"),
-                    question.Exchange,
-                    $"From {Safe.Text(item.Peer.Value)}:{Environment.NewLine}{Safe.Text(question.Asked)}"));
+                choices.Add(RoomLine(item.Peer, question));
             }
         }
 
@@ -5498,6 +5549,8 @@ internal sealed partial class Shell : Window
 
             return Task.CompletedTask;
         }
+
+        choices = Numbered(choices);
 
         var choosing = Prompting.Choose(Participation.ClarifyTitle, "Which one?", [.. choices.Select(c => c.Label)]);
         var picking = Prompting.Open(app, choosing);
@@ -5791,10 +5844,11 @@ internal sealed partial class Shell : Window
         }
 
         // The room's list is drawn from a read that can land after the person moved on, and closing from it closed another
-        // project's exchange of the same number (lens 2): act on it only when it was read for what is open now.
+        // project's exchange of the same number (lens 2): act on it only when it, and the seat whose mail is offered, are
+        // this project's (lens 1 on #136 closed beta's exchange from alpha's mail).
         var waiting = Room.Snapshot;
 
-        if (waiting.Items.Count > 0 && !ReadFor(waiting, project))
+        if (!OfferedHere(waiting, project, hold))
         {
             Said = RoomFromElsewhere;
 
@@ -5803,14 +5857,14 @@ internal sealed partial class Shell : Window
 
         var choices = hold.Delivered
             .Where(one => one.Owes)
-            .Select(one => (Label: Participation.Label(one), Exchange: one.Message.ExchangeId))
+            .Select(one => (Label: Participation.Label(one), Exchange: one.Message.ExchangeId, Shown: string.Empty))
             .ToList();
 
         foreach (var item in waiting.Items)
         {
             foreach (var question in item.Questions.Where(q => choices.All(c => c.Exchange != q.Exchange)))
             {
-                choices.Add((Safe.Text($"{item.Peer.Value} ({Waiting(question)}): {Cut(question.Asked)}"), question.Exchange));
+                choices.Add(RoomLine(item.Peer, question));
             }
         }
 
@@ -5821,7 +5875,9 @@ internal sealed partial class Shell : Window
             return Task.CompletedTask;
         }
 
-        return ClosingARequest.OpenAsync(app, new BrokerClient(_directory.ClientFor(project)), hold, choices, Queue, async said =>
+        var lines = Numbered(choices).Select(one => (one.Label, one.Exchange)).ToList();
+
+        return ClosingARequest.OpenAsync(app, new BrokerClient(_directory.ClientFor(project)), hold, lines, Queue, async said =>
         {
             Said = said;
 
@@ -6273,8 +6329,7 @@ internal sealed partial class Shell : Window
     /// <summary>Collects one outcome and one text, then sends them as the Result.</summary>
     /// <param name="app">The application the dialogs open in.</param>
     /// <param name="project">The project the Request was chosen in, which the Result goes to whatever is in view by then.</param>
-    /// <param name="hold">The seat holding the Request.</param>
-    /// <param name="owed">The delivered Request.</param>
+    /// <param name="asked">What was asked, already made safe to draw, shown above the form.</param>
     /// <param name="exchange">The exchange it belongs to.</param>
     /// <param name="cancellationToken">Cancels the calls.</param>
     /// <returns>When the Result has been sent, or abandoned.</returns>
@@ -6284,8 +6339,7 @@ internal sealed partial class Shell : Window
     private Task ResolveAsync(
         IApplication app,
         ProjectSettings project,
-        SeatHold hold,
-        Delivered owed,
+        string asked,
         long exchange,
         CancellationToken cancellationToken)
     {
@@ -6299,7 +6353,7 @@ internal sealed partial class Shell : Window
         ];
 
         var form = new FormDialog(
-            Participation.ResultTitle + Environment.NewLine + Participation.Asked(owed),
+            Participation.ResultTitle + Environment.NewLine + asked,
             fields);
 
         var token = Prompting.Open(app, form);

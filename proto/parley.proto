@@ -1511,6 +1511,7 @@ message ExchangeSnapshot {
   ExchangeOutcome outcome = 5;        // UNSPECIFIED while it is open
   int64 settled_by = 6;               // 0 unless the outcome is SETTLED (section 5.6)
   string request_group = 7;           // set only for a member of a Request to a role (section 5.5)
+  string requester = 8;               // who opened it with the Request; empty from a broker that does not say
 }
 
 message ImplementsReply {

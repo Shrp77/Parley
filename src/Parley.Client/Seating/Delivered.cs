@@ -32,14 +32,41 @@ public sealed record Delivered(Message Message)
     /// </remarks>
     public bool CanMarkDone => TodoFrom is not null;
 
-    /// <summary>Gets a value indicating whether this is a Request the person now owes a Result for.</summary>
-    /// <value><see langword="true"/> for a Request.</value>
-    /// <remarks>It decides whether a Result form is offered, and offering one for anything else invites a refusal.</remarks>
-    public bool OwesResult => Message.Type == MessageType.Request;
+    /// <summary>
+    /// Whether the exchange was opened by the agent's Request to the person, read from the conversation; null where what
+    /// is owed was not read from one.
+    /// </summary>
+    /// <value>
+    /// <see langword="true"/> for an agent's Request, however many times each side has asked back; <see langword="false"/>
+    /// for the person's own Request that the agent asked back about.
+    /// </value>
+    /// <remarks>
+    /// Set where what is owed is read from the conversation (<see cref="WaitingOnThePerson"/>). Mail just collected does
+    /// not say, and there the message's own type decides, which is right for a Request and wrong only for a Clarify on an
+    /// agent's Request.
+    /// </remarks>
+    public bool? ResultOwedHere { get; init; }
 
-    /// <summary>Gets a value indicating whether this is a clarification the person now owes a reply to.</summary>
-    /// <value><see langword="true"/> for a Clarify.</value>
-    public bool OwesReply => Message.Type == MessageType.Clarify;
+    /// <summary>Gets a value indicating whether the person now owes a Result on this exchange.</summary>
+    /// <value>
+    /// <see langword="true"/> on an agent's Request to the person: the Request itself, or, where <see cref="ResultOwedHere"/>
+    /// was read, the agent's reply to the person asking back.
+    /// </value>
+    /// <remarks>
+    /// <para>
+    /// It decides whether a Result form is offered, and offering one for anything else invites a refusal.
+    /// </para>
+    /// <para>
+    /// <b>Who opened the exchange decides, not the latest message's type</b> (owner, exchange #178). After a reply each
+    /// way, the agent's latest is a Clarify, and the Request is still the agent's to the person, whose Result closes it.
+    /// </para>
+    /// </remarks>
+    public bool OwesResult => ResultOwedHere ?? Message.Type == MessageType.Request;
+
+    /// <summary>Gets a value indicating whether this is a clarification the person owes only a reply to.</summary>
+    /// <value><see langword="true"/> for a Clarify on the person's own Request.</value>
+    /// <remarks>A Clarify on an agent's Request is <see cref="OwesResult"/>: the person may ask back or answer and close.</remarks>
+    public bool OwesReply => !OwesResult && Message.Type == MessageType.Clarify;
 
     /// <summary>Gets a value indicating whether anything is owed on this message at all.</summary>
     /// <value><see langword="true"/> when a Result or a reply is owed.</value>

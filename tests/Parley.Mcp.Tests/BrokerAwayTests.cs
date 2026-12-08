@@ -66,7 +66,19 @@ public sealed class BrokerAwayTests
             // Asserting the reachable-case wording here is what made this fail on loaded runners
             // and pass on every developer's machine. What both owe the agent is the same, so
             // that is what is asserted.
-            Assert.Contains(refused, (string[])["brokerunreachable", "brokerrefused"], StringComparer.Ordinal);
+            //
+            // A third is correct too: a broker that goes while the call is on the wire ends the connection before it
+            // answers, and the adapter cannot know whether the work was done (`outcomeunknown`). Linux smoke runners
+            // hit it twice (#134, #136). What that owes the agent is different, so it is asserted apart.
+            Assert.Contains(refused, (string[])["brokerunreachable", "brokerrefused", "outcomeunknown"], StringComparer.Ordinal);
+
+            if (refused == "outcomeunknown")
+            {
+                // The model must not conclude the work happened, nor that it did not: it is told to look first.
+                Assert.Contains("ended before it answered", why, StringComparison.Ordinal);
+
+                continue;
+            }
 
             // The one thing a model must be able to conclude: the work did not happen.
             Assert.Contains("othing was sent", why, StringComparison.Ordinal);

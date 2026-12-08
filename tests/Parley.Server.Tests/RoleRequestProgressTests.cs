@@ -47,6 +47,9 @@ public sealed class RoleRequestProgressTests
         var export = await broker.ConnectAsOperator().ExportAsync(
             new Wire.ExportRequest { ConversationId = sent.Outcomes[0].ConversationId }, cancellationToken: Ct);
         Assert.Equal(3, export.Exchanges.Count(e => e.RequestGroup == sent.Outcomes[0].RequestGroup && e.RequestGroup.Length > 0));
+
+        // And who opened each, which a summary holding only each sender's newest message cannot say (owner, exchange #178).
+        Assert.All(export.Exchanges, e => Assert.Equal(docs.Name, e.Requester));
     }
 
     [Fact]
