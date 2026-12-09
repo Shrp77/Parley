@@ -12,6 +12,6 @@
       conversation's order (Waiting on you, This conversation, Who to write to, Find, Show only some, Open the panel).
 - [x] T008 Settings: the Page commands card, five tiles with the approved pictures, stored and applied at once.
 - [x] T009 Tests: the card and its default; the head read and its values; the placer's fallback and guards.
-- [ ] T010 Screens of every page with commands in each layout at three widths; compare with the mockups.
+- [x] T010 Screens of every page with commands in each layout at three widths; compare with the mockups.
 - [x] T011 Version 0.70.12 in `Directory.Build.props` and `CLAUDE.md`; CLAUDE.md State line for 050.
-- [ ] T012 Review gate (three lenses, three clean runs each), smoke green, docs and the site agent.
+- [x] T012 Review gate (three lenses, three clean runs each), smoke green, docs and the site agent.

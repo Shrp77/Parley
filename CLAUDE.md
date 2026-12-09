@@ -17,8 +17,8 @@ Read `SPEC.md` before changing protocol behaviour. Open design questions live in
   -Hidden`, never `-Reset`. `-Force` ends the broker and every `parley-mcp`, so every tool on a
   machine is one build: **the wire, enums and protocol still change freely**, with no
   compatibility caveats.
-- Features 019–026, 028–032 and 034–048 are merged (035–041 together in #106, 042 and 043 together in #115, 044 in #120,
-  045 in #121, 034 in #122, 046 in #125, 047 in #124, 048 in #128).
+- Features 019–026, 028–032, 034–048 and 050 are merged (035–041 together in #106, 042 and 043 together in #115, 044 in #120,
+  045 in #121, 034 in #122, 046 in #125, 047 in #124, 048 in #128, 050 in #138).
 - Another device browses only what Settings allows (exchange 119): the console's folder dialog, a folder searched for
   repositories and one typed repository are held to `webUi.folderBrowsing` in `settings.json` (anywhere, only inside listed
   folders, or not at all) for any request that is not a loopback name from a loopback address with no forwarder's header
@@ -86,7 +86,7 @@ Read `SPEC.md` before changing protocol behaviour. Open design questions live in
   `specs/048-archive-roadmaps/`. Archiving changes nothing but the roadmap's place in the list; deleting takes only an
   archived roadmap, with its title typed (compared by the broker too), keeps every conversation, and never reuses its number
   (migration 013).
-- Feature 050, where a page puts its commands (exchanges #189, #191, #200), is in progress: `specs/050-page-commands/`.
+- Feature 050, where a page puts its commands (exchanges #189, #191, #200), is merged (#138): `specs/050-page-commands/`.
   The server still draws a page's commands once, in the side menu; the frame's script moves that one section into the
   page by the browser's choice on Settings (Main + More by default, Toolbar, Pinned bar, With the filters, Side menu),
   kept in `localStorage` (`parley.commands`). With no script, or if placing fails, they stay in the side menu.
