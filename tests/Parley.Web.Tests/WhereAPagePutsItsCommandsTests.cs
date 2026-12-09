@@ -87,6 +87,29 @@ public sealed class WhereAPagePutsItsCommandsTests
     }
 
     [Fact]
+    public void The_moved_commands_are_drawn_as_the_approved_mockup_draws_them()
+    {
+        // The mockup is artifacts/mockups/189/directions. These check each rule is written with the weight to win; what
+        // is drawn was checked in a browser.
+        var styles = ScriptSource.Page("src/Parley.Web/Brand/components.css");
+        const string twoOrMore = ":has(> :is(.rail-act, .rail-form, .rail-link, .pc-more, a, form) ~ :is(.rail-act, .rail-form, .rail-link, .pc-more, a, form))";
+
+        // Waiting on you is the conversation's main command, filled, with more weight than the button rules (0,4,2).
+        Assert.Contains("html[data-commands] .page-commands.page-commands .panel-strip > .strip-button[data-pop=\"waiting\"] { border-color: transparent; background: var(--md-sys-color-primary);", styles, StringComparison.Ordinal);
+
+        // Beside More it is tonal (d-main-more.js), with more weight again.
+        Assert.Contains("html[data-commands] .page-commands.pc-main-more.page-commands .panel-strip > .strip-button[data-pop=\"waiting\"] { background: var(--md-sys-color-secondary-container);", styles, StringComparison.Ordinal);
+
+        // On a phone two commands or more in the filter row are one line swiped sideways (c-filters.css), with the weight to
+        // beat the section's own wrap (0,3,1); one stays beside Filter.
+        Assert.Contains($"html[data-commands] .filter-bar > .page-commands.page-commands{twoOrMore} {{ flex-basis: 100%; margin-left: 0; flex-wrap: nowrap; overflow-x: auto;", styles, StringComparison.Ordinal);
+
+        // A row of one command does not go on, so no fade is laid over its end.
+        Assert.Contains($"html[data-commands] .filter-bar > .page-commands.page-commands{twoOrMore}::after,", styles, StringComparison.Ordinal);
+        Assert.Contains($":not(.filter-bar > *):not(.pc-pinned-strip){twoOrMore}::after,", styles, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Mores_list_keeps_a_conversations_order_and_the_side_menus_narrow_rules_stay_in_the_side_menu()
     {
         var styles = ScriptSource.Page("src/Parley.Web/Brand/components.css");
@@ -102,16 +125,6 @@ public sealed class WhereAPagePutsItsCommandsTests
         {
             Assert.Contains($"html[data-commands] .page-commands .panel-strip [data-pop=\"{order[i]}\"] {{ order: {i + 1}; }}", styles, StringComparison.Ordinal);
         }
-
-        // Waiting on you is the conversation's main command, filled, with more weight than the button rules (0,4,2).
-        Assert.Contains("html[data-commands] .page-commands.page-commands .panel-strip > .strip-button[data-pop=\"waiting\"] { border-color: transparent; background: var(--md-sys-color-primary);", styles, StringComparison.Ordinal);
-
-        // Beside More it is tonal, as the approved mockup draws it (d-main-more.js), with more weight again.
-        Assert.Contains("html[data-commands] .page-commands.pc-main-more.page-commands .panel-strip > .strip-button[data-pop=\"waiting\"] { background: var(--md-sys-color-secondary-container);", styles, StringComparison.Ordinal);
-
-        // On a phone the filter row's commands are one line swiped sideways (c-filters.css), with the weight to beat the
-        // section's own wrap (0,3,1).
-        Assert.Contains("html[data-commands] .filter-bar > .page-commands.page-commands { flex-basis: 100%; margin-left: 0; flex-wrap: nowrap; overflow-x: auto;", styles, StringComparison.Ordinal);
 
         // The narrow side menu's stacked buttons and its main command's icon are for the side menu: unscoped, they
         // reached the commands moved into the page.

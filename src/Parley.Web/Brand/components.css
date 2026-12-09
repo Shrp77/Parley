@@ -3886,7 +3886,8 @@ html[data-commands] .page-commands.pc-filters .panel-strip [data-pop="find"]:not
     html[data-commands] .page-commands.page-commands.pc-pinned-strip { padding: 0.375rem 0.5rem; }
     .pc-more > summary .pc-more-label { position: absolute; left: -100rem; }
     html[data-commands] .page-commands.page-commands .pc-more > summary { width: 2.5rem; padding: 0; }
-    html[data-commands] .filter-bar > .page-commands.page-commands { flex-basis: 100%; margin-left: 0; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; justify-content: flex-start; }
+    /* Two commands or more take a line of their own under the filters; one stays beside Filter (the mockup). */
+    html[data-commands] .filter-bar > .page-commands.page-commands:has(> :is(.rail-act, .rail-form, .rail-link, .pc-more, a, form) ~ :is(.rail-act, .rail-form, .rail-link, .pc-more, a, form)) { flex-basis: 100%; margin-left: 0; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; justify-content: flex-start; }
 }
 /* Main + More never scrolls sideways: it is two buttons, and a row that scrolled would cut its menu off. */
 html[data-commands] .page-commands.pc-main-more.page-commands .panel-strip { flex-wrap: wrap; overflow: visible; }
@@ -3896,11 +3897,11 @@ html[data-commands] .page-commands.pc-main-more.page-commands .panel-strip { fle
     html[data-commands] .page-commands.page-commands.pc-filters:not(.filter-bar > *) { justify-content: flex-start; }
     html[data-commands] .page-commands.page-commands.pc-filters .panel-strip [data-pop],
     html[data-commands] .page-commands.pc-filters .panel-strip [data-pop="find"]:not([hidden]):has(+ [data-pop="filter"][hidden]) { margin-right: 0; }
-    /* The far end fades, so a row that goes on reads as going on: a strip of the row's own color laid over its end. */
+    /* The far end fades, so a row that goes on reads as going on: a strip of the row's own color laid over its end. A row of one command does not go on, so it has none (the mockup). */
     html[data-commands] .page-commands.page-commands:not(.pc-main-more) .panel-strip::after,
-    html[data-commands] .page-commands.page-commands:is(.pc-toolbar, .pc-filters):not(.filter-bar > *):not(.pc-pinned-strip)::after,
-    html[data-commands] .filter-bar > .page-commands.page-commands::after,
-    html[data-commands] .view-title.pc-pinned-title > .page-commands::after { content: ""; order: 99; position: sticky; right: 0; flex: none; align-self: stretch; width: 1.5rem; margin-left: -1rem; pointer-events: none; background: linear-gradient(to right, transparent, var(--pc-fade, var(--md-sys-color-surface))); }
+    html[data-commands] .page-commands.page-commands:is(.pc-toolbar, .pc-filters):not(.filter-bar > *):not(.pc-pinned-strip):has(> :is(.rail-act, .rail-form, .rail-link, .pc-more, a, form) ~ :is(.rail-act, .rail-form, .rail-link, .pc-more, a, form))::after,
+    html[data-commands] .filter-bar > .page-commands.page-commands:has(> :is(.rail-act, .rail-form, .rail-link, .pc-more, a, form) ~ :is(.rail-act, .rail-form, .rail-link, .pc-more, a, form))::after,
+    html[data-commands] .view-title.pc-pinned-title > .page-commands:has(> :is(.rail-act, .rail-form, .rail-link, .pc-more, a, form) ~ :is(.rail-act, .rail-form, .rail-link, .pc-more, a, form))::after { content: ""; order: 99; position: sticky; right: 0; flex: none; align-self: stretch; width: 1.5rem; margin-left: -1rem; pointer-events: none; background: linear-gradient(to right, transparent, var(--pc-fade, var(--md-sys-color-surface))); }
     html[data-commands] .page-commands.pc-pinned-strip { --pc-fade: var(--md-sys-color-surface-container); }
     html[data-commands] .view-title.pc-pinned-title { --pc-fade: var(--md-sys-color-surface-container-high); }
 }
