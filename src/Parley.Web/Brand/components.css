@@ -3814,7 +3814,9 @@ html[data-commands] .page-commands.page-commands .strip-count:empty { display: n
 html[data-commands] .page-commands.page-commands .strip-note { writing-mode: horizontal-tb; padding: 0 0.5rem; font: var(--md-sys-typescale-label-small); color: var(--ink-faint); }
 
 /* A conversation's tools, in one strip, most pressing first. */
-html[data-commands] .page-commands.page-commands .panel-strip { display: flex; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 0.5rem; width: auto; padding: 0; background: none; box-shadow: none; }
+/* Moved into the conversation column, the strip sits inside .convo-page, whose closed-panel rule frames and clips a
+   strip of its own: undone here, or the tools get a second frame and a focused one loses its ring. */
+html[data-commands] .page-commands.page-commands .panel-strip { display: flex; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 0.5rem; width: auto; padding: 0; border: 0; border-radius: 0; overflow: visible; background: none; box-shadow: none; }
 html[data-commands] .page-commands .panel-strip [data-pop="waiting"] { order: 1; }
 html[data-commands] .page-commands .panel-strip [data-pop="about"] { order: 2; }
 html[data-commands] .page-commands .panel-strip [data-pop="to"] { order: 3; }
@@ -3832,11 +3834,11 @@ html[data-commands] .page-commands.pc-main-more.pc-pinned-strip .panel-strip { j
 
 /* Main + More: the main command, then the menu; on a title line, at its end. */
 .pc-more-list { position: absolute; right: 0; top: calc(100% + 0.5rem); z-index: 40; display: grid; min-width: 16rem; max-width: calc(100vw - 1.5rem); padding: 0.5rem 0; background: var(--md-sys-color-surface-container); border-radius: var(--md-sys-shape-corner-large); box-shadow: var(--md-sys-elevation-3); }
-html[data-commands] .page-commands.page-commands .pc-more-list { flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: 0; padding: 0.5rem 0; background: var(--md-sys-color-surface-container); box-shadow: var(--md-sys-elevation-3); }
+html[data-commands] .page-commands.page-commands .pc-more-list { flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: 0; padding: 0.5rem 0; border-radius: var(--md-sys-shape-corner-large); background: var(--md-sys-color-surface-container); box-shadow: var(--md-sys-elevation-3); }
 html[data-commands] .page-commands.page-commands .pc-more-list :is(.rail-act > summary, .strip-button, .rail-link) { display: flex; justify-content: flex-start; gap: 0.9rem; width: 100%; min-height: 3rem; padding: 0 1.25rem; border: 0; border-radius: 0; background: none; box-shadow: none; color: var(--md-sys-color-on-surface); text-align: start; }
 html[data-commands] .page-commands.page-commands .pc-more-list :is(.rail-act > summary, .strip-button, .rail-link):hover,
 html[data-commands] .page-commands.page-commands .pc-more-list :is(.rail-act[open] > summary, .strip-button[aria-expanded="true"]) { background: color-mix(in srgb, var(--md-sys-color-on-surface) var(--md-sys-state-hover), transparent); }
-html[data-commands] .page-commands.page-commands .pc-more-list :is(.icon, .strip-glyph) { width: 1.5rem; height: 1.5rem; font-size: 1.5rem; color: var(--md-sys-color-on-surface-variant); }
+html[data-commands] .page-commands.page-commands .pc-more-list :is(.rail-act > summary, .strip-button, .rail-link) :is(.icon, .strip-glyph) { width: 1.5rem; height: 1.5rem; font-size: 1.5rem; color: var(--md-sys-color-on-surface-variant); }
 html[data-commands] .page-commands.page-commands .pc-more-list > .rail-act { display: block; }
 .view-title:has(> .page-commands) { flex-wrap: wrap; align-items: center; }
 /* The commands end the title's line. A wide window keeps a line of description (as-of) between, pushed to the right
