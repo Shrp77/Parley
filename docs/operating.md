@@ -109,6 +109,19 @@ conversation, so they stay in reach while you read. The choice is kept in this b
 your tablet and your desktop can each have their own. If your browser runs no script, the commands
 stay in the side menu.
 
+**What Enter does in a message box.** You choose it on **Settings**, under *Appearance*, in the
+*Enter key* card:
+
+- **Enter sends** (what you get until you choose): Enter sends your message, and Shift+Enter or
+  Ctrl+Enter starts a new line.
+- **Enter starts a new line**: Enter starts a new line, and Shift+Enter or Ctrl+Enter sends. A phone
+  keyboard has no Shift+Enter, so on a phone you may prefer this and the *Send* button.
+
+The words under each message box say which keys do what for the choice you made. The choice is kept
+in this browser only. The terminal always sends on Enter. Every button that sends your words to an
+agent (*Send*, *Reply*, *Ask back*, *Send follow-up*, and a roadmap check's *Ask*) carries the same
+arrow the card's pictures show.
+
 - **Projects** is where the console opens: a grid of your projects. Each row says whether its
   broker is answering, how many agents it has and how many are running, and how many
   conversations. Open a row for its address and any warnings. You can create a project here.

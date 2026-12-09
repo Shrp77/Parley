@@ -70,7 +70,7 @@
                 }
             </section>
             <p class="move-actions">
-                <button type="submit">Ask @Model.Agents.Count agents</button>
+                <button type="submit"><partial name="_SendMark" /> Ask @Model.Agents.Count agents</button>
                 <a class="button quiet" href="/Roadmaps/Roadmap?project=@Model.Project&amp;id=@roadmap.Id">Do not ask, and go back</a>
             </p>
         </form>

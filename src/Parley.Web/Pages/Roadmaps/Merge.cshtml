@@ -28,7 +28,7 @@
                 <strong>Merge now:</strong> @Model.Coordinator!.Value.Value is sent the words you saw when you sent the check, then
                 every answer that is in, quoted, and the names of the agents that have not answered yet.
             </p>
-            <p class="actions"><button type="submit">Send @Model.Coordinator!.Value.Value the answers now</button></p>
+            <p class="actions"><button type="submit"><partial name="_SendMark" /> Send @Model.Coordinator!.Value.Value the answers now</button></p>
         </form>
         <h3>Or merge by hand</h3>
         @* A merge by hand is the person's own Request and is not the check's: the broker cannot tell it from any other message
@@ -69,7 +69,7 @@
                 }
             </fieldset>
             <p class="actions">
-                <button type="submit">Ask it to propose a revision</button>
+                <button type="submit"><partial name="_SendMark" /> Ask it to propose a revision</button>
                 <a class="button quiet" href="/Roadmaps/Roadmap?project=@Model.Project&amp;id=@roadmap.Id">Do not ask, and go back</a>
             </p>
         </form>

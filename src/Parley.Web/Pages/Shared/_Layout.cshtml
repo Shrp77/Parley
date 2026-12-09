@@ -65,6 +65,8 @@
                 var theme = localStorage.getItem("parley.theme"), density = localStorage.getItem("parley.density");
                 if (theme === "light" || theme === "dark") { document.documentElement.setAttribute("data-theme", theme); }
                 if (density === "compact") { document.documentElement.setAttribute("data-density", "compact"); }
+                // What Enter does in a message box (feature 051): it sends unless the person chose otherwise on Settings.
+                if (localStorage.getItem("parley.enter") === "newline") { document.documentElement.setAttribute("data-enter", "newline"); }
             } catch (e) { }
             // Where a page puts its commands (feature 050): Main + More unless the person chose another on Settings. Set
             // here so the side menu's copy is hidden before it is drawn; the placer after the page moves it. With no
@@ -938,9 +940,12 @@
         })();
     </script>
     @* **The keys of every box a person writes a message in** (ComposerBox), here once so no page has its own. Enter sends;
-       Shift+Enter, Ctrl+Enter, or a backslash then Enter make a line break, as in the terminal. Left alone while an input
-       method is composing, where Enter confirms the text and is not the person's send, and when something nearer the box
-       took the key first (the @@name completion list). An empty box sends nothing unless files are attached. *@
+       Shift+Enter, Ctrl+Enter, or a backslash then Enter make a line break, as in the terminal. A person who chose Enter
+       starts a new line on Settings (feature 051, data-enter) gets the browser's own line break on Enter, and Shift+Enter
+       or Ctrl+Enter sends, because a phone's keyboard has no Shift+Enter and its Enter is where a new line is looked for.
+       Left alone while an input method is composing, where Enter confirms the text and is not the person's send, and when
+       something nearer the box took the key first (the @@name completion list). An empty box sends nothing unless files
+       are attached. *@
     <script>
         (function () {
             function lineBreak(box, from, to) {
@@ -948,10 +953,28 @@
                 box.dispatchEvent(new Event("input", { bubbles: true }));
             }
 
+            function send(box) {
+                var form = box.form;
+
+                if (!form || (box.value.trim() === "" && !form.querySelector(".attachment"))) { return; }
+
+                if (form.requestSubmit) { form.requestSubmit(); } else { form.submit(); }
+            }
+
             document.addEventListener("keydown", function (e) {
                 var box = e.target;
 
                 if (!(box instanceof HTMLTextAreaElement) || !box.hasAttribute("data-composer")) { return; }
+
+                if (document.documentElement.getAttribute("data-enter") === "newline") {
+                    if (e.key !== "Enter" || e.isComposing || e.keyCode === 229 || e.altKey || e.metaKey || e.defaultPrevented) { return; }
+                    if (!e.shiftKey && !e.ctrlKey) { return; }
+
+                    e.preventDefault();
+                    send(box);
+                    return;
+                }
+
                 if (e.key !== "Enter" || e.isComposing || e.keyCode === 229 || e.altKey || e.metaKey || e.shiftKey || e.defaultPrevented) { return; }
 
                 e.preventDefault();
@@ -961,11 +984,7 @@
                 if (e.ctrlKey) { lineBreak(box, at, box.selectionEnd); return; }
                 if (at === box.selectionEnd && at > 0 && box.value.charAt(at - 1) === "\\") { lineBreak(box, at - 1, at); return; }
 
-                var form = box.form;
-
-                if (!form || (box.value.trim() === "" && !form.querySelector(".attachment"))) { return; }
-
-                if (form.requestSubmit) { form.requestSubmit(); } else { form.submit(); }
+                send(box);
             });
         })();
     </script>

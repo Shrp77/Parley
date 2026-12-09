@@ -70,6 +70,13 @@ public sealed record ComposerBox(
     /// <summary>What every composer says about its keys.</summary>
     public const string Keys = "Enter sends. Shift+Enter or Ctrl+Enter makes a new line.";
 
+    /// <summary>What every composer says about its keys when the person chose Enter starts a new line on Settings.</summary>
+    /// <remarks>
+    /// Both are drawn and the stylesheet shows the one the browser's choice selects (feature 051), so no script rewrites
+    /// the words and a page drawn before the choice was read says the right thing.
+    /// </remarks>
+    public const string KeysWhenEnterBreaks = "Enter makes a new line. Shift+Enter or Ctrl+Enter sends.";
+
     /// <summary>How long pasted text may be before it is attached as a file rather than put in the box.</summary>
     /// <remarks>
     /// A log or a stack trace pasted into the box is a long message the agent has to read whole; as a file it is named in a

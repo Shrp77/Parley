@@ -1,0 +1,113 @@
+using System.Text.RegularExpressions;
+using Xunit;
+
+namespace Parley.Web.Tests;
+
+/// <summary>
+/// Feature 051: the person chooses on Settings what Enter does in a message box, Enter sends unless they choose Enter
+/// starts a new line, and every button that sends a person's message wears the card's send mark.
+/// </summary>
+/// <remarks>
+/// There is no script engine in these tests, so the frame's scripts are read from source through
+/// <see cref="ScriptSource"/>, comments out and whitespace folded. The key handler's guards are held by
+/// <see cref="OneMessageViewAndOneComposerTests"/>; what each choice does to a key is checked in a browser during review.
+/// </remarks>
+[Integration]
+public sealed class WhatEnterDoesTests
+{
+    /// <summary>The pages whose message boxes send a person's words, each with the buttons that send them.</summary>
+    private static readonly (string Page, int Buttons)[] Senders =
+    [
+        ("src/Parley.Web/Pages/Conversations/Detail.cshtml", 1),
+        ("src/Parley.Web/Pages/Conversations/SpinOff.cshtml", 1),
+        ("src/Parley.Web/Pages/Inbox.cshtml", 1),
+        ("src/Parley.Web/Pages/_InboxRows.cshtml", 1),
+        ("src/Parley.Web/Pages/Roadmaps/Check.cshtml", 1),
+        ("src/Parley.Web/Pages/Roadmaps/Merge.cshtml", 2),
+    ];
+
+    [Fact]
+    public async Task Settings_offers_the_two_choices_with_enter_sends_chosen_when_nothing_is()
+    {
+        using var console = new TranscriptConsole();
+        using var client = console.CreateClient();
+
+        var page = await client.GetStringAsync(new Uri("/Settings", UriKind.Relative), TestContext.Current.CancellationToken);
+
+        Assert.Contains("<legend>Enter key</legend>", page, StringComparison.Ordinal);
+        Assert.Equal(2, Regex.Matches(page, "name=\"enter\"", RegexOptions.None, TimeSpan.FromSeconds(1)).Count);
+        Assert.Contains("name=\"enter\" value=\"send\" checked", page, StringComparison.Ordinal);
+        Assert.Contains("name=\"enter\" value=\"newline\" />", page, StringComparison.Ordinal);
+        Assert.Contains("The terminal always sends on Enter.", page, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void The_choice_is_read_before_the_first_paint_and_only_newline_changes_anything()
+    {
+        var head = ScriptSource.Code(ScriptSource.Page("src/Parley.Web/Pages/Shared/_Layout.cshtml"), "parley.enter");
+
+        Assert.Contains(
+            "if (localStorage.getItem(\"parley.enter\") === \"newline\") { document.documentElement.setAttribute(\"data-enter\", \"newline\"); }",
+            head,
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Settings_keeps_the_choice_and_forgets_it_for_enter_sends()
+    {
+        var script = ScriptSource.Code(ScriptSource.Page("src/Parley.Web/Pages/Settings.cshtml"), "parley.enter");
+
+        Assert.Contains("input[name=enter][value=\" + (read(\"parley.enter\") === \"newline\" ? \"newline\" : \"send\") + \"]\"", script, StringComparison.Ordinal);
+        Assert.Contains("if (breaks) { root.setAttribute(\"data-enter\", \"newline\"); } else { root.removeAttribute(\"data-enter\"); }", script, StringComparison.Ordinal);
+        Assert.Contains("kept = write(\"parley.enter\", breaks ? \"newline\" : null);", script, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Every_message_box_says_both_keys_and_the_choice_shows_one()
+    {
+        var keys = ScriptSource.Page("src/Parley.Web/Pages/Shared/_ComposerKeys.cshtml");
+
+        Assert.Contains("<span class=\"keys-send\">@Parley.Web.ComposerBox.Keys</span>", keys, StringComparison.Ordinal);
+        Assert.Contains("<span class=\"keys-newline\">@Parley.Web.ComposerBox.KeysWhenEnterBreaks</span>", keys, StringComparison.Ordinal);
+
+        // The two places that drew the note draw it through the one partial, and no page writes the words itself.
+        foreach (var page in new[] { "src/Parley.Web/Pages/Shared/_Composer.cshtml", "src/Parley.Web/Pages/Conversations/Detail.cshtml" })
+        {
+            var text = ScriptSource.Page(page);
+
+            Assert.Contains("<partial name=\"_ComposerKeys\" />", text, StringComparison.Ordinal);
+            Assert.DoesNotContain("ComposerBox.Keys", text, StringComparison.Ordinal);
+        }
+
+        var styles = ScriptSource.Styles();
+
+        Assert.Contains(".keys-newline { display: none; }", styles, StringComparison.Ordinal);
+        Assert.Contains("html[data-enter=\"newline\"] .keys-send { display: none; }", styles, StringComparison.Ordinal);
+        Assert.Contains("html[data-enter=\"newline\"] .keys-newline { display: inline; }", styles, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void The_inbox_help_names_the_key_the_choice_sends_with()
+    {
+        var inbox = ScriptSource.Page("src/Parley.Web/Pages/Inbox.cshtml");
+        var follows = """<span class="keys-send"> Enter does this.</span><span class="keys-newline"> Shift+Enter or Ctrl+Enter does this.</span>""";
+
+        Assert.Equal(2, Regex.Matches(inbox, Regex.Escape(follows), RegexOptions.None, TimeSpan.FromSeconds(1)).Count);
+        // No other line says plain Enter sends.
+        Assert.Equal(2, Regex.Matches(inbox, @"(?<!\+)Enter does this", RegexOptions.None, TimeSpan.FromSeconds(1)).Count);
+    }
+
+    [Fact]
+    public void Every_button_that_sends_a_persons_message_wears_the_send_mark()
+    {
+        // The person's ask on exchange 202: the card's picture and the buttons read as one thing.
+        var marked = new Regex("""<button type="submit"[^>]*>(?:<span class="ob-idle">)?<partial name="_SendMark" />""", RegexOptions.None, TimeSpan.FromSeconds(2));
+
+        foreach (var (page, buttons) in Senders)
+        {
+            Assert.Equal(buttons, marked.Matches(ScriptSource.Page(page)).Count);
+        }
+
+        Assert.Contains("viewBox=\"0 0 24 24\"", ScriptSource.Page("src/Parley.Web/Pages/Shared/_SendMark.cshtml"), StringComparison.Ordinal);
+    }
+}

@@ -287,8 +287,8 @@ else
         Mentions: Model.Mentionable))" />
 
     <div class="composer-send">
-        <span class="composer-note">@Parley.Web.ComposerBox.Keys</span>
-        <button type="submit">Send</button>
+        <partial name="_ComposerKeys" />
+        <button type="submit"><partial name="_SendMark" /> Send</button>
     </div>
 </form>
 

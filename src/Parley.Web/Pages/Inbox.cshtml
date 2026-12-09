@@ -392,7 +392,7 @@
                                         Draft: $"{projectName}/reply/{exchange}",
                                         Mentions: Model.MentionsIn(projectName)))" />
                                     <div class="ob-actions">
-                                        <button type="submit" class="tonal ob-ask" asp-page-handler="Clarify" asp-all-route-data="Model.FilterRoute"><span class="ob-idle"><svg class="svgi" viewBox="0 -960 960 960" width="20" height="20" aria-hidden="true" focusable="false"><path fill="currentColor" d="@FileIcons.Reply" /></svg> @(item.OwesReply ? "Reply" : "Ask back")</span><span class="ob-busy" hidden><span class="sending-spin" aria-hidden="true"></span> Sending…</span></button>
+                                        <button type="submit" class="tonal ob-ask" asp-page-handler="Clarify" asp-all-route-data="Model.FilterRoute"><span class="ob-idle"><partial name="_SendMark" /> @(item.OwesReply ? "Reply" : "Ask back")</span><span class="ob-busy" hidden><span class="sending-spin" aria-hidden="true"></span> Sending…</span></button>
                                         @if (item.OwesResult)
                                         {
                                             <span class="ob-close-wrap">
@@ -437,11 +437,11 @@
                                     <ul class="ob-explain">
                                         @if (item.OwesReply)
                                         {
-                                            <li><svg class="svgi" viewBox="0 -960 960 960" width="16" height="16" aria-hidden="true" focusable="false"><path fill="currentColor" d="@FileIcons.Reply" /></svg><span><strong>Reply</strong> sends your words to @who and waits for them. Enter does this.</span></li>
+                                            <li><partial name="_SendMark" /><span><strong>Reply</strong> sends your words to @who and waits for them.<span class="keys-send"> Enter does this.</span><span class="keys-newline"> Shift+Enter or Ctrl+Enter does this.</span></span></li>
                                         }
                                         else
                                         {
-                                            <li><svg class="svgi" viewBox="0 -960 960 960" width="16" height="16" aria-hidden="true" focusable="false"><path fill="currentColor" d="@FileIcons.Reply" /></svg><span><strong>Ask back</strong> keeps this open and waits for @who. Enter does this.</span></li>
+                                            <li><partial name="_SendMark" /><span><strong>Ask back</strong> keeps this open and waits for @who.<span class="keys-send"> Enter does this.</span><span class="keys-newline"> Shift+Enter or Ctrl+Enter does this.</span></span></li>
                                             <li><span class="icon" aria-hidden="true">check</span><span><strong>Answer and close</strong> sends your words as your result and closes this @what. You pick how it ended; Done needs no words.</span></li>
                                         }
                                     </ul>
