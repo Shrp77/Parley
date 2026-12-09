@@ -94,8 +94,8 @@ On a phone the menu is a bar along the bottom of the screen, with your main plac
   *Waiting on you*, shown only while something waits; otherwise *More* stands alone.
 - **Toolbar**: a row of buttons, each with its words, just under the title. On a phone the row is
   one line you swipe sideways.
-- **Pinned bar**: the title and its commands share a bar that stays at the top as you scroll. The
-  main command is a filled button and the others are plain words.
+- **Pinned bar**: the title and its commands share a bar that stays at the top as you scroll. A page's
+  main command, where it has one, is a filled button, and the others are plain words.
 - **With the filters**: the commands sit on the right of the page's *Filter* row. A page with no
   *Filter* row has a row of its own under the title. On a phone two or more take a line of their own
   under the *Filter* row, which you swipe sideways when it does not fit; one stays beside *Filter*.
