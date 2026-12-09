@@ -3882,6 +3882,8 @@ html[data-commands] .page-commands.pc-filters .panel-strip [data-pop="find"]:not
     html[data-commands] .page-commands.page-commands .panel-strip,
     html[data-commands] .view-title.pc-pinned-title > .page-commands { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
     html[data-commands] .page-commands.page-commands .pc-more-list { overflow: visible; }
+    /* A row that scrolls sideways clips above and below it, so a focused command's ring is drawn inside its edge. */
+    html[data-commands] .page-commands.page-commands :is(.rail-act > summary, .strip-button, .rail-link, .pc-more > summary):focus-visible { outline-offset: -3px; }
     html[data-commands] .page-commands.page-commands :is(.rail-act > summary, .strip-button, .rail-link) { flex: none; }
     html[data-commands] .page-commands.page-commands.pc-pinned-strip { padding: 0.375rem 0.5rem; }
     .pc-more > summary .pc-more-label { position: absolute; left: -100rem; }
