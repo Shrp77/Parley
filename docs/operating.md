@@ -59,7 +59,7 @@ The timeline beside a conversation follows you: it rings the tick of the message
 The panel starts closed. Its boxes are the conversation's commands, so they sit where your page commands are: in a strip
 pinned at the top of the conversation, or in the side menu if you chose Side menu (see *Where a page puts its commands*, below): the conversation's name and
 actions, find, the filter, what is waiting on you, and who to write to. Rest the pointer on one and just that box comes
-out over the conversation. Click an icon to keep its box
+out over the conversation. Click one to keep its box
 out until you click again or press Escape. You can open the whole panel as a column beside the conversation, and a wide
 window and a narrow one each remember whether you left it open.
 
@@ -91,7 +91,7 @@ On a phone the menu is a bar along the bottom of the screen, with your main plac
 
 - **Main + More** (what you get until you choose): the page's main command is a button at the end
   of its title line, and everything else is in a *More* menu beside it. In a conversation it is
-  *Waiting on you*.
+  *Waiting on you*, shown only while something waits; otherwise *More* stands alone.
 - **Toolbar**: a row of buttons, each with its words, just under the title. On a phone the row is
   one line you swipe sideways.
 - **Pinned bar**: the title and its commands share a bar that stays at the top as you scroll.
