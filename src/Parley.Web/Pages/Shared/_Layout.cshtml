@@ -541,8 +541,9 @@
                 if (!section || !layout || layout === "rail") { return; }
 
                 // A section the page drew with no command in it (Files while it asks to confirm, All Agents) stays where it
-                // is, hidden: moved, it would be an empty row, or a pinned title bar with nothing to pin.
-                if (!section.querySelector(".rail-act, .rail-form, .rail-link, .strip-button, a, button, form")) { return; }
+                // is, hidden: moved, it would be an empty row, or a pinned title bar with nothing to pin. It gives up its
+                // side menu class, which a phone's layout reads as a bar of commands to leave room for.
+                if (!section.querySelector(".rail-act, .rail-form, .rail-link, .strip-button, a, button, form")) { section.classList.remove("rail-actions"); section.hidden = true; return; }
 
                 var home = section.parentNode;
                 var after = section.nextSibling;
@@ -653,12 +654,19 @@
             })();
 
             // A command's panel opened from the page, or from More, is placed under its button and inside the window:
-            // fixed, so a strip that scrolls sideways does not cut it off.
+            // fixed, so a strip that scrolls sideways does not cut it off. Placed again when the window changes size, as a
+            // tablet turned on its side does, or an open panel would be left where the old window put it.
             document.addEventListener("toggle", function (e) {
                 var act = e.target;
 
-                if (!(act instanceof HTMLDetailsElement) || !act.open || !act.closest(".page-commands")) { return; }
+                if (act instanceof HTMLDetailsElement && act.open && act.closest(".page-commands")) { placePanel(act); }
+            }, true);
 
+            window.addEventListener("resize", function () {
+                Array.prototype.forEach.call(document.querySelectorAll(".page-commands details[open]"), placePanel);
+            });
+
+            function placePanel(act) {
                 var panel = act.querySelector(":scope > .act-panel");
 
                 if (!panel) { return; }
@@ -682,7 +690,7 @@
                 panel.style.right = "auto";
                 panel.style.width = width + "px";
                 panel.style.maxHeight = "calc(100dvh - " + Math.round(at.bottom + 24) + "px - var(--bar-h, 0px))";
-            }, true);
+            }
         </script>
     }
     <script>

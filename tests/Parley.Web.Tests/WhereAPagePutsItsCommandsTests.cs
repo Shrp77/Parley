@@ -94,8 +94,8 @@ public sealed class WhereAPagePutsItsCommandsTests
         // A section with no command in it is left where it is, so it adds no empty row and no empty pinned bar.
         ScriptSource.Once(
             script,
-            "if (!section.querySelector(\".rail-act, .rail-form, .rail-link, .strip-button, a, button, form\")) { return; }",
-            "an empty section is moved into the page");
+            "if (!section.querySelector(\".rail-act, .rail-form, .rail-link, .strip-button, a, button, form\")) { section.classList.remove(\"rail-actions\"); section.hidden = true; return; }",
+            "an empty section is moved into the page, or still leaves room for a bar of commands on a phone");
 
         // It moves the one section the server drew, never a copy: every command keeps its one form and handler.
         Assert.DoesNotContain("cloneNode", script, StringComparison.Ordinal);

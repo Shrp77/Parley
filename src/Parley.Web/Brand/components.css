@@ -3761,6 +3761,8 @@ body:has(.convo-page:not(.panel-closed)) { --cmd-h: 0px !important; }
 /* An open command, or More, is drawn above what else is pinned: a box a pointer brings out from a conversation's tool,
    and the graph's tab, which would otherwise sit over a panel's edge. */
 html[data-commands] .page-commands.pc-pinned-strip:has(details[open]) { z-index: 36; }
+/* Except below the notifications list, which is opened last and drawn from the header. */
+html[data-commands] body:has(.bell[open]) .page-commands.pc-pinned-strip:has(details[open]) { z-index: 6; }
 body:has(.page-commands details[open]) .pg-tab { visibility: hidden; }
 
 html[data-commands] .page-commands.page-commands { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; padding: 0; min-width: 0; }
