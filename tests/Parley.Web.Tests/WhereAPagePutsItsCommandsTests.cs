@@ -114,6 +114,10 @@ public sealed class WhereAPagePutsItsCommandsTests
         Assert.Contains("html[data-commands] .page-commands.page-commands.pc-filters .panel-strip > #panel-open .rail-label { position: absolute; left: -100rem; }", styles, StringComparison.Ordinal);
         Assert.Contains("html[data-commands] .page-commands.page-commands.pc-filters .panel-strip [data-pop=\"find\"] { order: 20; }", styles, StringComparison.Ordinal);
 
+        // A moved section keeps no section's bottom margin, so its commands sit level with the title or Filter row
+        // (d-main-more.css), and only the bottom, so margin-left: auto still pushes them to the row's end.
+        Assert.Contains("html[data-commands] .page-commands.page-commands { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; padding: 0; margin-bottom: 0;", styles, StringComparison.Ordinal);
+
         // The pinned bar draws everything but the main command and Waiting on you as plain words (b-pinned.js).
         Assert.Contains("html[data-commands] .page-commands.page-commands.pc-pinned :is(.rail-act:not(.rail-act-main) > summary, .rail-link, .panel-strip > .strip-button:not([data-pop=\"waiting\"])) { border-color: transparent; background: none;", styles, StringComparison.Ordinal);
     }

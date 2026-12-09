@@ -2498,7 +2498,7 @@ html[data-rail-open] { --rail-drawn: 16rem; }
 .rail-actions .strip-note { writing-mode: horizontal-tb; padding: 0 1rem; font: var(--md-sys-typescale-label-small); color: var(--ink-faint); }
 .panel-strip .rail-label { white-space: nowrap; }
 .convo-page .panel-strip .rail-label { position: absolute; left: -100rem; }
-body:has(.convo-page:not(.panel-closed)) :is(.rail-actions, .page-commands) { display: none; }
+body:has(.convo-page:not(.panel-closed)) .rail-actions { display: none; }
 
 
 /* With its commands in the rail, a closed panel leaves the conversation the whole width, and the box an item brings out
@@ -3765,7 +3765,10 @@ html[data-commands] .page-commands.pc-pinned-strip:has(details[open]) { z-index:
 html[data-commands] body:has(.bell[open]) .page-commands.pc-pinned-strip:has(details[open]) { z-index: 6; }
 body:has(.page-commands details[open]) .pg-tab { visibility: hidden; }
 
-html[data-commands] .page-commands.page-commands { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; padding: 0; min-width: 0; }
+/* A moved section loses the side menu's class that cancelled a section's bottom margin, so it is cancelled here; only the
+   bottom, so the lighter rules below that push the commands to the end of a title or Filter row (margin-left: auto) still
+   apply. Toolbar, the pinned strip and a row of its own set their own margins later. */
+html[data-commands] .page-commands.page-commands { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; padding: 0; margin-bottom: 0; min-width: 0; }
 html[data-commands] .page-commands.page-commands :is(.rail-act, .rail-form) { display: contents; }
 html[data-commands] .page-commands.page-commands > .rail-act, html[data-commands] .page-commands.page-commands .pc-more { position: relative; flex: none; display: block; }
 /* A command the page's script hides (Waiting on you with nothing waiting, find in an empty conversation) stays hidden:
