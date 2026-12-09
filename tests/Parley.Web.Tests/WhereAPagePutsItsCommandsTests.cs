@@ -93,6 +93,18 @@ public sealed class WhereAPagePutsItsCommandsTests
 
         // FR-007: Who to write to second, in More as in a row. A reset in the list outweighed the order rules.
         Assert.DoesNotContain(".pc-more-list [data-pop] { order", styles, StringComparison.Ordinal);
+        Assert.Empty(Regex.Matches(styles, @"pc-more-list[^{}]*\{[^}]*\border\s*:", RegexOptions.None, TimeSpan.FromSeconds(2)));
+
+        // And the order itself, most pressing first.
+        string[] order = ["waiting", "about", "to", "find", "filter"];
+
+        for (var i = 0; i < order.Length; i++)
+        {
+            Assert.Contains($"html[data-commands] .page-commands .panel-strip [data-pop=\"{order[i]}\"] {{ order: {i + 1}; }}", styles, StringComparison.Ordinal);
+        }
+
+        // Waiting on you is the conversation's main command, filled, with more weight than the button rules (0,4,2).
+        Assert.Contains("html[data-commands] .page-commands.page-commands .panel-strip > .strip-button[data-pop=\"waiting\"] { border-color: transparent; background: var(--md-sys-color-primary);", styles, StringComparison.Ordinal);
 
         // The narrow side menu's stacked buttons and its main command's icon are for the side menu: unscoped, they
         // reached the commands moved into the page.

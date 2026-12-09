@@ -3799,14 +3799,16 @@ html[data-commands] .page-commands.page-commands :is(.rail-act > summary, .strip
 html[data-commands] .page-commands.page-commands :is(.rail-act > summary, .strip-button, .rail-link, .pc-more > summary):hover,
 html[data-commands] .page-commands.page-commands :is(.rail-act[open] > summary, .strip-button[aria-expanded="true"], .pc-more[open] > summary) { background: color-mix(in srgb, var(--md-sys-color-primary) var(--md-sys-state-hover), var(--md-sys-color-surface-container-low)); }
 html[data-commands] .page-commands.page-commands .rail-act > summary::-webkit-details-marker, .pc-more > summary::-webkit-details-marker { display: none; }
-html[data-commands] .page-commands.page-commands .rail-label, html[data-commands] .convo-page .page-commands .panel-strip .rail-label { position: static; max-width: none; font: inherit; white-space: nowrap; }
+html[data-commands] .page-commands.page-commands .rail-label { position: static; max-width: none; font: inherit; white-space: nowrap; }
 /* A destructive command keeps its red. The button rules above and More's list colour the same elements with more weight,
    so this one wins outright, as [hidden] does. */
 html[data-commands] .page-commands.page-commands .danger-link { color: var(--md-sys-color-error) !important; }
-/* The page's main command is filled; in a conversation Waiting on you, which counts what waits, is tonal. */
+/* The page's main command is filled. In a conversation that is Waiting on you, shown while something waits (FR-007 and
+   the approved mockup), weighted over the button rules so its colour and its hover and open states hold. */
 html[data-commands] .page-commands.page-commands .rail-act-main > summary { border-color: transparent; background: var(--md-sys-color-primary); color: var(--md-sys-color-on-primary); box-shadow: var(--md-sys-elevation-1); }
 html[data-commands] .page-commands.page-commands .rail-act-main > summary:hover, html[data-commands] .page-commands.page-commands .rail-act-main[open] > summary { background: color-mix(in srgb, var(--md-sys-color-on-primary) var(--md-sys-state-hover), var(--md-sys-color-primary)); }
-html[data-commands] .page-commands.page-commands .panel-strip > .strip-button[data-pop="waiting"] { border-color: transparent; background: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); }
+html[data-commands] .page-commands.page-commands .panel-strip > .strip-button[data-pop="waiting"] { border-color: transparent; background: var(--md-sys-color-primary); color: var(--md-sys-color-on-primary); box-shadow: var(--md-sys-elevation-1); }
+html[data-commands] .page-commands.page-commands .panel-strip > .strip-button[data-pop="waiting"]:is(:hover, [aria-expanded="true"]) { background: color-mix(in srgb, var(--md-sys-color-on-primary) var(--md-sys-state-hover), var(--md-sys-color-primary)); }
 html[data-commands] .page-commands.page-commands .strip-count { position: static; display: inline-grid; place-items: center; min-width: 1.25rem; height: 1.25rem; padding: 0 0.3rem; border-radius: var(--md-sys-shape-corner-full); font: var(--md-sys-typescale-label-small); color: var(--md-sys-color-on-error); background: var(--md-sys-color-error); }
 html[data-commands] .page-commands.page-commands .strip-count:empty { display: none; }
 html[data-commands] .page-commands.page-commands .strip-note { writing-mode: horizontal-tb; padding: 0 0.5rem; font: var(--md-sys-typescale-label-small); color: var(--ink-faint); }
@@ -3836,7 +3838,6 @@ html[data-commands] .page-commands.page-commands .pc-more-list :is(.rail-act > s
 html[data-commands] .page-commands.page-commands .pc-more-list :is(.rail-act[open] > summary, .strip-button[aria-expanded="true"]) { background: color-mix(in srgb, var(--md-sys-color-on-surface) var(--md-sys-state-hover), transparent); }
 html[data-commands] .page-commands.page-commands .pc-more-list :is(.icon, .strip-glyph) { width: 1.5rem; height: 1.5rem; font-size: 1.5rem; color: var(--md-sys-color-on-surface-variant); }
 html[data-commands] .page-commands.page-commands .pc-more-list > .rail-act { display: block; }
-html[data-commands] .page-commands.page-commands .pc-more-list .rail-act-main > summary { background: none; color: var(--md-sys-color-on-surface); box-shadow: none; }
 .view-title:has(> .page-commands) { flex-wrap: wrap; align-items: center; }
 /* The commands end the title's line. A wide window keeps a line of description (as-of) between, pushed to the right
    with them; a narrower one moves it under the title, so the commands keep their place. */
@@ -3869,7 +3870,7 @@ html[data-commands] .page-commands.pc-filters .panel-strip [data-pop="find"] { o
 html[data-commands] .page-commands.pc-filters .panel-strip [data-pop="filter"] { order: -1; margin-right: auto; }
 html[data-commands] .page-commands.pc-filters .panel-strip [data-pop="find"]:not([hidden]):has(+ [data-pop="filter"][hidden]) { margin-right: auto; }
 
-/* A phone: rows that do not fit are one line swiped sideways; the far end fades under a strip of the row's own color,
+/* A phone: rows that do not fit are one line swiped sideways (the filter row's commands wrap on a line of their own); the far end fades under a strip of the row's own color,
    never a mask, which would hide each command's panel. More is the three dots alone. */
 @media (max-width: 37.49rem) {
     html[data-commands] .page-commands.page-commands:is(.pc-toolbar, .pc-filters):not(.filter-bar > *),
@@ -3880,7 +3881,7 @@ html[data-commands] .page-commands.pc-filters .panel-strip [data-pop="find"]:not
     html[data-commands] .page-commands.page-commands.pc-pinned-strip { padding: 0.375rem 0.5rem; }
     .pc-more > summary .pc-more-label { position: absolute; left: -100rem; }
     html[data-commands] .page-commands.page-commands .pc-more > summary { width: 2.5rem; padding: 0; }
-    .filter-bar > .page-commands { flex-basis: 100%; margin-left: 0; overflow-x: auto; flex-wrap: nowrap; scrollbar-width: none; }
+    .filter-bar > .page-commands { flex-basis: 100%; margin-left: 0; }
 }
 /* Main + More never scrolls sideways: it is two buttons, and a row that scrolled would cut its menu off. */
 html[data-commands] .page-commands.pc-main-more.page-commands .panel-strip { flex-wrap: wrap; overflow: visible; }
