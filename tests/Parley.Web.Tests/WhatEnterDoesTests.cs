@@ -86,7 +86,7 @@ public sealed class WhatEnterDoesTests
             var text = ScriptSource.Page(page);
 
             Assert.Contains("<partial name=\"_ComposerKeys\" />", text, StringComparison.Ordinal);
-            Assert.DoesNotContain("ComposerBox.Keys", text, StringComparison.Ordinal);
+            Assert.Empty(Regex.Matches(text, @"ComposerBox\.Keys(When|\b)", RegexOptions.None, TimeSpan.FromSeconds(1)));
         }
 
         var styles = ScriptSource.Styles();
@@ -117,8 +117,29 @@ public sealed class WhatEnterDoesTests
             "if (!e.shiftKey && !e.ctrlKey) { return; } e.preventDefault(); send(box); return; }",
             code,
             StringComparison.Ordinal);
-        Assert.Equal(2, Regex.Matches(code, @"\bsend\(box\);", RegexOptions.None, TimeSpan.FromSeconds(1)).Count);
+        Assert.Equal(3, Regex.Matches(code, @"\bsend\(box\);", RegexOptions.None, TimeSpan.FromSeconds(1)).Count);
         Assert.DoesNotContain("requestSubmit", code.Replace(send, string.Empty, StringComparison.Ordinal), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_box_that_holds_one_line_sends_on_enter_whatever_the_choice()
+    {
+        // The person's rule on exchange 216: a single-line field is not governed by the Enter choice; Enter submits it.
+        var code = ScriptSource.Code(ScriptSource.Page("src/Parley.Web/Pages/Shared/_Layout.cshtml"), "data-composer\")) { return; }");
+        var oneLine = """if (box.hasAttribute("data-one-line")) { if (e.key !== "Enter" || e.isComposing || e.keyCode === 229 || e.altKey || e.metaKey || e.defaultPrevented) { return; } e.preventDefault(); send(box); return; }""";
+
+        var at = ScriptSource.Once(code, oneLine, "a one-line box no longer always sends on Enter");
+
+        Assert.True(at < code.IndexOf("getAttribute(\"data-enter\")", StringComparison.Ordinal), "a one-line box must be settled before the person's choice is read");
+
+        var composer = ScriptSource.Page("src/Parley.Web/Pages/Shared/_Composer.cshtml");
+
+        Assert.Contains("data-one-line=\"@(Model.OneLine ? \"\" : null)\"", composer, StringComparison.Ordinal);
+        Assert.Contains("<span class=\"composer-note\">@Parley.Web.ComposerBox.KeysOnOneLine</span>", composer, StringComparison.Ordinal);
+        Assert.Equal("Enter sends. This box holds one line.", ComposerBox.KeysOnOneLine);
+
+        // The boxes whose words the broker holds to one line: an ownership line, typed or accepted.
+        Assert.Equal(2, Regex.Matches(ScriptSource.Page("src/Parley.Web/Pages/Projects/Act.cshtml"), "OneLine: true", RegexOptions.None, TimeSpan.FromSeconds(1)).Count);
     }
 
     [Fact]

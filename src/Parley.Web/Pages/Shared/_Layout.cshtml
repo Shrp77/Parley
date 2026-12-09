@@ -945,7 +945,8 @@
        or Ctrl+Enter sends, because a phone's keyboard has no Shift+Enter and its Enter is where a new line is looked for.
        Left alone while an input method is composing, where Enter confirms the text and is not the person's send, and when
        something nearer the box took the key first (the @@name completion list). An empty box sends nothing unless files
-       are attached. *@
+       are attached. A box that holds one line (`data-one-line`, an ownership line) is not the choice's: Enter, with Shift
+       or Ctrl or without, sends it, and nothing makes a line break the broker would only refuse (the person, exchange 216). *@
     <script>
         (function () {
             function lineBreak(box, from, to) {
@@ -965,6 +966,14 @@
                 var box = e.target;
 
                 if (!(box instanceof HTMLTextAreaElement) || !box.hasAttribute("data-composer")) { return; }
+
+                if (box.hasAttribute("data-one-line")) {
+                    if (e.key !== "Enter" || e.isComposing || e.keyCode === 229 || e.altKey || e.metaKey || e.defaultPrevented) { return; }
+
+                    e.preventDefault();
+                    send(box);
+                    return;
+                }
 
                 if (document.documentElement.getAttribute("data-enter") === "newline") {
                     if (e.key !== "Enter" || e.isComposing || e.keyCode === 229 || e.altKey || e.metaKey || e.defaultPrevented) { return; }

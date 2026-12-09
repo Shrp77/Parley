@@ -307,8 +307,9 @@ opens that exchange under the line it is on.
 - **Enter starts a new line**: Enter starts a new line, and Shift+Enter or Ctrl+Enter sends. A phone
   keyboard has no Shift+Enter, so on a phone you may prefer this and the *Send* button.
 
-The choice holds in every box you type in, a roadmap's text and an ownership line included, and the
-words under each box say which keys do what. A tab that was already open follows a new choice once
+The choice holds in every box you type in, a roadmap's text included, and the words under each box
+say which keys do what. A box that holds one line, such as an agent's ownership line, is not part of
+the choice: Enter always sends it, and no key makes a new line in it. A tab that was already open follows a new choice once
 it is reloaded. The choice is kept in this browser only. The terminal always sends on Enter.
 
 The buttons that send your words on to an agent carry the same arrow the card's pictures show:

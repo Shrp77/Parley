@@ -53,7 +53,7 @@ else
                else is how a person's line stops being distinguishable from a model's. The agent's own proposal is accepted from the conversation it was
                argued in, which is the terminal's review dialog and not this form. *@
             <p>
-                <partial name="_Composer" model="@(new Parley.Web.ComposerBox("text", Id: "text", Rows: 4, Label: "What does it own, and what does it not?"))" />
+                <partial name="_Composer" model="@(new Parley.Web.ComposerBox("text", Id: "text", Rows: 4, Label: "What does it own, and what does it not?", OneLine: true))" />
             </p>
         }
 
@@ -64,7 +64,7 @@ else
                agent actually said, so nothing in this form decides it. *@
             <p>
                 <partial name="_Composer" model="@(new Parley.Web.ComposerBox(
-                    "text", proposed, Id: "text", Rows: 4, Label: "The agent's words, on one line. Edit if wrong:", Required: false))" />
+                    "text", proposed, Id: "text", Rows: 4, Label: "The agent's words, on one line. Edit if wrong:", Required: false, OneLine: true))" />
             </p>
         }
 

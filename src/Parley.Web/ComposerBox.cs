@@ -19,6 +19,10 @@ namespace Parley.Web;
 /// Which message this box is for, as the key its draft is kept under in this browser: the project and the exchange or
 /// conversation it answers. None for a box whose words are not a message.
 /// </param>
+/// <param name="OneLine">
+/// Whether what it holds must be one line, as an ownership line must. Enter in it always sends, whatever the person chose
+/// on Settings, and no key makes a line break in it.
+/// </param>
 /// <param name="Mentions">
 /// The agents typing <c>@</c> offers, by full name: the project's, as its page knows them. Choosing one completes the name
 /// in the words; where the form also carries a <c>Targets</c> box for that agent, it is ticked too. None for a box whose
@@ -70,7 +74,8 @@ public sealed record ComposerBox(
     bool Attach = false,
     IReadOnlyList<string>? Attached = null,
     string? Draft = null,
-    IReadOnlyList<string>? Mentions = null)
+    IReadOnlyList<string>? Mentions = null,
+    bool OneLine = false)
 {
     /// <summary>What every composer says about its keys while Enter sends, the choice a browser has until the person makes one.</summary>
     public const string Keys = "Enter sends. Shift+Enter or Ctrl+Enter makes a new line.";
@@ -81,6 +86,13 @@ public sealed record ComposerBox(
     /// the words and a page drawn before the choice was read says the right thing.
     /// </remarks>
     public const string KeysWhenEnterBreaks = "Enter makes a new line. Shift+Enter or Ctrl+Enter sends.";
+
+    /// <summary>What a box that holds one line says about its keys, whatever the person chose on Settings.</summary>
+    /// <remarks>
+    /// The person's rule (exchange 216): a single-line field is not governed by the Enter choice, and Enter submits it. A
+    /// line break there could only be refused by the broker, which loses what was typed.
+    /// </remarks>
+    public const string KeysOnOneLine = "Enter sends. This box holds one line.";
 
     /// <summary>How long pasted text may be before it is attached as a file rather than put in the box.</summary>
     /// <remarks>
