@@ -18,7 +18,7 @@ Read `SPEC.md` before changing protocol behaviour. Open design questions live in
   machine is one build: **the wire, enums and protocol still change freely**, with no
   compatibility caveats.
 - Features 019–026, 028–032, 034–048 and 050 are merged (035–041 together in #106, 042 and 043 together in #115, 044 in #120,
-  045 in #121, 034 in #122, 046 in #125, 047 in #124, 048 in #128, 050 in #138).
+  045 in #121, 034 in #122, 046 in #125, 047 in #124, 048 in #128, 050 in #138, 051 in #139).
 - Another device browses only what Settings allows (exchange 119): the console's folder dialog, a folder searched for
   repositories and one typed repository are held to `webUi.folderBrowsing` in `settings.json` (anywhere, only inside listed
   folders, or not at all) for any request that is not a loopback name from a loopback address with no forwarder's header
@@ -90,6 +90,10 @@ Read `SPEC.md` before changing protocol behaviour. Open design questions live in
   The server still draws a page's commands once, in the side menu; the frame's script moves that one section into the
   page by the browser's choice on Settings (Main + More by default, Toolbar, Pinned bar, With the filters, Side menu),
   kept in `localStorage` (`parley.commands`). With no script, or if placing fails, they stay in the side menu.
+- Feature 051, what Enter does in a message box (exchanges #202 to #204), is merged (#139): `specs/051-enter-key/`. Settings'
+  Enter key card (Enter sends by default, or Enter starts a new line) is kept in `localStorage` (`parley.enter`) and set as
+  `data-enter` on the root before the first paint; the one key handler has two paths into one `send`; both key notes are
+  drawn and CSS shows one; every button that sends the person's words carries `_SendMark`. The terminal always sends on Enter.
 Current plan: `specs/051-enter-key/plan.md`
 <!-- SPECKIT END -->
 - A person speaks to an agent only with a Request. An agent's row menu in the terminal has one

@@ -27,8 +27,8 @@ icon / graphic as the mock-up so that visual context is preserved"). Mockup: `ar
   box took the key first, or when the box is empty and no file is attached.
 - **FR-006** The note under every message box states the keys that apply.
 - **FR-007** These buttons carry the send mark before their words: a conversation's Send, a spin-off's Send, the Inbox's
-  Reply or Ask back and Send follow-up, a roadmap check's Ask and Send the answers now, and a merge check's Ask it to propose
-  a revision.
+  Reply or Ask back and Send follow-up, a roadmap check's Ask N agents, and a merge's Send … the answers now and Ask it to
+  propose a revision.
 - **FR-008** With no script, a message box behaves as a plain text box (Enter makes a line) and its button sends, as today.
 
 ## Out of scope
