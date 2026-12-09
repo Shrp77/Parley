@@ -77,7 +77,7 @@ Directory.Build.props, CLAUDE.md             0.70.12
    while something waits, leaving More alone otherwise) stays a button; the rest move into a `details.pc-more` list. Order in a conversation is set with CSS `order`, never by moving
    the buttons apart from that.
 5. **Panels**: a command's `.act-panel` opened from the strip or from More is placed `position: fixed` under its button,
-   clamped inside the window and never above the header, by one `toggle` listener (the mockup's rule), and placed
+   clamped inside the window, left of a pinned graph (which is drawn above it) and never above the header, by one `toggle` listener (the mockup's rule), and placed
    again on every window `resize` (a tablet turned, a phone's address bar hiding). A conversation's popped box sits under the
    pinned strip: `--cmd-h`, set on the body from the strip's height and measured again whenever it changes (a
    `ResizeObserver`), as the side menu's bar sets it on a phone.
