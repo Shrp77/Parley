@@ -10,7 +10,7 @@ Read `SPEC.md` before changing protocol behaviour. Open design questions live in
 
 ## State
 
-- Version 0.70.13, protocol 0.26, schema 13. Nothing has been released, but **live stores hold work
+- Version 0.70.14, protocol 0.26, schema 13. Nothing has been released, but **live stores hold work
   in flight and are kept**: schema 1 is fixed (`SchemaOneIsFrozenTests` pins what
   `001_initial.sql` creates), and every schema change is a new migration, `002_…` onwards, that
   upgrades a store in place and keeps its rows. A new build is installed with `install.ps1 -Force
@@ -92,7 +92,7 @@ Read `SPEC.md` before changing protocol behaviour. Open design questions live in
   kept in `localStorage` (`parley.commands`). With no script, or if placing fails, they stay in the side menu.
 - Feature 051, what Enter does in a message box (exchanges #202 to #204), is merged (#139): `specs/051-enter-key/`. Settings'
   Enter key card (Enter sends by default, or Enter starts a new line) is kept in `localStorage` (`parley.enter`) and set as
-  `data-enter` on the root before the first paint; the one key handler has two paths into one `send`; both key notes are
+  `data-enter` on the root before the first paint; the one key handler has three paths into one `send` (a one-line box, then each choice); both key notes are
   drawn and CSS shows one; every button that sends the person's words carries `_SendMark`. The terminal always sends on Enter.
 Current plan: `specs/051-enter-key/plan.md`
 <!-- SPECKIT END -->
@@ -550,7 +550,8 @@ Decided and built. The reasoning is in `SPEC.md`, the feature's `research.md` an
 - **One message view and one text box in the web console.** Every message is drawn through `Shared/_MessageBody`
   (Markdown by `MarkdownText`), and every box a person types in is `Shared/_Composer` (`ComposerBox`) with the
   terminal's keys, handled once in the layout (unless the browser's choice on Settings is Enter starts a new line,
-  feature 051: then Shift+Enter or Ctrl+Enter sends, still in the one handler). `OneMessageViewAndOneComposerTests` fails on a page with its own.
+  feature 051: then Shift+Enter or Ctrl+Enter sends, still in the one handler; a box that holds one line, `OneLine` and
+  `data-one-line="true"`, sends on Enter with or without Shift or Ctrl whatever the choice, exchange 216). `OneMessageViewAndOneComposerTests` fails on a page with its own.
   A box whose words become one of the person's messages (SPEC.md §5.6) is a message box, decided by what it sends and not
   by a list of pages: it is drawn `Attach: true`, its form is multipart, and its handler places files through
   `ComposerFiles`; the paste and drop script lives once in the layout. A box that names or describes something (a

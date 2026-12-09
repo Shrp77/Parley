@@ -945,8 +945,9 @@
        or Ctrl+Enter sends, because a phone's keyboard has no Shift+Enter and its Enter is where a new line is looked for.
        Left alone while an input method is composing, where Enter confirms the text and is not the person's send, and when
        something nearer the box took the key first (the @@name completion list). An empty box sends nothing unless files
-       are attached. A box that holds one line (`data-one-line`, an ownership line) is not the choice's: Enter, with Shift
-       or Ctrl or without, sends it, and nothing makes a line break the broker would only refuse (the person, exchange 216). *@
+       are attached. A box that holds one line (`data-one-line="true"`, an ownership line) is not the choice's: Enter, with
+       Shift or Ctrl or without, sends it, and nothing makes a line break that would only be refused (the person, exchange
+       216). The value is tested, not the attribute's presence, because Razor writes a `data-` attribute even when null. *@
     <script>
         (function () {
             function lineBreak(box, from, to) {
@@ -967,7 +968,7 @@
 
                 if (!(box instanceof HTMLTextAreaElement) || !box.hasAttribute("data-composer")) { return; }
 
-                if (box.hasAttribute("data-one-line")) {
+                if (box.getAttribute("data-one-line") === "true") {
                     if (e.key !== "Enter" || e.isComposing || e.keyCode === 229 || e.altKey || e.metaKey || e.defaultPrevented) { return; }
 
                     e.preventDefault();
@@ -1425,6 +1426,8 @@
             }
 
             function write(key, text) {
+                if (!key) { return; }
+
                 try {
                     if (text.trim() === "") { store.removeItem(prefix + key); }
                     else { store.setItem(prefix + key, JSON.stringify({ text: text, at: Date.now() })); }
@@ -1452,7 +1455,8 @@
             // For a page's own script that sent a box's words and was told they went.
             window.parleyDraftSent = function (key) { try { store.removeItem(prefix + key); } catch (e) { } };
 
-            document.querySelectorAll("textarea[data-composer][data-draft]").forEach(function (box) {
+            // A box with no key is drawn `data-draft=""` (Razor writes a data- attribute even when null), and is not a draft.
+            document.querySelectorAll('textarea[data-composer][data-draft]:not([data-draft=""])').forEach(function (box) {
                 var key = box.getAttribute("data-draft");
 
                 if (box.value.trim() !== "") { write(key, box.value); return; }
@@ -1474,14 +1478,14 @@
             document.addEventListener("input", function (e) {
                 var box = e.target;
 
-                if (box instanceof HTMLTextAreaElement && box.hasAttribute("data-draft")) { write(box.getAttribute("data-draft"), box.value); }
+                if (box instanceof HTMLTextAreaElement && box.getAttribute("data-draft")) { write(box.getAttribute("data-draft"), box.value); }
             });
 
             document.addEventListener("submit", function (e) {
                 if (e.defaultPrevented || !(e.target instanceof HTMLFormElement)) { return; }
                 if (e.target.hasAttribute("data-draft-until-sent")) { return; }
 
-                e.target.querySelectorAll("textarea[data-draft]").forEach(function (box) { write(box.getAttribute("data-draft"), ""); });
+                e.target.querySelectorAll('textarea[data-draft]:not([data-draft=""])').forEach(function (box) { write(box.getAttribute("data-draft"), ""); });
             });
         })();
     </script>

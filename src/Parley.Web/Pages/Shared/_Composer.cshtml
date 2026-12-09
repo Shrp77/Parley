@@ -33,7 +33,7 @@
         <label for="@Model.Id">@label</label>
     }
     <textarea data-composer id="@Model.Id" name="@Model.Name" rows="@Model.Rows" required="@Model.Required"
-              maxlength="@Model.MaxLength" placeholder="@Model.Placeholder" data-draft="@Model.Draft" data-one-line="@(Model.OneLine ? "" : null)"
+              maxlength="@Model.MaxLength" placeholder="@Model.Placeholder" data-draft="@Model.Draft" data-one-line="@(Model.OneLine ? "true" : "false")"
               data-mentions="@(Model.Mentions is { } mentions ? string.Join(' ', mentions) : null)">@Model.Value</textarea>
     @if (Model.Attach)
     {
