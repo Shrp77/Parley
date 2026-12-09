@@ -664,8 +664,13 @@
                     if (act instanceof HTMLDetailsElement && act.open && act.closest(".page-commands")) { placePanel(act); }
                 }, true);
 
+                // Placed again in the next frame, not in the resize itself: the graph docks or undocks on a media query's
+                // change, which a browser reports after the resize, and a panel placed first would be placed against the
+                // graph as it was.
                 window.addEventListener("resize", function () {
-                    Array.prototype.forEach.call(document.querySelectorAll(".page-commands details[open]"), placePanel);
+                    requestAnimationFrame(function () {
+                        Array.prototype.forEach.call(document.querySelectorAll(".page-commands details[open]"), placePanel);
+                    });
                 });
 
                 function placePanel(act) {

@@ -241,6 +241,12 @@ public sealed class WhereAPagePutsItsCommandsTests
             "if (graph) { wide = Math.min(wide, Math.round(graph.getBoundingClientRect().left)); }",
             "a command's panel is placed against the whole window and opens under the pinned graph");
 
+        // The graph docks on a media query's change, reported after the resize, so a panel is placed again a frame later.
+        ScriptSource.Once(
+            Layout,
+            "requestAnimationFrame(function () {",
+            "an open panel is placed again in the resize itself, before the graph docks or undocks");
+
         // Moved left of the graph, a pinned title's panel reaches the side menu, so an open one is drawn above it.
         Assert.Contains(
             "html[data-commands] :is(.page-commands.pc-pinned-strip, .view-title.pc-pinned-title):has(details[open]) { z-index: 36; }",
