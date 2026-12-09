@@ -66,8 +66,8 @@ web console's **Settings** page, at the foot of the menu on the left (under *Mor
   or not at all. It is kept in `settings.json` as `webUi.folderBrowsing`. From another
   device it can only be narrowed. See
   [Choose which folders your phone can see](remote-access.md#7-choose-which-folders-your-phone-can-see).
-- **The console's theme, colors, density and where a page puts its commands.** These are kept in
-  your browser only.
+- **The console's theme, colors, density, where a page puts its commands and what Enter does in a
+  box you type in.** These are kept in your browser only.
 
 ### Reaching the console by another name
 

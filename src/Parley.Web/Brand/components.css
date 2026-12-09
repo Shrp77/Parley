@@ -2654,6 +2654,21 @@ table.registry { display: table; width: 100%; }
 .commands-tiles { grid-auto-flow: row; grid-template-columns: repeat(auto-fit, minmax(7.5rem, 1fr)); }
 .commands-tiles .tile svg { width: 7.5rem; height: 4.7rem; }
 
+/* What Enter does (feature 051, the approved mockup on exchange 202): each picture a message box, the Enter key, and what
+   it does, a Send button wearing the send mark or a new line; under each name, the keys that do the other. */
+.enter-card { grid-column: 1 / -1; }
+.enter-tiles { grid-auto-flow: row; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); }
+.enter-tiles .tile svg { width: 7.5rem; height: 4.7rem; }
+.enter-tiles .tile small { display: block; color: var(--md-sys-color-on-surface-variant); font: var(--md-sys-typescale-body-small); text-align: center; }
+.pic-stroke-box { fill: none; stroke: var(--md-sys-color-outline); stroke-width: 1; }
+.pic-stroke-line { fill: none; stroke: var(--md-sys-color-on-surface-variant); stroke-width: 1.2; stroke-linecap: round; stroke-linejoin: round; }
+.pic-on-accent { fill: none; stroke: var(--md-sys-color-on-primary); stroke-width: 1.2; stroke-linecap: round; stroke-linejoin: round; }
+
+/* Words about what Enter does: both are drawn, and the browser's choice on Settings shows one (_ComposerKeys, the Inbox's help). */
+.keys-newline { display: none; }
+html[data-enter="newline"] .keys-send { display: none; }
+html[data-enter="newline"] .keys-newline { display: inline; }
+
 .palette-menu { position: relative; }
 .palette-menu > summary { display: flex; align-items: center; gap: 0.75rem; min-height: 3rem; padding: 0 2.75rem 0 0.75rem; list-style: none; cursor: pointer; border: 1px solid var(--md-sys-color-outline); border-radius: var(--md-sys-shape-corner-extra-small); background: var(--md-sys-color-surface-container-lowest); font: var(--md-sys-typescale-body-large); }
 .palette-menu > summary::-webkit-details-marker { display: none; }

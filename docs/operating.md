@@ -140,7 +140,7 @@ Open a project and its own pages appear under its name:
 
 **Settings** at the foot of the menu (under *More* on a phone) is Parley's own. It holds the console's theme (light, dark
 or the system's), its colors (one of the ready-made palettes, or your own from a color you pick),
-its density and where a page puts its commands, kept in this browser only. It also holds how many days the Inbox's
+its density, where a page puts its commands and what Enter does in a box you type in, kept in this browser only. It also holds how many days the Inbox's
 *Closed* view covers, which the terminal reads too. And it holds which folders a phone or tablet may browse when you add a repository from it (see
 [Opening the web console from your phone or tablet](remote-access.md#7-choose-which-folders-your-phone-can-see)).
 
@@ -298,6 +298,23 @@ In the box, each agent on the To line is a chip. Its **x** takes that agent off 
 
 When an agent writes `exchange #351`, or `exchanges #349 and #351`, each number is a button that
 opens that exchange under the line it is on.
+
+**What Enter does in a message box.** You choose it on **Settings**, under *Appearance*, in the
+*Enter key* card:
+
+- **Enter sends** (what you get until you choose): Enter sends your message, and Shift+Enter,
+  Ctrl+Enter, or a backslash then Enter starts a new line.
+- **Enter starts a new line**: Enter starts a new line, and Shift+Enter or Ctrl+Enter sends. A phone
+  keyboard has no Shift+Enter, so on a phone you may prefer this and the *Send* button.
+
+The choice holds in every box you type in, a roadmap's text and an ownership line included, and the
+words under each box say which keys do what. A tab that was already open follows a new choice once
+it is reloaded. The choice is kept in this browser only. The terminal always sends on Enter.
+
+The buttons that send your words on to an agent carry the same arrow the card's pictures show:
+*Send* in a conversation and a spin-off, *Reply*, *Ask back* and *Send follow-up* in the Inbox, a
+roadmap check's *Ask N agents*, and a merge's *Send … the answers now* and *Ask it to propose a revision*.
+*Answer and close* keeps its tick, because it also closes the request.
 
 ## The terminal
 

@@ -10,7 +10,7 @@ Read `SPEC.md` before changing protocol behaviour. Open design questions live in
 
 ## State
 
-- Version 0.70.12, protocol 0.26, schema 13. Nothing has been released, but **live stores hold work
+- Version 0.70.13, protocol 0.26, schema 13. Nothing has been released, but **live stores hold work
   in flight and are kept**: schema 1 is fixed (`SchemaOneIsFrozenTests` pins what
   `001_initial.sql` creates), and every schema change is a new migration, `002_…` onwards, that
   upgrades a store in place and keeps its rows. A new build is installed with `install.ps1 -Force
@@ -18,7 +18,7 @@ Read `SPEC.md` before changing protocol behaviour. Open design questions live in
   machine is one build: **the wire, enums and protocol still change freely**, with no
   compatibility caveats.
 - Features 019–026, 028–032, 034–048 and 050 are merged (035–041 together in #106, 042 and 043 together in #115, 044 in #120,
-  045 in #121, 034 in #122, 046 in #125, 047 in #124, 048 in #128, 050 in #138).
+  045 in #121, 034 in #122, 046 in #125, 047 in #124, 048 in #128, 050 in #138, 051 in #139).
 - Another device browses only what Settings allows (exchange 119): the console's folder dialog, a folder searched for
   repositories and one typed repository are held to `webUi.folderBrowsing` in `settings.json` (anywhere, only inside listed
   folders, or not at all) for any request that is not a loopback name from a loopback address with no forwarder's header
@@ -90,7 +90,11 @@ Read `SPEC.md` before changing protocol behaviour. Open design questions live in
   The server still draws a page's commands once, in the side menu; the frame's script moves that one section into the
   page by the browser's choice on Settings (Main + More by default, Toolbar, Pinned bar, With the filters, Side menu),
   kept in `localStorage` (`parley.commands`). With no script, or if placing fails, they stay in the side menu.
-Current plan: `specs/050-page-commands/plan.md`
+- Feature 051, what Enter does in a message box (exchanges #202 to #204), is merged (#139): `specs/051-enter-key/`. Settings'
+  Enter key card (Enter sends by default, or Enter starts a new line) is kept in `localStorage` (`parley.enter`) and set as
+  `data-enter` on the root before the first paint; the one key handler has two paths into one `send`; both key notes are
+  drawn and CSS shows one; every button that sends the person's words carries `_SendMark`. The terminal always sends on Enter.
+Current plan: `specs/051-enter-key/plan.md`
 <!-- SPECKIT END -->
 - A person speaks to an agent only with a Request. An agent's row menu in the terminal has one
   ownership entry, *What this agent is responsible for* (`Alt+n`).
@@ -545,7 +549,8 @@ Decided and built. The reasoning is in `SPEC.md`, the feature's `research.md` an
   same.
 - **One message view and one text box in the web console.** Every message is drawn through `Shared/_MessageBody`
   (Markdown by `MarkdownText`), and every box a person types in is `Shared/_Composer` (`ComposerBox`) with the
-  terminal's keys, handled once in the layout. `OneMessageViewAndOneComposerTests` fails on a page with its own.
+  terminal's keys, handled once in the layout (unless the browser's choice on Settings is Enter starts a new line,
+  feature 051: then Shift+Enter or Ctrl+Enter sends, still in the one handler). `OneMessageViewAndOneComposerTests` fails on a page with its own.
   A box whose words become one of the person's messages (SPEC.md §5.6) is a message box, decided by what it sends and not
   by a list of pages: it is drawn `Attach: true`, its form is multipart, and its handler places files through
   `ComposerFiles`; the paste and drop script lives once in the layout. A box that names or describes something (a

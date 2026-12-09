@@ -33,6 +33,11 @@ namespace Parley.Web;
 /// a roadmap's text, too: a new line there is Shift+Enter like anywhere else.
 /// </para>
 /// <para>
+/// <b>Unless the person chose Enter starts a new line</b> on Settings (feature 051, exchanges 202 to 204: a phone keyboard
+/// has no Shift+Enter). Then, in every such box in that browser, Enter makes a line break and Shift+Enter or Ctrl+Enter
+/// sends. It is still one handler and one set of keys for every box; only which key sends changes.
+/// </para>
+/// <para>
 /// A box that only shows text and takes none (<c>readonly</c>) is not a composer.
 /// </para>
 /// <para>
@@ -67,8 +72,15 @@ public sealed record ComposerBox(
     string? Draft = null,
     IReadOnlyList<string>? Mentions = null)
 {
-    /// <summary>What every composer says about its keys.</summary>
+    /// <summary>What every composer says about its keys while Enter sends, the choice a browser has until the person makes one.</summary>
     public const string Keys = "Enter sends. Shift+Enter or Ctrl+Enter makes a new line.";
+
+    /// <summary>What every composer says about its keys when the person chose Enter starts a new line on Settings.</summary>
+    /// <remarks>
+    /// Both are drawn and the stylesheet shows the one the browser's choice selects (feature 051), so no script rewrites
+    /// the words and a page drawn before the choice was read says the right thing.
+    /// </remarks>
+    public const string KeysWhenEnterBreaks = "Enter makes a new line. Shift+Enter or Ctrl+Enter sends.";
 
     /// <summary>How long pasted text may be before it is attached as a file rather than put in the box.</summary>
     /// <remarks>

@@ -54,7 +54,7 @@
     </p>
 
     <p class="move-actions">
-        <button type="submit">Send</button>
+        <button type="submit"><partial name="_SendMark" /> Send</button>
         <a class="button quiet" href="@Url.Page("/Conversations/Detail", new { project = Model.Project, id = Model.Id })">Cancel</a>
     </p>
 </form>
