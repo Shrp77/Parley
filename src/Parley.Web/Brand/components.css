@@ -3768,7 +3768,9 @@ body:has(.page-commands details[open]) .pg-tab { visibility: hidden; }
 html[data-commands] .page-commands.page-commands { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; padding: 0; min-width: 0; }
 html[data-commands] .page-commands.page-commands :is(.rail-act, .rail-form) { display: contents; }
 html[data-commands] .page-commands.page-commands > .rail-act, html[data-commands] .page-commands.page-commands .pc-more { position: relative; flex: none; display: block; }
-html[data-commands] .page-commands.page-commands [hidden] { display: none; }
+/* A command the page's script hides (Waiting on you with nothing waiting, find in an empty conversation) stays hidden:
+   the button rules below and More's list name the same elements with more weight, so this one must win outright. */
+html[data-commands] .page-commands.page-commands [hidden] { display: none !important; }
 html[data-commands] .page-commands.page-commands :is(.rail-act > summary, .strip-button, .rail-link, .pc-more > summary) {
     position: relative;
     display: inline-flex;

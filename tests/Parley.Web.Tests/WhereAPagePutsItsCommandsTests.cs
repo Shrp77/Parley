@@ -74,6 +74,16 @@ public sealed class WhereAPagePutsItsCommandsTests
     }
 
     [Fact]
+    public void A_command_the_page_hides_stays_hidden_in_the_page()
+    {
+        // The moved section's button rules name the same elements with more weight than a plain [hidden] rule, so
+        // Waiting on you with nothing waiting was drawn. Only an outright win keeps it hidden.
+        var styles = ScriptSource.Page("src/Parley.Web/Brand/components.css");
+
+        Assert.Contains("html[data-commands] .page-commands.page-commands [hidden] { display: none !important; }", styles, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Placing_the_commands_shows_the_side_menus_copy_again_if_anything_goes_wrong()
     {
         var script = ScriptSource.Code(Layout, "section.classList.add(\"page-commands\"");
