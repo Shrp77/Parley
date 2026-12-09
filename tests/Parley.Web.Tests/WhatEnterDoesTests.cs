@@ -86,7 +86,7 @@ public sealed class WhatEnterDoesTests
             var text = ScriptSource.Page(page);
 
             Assert.Contains("<partial name=\"_ComposerKeys\" />", text, StringComparison.Ordinal);
-            Assert.DoesNotContain("ComposerBox.Keys", text, StringComparison.Ordinal);
+            Assert.Empty(Regex.Matches(text, @"ComposerBox\.Keys(When|\b)", RegexOptions.None, TimeSpan.FromSeconds(1)));
         }
 
         var styles = ScriptSource.Styles();
@@ -117,8 +117,66 @@ public sealed class WhatEnterDoesTests
             "if (!e.shiftKey && !e.ctrlKey) { return; } e.preventDefault(); send(box); return; }",
             code,
             StringComparison.Ordinal);
-        Assert.Equal(2, Regex.Matches(code, @"\bsend\(box\);", RegexOptions.None, TimeSpan.FromSeconds(1)).Count);
+        Assert.Equal(3, Regex.Matches(code, @"\bsend\(box\);", RegexOptions.None, TimeSpan.FromSeconds(1)).Count);
         Assert.DoesNotContain("requestSubmit", code.Replace(send, string.Empty, StringComparison.Ordinal), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_box_that_holds_one_line_sends_on_enter_whatever_the_choice()
+    {
+        // The person's rule on exchange 216: a single-line field is not governed by the Enter choice; Enter submits it.
+        var code = ScriptSource.Code(ScriptSource.Page("src/Parley.Web/Pages/Shared/_Layout.cshtml"), "data-composer\")) { return; }");
+        var oneLine = """if (box.getAttribute("data-one-line") === "true") { if (e.key !== "Enter" || e.isComposing || e.keyCode === 229 || e.altKey || e.metaKey || e.defaultPrevented) { return; } e.preventDefault(); send(box); return; }""";
+
+        var at = ScriptSource.Once(code, oneLine, "a one-line box no longer always sends on Enter");
+
+        Assert.True(at < code.IndexOf("getAttribute(\"data-enter\")", StringComparison.Ordinal), "a one-line box must be settled before the person's choice is read");
+
+        var composer = ScriptSource.Page("src/Parley.Web/Pages/Shared/_Composer.cshtml");
+
+        Assert.Contains("@if (Model.ShowKeys && Model.OneLine) { ", ScriptSource.Fold(composer), StringComparison.Ordinal);
+        Assert.Contains("<span class=\"composer-note\">@Parley.Web.ComposerBox.KeysOnOneLine</span>", composer, StringComparison.Ordinal);
+        Assert.Equal("Enter sends. This box holds one line.", ComposerBox.KeysOnOneLine);
+
+        // The boxes whose words are held to one line: an ownership line, typed or accepted, and no other box on any page.
+        var act = ScriptSource.Page("src/Parley.Web/Pages/Projects/Act.cshtml");
+
+        Assert.Equal(2, Regex.Matches(act, "OneLine: true", RegexOptions.None, TimeSpan.FromSeconds(1)).Count);
+        Assert.Matches(new Regex("""Label: "What does it own, and what does it not\?", OneLine: true\)""", RegexOptions.None, TimeSpan.FromSeconds(1)), act);
+        Assert.Matches(new Regex("""Label: "The agent's words, on one line\. Edit if wrong:", Required: false, OneLine: true\)""", RegexOptions.None, TimeSpan.FromSeconds(1)), act);
+
+        var pages = Directory.EnumerateFiles(ScriptSource.RepositoryPath("src/Parley.Web/Pages"), "*.cshtml", SearchOption.AllDirectories)
+            .Where(page => !page.EndsWith("Act.cshtml", StringComparison.Ordinal) && !page.EndsWith("_Composer.cshtml", StringComparison.Ordinal))
+            .Where(page => File.ReadAllText(page).Contains("OneLine", StringComparison.Ordinal));
+
+        Assert.Empty(pages);
+    }
+
+    [Fact]
+    public async Task Only_a_one_line_box_is_drawn_as_one()
+    {
+        // Razor writes a data- attribute even when its value is null, so a box is one line only by the value "true".
+        using (var console = new OwnershipConsole())
+        using (var client = console.CreateClient())
+        {
+            var page = await client.GetStringAsync(
+                new Uri($"/Projects/Act?project={OwnershipConsole.Project}&action=ownership&subject={console.Broker.Agent}", UriKind.Relative),
+                TestContext.Current.CancellationToken);
+
+            Assert.Contains("data-one-line=\"true\"", page, StringComparison.Ordinal);
+            Assert.Contains(ComposerBox.KeysOnOneLine, page, StringComparison.Ordinal);
+            Assert.DoesNotContain("keys-newline", page, StringComparison.Ordinal);
+        }
+
+        using var transcript = new TranscriptConsole();
+        using var browser = transcript.CreateClient();
+
+        var conversation = await browser.GetStringAsync(
+            new Uri($"/Conversations/Detail?project={TranscriptConsole.Project}&id=shared", UriKind.Relative),
+            TestContext.Current.CancellationToken);
+
+        Assert.Contains("data-one-line=\"false\"", conversation, StringComparison.Ordinal);
+        Assert.DoesNotContain("data-one-line=\"true\"", conversation, StringComparison.Ordinal);
     }
 
     [Fact]

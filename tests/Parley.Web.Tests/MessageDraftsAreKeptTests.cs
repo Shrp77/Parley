@@ -67,7 +67,7 @@ public sealed class MessageDraftsAreKeptTests
     {
         ScriptSource.Once(
             Drafts,
-            "if (box instanceof HTMLTextAreaElement && box.hasAttribute(\"data-draft\")) { write(box.getAttribute(\"data-draft\"), box.value); }",
+            "if (box instanceof HTMLTextAreaElement && box.getAttribute(\"data-draft\")) { write(box.getAttribute(\"data-draft\"), box.value); }",
             "typing in a message box no longer saves it");
         ScriptSource.Once(
             Drafts,
@@ -85,8 +85,21 @@ public sealed class MessageDraftsAreKeptTests
             "a send the page stopped now drops the draft");
         ScriptSource.Once(
             Drafts,
-            "e.target.querySelectorAll(\"textarea[data-draft]\").forEach(function (box) { write(box.getAttribute(\"data-draft\"), \"\"); });",
+            "e.target.querySelectorAll('textarea[data-draft]:not([data-draft=\"\"])').forEach(function (box) { write(box.getAttribute(\"data-draft\"), \"\"); });",
             "a send no longer drops the form's drafts");
+    }
+
+    [Fact]
+    public void A_box_with_no_draft_key_keeps_no_draft()
+    {
+        // Razor writes a data- attribute even when null, so a box that names no message is drawn data-draft="". Taken
+        // as a key, every such box shared one draft: words typed in one agent's ownership box came back in another's,
+        // where they would be recorded as the person's own line (lens 1 on #140).
+        ScriptSource.Once(
+            Drafts,
+            "document.querySelectorAll('textarea[data-composer][data-draft]:not([data-draft=\"\"])').forEach(function (box) {",
+            "a box with no key is put back from a draft again");
+        ScriptSource.Once(Drafts, "function write(key, text) { if (!key) { return; }", "a draft can be saved under no key again");
     }
 
     [Fact]

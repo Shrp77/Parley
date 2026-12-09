@@ -30,6 +30,8 @@ icon / graphic as the mock-up so that visual context is preserved"). Mockup: `ar
   Reply or Ask back and Send follow-up, a roadmap check's Ask N agents, and a merge's Send … the answers now and Ask it to
   propose a revision.
 - **FR-008** With no script, a message box behaves as a plain text box (Enter makes a line) and its button sends, as today.
+- **FR-009** A box that must hold one line (an ownership line, typed or accepted) is not governed by the choice: Enter,
+  with Shift or Ctrl or without, sends it, no key makes a line break in it, and its note says so (the person, exchange 216).
 
 ## Out of scope
 
