@@ -109,23 +109,6 @@ conversation, so they stay in reach while you read. The choice is kept in this b
 your tablet and your desktop can each have their own. If your browser runs no script, the commands
 stay in the side menu.
 
-**What Enter does in a message box.** You choose it on **Settings**, under *Appearance*, in the
-*Enter key* card:
-
-- **Enter sends** (what you get until you choose): Enter sends your message, and Shift+Enter,
-  Ctrl+Enter, or a backslash then Enter starts a new line.
-- **Enter starts a new line**: Enter starts a new line, and Shift+Enter or Ctrl+Enter sends. A phone
-  keyboard has no Shift+Enter, so on a phone you may prefer this and the *Send* button.
-
-The choice holds in every box you type in, a roadmap's text and an ownership line included, and the
-words under each box say which keys do what. A tab that was already open follows a new choice once
-it is reloaded. The choice is kept in this browser only. The terminal always sends on Enter.
-
-The buttons that send your words on to an agent carry the same arrow the card's pictures show:
-*Send* in a conversation and a spin-off, *Reply*, *Ask back* and *Send follow-up* in the Inbox, a
-roadmap check's *Ask*, and a merge's *Send the answers now* and *Ask it to propose a revision*.
-*Answer and close* keeps its tick, because it also closes the request.
-
 - **Projects** is where the console opens: a grid of your projects. Each row says whether its
   broker is answering, how many agents it has and how many are running, and how many
   conversations. Open a row for its address and any warnings. You can create a project here.
@@ -315,6 +298,23 @@ In the box, each agent on the To line is a chip. Its **x** takes that agent off 
 
 When an agent writes `exchange #351`, or `exchanges #349 and #351`, each number is a button that
 opens that exchange under the line it is on.
+
+**What Enter does in a message box.** You choose it on **Settings**, under *Appearance*, in the
+*Enter key* card:
+
+- **Enter sends** (what you get until you choose): Enter sends your message, and Shift+Enter,
+  Ctrl+Enter, or a backslash then Enter starts a new line.
+- **Enter starts a new line**: Enter starts a new line, and Shift+Enter or Ctrl+Enter sends. A phone
+  keyboard has no Shift+Enter, so on a phone you may prefer this and the *Send* button.
+
+The choice holds in every box you type in, a roadmap's text and an ownership line included, and the
+words under each box say which keys do what. A tab that was already open follows a new choice once
+it is reloaded. The choice is kept in this browser only. The terminal always sends on Enter.
+
+The buttons that send your words on to an agent carry the same arrow the card's pictures show:
+*Send* in a conversation and a spin-off, *Reply*, *Ask back* and *Send follow-up* in the Inbox, a
+roadmap check's *Ask N agents*, and a merge's *Send … the answers now* and *Ask it to propose a revision*.
+*Answer and close* keeps its tick, because it also closes the request.
 
 ## The terminal
 

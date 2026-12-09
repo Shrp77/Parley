@@ -50,6 +50,12 @@ public sealed class WhatEnterDoesTests
             "if (localStorage.getItem(\"parley.enter\") === \"newline\") { document.documentElement.setAttribute(\"data-enter\", \"newline\"); }",
             head,
             StringComparison.Ordinal);
+
+        // One line reads the choice and one line sets it, so a second, different copy cannot override it.
+        var frame = ScriptSource.Page("src/Parley.Web/Pages/Shared/_Layout.cshtml");
+
+        Assert.Single(Regex.Matches(frame, "parley\\.enter", RegexOptions.None, TimeSpan.FromSeconds(1)));
+        Assert.Single(Regex.Matches(frame, "setAttribute\\(\\s*[\"']data-enter", RegexOptions.None, TimeSpan.FromSeconds(1)));
     }
 
     [Fact]
@@ -95,6 +101,9 @@ public sealed class WhatEnterDoesTests
     {
         var code = ScriptSource.Code(ScriptSource.Page("src/Parley.Web/Pages/Shared/_Layout.cshtml"), "data-composer\")) { return; }");
         var send = ScriptSource.Body(code, "send");
+
+        // However it is spelled, there is one send step: a later declaration would replace it.
+        Assert.Single(Regex.Matches(code, @"\bsend\s*(=|\()(?!box\);)", RegexOptions.None, TimeSpan.FromSeconds(1)));
 
         // An empty box sends nothing unless a file is attached, whichever key sent it.
         Assert.Contains("if (!form || (box.value.trim() === \"\" && !form.querySelector(\".attachment\"))) { return; }", send, StringComparison.Ordinal);
