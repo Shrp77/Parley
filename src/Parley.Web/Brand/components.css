@@ -3759,10 +3759,11 @@ html[data-commands]:not([data-commands="rail"]) .rail-actions { display: none; }
 html[data-commands] body:has(.convo-page:not(.panel-closed)) .page-commands.page-commands { display: none; }
 body:has(.convo-page:not(.panel-closed)) { --cmd-h: 0px !important; }
 /* An open command, or More, is drawn above what else is pinned: a box a pointer brings out from a conversation's tool,
-   and the graph's tab, which would otherwise sit over a panel's edge. */
-html[data-commands] .page-commands.pc-pinned-strip:has(details[open]) { z-index: 36; }
+   the graph's tab, which would otherwise sit over a panel's edge, and the side menu, which a pinned title's panel can
+   reach when it is moved left of a pinned graph. */
+html[data-commands] :is(.page-commands.pc-pinned-strip, .view-title.pc-pinned-title):has(details[open]) { z-index: 36; }
 /* Except below the notifications list, which is opened last and drawn from the header. */
-html[data-commands] body:has(.bell[open]) .page-commands.pc-pinned-strip:has(details[open]) { z-index: 6; }
+html[data-commands] body:has(.bell[open]) :is(.page-commands.pc-pinned-strip, .view-title.pc-pinned-title):has(details[open]) { z-index: 6; }
 body:has(.page-commands details[open]) .pg-tab { visibility: hidden; }
 
 /* A moved section loses the side menu's class that cancelled a section's bottom margin, so it is cancelled here; only the

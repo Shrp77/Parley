@@ -240,5 +240,11 @@ public sealed class WhereAPagePutsItsCommandsTests
             Layout,
             "if (graph) { wide = Math.min(wide, Math.round(graph.getBoundingClientRect().left)); }",
             "a command's panel is placed against the whole window and opens under the pinned graph");
+
+        // Moved left of the graph, a pinned title's panel reaches the side menu, so an open one is drawn above it.
+        Assert.Contains(
+            "html[data-commands] :is(.page-commands.pc-pinned-strip, .view-title.pc-pinned-title):has(details[open]) { z-index: 36; }",
+            ScriptSource.Page("src/Parley.Web/Brand/components.css"),
+            StringComparison.Ordinal);
     }
 }
