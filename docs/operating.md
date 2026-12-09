@@ -94,10 +94,13 @@ On a phone the menu is a bar along the bottom of the screen, with your main plac
   *Waiting on you*, shown only while something waits; otherwise *More* stands alone.
 - **Toolbar**: a row of buttons, each with its words, just under the title. On a phone the row is
   one line you swipe sideways.
-- **Pinned bar**: the title and its commands share a bar that stays at the top as you scroll.
+- **Pinned bar**: the title and its commands share a bar that stays at the top as you scroll. The
+  main command is a filled button and the others are plain words.
 - **With the filters**: the commands sit on the right of the page's *Filter* row. A page with no
   *Filter* row has a row of its own under the title. On a phone two or more take a line of their own
   under the *Filter* row, which you swipe sideways when it does not fit; one stays beside *Filter*.
+  In a conversation *Find* and *Show only some* come first, as its filters, and *Open the panel* is
+  an icon; on a phone they come last, so *Waiting on you* is in view.
 - **Side menu**: the commands stay in the menu down the left side, under the places. On a phone
   they are a strip under the top bar.
 

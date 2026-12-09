@@ -107,6 +107,15 @@ public sealed class WhereAPagePutsItsCommandsTests
         // A row of one command does not go on, so no fade is laid over its end.
         Assert.Contains($"html[data-commands] .filter-bar > .page-commands.page-commands{twoOrMore}::after,", styles, StringComparison.Ordinal);
         Assert.Contains($":not(.filter-bar > *):not(.pc-pinned-strip){twoOrMore}::after,", styles, StringComparison.Ordinal);
+
+        // With the filters, a conversation's Find and Show only some are soft filled and Open the panel is an icon
+        // (c-filters.js); on a phone the filters go last so Waiting on you is in view.
+        Assert.Contains("html[data-commands] .page-commands.page-commands.pc-filters .panel-strip > .strip-button:is([data-pop=\"find\"], [data-pop=\"filter\"]) { border-color: transparent; background: var(--md-sys-color-secondary-container);", styles, StringComparison.Ordinal);
+        Assert.Contains("html[data-commands] .page-commands.page-commands.pc-filters .panel-strip > #panel-open .rail-label { position: absolute; left: -100rem; }", styles, StringComparison.Ordinal);
+        Assert.Contains("html[data-commands] .page-commands.page-commands.pc-filters .panel-strip [data-pop=\"find\"] { order: 20; }", styles, StringComparison.Ordinal);
+
+        // The pinned bar draws everything but the main command and Waiting on you as plain words (b-pinned.js).
+        Assert.Contains("html[data-commands] .page-commands.page-commands.pc-pinned :is(.rail-act:not(.rail-act-main) > summary, .rail-link, .panel-strip > .strip-button:not([data-pop=\"waiting\"])) { border-color: transparent; background: none;", styles, StringComparison.Ordinal);
     }
 
     [Fact]

@@ -3874,6 +3874,18 @@ html[data-commands] .page-commands.pc-filters .panel-strip { justify-content: fl
 html[data-commands] .page-commands.pc-filters .panel-strip [data-pop="find"] { order: -2; }
 html[data-commands] .page-commands.pc-filters .panel-strip [data-pop="filter"] { order: -1; margin-right: auto; }
 html[data-commands] .page-commands.pc-filters .panel-strip [data-pop="find"]:not([hidden]):has(+ [data-pop="filter"][hidden]) { margin-right: auto; }
+/* In a conversation, Find and Show only some are its filters, soft filled; keeping the panel open as a column is the
+   least used, an icon named by its tooltip (the approved mockup, c-filters.js). */
+html[data-commands] .page-commands.page-commands.pc-filters .panel-strip > .strip-button:is([data-pop="find"], [data-pop="filter"]) { border-color: transparent; background: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); }
+html[data-commands] .page-commands.page-commands.pc-filters .panel-strip > .strip-button:is([data-pop="find"], [data-pop="filter"]):is(:hover, [aria-expanded="true"]) { background: color-mix(in srgb, var(--md-sys-color-on-secondary-container) var(--md-sys-state-hover), var(--md-sys-color-secondary-container)); }
+html[data-commands] .page-commands.page-commands.pc-filters .panel-strip > #panel-open { width: 2.5rem; padding: 0; justify-content: center; border-color: transparent; background: none; }
+html[data-commands] .page-commands.page-commands.pc-filters .panel-strip > #panel-open:hover { background: color-mix(in srgb, var(--md-sys-color-primary) var(--md-sys-state-hover), transparent); }
+html[data-commands] .page-commands.page-commands.pc-filters .panel-strip > #panel-open .rail-label { position: absolute; left: -100rem; }
+/* Pinned bar: the main command (and Waiting on you) filled, the others plain text buttons (the approved mockup,
+   b-pinned.js). */
+html[data-commands] .page-commands.page-commands.pc-pinned :is(.rail-act:not(.rail-act-main) > summary, .rail-link, .panel-strip > .strip-button:not([data-pop="waiting"])) { border-color: transparent; background: none; box-shadow: none; }
+html[data-commands] .page-commands.page-commands.pc-pinned :is(.rail-act:not(.rail-act-main) > summary, .rail-link, .panel-strip > .strip-button:not([data-pop="waiting"])):is(:hover, [aria-expanded="true"]),
+html[data-commands] .page-commands.page-commands.pc-pinned .rail-act:not(.rail-act-main)[open] > summary { background: color-mix(in srgb, var(--md-sys-color-primary) var(--md-sys-state-hover), transparent); }
 
 /* A phone: rows that do not fit are one line swiped sideways (the filter row's commands on a line of their own); the far end fades under a strip of the row's own color,
    never a mask, which would hide each command's panel. More is the three dots alone. */
@@ -3897,6 +3909,9 @@ html[data-commands] .page-commands.pc-main-more.page-commands .panel-strip { fle
     /* A row that scrolls starts at its start: lined up to its end, what did not fit would be off its start, out of reach. */
     html[data-commands] .page-commands.page-commands:not(.pc-main-more) .panel-strip,
     html[data-commands] .page-commands.page-commands.pc-filters:not(.filter-bar > *) { justify-content: flex-start; }
+    /* A conversation's tools come first and its filters last, so Waiting on you is in view (the approved mockup). */
+    html[data-commands] .page-commands.page-commands.pc-filters .panel-strip [data-pop="find"] { order: 20; }
+    html[data-commands] .page-commands.page-commands.pc-filters .panel-strip [data-pop="filter"] { order: 21; }
     html[data-commands] .page-commands.page-commands.pc-filters .panel-strip [data-pop],
     html[data-commands] .page-commands.pc-filters .panel-strip [data-pop="find"]:not([hidden]):has(+ [data-pop="filter"][hidden]) { margin-right: 0; }
     /* The far end fades, so a row that goes on reads as going on: a strip of the row's own color laid over its end. A row of one command does not go on, so it has none (the mockup). */
