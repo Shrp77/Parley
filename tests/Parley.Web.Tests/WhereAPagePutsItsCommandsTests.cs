@@ -230,4 +230,15 @@ public sealed class WhereAPagePutsItsCommandsTests
             "e.target.matches(\"main form[method=post]\") && !e.target.closest(\".page-commands\")",
             "a page command's post in the Inbox now keeps the list's place");
     }
+
+    [Fact]
+    public void A_commands_panel_ends_where_the_pinned_graph_begins()
+    {
+        // The graph pinned beside the page is drawn above a placed panel, so a panel measured against the whole window
+        // opened half under it, which the side menu's never did.
+        ScriptSource.Once(
+            Layout,
+            "if (graph) { wide = Math.min(wide, Math.round(graph.getBoundingClientRect().left)); }",
+            "a command's panel is placed against the whole window and opens under the pinned graph");
+    }
 }

@@ -674,7 +674,12 @@
                     if (!panel) { return; }
 
                     var at = act.querySelector(":scope > summary").getBoundingClientRect();
+                    // The graph pinned beside the page is drawn above a panel, so the panel ends where the graph begins.
                     var wide = document.documentElement.clientWidth;
+                    var graph = document.body.classList.contains("pg-docked") ? document.querySelector(".pg-panel") : null;
+
+                    if (graph) { wide = Math.min(wide, Math.round(graph.getBoundingClientRect().left)); }
+
                     var width = Math.min(544, wide - 24);
 
                     // A frosted or transformed box holding the strip is what a fixed panel is placed against, so take its
