@@ -66,6 +66,15 @@
                 if (theme === "light" || theme === "dark") { document.documentElement.setAttribute("data-theme", theme); }
                 if (density === "compact") { document.documentElement.setAttribute("data-density", "compact"); }
             } catch (e) { }
+            // Where a page puts its commands (feature 050): Main + More unless the person chose another on Settings. Set
+            // here so the side menu's copy is hidden before it is drawn; the placer after the page moves it. With no
+            // script there is no attribute and the commands stay in the side menu, where they work.
+            var commands = "main-more";
+            try {
+                var kept = localStorage.getItem("parley.commands");
+                if (kept === "toolbar" || kept === "pinned" || kept === "filters" || kept === "rail") { commands = kept; }
+            } catch (e) { }
+            document.documentElement.setAttribute("data-commands", commands);
         })();
     </script>
     @* **A page drawn as the answer to a form is remembered as a plain load of its address** (the person's report,
@@ -187,7 +196,7 @@
 
                 (function tick() {
                     setTimeout(function () {
-                        if (document.querySelector("dialog[open], details.rail-act[open], details.filters-fold[open]")) { tick(); } else { keep(); location.replace(m.getAttribute("data-url")); }
+                        if (document.querySelector("dialog[open], details.rail-act[open], details.pc-more[open], details.filters-fold[open]")) { tick(); } else { keep(); location.replace(m.getAttribute("data-url")); }
                     }, every);
                 })();
             })();
@@ -341,7 +350,8 @@
         @* What this page offers (start a conversation, create a project, register an agent, a conversation's tools), after
            the navigation under a separator headed with the page's name, in the same place on every page (the person's
            feedback on feature 042: where to go first, then what to do here). On a phone the same commands are a bar under
-           the top bar. Each opens with no script. A page names the heading with ViewData["CommandsTitle"] when its title
+           the top bar. That is the Side menu layout, and what a browser with no script keeps: otherwise the placer after
+           the page moves this one section into the page (feature 050). Each opens with no script. A page names the heading with ViewData["CommandsTitle"] when its title
            would not do (a conversation's, whose name is in the top bar). A framed page has no rail, so its commands, if
            any, are drawn by the page itself. *@
         @if (IsSectionDefined("Actions") && !embedded)
@@ -378,14 +388,14 @@
             }
 
             document.addEventListener("click", function (e) {
-                Array.prototype.forEach.call(document.querySelectorAll(".rail-actions details[open]"), function (act) {
+                Array.prototype.forEach.call(document.querySelectorAll(":is(.rail-actions, .page-commands) details[open]"), function (act) {
                     if (!act.contains(e.target) && !typedIn(act)) { act.open = false; }
                 });
             });
             document.addEventListener("keydown", function (e) {
                 if (e.key !== "Escape" || e.defaultPrevented) { return; }
 
-                var act = document.activeElement && document.activeElement.closest ? document.activeElement.closest(".rail-actions details[open]") : null;
+                var act = document.activeElement && document.activeElement.closest ? document.activeElement.closest(":is(.rail-actions, .page-commands) details[open]") : null;
 
                 if (act) { e.stopImmediatePropagation(); act.open = false; act.querySelector("summary").focus(); }
             });
@@ -516,6 +526,189 @@
         @RenderBody()
     </main>
     </div>
+    @if (IsSectionDefined("Actions") && !embedded)
+    {
+        <script>
+            // Where a page puts its commands (feature 050). The server draws them once, in the side menu; this moves that
+            // one section into the page, so every command keeps its one form, panel and handler. Run here, before the page
+            // is first drawn and before the page's own scripts, which find a conversation's tools wherever they are. If
+            // anything goes wrong the side menu's copy is shown again rather than lost.
+            (function () {
+                var root = document.documentElement;
+                var layout = root.getAttribute("data-commands");
+                var section = document.querySelector(".rail-actions");
+
+                if (!section || !layout || layout === "rail") { return; }
+
+                // A section the page drew with no command in it (Files while it asks to confirm, All Agents) stays where it
+                // is, hidden: moved, it would be an empty row, or a pinned title bar with nothing to pin. It gives up its
+                // side menu class, which a phone's layout reads as a bar of commands to leave room for.
+                if (!section.querySelector(".rail-act, .rail-form, .rail-link, .strip-button, a, button, form")) { section.classList.remove("rail-actions"); section.hidden = true; return; }
+
+                var home = section.parentNode;
+                var after = section.nextSibling;
+
+                try {
+                    var main = document.getElementById("main");
+                    var convo = main.querySelector(".convo-main");
+                    var title = main.querySelector(".view-title");
+
+                    if (!convo && !title) {
+                        // A page whose title is a bare heading: give it a title row to share.
+                        var heading = main.querySelector("h1");
+
+                        if (!heading) { throw new Error("no title"); }
+
+                        title = document.createElement("div");
+                        title.className = "view-title pc-title";
+                        heading.parentNode.insertBefore(title, heading);
+                        title.appendChild(heading);
+                    }
+
+                    section.classList.remove("rail-actions");
+                    section.classList.add("page-commands", "pc-" + layout);
+                    // The side menu's heading names the page; in the page, the title beside it already does.
+                    var heading2 = section.querySelector(":scope > .rail-heading");
+
+                    if (heading2) { heading2.classList.add("visually-hidden"); }
+
+                    if (layout === "main-more") {
+                        moreMenu(section, convo);
+                    }
+
+                    if (convo) {
+                        section.classList.add("pc-pinned-strip");
+                        convo.insertBefore(section, convo.firstChild);
+                    } else if (layout === "filters" && main.querySelector(".filter-bar")) {
+                        // On the right, before the count of what is shown, which then follows the commands.
+                        var bar = main.querySelector(".filter-bar");
+
+                        bar.insertBefore(section, bar.querySelector(":scope > .tally"));
+                    } else if (layout === "toolbar" || layout === "filters") {
+                        title.parentNode.insertBefore(section, title.nextSibling);
+                    } else {
+                        title.appendChild(section);
+
+                        if (layout === "pinned") { title.classList.add("pc-pinned-title"); }
+                    }
+
+                    // Measured whenever the strip changes height, not only once: the page's script shows its tools after
+                    // this runs, the follow loop shows and hides Waiting on you, and fonts arrive late.
+                    var pin = document.querySelector(".page-commands.pc-pinned-strip, .pc-pinned-title");
+
+                    if (pin) {
+                        pinned();
+
+                        if (window.ResizeObserver) { new ResizeObserver(pinned).observe(pin); } else { window.addEventListener("resize", pinned); }
+                    }
+                } catch (e) {
+                    // Back where the server drew it, as the side menu's again, so the commands are never lost.
+                    root.setAttribute("data-commands", "rail");
+                    section.classList.remove("page-commands", "pc-" + layout, "pc-pinned-strip");
+                    section.classList.add("rail-actions");
+
+                    if (section.parentNode !== home) { home.insertBefore(section, after); }
+                }
+
+                // Main + More: the page's main command stays a button; everything else goes, itself, into one menu. A
+                // conversation's tools go into a list that is a panel strip too, so its own script still finds them.
+                function moreMenu(section, convo) {
+                    var strip = section.querySelector(".panel-strip");
+                    var items;
+                    var main;
+
+                    if (strip) {
+                        main = strip.querySelector("[data-pop='waiting']");
+                        items = Array.prototype.filter.call(strip.querySelectorAll(":scope > .strip-button"), function (b) { return b !== main; });
+                    } else {
+                        main = section.querySelector(":scope > .rail-act-main") || section.querySelector(":scope > .rail-act, :scope > .rail-form, :scope > a");
+                        items = Array.prototype.filter.call(section.querySelectorAll(":scope > .rail-act, :scope > .rail-form, :scope > a, :scope > form"), function (one) { return one !== main; });
+                    }
+
+                    if (items.length === 0) { return; }
+
+                    var more = document.createElement("details");
+                    more.className = "pc-more";
+                    more.innerHTML = '<summary title="More for this page"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="5" r="2" fill="currentColor"/><circle cx="12" cy="12" r="2" fill="currentColor"/><circle cx="12" cy="19" r="2" fill="currentColor"/></svg><span class="pc-more-label">More</span></summary>';
+                    var list = document.createElement("div");
+                    list.className = strip ? "pc-more-list panel-strip" : "pc-more-list";
+                    items.forEach(function (one) { list.appendChild(one); });
+                    more.appendChild(list);
+                    (strip || section).appendChild(more);
+
+                    // A pick that is not a panel of its own closes the menu, as a menu does.
+                    list.addEventListener("click", function (e) {
+                        var hit = e.target.closest("button, a");
+
+                        if (hit && !hit.closest(".act-panel") && !hit.matches("summary, summary *")) { more.open = false; }
+                    });
+                }
+
+                // A strip pinned at the top of the page: what must sit below it (the dates beside a conversation, where a
+                // jump lands) is told how tall it is.
+                function pinned() {
+                    var strip = document.querySelector(".page-commands.pc-pinned-strip, .pc-pinned-title");
+
+                    if (strip) { document.body.style.setProperty("--cmd-h", strip.offsetHeight + "px"); }
+                }
+            })();
+
+            // A command's panel opened from the page, or from More, is placed under its button and inside the window:
+            // fixed, so a strip that scrolls sideways does not cut it off. Placed again when the window changes size, as a
+            // tablet turned on its side does, or an open panel would be left where the old window put it. Never above the
+            // header: a button scrolled out of view would otherwise take its panel out of the window with it.
+            (function () {
+                document.addEventListener("toggle", function (e) {
+                    var act = e.target;
+
+                    if (act instanceof HTMLDetailsElement && act.open && act.closest(".page-commands")) { placePanel(act); }
+                }, true);
+
+                // Placed again in the next frame, not in the resize itself: the graph docks or undocks on a media query's
+                // change, which a browser reports after the resize, and a panel placed first would be placed against the
+                // graph as it was.
+                window.addEventListener("resize", function () {
+                    requestAnimationFrame(function () {
+                        Array.prototype.forEach.call(document.querySelectorAll(".page-commands details[open]"), placePanel);
+                    });
+                });
+
+                function placePanel(act) {
+                    var panel = act.querySelector(":scope > .act-panel");
+
+                    if (!panel) { return; }
+
+                    var at = act.querySelector(":scope > summary").getBoundingClientRect();
+                    // The graph pinned beside the page is drawn above a panel, so the panel ends where the graph begins.
+                    var wide = document.documentElement.clientWidth;
+                    var graph = document.body.classList.contains("pg-docked") ? document.querySelector(".pg-panel") : null;
+
+                    if (graph) { wide = Math.min(wide, Math.round(graph.getBoundingClientRect().left)); }
+
+                    var width = Math.min(544, wide - 24);
+
+                    // A frosted or transformed box holding the strip is what a fixed panel is placed against, so take its
+                    // corner off.
+                    var box = { top: 0, left: 0 };
+
+                    for (var up = act.parentElement; up; up = up.parentElement) {
+                        var drawn = getComputedStyle(up);
+
+                        if (drawn.backdropFilter !== "none" || drawn.transform !== "none" || drawn.filter !== "none") { box = up.getBoundingClientRect(); break; }
+                    }
+
+                    var header = document.querySelector("header");
+                    var below = Math.max(at.bottom, header ? header.getBoundingClientRect().bottom : 0, 0);
+
+                    panel.style.top = Math.round(below + 8 - box.top) + "px";
+                    panel.style.left = Math.round(Math.max(12, Math.min(at.left, wide - width - 12)) - box.left) + "px";
+                    panel.style.right = "auto";
+                    panel.style.width = width + "px";
+                    panel.style.maxHeight = "calc(100dvh - " + Math.round(below + 24) + "px - var(--bar-h, 0px))";
+                }
+            })();
+        </script>
+    }
     <script>
         // --frame is what the sticky frame occupies, and three other things are positioned
         // against it: the roster, the minimap, and where an anchor lands. A constant is a guess,

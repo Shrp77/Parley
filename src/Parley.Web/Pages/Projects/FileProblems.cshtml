@@ -95,7 +95,7 @@
 }
 
 @section Actions {
-    @* This page's commands, in the rail like every page's; the places the menu already leads to are not repeated (feature 042). *@
+    @* This page's commands, drawn in the side menu like every page's and placed by the person's choice (feature 050); the places the menu already leads to are not repeated (feature 042). *@
     @if (Model.All)
     {
         <a class="rail-link" href="/Projects/FileProblems?project=@Uri.EscapeDataString(Model.Project ?? string.Empty)" title="Only the waiting ones"><span class="icon" aria-hidden="true">tune</span><span class="rail-label">Only waiting</span></a>

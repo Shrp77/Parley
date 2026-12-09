@@ -56,9 +56,10 @@ in the panel beside the transcript.
 
 The timeline beside a conversation follows you: it rings the tick of the message you are reading and scrolls itself to keep that tick in view. It has no scrollbar. Scroll it with the wheel or the touch screen, and while the pointer is on it, it is yours and is not moved.
 
-The panel starts closed. Its boxes are the conversation's commands, so they sit in the side menu under *This
-conversation*, as an icon each: the conversation's name and actions, find, the filter, what is waiting on you, and who to
-write to. Rest the pointer on an icon and just that box comes out over the conversation. Click an icon to keep its box
+The panel starts closed. Its boxes are the conversation's commands: the conversation's name and actions, find, the
+filter, what is waiting on you, and who to write to. They sit where your page commands are, in a strip pinned at the
+top of the conversation, or in the side menu if you chose Side menu (see *Where a page puts its commands*, below). Rest the pointer on one and just that box comes
+out over the conversation. Click one to keep its box
 out until you click again or press Escape. You can open the whole panel as a column beside the conversation, and a wide
 window and a narrow one each remember whether you left it open.
 
@@ -74,16 +75,39 @@ an agent's own.
 
 ## The web console
 
-A menu down the left side of every page takes you where you want to go. Under the places, it
-holds the page's own commands, such as *New conversation* on the Conversations page. A small
+A menu down the left side of every page takes you where you want to go. The page's own commands,
+such as *New conversation* on the Conversations page, are in the page itself, beside what they act
+on (see *Where a page puts its commands*, below). A small
 handle on the menu's edge folds it to icons and opens it again, and the console remembers that.
 You can drag the handle up or down out of your way, and it stays where you leave it. In a
 window narrower than 1200 pixels, pressing the handle opens the whole menu over the page
 instead, and that is not remembered.
 
 On a phone the menu is a bar along the bottom of the screen, with your main places on it
-(three, or four inside a project) and *More* holding the rest. The page's commands are in a
-strip under the top bar.
+(three, or four inside a project) and *More* holding the rest.
+
+**Where a page puts its commands.** You choose it on **Settings**, under *Appearance*, in the
+*Page commands* card. Each choice has a small picture of a page that shows where the buttons sit:
+
+- **Main + More** (what you get until you choose): the page's main command is a button at the end
+  of its title line, and everything else is in a *More* menu beside it. In a conversation it is
+  *Waiting on you*, shown only while something waits; otherwise *More* stands alone.
+- **Toolbar**: a row of buttons, each with its words, just under the title. On a phone the row is
+  one line you swipe sideways.
+- **Pinned bar**: the title and its commands share a bar that stays at the top as you scroll. A page's
+  main command, where it has one, is a filled button, and the others are plain words.
+- **With the filters**: the commands sit on the right of the page's *Filter* row. A page with no
+  *Filter* row has a row of its own under the title. On a phone two or more take a line of their own
+  under the *Filter* row, which you swipe sideways when it does not fit; one stays beside *Filter*.
+  In a conversation *Find* and *Show only some* come first, as its filters, and *Open the panel* is
+  an icon; on a phone they come last, so *Waiting on you* is in view.
+- **Side menu**: the commands stay in the menu down the left side, under the places. On a phone
+  they are a strip under the top bar.
+
+In every choice but *Side menu*, a conversation's commands are pinned at the top of the
+conversation, so they stay in reach while you read. The choice is kept in this browser only, so
+your tablet and your desktop can each have their own. If your browser runs no script, the commands
+stay in the side menu.
 
 - **Projects** is where the console opens: a grid of your projects. Each row says whether its
   broker is answering, how many agents it has and how many are running, and how many
@@ -101,7 +125,7 @@ Open a project and its own pages appear under its name:
 
 - **Conversations**: the project's conversations, each as a transcript that says who did not see
   what. Read, reply, archive or destroy, one at a time or [several at once](#conversations).
-  Start a new one with *New conversation* in the menu.
+  Start a new one with *New conversation*.
 - **Agents**: who is in the project, what each owns, and whether it is running. Register an agent
   here. Open an agent for its own page: what it is responsible for, and the buttons to start,
   stop, restart, freeze, retire, reinstate or purge it.
@@ -115,8 +139,8 @@ Open a project and its own pages appear under its name:
   one. Its conversations stay behind, and each machine's agents must be added to the new project again.
 
 **Settings** at the foot of the menu (under *More* on a phone) is Parley's own. It holds the console's theme (light, dark
-or the system's), its colors (one of the ready-made palettes, or your own from a color you pick)
-and density, kept in this browser only. It also holds how many days the Inbox's
+or the system's), its colors (one of the ready-made palettes, or your own from a color you pick),
+its density and where a page puts its commands, kept in this browser only. It also holds how many days the Inbox's
 *Closed* view covers, which the terminal reads too. And it holds which folders a phone or tablet may browse when you add a repository from it (see
 [Opening the web console from your phone or tablet](remote-access.md#7-choose-which-folders-your-phone-can-see)).
 

@@ -10,15 +10,15 @@ Read `SPEC.md` before changing protocol behaviour. Open design questions live in
 
 ## State
 
-- Version 0.70.11, protocol 0.26, schema 13. Nothing has been released, but **live stores hold work
+- Version 0.70.12, protocol 0.26, schema 13. Nothing has been released, but **live stores hold work
   in flight and are kept**: schema 1 is fixed (`SchemaOneIsFrozenTests` pins what
   `001_initial.sql` creates), and every schema change is a new migration, `002_…` onwards, that
   upgrades a store in place and keeps its rows. A new build is installed with `install.ps1 -Force
   -Hidden`, never `-Reset`. `-Force` ends the broker and every `parley-mcp`, so every tool on a
   machine is one build: **the wire, enums and protocol still change freely**, with no
   compatibility caveats.
-- Features 019–026, 028–032 and 034–048 are merged (035–041 together in #106, 042 and 043 together in #115, 044 in #120,
-  045 in #121, 034 in #122, 046 in #125, 047 in #124, 048 in #128).
+- Features 019–026, 028–032, 034–048 and 050 are merged (035–041 together in #106, 042 and 043 together in #115, 044 in #120,
+  045 in #121, 034 in #122, 046 in #125, 047 in #124, 048 in #128, 050 in #138).
 - Another device browses only what Settings allows (exchange 119): the console's folder dialog, a folder searched for
   repositories and one typed repository are held to `webUi.folderBrowsing` in `settings.json` (anywhere, only inside listed
   folders, or not at all) for any request that is not a loopback name from a loopback address with no forwarder's header
@@ -54,7 +54,7 @@ Read `SPEC.md` before changing protocol behaviour. Open design questions live in
   it to outlast one, by the broker's next start, which lets it lapse and clears it once the start it owes has been asked. It took
   migration 011.
 - Feature 042, the web console's theme and layout refresh (the Frost look and palettes the person picks, and a layout for
-  phone, tablet and desktop on the Material 3 base: a bottom bar and More on a phone, each page's commands in the menu, agents
+  phone, tablet and desktop on the Material 3 base: a bottom bar and More on a phone, each page's commands in the menu (since feature 050 one of five places the person picks), agents
   grouped by state with an A to Z view, Add files and Choose recipients in every message box, and the graph panel showing
   work under way with a filter by project and agent), is merged (#115, with 043):
   `specs/042-theme-and-layout-refresh/`. The person's inspiration images are in the git-ignored `artifacts/inspiration/`.
@@ -86,7 +86,11 @@ Read `SPEC.md` before changing protocol behaviour. Open design questions live in
   `specs/048-archive-roadmaps/`. Archiving changes nothing but the roadmap's place in the list; deleting takes only an
   archived roadmap, with its title typed (compared by the broker too), keeps every conversation, and never reuses its number
   (migration 013).
-Current plan: `specs/048-archive-roadmaps/plan.md`
+- Feature 050, where a page puts its commands (exchanges #189, #191, #200), is merged (#138): `specs/050-page-commands/`.
+  The server still draws a page's commands once, in the side menu; the frame's script moves that one section into the
+  page by the browser's choice on Settings (Main + More by default, Toolbar, Pinned bar, With the filters, Side menu),
+  kept in `localStorage` (`parley.commands`). With no script, or if placing fails, they stay in the side menu.
+Current plan: `specs/050-page-commands/plan.md`
 <!-- SPECKIT END -->
 - A person speaks to an agent only with a Request. An agent's row menu in the terminal has one
   ownership entry, *What this agent is responsible for* (`Alt+n`).
