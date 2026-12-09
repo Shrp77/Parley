@@ -58,6 +58,7 @@ public sealed class WhatEnterDoesTests
         var script = ScriptSource.Code(ScriptSource.Page("src/Parley.Web/Pages/Settings.cshtml"), "parley.enter");
 
         Assert.Contains("input[name=enter][value=\" + (read(\"parley.enter\") === \"newline\" ? \"newline\" : \"send\") + \"]\"", script, StringComparison.Ordinal);
+        Assert.Contains("} else if (input.name === \"enter\") { var breaks = input.value === \"newline\";", script, StringComparison.Ordinal);
         Assert.Contains("if (breaks) { root.setAttribute(\"data-enter\", \"newline\"); } else { root.removeAttribute(\"data-enter\"); }", script, StringComparison.Ordinal);
         Assert.Contains("kept = write(\"parley.enter\", breaks ? \"newline\" : null);", script, StringComparison.Ordinal);
     }
@@ -66,6 +67,9 @@ public sealed class WhatEnterDoesTests
     public void Every_message_box_says_both_keys_and_the_choice_shows_one()
     {
         var keys = ScriptSource.Page("src/Parley.Web/Pages/Shared/_ComposerKeys.cshtml");
+
+        Assert.Equal("Enter sends. Shift+Enter or Ctrl+Enter makes a new line.", ComposerBox.Keys);
+        Assert.Equal("Enter makes a new line. Shift+Enter or Ctrl+Enter sends.", ComposerBox.KeysWhenEnterBreaks);
 
         Assert.Contains("<span class=\"keys-send\">@Parley.Web.ComposerBox.Keys</span>", keys, StringComparison.Ordinal);
         Assert.Contains("<span class=\"keys-newline\">@Parley.Web.ComposerBox.KeysWhenEnterBreaks</span>", keys, StringComparison.Ordinal);
@@ -95,6 +99,9 @@ public sealed class WhatEnterDoesTests
         // An empty box sends nothing unless a file is attached, whichever key sent it.
         Assert.Contains("if (!form || (box.value.trim() === \"\" && !form.querySelector(\".attachment\"))) { return; }", send, StringComparison.Ordinal);
         Assert.Contains("if (form.requestSubmit) { form.requestSubmit(); } else { form.submit(); }", send, StringComparison.Ordinal);
+
+        // The handler reads the choice where the head script puts it, on the root.
+        Assert.Contains("if (document.documentElement.getAttribute(\"data-enter\") === \"newline\") {", code, StringComparison.Ordinal);
 
         // With Enter starts a new line, Shift+Enter or Ctrl+Enter sends, through the same step.
         Assert.Contains(
