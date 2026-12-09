@@ -56,9 +56,9 @@ in the panel beside the transcript.
 
 The timeline beside a conversation follows you: it rings the tick of the message you are reading and scrolls itself to keep that tick in view. It has no scrollbar. Scroll it with the wheel or the touch screen, and while the pointer is on it, it is yours and is not moved.
 
-The panel starts closed. Its boxes are the conversation's commands, so they sit where your page commands are: in a strip
-pinned at the top of the conversation, or in the side menu if you chose Side menu (see *Where a page puts its commands*, below): the conversation's name and
-actions, find, the filter, what is waiting on you, and who to write to. Rest the pointer on one and just that box comes
+The panel starts closed. Its boxes are the conversation's commands: the conversation's name and actions, find, the
+filter, what is waiting on you, and who to write to. They sit where your page commands are, in a strip pinned at the
+top of the conversation, or in the side menu if you chose Side menu (see *Where a page puts its commands*, below). Rest the pointer on one and just that box comes
 out over the conversation. Click one to keep its box
 out until you click again or press Escape. You can open the whole panel as a column beside the conversation, and a wide
 window and a narrow one each remember whether you left it open.

@@ -93,26 +93,26 @@ html[data-nav="collapsed"] { --rail-w: 5rem; }
    folded by the person (data-nav="collapsed"); below 1200px the page keeps a rail's width whatever the toggle says, as
    Material 3 keeps a docked drawer for large windows, and the handle unfolds the whole menu over the page instead
    (data-rail-open, never remembered). Both stand down while it is unfolded. */
-html[data-nav="collapsed"]:not([data-rail-open]) :is(.rail nav > a, .rail-act > summary, .rail-actions .strip-button, .rail-actions .rail-link, .rail-project > summary) { flex-direction: column; justify-content: center; gap: 0.25rem; width: 100%; min-height: 3.5rem; margin: 0.125rem 0; padding: 0.25rem 0; background: none; box-shadow: none; }
+html[data-nav="collapsed"]:not([data-rail-open]) :is(.rail nav > a, .rail .rail-act > summary, .rail-actions .strip-button, .rail-actions .rail-link, .rail-project > summary) { flex-direction: column; justify-content: center; gap: 0.25rem; width: 100%; min-height: 3.5rem; margin: 0.125rem 0; padding: 0.25rem 0; background: none; box-shadow: none; }
 html[data-nav="collapsed"]:not([data-rail-open]) .rail .brand span { position: absolute; left: -100rem; }
-html[data-nav="collapsed"]:not([data-rail-open]) :is(.rail nav > a, .rail-act > summary, .rail-actions .strip-button, .rail-actions .rail-link, .rail-project > summary) .rail-label { position: static; max-width: 100%; font: var(--md-sys-typescale-label-small); letter-spacing: 0; white-space: nowrap; }
-html[data-nav="collapsed"]:not([data-rail-open]) :is(.rail nav > a, .rail-act > summary, .rail-actions .strip-button, .rail-actions .rail-link, .rail-project > summary) :is(.icon, .strip-glyph, .project-mark) { box-sizing: content-box; padding: 0.25rem 1rem; border-radius: var(--md-sys-shape-corner-full); }
+html[data-nav="collapsed"]:not([data-rail-open]) :is(.rail nav > a, .rail .rail-act > summary, .rail-actions .strip-button, .rail-actions .rail-link, .rail-project > summary) .rail-label { position: static; max-width: 100%; font: var(--md-sys-typescale-label-small); letter-spacing: 0; white-space: nowrap; }
+html[data-nav="collapsed"]:not([data-rail-open]) :is(.rail nav > a, .rail .rail-act > summary, .rail-actions .strip-button, .rail-actions .rail-link, .rail-project > summary) :is(.icon, .strip-glyph, .project-mark) { box-sizing: content-box; padding: 0.25rem 1rem; border-radius: var(--md-sys-shape-corner-full); }
 html[data-nav="collapsed"]:not([data-rail-open]) .rail nav > a[aria-current] { background: none; }
 html[data-nav="collapsed"]:not([data-rail-open]) .rail nav > a[aria-current] .icon { background: var(--md-sys-color-secondary-container); }
-html[data-nav="collapsed"]:not([data-rail-open]) .rail-act-main > summary .icon { color: var(--md-sys-color-on-primary-container); background: var(--md-sys-color-primary-container); }
+html[data-nav="collapsed"]:not([data-rail-open]) .rail .rail-act-main > summary .icon { color: var(--md-sys-color-on-primary-container); background: var(--md-sys-color-primary-container); }
 html[data-nav="collapsed"]:not([data-rail-open]) .rail .brand { padding: 0 0 0.5rem; justify-content: center; }
 html[data-nav="collapsed"]:not([data-rail-open]) .rail-heading { color: transparent; margin: 0.5rem 0.5rem 0; height: 1rem; }
 html[data-nav="collapsed"]:not([data-rail-open]) .rail .seat-waiting { position: absolute; top: 0; right: 0.25rem; margin: 0; }
 
 @media (min-width: 37.5rem) and (max-width: 74.99rem) {
     :root { --rail-w: 5rem; }
-    html:not([data-rail-open]) :is(.rail nav > a, .rail-act > summary, .rail-actions .strip-button, .rail-actions .rail-link, .rail-project > summary) { flex-direction: column; justify-content: center; gap: 0.25rem; width: 100%; min-height: 3.5rem; margin: 0.125rem 0; padding: 0.25rem 0; background: none; box-shadow: none; }
+    html:not([data-rail-open]) :is(.rail nav > a, .rail .rail-act > summary, .rail-actions .strip-button, .rail-actions .rail-link, .rail-project > summary) { flex-direction: column; justify-content: center; gap: 0.25rem; width: 100%; min-height: 3.5rem; margin: 0.125rem 0; padding: 0.25rem 0; background: none; box-shadow: none; }
     html:not([data-rail-open]) .rail .brand span { position: absolute; left: -100rem; }
-    html:not([data-rail-open]) :is(.rail nav > a, .rail-act > summary, .rail-actions .strip-button, .rail-actions .rail-link, .rail-project > summary) .rail-label { position: static; max-width: 100%; font: var(--md-sys-typescale-label-small); letter-spacing: 0; white-space: nowrap; }
-    html:not([data-rail-open]) :is(.rail nav > a, .rail-act > summary, .rail-actions .strip-button, .rail-actions .rail-link, .rail-project > summary) :is(.icon, .strip-glyph, .project-mark) { box-sizing: content-box; padding: 0.25rem 1rem; border-radius: var(--md-sys-shape-corner-full); }
+    html:not([data-rail-open]) :is(.rail nav > a, .rail .rail-act > summary, .rail-actions .strip-button, .rail-actions .rail-link, .rail-project > summary) .rail-label { position: static; max-width: 100%; font: var(--md-sys-typescale-label-small); letter-spacing: 0; white-space: nowrap; }
+    html:not([data-rail-open]) :is(.rail nav > a, .rail .rail-act > summary, .rail-actions .strip-button, .rail-actions .rail-link, .rail-project > summary) :is(.icon, .strip-glyph, .project-mark) { box-sizing: content-box; padding: 0.25rem 1rem; border-radius: var(--md-sys-shape-corner-full); }
     html:not([data-rail-open]) .rail nav > a[aria-current] { background: none; }
     html:not([data-rail-open]) .rail nav > a[aria-current] .icon { background: var(--md-sys-color-secondary-container); }
-    html:not([data-rail-open]) .rail-act-main > summary .icon { color: var(--md-sys-color-on-primary-container); background: var(--md-sys-color-primary-container); }
+    html:not([data-rail-open]) .rail .rail-act-main > summary .icon { color: var(--md-sys-color-on-primary-container); background: var(--md-sys-color-primary-container); }
     html:not([data-rail-open]) .rail .brand { padding: 0 0 0.5rem; justify-content: center; }
     html:not([data-rail-open]) .rail-heading { color: transparent; margin: 0.5rem 0.5rem 0; height: 1rem; }
     html:not([data-rail-open]) .rail .seat-waiting { position: absolute; top: 0; right: 0.25rem; margin: 0; }
@@ -3800,11 +3800,13 @@ html[data-commands] .page-commands.page-commands :is(.rail-act > summary, .strip
 html[data-commands] .page-commands.page-commands :is(.rail-act[open] > summary, .strip-button[aria-expanded="true"], .pc-more[open] > summary) { background: color-mix(in srgb, var(--md-sys-color-primary) var(--md-sys-state-hover), var(--md-sys-color-surface-container-low)); }
 html[data-commands] .page-commands.page-commands .rail-act > summary::-webkit-details-marker, .pc-more > summary::-webkit-details-marker { display: none; }
 html[data-commands] .page-commands.page-commands .rail-label, html[data-commands] .convo-page .page-commands .panel-strip .rail-label { position: static; max-width: none; font: inherit; white-space: nowrap; }
-html[data-commands] .page-commands.page-commands .danger-link { color: var(--md-sys-color-error); }
+/* A destructive command keeps its red. The button rules above and More's list colour the same elements with more weight,
+   so this one wins outright, as [hidden] does. */
+html[data-commands] .page-commands.page-commands .danger-link { color: var(--md-sys-color-error) !important; }
 /* The page's main command is filled; in a conversation Waiting on you, which counts what waits, is tonal. */
 html[data-commands] .page-commands.page-commands .rail-act-main > summary { border-color: transparent; background: var(--md-sys-color-primary); color: var(--md-sys-color-on-primary); box-shadow: var(--md-sys-elevation-1); }
 html[data-commands] .page-commands.page-commands .rail-act-main > summary:hover, html[data-commands] .page-commands.page-commands .rail-act-main[open] > summary { background: color-mix(in srgb, var(--md-sys-color-on-primary) var(--md-sys-state-hover), var(--md-sys-color-primary)); }
-html[data-commands] .page-commands.page-commands [data-pop="waiting"] { border-color: transparent; background: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); }
+html[data-commands] .page-commands.page-commands .panel-strip > .strip-button[data-pop="waiting"] { border-color: transparent; background: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); }
 html[data-commands] .page-commands.page-commands .strip-count { position: static; display: inline-grid; place-items: center; min-width: 1.25rem; height: 1.25rem; padding: 0 0.3rem; border-radius: var(--md-sys-shape-corner-full); font: var(--md-sys-typescale-label-small); color: var(--md-sys-color-on-error); background: var(--md-sys-color-error); }
 html[data-commands] .page-commands.page-commands .strip-count:empty { display: none; }
 html[data-commands] .page-commands.page-commands .strip-note { writing-mode: horizontal-tb; padding: 0 0.5rem; font: var(--md-sys-typescale-label-small); color: var(--ink-faint); }
@@ -3830,11 +3832,11 @@ html[data-commands] .page-commands.pc-main-more.pc-pinned-strip .panel-strip { j
 .pc-more-list { position: absolute; right: 0; top: calc(100% + 0.5rem); z-index: 40; display: grid; min-width: 16rem; max-width: calc(100vw - 1.5rem); padding: 0.5rem 0; background: var(--md-sys-color-surface-container); border-radius: var(--md-sys-shape-corner-large); box-shadow: var(--md-sys-elevation-3); }
 html[data-commands] .page-commands.page-commands .pc-more-list { flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: 0; padding: 0.5rem 0; background: var(--md-sys-color-surface-container); box-shadow: var(--md-sys-elevation-3); }
 html[data-commands] .page-commands.page-commands .pc-more-list :is(.rail-act > summary, .strip-button, .rail-link) { display: flex; justify-content: flex-start; gap: 0.9rem; width: 100%; min-height: 3rem; padding: 0 1.25rem; border: 0; border-radius: 0; background: none; box-shadow: none; color: var(--md-sys-color-on-surface); text-align: start; }
-html[data-commands] .page-commands.page-commands .pc-more-list :is(.rail-act > summary, .strip-button, .rail-link):hover { background: color-mix(in srgb, var(--md-sys-color-on-surface) var(--md-sys-state-hover), transparent); }
+html[data-commands] .page-commands.page-commands .pc-more-list :is(.rail-act > summary, .strip-button, .rail-link):hover,
+html[data-commands] .page-commands.page-commands .pc-more-list :is(.rail-act[open] > summary, .strip-button[aria-expanded="true"]) { background: color-mix(in srgb, var(--md-sys-color-on-surface) var(--md-sys-state-hover), transparent); }
 html[data-commands] .page-commands.page-commands .pc-more-list :is(.icon, .strip-glyph) { width: 1.5rem; height: 1.5rem; font-size: 1.5rem; color: var(--md-sys-color-on-surface-variant); }
 html[data-commands] .page-commands.page-commands .pc-more-list > .rail-act { display: block; }
 html[data-commands] .page-commands.page-commands .pc-more-list .rail-act-main > summary { background: none; color: var(--md-sys-color-on-surface); box-shadow: none; }
-html[data-commands] .page-commands.page-commands .pc-more-list [data-pop] { order: 0; }
 .view-title:has(> .page-commands) { flex-wrap: wrap; align-items: center; }
 /* The commands end the title's line. A wide window keeps a line of description (as-of) between, pushed to the right
    with them; a narrower one moves it under the title, so the commands keep their place. */

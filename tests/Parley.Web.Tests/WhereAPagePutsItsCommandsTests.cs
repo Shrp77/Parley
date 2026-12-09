@@ -81,6 +81,23 @@ public sealed class WhereAPagePutsItsCommandsTests
         var styles = ScriptSource.Page("src/Parley.Web/Brand/components.css");
 
         Assert.Contains("html[data-commands] .page-commands.page-commands [hidden] { display: none !important; }", styles, StringComparison.Ordinal);
+
+        // So does a destructive command's red, which the side menu draws.
+        Assert.Contains("html[data-commands] .page-commands.page-commands .danger-link { color: var(--md-sys-color-error) !important; }", styles, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Mores_list_keeps_a_conversations_order_and_the_side_menus_narrow_rules_stay_in_the_side_menu()
+    {
+        var styles = ScriptSource.Page("src/Parley.Web/Brand/components.css");
+
+        // FR-007: Who to write to second, in More as in a row. A reset in the list outweighed the order rules.
+        Assert.DoesNotContain(".pc-more-list [data-pop] { order", styles, StringComparison.Ordinal);
+
+        // The narrow side menu's stacked buttons and its main command's icon are for the side menu: unscoped, they
+        // reached the commands moved into the page.
+        Assert.DoesNotContain(":is(.rail nav > a, .rail-act > summary,", styles, StringComparison.Ordinal);
+        Assert.DoesNotContain(":not([data-rail-open]) .rail-act-main > summary .icon", styles, StringComparison.Ordinal);
     }
 
     [Fact]
