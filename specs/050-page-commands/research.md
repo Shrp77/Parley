@@ -20,7 +20,7 @@
 ## Panels inside a strip that scrolls sideways
 
 - **Decision**: a panel is placed `position: fixed` against the window under its button when it opens, clamped inside
-  the window. Recorded in #189's notes: a sideways-scrolling strip clips anything drawn outside it.
+  the window and below the header, and placed again whenever the window changes size. Recorded in #189's notes: a sideways-scrolling strip clips anything drawn outside it.
 - **Alternatives**: a mask or `overflow: visible` (the row then cannot scroll).
 
 ## The default with no choice

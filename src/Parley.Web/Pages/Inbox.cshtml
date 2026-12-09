@@ -61,8 +61,8 @@
             var asking = false;
 
             // **The page's own reloads keep the reader's place** (owner, exchange #180: answering scrolled the list to the
-            // top). Kept just before each: a post from the list (a form in main; the rail's forms, such as Ask which are
-            // still open, are not the list and start at the top), a send that went, a reload because something changed.
+            // top). Kept just before each: a post from the list (a form in main; the page's commands, such as Ask which
+            // are still open, are not the list and start at the top, wherever the person's layout puts them), a send that went, a reload because something changed.
             // Only the page drawn next takes it back, and only soon after, so arriving here by a link still starts at the top.
             //
             // **By the row, not by the distance scrolled** (lens 1 on #137). A send is pressed inside an open row, and the
@@ -99,7 +99,7 @@
                 try { sessionStorage.removeItem("parley.inbox.place"); } catch (x) { }
             };
             document.addEventListener("submit", function (e) {
-                if (e.target.matches && e.target.matches("main form[method=post]")) { window.parleyInboxKeepPlace(e.target); }
+                if (e.target.matches && e.target.matches("main form[method=post]") && !e.target.closest(".page-commands")) { window.parleyInboxKeepPlace(e.target); }
             }, true);
 
             function busy() {

@@ -655,42 +655,48 @@
 
             // A command's panel opened from the page, or from More, is placed under its button and inside the window:
             // fixed, so a strip that scrolls sideways does not cut it off. Placed again when the window changes size, as a
-            // tablet turned on its side does, or an open panel would be left where the old window put it.
-            document.addEventListener("toggle", function (e) {
-                var act = e.target;
+            // tablet turned on its side does, or an open panel would be left where the old window put it. Never above the
+            // header: a button scrolled out of view would otherwise take its panel out of the window with it.
+            (function () {
+                document.addEventListener("toggle", function (e) {
+                    var act = e.target;
 
-                if (act instanceof HTMLDetailsElement && act.open && act.closest(".page-commands")) { placePanel(act); }
-            }, true);
+                    if (act instanceof HTMLDetailsElement && act.open && act.closest(".page-commands")) { placePanel(act); }
+                }, true);
 
-            window.addEventListener("resize", function () {
-                Array.prototype.forEach.call(document.querySelectorAll(".page-commands details[open]"), placePanel);
-            });
+                window.addEventListener("resize", function () {
+                    Array.prototype.forEach.call(document.querySelectorAll(".page-commands details[open]"), placePanel);
+                });
 
-            function placePanel(act) {
-                var panel = act.querySelector(":scope > .act-panel");
+                function placePanel(act) {
+                    var panel = act.querySelector(":scope > .act-panel");
 
-                if (!panel) { return; }
+                    if (!panel) { return; }
 
-                var at = act.querySelector(":scope > summary").getBoundingClientRect();
-                var wide = document.documentElement.clientWidth;
-                var width = Math.min(544, wide - 24);
+                    var at = act.querySelector(":scope > summary").getBoundingClientRect();
+                    var wide = document.documentElement.clientWidth;
+                    var width = Math.min(544, wide - 24);
 
-                // A frosted or transformed box holding the strip is what a fixed panel is placed against, so take its
-                // corner off.
-                var box = { top: 0, left: 0 };
+                    // A frosted or transformed box holding the strip is what a fixed panel is placed against, so take its
+                    // corner off.
+                    var box = { top: 0, left: 0 };
 
-                for (var up = act.parentElement; up; up = up.parentElement) {
-                    var drawn = getComputedStyle(up);
+                    for (var up = act.parentElement; up; up = up.parentElement) {
+                        var drawn = getComputedStyle(up);
 
-                    if (drawn.backdropFilter !== "none" || drawn.transform !== "none" || drawn.filter !== "none") { box = up.getBoundingClientRect(); break; }
+                        if (drawn.backdropFilter !== "none" || drawn.transform !== "none" || drawn.filter !== "none") { box = up.getBoundingClientRect(); break; }
+                    }
+
+                    var header = document.querySelector("header");
+                    var below = Math.max(at.bottom, header ? header.getBoundingClientRect().bottom : 0, 0);
+
+                    panel.style.top = Math.round(below + 8 - box.top) + "px";
+                    panel.style.left = Math.round(Math.max(12, Math.min(at.left, wide - width - 12)) - box.left) + "px";
+                    panel.style.right = "auto";
+                    panel.style.width = width + "px";
+                    panel.style.maxHeight = "calc(100dvh - " + Math.round(below + 24) + "px - var(--bar-h, 0px))";
                 }
-
-                panel.style.top = Math.round(at.bottom + 8 - box.top) + "px";
-                panel.style.left = Math.round(Math.max(12, Math.min(at.left, wide - width - 12)) - box.left) + "px";
-                panel.style.right = "auto";
-                panel.style.width = width + "px";
-                panel.style.maxHeight = "calc(100dvh - " + Math.round(at.bottom + 24) + "px - var(--bar-h, 0px))";
-            }
+            })();
         </script>
     }
     <script>

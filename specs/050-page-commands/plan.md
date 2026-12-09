@@ -66,7 +66,8 @@ Directory.Build.props, CLAUDE.md             0.70.12
    is set as `data-commands` on `<html>`; anything else, or nothing, is `main-more`. Script off: no attribute.
 2. **Hidden until placed**: `html[data-commands]:not([data-commands="rail"]) .rail-actions { display: none }`.
 3. **The placer** (inline, straight after `</main>`), in `try`: finds `.rail-actions`; none, or the page is embedded,
-   does nothing. Moves the section, renames its class to `page-commands`, adds `pc-<layout>`, and puts it:
+   does nothing. A section with no command in it stays where it is, loses `rail-actions` and is set `hidden`, so a
+   phone leaves no room for it. Otherwise it moves the section, renames its class to `page-commands`, adds `pc-<layout>`, and puts it:
    - a list page: next to the title, found as `main .view-title`, else `main h1` (wrapped in a `pc-title` row);
      Toolbar after the title row, Main + More and Pinned bar inside it, With the filters into `main .filter-bar`
      (else a row of its own after the title);
@@ -76,7 +77,8 @@ Directory.Build.props, CLAUDE.md             0.70.12
    while something waits, leaving More alone otherwise) stays a button; the rest move into a `details.pc-more` list. Order in a conversation is set with CSS `order`, never by moving
    the buttons apart from that.
 5. **Panels**: a command's `.act-panel` opened from the strip or from More is placed `position: fixed` under its button,
-   clamped inside the window, by one `toggle` listener (the mockup's rule). A conversation's popped box sits under the
+   clamped inside the window and never above the header, by one `toggle` listener (the mockup's rule), and placed
+   again on every window `resize` (a tablet turned, a phone's address bar hiding). A conversation's popped box sits under the
    pinned strip: `--cmd-h`, set on the body from the strip's height and measured again whenever it changes (a
    `ResizeObserver`), as the side menu's bar sets it on a phone.
 6. **Menu behaviour**: the existing outside-tap and Escape handlers match `:is(.rail-actions, .page-commands)`; More closes

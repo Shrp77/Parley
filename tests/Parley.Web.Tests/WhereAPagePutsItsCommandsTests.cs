@@ -145,4 +145,17 @@ public sealed class WhereAPagePutsItsCommandsTests
 
         Assert.Contains("details.pc-more[open]", script, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void A_page_command_moved_into_the_inbox_still_starts_it_at_the_top()
+    {
+        // Ask which are still open started at the top from the side menu; moved into main it must not take the list's
+        // place-keeping with it (FR-006: each command does what it did).
+        var script = ScriptSource.Code(ScriptSource.Page("src/Parley.Web/Pages/Inbox.cshtml"), "parleyInboxKeepPlace(e.target)");
+
+        ScriptSource.Once(
+            script,
+            "e.target.matches(\"main form[method=post]\") && !e.target.closest(\".page-commands\")",
+            "a page command's post in the Inbox now keeps the list's place");
+    }
 }

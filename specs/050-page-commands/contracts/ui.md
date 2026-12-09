@@ -1,7 +1,8 @@
 # UI contract: Where a page puts its commands
 
 - `<html data-commands="…">`: set by the head script; absent with script off.
-- `section.rail-actions` in the side menu: what the server draws on every page with commands, unchanged.
+- `section.rail-actions` in the side menu: what the server draws on every page with commands, unchanged. In
+  any layout but Side menu, one with no command in it loses that class and is set `hidden` where it stands.
 - `section.page-commands.pc-<layout>`: the same element after the placer moved it. `role="toolbar"` is not added: it
   holds menus and forms, not a set of like buttons.
 - `details.pc-more` > `.pc-more-list`: Main + More's menu; holds the moved commands themselves.
