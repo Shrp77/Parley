@@ -545,7 +545,8 @@ Decided and built. The reasoning is in `SPEC.md`, the feature's `research.md` an
   same.
 - **One message view and one text box in the web console.** Every message is drawn through `Shared/_MessageBody`
   (Markdown by `MarkdownText`), and every box a person types in is `Shared/_Composer` (`ComposerBox`) with the
-  terminal's keys, handled once in the layout. `OneMessageViewAndOneComposerTests` fails on a page with its own.
+  terminal's keys, handled once in the layout (unless the browser's choice on Settings is Enter starts a new line,
+  feature 051: then Shift+Enter or Ctrl+Enter sends, still in the one handler). `OneMessageViewAndOneComposerTests` fails on a page with its own.
   A box whose words become one of the person's messages (SPEC.md §5.6) is a message box, decided by what it sends and not
   by a list of pages: it is drawn `Attach: true`, its form is multipart, and its handler places files through
   `ComposerFiles`; the paste and drop script lives once in the layout. A box that names or describes something (a

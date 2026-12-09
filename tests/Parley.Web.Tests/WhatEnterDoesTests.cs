@@ -87,6 +87,25 @@ public sealed class WhatEnterDoesTests
     }
 
     [Fact]
+    public void Each_choice_sends_through_the_one_send_step_and_it_refuses_an_empty_box()
+    {
+        var code = ScriptSource.Code(ScriptSource.Page("src/Parley.Web/Pages/Shared/_Layout.cshtml"), "data-composer\")) { return; }");
+        var send = ScriptSource.Body(code, "send");
+
+        // An empty box sends nothing unless a file is attached, whichever key sent it.
+        Assert.Contains("if (!form || (box.value.trim() === \"\" && !form.querySelector(\".attachment\"))) { return; }", send, StringComparison.Ordinal);
+        Assert.Contains("if (form.requestSubmit) { form.requestSubmit(); } else { form.submit(); }", send, StringComparison.Ordinal);
+
+        // With Enter starts a new line, Shift+Enter or Ctrl+Enter sends, through the same step.
+        Assert.Contains(
+            "if (!e.shiftKey && !e.ctrlKey) { return; } e.preventDefault(); send(box); return; }",
+            code,
+            StringComparison.Ordinal);
+        Assert.Equal(2, Regex.Matches(code, @"\bsend\(box\);", RegexOptions.None, TimeSpan.FromSeconds(1)).Count);
+        Assert.DoesNotContain("requestSubmit", code.Replace(send, string.Empty, StringComparison.Ordinal), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void The_inbox_help_names_the_key_the_choice_sends_with()
     {
         var inbox = ScriptSource.Page("src/Parley.Web/Pages/Inbox.cshtml");
