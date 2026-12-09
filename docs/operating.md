@@ -97,7 +97,7 @@ On a phone the menu is a bar along the bottom of the screen, with your main plac
 - **Pinned bar**: the title and its commands share a bar that stays at the top as you scroll.
 - **With the filters**: the commands sit on the right of the page's *Filter* row. A page with no
   *Filter* row has a row of its own under the title. On a phone they take a line of their own under
-  the *Filter* row.
+  the *Filter* row, which you swipe sideways when it does not fit.
 - **Side menu**: the commands stay in the menu down the left side, under the places. On a phone
   they are a strip under the top bar.
 

@@ -106,6 +106,13 @@ public sealed class WhereAPagePutsItsCommandsTests
         // Waiting on you is the conversation's main command, filled, with more weight than the button rules (0,4,2).
         Assert.Contains("html[data-commands] .page-commands.page-commands .panel-strip > .strip-button[data-pop=\"waiting\"] { border-color: transparent; background: var(--md-sys-color-primary);", styles, StringComparison.Ordinal);
 
+        // Beside More it is tonal, as the approved mockup draws it (d-main-more.js), with more weight again.
+        Assert.Contains("html[data-commands] .page-commands.pc-main-more.page-commands .panel-strip > .strip-button[data-pop=\"waiting\"] { background: var(--md-sys-color-secondary-container);", styles, StringComparison.Ordinal);
+
+        // On a phone the filter row's commands are one line swiped sideways (c-filters.css), with the weight to beat the
+        // section's own wrap (0,3,1).
+        Assert.Contains("html[data-commands] .filter-bar > .page-commands.page-commands { flex-basis: 100%; margin-left: 0; flex-wrap: nowrap; overflow-x: auto;", styles, StringComparison.Ordinal);
+
         // The narrow side menu's stacked buttons and its main command's icon are for the side menu: unscoped, they
         // reached the commands moved into the page.
         Assert.DoesNotContain(":is(.rail nav > a, .rail-act > summary,", styles, StringComparison.Ordinal);
