@@ -809,6 +809,7 @@ An agent is enrolled once on a machine, and then added to as many projects as yo
 ```
 parley enroll <folder> [--name <role>]           enrol a checkout on this machine, in no project.
                                                  --name says what it is called here
+       [--command <cmd>]                         which CLI starts it, Claude Code by default, agy for Antigravity
 parley enroll <folder> --into <project>          add it to a project, enrolling it first if it is
                                                  not, and start it once there
 parley enroll <folder> --into <project>          add it to a project this machine reaches only by

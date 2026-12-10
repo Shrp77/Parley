@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Threading.Channels;
+using Parley.Configuration;
 using Parley.Core;
 
 namespace Parley.Headless;
@@ -51,6 +52,7 @@ public sealed class ResidentAgent : IAsyncDisposable
     private const int DiagnosticsLimit = 4000;
 
     private readonly Process _process;
+    private readonly RunnerKind _kind;
     private readonly SemaphoreSlim _turnLock = new(1, 1);
     private readonly StringBuilder _diagnostics = new();
     private readonly Lock _diagnosticsLock = new();
@@ -103,11 +105,12 @@ public sealed class ResidentAgent : IAsyncDisposable
     private bool _outputEnded;
 
     private ResidentAgent(
-        AgentName name, string workspace, Process process, TimeProvider clock)
+        AgentName name, string workspace, Process process, RunnerKind kind, TimeProvider clock)
     {
         Name = name;
         Workspace = workspace;
         _process = process;
+        _kind = kind;
         _clock = clock;
 
         _noticePump = Task.Run(PumpNoticesAsync);
@@ -340,7 +343,7 @@ public sealed class ResidentAgent : IAsyncDisposable
                 ex);
         }
 
-        return new ResidentAgent(name, workspace, process, clock)
+        return new ResidentAgent(name, workspace, process, command.Kind, clock)
         {
             IssuedToken = environment is not null && environment.TryGetValue(Parley.Core.LaunchToken.Variable, out var token)
                 ? token
@@ -429,16 +432,7 @@ public sealed class ResidentAgent : IAsyncDisposable
                         PermissionDenials: 0, TimedOut: true, ProcessDied: false);
             }
 
-            var message = new JsonObject
-            {
-                ["type"] = "user",
-                ["message"] = new JsonObject
-                {
-                    ["role"] = "user",
-                    ["content"] = new JsonArray(
-                        new JsonObject { ["type"] = "text", ["text"] = text })
-                }
-            };
+            var message = BuildTurnMessage(text, _kind);
 
             // **The caller's cancel never interrupts the prompt half-way** (lens 1 run 129). Standard input flushes on
             // every write, so a cancel seen by the flush, or by the write's own flush on Windows, came after the line had
@@ -641,6 +635,27 @@ public sealed class ResidentAgent : IAsyncDisposable
         }
     }
 
+    private static JsonObject BuildTurnMessage(string text, RunnerKind kind) =>
+        kind == RunnerKind.Antigravity
+            ? new JsonObject
+            {
+                ["event"] = "user",
+                ["message"] = new JsonObject
+                {
+                    ["content"] = text,
+                },
+            }
+            : new JsonObject
+            {
+                ["type"] = "user",
+                ["message"] = new JsonObject
+                {
+                    ["role"] = "user",
+                    ["content"] = new JsonArray(
+                        new JsonObject { ["type"] = "text", ["text"] = text })
+                },
+            };
+
     /// <summary>Writes one line to the agent's standard input, whole.</summary>
     /// <param name="line">The line.</param>
     /// <returns>A task that completes when the line has gone.</returns>
@@ -753,7 +768,7 @@ public sealed class ResidentAgent : IAsyncDisposable
 
                 // A runner is free to write things that are not protocol events. Skipping is right:
                 // refusing would let one stray line end an otherwise healthy agent.
-                if (RunnerEvent.Read(line) is { } evt)
+                if (RunnerEvent.Read(line, _kind) is { } evt)
                 {
                     Take(evt);
                 }
@@ -1252,6 +1267,7 @@ public sealed class ResidentAgent : IAsyncDisposable
     {
         /// <summary>Reads one line.</summary>
         /// <param name="line">The line.</param>
+        /// <param name="kind">Which runner's stream protocol the line speaks.</param>
         /// <returns>The event, or null when the line is not a JSON object.</returns>
         /// <remarks>
         /// <para>
@@ -1270,7 +1286,10 @@ public sealed class ResidentAgent : IAsyncDisposable
         /// JSON at all is skipped as before.
         /// </para>
         /// </remarks>
-        internal static RunnerEvent? Read(string line)
+        internal static RunnerEvent? Read(string line, RunnerKind kind = RunnerKind.Claude) =>
+            kind == RunnerKind.Antigravity ? ReadAntigravity(line) : ReadClaude(line);
+
+        private static RunnerEvent? ReadClaude(string line)
         {
             try
             {
@@ -1330,6 +1349,156 @@ public sealed class ResidentAgent : IAsyncDisposable
             catch (Exception ex) when (ex is JsonException or ArgumentException or InvalidOperationException)
             {
                 return null;
+            }
+        }
+
+        private static RunnerEvent? ReadAntigravity(string line)
+        {
+            try
+            {
+                var reader = new Utf8JsonReader(
+                    Encoding.UTF8.GetBytes(line), new JsonReaderOptions { MaxDepth = int.MaxValue });
+
+                if (!reader.Read() || reader.TokenType != JsonTokenType.StartObject)
+                {
+                    return null;
+                }
+
+                string? eventName = null, sessionId = null, status = null, stopReason = null, resultText = null, origin = null;
+                bool? explicitError = null;
+                double cost = 0, turns = 0;
+                var denials = 0;
+
+                while (reader.Read() && reader.TokenType == JsonTokenType.PropertyName)
+                {
+                    var name = Name(ref reader);
+
+                    reader.Read();
+
+                    switch (name)
+                    {
+                        case "event": eventName = String(ref reader); break;
+                        case "conversation_id": sessionId ??= String(ref reader); break;
+                        case "origin": origin = Kind(ref reader); break;
+                        case "init" when reader.TokenType == JsonTokenType.StartObject:
+                            sessionId ??= ConversationIdIn(ref reader);
+                            break;
+                        case "result" when reader.TokenType == JsonTokenType.StartObject:
+                            ReadAntigravityResult(
+                                ref reader,
+                                ref sessionId,
+                                ref status,
+                                ref stopReason,
+                                ref resultText,
+                                ref explicitError,
+                                ref cost,
+                                ref turns,
+                                ref denials);
+                            break;
+                        case "result" when reader.TokenType == JsonTokenType.String:
+                            resultText ??= String(ref reader);
+                            break;
+                        case "error" when reader.TokenType == JsonTokenType.String:
+                            resultText ??= String(ref reader);
+                            explicitError ??= true;
+                            break;
+                    }
+
+                    reader.Skip();
+                }
+
+                if (reader.Read())
+                {
+                    return null;
+                }
+
+                return eventName switch
+                {
+                    "init" => new RunnerEvent(
+                        "system", "init", sessionId, IsError: false, StopReason: null,
+                        CostUsd: 0, ModelTurns: 0, PermissionDenials: 0, Result: null, OriginKind: origin),
+                    "result" => new RunnerEvent(
+                        "result",
+                        status,
+                        sessionId,
+                        explicitError ?? (status is not null && !string.Equals(status, "SUCCESS", StringComparison.OrdinalIgnoreCase)),
+                        stopReason ?? status,
+                        cost,
+                        (int)turns,
+                        denials,
+                        resultText,
+                        OriginKind: origin),
+                    _ => new RunnerEvent(
+                        eventName, null, sessionId, IsError: false, StopReason: null,
+                        CostUsd: 0, ModelTurns: 0, PermissionDenials: 0, Result: null, OriginKind: origin),
+                };
+            }
+            catch (Exception ex) when (ex is JsonException or ArgumentException or InvalidOperationException)
+            {
+                return null;
+            }
+        }
+
+        private static string? ConversationIdIn(ref Utf8JsonReader reader)
+        {
+            string? id = null;
+
+            while (reader.Read() && reader.TokenType == JsonTokenType.PropertyName)
+            {
+                var name = Name(ref reader);
+
+                reader.Read();
+
+                if (name == "conversation_id")
+                {
+                    id ??= String(ref reader);
+                }
+
+                reader.Skip();
+            }
+
+            return id;
+        }
+
+        private static void ReadAntigravityResult(
+            ref Utf8JsonReader reader,
+            ref string? sessionId,
+            ref string? status,
+            ref string? stopReason,
+            ref string? resultText,
+            ref bool? explicitError,
+            ref double cost,
+            ref double turns,
+            ref int denials)
+        {
+            while (reader.Read() && reader.TokenType == JsonTokenType.PropertyName)
+            {
+                var name = Name(ref reader);
+
+                reader.Read();
+
+                switch (name)
+                {
+                    case "conversation_id": sessionId ??= String(ref reader); break;
+                    case "status": status = String(ref reader); break;
+                    case "stop_reason": stopReason = String(ref reader); break;
+                    case "response": resultText = String(ref reader); break;
+                    case "error" when reader.TokenType == JsonTokenType.String:
+                        resultText ??= String(ref reader);
+                        explicitError ??= true;
+                        break;
+                    case "is_error" when reader.TokenType is JsonTokenType.True or JsonTokenType.False:
+                        explicitError = reader.TokenType == JsonTokenType.True;
+                        break;
+                    case "total_cost_usd": cost = Number(ref reader); break;
+                    case "num_turns": turns = Number(ref reader); break;
+                    case "permission_denials":
+                    case "denied_hints":
+                        denials += Count(ref reader);
+                        break;
+                }
+
+                reader.Skip();
             }
         }
 

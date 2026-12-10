@@ -80,6 +80,12 @@ public sealed record EnrollmentEntry(
     /// </para>
     /// </remarks>
     public string Note { get; init; } = string.Empty;
+
+    /// <summary>
+    /// The launch command to record in this machine's Agents registry (<c>claude</c>, <c>agy</c>, or custom), or
+    /// <see langword="null"/> to preserve an existing command or default to <c>claude</c>.
+    /// </summary>
+    public string? Command { get; init; }
 }
 
 /// <summary>
@@ -92,6 +98,10 @@ public sealed record EnrollmentEntry(
 /// <param name="Identity">
 /// Which agent this repository is: the one it already declared, or the one this enrolment mints for it.
 /// </param>
+/// <param name="ClientMcpConfiguration">
+/// New client-specific MCP configuration contents (such as <c>.agents/mcp_config.json</c> for Antigravity),
+/// or null when none is needed or it is already correct.
+/// </param>
 /// <remarks>
 /// <b><see cref="Identity"/> is reported rather than passed in, because the repository is where it lives.</b>
 /// A checkout that already carries one keeps it — that is what makes a move or a rename cost
@@ -103,4 +113,5 @@ public sealed record RepositoryPlan(
     string? LaunchConfiguration,
     string? Instructions,
     bool AddsNodeEntry,
-    AgentIdentity Identity = default);
+    AgentIdentity Identity = default,
+    string? ClientMcpConfiguration = null);

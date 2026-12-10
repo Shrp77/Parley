@@ -38,6 +38,7 @@ public static class EnrollCommand
     private const string RegistryRefused = "parley.registry-refused";
 
     private const string NameOption = "--name";
+    private const string CommandOption = "--command";
     private const string IntoOption = "--into";
     private const string LeaveOption = "--leave";
     private const string RenameOption = "--rename";
@@ -49,18 +50,20 @@ public static class EnrollCommand
     /// still lets these arrive. Each takes a value.
     /// </remarks>
     public static IReadOnlyCollection<string> OwnOptions { get; } =
-        [NameOption, IntoOption, LeaveOption, RenameOption, ForgetOption];
+        [NameOption, CommandOption, IntoOption, LeaveOption, RenameOption, ForgetOption];
 
     /// <summary>What <c>parley enroll</c> takes, as its usage says it.</summary>
     public const string Grammar =
-        "parley enroll <folder> [--name <role>]       enrol a checkout on this machine, in no project\n" +
-        "parley enroll <folder> --into <project>      include it in a project, enrolling it first if need be\n" +
+        "parley enroll <folder> [--name <role>] [--command <cmd>]\n" +
+        "                                             enrol a checkout on this machine, in no project\n" +
+        "parley enroll <folder> --into <project> [--command <cmd>]\n" +
+        "                                             include it in a project, enrolling it first if need be\n" +
         "              [--broker <address>]           one reached only by address, once its broker says it is that project\n" +
         "parley enroll <folder> --leave <project>     take this machine's agent out of one project\n" +
         "parley enroll --rename <folder> --name <role>  give it a new name here, from its next start\n" +
         "parley enroll --forget <folder>              remove it from this machine's registry; refused\n" +
         "                                             while it is still in a project\n" +
-        "parley enroll <folder of checkouts> [--into <project>] [--all|--none]\n" +
+        "parley enroll <folder of checkouts> [--into <project>] [--command <cmd>] [--all|--none]\n" +
         "                                             find the repositories in it and tick the ones to enrol\n" +
         "              [--describe]                   say what would change, and change nothing\n" +
         "parley enroll --move [--apply]               carry this machine's old launch entries into its registry:\n" +
@@ -138,6 +141,7 @@ public static class EnrollCommand
         var (folder, options) = parsed;
 
         options.TryGetValue(NameOption, out var name);
+        options.TryGetValue(CommandOption, out var command);
         options.TryGetValue(IntoOption, out var into);
         options.TryGetValue(LeaveOption, out var leave);
         options.TryGetValue(RenameOption, out var rename);
@@ -151,6 +155,7 @@ public static class EnrollCommand
                 || describe
                 || selectAll is not null
                 || broker is not null
+                || command is not null
                 || new[] { into, leave, rename, forget }.Any(act => act is not null)
                 || (name is not null && folder is null))
             {
@@ -186,11 +191,11 @@ public static class EnrollCommand
 
         if ((leave ?? rename ?? forget) is not null)
         {
-            if (describe || selectAll is not null)
+            if (describe || selectAll is not null || command is not null)
             {
                 await error.WriteLineAsync(
-                    "--describe, --all and --none go with enrolling, and change nothing about --leave, --rename or "
-                    + "--forget.").ConfigureAwait(false);
+                    "--describe, --all, --none and --command go with enrolling, and change nothing about --leave, "
+                    + "--rename or --forget.").ConfigureAwait(false);
 
                 return Usage;
             }
@@ -228,7 +233,7 @@ public static class EnrollCommand
             }
 
             return await EnrollAsync(
-                    folder, name, selectAll, describe, nodeConfig, output, error,
+                    folder, name, command, selectAll, describe, nodeConfig, output, error,
                     reached, manifestPath, cancellationToken, byAddress: reached.Endpoint)
                 .ConfigureAwait(false);
         }
@@ -242,7 +247,7 @@ public static class EnrollCommand
         }
 
         return await EnrollAsync(
-                folder, name, selectAll, describe, nodeConfig, output, error,
+                folder, name, command, selectAll, describe, nodeConfig, output, error,
                 project, manifestPath, cancellationToken)
             .ConfigureAwait(false);
     }
@@ -373,6 +378,7 @@ public static class EnrollCommand
     /// </summary>
     /// <param name="folder">A checkout, or the directory holding several.</param>
     /// <param name="name">The name to enrol one checkout under, or null for the one it has or one from its folder.</param>
+    /// <param name="command">The launch command to record for the enrolment, or null to keep the one held or the default.</param>
     /// <param name="selectAll">True for all, false for none, null to offer a picker.</param>
     /// <param name="describe">Report what would be configured and change nothing.</param>
     /// <param name="nodeConfig">This machine's registry, as the entry point resolved it.</param>
@@ -390,6 +396,7 @@ public static class EnrollCommand
     private static async Task<int> EnrollAsync(
         string folder,
         string? name,
+        string? command,
         bool? selectAll,
         bool describe,
         Resolved nodeConfig,
@@ -422,7 +429,7 @@ public static class EnrollCommand
 
             var found = Row(folder, RegistryNames(registryPath));
 
-            var one = (name is null ? found : found with { Agent = name }) with { Enroll = true };
+            var one = (name is null ? found : found with { Agent = name }) with { Enroll = true, Command = command };
 
             return await ConfigureAsync(
                 [one], source: folder, write: !describe, nodeConfig, output, error,
@@ -462,6 +469,11 @@ public static class EnrollCommand
                 $"No repositories chosen under {folder}. Nothing was configured.").ConfigureAwait(false);
 
             return Config;
+        }
+
+        if (command is not null)
+        {
+            chosen = [.. chosen.Select(e => e.Enroll ? e with { Command = command } : e)];
         }
 
         return await ConfigureAsync(
@@ -1273,7 +1285,6 @@ public static class EnrollCommand
         {
             cancellationToken.ThrowIfCancellationRequested();
 
-            var instructionsPath = InstructionsFile(entry.Workspace);
             var launchPath = Path.Combine(entry.Workspace, ".mcp.json");
 
             RepositoryPlan plan;
@@ -1283,10 +1294,13 @@ public static class EnrollCommand
             // The instructions are read by whoever holds them: reading at the top of the loop and writing
             // at the bottom would lose an update to the file that is entirely somebody's own prose. The
             // decision receives what was read under the hold that writes it.
-            RepositoryPlan Decide(string? launch, string? instructions)
+            RepositoryPlan Decide(string? launch, string? instructions, string? clientMcp)
             {
                 var identity = EnrollmentPlan.IdentityIn(launch);
                 var held = identity.Known ? listed[identity.ToString()] as JsonObject : null;
+                var nodeCmd = held?["command"] is JsonValue heldCmd && heldCmd.TryGetValue<string>(out var heldCmdText)
+                    ? heldCmdText
+                    : null;
 
                 var decided = EnrollmentPlan.Describe(
                     entry,
@@ -1295,12 +1309,15 @@ public static class EnrollCommand
                     held is not null,
                     nodeWorkspace: held?["workspace"] is JsonValue where && where.TryGetValue<string>(out var path)
                         ? path
-                        : null);
+                        : null,
+                    clientMcpConfiguration: clientMcp,
+                    includeClientMcpConfig: AgentRunner.IsAntigravityCommand(entry.Command ?? nodeCmd),
+                    nodeCommand: nodeCmd);
 
                 // Asked here, once the repository has said which agent it is and before either file is written, so a
                 // refused name leaves the repository as it was and the run stops saying why.
                 if ((AgentsRegistry.EnrolRefusal(
-                            listed, decided.Identity, entry.Agent, LaunchConfiguration.NamesProjects(launch))
+                            listed, decided.Identity, entry.Agent, LaunchConfiguration.NamesProjects(launch), entry.Command)
                         ?? (project is null ? null : AgentsRegistry.IncludeRefusal(listed, decided.Identity, project.Name)))
                     is { } refused)
                 {
@@ -1312,25 +1329,65 @@ public static class EnrollCommand
 
             try
             {
+                // The launch configuration is read here, in the guard, so an oversized or held file is refused
+                // rather than leaking. Its identity says which agent this repository already is, and that
+                // decides whether the agent's client keeps an MCP file of its own and which instructions file
+                // is its own — both branches need both before they can act.
+                var (existingRead, existingLaunchText) = LocalOpen.ReadText(launchPath, json: true);
+                var existingIdentity = EnrollmentPlan.IdentityIn(existingLaunchText);
+                var existingHeld = existingIdentity.Known ? listed[existingIdentity.ToString()] as JsonObject : null;
+                var existingNodeCommand = existingHeld?["command"] is JsonValue cmdVal && cmdVal.TryGetValue<string>(out var cmdText)
+                    ? cmdText
+                    : null;
+                var effectiveCommand = entry.Command ?? existingNodeCommand;
+                var includeClientMcp = AgentRunner.IsAntigravityCommand(effectiveCommand);
+                var instructionsPath = InstructionsFile(entry.Workspace, effectiveCommand);
+
                 // Deciding and writing happen under one hold when this is going to write. Reporting
                 // happens afterwards, so the notes describe what was done rather than what was going
                 // to be.
                 if (write)
                 {
                     (plan, wrote, said) = await Enrolment
-                        .WriteAsync(Decide, entry.Workspace, instructionsPath, cancellationToken)
+                        .WriteAsync(Decide, entry.Workspace, instructionsPath, includeClientMcp, cancellationToken)
                         .ConfigureAwait(false);
                 }
                 else
                 {
-                    // `plan` writes nothing, so both files are read plainly here. Walked first, as every read of a
-                    // repository's files is (lens 2 run 126).
-                    var (launchRead, launchText) = LocalOpen.ReadText(launchPath, json: true);
-
-                    if (launchRead is LocalOpenStatus.OffThisMachine or LocalOpenStatus.Changed)
+                    // `plan` writes nothing, so both files are read plainly here, and the launch configuration
+                    // was walked first, as every read of a repository's files is (lens 2 run 126).
+                    if (existingRead is LocalOpenStatus.OffThisMachine or LocalOpenStatus.Changed)
                     {
                         throw new InvalidDataException(
                             $"{launchPath} leads to another machine, and Parley does not look up a path there");
+                    }
+
+                    string? clientMcpText = null;
+
+                    if (includeClientMcp)
+                    {
+                        var clientMcpPath = Enrolment.ClientMcpPath(entry.Workspace);
+                        var clientFolder = Path.GetDirectoryName(clientMcpPath)!;
+                        var folderStatus = LocalOpen.Folder(clientFolder);
+
+                        if (folderStatus is LocalOpenStatus.OffThisMachine or LocalOpenStatus.Changed or LocalOpenStatus.Unreadable)
+                        {
+                            throw new InvalidDataException(
+                                $"{clientFolder} leads to another machine or is a link Parley does not follow");
+                        }
+
+                        if (folderStatus == LocalOpenStatus.Opened)
+                        {
+                            var (clientRead, readClientText) = LocalOpen.ReadText(clientMcpPath, json: true);
+
+                            if (clientRead is LocalOpenStatus.OffThisMachine or LocalOpenStatus.Changed)
+                            {
+                                throw new InvalidDataException(
+                                    $"{clientMcpPath} leads to another machine, and Parley does not look up a path there");
+                            }
+
+                            clientMcpText = readClientText;
+                        }
                     }
 
                     // The instructions file is decided as the write decides it: a link is left alone with the
@@ -1338,12 +1395,13 @@ public static class EnrollCommand
                     var declined = Enrolment.InstructionsDeclined(instructionsPath);
 
                     plan = Decide(
-                        launchText,
+                        existingLaunchText,
                         declined is not null
                             ? await Enrolment.DeclinedTextAsync(declined, instructionsPath, cancellationToken)
                                 .ConfigureAwait(false)
                             // Prose of any length, so not bounded as the JSON beside it is (lens 3 run 147).
-                            : LocalOpen.ReadText(instructionsPath, json: false).Text);
+                            : LocalOpen.ReadText(instructionsPath, json: false).Text,
+                        clientMcpText);
 
                     if (declined is not null && plan.Instructions is not null)
                     {
@@ -1439,7 +1497,7 @@ public static class EnrollCommand
             var before = listed.ToJsonString();
 
             // The plan refused a file that names projects (EnrollmentPlan.Describe), so this checkout's names none.
-            if (AgentsRegistry.Enrol(listed, plan.Identity, entry.Agent, entry.Workspace, launchNamesProjects: false)
+            if (AgentsRegistry.Enrol(listed, plan.Identity, entry.Agent, entry.Workspace, launchNamesProjects: false, entry.Command)
                 is { } late)
             {
                 throw new InvalidOperationException($"{entry.Agent}: {late}");
@@ -1564,7 +1622,7 @@ public static class EnrollCommand
                 // Tried as a new agent: the write itself refuses the file in its own words.
             }
 
-            _ = AgentsRegistry.Enrol(agents, identity, entry.Agent, entry.Workspace, launchNamesProjects: false);
+            _ = AgentsRegistry.Enrol(agents, identity, entry.Agent, entry.Workspace, launchNamesProjects: false, entry.Command);
 
             if (project is not null && AgentsRegistry.Include(agents, identity, project.Name, byAddress)
                 && entry.Owns is { Length: > 0 } owns)
@@ -1924,10 +1982,18 @@ public static class EnrollCommand
     /// a different hat.
     /// </remarks>
     /// <param name="workspace">The repository.</param>
+    /// <param name="command">
+    /// Optional launch command from enrolment or the registry, used to prefer <c>GEMINI.md</c>/<c>AGENTS.md</c>
+    /// for Antigravity rather than <c>CLAUDE.md</c>.
+    /// </param>
     /// <returns>The file the peers frame goes into.</returns>
-    public static string InstructionsFile(string workspace)
+    public static string InstructionsFile(string workspace, string? command = null)
     {
-        foreach (var name in (string[])["CLAUDE.md", "AGENTS.md"])
+        string[] candidates = AgentRunner.IsAntigravityCommand(command)
+            ? ["GEMINI.md", "AGENTS.md"]
+            : ["CLAUDE.md", "AGENTS.md"];
+
+        foreach (var name in candidates)
         {
             var candidate = Path.Combine(workspace, name);
 
@@ -1939,7 +2005,7 @@ public static class EnrollCommand
             }
         }
 
-        return Path.Combine(workspace, "CLAUDE.md");
+        return Path.Combine(workspace, candidates[0]);
     }
 
     // A refusal's reason as one sentence. Some reasons end in a period and some do not, and a period added to every

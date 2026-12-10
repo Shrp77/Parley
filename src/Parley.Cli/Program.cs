@@ -110,9 +110,10 @@ const string Help = """
                                                        unreadable registry stops it at the start
 
       parley enroll <folder> [--name <role>]           enrol a checkout on this machine, in no
-                                                       project; --name says what it is called here
+                             [--command <cmd>]         project; --name says what it is called here,
+                                                       and --command picks its runner (default: claude)
       parley enroll <folder> --into <project>          include it in a project, enrolling it first
-                                                       if it is not, and start it once there
+                             [--command <cmd>]         if it is not, and start it once there
       parley enroll <folder> --into <project>          include it in a project this machine reaches
                     --broker <address>                 only by address, once that broker says it
                                                        serves that project

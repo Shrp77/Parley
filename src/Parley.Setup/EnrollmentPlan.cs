@@ -278,6 +278,18 @@ public static class EnrollmentPlan
             {
                 problems.Add($"{where}: owns {wrong}");
             }
+
+            if (entry.Command is { } command)
+            {
+                if (string.IsNullOrWhiteSpace(command))
+                {
+                    problems.Add($"{where}: command must not be blank");
+                }
+                else if (command.Any(char.IsControl))
+                {
+                    problems.Add($"{where}: command cannot contain control characters");
+                }
+            }
         }
 
         return problems;
@@ -298,6 +310,16 @@ public static class EnrollmentPlan
     /// </param>
     /// <param name="identity">
     /// The identity to write when the repository declares none, or the default to mint one here.
+    /// </param>
+    /// <param name="clientMcpConfiguration">
+    /// Current contents of the runner-specific MCP configuration (such as <c>.agents/mcp_config.json</c> for
+    /// Antigravity), or null when absent.
+    /// </param>
+    /// <param name="includeClientMcpConfig">
+    /// Whether to ensure the runner-specific MCP configuration holds a plain <c>parley</c> entry.
+    /// </param>
+    /// <param name="nodeCommand">
+    /// The command currently recorded for this agent in <c>node.json</c>, or null when absent.
     /// </param>
     /// <returns>What would change, and the contents that would be written.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="entry"/> is null.</exception>
@@ -325,7 +347,10 @@ public static class EnrollmentPlan
         string? instructions,
         bool nodeAlreadyLists,
         string? nodeWorkspace = null,
-        AgentIdentity identity = default)
+        AgentIdentity identity = default,
+        string? clientMcpConfiguration = null,
+        bool includeClientMcpConfig = false,
+        string? nodeCommand = null)
     {
         ArgumentNullException.ThrowIfNull(entry);
 
@@ -468,6 +493,13 @@ public static class EnrollmentPlan
             notes.Add("instructions: append the peers frame");
         }
 
+        string? clientMcpOutput = null;
+
+        if (includeClientMcpConfig)
+        {
+            clientMcpOutput = DescribeClientMcp(clientMcpConfiguration, notes);
+        }
+
         // A line that names a different directory is rewritten. The registry is the file a node reads
         // to decide *where* to start an agent, so a stale directory would start the agent against
         // nothing or somebody else's checkout.
@@ -475,14 +507,21 @@ public static class EnrollmentPlan
             && nodeWorkspace is { Length: > 0 }
             && !LocalFolder.Same(nodeWorkspace, entry.Workspace);
 
-        var addsNode = entry.Unattended && (!nodeAlreadyLists || stale);
+        var commandChanged = nodeAlreadyLists
+            && entry.Command is { Length: > 0 } wantedCommand
+            && !string.Equals(wantedCommand.Trim(), nodeCommand, StringComparison.Ordinal);
+
+        var addsNode = entry.Unattended && (!nodeAlreadyLists || stale || commandChanged);
 
         if (entry.Unattended)
         {
             notes.Add(
                 stale ? $"node.json: update, it records {Quoting.Flat(nodeWorkspace)}"
+                : commandChanged ? $"node.json: set command to {Quoting.Flat(entry.Command!.Trim())}"
                 : nodeAlreadyLists ? "node.json: already listed"
-                : "node.json: add (consent to run unattended)");
+                : entry.Command is { Length: > 0 } chosenCommand
+                    ? $"node.json: add (consent to run unattended, command: {Quoting.Flat(chosenCommand.Trim())})"
+                    : "node.json: add (consent to run unattended)");
         }
         else if (stale)
         {
@@ -493,7 +532,78 @@ public static class EnrollmentPlan
                 + "not this repository");
         }
 
-        return new RepositoryPlan(notes, launchOutput, instructionsOutput, addsNode, chosen);
+        return new RepositoryPlan(notes, launchOutput, instructionsOutput, addsNode, chosen, clientMcpOutput);
+    }
+
+    private static string? DescribeClientMcp(string? clientMcpConfiguration, List<string> notes)
+    {
+        var label = AgentRunner.AntigravityMcpRelativePath.Replace('\\', '/');
+        var parsed = clientMcpConfiguration is null ? null : StrictJson.Parse(clientMcpConfiguration);
+
+        if (parsed is not null and not JsonObject)
+        {
+            throw new InvalidDataException($"{label} is not a JSON object");
+        }
+
+        var root = parsed?.AsObject() ?? [];
+
+        if (root["mcpServers"] is not null and not JsonObject)
+        {
+            throw new InvalidDataException($"\"mcpServers\" in {label} is not an object");
+        }
+
+        if (root["mcpServers"] is not JsonObject servers)
+        {
+            servers = [];
+            root["mcpServers"] = servers;
+        }
+
+        var entries = LaunchEntries.Read(servers);
+        var existing = entries.FirstOrDefault(
+            found => string.Equals(found.Key, LaunchConfiguration.EntryKey, StringComparison.Ordinal));
+
+        if (servers.ContainsKey(LaunchConfiguration.EntryKey) && existing is not { Ours: true })
+        {
+            throw new InvalidDataException(
+                $"there is already a server called '{LaunchConfiguration.EntryKey}' in {label} that this did not write. Rename it or remove it first; enrolling would replace it");
+        }
+
+        var runsTheAdapter = existing is not null && RunsOnlyTheAdapter(servers[LaunchConfiguration.EntryKey]);
+
+        if (runsTheAdapter)
+        {
+            notes.Add($"{label}: already correct");
+            return null;
+        }
+
+        if (existing is not null && RefusedSettings(servers[LaunchConfiguration.EntryKey]) is { } refused)
+        {
+            var tidied = new JsonObject { ["command"] = AdapterCommand };
+
+            if (refused.Responder is { } responder)
+            {
+                var kept = new JsonObject { [refused.ResponderName!] = responder };
+
+                tidied.Add("env", kept);
+            }
+
+            servers[LaunchConfiguration.EntryKey] = tidied;
+            notes.Add($"{label}: take {string.Join(", ", refused.Names)} out of the {LaunchConfiguration.EntryKey} entry");
+        }
+        else
+        {
+            var others = servers.Count(pair => !string.Equals(pair.Key, LaunchConfiguration.EntryKey, StringComparison.Ordinal));
+            var plain = new JsonObject { ["command"] = AdapterCommand };
+
+            servers[LaunchConfiguration.EntryKey] = plain;
+            notes.Add(
+                (existing is null
+                    ? $"{label}: create the {LaunchConfiguration.EntryKey} entry"
+                    : $"{label}: replace the {LaunchConfiguration.EntryKey} entry, which started something besides the adapter")
+                + (others > 0 ? $", leaving {others} other server(s)" : string.Empty));
+        }
+
+        return root.ToJsonString(SerialisationOptions.Indented) + "\n";
     }
 
     /// <summary>Whether an entry starts the adapter and nothing else, with no setting but the responder.</summary>

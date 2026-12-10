@@ -175,6 +175,7 @@ set a machine up:
 
 ```
 parley enroll <folder> [--name <role>]           enrol a repository on this machine, in no project
+       [--command <cmd>]                         which CLI starts it (Claude Code by default, agy for Antigravity)
 parley enroll <folder> --into <project>          add it to a project (enrols it first if needed)
        [--broker <address>]                      a project this machine reaches only by address
 parley enroll <folder> --leave <project>         take it out of one project; its others stay

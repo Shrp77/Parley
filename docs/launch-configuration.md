@@ -221,6 +221,7 @@ Run that once for each project the agent should be in on that machine.
 
 ```text
 parley enroll <folder> [--name <role>]           enrol a checkout on this machine, in no project
+       [--command <cmd>]                         which CLI starts it, Claude Code by default, agy for Antigravity
 parley enroll <folder> --into <project>          include it in a project, enrolling it first if need be
 parley enroll <folder> --leave <project>         take this machine's agent out of one project
 parley enroll --rename <folder> --name <role>    give it a new name here, from its next start

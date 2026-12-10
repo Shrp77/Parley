@@ -21,6 +21,10 @@ which is why they can all happen before any restart. What it does not do is the 
 cannot be batched: the `owns` line, which each agent is asked for once it is running, and
 `/parley:write-peers`, which needs a live session per repository.
 
+When the repositories are Antigravity agents, add `--command agy` to the enrolment so each one's peers
+frame goes into `GEMINI.md` (or `AGENTS.md`) and its plain `parley` entry also lands in Antigravity's
+own MCP settings (`.agents/mcp_config.json`); without it, the peers frame would go into `CLAUDE.md`.
+
 It is a verb on the `parley` command rather than a script beside this file, because .NET is the
 only runtime a deployment is guaranteed to have - nothing is an agent without `parley-mcp` on
 PATH, and that arrives through `dotnet tool install`. The `parley_waiting` hook is Python and is

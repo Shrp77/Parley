@@ -48,6 +48,12 @@ public static class Enrolment
     /// <returns>The path, whether or not anything is there.</returns>
     public static string LaunchPath(string workspace) => Path.Combine(workspace, LaunchFile);
 
+    /// <summary>The Antigravity workspace MCP configuration inside a repository.</summary>
+    /// <param name="workspace">The repository directory.</param>
+    /// <returns>The path, whether or not anything is there.</returns>
+    internal static string ClientMcpPath(string workspace) =>
+        Path.Combine(workspace, AgentRunner.AntigravityMcpRelativePath);
+
     /// <summary>
     /// Writes what a plan decided, and says which files changed.
     /// </summary>
@@ -77,7 +83,7 @@ public static class Enrolment
     /// project reads on every turn.
     /// </para>
     /// </remarks>
-    public static async Task<(RepositoryPlan Plan, IReadOnlyList<string> Written, IReadOnlyList<string> Said)> WriteAsync(
+    public static Task<(RepositoryPlan Plan, IReadOnlyList<string> Written, IReadOnlyList<string> Said)> WriteAsync(
         Func<string?, string?, RepositoryPlan> decide,
         string workspace,
         string instructionsPath,
@@ -85,9 +91,30 @@ public static class Enrolment
     {
         ArgumentNullException.ThrowIfNull(decide);
 
+        return WriteAsync(
+            (launch, instructions, _) => decide(launch, instructions),
+            workspace,
+            instructionsPath,
+            readClientMcp: false,
+            cancellationToken);
+    }
+
+    /// <summary>
+    /// Writes what a plan decided, including optional client-specific MCP configuration, and says which files changed.
+    /// </summary>
+    internal static async Task<(RepositoryPlan Plan, IReadOnlyList<string> Written, IReadOnlyList<string> Said)> WriteAsync(
+        Func<string?, string?, string?, RepositoryPlan> decide,
+        string workspace,
+        string instructionsPath,
+        bool readClientMcp,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(decide);
+
         var written = new List<string>();
         var said = new List<string>();
         RepositoryPlan plan;
+        var clientMcpPath = ClientMcpPath(workspace);
 
         // The launch configuration is held across the decision and the write, for the reason
         // AddAsync holds it: reading it, deciding, and writing it back without exclusion is a lost
@@ -100,6 +127,9 @@ public static class Enrolment
                 .ConfigureAwait(false);
 
             using (notes)
+            using (var clientHeld = readClientMcp
+                ? await HoldInCheckedFolderAsync(clientMcpPath, cancellationToken).ConfigureAwait(false)
+                : null)
             {
                 var mark = notes is not null && HeldHasByteOrderMark(notes);
 
@@ -108,7 +138,8 @@ public static class Enrolment
                     notes is null
                         ? await DeclinedTextAsync(declined, instructionsPath, cancellationToken)
                             .ConfigureAwait(false)
-                        : await ReadHeldProseAsync(notes, cancellationToken).ConfigureAwait(false));
+                        : await ReadHeldProseAsync(notes, cancellationToken).ConfigureAwait(false),
+                    clientHeld is null ? null : await ReadHeldAsync(clientHeld, cancellationToken).ConfigureAwait(false));
 
                 if (plan.LaunchConfiguration is { } launch)
                 {
@@ -116,6 +147,13 @@ public static class Enrolment
 
                     await OverwriteHeldAsync(held, path, launch, cancellationToken).ConfigureAwait(false);
                     written.Add(path);
+                }
+
+                if (plan.ClientMcpConfiguration is { } clientMcp)
+                {
+                    EnsureCheckedFolder(Path.GetDirectoryName(clientMcpPath)!);
+                    await OverwriteHeldAsync(clientHeld, clientMcpPath, clientMcp, cancellationToken).ConfigureAwait(false);
+                    written.Add(clientMcpPath);
                 }
 
                 if (plan.Instructions is { } instructions)
@@ -140,6 +178,39 @@ public static class Enrolment
         }
 
         return (plan, written, said);
+    }
+
+    private static async Task<FileStream?> HoldInCheckedFolderAsync(string path, CancellationToken cancellationToken)
+    {
+        var folder = Path.GetDirectoryName(path)!;
+
+        return LocalOpen.Folder(folder) switch
+        {
+            LocalOpenStatus.Opened => await HoldAsync(path, cancellationToken).ConfigureAwait(false),
+            LocalOpenStatus.Missing => null,
+            LocalOpenStatus.OffThisMachine => throw new InvalidDataException(
+                $"{folder} leads to another machine, and Parley does not look up a path there."),
+            _ => throw new InvalidDataException(
+                $"{folder} is a link or is not a folder Parley can write into safely."),
+        };
+    }
+
+    private static void EnsureCheckedFolder(string folder)
+    {
+        switch (LocalOpen.Folder(folder))
+        {
+            case LocalOpenStatus.Opened:
+                break;
+            case LocalOpenStatus.Missing:
+                _ = Directory.CreateDirectory(folder);
+                break;
+            case LocalOpenStatus.OffThisMachine:
+                throw new InvalidDataException(
+                    $"{folder} leads to another machine, and Parley does not look up a path there.");
+            default:
+                throw new InvalidDataException(
+                    $"{folder} is a link or is not a folder Parley can write into safely.");
+        }
     }
 
     /// <summary>Turns a failure arriving after files have changed into one that says which.</summary>
@@ -857,7 +928,7 @@ public static class Enrolment
 
                     // Before any file is written, so a refused name leaves the repository as it was.
                     if ((AgentsRegistry.EnrolRefusal(
-                                agents, identity, entry.Agent, LaunchConfiguration.NamesProjects(declared))
+                                agents, identity, entry.Agent, LaunchConfiguration.NamesProjects(declared), entry.Command)
                             ?? AgentsRegistry.IncludeRefusal(agents, identity, ProjectName.Create(project))) is { } refused)
                     {
                         throw new InvalidDataException($"{entry.Workspace}: {refused}");
@@ -870,7 +941,7 @@ public static class Enrolment
                     var trial = (JsonObject)catalogue.DeepClone();
                     var trialAgents = AgentsOf(trial, catalogueFile);
 
-                    _ = AgentsRegistry.Enrol(trialAgents, identity, entry.Agent, entry.Workspace, launchNamesProjects: false);
+                    _ = AgentsRegistry.Enrol(trialAgents, identity, entry.Agent, entry.Workspace, launchNamesProjects: false, entry.Command);
 
                     if (AgentsRegistry.Include(trialAgents, identity, ProjectName.Create(project)) && entry.Owns is { Length: > 0 } line)
                     {
@@ -893,6 +964,18 @@ public static class Enrolment
                             + "an agent here with nobody watching");
                     }
 
+                    var existingCommand = agents[key] is JsonObject existingEntry
+                        && existingEntry["command"] is System.Text.Json.Nodes.JsonValue cmdValue
+                        && cmdValue.TryGetValue<string>(out var cmdText)
+                            ? cmdText
+                            : null;
+                    var includeClientMcp = AgentRunner.IsAntigravityCommand(entry.Command ?? existingCommand);
+                    var clientMcpPath = ClientMcpPath(entry.Workspace);
+
+                    using var clientHeld = includeClientMcp
+                        ? await HoldInCheckedFolderAsync(clientMcpPath, cancellationToken).ConfigureAwait(false)
+                        : null;
+
                     plan = EnrollmentPlan.Describe(
                         entry,
                         declared,
@@ -902,12 +985,22 @@ public static class Enrolment
                             : await ReadHeldProseAsync(notes, cancellationToken).ConfigureAwait(false),
                         agents.ContainsKey(key),
                         listed,
-                        identity);
+                        identity,
+                        clientHeld is null ? null : await ReadHeldAsync(clientHeld, cancellationToken).ConfigureAwait(false),
+                        includeClientMcp,
+                        existingCommand);
 
                     if (plan.LaunchConfiguration is { } text)
                     {
                         await OverwriteHeldAsync(launch, launchPath, text, cancellationToken).ConfigureAwait(false);
                         written.Add(launchPath);
+                    }
+
+                    if (plan.ClientMcpConfiguration is { } clientMcp)
+                    {
+                        EnsureCheckedFolder(Path.GetDirectoryName(clientMcpPath)!);
+                        await OverwriteHeldAsync(clientHeld, clientMcpPath, clientMcp, cancellationToken).ConfigureAwait(false);
+                        written.Add(clientMcpPath);
                     }
 
                     if (plan.Instructions is { } appended)
@@ -938,7 +1031,7 @@ public static class Enrolment
 
             // Asked before the files were written, under the same hold, so this refuses only if that check and this one
             // came to disagree. The plan refused a file that names projects, so the one written names none.
-            if (AgentsRegistry.Enrol(agents, plan.Identity, entry.Agent, entry.Workspace, launchNamesProjects: false)
+            if (AgentsRegistry.Enrol(agents, plan.Identity, entry.Agent, entry.Workspace, launchNamesProjects: false, entry.Command)
                 is { } late)
             {
                 throw new InvalidDataException($"{entry.Workspace}: {late}");

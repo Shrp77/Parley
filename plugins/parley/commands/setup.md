@@ -116,6 +116,11 @@ Enrolling:
 - writes the peers frame into `CLAUDE.md` (or `AGENTS.md` if that is what the project uses) when
   the file has no `## Peers` section. An existing section is left exactly as found.
 
+When the peer is not Claude Code but Antigravity, add `--command agy` to the enrolment. The peers
+frame then goes into `GEMINI.md` (or `AGENTS.md`) rather than `CLAUDE.md`, and the plain `parley`
+entry is also written into Antigravity's own MCP settings (`.agents/mcp_config.json`), where it reads
+its servers. The registry records that launch command, so later starts use Antigravity too.
+
 To add it to another project later, run `parley enroll <folder> --into <other project>`. It asks for
 nothing the registry already holds. `parley enroll <folder> --leave <project>` takes it out of one
 project and leaves its others alone. `parley enroll --forget <folder>` takes it out of this
