@@ -137,7 +137,11 @@ public sealed class NodesService : Wire.Nodes.NodesBase
                         ended.ProcessDied,
                         Math.Max(0, ended.PermissionDenials),
                         double.IsFinite(ended.CostUsd) ? Math.Max(0, ended.CostUsd) : 0,
-                        Math.Max(0, ended.ModelTurns)),
+                        Math.Max(0, ended.ModelTurns),
+                        ended.Clean || ended.RunnerProblem is not { } problem || Conversions.In(problem.Kind) is not { } kind
+                            ? null
+                            : RunnerProblem.Create(
+                                kind, problem.Message, Timestamp(problem.ResetsUtc), _runtime.Clock.GetUtcNow())),
                     context.CancellationToken).ConfigureAwait(false);
                 break;
 

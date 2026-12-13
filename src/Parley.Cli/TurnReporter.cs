@@ -191,6 +191,19 @@ internal sealed class TurnReporter(Wire.Nodes.NodesClient nodes, string machine,
             stillTrue);
     }
 
+    private static Wire.RunnerProblem Said(Parley.Core.RunnerProblem problem) => new()
+    {
+        Kind = problem.Kind switch
+        {
+            Parley.Core.RunnerProblemKind.SignedOut => Wire.RunnerProblemKind.SignedOut,
+            Parley.Core.RunnerProblemKind.OutOfCredit => Wire.RunnerProblemKind.OutOfCredit,
+            Parley.Core.RunnerProblemKind.UsageLimit => Wire.RunnerProblemKind.UsageLimit,
+            _ => Wire.RunnerProblemKind.Unspecified,
+        },
+        Message = problem.Message,
+        ResetsUtc = problem.Resets is { } resets ? Stamp(resets) : string.Empty,
+    };
+
     private Task ReportEndAsync(Parley.Core.AgentName agent, DateTimeOffset started, TurnOutcome? outcome) =>
         SendAsync(new Wire.TurnReport
         {
@@ -206,6 +219,7 @@ internal sealed class TurnReporter(Wire.Nodes.NodesClient nodes, string machine,
                 PermissionDenials = outcome?.PermissionDenials ?? 0,
                 CostUsd = outcome?.CostUsd ?? 0,
                 ModelTurns = outcome?.ModelTurns ?? 0,
+                RunnerProblem = outcome?.Problem is { } problem ? Said(problem) : null,
             },
         });
 

@@ -1,6 +1,6 @@
 ﻿# Parley Protocol Specification
 
-**Version:** 0.26
+**Version:** 0.27
 **Status:** Unstable. Breaking changes expected before 1.0.
 **License:** Apache-2.0
 
@@ -4448,8 +4448,25 @@ A turn is reported as beginning when the agent takes it, not when it is asked fo
 another is running waits for it, and a start reported at the asking would put the end, which is the start plus
 the time the turn ran, before the work that turn picked up.
 
-**Nothing here reaches an agent.** How another agent's turns went, what they cost and what they were
-refused is the operator's view (§10.2's `registry()` and `flags()`), never `agents()` (§10.1). And a
+**A runner that cannot take turns at all says why, and the node reports it with the turn's end.** Such a turn ends
+like any other failed one, so an agent whose runner had nobody signed in read as idle with work waiting on it, for as
+long as nobody looked. Three reasons are told apart, because each stops every turn until something outside Parley
+changes: the runner is *signed out*, its account is *out of credit*, or it reached a *usage limit*, with when the
+limit resets where the runner said so. The runner's own message travels with it, held to one neutralised line of at
+most 200 characters by the node and again by the broker.
+
+- **The reason is read from the runner's own error, never from words.** Claude Code puts an `error` on the line it writes
+  in place of a model's (`authentication_failed`, `billing_error`, `rate_limit`), which nothing a model writes can set. It
+  counts only when it was the last thing said for the turn and the turn's result is an error: one the runner got past, a
+  sub-agent's, or one the node does not know leaves an ordinary failed turn. An agent's reply that talks about signing in
+  is a reply (§13).
+- **The broker holds it in memory with the node that said it**, like a running turn, and gives it on the registry row with
+  when it first heard it. A turn that ends cleanly clears it. One that fails some other way says nothing about the cause
+  and leaves it. The latest turn's word is the one held, so an earlier turn's report landing late changes nothing. The node
+  leaving takes it along, and it is read only where the agent's turns are reported at all.
+
+**Nothing here reaches an agent.** How another agent's turns went, what they cost, what they were
+refused and why its runner cannot take them is the operator's view (§10.2's `registry()` and `flags()`), never `agents()` (§10.1). And a
 failed report never fails the turn it describes: the node notes it and carries on.
 
 ### 11.7 A node says which processes it started
@@ -5592,7 +5609,7 @@ decided is removed and its number is not reused, so the list has gaps.
 
 ## 18. Protocol version
 
-The protocol version is **0.26** and the storage schema version is **13**.
+The protocol version is **0.27** and the storage schema version is **13**.
 
 The version is `major.minor` and has no patch level, because a protocol change is either visible
 across the boundary or is not a protocol change at all. **While the major is zero, the minor

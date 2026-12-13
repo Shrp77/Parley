@@ -10,7 +10,7 @@ Read `SPEC.md` before changing protocol behaviour. Open design questions live in
 
 ## State
 
-- Version 0.70.13, protocol 0.26, schema 13. Nothing has been released, but **live stores hold work
+- Version 0.71.0, protocol 0.27, schema 13. Nothing has been released, but **live stores hold work
   in flight and are kept**: schema 1 is fixed (`SchemaOneIsFrozenTests` pins what
   `001_initial.sql` creates), and every schema change is a new migration, `002_…` onwards, that
   upgrades a store in place and keeps its rows. A new build is installed with `install.ps1 -Force
@@ -94,7 +94,7 @@ Read `SPEC.md` before changing protocol behaviour. Open design questions live in
   Enter key card (Enter sends by default, or Enter starts a new line) is kept in `localStorage` (`parley.enter`) and set as
   `data-enter` on the root before the first paint; the one key handler has two paths into one `send`; both key notes are
   drawn and CSS shows one; every button that sends the person's words carries `_SendMark`. The terminal always sends on Enter.
-Current plan: `specs/051-enter-key/plan.md`
+Current plan: `specs/049-runner-cannot-work/plan.md`
 <!-- SPECKIT END -->
 - A person speaks to an agent only with a Request. An agent's row menu in the terminal has one
   ownership entry, *What this agent is responsible for* (`Alt+n`).

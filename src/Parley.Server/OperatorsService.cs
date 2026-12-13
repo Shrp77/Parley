@@ -705,7 +705,8 @@ public sealed class OperatorsService : Wire.Operators.OperatorsBase
                 last?.Clean ?? false,
                 last?.PermissionDenials ?? 0,
                 _runtime.BackgroundTasks(row.Name),
-                words.Spend(_runtime.RunningTasks(row.Name))),
+                words.Spend(_runtime.RunningTasks(row.Name)),
+                _runtime.Problem(row.Name)),
             OpenOutside = _runtime.OpenOutside(row.Name),
             Unsupervised = _runtime.Unsupervised(row.Name),
 

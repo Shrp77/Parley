@@ -856,6 +856,23 @@ message TurnEnded {
   int32 permission_denials = 6;    // tool calls refused for want of permission
   double cost_usd = 7;
   int32 model_turns = 8;
+  // Why the runner could not take the turn at all (section 11.6); absent when it ended any other way, and ignored on a
+  // clean turn. Read from the runner's own error, never from a reply.
+  RunnerProblem runner_problem = 9;
+}
+
+message RunnerProblem {
+  RunnerProblemKind kind = 1;
+  string message = 2;              // the runner's own words, one line, at most 200 characters; held to that again by the broker
+  string resets_utc = 3;           // when a usage limit resets; empty when not known, and for any other kind
+  string since_utc = 4;            // when the broker first heard of it; set only on a registry row
+}
+
+enum RunnerProblemKind {
+  RUNNER_PROBLEM_KIND_UNSPECIFIED = 0;   // one the reader does not know, taken as no problem
+  RUNNER_PROBLEM_KIND_SIGNED_OUT = 1;    // the runner's sign-in on the machine is missing or has run out
+  RUNNER_PROBLEM_KIND_OUT_OF_CREDIT = 2; // the account has no credit left
+  RUNNER_PROBLEM_KIND_USAGE_LIMIT = 3;   // a usage limit was reached, which clears by itself
 }
 
 message NodeFacts {
@@ -1343,6 +1360,9 @@ message RegistryRow {
   // Each background task running, by name, as far as the node listed them (section 11.6): the agent's own words where it
   // gave them, else the runner's. At most 200; `background_tasks` is the count.
   repeated BackgroundTaskRow running_tasks = 23;
+
+  // Why the agent's runner cannot take turns, as its last turn said (section 11.6); absent when nothing is known to stop it.
+  RunnerProblem runner_problem = 24;
 }
 
 message BackgroundTaskRow {

@@ -29,3 +29,33 @@ before building on it, and until then treat an unrecognised `error` as an ordina
   plan must confirm the same `error` and `apiErrorParams` reach that stream (in the assistant event, the result event,
   or both) before relying on them, by running the runner against a signed-out profile or a recorded stream.
 - **The runner text is somebody else's text**: neutralised and cut to one line before it is drawn (FR-013).
+
+## Confirmed on the stream a node reads (2026-12-13, Claude Code 2.1.345)
+
+Run as a node runs it (`-p --input-format stream-json --output-format stream-json --verbose`), one turn, against an
+empty profile with nobody signed in. It cost nothing. The stream's names differ from the transcript's:
+
+1. An `assistant` line with top-level `"error": "authentication_failed"`, `"is_api_error_message": true`,
+   `"api_error": "no_credential"`, `"parent_tool_use_id": null`, its message's `model` `<synthetic>`.
+2. A `result` line with `"is_error": true`, `"subtype": "success"`, `"api_error": "no_credential"`,
+   `"terminal_reason": "api_error"`, and `result` holding the runner's own text ("Not logged in · Please run /login").
+
+| Question | Decision | Standing |
+|---|---|---|
+| Sign-in | `error` = `authentication_failed` | Seen on the stream |
+| Usage limit | `error` = `rate_limit`; the reset time from a `rate_limit_event` line's `rate_limit_info` (`status` `rejected`, `resetsAt` in Unix seconds) | Seen in transcripts; the stream's line is named in the runner's build, not yet seen |
+| Out of credit | `error` = `billing_error` | Named in the runner's build, not seen. If the runner says it some other way, the turn reads as an ordinary failed turn, as today |
+
+**Decision: the reason is the last top-level `assistant` line's `error`, taken only when the turn's `result` is an
+error.** An error the runner recovered from inside the turn is followed by an ordinary `assistant` line, which clears
+it. A sub-agent's line (`parent_tool_use_id` set) is not this turn's. These are members of the line itself, which no
+model text can write, so FR-002 holds by construction.
+
+**Decision: the message is the `result` text of such a turn**, neutralised and cut to 200 characters by the node and
+again by the broker. It is the runner's own because the reason is only kept when the runner's error was the last thing
+said. An ordinary turn's reply still goes nowhere.
+
+**Decision: trying again belongs to the node, and a try is a restart.** Considered: the broker driving it. One machine
+may serve several projects, each with its own broker, and "at most once a minute a machine" can only be kept by the one
+node process they share. A running process may hold the old sign-in, so a plain turn on it proves nothing.
+**A frozen agent needs no rule of its own**: a freeze stops its process, and the node only tries processes it holds.

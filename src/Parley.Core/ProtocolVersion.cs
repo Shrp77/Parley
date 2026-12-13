@@ -34,7 +34,8 @@ namespace Parley.Core;
 /// about to end its turn can be told it still owes one, and the notices of exchanges of the agent's that the person
 /// moved, so a collection across projects can say how many wait in a project it did not drain.
 /// A Result may hand the person things to do, one line each, and the broker opens each as its own exchange from the
-/// agent to the person.
+/// agent to the person. A node says with a turn's end when the runner could not take turns at all, and why, which only
+/// the person sees.
 /// </para>
 /// <para>
 /// Kept here rather than read from the document at run time, so an implementation that ships without
@@ -44,5 +45,5 @@ namespace Parley.Core;
 public static class ProtocolVersion
 {
     /// <summary>The protocol version, as SPEC.md declares it.</summary>
-    public const string Current = "0.26";
+    public const string Current = "0.27";
 }

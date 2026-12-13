@@ -102,6 +102,11 @@ public sealed class ResidentAgent : IAsyncDisposable
     private long _lines;
     private bool _outputEnded;
 
+    // What the runner last said on its own account, both read and written only on the pump: the error on the turn's latest
+    // top-level assistant line, null once it goes on after one; and when the usage limit it was last refused under resets.
+    private string? _runnerError;
+    private DateTimeOffset? _limitResets;
+
     private ResidentAgent(
         AgentName name, string workspace, Process process, TimeProvider clock)
     {
@@ -822,16 +827,75 @@ public sealed class ResidentAgent : IAsyncDisposable
             return;
         }
 
-        if (evt is { Type: "system", Subtype: "init" } && _answeredOnce)
+        // The runner says a limit's standing when it changes, not every turn, so it is kept from one turn to the next.
+        if (evt is { Type: "rate_limit_event", Limit: { } limit })
         {
-            BeginOwnTurn();
+            _limitResets = limit.Rejected ? limit.Resets : null;
+
+            return;
+        }
+
+        // A sub-agent's line is not this turn's: the agent may well finish without it.
+        if (evt is { Type: "assistant", OfSubAgent: false })
+        {
+            _runnerError = evt.Error;
+
+            return;
+        }
+
+        if (evt is { Type: "system", Subtype: "init" })
+        {
+            _runnerError = null;
+
+            if (_answeredOnce)
+            {
+                BeginOwnTurn();
+            }
         }
 
         if (evt.Type == "result")
         {
-            Pair(evt);
+            var problem = evt.IsError ? Stopped(evt.Result) : null;
+            _runnerError = null;
+
+            Pair(evt with { Problem = problem });
             _answeredOnce = true;
         }
+    }
+
+    /// <summary>Why the runner could not take the turn that just failed, or null when it is an ordinary failed turn.</summary>
+    /// <param name="words">The turn's result text, which is the runner's own when its error was the last thing said.</param>
+    /// <returns>The problem, or null.</returns>
+    /// <remarks>
+    /// <para>
+    /// <b>Decided by the <c>error</c> member the runner puts on its own line, never by any text</b> (SPEC.md §11.6). A model
+    /// writes the content of a line and cannot write its members, so nothing an agent or a peer says can raise one. An error
+    /// this does not know, including one a later runner adds, is an ordinary failed turn.
+    /// </para>
+    /// <para>
+    /// The runner's vocabulary, so it is here beside the rest of what reads its output: a second runner's errors are named
+    /// where its own lines are read.
+    /// </para>
+    /// </remarks>
+    private RunnerProblem? Stopped(string? words)
+    {
+        RunnerProblemKind? kind = _runnerError switch
+        {
+            "authentication_failed" => RunnerProblemKind.SignedOut,
+            "billing_error" => RunnerProblemKind.OutOfCredit,
+            "rate_limit" => RunnerProblemKind.UsageLimit,
+            _ => null,
+        };
+
+        if (kind is not { } known)
+        {
+            return null;
+        }
+
+        var now = _clock.GetUtcNow();
+
+        // A reset already past is an earlier limit's, and says nothing about this one.
+        return RunnerProblem.Create(known, words, _limitResets is { } at && at > now ? at : null, now);
     }
 
     /// <summary>Gives a result to the turn it ends, or discards it when no turn waits for it.</summary>
@@ -1199,7 +1263,8 @@ public sealed class ResidentAgent : IAsyncDisposable
             evt.PermissionDenials,
             TimedOut: false,
             ProcessDied: false,
-            evt.Result);
+            evt.Result,
+            evt.Problem);
 
     private TurnOutcome Died(long started) =>
         new(Completed: false, IsError: true,
@@ -1245,10 +1310,17 @@ public sealed class ResidentAgent : IAsyncDisposable
     /// Each task that list names, by the runner's id, kind and label (feature 043), at most
     /// <see cref="BackgroundTaskText.MostTasks"/>; null when the line has no list.
     /// </param>
+    /// <param name="Error">The runner's own error on an <c>assistant</c> line, or null on a line a model wrote.</param>
+    /// <param name="OfSubAgent">Whether the line is a sub-agent's, which names the tool call that started it.</param>
+    /// <param name="Limit">The usage limit's standing a <c>rate_limit_event</c> line gives, or null.</param>
+    /// <param name="Problem">
+    /// Why the runner could not take the turn this result ends; never read off the line, but set from the lines before it.
+    /// </param>
     internal sealed record RunnerEvent(
         string? Type, string? Subtype, string? SessionId, bool IsError, string? StopReason, double CostUsd,
         int ModelTurns, int PermissionDenials, string? Result, int? Tasks = null, string? OriginKind = null,
-        IReadOnlyList<BackgroundTask>? Listed = null)
+        IReadOnlyList<BackgroundTask>? Listed = null, string? Error = null, bool OfSubAgent = false,
+        LimitStanding? Limit = null, RunnerProblem? Problem = null)
     {
         /// <summary>Reads one line.</summary>
         /// <param name="line">The line.</param>
@@ -1284,7 +1356,9 @@ public sealed class ResidentAgent : IAsyncDisposable
                 }
 
                 string? type = null, subtype = null, sessionId = null, stopReason = null, result = null, origin = null;
-                var isError = false;
+                string? error = null;
+                bool isError = false, ofSubAgent = false;
+                LimitStanding? limit = null;
                 double cost = 0, turns = 0;
                 var denials = 0;
                 int? tasks = null;
@@ -1312,6 +1386,9 @@ public sealed class ResidentAgent : IAsyncDisposable
                             tasks = List(ref reader, listed);
                             break;
                         case "origin": origin = Kind(ref reader); break;
+                        case "error": error = String(ref reader); break;
+                        case "parent_tool_use_id": ofSubAgent = reader.TokenType == JsonTokenType.String; break;
+                        case "rate_limit_info": limit = Standing(ref reader); break;
                     }
 
                     // Past whatever value is left; nothing for a value already read to its end.
@@ -1325,7 +1402,8 @@ public sealed class ResidentAgent : IAsyncDisposable
                 }
 
                 return new RunnerEvent(
-                    type, subtype, sessionId, isError, stopReason, cost, (int)turns, denials, result, tasks, origin, listed);
+                    type, subtype, sessionId, isError, stopReason, cost, (int)turns, denials, result, tasks, origin, listed,
+                    error, ofSubAgent, limit);
             }
             catch (Exception ex) when (ex is JsonException or ArgumentException or InvalidOperationException)
             {
@@ -1388,6 +1466,43 @@ public sealed class ResidentAgent : IAsyncDisposable
 
             return kind;
         }
+
+        // A limit's standing: whether the runner is refused under it, and when it resets (Unix seconds), every other member
+        // passed over; left on the object's end. Null for anything but an object; a time no calendar holds reads as none.
+        private static LimitStanding? Standing(ref Utf8JsonReader reader)
+        {
+            if (reader.TokenType != JsonTokenType.StartObject)
+            {
+                return null;
+            }
+
+            var rejected = false;
+            DateTimeOffset? resets = null;
+
+            while (reader.Read() && reader.TokenType == JsonTokenType.PropertyName)
+            {
+                var name = Name(ref reader);
+
+                reader.Read();
+
+                switch (name)
+                {
+                    case "status": rejected = String(ref reader) == "rejected"; break;
+                    case "resetsAt":
+                        resets = Number(ref reader) is > 0 and <= LastSecond and var seconds
+                            ? DateTimeOffset.FromUnixTimeSeconds((long)seconds)
+                            : null;
+                        break;
+                }
+
+                reader.Skip();
+            }
+
+            return new LimitStanding(rejected, resets);
+        }
+
+        // The last second of the year 9999, past which a time cannot be made.
+        private const double LastSecond = 253_402_300_799;
 
         // A background_tasks_changed list: every element counted, and each object with an id the node would hold named, to the
         // bound; left on the array's end. Only task_id, task_type and description are read; everything else is passed over.
@@ -1458,6 +1573,11 @@ public sealed class ResidentAgent : IAsyncDisposable
             return count;
         }
     }
+
+    /// <summary>Where the runner says its usage limit stands.</summary>
+    /// <param name="Rejected">Whether it is being refused under the limit.</param>
+    /// <param name="Resets">When the limit resets, or null when it gave no time.</param>
+    internal sealed record LimitStanding(bool Rejected, DateTimeOffset? Resets);
 
     /// <summary>Awaits a pump, discarding any failure.</summary>
     /// <param name="pump">The pump task.</param>
