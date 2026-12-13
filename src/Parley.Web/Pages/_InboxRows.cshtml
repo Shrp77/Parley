@@ -149,7 +149,7 @@
                                     Attached: kept ? [.. Model.Attached] : null,
                                     Draft: $"{project}/follow-up/{row.Exchange}",
                                     Mentions: Model.MentionsIn(project)))" />
-                                <button type="submit">Send follow-up</button>
+                                <button type="submit"><partial name="_SendMark" /> Send follow-up</button>
                             </form>
                         }
                     </article>

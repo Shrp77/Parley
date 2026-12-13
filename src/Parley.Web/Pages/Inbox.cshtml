@@ -14,7 +14,7 @@
 }
 
 @* The page is a data grid: a title, then the folded filters with a chip for each filter that is on, the views, and the
-   grid. Starting a conversation and asking which questions are still open open from the rail (the Actions section at the
+   grid. Starting a conversation and asking which questions are still open are the page's commands (the Actions section at the
    end). The title and filters stay where they are and the grid is what scrolls, with its header row held at its top. A message is one row; opening it shows the whole of it
    and the ways to answer it, and its line stays at the top of the grid while it is read, so who it is with and where are
    always in sight and a press closes it from anywhere in it. *@
@@ -61,8 +61,8 @@
             var asking = false;
 
             // **The page's own reloads keep the reader's place** (owner, exchange #180: answering scrolled the list to the
-            // top). Kept just before each: a post from the list (a form in main; the rail's forms, such as Ask which are
-            // still open, are not the list and start at the top), a send that went, a reload because something changed.
+            // top). Kept just before each: a post from the list (a form in main; the page's commands, such as Ask which
+            // are still open, are not the list and start at the top, wherever the person's layout puts them), a send that went, a reload because something changed.
             // Only the page drawn next takes it back, and only soon after, so arriving here by a link still starts at the top.
             //
             // **By the row, not by the distance scrolled** (lens 1 on #137). A send is pressed inside an open row, and the
@@ -99,7 +99,7 @@
                 try { sessionStorage.removeItem("parley.inbox.place"); } catch (x) { }
             };
             document.addEventListener("submit", function (e) {
-                if (e.target.matches && e.target.matches("main form[method=post]")) { window.parleyInboxKeepPlace(e.target); }
+                if (e.target.matches && e.target.matches("main form[method=post]") && !e.target.closest(".page-commands")) { window.parleyInboxKeepPlace(e.target); }
             }, true);
 
             function busy() {
@@ -392,7 +392,7 @@
                                         Draft: $"{projectName}/reply/{exchange}",
                                         Mentions: Model.MentionsIn(projectName)))" />
                                     <div class="ob-actions">
-                                        <button type="submit" class="tonal ob-ask" asp-page-handler="Clarify" asp-all-route-data="Model.FilterRoute"><span class="ob-idle"><svg class="svgi" viewBox="0 -960 960 960" width="20" height="20" aria-hidden="true" focusable="false"><path fill="currentColor" d="@FileIcons.Reply" /></svg> @(item.OwesReply ? "Reply" : "Ask back")</span><span class="ob-busy" hidden><span class="sending-spin" aria-hidden="true"></span> Sending…</span></button>
+                                        <button type="submit" class="tonal ob-ask" asp-page-handler="Clarify" asp-all-route-data="Model.FilterRoute"><span class="ob-idle"><partial name="_SendMark" /> @(item.OwesReply ? "Reply" : "Ask back")</span><span class="ob-busy" hidden><span class="sending-spin" aria-hidden="true"></span> Sending…</span></button>
                                         @if (item.OwesResult)
                                         {
                                             <span class="ob-close-wrap">
@@ -437,11 +437,11 @@
                                     <ul class="ob-explain">
                                         @if (item.OwesReply)
                                         {
-                                            <li><svg class="svgi" viewBox="0 -960 960 960" width="16" height="16" aria-hidden="true" focusable="false"><path fill="currentColor" d="@FileIcons.Reply" /></svg><span><strong>Reply</strong> sends your words to @who and waits for them. Enter does this.</span></li>
+                                            <li><partial name="_SendMark" /><span><strong>Reply</strong> sends your words to @who and waits for them.<span class="keys-send"> Enter does this.</span><span class="keys-newline"> Shift+Enter or Ctrl+Enter does this.</span></span></li>
                                         }
                                         else
                                         {
-                                            <li><svg class="svgi" viewBox="0 -960 960 960" width="16" height="16" aria-hidden="true" focusable="false"><path fill="currentColor" d="@FileIcons.Reply" /></svg><span><strong>Ask back</strong> keeps this open and waits for @who. Enter does this.</span></li>
+                                            <li><partial name="_SendMark" /><span><strong>Ask back</strong> keeps this open and waits for @who.<span class="keys-send"> Enter does this.</span><span class="keys-newline"> Shift+Enter or Ctrl+Enter does this.</span></span></li>
                                             <li><span class="icon" aria-hidden="true">check</span><span><strong>Answer and close</strong> sends your words as your result and closes this @what. You pick how it ended; Done needs no words.</span></li>
                                         }
                                     </ul>

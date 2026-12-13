@@ -85,6 +85,47 @@
             </div>
         </fieldset>
 
+        @* Where a page puts its commands (feature 050, the person's choice on exchanges #189, #191 and #200): each tile a
+           picture of a page, its side menu, its title and where the buttons sit, the main one filled. Main + More is what
+           nothing chosen means. Read before the first paint by the layout, which moves the commands. *@
+        <fieldset class="choice choice-card commands-card">
+            <legend>Page commands</legend>
+            <div class="tiles commands-tiles">
+                <label class="tile"><input type="radio" name="commands" value="toolbar" />
+                    <svg viewBox="0 0 64 40" aria-hidden="true" focusable="false"><rect x="2" y="2" width="60" height="36" rx="6" class="pic-light"/><rect x="5" y="5" width="11" height="30" rx="3" class="pic-card"/><rect x="20" y="8" width="20" height="4" rx="2" class="pic-line"/><rect x="20" y="15" width="11" height="5" rx="2.5" class="pic-accent"/><rect x="33" y="15" width="9" height="5" rx="2.5" class="pic-outline"/><rect x="44" y="15" width="9" height="5" rx="2.5" class="pic-outline"/><rect x="20" y="23" width="38" height="4" rx="2" class="pic-card"/><rect x="20" y="28" width="38" height="4" rx="2" class="pic-card"/><rect x="20" y="33" width="38" height="4" rx="2" class="pic-card"/></svg>
+                    <span>Toolbar</span></label>
+                <label class="tile"><input type="radio" name="commands" value="pinned" />
+                    <svg viewBox="0 0 64 40" aria-hidden="true" focusable="false"><rect x="2" y="2" width="60" height="36" rx="6" class="pic-light"/><rect x="5" y="5" width="11" height="30" rx="3" class="pic-card"/><rect x="18" y="5" width="42" height="11" rx="3" class="pic-card"/><rect x="20" y="6.5" width="20" height="4" rx="2" class="pic-line"/><rect x="44" y="6" width="13" height="5" rx="2.5" class="pic-accent"/><rect x="20" y="11" width="10" height="3" rx="1.5" class="pic-outline"/><rect x="32" y="11" width="10" height="3" rx="1.5" class="pic-outline"/><rect x="20" y="20" width="38" height="4" rx="2" class="pic-card"/><rect x="20" y="25" width="38" height="4" rx="2" class="pic-card"/><rect x="20" y="30" width="38" height="4" rx="2" class="pic-card"/></svg>
+                    <span>Pinned bar</span></label>
+                <label class="tile"><input type="radio" name="commands" value="filters" />
+                    <svg viewBox="0 0 64 40" aria-hidden="true" focusable="false"><rect x="2" y="2" width="60" height="36" rx="6" class="pic-light"/><rect x="5" y="5" width="11" height="30" rx="3" class="pic-card"/><rect x="20" y="8" width="20" height="4" rx="2" class="pic-line"/><rect x="20" y="15" width="12" height="5" rx="2.5" class="pic-card"/><rect x="40" y="15" width="9" height="5" rx="2.5" class="pic-outline"/><rect x="50" y="15" width="9" height="5" rx="2.5" class="pic-accent"/><rect x="20" y="23" width="38" height="4" rx="2" class="pic-card"/><rect x="20" y="28" width="38" height="4" rx="2" class="pic-card"/><rect x="20" y="33" width="38" height="4" rx="2" class="pic-card"/></svg>
+                    <span>With the filters</span></label>
+                <label class="tile"><input type="radio" name="commands" value="main-more" checked />
+                    <svg viewBox="0 0 64 40" aria-hidden="true" focusable="false"><rect x="2" y="2" width="60" height="36" rx="6" class="pic-light"/><rect x="5" y="5" width="11" height="30" rx="3" class="pic-card"/><rect x="20" y="8" width="20" height="4" rx="2" class="pic-line"/><rect x="42" y="7.5" width="11" height="5" rx="2.5" class="pic-accent"/><circle cx="56" cy="10" r="1" class="pic-dot"/><circle cx="58.5" cy="10" r="1" class="pic-dot"/><rect x="20" y="17" width="38" height="4" rx="2" class="pic-card"/><rect x="20" y="22" width="38" height="4" rx="2" class="pic-card"/><rect x="20" y="27" width="38" height="4" rx="2" class="pic-card"/></svg>
+                    <span>Main + More</span></label>
+                <label class="tile"><input type="radio" name="commands" value="rail" />
+                    <svg viewBox="0 0 64 40" aria-hidden="true" focusable="false"><rect x="2" y="2" width="60" height="36" rx="6" class="pic-light"/><rect x="5" y="5" width="11" height="30" rx="3" class="pic-card"/><rect x="7" y="8" width="7" height="3" rx="1.5" class="pic-accent"/><rect x="7" y="13" width="7" height="3" rx="1.5" class="pic-outline"/><rect x="20" y="8" width="20" height="4" rx="2" class="pic-line"/><rect x="20" y="17" width="38" height="4" rx="2" class="pic-card"/><rect x="20" y="22" width="38" height="4" rx="2" class="pic-card"/><rect x="20" y="27" width="38" height="4" rx="2" class="pic-card"/></svg>
+                    <span>Side menu</span></label>
+            </div>
+            <p class="composer-note">Where a page puts its buttons, such as New conversation. The side menu keeps the places to go.</p>
+        </fieldset>
+
+        @* What Enter does in a message box (feature 051, the person's choice on exchanges #202, #203 and #204): each tile a
+           message box, the Enter key, and what it does, the send mark on a Send button or a new line. Enter sends is what
+           nothing chosen means. Read before the first paint by the layout, whose one key handler follows it. *@
+        <fieldset class="choice choice-card enter-card">
+            <legend>Enter key</legend>
+            <div class="tiles enter-tiles">
+                <label class="tile"><input type="radio" name="enter" value="send" checked />
+                    <svg viewBox="0 0 64 40" aria-hidden="true" focusable="false"><rect x="2" y="2" width="60" height="36" rx="6" class="pic-light"/><rect x="6" y="6" width="52" height="17" rx="3" class="pic-card"/><rect x="9" y="10" width="30" height="3" rx="1.5" class="pic-line"/><rect x="8" y="27" width="16" height="9" rx="2" class="pic-stroke-box"/><path d="M20 29.5 v3 h-7 m2 -2 l-2 2 l2 2" class="pic-stroke-line"/><path d="M27 31.5 h8 m-2.5 -2.5 l2.5 2.5 l-2.5 2.5" class="pic-stroke-line"/><rect x="38" y="27" width="20" height="9" rx="4.5" class="pic-accent"/><path d="M44 31.5 h6 m-2 -2 l2 2 l-2 2" class="pic-on-accent"/></svg>
+                    <span>Enter sends</span><small>Shift+Enter or Ctrl+Enter starts a new line.</small></label>
+                <label class="tile"><input type="radio" name="enter" value="newline" />
+                    <svg viewBox="0 0 64 40" aria-hidden="true" focusable="false"><rect x="2" y="2" width="60" height="36" rx="6" class="pic-light"/><rect x="6" y="6" width="52" height="17" rx="3" class="pic-card"/><rect x="9" y="9" width="30" height="3" rx="1.5" class="pic-line"/><rect x="9" y="15" width="18" height="3" rx="1.5" class="pic-accent"/><rect x="8" y="27" width="16" height="9" rx="2" class="pic-stroke-box"/><path d="M20 29.5 v3 h-7 m2 -2 l-2 2 l2 2" class="pic-stroke-line"/><path d="M27 31.5 h8 m-2.5 -2.5 l2.5 2.5 l-2.5 2.5" class="pic-stroke-line"/><rect x="38" y="27" width="20" height="9" rx="2" class="pic-stroke-box"/><rect x="42" y="30" width="12" height="3" rx="1.5" class="pic-accent"/></svg>
+                    <span>Enter starts a new line</span><small>Shift+Enter or Ctrl+Enter sends.</small></label>
+            </div>
+            <p class="composer-note">What Enter does in a box you write a message in. The Send button always sends. A phone keyboard has no Shift+Enter, so on a phone you may prefer Enter starts a new line and the Send button. The terminal always sends on Enter.</p>
+        </fieldset>
+
         <p id="appearance-saved" class="composer-note" role="status" aria-live="polite"></p>
     </form>
 
@@ -395,6 +436,9 @@
         var theme = read("parley.theme"), density = read("parley.density");
         form.querySelector("input[name=theme][value=" + (theme === "light" || theme === "dark" ? theme : "system") + "]").checked = true;
         form.querySelector("input[name=density][value=" + (density === "compact" ? "compact" : "comfortable") + "]").checked = true;
+        var commands = read("parley.commands"), layouts = ["toolbar", "pinned", "filters", "rail"];
+        form.querySelector("input[name=commands][value=" + (layouts.indexOf(commands) >= 0 ? commands : "main-more") + "]").checked = true;
+        form.querySelector("input[name=enter][value=" + (read("parley.enter") === "newline" ? "newline" : "send") + "]").checked = true;
         form.hidden = false;
 
         form.addEventListener("change", function (e) {
@@ -412,6 +456,15 @@
                 var compact = input.value === "compact";
                 if (compact) { root.setAttribute("data-density", "compact"); } else { root.removeAttribute("data-density"); }
                 kept = write("parley.density", compact ? "compact" : null);
+            } else if (input.name === "commands") {
+                // Main + More is what nothing chosen means, so choosing it forgets the choice, as Comfortable does.
+                root.setAttribute("data-commands", input.value);
+                kept = write("parley.commands", input.value === "main-more" ? null : input.value);
+            } else if (input.name === "enter") {
+                // Enter sends is what nothing chosen means, so choosing it forgets the choice.
+                var breaks = input.value === "newline";
+                if (breaks) { root.setAttribute("data-enter", "newline"); } else { root.removeAttribute("data-enter"); }
+                kept = write("parley.enter", breaks ? "newline" : null);
             } else {
                 return;
             }

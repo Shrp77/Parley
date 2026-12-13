@@ -186,24 +186,39 @@ public sealed class OneMessageViewAndOneComposerTests
         // false and keyCode 229 (review, quality lens 0.62.9). No test runs the frame's script, so the
         // handler's early return is read from source and each key it must leave alone is named (review, lens 3 round 33).
         // Read as code, comments out, so a guard commented out behind a weaker line no longer counts as there.
+        // Feature 051 gives the handler two paths, one for each choice on Settings, and each has its own guard: the
+        // newline path sends on Shift+Enter, so only it leaves e.shiftKey out, and the guards must stay before any key is
+        // taken.
         var frame = ComposerKeys();
         var start = frame.IndexOf("hasAttribute(\"data-composer\")", StringComparison.Ordinal);
 
         Assert.True(start >= 0, "the composer's key handler was not found");
 
-        var handler = frame[start..frame.IndexOf("e.preventDefault();", start, StringComparison.Ordinal)];
-        var guard = Assert.Single(Regex.Matches(handler, """if \((?<condition>e\.key !== "Enter"[^)]*)\) \{ return; \}"""));
-        var leftAlone = guard.Groups["condition"].Value
-            .Split("||", StringSplitOptions.TrimEntries)
-            .ToHashSet(StringComparer.Ordinal);
+        var newline = frame.IndexOf("getAttribute(\"data-enter\") === \"newline\"", start, StringComparison.Ordinal);
 
-        Assert.Equal(
-            new HashSet<string>(StringComparer.Ordinal)
-            {
-                "e.key !== \"Enter\"", "e.isComposing", "e.keyCode === 229", "e.altKey", "e.metaKey", "e.shiftKey",
-                "e.defaultPrevented",
-            },
-            leftAlone);
+        Assert.True(newline > start, "the handler no longer asks which choice the person made");
+
+        // Each guard comes before the key it guards is taken: newline's guard, its preventDefault, then the send path's.
+        var firstTaken = frame.IndexOf("e.preventDefault();", newline, StringComparison.Ordinal);
+        var lastTaken = frame.IndexOf("e.preventDefault();", firstTaken + 1, StringComparison.Ordinal);
+
+        Assert.True(firstTaken > newline && lastTaken > firstTaken, "the handler no longer takes the key once on each path");
+
+        var guards = Regex.Matches(frame[newline..lastTaken], """if \((?<condition>e\.key !== "Enter"[^)]*)\) \{ return; \}""");
+
+        Assert.Equal(2, guards.Count);
+        Assert.True(newline + guards[0].Index < firstTaken && newline + guards[1].Index > firstTaken, "a guard moved past the key it guards");
+
+        var common = new[] { "e.key !== \"Enter\"", "e.isComposing", "e.keyCode === 229", "e.altKey", "e.metaKey", "e.defaultPrevented" };
+
+        Assert.Equal(new HashSet<string>(common, StringComparer.Ordinal), LeftAlone(guards[0]));
+        Assert.Contains("if (!e.shiftKey && !e.ctrlKey) { return; }", frame[newline..firstTaken], StringComparison.Ordinal);
+        Assert.Equal(new HashSet<string>([.. common, "e.shiftKey"], StringComparer.Ordinal), LeftAlone(guards[1]));
+
+        static HashSet<string> LeftAlone(Match guard) =>
+            guard.Groups["condition"].Value
+                .Split("||", StringSplitOptions.TrimEntries)
+                .ToHashSet(StringComparer.Ordinal);
     }
 
     [Fact]

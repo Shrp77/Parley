@@ -51,7 +51,7 @@ else
 <partial name="_Viewer" />
 
 @section Actions {
-    @* This page's commands, in the rail like every page's; the places the menu already leads to are not repeated (feature 042). *@
+    @* This page's commands, drawn in the side menu like every page's and placed by the person's choice (feature 050); the places the menu already leads to are not repeated (feature 042). *@
     <a class="rail-link" href="@Url.Page("/Conversations/Detail", new { project = Model.Project, id = Model.Id })" title="Back to the conversation"><span class="icon" aria-hidden="true">chevron_left</span><span class="rail-label">The conversation</span></a>
     <a class="rail-link" href="@Url.Page("/Projects/Files", new { project = Model.Project, conversation = Model.Id })" title="Files, to place or remove"><span class="icon" aria-hidden="true">description</span><span class="rail-label">Its files</span></a>
 }
