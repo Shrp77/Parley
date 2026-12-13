@@ -15,9 +15,6 @@ namespace Parley.Headless;
 /// <param name="Reply">
 /// What the agent said when its turn ended, held in memory and never written down.
 /// </param>
-/// <param name="Problem">
-/// Why the runner could not take the turn at all, from its own error and never from a reply, or null (SPEC.md §11.6).
-/// </param>
 /// <remarks>
 /// <para>
 /// Recorded rather than merely logged because this is where a fleet becomes expensive. SPEC.md
@@ -50,8 +47,7 @@ public sealed record TurnOutcome(
     int PermissionDenials,
     bool TimedOut,
     bool ProcessDied,
-    string? Reply = null,
-    Parley.Core.RunnerProblem? Problem = null)
+    string? Reply = null)
 {
     /// <summary>Gets whether the turn ran to a clean finish.</summary>
     public bool Succeeded => Completed && !IsError && !TimedOut && !ProcessDied;

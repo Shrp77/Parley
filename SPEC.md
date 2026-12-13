@@ -4186,7 +4186,7 @@ the sender's. The bound is one wasted turn per new message, the evidence is the 
 §10.2 already keeps, and an agent that keeps leaving work untouched is flagged to the person running
 the deployment (§6) rather than retried for ever.
 
-Three things end a resident agent, and nothing else may:
+Four things end a resident agent, and nothing else may:
 
 1. **The node stops**, and tells every agent it started to quit.
 2. **The agent's own process ends**, which the node observes directly and does not fight.
@@ -4196,6 +4196,14 @@ Three things end a resident agent, and nothing else may:
    launch configuration read afresh. Only an agent the node started: one open outside Parley
    (§11.7) is held by no node, and is ended by whoever opened it, or with `kill` when a node that is gone left it running.
    When more than one ending is asked of an agent while it waits for one turn (a stop, a restart), the node does the last one asked.
+4. **Its runner could not take turns and may be able to now** (§11.6). A running process can hold the sign-in it was started
+   with, so the node replaces it as a restart does, its turn waited for. It tries one such agent on the machine at a
+   time, at most once a minute whatever the number of projects: after one minute, then less often, to every five, for as
+   long as the cause lasts; and for a usage limit the runner gave a reset time for, not before that time. The agent is
+   given a turn, and once its runner answers, every other agent the node holds for the same reason is restarted too, and
+   collects what waits for it. Nobody is asked, because signing in again is already the person's word that the work should
+   go on. It gives way to a person: an agent they stopped or froze has no process to try, and a stop or restart of theirs
+   that is waiting for the turn to end stands.
 
 A fourth act is a person's and is not one of these, because it ends no resident agent: **ending a process a node that is
 gone left running** (§10.2 `kill`). A process outlives the node that started it, and a node that is replaced, as an install
@@ -4448,7 +4456,7 @@ A turn is reported as beginning when the agent takes it, not when it is asked fo
 another is running waits for it, and a start reported at the asking would put the end, which is the start plus
 the time the turn ran, before the work that turn picked up.
 
-**A runner that cannot take turns at all says why, and the node reports it with the turn's end.** Such a turn ends
+**A runner that cannot take turns at all says why, and the node reports it.** Such a turn ends
 like any other failed one, so an agent whose runner had nobody signed in read as idle with work waiting on it, for as
 long as nobody looked. Three reasons are told apart, because each stops every turn until something outside Parley
 changes: the runner is *signed out*, its account is *out of credit*, or it reached a *usage limit*, with when the
@@ -4460,10 +4468,18 @@ most 200 characters by the node and again by the broker.
   counts only when it was the last thing said for the turn and the turn's result is an error: one the runner got past, a
   sub-agent's, or one the node does not know leaves an ordinary failed turn. An agent's reply that talks about signing in
   is a reply (§13).
+- **The runner answering is the proof that it works, and the only one.** The node reports that too, once, as soon as a
+  model's own line arrives rather than at the turn's end, which may be twenty minutes later. A turn that fails some other
+  way says nothing about the cause.
+- **Every project whose node starts the agent's checkout is told**, as of its background work: the sign-in is the machine's
+  and the process is every project's, so a project told only of its own turns could hear of the failure and never of the fix.
 - **The broker holds it in memory with the node that said it**, like a running turn, and gives it on the registry row with
-  when it first heard it. A turn that ends cleanly clears it. One that fails some other way says nothing about the cause
-  and leaves it. The latest turn's word is the one held, so an earlier turn's report landing late changes nothing. The node
-  leaving takes it along, and it is read only where the agent's turns are reported at all.
+  when it first heard it. Each report carries when the node read it, as background work does, and one older than what is
+  held changes nothing. The node leaving takes it along, and a node that rejoins says again what still stands. It is read
+  only where the agent's turns are reported at all. A reason the broker does not know is ignored, and never read as the
+  runner working.
+
+The node then gets the work going again without being asked (§11.1).
 
 **Nothing here reaches an agent.** How another agent's turns went, what they cost, what they were
 refused and why its runner cannot take them is the operator's view (§10.2's `registry()` and `flags()`), never `agents()` (§10.1). And a

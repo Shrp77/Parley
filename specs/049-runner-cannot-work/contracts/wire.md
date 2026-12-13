@@ -10,6 +10,6 @@ message RunnerProblem {
 enum RunnerProblemKind { UNSPECIFIED; SIGNED_OUT; OUT_OF_CREDIT; USAGE_LIMIT }
 ```
 
-- `TurnEnded.runner_problem = 9`: absent for a turn that ended any other way. Ignored on a clean turn. An unspecified kind
-  is no problem.
+- `TurnReport.runner = 6`, a `RunnerStanding { RunnerProblem runner_problem = 1; int64 sequence = 2; }`, sent to every
+  project that starts the agent. No problem means the runner answered. A kind the broker does not know is ignored whole.
 - `RegistryRow.runner_problem = 24`: operator-only. `ListAgentsReply` carries none of it (FR-014).

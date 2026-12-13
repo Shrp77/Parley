@@ -191,6 +191,27 @@ internal sealed class TurnReporter(Wire.Nodes.NodesClient nodes, string machine,
             stillTrue);
     }
 
+    /// <summary>Reports whether an agent's runner can take turns (SPEC.md §11.6).</summary>
+    /// <param name="agent">The agent, as this project names it.</param>
+    /// <param name="standing">How the runner stands.</param>
+    /// <returns>A task that completes when it has been reported, or could not be.</returns>
+    /// <remarks>Retried whatever has been said since: the broker drops one older than it holds.</remarks>
+    internal Task RunnerAsync(Parley.Core.AgentName agent, Parley.Headless.RunnerStanding standing)
+    {
+        ArgumentNullException.ThrowIfNull(standing);
+
+        return SendAsync(new Wire.TurnReport
+        {
+            Machine = machine,
+            Agent = agent.Value,
+            Runner = new Wire.RunnerStanding
+            {
+                RunnerProblem = standing.Problem is { } problem ? Said(problem) : null,
+                Sequence = standing.Sequence,
+            },
+        });
+    }
+
     private static Wire.RunnerProblem Said(Parley.Core.RunnerProblem problem) => new()
     {
         Kind = problem.Kind switch
@@ -219,7 +240,6 @@ internal sealed class TurnReporter(Wire.Nodes.NodesClient nodes, string machine,
                 PermissionDenials = outcome?.PermissionDenials ?? 0,
                 CostUsd = outcome?.CostUsd ?? 0,
                 ModelTurns = outcome?.ModelTurns ?? 0,
-                RunnerProblem = outcome?.Problem is { } problem ? Said(problem) : null,
             },
         });
 
@@ -297,7 +317,18 @@ internal sealed class TurnReporter(Wire.Nodes.NodesClient nodes, string machine,
 
                 // A rejoin clears the broker's count of background work; work still running would read as idle until it
                 // ended, which has no bound (review, lens 1 run 2 on ae1d0e0f).
-                if (resident.Background is { Count: > 0 } work && Parley.Core.AgentName.TryJoin(role, machine, out var named))
+                if (!Parley.Core.AgentName.TryJoin(role, machine, out var named))
+                {
+                    continue;
+                }
+
+                // The broker forgot it when the node left. Only a problem: nothing is what it holds already.
+                if (resident.Standing is { Problem: not null } standing)
+                {
+                    await RunnerAsync(named, standing).ConfigureAwait(false);
+                }
+
+                if (resident.Background is { Count: > 0 } work)
                 {
                     // **Sent at the launch's number when it was read before it.** The broker that lost the node takes the
                     // announcement as a new launch and holds nothing running at that number, and a reading numbered earlier

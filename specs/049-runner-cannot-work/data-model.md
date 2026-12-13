@@ -12,15 +12,16 @@ Nothing is stored. No migration; the schema stays 13.
 
 ## Held by the broker, per agent, in memory (FR-003)
 
-`HeldProblem(Machine, Turn, Problem?, Since)`. `Turn` is the start of the turn that said it.
+`HeldProblem(Machine, Sequence, Problem?)`. `Sequence` is the node's reading number, as background work's is.
 
-- A turn that ends with a problem sets it. `Since` is kept while the kind stays the same.
-- A clean turn holds "none" at that turn's start.
-- A report about an older turn than the one held changes nothing, so a slow report cannot bring a problem back.
-- Any other ending (timed out, process died, an error the node does not know) leaves what is held.
+- A report with a problem sets it. `Since` is kept while the kind stays the same.
+- A report that the runner answered holds "none" at that number.
+- A report older than the one held changes nothing, so a slow report cannot bring a problem back.
+- Nothing is reported for any other ending (timed out, process died, an error the node does not know).
 - The node leaving removes it. A broker's restart forgets it.
 - It is read only while the agent's turns are reported (`TurnsReported`), so one open outside Parley shows none.
 
 ## Held by the node, per machine (FR-007, FR-008)
 
-Per kind: the checkouts held and who to restart each for; when the last try began; the next wait, 1 minute growing to 5.
+`RunnerWaits`, one for each table of processes. Per checkout: its process, the reason, whether it is being tried and when it
+last was. Per reason: the next wait (1 minute growing to 5) and when it is due. When this machine last tried anything.

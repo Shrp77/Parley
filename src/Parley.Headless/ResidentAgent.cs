@@ -107,6 +107,9 @@ public sealed class ResidentAgent : IAsyncDisposable
     private string? _runnerError;
     private DateTimeOffset? _limitResets;
 
+    // Whether the runner can take turns, as it last showed; null until it has shown either. Written on the pump.
+    private volatile RunnerStanding? _standing;
+
     private ResidentAgent(
         AgentName name, string workspace, Process process, TimeProvider clock)
     {
@@ -126,6 +129,8 @@ public sealed class ResidentAgent : IAsyncDisposable
     /// <summary>What the agent last said it has running in the background: the count, and each task it could name.</summary>
     public BackgroundSnapshot Background => _background;
 
+    /// <summary>Whether the agent's runner can take turns, as it last showed, or null until it has (SPEC.md §11.6).</summary>
+    public RunnerStanding? Standing => _standing;
 
     /// <summary>How many results the agent has given, of any turn: what <see cref="TurnSettledAsync"/> counts from.</summary>
     public long ResultsGiven
@@ -176,7 +181,7 @@ public sealed class ResidentAgent : IAsyncDisposable
     /// <summary>Tells someone what the agent does on its own: its background work and the turns it begins itself.</summary>
     /// <param name="watch">Who to tell.</param>
     /// <remarks>
-    /// Background work already running is told at once, so a watch set a moment after the start misses nothing that
+    /// Background work already running, and how the runner stands, are told at once, so a watch set a moment after the start misses nothing that
     /// counts.
     /// </remarks>
     public void Watch(OwnWork watch)
@@ -188,6 +193,11 @@ public sealed class ResidentAgent : IAsyncDisposable
         if (_background is { Count: > 0 } running)
         {
             Notify(w => w.BackgroundChanged(running));
+        }
+
+        if (_standing is { } standing)
+        {
+            Notify(w => w.RunnerStood?.Invoke(standing) ?? Task.CompletedTask);
         }
     }
 
@@ -840,6 +850,13 @@ public sealed class ResidentAgent : IAsyncDisposable
         {
             _runnerError = evt.Error;
 
+            // A model's own line is the proof that the runner works, and it comes long before the turn's end. Told once, and
+            // again only after a problem. A line carrying any error is not one, whatever the error.
+            if (evt.Error is null && _standing is null or { Problem: not null })
+            {
+                Stand(null);
+            }
+
             return;
         }
 
@@ -855,12 +872,25 @@ public sealed class ResidentAgent : IAsyncDisposable
 
         if (evt.Type == "result")
         {
-            var problem = evt.IsError ? Stopped(evt.Result) : null;
+            // Every time, not only the first: each failed turn may carry a later reset.
+            if (evt.IsError && Stopped(evt.Result) is { } problem)
+            {
+                Stand(problem);
+            }
+
             _runnerError = null;
 
-            Pair(evt with { Problem = problem });
+            Pair(evt);
             _answeredOnce = true;
         }
+    }
+
+    private void Stand(RunnerProblem? problem)
+    {
+        var standing = new RunnerStanding(problem, BackgroundSnapshot.NextSequence());
+
+        _standing = standing;
+        Notify(w => w.RunnerStood?.Invoke(standing) ?? Task.CompletedTask);
     }
 
     /// <summary>Why the runner could not take the turn that just failed, or null when it is an ordinary failed turn.</summary>
@@ -1263,8 +1293,7 @@ public sealed class ResidentAgent : IAsyncDisposable
             evt.PermissionDenials,
             TimedOut: false,
             ProcessDied: false,
-            evt.Result,
-            evt.Problem);
+            evt.Result);
 
     private TurnOutcome Died(long started) =>
         new(Completed: false, IsError: true,
@@ -1313,14 +1342,11 @@ public sealed class ResidentAgent : IAsyncDisposable
     /// <param name="Error">The runner's own error on an <c>assistant</c> line, or null on a line a model wrote.</param>
     /// <param name="OfSubAgent">Whether the line is a sub-agent's, which names the tool call that started it.</param>
     /// <param name="Limit">The usage limit's standing a <c>rate_limit_event</c> line gives, or null.</param>
-    /// <param name="Problem">
-    /// Why the runner could not take the turn this result ends; never read off the line, but set from the lines before it.
-    /// </param>
     internal sealed record RunnerEvent(
         string? Type, string? Subtype, string? SessionId, bool IsError, string? StopReason, double CostUsd,
         int ModelTurns, int PermissionDenials, string? Result, int? Tasks = null, string? OriginKind = null,
         IReadOnlyList<BackgroundTask>? Listed = null, string? Error = null, bool OfSubAgent = false,
-        LimitStanding? Limit = null, RunnerProblem? Problem = null)
+        LimitStanding? Limit = null)
     {
         /// <summary>Reads one line.</summary>
         /// <param name="line">The line.</param>

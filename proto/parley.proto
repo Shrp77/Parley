@@ -817,7 +817,17 @@ message TurnReport {
     // How many background tasks the agent has running, said whenever it changes (section 11.6). A turn the agent begins on
     // its own when one finishes is reported as started and ended like any other.
     BackgroundWork background = 5;
+    // Whether the agent's runner can take turns, said to every project that starts the agent: each time a turn fails
+    // because it cannot, and once when it first answers or answers again (section 11.6).
+    RunnerStanding runner = 6;
   }
+}
+
+message RunnerStanding {
+  // Why it cannot, read from the runner's own error and never from a reply; absent when it answered.
+  RunnerProblem runner_problem = 1;
+  // When the node read it, as BackgroundWork.sequence: the broker keeps the highest from that node.
+  int64 sequence = 2;
 }
 
 message BackgroundWork {
@@ -856,9 +866,6 @@ message TurnEnded {
   int32 permission_denials = 6;    // tool calls refused for want of permission
   double cost_usd = 7;
   int32 model_turns = 8;
-  // Why the runner could not take the turn at all (section 11.6); absent when it ended any other way, and ignored on a
-  // clean turn. Read from the runner's own error, never from a reply.
-  RunnerProblem runner_problem = 9;
 }
 
 message RunnerProblem {

@@ -59,3 +59,10 @@ said. An ordinary turn's reply still goes nowhere.
 may serve several projects, each with its own broker, and "at most once a minute a machine" can only be kept by the one
 node process they share. A running process may hold the old sign-in, so a plain turn on it proves nothing.
 **A frozen agent needs no rule of its own**: a freeze stops its process, and the node only tries processes it holds.
+
+**Decision: how the runner stands is the process's fact, not a turn's** (changed from a field on the turn's end while
+building phase 2). A turn's end goes only to the project that asked for the turn, so with a checkout in two projects one
+could be told of the failure and never of the fix. And a turn that works can run for twenty minutes before it ends.
+
+**Noted: a restart ends background work the agent started**, as a person's restart does. Its sub-agents could not run
+either; a background command is lost. Waiting for it instead could hold the agent for good behind a command that never ends.

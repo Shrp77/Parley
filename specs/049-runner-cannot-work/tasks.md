@@ -3,21 +3,21 @@
 ## Phase 1: know and say it (US1 and US3, no screen)
 
 - [x] T001 `RunnerProblem` and its bound in `src/Parley.Core/RunnerProblem.cs`
-- [x] T002 Read the runner's error, and a limit's reset time, in `ResidentAgent`; `TurnOutcome.Problem`
+- [x] T002 Read the runner's error, and a limit's reset time, in `ResidentAgent`; `RunnerStanding`, told through `OwnWork`
 - [x] T003 [test] `RunnerProblemTests`: each kind; reply text never counts; a recovered error, a sub-agent's error and an unknown error are none
-- [x] T004 Wire: `TurnEnded.runner_problem`, `RegistryRow.runner_problem`; protocol 0.27
+- [x] T004 Wire: `TurnReport.runner`, `RegistryRow.runner_problem`; protocol 0.27
 - [x] T005 `TurnReporter` sends it; `NodesService` reads it; `BrokerRuntime` holds it as data-model.md says
 - [x] T006 `TurnStanding.Problem` on the registry and in `BrokerClient`
-- [x] T007 [test] `RunnerProblemReportingTests`: set, cleared by a clean turn, kept over a late report, gone with the node, never on an agent's roster
+- [x] T007 [test] `RunnerProblemReportingTests`: set, cleared by an answer, kept over a late report, gone with the node, never on an agent's roster
 - [x] T008 SPEC.md §11.6 and §18; CLAUDE.md State
 
 ## Phase 2: work starts again (US2)
 
-- [ ] T009 The node's record of held checkouts by kind, shared by every project it serves
-- [ ] T010 Try one: at the reset time, else after 1 minute growing to 5; a try is today's Restart, first turn watched
-- [ ] T011 On success restart every other live checkout held for that kind
-- [ ] T012 [test] with a fake clock: the timing, one try at a time, a frozen agent left alone, a person's stop winning
-- [ ] T013 SPEC.md §11.1
+- [x] T009 The node's record of held checkouts by kind, shared by every project it serves
+- [x] T010 Try one: at the reset time, else after 1 minute growing to 5; a try is today's Restart, first turn watched
+- [x] T011 On success restart every other live checkout held for that kind
+- [x] T012 [test] with a fake clock: the timing, one try at a time, a frozen agent left alone, a person's stop winning
+- [x] T013 SPEC.md §11.1
 
 ## Phase 3: the web console (US1, US3, US4). Waits for the owner's yes to the mockups on #193
 

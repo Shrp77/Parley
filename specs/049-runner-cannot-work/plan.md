@@ -4,7 +4,7 @@
 
 ## Summary
 
-The node reads why a turn failed from the runner's own error and reports it with the turn's end. The broker holds it in
+The node reads why a turn failed from the runner's own error and reports it to every project that starts the agent. The broker holds it in
 memory beside the turn and puts it on the operator's registry row. The node tries again by itself and, once the runner
 works, restarts every agent it holds for that reason. Both screens draw a banner, the reason and Start everything.
 
@@ -40,9 +40,10 @@ works, restarts every agent it holds for that reason. Both screens draw a banner
 ```text
 src/Parley.Core/RunnerProblem.cs            the kinds, the record, its bound
 src/Parley.Core/TurnStanding.cs             the problem beside the turn
-src/Parley.Headless/ResidentAgent.cs        the runner's error read off the stream; TurnOutcome.Problem
-src/Parley.Cli/TurnReporter.cs              sent with the turn's end
-src/Parley.Cli/NodeCommand.cs               phase 2: trying again
+src/Parley.Headless/ResidentAgent.cs        the runner's error, and its first answer, read off the stream (RunnerStanding)
+src/Parley.Cli/TurnReporter.cs              sent to each project
+src/Parley.Cli/RunnerWaits.cs               phase 2: when to try again, and which
+src/Parley.Cli/NodeCommand.cs               phase 2: the restart itself, giving way to a person's
 proto/parley.proto, src/Parley.Server/      the report, held in memory, on the registry row
 src/Parley.Client/BrokerClient.cs           read back for both screens
 ```

@@ -34,7 +34,7 @@ namespace Parley.Core;
 /// about to end its turn can be told it still owes one, and the notices of exchanges of the agent's that the person
 /// moved, so a collection across projects can say how many wait in a project it did not drain.
 /// A Result may hand the person things to do, one line each, and the broker opens each as its own exchange from the
-/// agent to the person. A node says with a turn's end when the runner could not take turns at all, and why, which only
+/// agent to the person. A node says when an agent's runner cannot take turns at all, why, and when it can again, which only
 /// the person sees.
 /// </para>
 /// <para>

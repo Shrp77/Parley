@@ -6,8 +6,8 @@ namespace Parley.Server.Tests;
 
 /// <summary>A node's word on why an agent's runner cannot take turns (SPEC.md §11.6), as the registry carries it.</summary>
 /// <remarks>
-/// Held in memory with the node that said it, like a running turn. Only a clean turn clears it, the latest turn's word wins
-/// whichever lands last, and the node leaving takes it along.
+/// Held in memory with the node that said it, like a running turn. The runner answering clears it, the node's latest reading
+/// wins whichever lands last, and the node leaving takes it along.
 /// </remarks>
 [Integration]
 public sealed class RunnerProblemReportingTests
@@ -15,31 +15,19 @@ public sealed class RunnerProblemReportingTests
     private const string Here = "m1";
     private const string Agent = "billing@m1";
 
-    // Today, to the second: the broker believes a node's time only within a day of its own clock.
-    private static readonly DateTimeOffset T0 = new(
-        DateTimeOffset.UtcNow.Ticks - (DateTimeOffset.UtcNow.Ticks % TimeSpan.TicksPerSecond), TimeSpan.Zero);
-
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
-
-    private static string Stamp(DateTimeOffset value) => value.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture);
 
     private static Wire.RunnerProblem SignedOut(string message = "Please run /login") =>
         new() { Kind = Wire.RunnerProblemKind.SignedOut, Message = message };
 
-    private static async Task EndAsync(
-        JoinedNodeClient node, int minute, Wire.RunnerProblem? problem, bool clean = false, string machine = Here) =>
+    private static async Task SayAsync(
+        JoinedNodeClient node, long sequence, Wire.RunnerProblem? problem, string machine = Here) =>
         _ = await node.Nodes.ReportTurnAsync(
             new Wire.TurnReport
             {
                 Machine = machine,
                 Agent = Agent,
-                Ended = new Wire.TurnEnded
-                {
-                    StartedUtc = Stamp(T0.AddMinutes(minute)),
-                    ElapsedMs = 50,
-                    Clean = clean,
-                    RunnerProblem = problem,
-                },
+                Runner = new Wire.RunnerStanding { RunnerProblem = problem, Sequence = sequence },
             },
             cancellationToken: Ct);
 
@@ -56,7 +44,7 @@ public sealed class RunnerProblemReportingTests
     }
 
     [Fact]
-    public async Task It_stands_from_the_turn_that_said_it_until_a_turn_works()
+    public async Task It_stands_until_the_runner_answers_and_a_late_report_does_not_bring_it_back()
     {
         await using var broker = await LoopbackBroker.StartAsync(Ct);
         await using var node = await JoinedNodeClient.JoinAsync(broker, Here, ["billing"], Ct, reportsTurns: true);
@@ -64,46 +52,39 @@ public sealed class RunnerProblemReportingTests
 
         Assert.Null(await ProblemAsync(broker));
 
-        await EndAsync(node, 1, SignedOut("Please\nrun /login"));
+        await SayAsync(node, 1, SignedOut("Please\nrun /login"));
         var said = await ProblemAsync(broker);
 
         Assert.Equal(Wire.RunnerProblemKind.SignedOut, said?.Kind);
         Assert.Equal("Please run /login", said?.Message);
         Assert.NotEmpty(said!.SinceUtc);
 
-        // A turn that failed some other way says nothing about the cause.
-        await EndAsync(node, 2, problem: null);
-        Assert.Equal(said, await ProblemAsync(broker));
-
         // The same again keeps when it was first heard.
-        await EndAsync(node, 3, SignedOut("Please run /login"));
+        await SayAsync(node, 3, SignedOut("Please run /login"));
         Assert.Equal(said.SinceUtc, (await ProblemAsync(broker))?.SinceUtc);
 
-        await EndAsync(node, 4, problem: null, clean: true);
+        await SayAsync(node, 4, problem: null);
         Assert.Null(await ProblemAsync(broker));
 
-        // An earlier turn's report, landing late.
-        await EndAsync(node, 3, SignedOut());
+        // An earlier reading, landing late.
+        await SayAsync(node, 3, SignedOut());
         Assert.Null(await ProblemAsync(broker));
     }
 
     [Fact]
-    public async Task A_limits_reset_travels_and_a_reason_the_broker_does_not_know_is_none()
+    public async Task A_limits_reset_travels_and_a_reason_the_broker_does_not_know_changes_nothing()
     {
         await using var broker = await LoopbackBroker.StartAsync(Ct);
         await using var node = await JoinedNodeClient.JoinAsync(broker, Here, ["billing"], Ct, reportsTurns: true);
         await using var agent = await LaunchedAsync(broker, node);
 
-        await EndAsync(node, 1, new Wire.RunnerProblem { Kind = (Wire.RunnerProblemKind)99, Message = "new" });
-        Assert.Null(await ProblemAsync(broker));
-
-        var resets = Stamp(T0.AddHours(2));
-        await EndAsync(node, 2, new Wire.RunnerProblem { Kind = Wire.RunnerProblemKind.UsageLimit, ResetsUtc = resets });
+        var resets = DateTimeOffset.UtcNow.AddHours(2).ToString("O", CultureInfo.InvariantCulture);
+        await SayAsync(node, 2, new Wire.RunnerProblem { Kind = Wire.RunnerProblemKind.UsageLimit, ResetsUtc = resets });
         Assert.Equal(resets, (await ProblemAsync(broker))?.ResetsUtc);
 
-        // A clean turn has no problem, whatever else its report says.
-        await EndAsync(node, 3, SignedOut(), clean: true);
-        Assert.Null(await ProblemAsync(broker));
+        // Not taken as the runner working, either: the report is ignored whole.
+        await SayAsync(node, 3, new Wire.RunnerProblem { Kind = (Wire.RunnerProblemKind)99, Message = "new" });
+        Assert.Equal(Wire.RunnerProblemKind.UsageLimit, (await ProblemAsync(broker))?.Kind);
     }
 
     [Fact]
@@ -115,14 +96,14 @@ public sealed class RunnerProblemReportingTests
 
         await using (await AttachedClient.AttachAsync(broker, Agent, cancellationToken: Ct))
         {
-            await EndAsync(node, 1, SignedOut());
+            await SayAsync(node, 1, SignedOut());
             Assert.Null(await ProblemAsync(broker));
         }
 
         await using var agent = await LaunchedAsync(broker, node);
 
-        await EndAsync(node, 2, problem: null, clean: true);
-        await EndAsync(other, 3, SignedOut(), machine: "m2");
+        await SayAsync(node, 2, problem: null);
+        await SayAsync(other, 3, SignedOut(), machine: "m2");
         Assert.Null(await ProblemAsync(broker));
     }
 
@@ -133,7 +114,7 @@ public sealed class RunnerProblemReportingTests
         var node = await JoinedNodeClient.JoinAsync(broker, Here, ["billing"], Ct, reportsTurns: true);
         await using var agent = await LaunchedAsync(broker, node);
 
-        await EndAsync(node, 1, SignedOut());
+        await SayAsync(node, 1, SignedOut());
         Assert.NotNull(await ProblemAsync(broker));
 
         await node.DisposeAsync();
@@ -161,7 +142,7 @@ public sealed class RunnerProblemReportingTests
 
         Assert.Null(await ProblemAsync(broker));
 
-        await EndAsync(rejoined, 2, SignedOut());
+        await SayAsync(rejoined, 2, SignedOut());
         Assert.NotNull(await ProblemAsync(broker));
     }
 }

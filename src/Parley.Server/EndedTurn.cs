@@ -9,7 +9,6 @@ namespace Parley.Server;
 /// <param name="PermissionDenials">Tool calls it had refused for want of permission.</param>
 /// <param name="CostUsd">What the runner said it cost.</param>
 /// <param name="ModelTurns">How many model turns went into it.</param>
-/// <param name="Problem">Why the runner could not take the turn at all, or null when it ended any other way.</param>
 public sealed record EndedTurn(
     DateTimeOffset StartedUtc,
     TimeSpan Elapsed,
@@ -18,5 +17,4 @@ public sealed record EndedTurn(
     bool ProcessDied,
     int PermissionDenials,
     double CostUsd,
-    int ModelTurns,
-    Parley.Core.RunnerProblem? Problem = null);
+    int ModelTurns);

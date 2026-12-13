@@ -4,7 +4,7 @@ using Xunit;
 
 namespace Parley.Headless.Tests;
 
-/// <summary>A turn the runner could not take says why, from the runner's own error and nothing else (SPEC.md §11.6).</summary>
+/// <summary>An agent says whether its runner can take turns, and why not, from the runner's own error and nothing else (SPEC.md §11.6).</summary>
 /// <remarks>
 /// The signed-out lines are what Claude Code 2.1.345 wrote, run as a node runs it against a profile nobody is signed in to
 /// (specs/049-runner-cannot-work/research.md), less the members nothing reads. The others are the same lines with the
@@ -47,7 +47,8 @@ public sealed class RunnerProblemTests : IDisposable
     private static string Limit(string status, DateTimeOffset resets) =>
         $$$"""{"type":"rate_limit_event","rate_limit_info":{"status":"{{{status}}}","resetsAt":{{{resets.ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture)}}},"rateLimitType":"seven_day"}}""";
 
-    private async Task<IReadOnlyList<TurnOutcome>> TakeAsync(params string[][] turns)
+    // What was told after each turn: the last standing, or none.
+    private async Task<IReadOnlyList<RunnerStanding?>> TakeAsync(params string[][] turns)
     {
         await using var agent = ResidentAgent.Start(
             AgentName.Create("billing@test"),
@@ -55,14 +56,15 @@ public sealed class RunnerProblemTests : IDisposable
             _workspace,
             TimeProvider.System);
 
-        var outcomes = new List<TurnOutcome>();
+        var after = new List<RunnerStanding?>();
 
-        foreach (var _ in turns)
+        for (var turn = 0; turn < turns.Length; turn++)
         {
-            outcomes.Add(await agent.TakeTurnAsync("go", Patience, Ct));
+            _ = await agent.TakeTurnAsync("go", Patience, Ct);
+            after.Add(agent.Standing);
         }
 
-        return outcomes;
+        return after;
     }
 
     [Theory]
@@ -71,12 +73,11 @@ public sealed class RunnerProblemTests : IDisposable
     [InlineData("rate_limit", RunnerProblemKind.UsageLimit)]
     public async Task Each_reason_is_told_with_the_runners_own_words(string error, RunnerProblemKind kind)
     {
-        var outcome = Assert.Single(await TakeAsync([Error(error), Failed]));
+        var standing = Assert.Single(await TakeAsync([Error(error), Failed]));
 
-        Assert.False(outcome.Succeeded);
-        Assert.Equal(kind, outcome.Problem?.Kind);
-        Assert.StartsWith("Not logged in", outcome.Problem?.Message, StringComparison.Ordinal);
-        Assert.Null(outcome.Problem?.Resets);
+        Assert.Equal(kind, standing?.Problem?.Kind);
+        Assert.StartsWith("Not logged in", standing?.Problem?.Message, StringComparison.Ordinal);
+        Assert.Null(standing?.Problem?.Resets);
     }
 
     [Fact]
@@ -101,16 +102,61 @@ public sealed class RunnerProblemTests : IDisposable
             // One this does not know.
             [Error("server_error"), Failed]);
 
-        Assert.All(outcomes, outcome => Assert.Null(outcome.Problem));
+        Assert.All(outcomes, standing => Assert.Null(standing?.Problem));
     }
 
     [Fact]
-    public async Task A_reason_does_not_outlive_its_turn()
+    public async Task It_is_told_as_soon_as_the_runner_answers_and_not_before()
     {
-        var outcomes = await TakeAsync([Error("authentication_failed"), Failed], [Failed]);
+        var told = new System.Collections.Concurrent.ConcurrentQueue<RunnerStanding>();
+        var answered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var finish = Path.Combine(_workspace, "finish");
 
-        Assert.NotNull(outcomes[0].Problem);
-        Assert.Null(outcomes[1].Problem);
+        await using var agent = ResidentAgent.Start(
+            AgentName.Create("billing@test"),
+            InvocationCommand.Parse(StubRunner.Scripted(
+                _workspace,
+                [Error("authentication_failed"), Failed],
+                // Failed some other way, which says nothing about the sign-in.
+                [Error("server_error"), Failed],
+                [Answer, StubRunner.Until(finish), Answer, Worked])),
+            _workspace,
+            TimeProvider.System);
+
+        agent.Watch(new OwnWork(
+            _ => Task.CompletedTask,
+            (_, _) => Task.CompletedTask,
+            _ => Task.CompletedTask,
+            standing =>
+            {
+                told.Enqueue(standing);
+
+                if (standing.Problem is null)
+                {
+                    _ = answered.TrySetResult();
+                }
+
+                return Task.CompletedTask;
+            }));
+
+        _ = await agent.TakeTurnAsync("1", Patience, Ct);
+        var said = agent.Standing;
+        Assert.NotNull(said?.Problem);
+
+        _ = await agent.TakeTurnAsync("2", Patience, Ct);
+        Assert.Same(said, agent.Standing);
+
+        // The turn is still running when it is told.
+        var third = agent.TakeTurnAsync("3", Patience, Ct);
+        await answered.Task.WaitAsync(Patience, Ct);
+        Assert.False(third.IsCompleted);
+
+        await File.WriteAllTextAsync(finish, string.Empty, Ct);
+        Assert.True((await third).Succeeded);
+
+        // Once, however many lines it answers with, and each numbered after the one before.
+        Assert.Equal([false, true], told.Select(standing => standing.Problem is null));
+        Assert.True(told.First().Sequence < told.Last().Sequence);
     }
 
     [Fact]
@@ -135,7 +181,7 @@ public sealed class RunnerProblemTests : IDisposable
 
         Assert.Equal(
             [resets, resets, null, null, null],
-            outcomes.Select(outcome => outcome.Problem?.Resets));
+            outcomes.Select(standing => standing?.Problem?.Resets));
     }
 
     [Theory]

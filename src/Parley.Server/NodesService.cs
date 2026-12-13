@@ -137,11 +137,7 @@ public sealed class NodesService : Wire.Nodes.NodesBase
                         ended.ProcessDied,
                         Math.Max(0, ended.PermissionDenials),
                         double.IsFinite(ended.CostUsd) ? Math.Max(0, ended.CostUsd) : 0,
-                        Math.Max(0, ended.ModelTurns),
-                        ended.Clean || ended.RunnerProblem is not { } problem || Conversions.In(problem.Kind) is not { } kind
-                            ? null
-                            : RunnerProblem.Create(
-                                kind, problem.Message, Timestamp(problem.ResetsUtc), _runtime.Clock.GetUtcNow())),
+                        Math.Max(0, ended.ModelTurns)),
                     context.CancellationToken).ConfigureAwait(false);
                 break;
 
@@ -152,6 +148,26 @@ public sealed class NodesService : Wire.Nodes.NodesBase
                     request.Background.Tasks,
                     request.Background.Running.Select(task => new BackgroundTask(task.Id, Conversions.In(task.Kind), task.Label)),
                     request.Background.Sequence,
+                    context.CancellationToken).ConfigureAwait(false);
+                break;
+
+            // A reason this broker does not know is not taken as the runner working: it is ignored, like any report that
+            // does not check out.
+            case Wire.TurnReport.PhaseOneofCase.Runner
+                when request.Runner.RunnerProblem is not { } said || Conversions.In(said.Kind) is not null:
+                var problem = request.Runner.RunnerProblem;
+
+                _ = await _runtime.RunnerReportedAsync(
+                    machine,
+                    agent,
+                    problem is null
+                        ? null
+                        : RunnerProblem.Create(
+                            Conversions.In(problem.Kind)!.Value,
+                            problem.Message,
+                            Timestamp(problem.ResetsUtc),
+                            _runtime.Clock.GetUtcNow()),
+                    request.Runner.Sequence,
                     context.CancellationToken).ConfigureAwait(false);
                 break;
         }

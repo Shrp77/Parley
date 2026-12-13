@@ -99,7 +99,7 @@ public sealed class BrokerRuntime : IAsyncDisposable
     // What each agent's node last said it has running in the background (SPEC.md §11.6), in memory like a running turn.
     private readonly ConcurrentDictionary<AgentName, BackgroundWork> _background = new();
 
-    // Why each agent's runner could not take its last turn, as its node said (SPEC.md §11.6), in memory like a running turn.
+    // Whether each agent's runner can take turns, and why not, as its node said (SPEC.md §11.6), in memory like a running turn.
     private readonly ConcurrentDictionary<AgentName, HeldProblem> _problems = new();
 
     // What each agent has said about its own background tasks (feature 043), in memory, keyed by the caller.
@@ -1543,7 +1543,7 @@ public sealed class BrokerRuntime : IAsyncDisposable
     {
         ArgumentNullException.ThrowIfNull(ended);
 
-        if (!Plausible(ended.StartedUtc) || !_nodes.TryGetValue(machine, out var reporter))
+        if (!Plausible(ended.StartedUtc))
         {
             return false;
         }
@@ -1565,8 +1565,6 @@ public sealed class BrokerRuntime : IAsyncDisposable
         {
             _ = _turns.TryRemove(new KeyValuePair<AgentName, RunningTurn>(agent, running));
         }
-
-        HoldProblem(reporter, agent, ended);
 
         _ = await UseConnectionAsync(
             (connection, _, ct) => new InvocationRepository(connection).RecordAsync(
@@ -1602,39 +1600,47 @@ public sealed class BrokerRuntime : IAsyncDisposable
         return true;
     }
 
-    /// <summary>Takes what a turn's end says about whether the agent's runner can take turns (SPEC.md §11.6).</summary>
-    /// <param name="reporter">The node that said it.</param>
+    /// <summary>Records what a node says about whether an agent's runner can take turns (SPEC.md §11.6).</summary>
+    /// <param name="machine">The reporting node's machine.</param>
     /// <param name="agent">The agent.</param>
-    /// <param name="ended">The turn's end.</param>
+    /// <param name="problem">Why it cannot, or null when it answered.</param>
+    /// <param name="sequence">When the node read it, against its other readings.</param>
+    /// <param name="cancellationToken">Cancels the read.</param>
+    /// <returns>Whether the report was accepted.</returns>
     /// <remarks>
-    /// <b>Only a clean turn proves the cause has gone.</b> One that timed out, died or failed some other way says nothing
-    /// about it, so what is held stays. A clean turn is held too, as none, so a slower report of an earlier turn finds
-    /// something newer to lose to and does not bring the problem back.
+    /// The same checks background work meets, for the same reasons (<see cref="BackgroundReportedAsync"/>). That it answered
+    /// is held too, as no problem, so a slower report of an earlier failure finds something newer to lose to and does not
+    /// bring the problem back.
     /// </remarks>
-    private void HoldProblem(JoinedNode reporter, AgentName agent, EndedTurn ended)
+    public async Task<bool> RunnerReportedAsync(
+        string machine, AgentName agent, RunnerProblem? problem, long sequence, CancellationToken cancellationToken = default)
     {
-        if (ended.Problem is null && !ended.Clean)
+        if (!_nodes.TryGetValue(machine, out var reporter)
+            || await AcceptedTurnAsync(machine, agent, cancellationToken).ConfigureAwait(false) is null)
         {
-            return;
+            return false;
         }
 
-        var said = new HeldProblem(
-            reporter.Machine, ended.StartedUtc, ended.Problem is { } problem ? problem with { Since = Clock.GetUtcNow() } : null);
+        var said = new HeldProblem(machine, sequence, problem is null ? null : problem with { Since = Clock.GetUtcNow() });
 
         var held = _problems.AddOrUpdate(
             agent,
             said,
-            (_, was) => was.Turn > said.Turn
+            (_, was) => was.Sequence > sequence
                 ? was
                 : said.Problem is { } now && was.Problem is { } before && before.Kind == now.Kind
                     ? said with { Problem = now with { Since = before.Since } }
                     : said);
 
         // The node may have left meanwhile, and its release swept the table before this landed (TurnStartedAsync).
-        if (!_nodes.TryGetValue(reporter.Machine, out var still) || !ReferenceEquals(still, reporter))
+        if (!_nodes.TryGetValue(machine, out var still) || !ReferenceEquals(still, reporter))
         {
             _ = _problems.TryRemove(new KeyValuePair<AgentName, HeldProblem>(agent, held));
+
+            return false;
         }
+
+        return held.Sequence == sequence;
     }
 
     /// <summary>Why an agent's runner cannot take turns, or null when nothing is known to stop it (SPEC.md §11.6).</summary>
@@ -2327,11 +2333,11 @@ public sealed class BrokerRuntime : IAsyncDisposable
     /// <param name="WaitingBefore">What the agent had waiting when it began.</param>
     private sealed record RunningTurn(DateTimeOffset Started, string Machine, long WaitingBefore);
 
-    /// <summary>What a turn's end said about whether an agent's runner can take turns.</summary>
+    /// <summary>What a node said about whether an agent's runner can take turns.</summary>
     /// <param name="Machine">The node that said so, whose leaving ends the claim.</param>
-    /// <param name="Turn">When that turn began; a later turn's word replaces it.</param>
-    /// <param name="Problem">Why it could not, or null when the turn was clean.</param>
-    private sealed record HeldProblem(string Machine, DateTimeOffset Turn, RunnerProblem? Problem);
+    /// <param name="Sequence">When the node read it; a later reading from the same node is higher.</param>
+    /// <param name="Problem">Why it cannot, or null when it answered.</param>
+    private sealed record HeldProblem(string Machine, long Sequence, RunnerProblem? Problem);
 
     /// <summary>Releases a node when its stream has ended.</summary>
     /// <param name="joined">The join.</param>
