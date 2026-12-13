@@ -753,7 +753,8 @@ service Nodes {
   // What the node observed about itself. Detected, never configured (section 4.1.1).
   rpc Describe(DescribeNodeRequest) returns (DescribeNodeReply);
 
-  // A turn this node gave an agent began or ended (section 11.6). Ignored unless the agent is on this
+  // A turn this node gave an agent began or ended, or what the node read of the agent besides: what it runs in the
+  // background, and whether its runner can take turns (section 11.6). Ignored unless the agent is on this
   // node's machine and the node is joined. A failure here never fails the turn.
   rpc ReportTurn(TurnReport) returns (Empty);
 
@@ -871,12 +872,12 @@ message TurnEnded {
 message RunnerProblem {
   RunnerProblemKind kind = 1;
   string message = 2;              // the runner's own words, one line, at most 200 characters; held to that again by the broker
-  string resets_utc = 3;           // when a usage limit resets; empty when not known, and for any other kind
+  string resets_utc = 3;           // when a usage limit resets; empty when not known, more than 31 days off, or for any other kind
   string since_utc = 4;            // when the broker first heard of it; set only on a registry row
 }
 
 enum RunnerProblemKind {
-  RUNNER_PROBLEM_KIND_UNSPECIFIED = 0;   // one the reader does not know, taken as no problem
+  RUNNER_PROBLEM_KIND_UNSPECIFIED = 0;   // in a report, the whole report is ignored; on a registry row, drawn as no problem
   RUNNER_PROBLEM_KIND_SIGNED_OUT = 1;    // the runner's sign-in on the machine is missing or has run out
   RUNNER_PROBLEM_KIND_OUT_OF_CREDIT = 2; // the account has no credit left
   RUNNER_PROBLEM_KIND_USAGE_LIMIT = 3;   // a usage limit was reached, which clears by itself

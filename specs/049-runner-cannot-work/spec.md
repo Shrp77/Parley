@@ -163,14 +163,13 @@ each of the others.
 
 ### Functional Requirements
 
-- **FR-001**: When a turn a node gave ends because the runner could not work, the node MUST report the reason with
-  the turn's end: *signed out*, *out of credit*, or *usage limit* (with the reset time when the runner gives one),
+- **FR-001**: When a turn ends because the runner could not work, the node MUST report the reason to every project that
+  starts the agent: *signed out*, *out of credit*, or *usage limit* (with the reset time when the runner gives one),
   plus the runner's own one-line message.
 - **FR-002**: The node MUST decide the reason only from the runner's own error for a failed turn, never from the text
   of a reply, and MUST treat an error it does not recognise as an ordinary failed turn.
-- **FR-003**: The broker MUST hold each agent's reason in memory beside its turn state. It MUST clear it when a later
-  turn of that agent succeeds, when the agent is restarted and its first turn succeeds, when the reporting node
-  leaves, or when the broker restarts. Nothing about a reason is stored.
+- **FR-003**: The broker MUST hold each agent's reason in memory beside its turn state. It MUST clear it when the
+  agent's runner next answers, when the reporting node leaves, or when the broker restarts. Nothing about a reason is stored.
 - **FR-004**: An agent with a reason MUST read on every surface as held up with that reason's words ("can't sign in to
   Claude", "Claude is out of credit", "Claude's usage limit reached, resets at 14:00"), ahead of other held-up states,
   and MUST count in the "N held up" link.

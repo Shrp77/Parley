@@ -7,8 +7,8 @@ namespace Parley.Cli;
 /// The agents of one node whose runner cannot take turns, and when to try one of them again (SPEC.md §11.1).
 /// </summary>
 /// <param name="clock">What time it is, and what wakes it.</param>
-/// <param name="running">Whether a process is still the one this node runs for a checkout.</param>
-/// <param name="restart">Restarts a checkout's process, once its turn is over. Never throws.</param>
+/// <param name="running">The live process this node runs for a checkout, or null when it runs none.</param>
+/// <param name="restart">Restarts a checkout's process, once its turn is over, and says what came of it.</param>
 /// <remarks>
 /// <para>
 /// <b>One for each table of processes, not one for each project</b>: a node serving several projects runs one process for a
@@ -26,16 +26,29 @@ namespace Parley.Cli;
 /// </para>
 /// </remarks>
 internal sealed class RunnerWaits(
-    TimeProvider clock, Func<AgentIdentity, ResidentAgent, bool> running, Func<AgentIdentity, ResidentAgent, Task> restart)
+    TimeProvider clock, Func<AgentIdentity, ResidentAgent?> running, Func<AgentIdentity, ResidentAgent, Task<TryOutcome>> restart)
     : RunnerWaits<ResidentAgent>(clock, running, restart);
+
+/// <summary>What came of trying an agent again.</summary>
+internal enum TryOutcome
+{
+    /// <summary>It was restarted, or something else is already seeing to it: what its process shows next decides.</summary>
+    InHand,
+
+    /// <summary>Nobody could restart it now. It is tried again in its turn.</summary>
+    Later,
+
+    /// <summary>This node is no longer to start it, so it is let go.</summary>
+    Never,
+}
 
 /// <summary><see cref="RunnerWaits"/> over any kind of process, so its timing is tested with none.</summary>
 /// <typeparam name="TProcess">What stands for a process.</typeparam>
 /// <param name="clock">What time it is, and what wakes it.</param>
-/// <param name="running">Whether a process is still the one this node runs for a checkout.</param>
-/// <param name="restart">Restarts a checkout's process, once its turn is over. Never throws.</param>
+/// <param name="running">The live process this node runs for a checkout, or null when it runs none.</param>
+/// <param name="restart">Restarts a checkout's process, once its turn is over, and says what came of it.</param>
 internal class RunnerWaits<TProcess>(
-    TimeProvider clock, Func<AgentIdentity, TProcess, bool> running, Func<AgentIdentity, TProcess, Task> restart)
+    TimeProvider clock, Func<AgentIdentity, TProcess?> running, Func<AgentIdentity, TProcess, Task<TryOutcome>> restart)
     where TProcess : class
 {
     /// <summary>The least time between two tries on this machine, and the wait before the first.</summary>
@@ -83,23 +96,16 @@ internal class RunnerWaits<TProcess>(
             if (standing.Problem is { } problem)
             {
                 newly = !_held.TryGetValue(identity, out var was) || was.Kind != problem.Kind;
-                _held[identity] = new Held(process, problem.Kind, Trying: false, was?.Tried ?? DateTimeOffset.MinValue);
-
-                if (!_paces.TryGetValue(problem.Kind, out var pace))
-                {
-                    pace = _paces[problem.Kind] = new Pace(Least, now + Least);
-                }
-
-                // The runner said when, so nothing is tried sooner: the latest it said is the one that stands.
-                if (problem.Resets is { } resets && resets > now)
-                {
-                    _paces[problem.Kind] = pace with { Due = resets };
-                }
+                _held[identity] = new Held(process, problem.Kind, Trying: false, was?.Tried ?? DateTimeOffset.MinValue, problem.Resets);
+                _ = _paces.TryAdd(problem.Kind, new Pace(Least, now + Least));
             }
             else if (_held.Remove(identity, out var was))
             {
-                // It answered, so the cause has gone for everybody held for it. One already being tried is on its way.
-                foreach (var (other, held) in _held.Where(entry => entry.Value.Kind == was.Kind && !entry.Value.Trying).ToList())
+                // It answered, so the cause has gone for everybody held for it. One already being tried is on its way,
+                // and one tried within the minute waits its turn, so a runner that comes and goes does not restart the rest
+                // each time it answers.
+                foreach (var (other, held) in _held.Where(entry =>
+                    entry.Value.Kind == was.Kind && !entry.Value.Trying && now - entry.Value.Tried >= Least).ToList())
                 {
                     _held[other] = held with { Trying = true, Tried = now };
                     again.Add((other, held.Process));
@@ -125,23 +131,42 @@ internal class RunnerWaits<TProcess>(
         {
             var now = clock.GetUtcNow();
 
+            // A clock set back must not leave the next try as far off as it was moved.
+            _lastTry = _lastTry > now ? now : _lastTry;
+
+            foreach (var (kind, pace) in _paces.Where(pace => pace.Value.Due > now + Most).ToList())
+            {
+                _paces[kind] = pace with { Due = now + Most };
+            }
+
             foreach (var (identity, held) in _held.ToList())
             {
-                // A try replaces the process, so one being tried is let be until its time is up.
-                if (held.Trying && now - held.Tried >= TryPatience)
+                var process = running(identity);
+
+                if (held.Trying && now - held.Tried < TryPatience)
                 {
-                    _held[identity] = held with { Trying = false };
+                    // A try replaces the process, so one being tried is let be until its time is up.
+                    continue;
                 }
 
-                if (!_held[identity].Trying && !running(identity, held.Process))
+                if (process is null)
                 {
                     _ = _held.Remove(identity);
+                }
+                else if (held.Trying)
+                {
+                    _held[identity] = held with { Process = process, Trying = false };
+                }
+                else if (!ReferenceEquals(process, held.Process))
+                {
+                    // Somebody else restarted it. That is a try like any, so it is given the same time to show something.
+                    _held[identity] = held with { Process = process, Trying = true, Tried = now };
                 }
             }
 
             if (now - _lastTry >= Least
                 && _paces.Where(pace => pace.Value.Due <= now).OrderBy(pace => pace.Value.Due).Select(pace => pace.Key)
-                    .Select(kind => _held.Where(entry => entry.Value.Kind == kind && !entry.Value.Trying)
+                    .Select(kind => _held.Where(entry => entry.Value.Kind == kind && entry.Value.From <= now)
                         .OrderBy(entry => entry.Value.Tried).Select(entry => (KeyValuePair<AgentIdentity, Held>?)entry)
                         .FirstOrDefault())
                     .FirstOrDefault(entry => entry is not null) is { } next)
@@ -161,7 +186,8 @@ internal class RunnerWaits<TProcess>(
         Restart(again);
     }
 
-    // Wakes at the earliest time anything is due, or never when nothing is held. Called under the lock.
+    // Wakes when the next try is due, and at least every minute while anything is held: a timer does not count the time a
+    // machine sleeps, so a wait of hours for a reset would end that much late. Called under the lock.
     private void Arrange(DateTimeOffset now)
     {
         foreach (var kind in _paces.Keys.Except(_held.Values.Select(held => held.Kind)).ToList())
@@ -169,19 +195,18 @@ internal class RunnerWaits<TProcess>(
             _ = _paces.Remove(kind);
         }
 
-        if (_paces.Count == 0)
+        if (_held.Count == 0)
         {
             _ = _timer?.Change(Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
 
             return;
         }
 
-        var due = _paces.Values.Min(pace => pace.Due);
-
-        // Never sooner than the least time after the last try, nor at once again when all that is due is being tried.
+        // Each agent by its own reset and its reason's pace, and none sooner than the least time after the last try.
+        var due = _held.Values.Min(held => held.From > _paces[held.Kind].Due ? held.From : _paces[held.Kind].Due);
         var soonest = _lastTry == DateTimeOffset.MinValue ? now : _lastTry + Least;
         var at = due > soonest ? due : soonest;
-        var wait = at > now ? at - now : Least;
+        var wait = at > now && at - now < Least ? at - now : Least;
 
         _timer ??= clock.CreateTimer(static self => ((RunnerWaits<TProcess>)self!).Look(), this, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
         _ = _timer.Change(wait, Timeout.InfiniteTimeSpan);
@@ -192,16 +217,66 @@ internal class RunnerWaits<TProcess>(
     {
         foreach (var (identity, process) in again)
         {
-            _ = restart(identity, process);
+            _ = TryAsync(identity, process);
         }
     }
+
+#pragma warning disable CA1031 // Do not catch general exception types
+    private async Task TryAsync(AgentIdentity identity, TProcess process)
+    {
+        TryOutcome outcome;
+
+        try
+        {
+            outcome = await restart(identity, process).ConfigureAwait(false);
+        }
+        catch
+        {
+            // Nothing awaits this. Whatever stopped the restart, such as the node loop it was made for ending, the agent is
+            // still held and still to be tried.
+            outcome = TryOutcome.Later;
+        }
+
+        if (outcome == TryOutcome.InHand)
+        {
+            return;
+        }
+
+        lock (_lock)
+        {
+            // Only what this try marked: the process may have shown something since, or been replaced.
+            if (!_held.TryGetValue(identity, out var held) || !held.Trying || !ReferenceEquals(held.Process, process))
+            {
+                return;
+            }
+
+            if (outcome == TryOutcome.Never)
+            {
+                _ = _held.Remove(identity);
+            }
+            else
+            {
+                _held[identity] = held with { Trying = false };
+            }
+
+            Arrange(clock.GetUtcNow());
+        }
+    }
+#pragma warning restore CA1031
 
     /// <summary>An agent whose runner cannot take turns.</summary>
     /// <param name="Process">Its process, as last heard from.</param>
     /// <param name="Kind">Why.</param>
     /// <param name="Trying">Whether it was restarted and has shown nothing since.</param>
     /// <param name="Tried">When it last was, so each is tried in its turn.</param>
-    private sealed record Held(TProcess Process, RunnerProblemKind Kind, bool Trying, DateTimeOffset Tried);
+    /// <param name="Resets">When its own limit resets, if its runner said so. One agent's says nothing about another's, which
+    /// may be a different limit or a different account.</param>
+    private sealed record Held(
+        TProcess Process, RunnerProblemKind Kind, bool Trying, DateTimeOffset Tried, DateTimeOffset? Resets)
+    {
+        /// <summary>Gets the soonest it may be tried, whatever its reason's pace.</summary>
+        public DateTimeOffset From => Trying ? DateTimeOffset.MaxValue : Resets ?? DateTimeOffset.MinValue;
+    }
 
     /// <summary>How often agents held for one reason are tried.</summary>
     /// <param name="Wait">The wait that ended, or is ending, at <paramref name="Due"/>.</param>

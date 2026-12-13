@@ -25,6 +25,17 @@ public sealed class WorkStartsAgainOnceTheRunnerWorksTests : IDisposable
 
     private string SignedIn => Path.Combine(_root, "signed-in");
 
+    private string Hold => Path.Combine(_root, "hold");
+
+    private string Held => Path.Combine(_root, "held");
+
+    private readonly ConcurrentDictionary<AgentIdentity, ResidentAgent> _residents = new();
+    private readonly StringWriter _written = new();
+    private readonly Dictionary<string, AgentIdentity> _identities = [];
+    private readonly TextWriter _output;
+
+    public WorkStartsAgainOnceTheRunnerWorksTests() => _output = TextWriter.Synchronized(_written);
+
     public void Dispose()
     {
         try
@@ -40,58 +51,20 @@ public sealed class WorkStartsAgainOnceTheRunnerWorksTests : IDisposable
     public async Task One_that_answers_brings_back_the_others_and_not_one_a_person_stopped()
     {
         var catalogue = Catalogued("billing", "orders", "inventory");
-        var residents = new ConcurrentDictionary<AgentIdentity, ResidentAgent>();
-        var written = new StringWriter();
-        var output = TextWriter.Synchronized(written);
-
-        async Task UntilAsync(Func<bool> so, string what)
-        {
-            var until = DateTime.UtcNow + Patience;
-
-            while (!so())
-            {
-                Assert.True(DateTime.UtcNow < until, $"never saw {what}:{Environment.NewLine}{Text()}");
-                await Task.Delay(20, Ct);
-            }
-        }
-
-        string Text()
-        {
-            lock (output)
-            {
-                return written.ToString();
-            }
-        }
-
-        ResidentAgent? Running(string role)
-        {
-            Assert.True(catalogue.TryResolve(role, "alpha", out var identity, out _));
-
-            return residents.GetValueOrDefault(identity);
-        }
 
         try
         {
-            foreach (var role in (string[])["billing", "orders", "inventory"])
-            {
-                await NodeCommand.StartAsync(
-                    new Wire.StartAgent { Agent = role + "@m1", Because = "work" }, catalogue, "alpha", residents, output, Ct);
-                await UntilAsync(
-                    () => Text().Contains($"{role}@m1: its runner cannot take turns: nobody is signed in", StringComparison.Ordinal),
-                    role + " held");
-            }
+            await StartedAndHeldAsync(catalogue);
 
             var (billing, orders) = (Running("billing")!, Running("orders")!);
 
             await NodeCommand.StopAsync(
-                new Wire.StopAgent { Agent = "inventory@m1", Because = "not now" }, catalogue, "alpha", residents, output, Ct);
+                new Wire.StopAgent { Agent = "inventory@m1", Because = "not now" }, catalogue, "alpha", _residents, _output, Ct);
             await UntilAsync(() => Running("inventory") is null, "inventory stopped");
 
             await File.WriteAllTextAsync(SignedIn, string.Empty, Ct);
 
-            await NodeCommand.StopAsync(
-                new Wire.StopAgent { Agent = "billing@m1", Because = "again", Restart = true },
-                catalogue, "alpha", residents, output, Ct);
+            await RestartBillingAsync(catalogue);
 
             await UntilAsync(
                 () => Text().Contains("orders@m1: restarted, to see whether its runner can take turns again", StringComparison.Ordinal),
@@ -107,10 +80,124 @@ public sealed class WorkStartsAgainOnceTheRunnerWorksTests : IDisposable
         }
         finally
         {
-            foreach (var resident in residents.Values)
-            {
-                await resident.DisposeAsync();
-            }
+            await EndedAsync();
+        }
+    }
+
+    [Fact]
+    public async Task One_that_answered_in_the_turn_the_node_waited_for_is_left_running()
+    {
+        var catalogue = Catalogued("billing", "orders");
+
+        try
+        {
+            await StartedAndHeldAsync(catalogue);
+            var orders = Running("orders")!;
+
+            // Its next turn is under way, and has shown nothing yet, when another's answer asks for its restart.
+            await File.WriteAllTextAsync(Hold, string.Empty, Ct);
+            await NodeCommand.StartAsync(
+                new Wire.StartAgent { Agent = "orders@m1", Because = "more" }, catalogue, "alpha", _residents, _output, Ct);
+            await UntilAsync(() => File.Exists(Held), "orders in its turn");
+
+            await File.WriteAllTextAsync(SignedIn, string.Empty, Ct);
+            await RestartBillingAsync(catalogue);
+            await UntilAsync(() => Running("billing")?.Standing is { Problem: null }, "billing answering");
+            await Task.Delay(TimeSpan.FromSeconds(1), Ct);
+
+            File.Delete(Hold);
+            await UntilAsync(() => orders.Standing is { Problem: null }, "orders answering");
+            await Task.Delay(TimeSpan.FromSeconds(1), Ct);
+
+            Assert.Same(orders, Running("orders"));
+            Assert.True(orders.IsAlive);
+
+            // And what was given up stands in nobody's way: a person's stop is still done.
+            await NodeCommand.StopAsync(
+                new Wire.StopAgent { Agent = "orders@m1", Because = "done" }, catalogue, "alpha", _residents, _output, Ct);
+            await UntilAsync(() => Running("orders") is null, "orders stopped");
+        }
+        finally
+        {
+            File.Delete(Hold);
+            await EndedAsync();
+        }
+    }
+
+    [Fact]
+    public async Task One_the_person_took_out_of_the_project_is_not_restarted()
+    {
+        var catalogue = Catalogued("billing", "orders", "inventory");
+
+        try
+        {
+            await StartedAndHeldAsync(catalogue);
+            var (orders, inventory) = (Running("orders")!, Running("inventory")!);
+
+            var registry = System.Text.Json.Nodes.JsonNode.Parse(await File.ReadAllTextAsync(Registry, Ct))!;
+            registry["agents"]![_identities["orders"].ToString()]!["projects"] = new System.Text.Json.Nodes.JsonObject();
+            await File.WriteAllTextAsync(Registry, registry.ToJsonString(), Ct);
+
+            await File.WriteAllTextAsync(SignedIn, string.Empty, Ct);
+            await RestartBillingAsync(catalogue);
+            await UntilAsync(() => Running("inventory") is { } now && now != inventory, "inventory restarted");
+            await Task.Delay(TimeSpan.FromSeconds(1), Ct);
+
+            Assert.Same(orders, Running("orders"));
+            Assert.DoesNotContain("orders@m1: restarted", Text(), StringComparison.Ordinal);
+        }
+        finally
+        {
+            await EndedAsync();
+        }
+    }
+
+    private string Registry => Path.Combine(_root, "node.json");
+
+    private ResidentAgent? Running(string role) => _residents.GetValueOrDefault(_identities[role]);
+
+    private string Text()
+    {
+        lock (_output)
+        {
+            return _written.ToString();
+        }
+    }
+
+    private async Task UntilAsync(Func<bool> so, string what)
+    {
+        var until = DateTime.UtcNow + Patience;
+
+        while (!so())
+        {
+            Assert.True(DateTime.UtcNow < until, $"never saw {what}:{Environment.NewLine}{Text()}");
+            await Task.Delay(20, Ct);
+        }
+    }
+
+    private async Task StartedAndHeldAsync(NodeCatalogue catalogue)
+    {
+        foreach (var role in _identities.Keys)
+        {
+            await NodeCommand.StartAsync(
+                new Wire.StartAgent { Agent = role + "@m1", Because = "work" }, catalogue, "alpha", _residents, _output, Ct,
+                catalogueFile: Registry);
+            await UntilAsync(
+                () => Text().Contains($"{role}@m1: its runner cannot take turns: nobody is signed in", StringComparison.Ordinal),
+                role + " held");
+        }
+    }
+
+    private Task RestartBillingAsync(NodeCatalogue catalogue) =>
+        NodeCommand.StopAsync(
+            new Wire.StopAgent { Agent = "billing@m1", Because = "again", Restart = true },
+            catalogue, "alpha", _residents, _output, Ct);
+
+    private async Task EndedAsync()
+    {
+        foreach (var resident in _residents.Values)
+        {
+            await resident.DisposeAsync();
         }
     }
 
@@ -123,6 +210,10 @@ public sealed class WorkStartsAgainOnceTheRunnerWorksTests : IDisposable
             "function Say($line) { [Console]::Out.WriteLine($line); [Console]::Out.Flush() }",
             """Say '{"type":"system","subtype":"init","session_id":"s","model":"stub"}'""",
             "while ($null -ne ($line = [Console]::In.ReadLine())) {",
+            "  if ((Split-Path -Leaf (Get-Location)) -eq 'orders' -and (Test-Path -LiteralPath '" + Hold + "')) {",
+            "    Set-Content -LiteralPath '" + Held + "' -Value ''",
+            "    while (Test-Path -LiteralPath '" + Hold + "') { Start-Sleep -Milliseconds 50 }",
+            "  }",
             "  if (Test-Path -LiteralPath '" + SignedIn + "') {",
             """    Say '{"type":"assistant","message":{"content":[{"type":"text","text":"ok"}]},"parent_tool_use_id":null}'""",
             """    Say '{"type":"result","subtype":"success","is_error":false,"result":"ok","num_turns":1,"total_cost_usd":0,"permission_denials":[]}'""",
@@ -139,7 +230,7 @@ public sealed class WorkStartsAgainOnceTheRunnerWorksTests : IDisposable
         foreach (var role in roles)
         {
             var workspace = Directory.CreateDirectory(Path.Combine(_root, role)).FullName;
-            var identity = AgentIdentity.Mint();
+            var identity = _identities[role] = AgentIdentity.Mint();
 
             File.WriteAllText(
                 Path.Combine(workspace, LaunchConfiguration.FileName),
@@ -156,9 +247,8 @@ public sealed class WorkStartsAgainOnceTheRunnerWorksTests : IDisposable
                 """);
         }
 
-        var path = Path.Combine(_root, "node.json");
-        File.WriteAllText(path, "{ \"agents\": {" + string.Join(",", entries) + "} }");
+        File.WriteAllText(Registry, "{ \"agents\": {" + string.Join(",", entries) + "} }");
 
-        return NodeCatalogue.ReadFrom(path);
+        return NodeCatalogue.ReadFrom(Registry);
     }
 }

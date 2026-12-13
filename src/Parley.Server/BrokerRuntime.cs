@@ -1548,7 +1548,7 @@ public sealed class BrokerRuntime : IAsyncDisposable
             return false;
         }
 
-        var after =await AcceptedTurnAsync(machine, agent, cancellationToken).ConfigureAwait(false);
+        var after = await AcceptedTurnAsync(machine, agent, cancellationToken).ConfigureAwait(false);
 
         if (after is not { } waitingAfter)
         {
@@ -1617,6 +1617,12 @@ public sealed class BrokerRuntime : IAsyncDisposable
     {
         if (!_nodes.TryGetValue(machine, out var reporter)
             || await AcceptedTurnAsync(machine, agent, cancellationToken).ConfigureAwait(false) is null)
+        {
+            return false;
+        }
+
+        // As for background work: a report from a connection that has left never overwrites what the one that joined since said.
+        if (!_nodes.TryGetValue(machine, out var current) || !ReferenceEquals(current, reporter))
         {
             return false;
         }

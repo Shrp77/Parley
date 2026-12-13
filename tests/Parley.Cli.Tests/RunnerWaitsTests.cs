@@ -15,18 +15,23 @@ public sealed class RunnerWaitsTests
     private readonly Dictionary<AgentIdentity, object> _processes = [];
     private readonly List<(AgentIdentity Identity, double Minute)> _tries = [];
     private readonly RunnerWaits<object> _waits;
+    private TryOutcome _outcome = TryOutcome.InHand;
     private long _sequence;
 
     public RunnerWaitsTests() =>
         _waits = new RunnerWaits<object>(
             _clock,
-            (identity, process) => _processes.TryGetValue(identity, out var now) && ReferenceEquals(now, process),
+            identity => _processes.GetValueOrDefault(identity),
             (identity, _) =>
             {
                 _tries.Add((identity, (_clock.GetUtcNow() - T0).TotalMinutes));
-                _processes[identity] = new object();
 
-                return Task.CompletedTask;
+                if (_outcome == TryOutcome.InHand)
+                {
+                    _processes[identity] = new object();
+                }
+
+                return Task.FromResult(_outcome);
             });
 
     private AgentIdentity Agent()
@@ -99,6 +104,101 @@ public sealed class RunnerWaitsTests
 
         _clock.Advance(TimeSpan.FromMinutes(1));
         Assert.Equal([90], _tries.Select(tried => tried.Minute));
+    }
+
+    [Fact]
+    public void One_agents_later_reset_holds_up_no_other()
+    {
+        var (soon, late, unsaid) = (Agent(), Agent(), Agent());
+        _ = Fails(soon, RunnerProblemKind.UsageLimit, T0.AddMinutes(30));
+        _ = Fails(unsaid, RunnerProblemKind.UsageLimit);
+        _ = Fails(late, RunnerProblemKind.UsageLimit, T0.AddDays(6));
+
+        _clock.Advance(TimeSpan.FromMinutes(1));
+        Assert.Equal([unsaid], _tries.Select(tried => tried.Identity));
+
+        _clock.Advance(TimeSpan.FromMinutes(29));
+        Assert.Equal([unsaid, soon], _tries.Select(tried => tried.Identity));
+        Assert.Equal(30, _tries[^1].Minute);
+    }
+
+    [Fact]
+    public void A_reset_that_passes_while_the_machine_sleeps_is_seen_within_a_minute_of_waking()
+    {
+        _ = Fails(Agent(), RunnerProblemKind.UsageLimit, T0.AddHours(5));
+
+        // A timer's wait does not run down while the machine sleeps; the time of day does.
+        _clock.Sleep(TimeSpan.FromHours(6));
+        Assert.Empty(_tries);
+
+        _clock.Advance(TimeSpan.FromMinutes(1));
+        Assert.Single(_tries);
+    }
+
+    [Fact]
+    public void A_clock_set_back_does_not_put_off_the_next_try()
+    {
+        var agent = Agent();
+        _ = Fails(agent);
+        _clock.Advance(TimeSpan.FromMinutes(1));
+        _ = Fails(agent);
+
+        _clock.Sleep(TimeSpan.FromDays(-60));
+        _clock.Advance(TimeSpan.FromMinutes(10));
+
+        Assert.Equal(2, _tries.Count);
+    }
+
+    [Fact]
+    public void A_try_nobody_could_make_is_made_later_and_an_agent_taken_away_is_let_go()
+    {
+        var agent = Agent();
+        _ = Fails(agent);
+
+        _outcome = TryOutcome.Later;
+        _clock.Advance(TimeSpan.FromMinutes(3));
+        Assert.Equal([1, 3], _tries.Select(tried => tried.Minute));
+
+        _outcome = TryOutcome.Never;
+        _clock.Advance(TimeSpan.FromHours(1));
+        Assert.Equal([1, 3, 7], _tries.Select(tried => tried.Minute));
+    }
+
+    [Fact]
+    public void One_somebody_else_restarted_is_given_time_to_show_something_and_its_answer_still_brings_back_the_rest()
+    {
+        var (restarted, waiting) = (Agent(), Agent());
+        _ = Fails(restarted);
+        _ = Fails(waiting, resets: null);
+        _processes[restarted] = new object();
+
+        _clock.Advance(TimeSpan.FromMinutes(1));
+        Assert.Equal([waiting], _tries.Select(tried => tried.Identity));
+        _ = Fails(waiting);
+
+        _clock.Advance(TimeSpan.FromMinutes(1.5));
+        Answers(restarted);
+        Assert.Equal([waiting, waiting], _tries.Select(tried => tried.Identity));
+    }
+
+    [Fact]
+    public void A_runner_that_comes_and_goes_does_not_restart_the_rest_each_time_it_answers()
+    {
+        var (flapping, other) = (Agent(), Agent());
+        _ = Fails(other);
+
+        for (var time = 0; time < 5; time++)
+        {
+            _ = Fails(flapping);
+            Answers(flapping);
+
+            if (_tries.Count > 0)
+            {
+                _ = Fails(other);
+            }
+        }
+
+        Assert.Equal([other], _tries.Select(tried => tried.Identity));
     }
 
     [Fact]
@@ -193,6 +293,13 @@ public sealed class RunnerWaitsTests
             _now = until;
         }
 
+        /// <summary>Moves the time of day and no timer, as a machine asleep or a clock set by hand does.</summary>
+        public void Sleep(TimeSpan by)
+        {
+            _now += by;
+            _alarms.ForEach(alarm => alarm.Put(by));
+        }
+
         private sealed class Alarm(ManualClock clock, Action fire) : ITimer
         {
             public DateTimeOffset? At { get; private set; }
@@ -203,6 +310,8 @@ public sealed class RunnerWaitsTests
 
                 return true;
             }
+
+            public void Put(TimeSpan by) => At += by;
 
             public void Fire()
             {

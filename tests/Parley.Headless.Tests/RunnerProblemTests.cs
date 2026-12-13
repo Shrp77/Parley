@@ -185,6 +185,17 @@ public sealed class RunnerProblemTests : IDisposable
     }
 
     [Theory]
+    [InlineData("{\"type\":\"authentication_failed\"}")]
+    [InlineData("7")]
+    public void An_error_that_is_no_word_is_still_an_error_so_its_line_is_no_answer(string error)
+    {
+        var read = ResidentAgent.RunnerEvent.Read($$"""{"type":"assistant","error":{{error}},"parent_tool_use_id":null}""");
+
+        Assert.Equal(string.Empty, read?.Error);
+        Assert.Null(ResidentAgent.RunnerEvent.Read("""{"type":"assistant","error":null}""")?.Error);
+    }
+
+    [Theory]
     [InlineData("1e300")]
     [InlineData("-5")]
     [InlineData("\"soon\"")]

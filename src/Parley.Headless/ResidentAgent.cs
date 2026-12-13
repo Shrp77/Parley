@@ -695,13 +695,24 @@ public sealed class ResidentAgent : IAsyncDisposable
         }
     }
 
-    /// <summary>
-    /// Waits until no turn is in progress, then tells the agent to quit while still holding the turn, so none can begin
-    /// between the two (SPEC.md §11.1's third way a resident ends, a person's stop or restart).
-    /// </summary>
+    /// <summary>Waits until no turn is in progress, then tells the agent to quit, whatever that turn showed.</summary>
     /// <param name="grace">How long to allow it to exit once told, before killing it.</param>
     /// <param name="cancellationToken">Cancels the wait for the turn, which leaves the agent running.</param>
     /// <returns><see langword="true"/> if it exited on its own.</returns>
+    public Task<bool> ShutdownWhenIdleAsync(TimeSpan grace, CancellationToken cancellationToken = default) =>
+        ShutdownWhenIdleAsync(grace, static () => true, cancellationToken);
+
+    /// <summary>
+    /// Waits until no turn is in progress, then tells the agent to quit while still holding the turn, so none can begin
+    /// between the two (SPEC.md §11.1: a person's stop or restart, and the node's own retry of a runner).
+    /// </summary>
+    /// <param name="grace">How long to allow it to exit once told, before killing it.</param>
+    /// <param name="stillWanted">
+    /// Asked once the turn is over and while it is held; false leaves the agent running. It must not wait for anything that
+    /// waits for a turn.
+    /// </param>
+    /// <param name="cancellationToken">Cancels the wait for the turn, which leaves the agent running.</param>
+    /// <returns><see langword="true"/> if it exited on its own; false if it was killed or left running.</returns>
     /// <remarks>
     /// <para>
     /// <b>The opposite choice to <see cref="ShutdownAsync"/>, and for the opposite reason.</b> That method refuses to
@@ -716,13 +727,16 @@ public sealed class ResidentAgent : IAsyncDisposable
     /// the mail the turn was for is still uncollected (SPEC.md §11.1).
     /// </para>
     /// </remarks>
-    public async Task<bool> ShutdownWhenIdleAsync(TimeSpan grace, CancellationToken cancellationToken = default)
+    public async Task<bool> ShutdownWhenIdleAsync(
+        TimeSpan grace, Func<bool> stillWanted, CancellationToken cancellationToken = default)
     {
+        ArgumentNullException.ThrowIfNull(stillWanted);
+
         await _turnLock.WaitAsync(cancellationToken).ConfigureAwait(false);
 
         try
         {
-            return await ShutdownAsync(grace, CancellationToken.None).ConfigureAwait(false);
+            return stillWanted() && await ShutdownAsync(grace, CancellationToken.None).ConfigureAwait(false);
         }
         finally
         {
@@ -1412,7 +1426,10 @@ public sealed class ResidentAgent : IAsyncDisposable
                             tasks = List(ref reader, listed);
                             break;
                         case "origin": origin = Kind(ref reader); break;
-                        case "error": error = String(ref reader); break;
+                        case "error":
+                            // One that is not a string this can read is still an error, so the line is not a model's.
+                            error = reader.TokenType == JsonTokenType.Null ? null : String(ref reader) ?? string.Empty;
+                            break;
                         case "parent_tool_use_id": ofSubAgent = reader.TokenType == JsonTokenType.String; break;
                         case "rate_limit_info": limit = Standing(ref reader); break;
                     }

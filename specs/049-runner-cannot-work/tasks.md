@@ -21,6 +21,8 @@
 
 ## Phase 3: the web console (US1, US3, US4). Waits for the owner's yes to the mockups on #193
 
+- [ ] T013a Settle first: an agent stopped or frozen while held keeps its reason on the broker until it next runs, so a
+  banner would stay after the cause has gone
 - [ ] T014 A held reason in `WorkNow.Stalled`, ahead of the other held-up states
 - [ ] T015 One banner a machine and reason in `_Layout.cshtml`; the confirmation after
 - [ ] T016 Sign in again: the steps, the command with Copy, the runner's words
