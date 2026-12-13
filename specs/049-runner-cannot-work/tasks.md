@@ -19,6 +19,16 @@
 - [x] T012 [test] with a fake clock: the timing, one try at a time, a frozen agent left alone, a person's stop winning
 - [x] T013 SPEC.md §11.1
 
+- [ ] T013b From the two security passes of 2026-12-13 on 3b742d64, none above low, all to fix with the next change to `src`:
+  - a registry that cannot be read when a try is due counts as "try later", not as the copy taken when the agent was last
+    asked (`Asker.MayStart`), so an agent the person withdrew is not restarted;
+  - a runner that answers and then fails again keeps the longer wait, instead of one restart a minute;
+  - one agent's answer does not restart another before that one's own reset time, and SPEC.md 11.1 says which rule wins;
+  - a purge clears the agent's reason, so a new agent of that name does not show it;
+  - a retry that cannot start the new process says so in the node's log.
+  Settle first: an agent retired or purged from another machine is still tried, because only this machine's registry is asked;
+  a person's Stop that lands between the two processes is answered "not running", and the retry starts the agent anyway.
+
 ## Phase 3: the web console (US1, US3, US4). Waits for the owner's yes to the mockups on #193
 
 - [ ] T013a Settle first: an agent stopped or frozen while held keeps its reason on the broker until it next runs, so a
