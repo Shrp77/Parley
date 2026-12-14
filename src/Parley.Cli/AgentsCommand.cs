@@ -1,4 +1,5 @@
 using System.Globalization;
+using Grpc.Core;
 using Parley.Client;
 using Parley.Client.Views;
 using Parley.Configuration;
@@ -11,6 +12,7 @@ namespace Parley.Cli;
 /// <param name="catalogue">This machine's Agents registry, which says what it can start.</param>
 /// <param name="output">Where to report.</param>
 /// <param name="error">Where to report what was not done.</param>
+/// <param name="settling">How long after a broker starts an act waits; <see cref="Settling"/> but in a test.</param>
 /// <remarks>
 /// <para>
 /// <b>Only acts that can be undone</b> (the owner, exchange #57; SPEC.md §10.2). A stop waits for the turn, and what an agent owes
@@ -18,7 +20,8 @@ namespace Parley.Cli;
 /// </para>
 /// <para>
 /// <b>An agent is one thing here, whatever each project calls it.</b> One process serves every project it is in, so it is
-/// listed once, found by its identity as a freeze finds it (SPEC.md §4.1.1), and asked once.
+/// listed once, found by its identity as a freeze finds it (SPEC.md §4.1.1), and asked through one project: the next only when
+/// that one did not pass it on.
 /// </para>
 /// <para>
 /// <b>Every name is resolved before anything is asked</b>, so a misspelt second name does not leave the first one stopped.
@@ -28,13 +31,20 @@ namespace Parley.Cli;
 /// to list; it is named rather than passed over, because a freeze that misses it leaves work there able to start the agent.
 /// </para>
 /// </remarks>
-internal sealed class AgentsCommand(Func<BrokerDirectory> open, NodeCatalogue catalogue, TextWriter output, TextWriter error)
+internal sealed class AgentsCommand(Func<BrokerDirectory> open, NodeCatalogue catalogue, TextWriter output, TextWriter error, TimeSpan? settling = null)
 {
     /// <summary>The option only this command takes: every agent, where names would go.</summary>
     internal const string Everyone = "--all";
 
     /// <summary>How the command is typed.</summary>
     internal const string Grammar = "parley agents [list] | start | stop | restart | freeze | unfreeze <agent>... | --all";
+
+    /// <summary>How long after a broker takes its store the agents that outlived the last one may still be connecting again.</summary>
+    /// <remarks>
+    /// An adapter tries every two seconds, and the broker's own wakes wait five after a node joins for the same reason
+    /// (<c>BrokerRuntime.RestartWakeDelay</c>). Longer here, because it is counted from before the broker answers.
+    /// </remarks>
+    internal static readonly TimeSpan Settling = TimeSpan.FromSeconds(10);
 
     private const int Usage = 64;          // EX_USAGE
     private const int Unavailable = 69;    // EX_UNAVAILABLE
@@ -80,6 +90,11 @@ internal sealed class AgentsCommand(Func<BrokerDirectory> open, NodeCatalogue ca
         }
 
         using var directory = open();
+
+        if (action != "list")
+        {
+            await SettledAsync(directory.Projects, cancellationToken).ConfigureAwait(false);
+        }
 
         var (agents, unreachable) = await ReadAsync(directory, cancellationToken).ConfigureAwait(false);
 
@@ -160,7 +175,7 @@ internal sealed class AgentsCommand(Func<BrokerDirectory> open, NodeCatalogue ca
 
         foreach (var agent in chosen.Distinct())
         {
-            var (did, said) = await ActAsync(directory, action, agent, everyone, cancellationToken).ConfigureAwait(false);
+            var (did, said) = await ActAsync(directory, action, agent, everyone, unreachable.Count > 0, cancellationToken).ConfigureAwait(false);
 
             if (action is "freeze" or "unfreeze" && !agent.Retired && Elsewhere(here, agent) is { Count: > 0 } missed)
             {
@@ -245,7 +260,7 @@ internal sealed class AgentsCommand(Func<BrokerDirectory> open, NodeCatalogue ca
             .OrderByDescending(i => i.Row.Status == AgentStatus.Active)
             .ThenByDescending(i => i.Row.Turns?.RunningSince is not null)
             .ThenByDescending(i => i.Row.Frozen)
-            .ThenByDescending(i => i.Row.Turns is { LastEnded: not null, LastPermissionDenials: > 0 })
+            .ThenByDescending(i => i.Row is { Connected: true, Turns: { LastEnded: not null, LastPermissionDenials: > 0 } })
             .ThenByDescending(i => i.Row.Connected)
             .First();
 
@@ -271,8 +286,44 @@ internal sealed class AgentsCommand(Func<BrokerDirectory> open, NodeCatalogue ca
     private IReadOnlyList<string> Elsewhere(IReadOnlyList<ProjectSettings> here, Agent agent) =>
         agent.In[0].Row is { Identity.Known: true } row && row.Name.Machine == NodeCatalogue.Machine ? Elsewhere(here, row.Identity) : [];
 
+    // An agent that outlived a broker reads as not running until it connects again, so a start would put a second process beside
+    // it and a stop would pass it over. The broker writes the owner file as it takes the store, so its time is when that was.
+    private async Task SettledAsync(IReadOnlyList<ProjectSettings> projects, CancellationToken cancellationToken)
+    {
+        var within = settling ?? Settling;
+        var now = DateTimeOffset.UtcNow;
+
+        // Ahead of the clock is a clock put back, and says nothing about when the broker started.
+        var left = projects
+            .Select(p => now - TakenAt(p.Store))
+            .Where(age => age >= TimeSpan.Zero && age < within)
+            .Select(age => within - age)
+            .DefaultIfEmpty(TimeSpan.Zero)
+            .Max();
+
+        if (left > TimeSpan.Zero)
+        {
+            await output.WriteLineAsync(
+                "The broker has only just started, so this waits a few seconds for agents that were already open to connect again.")
+                .ConfigureAwait(false);
+            await Task.Delay(left, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    private static DateTimeOffset TakenAt(string store)
+    {
+        try
+        {
+            return new DateTimeOffset(File.GetLastWriteTimeUtc(store + StoreFiles.Owner));
+        }
+        catch (Exception unread) when (unread is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            return DateTimeOffset.MinValue;
+        }
+    }
+
     private static async Task<(bool Did, string Said)> ActAsync(
-        BrokerDirectory directory, string action, Agent agent, bool everyone, CancellationToken cancellationToken)
+        BrokerDirectory directory, string action, Agent agent, bool everyone, bool partly, CancellationToken cancellationToken)
     {
         if (agent.Retired)
         {
@@ -289,7 +340,7 @@ internal sealed class AgentsCommand(Func<BrokerDirectory> open, NodeCatalogue ca
             // or beside a session that is still connecting again.
             if (action == "unfreeze" && !active.Exists(i => i.Row.Frozen))
             {
-                return (true, "it is not frozen.");
+                return (true, partly ? "it is not frozen in any project that answered." : "it is not frozen.");
             }
 
             var outcome = action == "freeze"
@@ -317,7 +368,7 @@ internal sealed class AgentsCommand(Func<BrokerDirectory> open, NodeCatalogue ca
 
             if (running.Count == 0)
             {
-                return await AskAsync(directory, active, start, "its node was asked to start it.", NoNode).ConfigureAwait(false);
+                return await AskAsync(directory, active, start, "its node was asked to start it.", NoNode, refusalStands: true).ConfigureAwait(false);
             }
 
             if (held.Count == 0)
@@ -339,7 +390,8 @@ internal sealed class AgentsCommand(Func<BrokerDirectory> open, NodeCatalogue ca
                     start,
                     "it is still running, so its node was asked to give it a turn. If you have just stopped it, look again with "
                     + "`parley agents` once its turn is over, and start it again if it has stopped.",
-                    NoNode).ConfigureAwait(false);
+                    NoNode,
+                    refusalStands: true).ConfigureAwait(false);
         }
 
         if (held.Count == 0)
@@ -375,14 +427,34 @@ internal sealed class AgentsCommand(Func<BrokerDirectory> open, NodeCatalogue ca
         IReadOnlyList<Placed> places,
         Func<BrokerClient, AgentName, Task<bool>> ask,
         string asked,
-        string notAsked)
+        string notAsked,
+        bool refusalStands = false)
     {
         string? problem = null;
+        string? refused = null;
 
         foreach (var (project, row) in places)
         {
-            var done = await BrokerDirectory.ReadAsync(() => ask(new BrokerClient(directory.ClientFor(project)), row.Name))
-                .ConfigureAwait(false);
+            var done = await BrokerDirectory.ReadAsync(async () =>
+            {
+                try
+                {
+                    return await ask(new BrokerClient(directory.ClientFor(project)), row.Name).ConfigureAwait(false);
+                }
+                catch (RpcException refusal) when (refusalStands && refusal.StatusCode == StatusCode.FailedPrecondition)
+                {
+                    refused = refusal.Status.Detail;
+
+                    return false;
+                }
+            }).ConfigureAwait(false);
+
+            // A broker refuses a start because the agent is frozen or open outside Parley, which is as true of the next project,
+            // whose broker may not have heard yet.
+            if (refused is not null)
+            {
+                return (false, refused);
+            }
 
             if (done is { Reachable: true, Value: true })
             {

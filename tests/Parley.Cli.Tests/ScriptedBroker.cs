@@ -29,6 +29,9 @@ internal sealed class ScriptedBroker : HttpMessageHandler
     /// <summary>Whether no node of the agent's machine is here to be asked anything.</summary>
     public bool HoldsNoNode { get; set; }
 
+    /// <summary>Why it refuses to start anything, or null when it does not.</summary>
+    public string? RefusesAStart { get; set; }
+
     public bool KeptFrozen { get; private set; }
 
     public bool Down { get; set; }
@@ -101,7 +104,14 @@ internal sealed class ScriptedBroker : HttpMessageHandler
             RequestMessage = request,
             Content = content,
         };
-        response.TrailingHeaders.Add("grpc-status", "0");
+        var refused = RefusesAStart is not null && request.RequestUri!.AbsolutePath.EndsWith("/Start", StringComparison.Ordinal);
+
+        response.TrailingHeaders.Add("grpc-status", refused ? "9" : "0");
+
+        if (refused)
+        {
+            response.TrailingHeaders.Add("grpc-message", RefusesAStart);
+        }
 
         return response;
     }

@@ -31,10 +31,14 @@ public sealed class AgentsCommandTests : IDisposable
 
     private NodeCatalogue _catalogue = NodeCatalogue.Empty;
 
+    private TimeSpan _settling = AgentsCommand.Settling;
+
+    private string _stores = string.Empty;
+
     private Task<int> RunAsync(bool agent, params string[] arguments) =>
         new AgentsCommand(
             () => new BrokerDirectory(
-                [.. _brokers.Keys.Select(name => new ProjectSettings(ProjectName.Create(name), name + ".db", "http://" + name, null))],
+                [.. _brokers.Keys.Select(name => new ProjectSettings(ProjectName.Create(name), _stores + name + ".db", "http://" + name, null))],
                 address => GrpcChannel.ForAddress(address, new GrpcChannelOptions
                 {
                     HttpHandler = _brokers[new Uri(address).Host],
@@ -42,7 +46,8 @@ public sealed class AgentsCommandTests : IDisposable
                 })),
             _catalogue,
             _output,
-            _error).RunAsync(
+            _error,
+            _settling).RunAsync(
                 [.. arguments.Where(a => a != AgentsCommand.Everyone)],
                 arguments.Contains(AgentsCommand.Everyone),
                 agent,
@@ -150,6 +155,45 @@ public sealed class AgentsCommandTests : IDisposable
 
         Assert.Equal(69, await RunAsync("start", "orders"));
         Assert.Contains("only Kill ends it", _error.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task An_act_just_after_a_broker_start_waits_for_agents_already_open_to_connect_again()
+    {
+        var folder = Directory.CreateTempSubdirectory("parley-agents-").FullName;
+
+        try
+        {
+            _stores = folder + Path.DirectorySeparatorChar;
+            _settling = TimeSpan.FromSeconds(1);
+            var open = Alpha.Add("orders@pc", running: false, identity: One);
+            await File.WriteAllTextAsync(_stores + "alpha.db" + StoreFiles.Owner, "pid=1", TestContext.Current.CancellationToken);
+
+            var starting = RunAsync("start", "--all");
+            open.Connected = true;
+            open.OpenOutside = true;
+
+            Assert.Equal(0, await starting);
+            Assert.Empty(Alpha.Asked);
+            Assert.Contains("only just started", _output.ToString(), StringComparison.Ordinal);
+            Assert.Contains("open outside Parley", _output.ToString(), StringComparison.Ordinal);
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task A_start_one_project_refuses_is_not_asked_of_the_next()
+    {
+        _ = Alpha.Add("orders@pc", running: false, identity: One);
+        _ = Beta.Add("orders@pc", running: false, identity: One);
+        Alpha.RefusesAStart = "it is already open outside Parley.";
+
+        Assert.Equal(69, await RunAsync("start", "orders"));
+        Assert.Empty(Beta.Asked);
+        Assert.Contains("orders@pc: it is already open outside Parley.", _error.ToString(), StringComparison.Ordinal);
     }
 
     [Fact]
