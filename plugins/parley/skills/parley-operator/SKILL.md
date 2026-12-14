@@ -92,6 +92,11 @@ parley autostart install              start the broker whenever you log in, serv
                                       on this machine
 parley autostart remove               stop doing that
 parley autostart status               say whether it is set up, and what it serves
+parley broker start                   start the broker that entry runs
+parley broker stop [--safe]           stop it, and the web UI with it
+parley broker restart [--safe]        stop it and start it again. --safe lets every agent finish its
+                                      turn first. The person's to run: an agent Parley started is
+                                      refused, because the broker is what holds it
 parley up                             run this machine's node, so its agents can be started
 parley web-ui --open [<url>]          open the web UI the broker serves in a browser
                                       (answered by the broker's own tool; it starts nothing)

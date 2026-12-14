@@ -916,7 +916,7 @@ public static class AutostartCommand
     /// <param name="supervisor">The supervisor.</param>
     /// <param name="label">The entry's name: the broker's unless said.</param>
     /// <returns>Its name, and where to find it.</returns>
-    private static string Describe(Supervisor supervisor, string label = AutostartPlan.Name) => supervisor switch
+    internal static string Describe(Supervisor supervisor, string label = AutostartPlan.Name) => supervisor switch
     {
         Supervisor.ScheduledTask => $"a scheduled task called '{label}'",
         Supervisor.SystemdUser => $"the systemd user unit '{label}.service'",
@@ -932,7 +932,7 @@ public static class AutostartCommand
     /// would oblige the whole project to allow unsafe code for one integer -- a poor trade, and
     /// this file already shells out to three supervisors.
     /// </remarks>
-    private static async Task<string> UidAsync(CancellationToken cancellationToken)
+    internal static async Task<string> UidAsync(CancellationToken cancellationToken)
     {
         var result = await RunAsync("id", ["-u"], cancellationToken).ConfigureAwait(false);
 
@@ -949,7 +949,7 @@ public static class AutostartCommand
     /// string, which is the whole reason this helper exists. A command line assembled by hand
     /// and re-parsed by the operating system is where the quoting defects live.
     /// </remarks>
-    private static async Task<(int ExitCode, string Output)> RunAsync(
+    internal static async Task<(int ExitCode, string Output)> RunAsync(
         string fileName, string[] arguments, CancellationToken cancellationToken)
     {
         // `CreateNoWindow` for the same reason the web UI child carries it: this runs `schtasks`,

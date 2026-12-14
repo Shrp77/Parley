@@ -5070,6 +5070,15 @@ until it is frozen again. An unfreeze is made the same way, in each. A sender wh
 it is frozen and that the work waits (`WAKE_OUTCOME_FROZEN`); nothing times out, and work waiting on a frozen agent is flagged
 to the person like any other waiting work (§6), the roster saying why: frozen.
 
+**Stopping a broker safely is freezing every agent, waiting, and then stopping it.** A person's tool that stops or restarts a
+broker may first freeze, without `keep_frozen`, every active agent not already frozen in every project that broker serves, and wait until `registry()`
+shows none that a node holds still attached or in a turn, so that no turn is cut short and the next start lifts the freezes and
+pays what they put off. It waits without a limit, says whom it waits for, and does not wait for an agent open outside Parley or
+left running (§11.7, §11.1), which nothing can stop; it names those. A person who gives up, a project that does not answer and a
+broker that does not stop each end it with what it froze unfrozen, and what the person had frozen before left as it was. It is the
+person's alone: an agent a node started is refused, since the broker being stopped is what holds it. No operation of the broker's
+does this, because a broker cannot start itself again.
+
 **Re-delivery is not re-sending.** Delivering outstanding work again marks the existing message
 undelivered rather than writing a new one. The log then records what was said, not how many times
 delivery was attempted, which keeps §15 measuring work rather than plumbing. A copy written instead

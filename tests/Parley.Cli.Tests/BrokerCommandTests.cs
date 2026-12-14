@@ -1,0 +1,366 @@
+using System.Net;
+using System.Net.Http.Headers;
+using Google.Protobuf;
+using Grpc.Net.Client;
+using Parley.Client;
+using Parley.Core;
+using Xunit;
+using Wire = Parley.Transport;
+
+namespace Parley.Cli.Tests;
+
+/// <summary>That <c>parley broker</c> stops and starts the entry it was told to, and that safe means nobody is cut off.</summary>
+/// <remarks>
+/// <b>Never against this machine's own entry.</b> The supervisor and the brokers are both scripted: a test that reached the real
+/// one would stop the broker of whoever ran it.
+/// </remarks>
+[Unit]
+public sealed class BrokerCommandTests : IDisposable
+{
+    private readonly ScriptedEntry _entry = new();
+    private readonly Dictionary<string, ScriptedBroker> _brokers = new(StringComparer.Ordinal);
+    private readonly StringWriter _output = new();
+    private readonly StringWriter _error = new();
+    private readonly CancellationTokenSource _ctrlC = new();
+    private Action _onPause = () => { };
+
+    private ScriptedBroker Serve(string project)
+    {
+        var broker = new ScriptedBroker { Entry = _entry };
+        _brokers.Add(project, broker);
+
+        return broker;
+    }
+
+    private Task<int> RunAsync(params string[] arguments) => RunAsAsync(false, arguments);
+
+    private Task<int> RunAsAsync(bool agent, params string[] arguments) =>
+        new BrokerCommand(
+            _entry,
+            () => new BrokerDirectory(
+                [.. _brokers.Keys.Select(name => new ProjectSettings(ProjectName.Create(name), name + ".db", "http://" + name, null))],
+                address => GrpcChannel.ForAddress(address, new GrpcChannelOptions
+                {
+                    HttpHandler = _brokers[new Uri(address).Host],
+                    DisposeHttpClient = false,
+                })),
+            "parley-broker.log",
+            _output,
+            _error,
+            (_, cancellation) =>
+            {
+                _onPause();
+
+                return cancellation.IsCancellationRequested ? Task.FromCanceled(cancellation) : Task.CompletedTask;
+            }).RunAsync(arguments, agent, _ctrlC.Token);
+
+    [Fact]
+    public async Task A_safe_restart_freezes_waits_for_the_turn_then_stops_and_starts()
+    {
+        _ = Serve("alpha").Add("orders@pc", running: true);
+        _ = Serve("beta").Add("orders@pc", running: true);
+        var looks = 0;
+
+        _onPause = () =>
+        {
+            Assert.Empty(_entry.Acts);
+
+            // The turn ends on the third look, and the one process leaves both projects.
+            if (++looks == 3)
+            {
+                foreach (var broker in _brokers.Values)
+                {
+                    broker.Rows[0].Connected = false;
+                }
+            }
+        };
+
+        Assert.Equal(0, await RunAsync("restart", "--safe"));
+
+        Assert.Equal(["stop", "start"], _entry.Acts);
+        Assert.Equal(3, looks);
+        Assert.Equal(["orders@pc"], _brokers["alpha"].Frozen);
+        Assert.Equal(["orders@pc"], _brokers["beta"].Frozen);
+        Assert.False(_brokers["alpha"].KeptFrozen);
+        Assert.Empty(_brokers["alpha"].Unfrozen);
+        Assert.Contains("Waiting for orders@pc.", _output.ToString(), StringComparison.Ordinal);
+        Assert.Contains("answers for alpha, beta", _output.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Giving_up_the_wait_stops_nothing_and_unfreezes_only_what_this_froze()
+    {
+        var alpha = Serve("alpha");
+        _ = alpha.Add("orders@pc", running: true);
+        _ = alpha.Add("billing@pc", running: false, frozen: true);
+        _onPause = _ctrlC.Cancel;
+
+        Assert.Equal(130, await RunAsync("stop", "--safe"));
+
+        Assert.Empty(_entry.Acts);
+        Assert.Equal(["orders@pc"], alpha.Unfrozen);
+        Assert.Contains("Nothing was stopped", _error.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_safe_stop_is_refused_when_a_project_does_not_answer_and_the_rest_are_unfrozen()
+    {
+        var alpha = Serve("alpha");
+        _ = alpha.Add("orders@pc", running: true);
+        Serve("beta").Down = true;
+
+        Assert.Equal(69, await RunAsync("stop", "--safe"));
+
+        Assert.Empty(_entry.Acts);
+        Assert.Equal(["orders@pc"], alpha.Frozen);
+        Assert.Equal(["orders@pc"], alpha.Unfrozen);
+    }
+
+    [Fact]
+    public async Task An_agent_open_in_an_editor_is_named_and_not_waited_for()
+    {
+        var alpha = Serve("alpha");
+        alpha.Add("orders@pc", running: true).OpenOutside = true;
+        alpha.Process = "open_outside";
+
+        Assert.Equal(0, await RunAsync("stop", "--safe"));
+
+        Assert.Equal(["stop"], _entry.Acts);
+        Assert.Contains("not waited for: orders@pc", _output.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_broker_that_will_not_stop_is_reported_and_its_agents_unfrozen()
+    {
+        var alpha = Serve("alpha");
+        _ = alpha.Add("orders@pc", running: false);
+        _entry.Refuses = "Access is denied.";
+
+        Assert.Equal(69, await RunAsync("restart", "--safe"));
+
+        Assert.Equal(["stop"], _entry.Acts);
+        Assert.Equal(["orders@pc"], alpha.Unfrozen);
+        Assert.Contains("Access is denied.", _error.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Without_safe_nothing_is_frozen()
+    {
+        var alpha = Serve("alpha");
+        _ = alpha.Add("orders@pc", running: true);
+
+        Assert.Equal(0, await RunAsync("restart"));
+
+        Assert.Equal(["stop", "start"], _entry.Acts);
+        Assert.Empty(alpha.Frozen);
+    }
+
+    [Theory]
+    [InlineData("start", true, 0, "")]
+    [InlineData("stop", false, 0, "")]
+    [InlineData("start", false, 0, "start")]
+    [InlineData("restart", false, 0, "start")]
+    public async Task What_is_already_so_is_said_and_not_done(string action, bool running, int code, string acts)
+    {
+        _ = Serve("alpha");
+        _entry.Running = running;
+
+        Assert.Equal(code, await RunAsync(action));
+        Assert.Equal(acts, string.Join(',', _entry.Acts));
+    }
+
+    [Theory]
+    [InlineData("start")]
+    [InlineData("stop")]
+    [InlineData("restart")]
+    public async Task A_broker_started_by_hand_is_left_alone(string action)
+    {
+        Serve("alpha").ByHand = true;
+        _entry.Running = false;
+
+        Assert.Equal(69, await RunAsync(action));
+        Assert.Empty(_entry.Acts);
+        Assert.Contains("Stop it where it was started", _error.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_started_broker_that_does_not_answer_is_not_called_running()
+    {
+        Serve("alpha").Down = true;
+        _entry.Running = false;
+
+        Assert.Equal(69, await RunAsync("start"));
+        Assert.Contains("parley-broker.log", _error.ToString(), StringComparison.Ordinal);
+        Assert.DoesNotContain("is running", _output.ToString(), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("stop")]
+    [InlineData("restart")]
+    [InlineData("restart", "--safe")]
+    public async Task An_agent_parley_started_may_not_stop_the_broker(params string[] arguments)
+    {
+        _ = Serve("alpha").Add("orders@pc", running: true);
+
+        Assert.Equal(69, await RunAsAsync(true, arguments));
+        Assert.Empty(_entry.Acts);
+        Assert.Empty(_brokers["alpha"].Frozen);
+    }
+
+    [Fact]
+    public async Task A_machine_with_no_entry_is_told_how_to_get_one()
+    {
+        _entry.Registered = false;
+
+        Assert.Equal(69, await RunAsync("restart"));
+        Assert.Contains("autostart install", _error.ToString(), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData]
+    [InlineData("pause")]
+    [InlineData("start", "--safe")]
+    [InlineData("stop", "now")]
+    public async Task Anything_else_is_a_usage_error_and_does_nothing(params string[] arguments)
+    {
+        Assert.Equal(64, await RunAsync(arguments));
+        Assert.Empty(_entry.Acts);
+    }
+
+    /// <inheritdoc/>
+    public void Dispose()
+    {
+        foreach (var broker in _brokers.Values)
+        {
+            broker.Dispose();
+        }
+
+        _output.Dispose();
+        _error.Dispose();
+        _ctrlC.Dispose();
+    }
+
+    private sealed class ScriptedEntry : IBrokerEntry
+    {
+        public List<string> Acts { get; } = [];
+
+        public bool Registered { get; set; } = true;
+
+        public bool Running { get; set; } = true;
+
+        public string? Refuses { get; set; }
+
+        public string Description => "a scripted entry";
+
+        public bool Exists() => Registered;
+
+        public Task<bool> RunningAsync(CancellationToken cancellationToken) => Task.FromResult(Running);
+
+        public Task<string?> StartAsync(CancellationToken cancellationToken)
+        {
+            Acts.Add("start");
+            Running = true;
+
+            return Task.FromResult<string?>(null);
+        }
+
+        public Task<string?> StopAsync(CancellationToken cancellationToken)
+        {
+            Acts.Add("stop");
+            Running = Refuses is not null;
+
+            return Task.FromResult(Refuses);
+        }
+    }
+
+    /// <summary>One project's broker, answering while its entry runs.</summary>
+    private sealed class ScriptedBroker : HttpMessageHandler
+    {
+        public required ScriptedEntry Entry { get; init; }
+
+        public List<Wire.RegistryRow> Rows { get; } = [];
+
+        public List<string> Frozen { get; } = [];
+
+        public List<string> Unfrozen { get; } = [];
+
+        public bool KeptFrozen { get; private set; }
+
+        public bool Down { get; set; }
+
+        public bool ByHand { get; set; }
+
+        public string Process { get; set; } = "stopping";
+
+        public Wire.RegistryRow Add(string agent, bool running, bool frozen = false)
+        {
+            var row = new Wire.RegistryRow
+            {
+                Name = agent,
+                Adapter = "claude-code",
+                Tier = Wire.AgentTier.Full,
+                Status = Wire.AgentStatus.Active,
+                Connected = running,
+                FrozenUtc = frozen ? "2026-12-13T09:00:00.0000000Z" : string.Empty,
+            };
+
+            Rows.Add(row);
+
+            return row;
+        }
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            if (Down || !(Entry.Running || ByHand))
+            {
+                throw new HttpRequestException("Nothing is listening.");
+            }
+
+            var body = await request.Content!.ReadAsByteArrayAsync(cancellationToken);
+            var payload = body[5..];
+
+            IMessage reply = request.RequestUri!.AbsolutePath.Split('/')[^1] switch
+            {
+                "Implements" => new Wire.ImplementsReply { ProtocolVersion = "0.26", BrokerVersion = "0.0.0" },
+                "DescribeRegistry" => new Wire.RegistryReply { Rows = { Rows } },
+                "Freeze" => Freeze(Wire.FreezeRequest.Parser.ParseFrom(payload)),
+                "Unfreeze" => Unfreeze(Wire.AgentRequest.Parser.ParseFrom(payload)),
+                var other => throw new InvalidOperationException($"{other} is not something this command asks."),
+            };
+
+            var message = reply.ToByteArray();
+            var content = new ByteArrayContent(
+                [0, .. BitConverter.GetBytes(IPAddress.HostToNetworkOrder(message.Length)), .. message]);
+            content.Headers.ContentType = new MediaTypeHeaderValue("application/grpc");
+
+            var response = new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Version = HttpVersion.Version20,
+                RequestMessage = request,
+                Content = content,
+            };
+            response.TrailingHeaders.Add("grpc-status", "0");
+
+            return response;
+        }
+
+        private Wire.FreezeReply Freeze(Wire.FreezeRequest asked)
+        {
+            var row = Rows.Single(r => r.Name == asked.Agent);
+            var changed = row.FrozenUtc.Length == 0;
+            row.FrozenUtc = "2026-12-13T09:00:00.0000000Z";
+            Frozen.Add(asked.Agent);
+            KeptFrozen |= asked.KeepFrozen;
+
+            return new Wire.FreezeReply { Changed = changed, Process = Process };
+        }
+
+        private Wire.DidItReply Unfreeze(Wire.AgentRequest asked)
+        {
+            Rows.Single(r => r.Name == asked.Agent).FrozenUtc = string.Empty;
+            Unfrozen.Add(asked.Agent);
+
+            return new Wire.DidItReply { Changed = true };
+        }
+    }
+}

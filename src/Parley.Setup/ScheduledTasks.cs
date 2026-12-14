@@ -48,6 +48,10 @@ public static class ScheduledTasks
     /// </remarks>
     private const int InteractiveToken = 3;
 
+    /// <summary>What the scheduler calls a task with an instance running.</summary>
+    /// <remarks><c>TASK_STATE_RUNNING</c>.</remarks>
+    private const int RunningState = 4;
+
     /// <summary>Registers a task, replacing any of the same name.</summary>
     /// <param name="name">What to call it.</param>
     /// <param name="xml">Its definition.</param>
@@ -84,6 +88,39 @@ public static class ScheduledTasks
         // broker needs is in the registered command line, deliberately, because a supervisor
         // starting it at logon has no way to pass anything either.
         _ = task.Run(null);
+    }
+
+    /// <summary>Ends every running instance of a registered task, leaving the task registered.</summary>
+    /// <param name="name">The task.</param>
+    /// <exception cref="InvalidOperationException">The scheduler is not available.</exception>
+    /// <remarks>
+    /// The scheduler ends the process rather than asking it to finish, so this returns before the process has gone and a
+    /// caller that needs it gone looks at <see cref="Running"/>. Its trigger is untouched: the task starts at the next logon.
+    /// </remarks>
+    public static void Stop(string name)
+    {
+        dynamic folder = RootFolder();
+        dynamic task = folder.GetTask(name);
+
+        // The argument is reserved by the scheduler and has to be zero.
+        task.Stop(0);
+    }
+
+    /// <summary>Whether an instance of a registered task is running now.</summary>
+    /// <param name="name">The task.</param>
+    /// <returns><see langword="true"/> if one is; <see langword="false"/> when none is or there is no such task.</returns>
+    /// <exception cref="InvalidOperationException">The scheduler is not available.</exception>
+    public static bool Running(string name)
+    {
+        if (!Exists(name))
+        {
+            return false;
+        }
+
+        dynamic folder = RootFolder();
+        dynamic task = folder.GetTask(name);
+
+        return (int)task.State == RunningState;
     }
 
     /// <summary>Removes a task, if it is there.</summary>

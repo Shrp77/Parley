@@ -800,6 +800,8 @@ parley up                           run this machine's node, so its agents can b
                                     (--keep-trying waits for a broker it cannot reach,
                                     and for an Agents registry it cannot read)
 parley autostart install|status|remove
+parley broker start|stop|restart    the broker this machine starts at logon (below)
+                                    (--safe lets every agent finish its turn first)
 parley use [<project>]              the project this terminal's commands act on
 parley project list                 the projects this machine names, and who is answering
 parley enroll ...                   enrol repositories and add them to projects (below)
@@ -818,6 +820,46 @@ terminal's `PARLEY_PROJECT`, which `parley use <project>` prints the line to set
 uses the project this machine includes the repository you are standing in, when there is exactly
 one. Failing that, it uses the only project on the machine. Otherwise it refuses and lists the
 projects, rather than guess.
+
+### Stopping and restarting the broker
+
+```
+parley broker start                 start the broker
+parley broker stop [--safe]         stop it, and the web console with it
+parley broker restart [--safe]      stop it and start it again
+```
+
+From a copy of the Parley repository, `./parley-broker.ps1 -Restart -Safe` on Windows, or
+`./parley-broker.sh --restart --safe` elsewhere, does the same. `-Start`, `-Stop` and `-Restart`
+match the three commands.
+
+Use `--safe` when agents may be working. For example, you want to restart the broker after changing
+a setting, and one agent is halfway through a task. With `--safe`:
+
+1. Every agent in every project is frozen, so no new work starts one.
+2. The command names each agent that is still working, and waits for its turn to end. There is no
+   time limit. Work an agent left running in the background is not waited for, and ends with it.
+3. The broker stops. For a restart it starts again, and the command says which projects answer.
+4. The start unfreezes the agents, and starts each one that owes work. An agent you froze with *Do
+   not unfreeze on logon* stays frozen.
+
+**To give up waiting**, press Ctrl+C. The broker keeps running, and the agents this froze are
+unfrozen. If you close the window instead, they stay frozen until you unfreeze them or the broker
+next starts.
+
+Nothing is stopped, and the agents are unfrozen, if a project does not answer, because then nobody
+can say whether its agents are working. Leave out `--safe` to restart anyway.
+
+An agent open in your own editor, or left running by a node that is gone, is named and not waited
+for: Parley cannot stop it, and it connects again when the broker is back.
+
+Without `--safe` the broker stops at once. On Windows the agents it started are then left running
+with nothing holding them (see *An agent left running by a node that is gone*). On Linux and macOS
+they end with it, in the middle of whatever they were doing.
+
+These commands act on the broker that `parley autostart install` set up. One you started yourself
+with `parley serve` is left alone, and stops with Ctrl+C. A stopped broker starts again when you
+next log in. An agent that Parley started is refused `stop` and `restart`.
 
 ### Enrolling repositories
 
@@ -990,12 +1032,9 @@ upgrades the store in place when the broker starts, and keeps every row.
 An install needs no copy of your own: the broker copies a store itself before it upgrades it, and
 removes the copy once the upgraded store is served (below). A store copied by hand, as the section
 after that asks, is copied with the broker stopped, since a copy taken while it writes may be
-incomplete. To stop the broker the autostart entry runs, end the `parley-broker` scheduled task on Windows
-(`Stop-ScheduledTask parley-broker`), or run `systemctl --user stop parley-broker.service` on Linux
-or `launchctl bootout gui/$(id -u)/parley-broker` on macOS. A `parley serve` you started yourself
-stops with Ctrl+C. The install starts the broker again. Without one, start it with
-`Start-ScheduledTask parley-broker`, `systemctl --user start parley-broker.service`, or
-`launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/parley-broker.plist`.
+incomplete. To stop the broker the autostart entry runs, use `parley broker stop --safe`. A `parley serve`
+you started yourself stops with Ctrl+C. The install starts the broker again. Without one, start it with
+`parley broker start`.
 
 ### When a store is upgraded
 
