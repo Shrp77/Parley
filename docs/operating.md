@@ -513,7 +513,8 @@ yourself. To keep it stopped through a logon or a reboot, see the last point in 
   starts it: not new work, not a Start, not a Restart. What it owes stays open and waits. Anybody who sends it a
   message is told it is frozen. It reads as frozen in the agents lists.
 - **If it is stuck:** an agent stuck in a turn never ends it, so it goes on running. Unfreeze it and
-  press *Stop*, and it is ended as described above. Then freeze it again if you want it kept stopped.
+  press *Stop*, and it is ended as described above. If it owes work, it is then started again. Freeze
+  it again if you want it kept stopped.
 - **How it ends:** *Unfreeze* ends it by hand. The next start of the broker also ends it, and a
   logon or a reboot starts the broker. Either way, the agent is then started if it owes work, or if
   a message or a closing vote reached it while it was frozen.
