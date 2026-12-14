@@ -3,6 +3,7 @@ using System.Net.Http.Headers;
 using Google.Protobuf;
 using Grpc.Net.Client;
 using Parley.Client;
+using Parley.Configuration;
 using Parley.Core;
 using Xunit;
 using Wire = Parley.Transport;
@@ -23,6 +24,8 @@ public sealed class BrokerCommandTests : IDisposable
     private readonly StringWriter _error = new();
     private readonly CancellationTokenSource _ctrlC = new();
     private readonly HashSet<string> _unread = new(StringComparer.Ordinal);
+    private readonly List<ReachedProject> _reached = [];
+    private string? _registryProblem;
     private Action _onPause = () => { };
     private Action _onLook = () => { };
 
@@ -30,6 +33,22 @@ public sealed class BrokerCommandTests : IDisposable
     {
         var broker = new ScriptedBroker { Entry = _entry };
         _brokers.Add(project, broker);
+
+        return broker;
+    }
+
+    // A project another machine's broker serves, in which this machine's node runs billing.
+    private ScriptedBroker Reach(string project, out Wire.RegistryRow billing)
+    {
+        var broker = Serve(project);
+        broker.ByHand = true;
+        var identity = AgentIdentity.Mint();
+        billing = broker.Add($"billing@{NodeCatalogue.Machine}", running: true);
+        billing.Identity = identity.ToString();
+        billing.TurnsReported = true;
+        _reached.Add(new ReachedProject(
+            new ProjectSettings(ProjectName.Create(project), string.Empty, "http://" + project, null),
+            new Dictionary<AgentIdentity, string> { [identity] = "billing" }));
 
         return broker;
     }
@@ -45,7 +64,7 @@ public sealed class BrokerCommandTests : IDisposable
                     _onLook();
 
                     return new ProjectsRead(
-                        [.. _brokers.Keys.Where(name => !_unread.Contains(name))
+                        [.. _brokers.Keys.Where(name => !_unread.Contains(name) && !_reached.Any(r => r.Project.Name.Value == name))
                             .Select(name => new ProjectSettings(ProjectName.Create(name), name + ".db", "http://" + name, null))],
                         null);
                 },
@@ -57,6 +76,7 @@ public sealed class BrokerCommandTests : IDisposable
             "parley-broker.log",
             _output,
             _error,
+            () => (_registryProblem is null ? _reached : [], _registryProblem),
             (_, cancellation) =>
             {
                 _onPause();
@@ -115,10 +135,11 @@ public sealed class BrokerCommandTests : IDisposable
         Assert.Empty(_entry.Acts);
         Assert.Equal(["orders@pc"], alpha.Unfrozen);
         Assert.Contains("Nothing was stopped", _error.ToString(), StringComparison.Ordinal);
+        Assert.Contains("Wait until it is done", _output.ToString(), StringComparison.Ordinal);
     }
 
     [Fact]
-    public async Task A_safe_stop_is_refused_when_a_project_does_not_answer_and_the_rest_are_unfrozen()
+    public async Task A_safe_stop_is_refused_before_anything_is_frozen_when_a_project_does_not_answer()
     {
         var alpha = Serve("alpha");
         _ = alpha.Add("orders@pc", running: true);
@@ -127,8 +148,7 @@ public sealed class BrokerCommandTests : IDisposable
         Assert.Equal(69, await RunAsync("stop", "--safe"));
 
         Assert.Empty(_entry.Acts);
-        Assert.Equal(["orders@pc"], alpha.Frozen);
-        Assert.Equal(["orders@pc"], alpha.Unfrozen);
+        Assert.Empty(alpha.Frozen);
     }
 
     [Fact]
@@ -285,7 +305,7 @@ public sealed class BrokerCommandTests : IDisposable
         Serve("alpha").Down = true;
 
         Assert.Equal(69, await RunAsync("stop", "--safe"));
-        Assert.Contains("is not answering. Nothing was stopped.", _error.ToString(), StringComparison.Ordinal);
+        Assert.Contains("alpha does not answer, so nobody can say whether its agents are working. Nothing was stopped.", _error.ToString(), StringComparison.Ordinal);
         Assert.DoesNotContain("page", _error.ToString(), StringComparison.Ordinal);
     }
 
@@ -298,6 +318,69 @@ public sealed class BrokerCommandTests : IDisposable
         Assert.Equal(69, await RunAsync("start"));
         Assert.Empty(_entry.Acts);
         Assert.Contains("alpha has not answered yet", _error.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task An_agent_working_here_for_a_project_on_another_broker_is_waited_for_and_never_frozen()
+    {
+        // The broker's process runs it too (SPEC.md 4.1.2), so it would end in the middle of its turn.
+        _ = Serve("alpha").Add("orders@pc", running: false);
+        var beta = Reach("beta", out var billing);
+        billing.TurnRunningSinceUtc = "2026-12-13T09:00:00.0000000Z";
+
+        // Another machine's agent in the same project is not this one's to wait for.
+        var inventory = beta.Add("inventory@elsewhere", running: true);
+        inventory.TurnsReported = true;
+        inventory.TurnRunningSinceUtc = billing.TurnRunningSinceUtc;
+        var looks = 0;
+
+        _onPause = () =>
+        {
+            if (_entry.Acts.Count == 0)
+            {
+                billing.TurnRunningSinceUtc = ++looks < 4 ? billing.TurnRunningSinceUtc : string.Empty;
+            }
+        };
+
+        Assert.Equal(0, await RunAsync("restart", "--safe"));
+        Assert.Equal(4 + BrokerCommand.Quiet - 1, looks);
+        Assert.Equal(["stop", "start"], _entry.Acts);
+        Assert.Empty(beta.Frozen);
+        Assert.Contains($"Waiting for billing@{NodeCatalogue.Machine} in beta at http://beta.", _output.ToString(), StringComparison.Ordinal);
+        Assert.DoesNotContain("inventory", _output.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Another_broker_that_does_not_answer_is_named_with_who_may_be_cut_off_and_does_not_hold_the_stop()
+    {
+        _ = Serve("alpha").Add("orders@pc", running: false);
+        Reach("beta", out _).Down = true;
+
+        Assert.Equal(0, await RunAsync("stop", "--safe"));
+        Assert.Contains("beta at http://beta does not answer", _output.ToString(), StringComparison.Ordinal);
+        Assert.Contains("a turn may be cut off: billing.", _output.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task An_agents_registry_nobody_can_read_stops_nothing()
+    {
+        var alpha = Serve("alpha");
+        _ = alpha.Add("orders@pc", running: false);
+        _registryProblem = "a comma is missing";
+
+        Assert.Equal(69, await RunAsync("stop", "--safe"));
+        Assert.Empty(_entry.Acts);
+        Assert.Equal(["orders@pc"], alpha.Unfrozen);
+        Assert.Contains("a comma is missing", _error.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_machine_whose_agents_all_work_for_other_brokers_can_be_stopped_safely()
+    {
+        _ = Reach("beta", out _);
+
+        Assert.Equal(0, await RunAsync("stop", "--safe"));
+        Assert.Equal(["stop"], _entry.Acts);
     }
 
     [Fact]

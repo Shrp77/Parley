@@ -942,7 +942,7 @@ public static class AutostartCommand
     /// <summary>Finds a program by name in the folders PATH names in full, and nowhere else.</summary>
     /// <param name="name">The program, such as <c>systemctl</c>.</param>
     /// <param name="path">The value of PATH.</param>
-    /// <returns>Its full path, or null when no such folder holds one this user may run.</returns>
+    /// <returns>Its full path, or null when no such folder holds one marked as a program.</returns>
     /// <remarks>
     /// <b>Never the folder the command is typed in.</b> Given a bare name, .NET looks in the current folder before PATH on
     /// Linux and macOS, so a file called <c>systemctl</c> in a repository somebody pulled would have run as the person. An
@@ -955,10 +955,20 @@ public static class AutostartCommand
             .Select(folder => Path.Combine(folder, name))
             .FirstOrDefault(Runnable);
 
-    private static bool Runnable(string file) =>
-        File.Exists(file)
-        && (OperatingSystem.IsWindows()
-            || (File.GetUnixFileMode(file) & (UnixFileMode.UserExecute | UnixFileMode.GroupExecute | UnixFileMode.OtherExecute)) != 0);
+    private static bool Runnable(string file)
+    {
+        try
+        {
+            return File.Exists(file)
+                && (OperatingSystem.IsWindows()
+                    || (File.GetUnixFileMode(file) & (UnixFileMode.UserExecute | UnixFileMode.GroupExecute | UnixFileMode.OtherExecute)) != 0);
+        }
+        catch (Exception unreadable) when (unreadable is IOException or UnauthorizedAccessException)
+        {
+            // A link to a file that has gone exists by its name and has no mode.
+            return false;
+        }
+    }
 
     /// <summary>Runs a supervisor's own command-line tool and collects what it said.</summary>
     /// <param name="fileName">The tool.</param>

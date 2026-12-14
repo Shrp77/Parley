@@ -845,8 +845,8 @@ a setting, and one agent is halfway through a task. With `--safe`:
    not unfreeze on logon* stays frozen.
 
 **To give up waiting**, press Ctrl+C. The broker keeps running, and the agents this froze are
-unfrozen. If you close the window instead, they stay frozen until you unfreeze them or the broker
-next starts.
+unfrozen: wait until the command ends. If you press Ctrl+C again or close the window instead, they
+stay frozen until you unfreeze them or the broker next starts.
 
 Nothing is stopped, and the agents are unfrozen, if a project does not answer or no project is found,
 because then nobody can say whether an agent is working. While it waits it gives a project a short while to come
@@ -861,6 +861,13 @@ retired, purged or took out of a project while it was working. Nothing tells Par
 so a turn one of them is in may be cut off. The command says which agents these are. If you want one
 to finish first, press Ctrl+C within ten seconds, and restart the broker once the agent's work has
 appeared in its conversation.
+
+An agent on this computer may also work for a project on another machine, included with
+`parley enroll <folder> --into <project> --broker <address>`. This broker runs that agent too, so the
+command waits while it is in a turn. It does not freeze it, because that project's broker is not the
+one restarting. If that broker cannot be reached, for
+example because the tunnel is down, the command names the agents that may be cut off and goes on after
+about ten seconds. Press Ctrl+C before then to keep the broker running.
 
 Without `--safe` the broker stops at once. On Windows the agents it started are then left running
 with nothing holding them (see *An agent left running by a node that is gone*). On Linux and macOS

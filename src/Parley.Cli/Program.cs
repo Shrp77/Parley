@@ -1413,7 +1413,10 @@ if (verb == "broker")
                 BrokerDirectory.Connect),
             plan.LogPath,
             Console.Out,
-            Console.Error)
+            Console.Error,
+            () => ReachedProject.Read(
+                AutostartCommand.MachineCatalogue(entry?.NodeConfig, served),
+                ProjectManifest.TryRead(served, out var described, out _) ? described : []))
         .RunAsync(
             rest,
             !string.IsNullOrEmpty(Environment.GetEnvironmentVariable(LaunchToken.Variable)),

@@ -45,6 +45,17 @@ public sealed class SupervisorToolsComeFromThePathTests : IDisposable
     }
 
     [Fact]
+    public void A_link_to_a_file_that_has_gone_is_passed_over()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Making a link on Windows needs a privilege.");
+        _ = File.CreateSymbolicLink(Path.Combine(_folder, "systemctl"), Path.Combine(_folder, "gone"));
+        var second = Directory.CreateDirectory(Path.Combine(_folder, "second")).FullName;
+        var tool = Place(second, runnable: true);
+
+        Assert.Equal(tool, AutostartCommand.OnPath("systemctl", string.Join(Path.PathSeparator, _folder, second)));
+    }
+
+    [Fact]
     public async Task One_that_is_not_there_is_said_to_be_missing()
     {
         var (exitCode, said) = await AutostartCommand.RunAsync(

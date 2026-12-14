@@ -478,6 +478,10 @@ public sealed class BrokerDirectory : IDisposable
             return ProjectRead<T>.Unreachable(
                 "This project's broker is not answering." + OfThePage);
         }
+        catch (RpcException failure) when (failure.StatusCode == StatusCode.DeadlineExceeded)
+        {
+            return ProjectRead<T>.Unreachable("This project's broker did not answer in time." + OfThePage);
+        }
         catch (RpcException failure)
         {
             return ProjectRead<T>.Unreachable(
