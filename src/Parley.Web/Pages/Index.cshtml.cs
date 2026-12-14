@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Parley.Configuration;
@@ -568,6 +569,23 @@ public sealed class IndexModel(BrokerDirectory directory, SeatBook seats) : Page
             .Select(PersonSeats.TidyingSays)
             .ToList());
 
+    /// <summary>A new token for the forms of a page already open, for a post whose own token this console refused.</summary>
+    /// <param name="antiforgery">Writes the token, and the cookie it goes with.</param>
+    /// <returns>The field's name and the token.</returns>
+    /// <remarks>
+    /// It gives away nothing a page does not: every page with a form carries one, and a request another site starts is refused
+    /// before it gets here (<see cref="ConsoleHost"/>). Asked here rather than by reading the page again, because opening a
+    /// page can take the person's seat and record mail as delivered.
+    /// </remarks>
+    public IActionResult OnGetFormToken([FromServices] IAntiforgery antiforgery)
+    {
+        ArgumentNullException.ThrowIfNull(antiforgery);
+
+        var tokens = antiforgery.GetAndStoreTokens(HttpContext);
+
+        return new JsonResult(new { name = tokens.FormFieldName, value = tokens.RequestToken });
+    }
+
     /// <summary>Lists the folders in one directory of this machine, for the folder dialog on the register form.</summary>
     /// <param name="path">The directory; empty for the drives, or the root on a machine without them.</param>
     /// <returns>The directory, the one above it, the folders in it with whether each is a repository, and whether the list
@@ -875,11 +893,22 @@ public sealed class IndexModel(BrokerDirectory directory, SeatBook seats) : Page
             }
         })).ConfigureAwait(false);
 
+        // A turn is reported to the project that asked for it alone (SPEC.md §11.6), so an agent is shown working in each
+        // project it is in. With every project read, the others' rows are already here.
+        var shown = await Task.WhenAll(reads
+            .Where(read => read.Read.Value is not null)
+            .Select(async read => (read.Project, read.Coordinator, Agents: string.IsNullOrEmpty(Scope)
+                ? TurnsElsewhere.Merge(
+                    read.Read.Value!,
+                    [.. reads.Where(other => other.Project != read.Project).SelectMany(other => other.Read.Value ?? [])])
+                : await TurnsElsewhere.AddAsync(
+                    directory, look.Projects.First(project => project.Name.Value == read.Project), read.Read.Value!, token)
+                    .ConfigureAwait(false)))).ConfigureAwait(false);
+
         var now = DateTimeOffset.UtcNow;
 
-        var rows = reads
-            .Where(read => read.Read.Value is not null)
-            .SelectMany(read => read.Read.Value!
+        var rows = shown
+            .SelectMany(read => read.Agents
                 .Where(agent => !agent.Facilitator && agent.Name.Role != "human-user")
                 .Select(agent => new AgentRow(read.Project, agent, Roster.State(agent), Parley.Client.Views.Activities.Now(agent, now),
                     read.Coordinator == agent.Name)))

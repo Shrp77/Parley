@@ -4452,6 +4452,11 @@ background work* when no turn runs and background tasks it started do, and *idle
 and no background work running. Where they are not, it reads by its presence alone. A turn report does not say
 which conversation the turn is for, so a list says who and for how long, and not on what.
 
+**A turn a project asked for is reported to that project alone**, while one process serves the agent in every project
+it is in, and answers all of them in whatever turn it has. So a surface that serves several projects looks for a running
+turn of the same agent in the others before it shows an agent attached in one of them as not working there. A project that
+does not answer at once says nothing, and the agent then reads as its own project reports it.
+
 **A report is accepted only for an agent on the reporting node's machine, from a node that is joined.**
 Anything else is ignored and nothing is stored. §16 concedes that anything able to reach a broker can
 claim to be anything; refusing a node's claim about another machine's agent costs one comparison.

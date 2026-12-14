@@ -420,7 +420,8 @@ plain letters, so a look-alike name shows as what it is.
   work sorts with the working ones. *A–Z* lists them by name instead, with a *Working now* line at
   the top naming who is working. *What the badges mean*, folded under the list, says what each badge
   stands for. In *All Agents* each agent has one row, naming every project that lists it, because one
-  repository can be in several projects. Open the row to see how it stands in each. An agent enrolled
+  repository can be in several projects. Open the row to see how it stands in each. An agent working for
+  one project shows as working in every project it is attached to, because it is one process. An agent enrolled
   on this machine that no project lists yet is a row too, saying *In no project yet*.
 - **Tick agents to act on several at once.** Once a box is ticked, a bar over the list says how many
   and offers **Add to project** and **Start a conversation**. *Add to project* asks which project,
@@ -746,6 +747,12 @@ Words you have typed in a message box and not sent are kept in your browser. Go 
 come back the next day, and they are back in the box; an Inbox row holding them opens. They go when you send. Attached
 files are not kept this way, since a page cannot pick files for you again. A draft nobody comes back to is dropped after
 two weeks.
+
+A message without files that did not go stays at the end of its conversation, with why and the buttons *Retry* and *Edit*.
+In the Inbox, the reason is said under the box and your words stay in it. In a conversation, *Not sent*
+means the console refused it or could not be reached. *Not sent to everybody* means some of the people you chose have it.
+*May not have been sent* means the console failed while it took the message. If the connection dropped or the console
+failed, look for your message in the conversation before you press *Retry*.
 
 **The sweep.** The broker checks the whole file location when it starts, and again whenever a
 list, fetch, removal or placement finds something wrong. This check is the sweep. It does three

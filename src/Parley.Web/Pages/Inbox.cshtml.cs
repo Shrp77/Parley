@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Parley.Client.Rendering;
 using Parley.Client.Seating;
+using Parley.Client.Views;
 using Parley.Core;
 using Parley.Client;
 using Parley.Web.Seating;
@@ -617,12 +618,17 @@ public sealed class InboxModel(
             {
                 var awaited = graph.Where(edge => edge.Waiter == me).Select(edge => edge.WaitedOn).ToHashSet();
                 var registry = await BrokerDirectory.ReadAsync(async () =>
-                    await new BrokerClient(directory.ClientFor(project)).RegistryAsync(token).ConfigureAwait(false))
+                    await TurnsElsewhere.AddAsync(
+                        directory, project,
+                        [
+                            .. (await new BrokerClient(directory.ClientFor(project)).RegistryAsync(token).ConfigureAwait(false))
+                                .Where(row => awaited.Contains(row.Name)),
+                        ],
+                        token).ConfigureAwait(false))
                     .ConfigureAwait(false);
 
                 standing = registry.Value is { } rows
                     ? "|" + string.Join(',', rows
-                        .Where(row => awaited.Contains(row.Name))
                         .Select(row => $"{row.Name.Value}={InFlightStanding.From(row, [], 0).State}")
                         .Order(StringComparer.Ordinal))
                     : "|?";
@@ -1109,7 +1115,7 @@ public sealed class InboxModel(
             var me = seats.Known(project.Name.Value)?.Name ?? PersonSeat.On(project.Name);
             var read = await BrokerDirectory
                 .ReadAsync(async () => await Inbox
-                    .ReadAsync(new BrokerClient(directory.ClientFor(project)), me, ClosedDays, Older, now, token)
+                    .ReadAsync(directory, project, me, ClosedDays, Older, now, token)
                     .ConfigureAwait(false))
                 .ConfigureAwait(false);
 
