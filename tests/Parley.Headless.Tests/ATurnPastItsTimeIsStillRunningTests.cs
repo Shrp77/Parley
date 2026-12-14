@@ -145,4 +145,40 @@ public sealed class ATurnPastItsTimeIsStillRunningTests : IDisposable
         Assert.Equal(2, agent.ResultsGiven);
         Assert.Equal(begins, agent.IsAtWork);
     }
+
+    [Fact]
+    public async Task A_turn_of_its_own_begun_while_a_given_turn_waits_for_an_owed_reply_is_the_agent_at_work()
+    {
+        // Review, round 15 lens 1 on 8dcb7895: the second given turn holds the agent while it waits for the reply the first left
+        // owed, so the init read meanwhile begins no turn here; once that wait gave up, the agent read as idle in its turn.
+        var finish = Path.Combine(_workspace, "finish");
+        var next = Path.Combine(_workspace, "next");
+        var template = StubRunner.Scripted(
+            _workspace,
+            [Started, Init, StubRunner.Until(finish), PeerDone, StubRunner.Until(next), Init, StubRunner.Pause(60)]);
+
+        await using var agent = ResidentAgent.Start(
+            AgentName.Create("billing@test"), InvocationCommand.Parse(template), _workspace, TimeProvider.System);
+
+        agent.OwnTurnPatience = TimeSpan.FromSeconds(1);
+
+        Assert.Equal("STARTED", (await agent.TakeTurnAsync("1", Short, Ct)).Reply);
+        await Task.Delay(TimeSpan.FromSeconds(3), Ct);
+
+        var folded = agent.TakeTurnAsync("2", TimeSpan.FromSeconds(6), Ct);
+
+        await Task.Delay(TimeSpan.FromSeconds(1), Ct);
+        await File.WriteAllTextAsync(finish, string.Empty, Ct);
+
+        Assert.True((await folded).TimedOut);
+        Assert.False(agent.IsAtWork);
+
+        var waiting = agent.TakeTurnAsync("3", TimeSpan.FromSeconds(6), Ct);
+
+        await Task.Delay(TimeSpan.FromSeconds(1), Ct);
+        await File.WriteAllTextAsync(next, string.Empty, Ct);
+
+        Assert.True((await waiting).TimedOut);
+        Assert.True(agent.IsAtWork, "ending the process now would cut the turn off");
+    }
 }

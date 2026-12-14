@@ -98,12 +98,10 @@ public sealed class ResidentAgent : IAsyncDisposable
     private int _owed;
     private TaskCompletionSource _owedChanged = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private long _results;
-    private long _resultsAtLastPrompt;
+    private long _resultsAtLastPrompt = -1;
     private long _lines;
 
-    // How many results the agent had given when a turn stopped being waited for while it went on, or -1: it is at work until
-    // it gives another. And whether the runner has said that it began a turn since its last result.
-    private long _leftAtWork = -1;
+    // Whether the runner has said that it began a turn since its last result, under _ownLock.
     private bool _begunSinceResult;
     private bool _outputEnded;
 
@@ -259,7 +257,7 @@ public sealed class ResidentAgent : IAsyncDisposable
 
             lock (_ownLock)
             {
-                return _turnLock.CurrentCount == 0 || LeftAtWork;
+                return _turnLock.CurrentCount == 0 || RunnerInATurn;
             }
         }
     }
@@ -702,13 +700,6 @@ public sealed class ResidentAgent : IAsyncDisposable
 
             _owed++;
 
-            // A prompt folded into a turn the runner began itself is answered by that turn's result, and none of its own ever
-            // comes (Pair). So a result since the prompt, with no turn begun after it, says that the agent is idle.
-            if (_results == _resultsAtLastPrompt || _begunSinceResult)
-            {
-                _leftAtWork = _results;
-            }
-
             return false;
         }
     }
@@ -749,7 +740,8 @@ public sealed class ResidentAgent : IAsyncDisposable
 
         try
         {
-            while (letFinish?.Invoke() == true && IsLeftAtWork(out var changed))
+            // A dead one is not waited for, though something it started may hold its output open.
+            while (letFinish?.Invoke() == true && IsAlive && IsRunnerInATurn(out var changed))
             {
                 _ = await Task.WhenAny(changed, Task.Delay(TimeSpan.FromSeconds(1), cancellationToken)).ConfigureAwait(false);
                 cancellationToken.ThrowIfCancellationRequested();
@@ -759,21 +751,30 @@ public sealed class ResidentAgent : IAsyncDisposable
         }
         finally
         {
-            _turnLock.Release();
+            lock (_ownLock)
+            {
+                // An init read meanwhile was no given turn's: the next one must not take that turn's result for its reply (Pair).
+                _initWhileHeld = false;
+                _turnLock.Release();
+            }
         }
     }
 
-    // Whether the agent works on in a turn nothing waits for any more. Read under _ownLock.
-    private bool LeftAtWork => !_outputEnded && _leftAtWork == _results;
+    // Whether the runner is in a turn, by what it was given and what it has said since its last result: a prompt, or word that
+    // it began a turn (its first init announces the runner, not a turn). Never by which turn here waits for it, or stopped
+    // waiting: a turn gives up in several ways, and a prompt folded into the agent's own turn never gets a result of its own
+    // (Pair). Read under _ownLock.
+    private bool RunnerInATurn =>
+        !_outputEnded && (_results == _resultsAtLastPrompt || (_answeredOnce && _begunSinceResult));
 
     // The same, and what completes when it gives a result or ends.
-    private bool IsLeftAtWork(out Task changed)
+    private bool IsRunnerInATurn(out Task changed)
     {
         lock (_ownLock)
         {
             changed = _owedChanged.Task;
 
-            return LeftAtWork;
+            return RunnerInATurn;
         }
     }
 
@@ -1054,11 +1055,6 @@ public sealed class ResidentAgent : IAsyncDisposable
                 // its result comes or its process ends, never at the patience (TurnSettledAsync's remarks).
                 // Not on this turn's own ending, which nothing completes once the agent is let go and another turn holds it: on
                 // the next result the agent gives, whichever turn it ends, or its process's end.
-                lock (_ownLock)
-                {
-                    _leftAtWork = seen;
-                }
-
                 _ = EndWhenSettledAsync(seen, began, outcome);
 
                 return;

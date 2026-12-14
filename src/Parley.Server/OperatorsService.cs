@@ -698,6 +698,12 @@ public sealed class OperatorsService : Wire.Operators.OperatorsBase
 
         reply.Rows.AddRange(rows.Select(row => Conversions.Out(row with
         {
+            // **Attached by the sessions open now, not the stored count.** A detach is not counted for a retired agent, nor for
+            // one renamed as it left, so the count can stay raised with nothing attached until the broker's next start, and a
+            // safe stop waited for that agent for ever (review, round 17 lens 1).
+            Connected = _runtime.SessionsFor(row.Name) > 0,
+            Presence = AgentLiveness.Read(
+                row.Name, _runtime.Nodes.Contains(row.Name.Machine), _runtime.SessionsFor(row.Name) > 0),
             Turns = new TurnStanding(
                 _runtime.TurnsReported(row.Name),
                 _runtime.TurnRunningSince(row.Name),

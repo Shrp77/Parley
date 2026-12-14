@@ -457,8 +457,8 @@ public sealed class JoinedNode : IAsyncDisposable
     /// <returns><see langword="true"/> if the command was queued.</returns>
     /// <remarks>
     /// <b>The node decides when, because only the node knows whether a turn is in progress.</b> The broker has no turn
-    /// state and must not grow one; the node waits for the turn lock before stopping anything, and a turn is bounded by
-    /// the node's patience. Only for a role the node said it can launch: a node cannot stop what it did not start.
+    /// state and must not grow one; the node waits for the turn lock before stopping anything, for no longer than
+    /// its patience with a turn unless it is for a freeze. Only for a role the node said it can launch: a node cannot stop what it did not start.
     /// </remarks>
     internal bool RequestStop(AgentName agent, AgentIdentity identity, bool restart, string because, bool freeze)
     {
