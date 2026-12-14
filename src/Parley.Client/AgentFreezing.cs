@@ -65,7 +65,7 @@ public sealed record FreezeAllOutcome(IReadOnlyList<FreezeOutcome> Agents, strin
 /// can freeze it when it is back.
 /// </para>
 /// <para>
-/// Shared by the web console and the terminal, as <c>AgentWithdrawal</c> is, so neither calls the broker's operation itself.
+/// Shared by the web console, the terminal and the command line, so none calls the broker's operation itself.
 /// </para>
 /// </remarks>
 public static class AgentFreezing

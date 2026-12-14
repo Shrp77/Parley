@@ -14,7 +14,8 @@ which also has the start and stop capabilities". It follows #55, which described
 - **FR-001** It acts only on the entry `parley autostart install` registered, through this platform's supervisor. A broker
   answering that the entry did not start is named and left alone. With no entry, it says how to get one.
 - **FR-002** Safe freezes every agent in every project the entry serves, with an ordinary freeze, then waits until no agent a
-  node holds is attached or in a turn. There is no time limit. It says whom it waits for, once per change.
+  node holds is attached or in a turn for ten looks in a row, since one being started reads as at rest until it is up. There is
+  no time limit. It says whom it waits for, once per change.
 - **FR-003** An agent open outside Parley, or left running by a node that is gone, is named and not waited for.
 - **FR-004** Giving up (Ctrl+C), a project that does not answer, an agent that cannot be frozen and a broker that does not stop
   each leave the agents this froze unfrozen wherever a broker answers, and name the rest. During the wait a project has a

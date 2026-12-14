@@ -55,6 +55,13 @@ internal sealed class BrokerCommand(
     // broker that restarted by itself.
     private const int Grace = 15;
 
+    /// <summary>How many looks in a row must see nobody working before a safe stop goes on.</summary>
+    /// <remarks>
+    /// An agent a node was already starting when it was frozen reads as stopped until the node has started it, and one whose
+    /// node is joining again reads as held by nobody, so one quiet look is not an agent at rest.
+    /// </remarks>
+    internal const int Quiet = 10;
+
     private static readonly TimeSpan BetweenLooks = TimeSpan.FromSeconds(1);
 
     private readonly Func<TimeSpan, CancellationToken, Task> _pause = pause ?? Task.Delay;
@@ -111,11 +118,18 @@ internal sealed class BrokerCommand(
 
         var running = await entry.RunningAsync(cancellationToken).ConfigureAwait(false);
 
-        if (!running && (await LookAsync(cancellationToken).ConfigureAwait(false)).Looks.Any(look => look.Answers))
+        if (!running)
         {
-            return await RefusedAsync(
-                $"A broker is answering that {entry.Description} did not start, so it was left alone. "
-                + "Stop it where it was started, with Ctrl+C.").ConfigureAwait(false);
+            var looks = (await LookAsync(cancellationToken).ConfigureAwait(false)).Looks;
+            var answering = looks.Where(look => look.Answers).Select(look => look.Project).ToList();
+
+            // With some projects still silent there is a broker to start: it serves those, and leaves the others to whoever has them.
+            if (answering.Count > 0 && (action == "stop" || answering.Count == looks.Count))
+            {
+                return await RefusedAsync(
+                    $"A broker that {entry.Description} did not start is answering for {string.Join(", ", answering)}, so it was "
+                    + "left alone. Stop it where it was started, with Ctrl+C.").ConfigureAwait(false);
+            }
         }
 
         if (!running && action == "stop")
@@ -324,7 +338,8 @@ internal sealed class BrokerCommand(
     private async Task<string?> WaitAsync(HashSet<string> served, CancellationToken cancellationToken)
     {
         var said = string.Empty;
-        var first = true;
+        var quiet = 0;
+        var told = new HashSet<string>(StringComparer.Ordinal);
         var missing = new Dictionary<string, int>(StringComparer.Ordinal);
 
         while (true)
@@ -365,22 +380,39 @@ internal sealed class BrokerCommand(
                 }
             }
 
-            if (first && beyond.Count > 0)
+            beyond.RemoveAll(name => !told.Add(name));
+
+            if (beyond.Count > 0)
             {
                 await output.WriteLineAsync(
                     "Running where Parley cannot stop them, so not waited for: "
-                    + $"{string.Join(", ", beyond.Distinct(StringComparer.Ordinal))}. They attach again when the broker is back.")
+                    + $"{string.Join(", ", beyond)}. They attach again when the broker is back.")
                     .ConfigureAwait(false);
             }
 
-            first = false;
-
             if (waiting.Count == 0)
             {
-                await output.WriteLineAsync("No agent is working.").ConfigureAwait(false);
+                if (++quiet == Quiet)
+                {
+                    await output.WriteLineAsync("No agent is working.").ConfigureAwait(false);
 
-                return null;
+                    return null;
+                }
+
+                if (quiet == 1)
+                {
+                    await output.WriteLineAsync(
+                        "Nobody seems to be working. Looking for a few seconds more, in case one was just being started.")
+                        .ConfigureAwait(false);
+                }
+
+                said = string.Empty;
+                await _pause(BetweenLooks, cancellationToken).ConfigureAwait(false);
+
+                continue;
             }
+
+            quiet = 0;
 
             // Once per change: a line a second for an hour-long turn would bury the one that says what changed.
             var now = string.Join("; ", waiting.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal));

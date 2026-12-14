@@ -88,7 +88,7 @@ public sealed class BrokerCommandTests : IDisposable
         Assert.Equal(0, await RunAsync("restart", "--safe"));
 
         Assert.Equal(["stop", "start"], _entry.Acts);
-        Assert.Equal(3, looks);
+        Assert.Equal(3 + BrokerCommand.Quiet - 1, looks);
         Assert.Equal(["orders@pc"], _brokers["alpha"].Frozen);
         Assert.Equal(["orders@pc"], _brokers["beta"].Frozen);
         Assert.False(_brokers["alpha"].KeptFrozen);
@@ -143,7 +143,39 @@ public sealed class BrokerCommandTests : IDisposable
         };
 
         Assert.Equal(0, await RunAsync("stop", "--safe"));
-        Assert.Equal(5, looks);
+        Assert.Equal(5 + BrokerCommand.Quiet - 1, looks);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(BrokerCommand.Quiet - 2)]
+    public async Task An_agent_that_was_just_being_started_is_waited_for(int before)
+    {
+        // Asked of its node before the freeze, so it reads as at rest until the node has it up.
+        var alpha = Serve("alpha");
+        _ = alpha.Add("orders@pc", running: false);
+        var looks = 0;
+
+        _onPause = () =>
+        {
+            Assert.Empty(_entry.Acts);
+            alpha.Rows[0].Connected = ++looks > before && looks < before + 20;
+        };
+
+        Assert.Equal(0, await RunAsync("restart", "--safe"));
+        Assert.Equal(["stop", "start"], _entry.Acts);
+        Assert.True(looks >= before + 20);
+    }
+
+    [Fact]
+    public async Task The_broker_starts_beside_another_that_serves_one_project()
+    {
+        _entry.Running = false;
+        _ = Serve("alpha");
+        Serve("beta").ByHand = true;
+
+        Assert.Equal(0, await RunAsync("start"));
+        Assert.Equal(["start"], _entry.Acts);
     }
 
     [Theory]
