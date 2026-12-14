@@ -251,8 +251,9 @@ internal sealed class AgentsCommand(Func<BrokerDirectory> open, NodeCatalogue ca
     private IReadOnlyList<string> Elsewhere(IReadOnlyList<ProjectSettings> held, AgentIdentity identity) =>
     [
         .. catalogue.ProjectsOf(identity)
-            .Where(of => of.Value.Broker is { } address
-                && !held.Any(p => p.Name.Value == of.Key && NodeCatalogue.SameAddress(address, p.Endpoint)))
+            .Where(of => of.Value.Broker is not null
+                && !held.Any(p => p.Name.Value == of.Key
+                    && !catalogue.ElsewhereIn(of.Key, p.Endpoint).Contains(catalogue.NameOf(identity), StringComparer.Ordinal)))
             .Select(of => of.Key)
             .Order(StringComparer.Ordinal),
     ];
