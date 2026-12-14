@@ -938,7 +938,8 @@ points your terminal at another machine's broker, the command refuses, rather th
 the same name on this machine. Type it on that machine instead.
 
 An agent that Parley started may list agents and is refused the rest: no agent has authority over
-another.
+another. That guards against a mistake. It does not lock the commands: anything that can run programs as you
+can run them, such as an agent you opened in your own editor.
 
 ### Enrolling repositories
 
