@@ -7,4 +7,4 @@
 - The scripts pass names on to `parley agents`, and with none named stay about the broker.
 - SPEC.md §10.2: the command line carries the five acts on an agent that can be undone.
 
-**Constitution:** no agent has authority (FR-007); no new broker operation, no schema or wire change. Version 0.70.20.
+**Constitution:** no agent has authority (FR-007); no new broker operation and no schema change; two additive wire fields, named in FR-006b. Version 0.70.20.
