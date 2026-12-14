@@ -116,7 +116,9 @@ internal sealed class BrokerCommand(
         {
             return await RefusedAsync(
                 $"This machine has no {Parley.Setup.AutostartPlan.Name} entry, which is what this starts and stops. "
-                + "`parley autostart install` registers one and starts the broker.").ConfigureAwait(false);
+                + "`parley autostart install` registers one and starts the broker. A broker you started yourself is stopped where it "
+                + "runs, with Ctrl+C. If this machine only runs agents, its broker is on another machine: type this there.")
+                .ConfigureAwait(false);
         }
 
         var running = await entry.RunningAsync(cancellationToken).ConfigureAwait(false);
@@ -146,7 +148,8 @@ internal sealed class BrokerCommand(
         {
             await output.WriteLineAsync("The broker is already running.").ConfigureAwait(false);
 
-            return 0;
+            // A supervisor says the same of one that ends and is started again for ever, so what it serves is what is believed.
+            return await AnsweringAsync(cancellationToken).ConfigureAwait(false);
         }
 
         if (running)
@@ -192,7 +195,7 @@ internal sealed class BrokerCommand(
             if (problem is not null || cancellationToken.IsCancellationRequested)
             {
                 await error.WriteLineAsync(
-                    problem is { Length: > 0 } ? problem + " Nothing was stopped." : "Given up. Nothing was stopped.")
+                    problem is { Length: > 0 } ? problem + " Nothing was stopped. Without --safe the broker stops at once, whoever is working." : "Given up. Nothing was stopped.")
                     .ConfigureAwait(false);
                 await UnfreezeAsync(frozen).ConfigureAwait(false);
 
@@ -269,6 +272,11 @@ internal sealed class BrokerCommand(
             return await RefusedAsync($"The broker could not be started: {Inert.Line(refused)}").ConfigureAwait(false);
         }
 
+        return await AnsweringAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<int> AnsweringAsync(CancellationToken cancellationToken)
+    {
         IReadOnlyList<(string Project, bool Answers)> looked = [];
         string? unread = null;
 
@@ -301,6 +309,9 @@ internal sealed class BrokerCommand(
         return 0;
     }
 
+    private static string Said(string problem) =>
+        Inert.Line(problem.Replace(BrokerDirectory.OfThePage, string.Empty, StringComparison.Ordinal));
+
     private async Task<string?> FreezeAsync(
         List<(string Project, FreezeOutcome Outcome)> frozen, HashSet<string> served, CancellationToken cancellationToken)
     {
@@ -311,6 +322,13 @@ internal sealed class BrokerCommand(
         if (unread is { Length: > 0 })
         {
             return $"This machine's projects could not all be read, so nobody can say whose agents are working: {Inert.Line(unread)}.";
+        }
+
+        // Nothing found is not nobody working: a root that was moved, or that the entry spells in a way only its supervisor reads,
+        // holds no project either.
+        if (projects.Count == 0)
+        {
+            return "No project was found where the broker's entry says they are, so nobody can say whether an agent is working.";
         }
 
         served.UnionWith(projects.Select(p => p.Name.Value));
@@ -328,12 +346,12 @@ internal sealed class BrokerCommand(
 
             if (all.Problem is { } problem)
             {
-                return $"Nobody can say whether the agents in {project} are working: {Inert.Line(problem)}";
+                return $"Nobody can say whether the agents in {project} are working: {Said(problem)}";
             }
 
             if (all.Agents.SelectMany(agent => agent.Projects).FirstOrDefault(p => p.Problem is not null) is { } silent)
             {
-                return $"Nobody can say whether the agents in {silent.Project} are working: {Inert.Line(silent.Problem)}";
+                return $"Nobody can say whether the agents in {silent.Project} are working: {Said(silent.Problem!)}";
             }
         }
 
@@ -436,7 +454,8 @@ internal sealed class BrokerCommand(
             {
                 if (++quiet == Quiet)
                 {
-                    await output.WriteLineAsync("No agent is working.").ConfigureAwait(false);
+                    await output.WriteLineAsync(
+                        told.Any(each => !each.Seen) ? "No other agent is working." : "No agent is working.").ConfigureAwait(false);
 
                     return null;
                 }

@@ -267,6 +267,40 @@ public sealed class BrokerCommandTests : IDisposable
     }
 
     [Fact]
+    public async Task A_safe_stop_that_finds_no_project_stops_nothing()
+    {
+        // A moved root reads as no project and no problem, and its agents may be in the middle of a turn.
+        Assert.Equal(69, await RunAsync("stop", "--safe"));
+        Assert.Empty(_entry.Acts);
+        Assert.Contains("No project was found", _error.ToString(), StringComparison.Ordinal);
+        Assert.Contains("Without --safe", _error.ToString(), StringComparison.Ordinal);
+
+        Assert.Equal(0, await RunAsync("stop"));
+        Assert.Equal(["stop"], _entry.Acts);
+    }
+
+    [Fact]
+    public async Task A_project_that_does_not_answer_is_said_without_speaking_of_a_page()
+    {
+        Serve("alpha").Down = true;
+
+        Assert.Equal(69, await RunAsync("stop", "--safe"));
+        Assert.Contains("is not answering. Nothing was stopped.", _error.ToString(), StringComparison.Ordinal);
+        Assert.DoesNotContain("page", _error.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_start_of_one_that_runs_and_never_answers_is_not_called_done()
+    {
+        // As a broker that ends at once and is started again for ever reads to its supervisor.
+        Serve("alpha").Down = true;
+
+        Assert.Equal(69, await RunAsync("start"));
+        Assert.Empty(_entry.Acts);
+        Assert.Contains("alpha has not answered yet", _error.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task An_agent_purged_while_it_worked_is_said_to_risk_its_turn()
     {
         var alpha = Serve("alpha");
@@ -589,7 +623,7 @@ public sealed class BrokerCommandTests : IDisposable
         {
             if (Down || !(Entry.Running || ByHand))
             {
-                throw new HttpRequestException("Nothing is listening.");
+                throw new HttpRequestException("Nothing is listening.", new System.Net.Sockets.SocketException(10061));
             }
 
             var body = await request.Content!.ReadAsByteArrayAsync(cancellationToken);

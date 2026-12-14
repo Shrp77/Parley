@@ -848,8 +848,8 @@ a setting, and one agent is halfway through a task. With `--safe`:
 unfrozen. If you close the window instead, they stay frozen until you unfreeze them or the broker
 next starts.
 
-Nothing is stopped, and the agents are unfrozen, if a project does not answer, because then nobody
-can say whether its agents are working. While it waits it gives a project a short while to come
+Nothing is stopped, and the agents are unfrozen, if a project does not answer or no project is found,
+because then nobody can say whether an agent is working. While it waits it gives a project a short while to come
 back. An agent in a project that cannot be reached is named as still frozen. Leave out `--safe` to
 restart anyway.
 
@@ -869,7 +869,8 @@ they end with it, in the middle of whatever they were doing.
 These commands act on the broker that `parley autostart install` set up. One you started yourself
 with `parley serve` is left alone, and stops with Ctrl+C. If one is serving a single project beside
 the main broker, that project is named and goes on running. `--project`, `--broker` and `--config`
-are refused here, because the entry says what its broker serves. A stopped broker starts again when you
+are refused here, because the entry says what its broker serves. `start` on a broker that is already
+running checks that every project answers, and says which does not. A stopped broker starts again when you
 next log in. An agent that Parley started is refused `stop` and `restart`.
 
 ### Enrolling repositories
