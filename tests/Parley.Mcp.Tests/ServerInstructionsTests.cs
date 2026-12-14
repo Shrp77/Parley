@@ -172,7 +172,7 @@ public sealed class ServerInstructionsTests : IDisposable
         // Owner, 2026-12-13, exchange #58: held here rather than in each repository's CLAUDE.md, so every agent is told it.
         var said = string.Join(' ', ParleyInstructions.Text.Split((char[])[' ', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries));
 
-        Assert.Contains("Start with the local date and time, then the answer, in plain words", said, StringComparison.Ordinal);
+        Assert.Contains("Start with the local date and time (not in a todo), then the answer, in plain words", said, StringComparison.Ordinal);
         Assert.Contains("Give a pull request's full URL every time", said, StringComparison.Ordinal);
     }
 

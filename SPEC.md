@@ -1191,6 +1191,10 @@ draw each such number as something the person can open, showing that exchange wh
 reference out of a message, nothing is addressed by one, and a message without the form is not refused. A number written
 any other way is plain text.
 
+**Every agent is also told how to write to the person** when it connects: the local date and time first, then the answer in
+plain words, and a pull request's full URL rather than its number alone. This too is for the reader only, and no message is
+refused for lacking it.
+
 **The agent is told what it could settle.** A Request from the person is delivered with the agent's
 own open questions to the person in that conversation — oldest first, at most 20, each with its
 exchange, when it was asked, and the first 160 characters of the last thing the agent said in it —

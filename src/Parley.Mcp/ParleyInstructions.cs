@@ -41,8 +41,9 @@ namespace Parley.Mcp;
 /// </para>
 /// <para>
 /// <b>How to write to the person comes straight after those</b> (the owner, exchange #58). The exchange form was once near the
-/// end, past the cut, so no agent was told it and the numbers they wrote opened nothing. What comes last here (files, long
-/// messages, several projects) is said again by the tools it concerns, which a client shows whole.
+/// end, past the cut, so no agent was told it and the numbers they wrote opened nothing. What comes last here (roadmaps,
+/// background work, files, several projects) is said again by the tools it concerns, which a client shows whole, and an
+/// agent whose message is too long is told so when it sends it.
 /// </para>
 /// </remarks>
 public static class ParleyInstructions
@@ -72,9 +73,10 @@ public static class ParleyInstructions
           naming the exact command or tool and why you need it, or send a parley_result with "blocked"
           and blocker "permission" naming the same.
         - When you write to the person:
-          - Start with the local date and time, then the answer, in plain words: what was done, what was not,
-            and what you need from them.
-          - Write exchange #351, or exchanges #349, #350 and #351, never a bare number, so they can open it.
+          - Start with the local date and time (not in a todo), then the answer, in plain words: what was
+            done, what was not, and what you need from them.
+          - Write exchange #351, or exchanges #349, #350 and #351, never a bare number, so they can open it;
+            in messages to agents too, which they also read.
           - Give a pull request's full URL every time, never only its number.
         - When the person must act - merge a pull request, approve something, sign in - put each act in
           parley_result's todos, one short line each, or send them a parley_request. Never leave it only in a
@@ -90,8 +92,8 @@ public static class ParleyInstructions
         - What the person writes to you is a new request, unless they chose to reply to one of your questions:
           that reply is a clarify on the question's exchange. Answer a request of theirs with parley_result, or
           ask again with parley_clarify; on a request of yours to them, reply with parley_clarify, and they close
-          it. If their words answer or make moot questions you asked, name those in settles and say so. A person
-          asking you to explain a question has not answered it: answer them and leave the question open.
+          it. If a new request answers or makes moot questions you asked, name those in settles and say so. A person
+          asking you to explain a question has not answered it: answer them and leave it open.
         - Keep each message in the conversation of the work that prompted it. parley_clarify stays in its
           exchange's conversation, so use it only for what that exchange asked. If work on one request makes you
           need something from an agent you also have an older exchange with,
