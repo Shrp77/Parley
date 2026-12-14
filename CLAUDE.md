@@ -97,7 +97,7 @@ Read `SPEC.md` before changing protocol behaviour. Open design questions live in
 - `parley broker start|stop|restart [--safe]` (all-agents exchange #56) acts on the autostart entry's broker alone; `--safe` freezes
   every agent, waits for their turns and stops it (SPEC.md §14). `parley-broker.ps1` and `.sh` only call it and the next one.
 - `parley agents [list|start|stop|restart|freeze|unfreeze] <agent>...|--all` (all-agents exchange #57) acts on an agent in every project
-  it is in, and only where the act can be undone (SPEC.md §10.2); `parley broker status` and `log` read.
+  of this machine's it is in (one on another broker is named; with `PARLEY_BROKER` set it refuses), and only where the act can be undone (SPEC.md §10.2); `parley broker status` and `log` read.
 
 Current plan: `specs/056-agents-command/plan.md`
 <!-- SPECKIT END -->

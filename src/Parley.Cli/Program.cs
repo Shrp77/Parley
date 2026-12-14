@@ -448,7 +448,8 @@ if (arguments.Count == 0)
 var verb = arguments[0];
 var rest = arguments.Skip(1).ToArray();
 
-// **The operator operations that are the terminal's.** Held as data rather than
+// **The operator operations that are not a verb here.** Most are the terminal's; the five acts on an agent that can be undone
+// are `parley agents`, which the refusal names. Held as data rather than
 // as a case arm each so that the refusal, the help and the test that holds them read one list --
 // three copies of a set like this agree until one of them is edited.
 //
@@ -1461,10 +1462,10 @@ if (verb == "agents")
 
     // Refused rather than passed over: this terminal's other commands reach the broker it names, and an agent of the same
     // role here would be frozen or stopped in its place.
-    if (Environment.GetEnvironmentVariable(BrokerEndpoint.Variable) is { Length: > 0 } elsewhere)
+    if (Environment.GetEnvironmentVariable(BrokerEndpoint.Variable) is { Length: > 0 })
     {
         await Console.Error.WriteLineAsync(
-            $"{BrokerEndpoint.Variable} points this terminal at {Inert.Line(elsewhere)}, and `parley agents` acts on this machine's own projects. "
+            $"{BrokerEndpoint.Variable} points this terminal at a broker of its own, and `parley agents` acts on this machine's own projects. "
             + $"Type it on that broker's machine, or clear {BrokerEndpoint.Variable} to act here.").ConfigureAwait(false);
 
         return Usage;
@@ -1473,7 +1474,8 @@ if (verb == "agents")
     if (!NodeCatalogue.TryReadFrom(resolvedNodeConfig.Value ?? NodeCatalogue.DefaultFileName, out var startable, out var noRegistry)
         && noRegistry is { Length: > 0 })
     {
-        await Console.Error.WriteLineAsync(Inert.Line(noRegistry)).ConfigureAwait(false);
+        await Console.Error.WriteLineAsync(
+            Inert.Line(noRegistry) + " So an agent that is also in a project on another broker cannot be named here.").ConfigureAwait(false);
     }
 
     return await new AgentsCommand(

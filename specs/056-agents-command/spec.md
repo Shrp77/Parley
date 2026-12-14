@@ -23,6 +23,8 @@ Each is also a choice of `parley-broker.ps1` and `parley-broker.sh`.
 - **FR-004** Freezing goes through `AgentFreezing`, in every project that lists the agent, and is an ordinary freeze.
 - **FR-005** What cannot be done is said per agent and does not stop the rest: retired, frozen, open outside Parley, no node.
 - **FR-006** A project that cannot be read or does not answer is named, the rest is done, and the exit code is 69.
+- **FR-006a** It acts on this machine's own projects. One an agent here is in by address is another broker's: the list, a freeze
+  and `--all` name it. With `PARLEY_BROKER` set it refuses, so that an agent of the same name here is not acted on instead.
 - **FR-007** An agent a node started may list, and is refused every act.
 - **FR-008** `parley broker status` exits 0 only when the entry runs and every project answers.
 - **FR-009** Text from a broker or the log is drawn with its control characters neutralised.

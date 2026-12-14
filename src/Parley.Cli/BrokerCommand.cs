@@ -217,12 +217,12 @@ internal sealed class BrokerCommand(
         // Who a stop would cut off is who the broker's own process runs, which no registry says in full: one working for a
         // project on another broker is in none of these, and a node that has just joined again has not said whose turns go on.
         var busy = new SortedSet<string>(StringComparer.Ordinal);
-        var everyoneHeard = projects.Count > 0 && unread is null;
+        var everyoneHeard = unread is null;
 
         foreach (var project in projects)
         {
             using var patience = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            patience.CancelAfter(TimeSpan.FromSeconds(3));
+            patience.CancelAfter(Patience);
 
             var client = new BrokerClient(directory.ClientFor(project));
             var read = await BrokerDirectory.ReadAsync(async () => (

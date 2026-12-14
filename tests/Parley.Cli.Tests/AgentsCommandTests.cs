@@ -142,6 +142,17 @@ public sealed class AgentsCommandTests : IDisposable
     }
 
     [Fact]
+    public async Task One_a_dead_node_left_running_is_not_called_fine()
+    {
+        var row = Alpha.Add("orders@pc", running: true);
+        row.OpenOutside = true;
+        row.Unsupervised = true;
+
+        Assert.Equal(69, await RunAsync("start", "orders"));
+        Assert.Contains("only Kill ends it", _error.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Starting_everyone_gives_no_turn_to_those_running()
     {
         _ = Alpha.Add("orders@pc", running: true, identity: One);
@@ -189,10 +200,11 @@ public sealed class AgentsCommandTests : IDisposable
     [Fact]
     public async Task Everyone_names_an_agent_only_another_broker_has()
     {
-        await IncludeAsync("""{ "gamma": { "broker": "http://127.0.0.1:1" } }""");
+        await IncludeAsync("""{ "alpha": {}, "gamma": { "broker": "http://127.0.0.1:1" } }""");
+        Alpha.Add($"orders@{NodeCatalogue.Machine}", running: false, identity: One).Status = Wire.AgentStatus.Retired;
 
         Assert.Equal(69, await RunAsync("stop", "--all"));
-        Assert.Contains("orders: it is only in gamma", _error.ToString(), StringComparison.Ordinal);
+        Assert.Contains("orders: it is active only in gamma", _error.ToString(), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -201,7 +213,7 @@ public sealed class AgentsCommandTests : IDisposable
         var (code, _, error) = ToolProcess.RunFully([("PARLEY_BROKER", "http://127.0.0.1:1")], "agents", "freeze", "orders");
 
         Assert.Equal(64, code);
-        Assert.Contains("PARLEY_BROKER points this terminal at http://127.0.0.1:1", error, StringComparison.Ordinal);
+        Assert.Contains("PARLEY_BROKER points this terminal at a broker of its own", error, StringComparison.Ordinal);
     }
 
     private async Task IncludeAsync(string projects)

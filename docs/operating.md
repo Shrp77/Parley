@@ -913,14 +913,15 @@ For example, you have changed the permissions of two agents and want them to pic
 - **A stop or a restart lets the current turn finish**, for up to 20 minutes, as *Stopping and
   restarting an agent* above describes. A freeze waits however long the turn runs. The command
   returns as soon as it has asked. What the agent owes stays owed.
-- **Stopped one too soon?** `parley agents start <agent>` while it is still finishing its turn starts it
-  again once it has stopped. On an agent that is simply running, it gives it a turn. `start --all` leaves the
-  running ones as they are.
+- **Stopped one too soon?** Type `parley agents start <agent>`. If it is still finishing its turn, it
+  normally starts again once it has stopped. If another turn was already waiting for it, it may not, so look
+  with `parley agents` afterwards. On an agent that is simply running, `start` gives it a turn.
+  `start --all` leaves the running ones as they are.
 - **One that has never run is not listed.** To start one for the first time, open its project's
   Agents list in the terminal and press Alt+u.
 - **A stopped agent starts again when work arrives.** To keep it stopped, freeze it. The next start of
   the broker lifts the freeze. To keep one frozen through that, use *Do not unfreeze on logon* in the
-  terminal or the web console.
+  web console, or the second Freeze entry in the terminal's menu for the agent.
 - **A mistyped name does nothing to anybody**, including the other agents you named.
 - An agent open in your own editor is not stopped, and the command says so. Ending an agent in the
   middle of its turn, and retiring or purging one, stay in the terminal and the web console.
