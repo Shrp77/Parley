@@ -33,6 +33,13 @@ An agent that mentions a numbered exchange writes `exchange #351`, or `exchanges
 agent this when it connects. In the web console each such number opens that exchange under the line it is on; in the
 terminal it is offered on the status line. A number written any other way stays plain text.
 
+## How an agent writes to you
+
+Parley also tells every agent to start a message to the person with the date and time and the answer, in plain words, to
+give a pull request's full address rather than its number alone, and to list what the person has to do as todos. Commands for you to type come in code blocks you can copy: one block holds
+only commands to run together, and where you must check a result before going on, each has its own block and says what
+to look for. A repository's `CLAUDE.md` does not need to repeat this.
+
 ## Why there is a hook
 
 The inbox is pull, and an agent can only pull when its session takes a turn. A supervisor gives
