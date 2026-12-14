@@ -34,6 +34,7 @@ public sealed class DeprecationClaimsTests
         {
             Path.Combine(Root, "README.md"),
             Path.Combine(Root, "CLAUDE.md"),
+            Path.Combine(Root, "surfaces", "architecture.md"),
             Path.Combine(Root, "install.ps1"),
         };
 
