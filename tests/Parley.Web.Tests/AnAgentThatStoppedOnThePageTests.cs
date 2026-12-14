@@ -166,7 +166,7 @@ public sealed partial class AnAgentThatStoppedOnThePageTests
         using var console = Stopped();
         using var client = console.CreateClient();
 
-        Assert.Contains("querySelectorAll(\"li.turn:not(.filtered-out)\")", await client.GetStringAsync(new Uri(Page, UriKind.Relative), Ct), StringComparison.Ordinal);
+        Assert.Contains("= region.querySelectorAll(\"li.turn:not(.filtered-out)\")", await client.GetStringAsync(new Uri(Page, UriKind.Relative), Ct), StringComparison.Ordinal);
     }
 
     [Fact]

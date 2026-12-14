@@ -267,7 +267,7 @@ public sealed partial class ASendShowsAsSendingTests
         Assert.Contains("if (went === \"all\") {", detail, StringComparison.Ordinal);
 
         // Words a page could not send stay: nothing that unlocks the box writes into it.
-        var unlock = inbox[inbox.IndexOf("function unlock(why)", StringComparison.Ordinal)..];
+        var unlock = inbox[inbox.IndexOf("function unlock(", StringComparison.Ordinal)..];
         unlock = unlock[..unlock.IndexOf("form.addEventListener(\"submit\"", StringComparison.Ordinal)];
         Assert.DoesNotContain("box.value", unlock, StringComparison.Ordinal);
 
