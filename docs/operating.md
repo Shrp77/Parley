@@ -746,7 +746,8 @@ come back the next day, and they are back in the box; an Inbox row holding them 
 files are not kept this way, since a page cannot pick files for you again. A draft nobody comes back to is dropped after
 two weeks.
 
-A message that did not go stays at the end of the conversation, with why and the buttons *Retry* and *Edit*. *Not sent*
+A message without files that did not go stays at the end of its conversation, with why and the buttons *Retry* and *Edit*.
+In the Inbox, the reason is said under the box and your words stay in it. In a conversation, *Not sent*
 means the console refused it or could not be reached. *Not sent to everybody* means some of the people you chose have it.
 *May not have been sent* means the console failed while it took the message. If the connection dropped or the console
 failed, look for your message in the conversation before you press *Retry*.
