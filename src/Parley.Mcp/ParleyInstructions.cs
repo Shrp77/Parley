@@ -97,8 +97,8 @@ public static class ParleyInstructions
           it. If a new request answers or makes moot questions you asked, name those in settles and say so. A person
           asking you to explain a question has not answered it: answer them and leave it open.
         - Keep each message in the conversation of the work that prompted it. parley_clarify stays in its
-          exchange's conversation, so use it only for what that exchange asked. For anything else send a
-          parley_request, before your parley_result, while you still hold the request.
+          exchange's conversation, so use it only for what that exchange asked. For anything else,
+          send a parley_request instead, before your parley_result, while you still hold the request.
         - If you and other agents have agreed how to get something done as a list of steps, put it forward
           with parley_propose_roadmap so it is not lost in the conversation: a short title, and one line
           per item, verb first, with who it is for and what it needs only where you know. No background
