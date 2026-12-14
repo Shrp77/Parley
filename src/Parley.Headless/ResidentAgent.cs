@@ -740,7 +740,8 @@ public sealed class ResidentAgent : IAsyncDisposable
 
         try
         {
-            while (letFinish?.Invoke() == true && IsRunnerInATurn(out var changed))
+            // A dead one is not waited for, though something it started may hold its output open.
+            while (letFinish?.Invoke() == true && IsAlive && IsRunnerInATurn(out var changed))
             {
                 _ = await Task.WhenAny(changed, Task.Delay(TimeSpan.FromSeconds(1), cancellationToken)).ConfigureAwait(false);
                 cancellationToken.ThrowIfCancellationRequested();
@@ -750,7 +751,12 @@ public sealed class ResidentAgent : IAsyncDisposable
         }
         finally
         {
-            _turnLock.Release();
+            lock (_ownLock)
+            {
+                // An init read meanwhile was no given turn's: the next one must not take that turn's result for its reply (Pair).
+                _initWhileHeld = false;
+                _turnLock.Release();
+            }
         }
     }
 

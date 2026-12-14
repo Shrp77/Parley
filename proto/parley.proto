@@ -879,7 +879,7 @@ message NodeCommand {
     StartAgent start = 2;
     GiveTurn turn = 3;
 
-    // A person's stop or restart of an agent this node started (section 11.1), once its current turn is over. Never for
+    // A person's stop, restart or freeze of an agent this node started (section 11.1), once its current turn is over. Never for
     // an agent the node did not start.
     StopAgent stop = 5;
 
@@ -1049,7 +1049,7 @@ service Operators {
   rpc Start(StartRequest) returns (DidItReply);
 
   // A person's stop or restart of an agent its node started (section 11.1). The node waits for the agent's current turn to
-  // end. Refused for an agent open outside Parley and for one whose machine has no node; changed is false when it is not
+  // end, for no longer than its patience with a turn. Refused for an agent open outside Parley and for one whose machine has no node; changed is false when it is not
   // running. A stopped agent is started again by the next work for it, as any agent is: only a freeze or retirement keeps
   // one from being started. Restart is refused for a frozen agent.
   rpc Stop(StopRequest) returns (DidItReply);

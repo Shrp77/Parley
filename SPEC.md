@@ -4955,7 +4955,9 @@ connection says about them. A surface drops its connection when nobody has touch
 and takes it back on the next keystroke, so `here` means in use, not merely left open — a tab
 nobody is looking at is not somebody at a desk. Neither value gates routing, and neither changes
 what a sender is told. The others are read from `nodes.connected` and `agents.connected`,
-which are written when a connection opens and when it closes, and by nothing else.
+which are written when a connection opens and when it closes, and by nothing else. The operator's `registry()`
+(§10.2) reads the connections open now instead: a close is not counted for an agent that was retired or renamed as it left,
+so a count can stay raised with nothing attached until the broker next starts.
 
 **The facilitator is none of these, and has no lifecycle an operator can touch.** It is present
 whenever its project is served and absent otherwise — reported as `running` wherever a presence is
