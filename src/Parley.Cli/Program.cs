@@ -84,6 +84,16 @@ const string Help = """
       parley autostart status                          say whether it is set up, and what it
                                                        was registered to run
 
+      parley broker start                              start the broker the entry above runs
+      parley broker stop [--safe]                      stop it, and the web UI with it; it still
+                                                       starts when you next log in
+      parley broker restart [--safe]                   stop it and start it again. --safe freezes
+                                                       every agent so no new work starts it, waits
+                                                       for each turn under way to end, then acts; the
+                                                       next start unfreezes them. Ctrl+C while it
+                                                       waits leaves the broker running and unfreezes
+                                                       them at once
+
       parley use [<project>] [--shell <name>]          choose the project this terminal's commands act
                  [--clear]                             on: prints the line that sets PARLEY_PROJECT, or
                                                        with no project says which one is in use and why
@@ -208,7 +218,7 @@ const string Help = """
     list`; --config or PARLEY_CONFIG names a different one, for a test rig or a second account.
     Explicit flags and environment variables still win over a project.
 
-    Every command except `serve`, `autostart`, `project`, `use`, `enroll`, `terminal` and `web-ui` connects to a
+    Every command except `serve`, `autostart`, `broker`, `project`, `use`, `enroll`, `terminal` and `web-ui` connects to a
     broker, at --broker or PARLEY_BROKER, and defaults to the local one; `enroll` asks the broker of the project
     it includes a checkout in, and only when it writes. Nothing works until a broker is
     running: `parley autostart install` starts one at every logon, serving every project named.
@@ -369,6 +379,7 @@ var stray = forwarding
     ? null
     : arguments.Find(a => a.StartsWith('-')
         && !(arguments.Count > 0 && arguments[0] == "files" && FilesCommand.OwnOptions.Contains(a))
+        && !(arguments.Count > 0 && arguments[0] == "broker" && BrokerCommand.OwnOptions.Contains(a))
         && !(arguments.Count > 0 && arguments[0] == "enroll" && EnrollCommand.OwnOptions.Contains(a)));
 
 if (stray is not null)
@@ -1227,6 +1238,7 @@ if (verb == "serve" && rest.Length == 0)
             watchProcess: true,
             // The same file the node reads, so an accepted line is written where this machine's adapters look for it.
             registry: Path.GetFullPath(machineCatalogue),
+            running: () => NodeCommand.Hosted(residents),
             cancellationToken: token);
         }).ConfigureAwait(false);
     }
@@ -1360,6 +1372,54 @@ if (verb == "autostart" && rest.Length == 1)
         Console.Error,
         CancellationToken.None,
         hidden).ConfigureAwait(false);
+}
+
+// **`broker` starts, stops and restarts the entry `autostart` installed.** It acts on the process, which serves every
+// project, so a project or an address beside it would be accepted and ignored, and is refused.
+if (verb == "broker")
+{
+    // --config too: the entry says which root it serves, so a command aimed at a test rig would have stopped the real one.
+    if (!string.IsNullOrWhiteSpace(projectName) || !string.IsNullOrWhiteSpace(brokerAddress)
+        || !string.IsNullOrWhiteSpace(configPath))
+    {
+        await Console.Error.WriteLineAsync(
+            "`parley broker` acts on the broker this machine's autostart entry runs, and serves what that entry serves. It "
+            + "takes no --project, --broker or --config.")
+            .ConfigureAwait(false);
+
+        return Usage;
+    }
+
+    // What the entry serves is read from the entry, never from this shell, which may name another root.
+    var entry = InstalledEntry.Installed();
+    var served = entry?.Manifest is { Length: > 0 } installed ? installed : manifestPath;
+    var plan = AutostartPlan.Describe(served);
+
+    using var givenUp = new CancellationTokenSource();
+
+    // The first Ctrl+C gives up the wait, and the command then unfreezes what it froze; a second ends it as it always does.
+    Console.CancelKeyPress += (_, pressed) =>
+    {
+        pressed.Cancel = !givenUp.IsCancellationRequested;
+        givenUp.Cancel();
+    };
+
+    return await new BrokerCommand(
+            new InstalledBrokerEntry(plan),
+            () => new BrokerDirectory(
+                () => ProjectManifest.TryRead(served, out var projects, out var unread)
+                    ? new ProjectsRead(
+                        entry?.Project is { } only ? [.. projects.Where(p => p.Name.Value == only)] : projects, unread)
+                    : new ProjectsRead([], unread),
+                BrokerDirectory.Connect),
+            plan.LogPath,
+            Console.Out,
+            Console.Error)
+        .RunAsync(
+            rest,
+            !string.IsNullOrEmpty(Environment.GetEnvironmentVariable(LaunchToken.Variable)),
+            givenUp.Token)
+        .ConfigureAwait(false);
 }
 
 var resolvedNodeConfig = ProjectResolution.NodeConfig(

@@ -27,7 +27,7 @@ line when it does, or when it gives up. If it says *Web UI: did not start* becau
 the address, the console is not running: close that program, or give the console another address. For
 the broker the logon task runs, that is `parley autostart install --web-ui <address>` (add `--hidden` if
 the entry had it; `parley autostart status` shows it), and the new address takes effect when the broker
-next starts: stop and start the logon task, or log off and on. For one you start yourself, it is
+next starts: run `parley broker restart --safe`, or log off and on. For one you start yourself, it is
 `parley serve --with-web-ui --web-ui <address>`. The broker and the terminal keep working either way.
 
 ## Your seat
@@ -486,7 +486,9 @@ same typed name, because both run one implementation.
 Press Enter on a running agent's row in the terminal, or open its page in the web console, and
 choose **Stop** or **Restart**.
 
-- The node lets the current turn finish. It never cuts a turn short.
+- The node lets the current turn finish, for up to 20 minutes. An agent still in the same turn after
+  that counts as stuck, and is ended in the middle of it. If messages reached it while it was stuck,
+  each can add up to 20 minutes more.
 - Then it ends the agent's process. For a restart, it starts it again, so the agent starts afresh,
   under the name this machine's Agents registry gives it now.
 - What the agent owes stays owed, and its conversations are untouched. Only what the running
@@ -507,9 +509,12 @@ yourself. To keep it stopped through a logon or a reboot, see the last point in 
 - **Where:** Enter on its row in the terminal, the *Freeze* button on its page in the web console,
   or *Freeze* on it in the graph's list. *Freeze all* on a project's *Agents* page freezes a whole
   project.
-- **What happens:** the agent stops once its current turn ends. Then nothing starts it: not new
-  work, not a Start, not a Restart. What it owes stays open and waits. Anybody who sends it a
+- **What happens:** the agent stops once its current turn ends, however long that takes. Then nothing
+  starts it: not new work, not a Start, not a Restart. What it owes stays open and waits. Anybody who sends it a
   message is told it is frozen. It reads as frozen in the agents lists.
+- **If it is stuck:** an agent stuck in a turn never ends it, so it goes on running. Unfreeze it and
+  press *Stop*, and it is ended as described above. If it owes work, it is then started again. Freeze
+  it again if you want it kept stopped.
 - **How it ends:** *Unfreeze* ends it by hand. The next start of the broker also ends it, and a
   logon or a reboot starts the broker. Either way, the agent is then started if it owes work, or if
   a message or a closing vote reached it while it was frozen.
@@ -550,7 +555,7 @@ Sometimes a node ends and the agents it started keep running, with nothing holdi
 - On Windows, the install script ends every Parley adapter first (it refuses without `-Force`),
   so an agent the node started loses its Parley tools rather than reading as left running. One that
   owes open work is started again once the broker is back. A broker stopped any other way (its
-  scheduled task ended, or `-Only parley`) leaves its agents running, and those read as left running.
+  scheduled task ended, `parley broker stop` without `--safe`, or `-Only parley`) leaves its agents running, and those read as left running.
 - On Linux and macOS, the agents of a broker the autostart entry runs end with it, because systemd
   and launchd end everything the entry started. A broker you started yourself and then killed outright
   (`kill -9`) leaves its agents running, as on Windows.
@@ -800,6 +805,8 @@ parley up                           run this machine's node, so its agents can b
                                     (--keep-trying waits for a broker it cannot reach,
                                     and for an Agents registry it cannot read)
 parley autostart install|status|remove
+parley broker start|stop|restart    the broker this machine starts at logon (below)
+                                    (--safe lets every agent finish its turn first)
 parley use [<project>]              the project this terminal's commands act on
 parley project list                 the projects this machine names, and who is answering
 parley enroll ...                   enrol repositories and add them to projects (below)
@@ -818,6 +825,58 @@ terminal's `PARLEY_PROJECT`, which `parley use <project>` prints the line to set
 uses the project this machine includes the repository you are standing in, when there is exactly
 one. Failing that, it uses the only project on the machine. Otherwise it refuses and lists the
 projects, rather than guess.
+
+### Stopping and restarting the broker
+
+```
+parley broker start                 start the broker
+parley broker stop [--safe]         stop it, and the web console with it
+parley broker restart [--safe]      stop it and start it again
+```
+
+From a copy of the Parley repository, `./parley-broker.ps1 -Restart -Safe` on Windows, or
+`./parley-broker.sh --restart --safe` elsewhere, does the same. `-Start`, `-Stop` and `-Restart`
+match the three commands.
+
+Use `--safe` when agents may be working. For example, you want to restart the broker after changing
+a setting, and one agent is halfway through a task. With `--safe`:
+
+1. Every agent in every project is frozen, so no new work starts one.
+2. The command names each agent that is still working, and waits for its turn to end. There is no
+   time limit. Once nobody is working it watches for ten seconds more, in case an agent was just
+   being started. Work an agent left running in the background is not waited for, and ends with it.
+3. The broker stops. For a restart it starts again, and the command says which projects answer.
+4. The start unfreezes the agents, and starts each one that owes work. An agent you froze with *Do
+   not unfreeze on logon* stays frozen.
+
+**To give up waiting**, press Ctrl+C. The broker keeps running, and the agents this froze are
+unfrozen: wait until the command ends. If you press Ctrl+C again or close the window instead, they
+stay frozen until you unfreeze them or the broker next starts.
+
+Nothing is stopped, and the agents are unfrozen, if a project on this computer does not answer or no project is found,
+because then nobody can say whether an agent is working. While it waits it gives a project a short while to come
+back. An agent in a project that cannot be reached is named as still frozen. Leave out `--safe` to
+restart anyway.
+
+The command asks the broker itself which agents it is running and which of them are in the middle of
+something. So it also waits for an agent you retired, purged or took out of a project while it was
+working, and for one that works on this computer for a project on another machine (included with
+`parley enroll <folder> --into <project> --broker <address>`). These are not frozen, so a message that
+reaches one in the last moment before the broker stops can still be cut off.
+
+An agent open in your own editor is named and not waited for: Parley cannot stop it, and it connects
+again when the broker is back. The same goes for an agent left running by a node that is gone.
+
+Without `--safe` the broker stops at once. On Windows the agents it started are then left running
+with nothing holding them (see *An agent left running by a node that is gone*). On Linux and macOS
+they end with it, in the middle of whatever they were doing.
+
+These commands act on the broker that `parley autostart install` set up. One you started yourself
+with `parley serve` is left alone, and stops with Ctrl+C. If one is serving a single project beside
+the main broker, that project is named and goes on running. `--project`, `--broker` and `--config`
+are refused here, because the entry says what its broker serves. `start` on a broker that is already
+running checks that every project answers, and says which does not. A stopped broker starts again when you
+next log in. An agent that Parley started is refused `stop` and `restart`.
 
 ### Enrolling repositories
 
@@ -990,12 +1049,9 @@ upgrades the store in place when the broker starts, and keeps every row.
 An install needs no copy of your own: the broker copies a store itself before it upgrades it, and
 removes the copy once the upgraded store is served (below). A store copied by hand, as the section
 after that asks, is copied with the broker stopped, since a copy taken while it writes may be
-incomplete. To stop the broker the autostart entry runs, end the `parley-broker` scheduled task on Windows
-(`Stop-ScheduledTask parley-broker`), or run `systemctl --user stop parley-broker.service` on Linux
-or `launchctl bootout gui/$(id -u)/parley-broker` on macOS. A `parley serve` you started yourself
-stops with Ctrl+C. The install starts the broker again. Without one, start it with
-`Start-ScheduledTask parley-broker`, `systemctl --user start parley-broker.service`, or
-`launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/parley-broker.plist`.
+incomplete. To stop the broker the autostart entry runs, use `parley broker stop --safe`. A `parley serve`
+you started yourself stops with Ctrl+C. The install starts the broker again. Without one, start it with
+`parley broker start`.
 
 ### When a store is upgraded
 

@@ -1451,7 +1451,8 @@ public static class NodeCommand
     /// <b>The wait for the turn happens off this loop</b>, as a turn does (<see cref="DispatchTurn"/>). A stop waiting
     /// inline for a long turn would hold every other command to this node behind it, a start or another agent's turn. The
     /// process is ended under <see cref="Residency"/>, as a start is made, so a start racing a restart cannot leave two
-    /// processes for one checkout. A turn is bounded by the node's patience, so the wait is too.
+    /// processes for one checkout. A person's stop waits no longer than the node's
+    /// patience with a turn; a freeze waits for as long as the turn runs (SPEC.md §11.1).
     /// </para>
     /// <para>
     /// <b>A stop starts nothing of its own.</b> The next work for the agent starts it again through the ordinary start,
@@ -1471,7 +1472,7 @@ public static class NodeCommand
         ArgumentNullException.ThrowIfNull(stop);
 
         await ReplaceWhenIdleAsync(
-            stop.Agent, stop.Identity, stop.Restart ? Ending.Restart : Ending.Stop, catalogue, project, residents, output,
+            stop.Agent, stop.Identity, stop.Restart ? Ending.Restart : stop.Freeze ? Ending.Freeze : Ending.Stop, catalogue, project, residents, output,
             cancellationToken, reporter, catalogueFile).ConfigureAwait(false);
     }
 
@@ -1703,6 +1704,14 @@ public static class NodeCommand
             "stopped once its turn was over, as a person asked. The next work for it starts it again, unless it is frozen.",
             string.Empty,
             "a stop");
+
+        /// <summary>A freeze, which is nobody's word that the agent is stuck, so it waits for the turn however long it runs.</summary>
+        public static readonly Ending Freeze = new(
+            "not stopped for the freeze — this node is not running it.",
+            Restarts: false,
+            "stopped once its turn was over, because it is frozen.",
+            string.Empty,
+            "a freeze");
     }
 
     /// <summary>The ending a resident's one waiter will do once its turn is over: the latest asked.</summary>
@@ -1730,13 +1739,23 @@ public static class NodeCommand
     /// <remarks>
     /// <b>The latest wins.</b> A person's later word replaces their earlier one, and its asker becomes the one it is done
     /// for: that node's catalogue starts a restart, and that node's loop keeps the waiter going if the first asker's stops.
+    /// <para>
+    /// <b>Except that a freeze never takes away the end a person's stop or restart put on the wait.</b> Both leave the agent
+    /// stopped, so the stop is done and the freeze keeps it so; of a restart, only the starting again is dropped.
+    /// </para>
     /// </remarks>
     private static string Supersede(EndingAsked asked, Ending ending, Asker asker)
     {
         var earlier = asked.Latest;
+        var keepsTheStop = ReferenceEquals(ending, Ending.Freeze) && !ReferenceEquals(earlier, Ending.Freeze);
 
-        asked.Latest = ending;
+        asked.Latest = keepsTheStop ? Ending.Stop : ending;
         asked.Asker = asker;
+
+        if (keepsTheStop)
+        {
+            return $"{ending.For} was asked while {earlier.For} waited for its turn to end, so it is stopped as that asked, and not started again.";
+        }
 
         return ReferenceEquals(earlier, ending)
             ? $"{ending.For} was asked again; it is still waiting for its turn to end."
@@ -1754,7 +1773,12 @@ public static class NodeCommand
     {
         try
         {
-            _ = await resident.ShutdownWhenIdleAsync(ShutdownGrace, asker.Token).ConfigureAwait(false);
+            // A person's stop or restart asked while a freeze waits takes its place (Supersede), and waits no further.
+            _ = await resident.ShutdownWhenIdleAsync(
+                ShutdownGrace,
+                asker.Token,
+                () => ReferenceEquals(EndingsAsked.TryGetValue(resident, out var latest) ? latest.Latest : ending, Ending.Freeze))
+                .ConfigureAwait(false);
 
             await Residency.WaitAsync(asker.Token).ConfigureAwait(false);
         }
@@ -1966,6 +1990,13 @@ public static class NodeCommand
             // on 6561e9ea). The agent has stopped either way; only the line about it is lost.
         }
     }
+
+    /// <summary>The agents a table of running agents holds, and whether each is at work.</summary>
+    /// <param name="residents">The table.</param>
+    /// <returns>One for each whose process still runs.</returns>
+    internal static IReadOnlyList<HostedAgent> Hosted(ConcurrentDictionary<AgentIdentity, ResidentAgent> residents) =>
+        [.. residents.Values.Where(resident => resident.IsAlive)
+            .Select(resident => new HostedAgent(resident.Name, resident.IsAtWork, resident.BackgroundTasks))];
 
     /// <summary>Stops every agent this node started.</summary>
     /// <param name="residents">The agents running here.</param>

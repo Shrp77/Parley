@@ -187,6 +187,8 @@ parley up [--keep-trying]                        run this machine's agents for e
                                                  (--keep-trying waits for a broker or a readable registry)
 parley up --project <name> --broker <address>    run them for one project another machine's broker serves
 parley autostart install --agent-only            on a machine with no broker: start its agents at logon
+parley broker start | stop | restart             the broker on this machine; add --safe to stop or restart
+                                                 and every agent finishes its turn first
 parley waiting                                   run in a repository: how much is waiting for its agent
 ```
 

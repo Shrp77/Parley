@@ -98,8 +98,11 @@ public sealed class ResidentAgent : IAsyncDisposable
     private int _owed;
     private TaskCompletionSource _owedChanged = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private long _results;
-    private long _resultsAtLastPrompt;
+    private long _resultsAtLastPrompt = -1;
     private long _lines;
+
+    // Whether the runner has said that it began a turn since its last result, under _ownLock.
+    private bool _begunSinceResult;
     private bool _outputEnded;
 
     private ResidentAgent(
@@ -236,6 +239,27 @@ public sealed class ResidentAgent : IAsyncDisposable
     {
         get => _startAskedWhileStopping;
         set => _startAskedWhileStopping = value;
+    }
+
+    /// <summary>Gets whether the agent is in a turn, whoever began it, one that is no longer waited for included.</summary>
+    /// <remarks>
+    /// What ending the process now would cut off. A turn that ran past its time, or whose project this node has left, holds the
+    /// agent no more and is still the agent at work, so the lock alone does not say it.
+    /// </remarks>
+    public bool IsAtWork
+    {
+        get
+        {
+            if (!IsAlive)
+            {
+                return false;
+            }
+
+            lock (_ownLock)
+            {
+                return _turnLock.CurrentCount == 0 || RunnerInATurn;
+            }
+        }
     }
 
     /// <summary>Gets whether the agent's process is still running.</summary>
@@ -686,13 +710,21 @@ public sealed class ResidentAgent : IAsyncDisposable
     /// </summary>
     /// <param name="grace">How long to allow it to exit once told, before killing it.</param>
     /// <param name="cancellationToken">Cancels the wait for the turn, which leaves the agent running.</param>
+    /// <param name="letFinish">
+    /// Asked about once a second while the agent works on past the time its turn was given: whether to go on waiting. Left out,
+    /// such a turn is not waited for.
+    /// </param>
     /// <returns><see langword="true"/> if it exited on its own.</returns>
     /// <remarks>
     /// <para>
     /// <b>The opposite choice to <see cref="ShutdownAsync"/>, and for the opposite reason.</b> That method refuses to
     /// wait on a turn, because stopping a fleet must not be held up by one wedged agent. A person's stop or restart is not
-    /// a fleet stopping: it is one agent, and doing it mid-turn would discard the work in flight. So this waits, for as
-    /// long as the turn takes; an agent that is never idle is never stopped this way, and the person is told it waits.
+    /// a fleet stopping: it is one agent, and doing it mid-turn would discard the work in flight. So this waits for the turn.
+    /// </para>
+    /// <para>
+    /// <b>A turn past its time lets go of the agent while the agent works on</b>, so the lock does not say that it is over. A
+    /// person's stop goes ahead then, because it is their one way to end an agent that is stuck (SPEC.md §11.1). A freeze says
+    /// nothing of the kind and is asked of every agent at once, so it goes on waiting.
     /// </para>
     /// <para>
     /// <b>The turn is held across the stop.</b> Waiting for the lock and then releasing it before stopping would leave a
@@ -701,17 +733,48 @@ public sealed class ResidentAgent : IAsyncDisposable
     /// the mail the turn was for is still uncollected (SPEC.md §11.1).
     /// </para>
     /// </remarks>
-    public async Task<bool> ShutdownWhenIdleAsync(TimeSpan grace, CancellationToken cancellationToken = default)
+    public async Task<bool> ShutdownWhenIdleAsync(
+        TimeSpan grace, CancellationToken cancellationToken = default, Func<bool>? letFinish = null)
     {
         await _turnLock.WaitAsync(cancellationToken).ConfigureAwait(false);
 
         try
         {
+            // A dead one is not waited for, though something it started may hold its output open.
+            while (letFinish?.Invoke() == true && IsAlive && IsRunnerInATurn(out var changed))
+            {
+                _ = await Task.WhenAny(changed, Task.Delay(TimeSpan.FromSeconds(1), cancellationToken)).ConfigureAwait(false);
+                cancellationToken.ThrowIfCancellationRequested();
+            }
+
             return await ShutdownAsync(grace, CancellationToken.None).ConfigureAwait(false);
         }
         finally
         {
-            _turnLock.Release();
+            lock (_ownLock)
+            {
+                // An init read meanwhile was no given turn's: the next one must not take that turn's result for its reply (Pair).
+                _initWhileHeld = false;
+                _turnLock.Release();
+            }
+        }
+    }
+
+    // Whether the runner is in a turn, by what it was given and what it has said since its last result: a prompt, or word that
+    // it began a turn (its first init announces the runner, not a turn). Never by which turn here waits for it, or stopped
+    // waiting: a turn gives up in several ways, and a prompt folded into the agent's own turn never gets a result of its own
+    // (Pair). Read under _ownLock.
+    private bool RunnerInATurn =>
+        !_outputEnded && (_results == _resultsAtLastPrompt || (_answeredOnce && _begunSinceResult));
+
+    // The same, and what completes when it gives a result or ends.
+    private bool IsRunnerInATurn(out Task changed)
+    {
+        lock (_ownLock)
+        {
+            changed = _owedChanged.Task;
+
+            return RunnerInATurn;
         }
     }
 
@@ -822,9 +885,17 @@ public sealed class ResidentAgent : IAsyncDisposable
             return;
         }
 
-        if (evt is { Type: "system", Subtype: "init" } && _answeredOnce)
+        if (evt is { Type: "system", Subtype: "init" })
         {
-            BeginOwnTurn();
+            lock (_ownLock)
+            {
+                _begunSinceResult = true;
+            }
+
+            if (_answeredOnce)
+            {
+                BeginOwnTurn();
+            }
         }
 
         if (evt.Type == "result")
@@ -858,6 +929,7 @@ public sealed class ResidentAgent : IAsyncDisposable
         lock (_ownLock)
         {
             _results++;
+            _begunSinceResult = false;
 
             // Whoever waits for the agent to finish a turn that ran out of time is woken by every result (TurnSettledAsync).
             OwedChanged();

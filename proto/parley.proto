@@ -879,7 +879,7 @@ message NodeCommand {
     StartAgent start = 2;
     GiveTurn turn = 3;
 
-    // A person's stop or restart of an agent this node started (section 11.1), once its current turn is over. Never for
+    // A person's stop, restart or freeze of an agent this node started (section 11.1), once its current turn is over. Never for
     // an agent the node did not start.
     StopAgent stop = 5;
 
@@ -900,6 +900,7 @@ message StopAgent {
   string because = 2;            // for the operator's benefit, never the agent's
   string identity = 3;           // which checkout, when the broker knows; the node finds it by this and not by the name
   bool restart = 4;              // start it again once it has stopped, reading its launch configuration afresh
+  bool freeze = 5;               // for a freeze: wait for the turn however long it runs, past the node's patience too
 }
 
 message Joined {
@@ -1048,7 +1049,7 @@ service Operators {
   rpc Start(StartRequest) returns (DidItReply);
 
   // A person's stop or restart of an agent its node started (section 11.1). The node waits for the agent's current turn to
-  // end. Refused for an agent open outside Parley and for one whose machine has no node; changed is false when it is not
+  // end, for no longer than its patience with a turn. Refused for an agent open outside Parley and for one whose machine has no node; changed is false when it is not
   // running. A stopped agent is started again by the next work for it, as any agent is: only a freeze or retirement keeps
   // one from being started. Restart is refused for a frozen agent.
   rpc Stop(StopRequest) returns (DidItReply);
@@ -1518,6 +1519,14 @@ message ImplementsReply {
   string protocol_version = 1;
   string broker_version = 2;          // the build serving this, so a surface can say when it is not from the same release
   repeated string store_problems = 3; // how this broker's store differs from the shape the build expects; empty when it matches
+  repeated HostedAgent hosted = 4;    // the agents that end with this broker's process, whatever project or broker each works for
+}
+
+// An agent the broker's own process runs, as the process itself sees it (section 14).
+message HostedAgent {
+  string name = 1;
+  bool working = 2;                   // in a turn, one that ran past its time included
+  int32 background_tasks = 3;
 }
 
 // Deliberately carries no project. Section 4.1: membership is which endpoint the caller connected to.
