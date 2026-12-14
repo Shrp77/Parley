@@ -130,6 +130,10 @@ internal sealed class TurnReporter(Wire.Nodes.NodesClient nodes, string machine,
                     {
                         // The node is stopping: the end is said now, as it was before, rather than never.
                     }
+
+                    // How long it really ran. A broker dates the turn's end from this (SPEC.md §11.6): given the node's patience
+                    // instead, an end came before messages the agent collected in that same turn.
+                    outcome = late with { Elapsed = DateTimeOffset.UtcNow - started };
                 }
 
                 await ReportEndAsync(agent, started, outcome).ConfigureAwait(false);
@@ -191,6 +195,9 @@ internal sealed class TurnReporter(Wire.Nodes.NodesClient nodes, string machine,
             stillTrue);
     }
 
+    /// <summary>The longest turn a broker takes a report of: an end that claimed more would be ignored, and the turn read as running.</summary>
+    private static readonly TimeSpan Longest = TimeSpan.FromDays(1);
+
     private Task ReportEndAsync(Parley.Core.AgentName agent, DateTimeOffset started, TurnOutcome? outcome) =>
         SendAsync(new Wire.TurnReport
         {
@@ -199,7 +206,7 @@ internal sealed class TurnReporter(Wire.Nodes.NodesClient nodes, string machine,
             Ended = new Wire.TurnEnded
             {
                 StartedUtc = Stamp(started),
-                ElapsedMs = (long)(outcome?.Elapsed ?? (DateTimeOffset.UtcNow - started)).TotalMilliseconds,
+                ElapsedMs = (long)Math.Min((outcome?.Elapsed ?? (DateTimeOffset.UtcNow - started)).TotalMilliseconds, Longest.TotalMilliseconds),
                 Clean = outcome?.Succeeded ?? false,
                 TimedOut = outcome?.TimedOut ?? false,
                 ProcessDied = outcome?.ProcessDied ?? false,

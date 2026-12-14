@@ -69,7 +69,8 @@ Read this before adding or changing a page, a box or a handler in the web consol
   words carries `_SendMark`. The terminal always sends on Enter (`specs/051-enter-key/`).
 - **An agent that read the person's message and stopped is said at the end of the conversation**, with *Start it*
   (`NotWorkingHere`, `specs/059-says-not-working/`). It says *not working*, never *held up*: it does not ask whom the agent waits on in
-  other conversations. Its reasons and its offer come from `WorkNow`, and the press decides again. The button names a form outside
+  other conversations. An attached agent needs a turn known to have ended since it read the message, and while a project cannot be read it *may
+  not be working*, with no button. Its reasons and its offer come from `WorkNow`, and the press decides again. The button names a form outside
   the followed region, because a token inside it would change the region's digest at every read. `StartsAsked` keeps the start asked, in
   memory, so one press is one start whichever window made it.
 - **The graph says what its filter leaves out at work** (`WorkPicture.Outside`), so an empty picture is never taken for nothing happening.

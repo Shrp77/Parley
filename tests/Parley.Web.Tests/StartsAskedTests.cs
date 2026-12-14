@@ -16,14 +16,14 @@ public sealed class StartsAskedTests
     {
         var starts = new StartsAsked(_clock);
 
-        Assert.True(starts.TryBegin(Billing));
-        Assert.False(starts.TryBegin(Billing));
+        Assert.NotNull(starts.TryBegin(Billing));
+        Assert.Null(starts.TryBegin(Billing));
         Assert.Equal((Noon, null), starts.Of(Billing, Noon.AddHours(-1)));
         Assert.Equal((null, null), starts.Of("inventory@server-b", null));
 
         _clock.Now = Noon.AddMinutes(1);
         Assert.Equal((null, Noon), starts.Of(Billing, Noon.AddHours(-1)));
-        Assert.True(starts.TryBegin(Billing));
+        Assert.NotNull(starts.TryBegin(Billing));
         Assert.Equal((Noon.AddMinutes(1), null), starts.Of(Billing, null));
 
         _clock.Now = Noon.AddHours(2);
@@ -35,7 +35,7 @@ public sealed class StartsAskedTests
     {
         var starts = new StartsAsked(_clock);
 
-        Assert.True(starts.TryBegin(Billing));
+        Assert.NotNull(starts.TryBegin(Billing));
         _clock.Now = Noon.AddMinutes(5);
 
         Assert.Equal((null, null), starts.Of(Billing, Noon.AddMinutes(2)));
@@ -46,11 +46,13 @@ public sealed class StartsAskedTests
     {
         var starts = new StartsAsked(_clock);
 
-        Assert.True(starts.TryBegin(Billing));
-        starts.Refuse(Billing);
+        Assert.NotNull(starts.TryBegin(Billing));
+        starts.Refuse(Billing, Noon.AddMinutes(-2));
+        Assert.Equal((Noon, null), starts.Of(Billing, null));
+        starts.Refuse(Billing, Noon);
 
         Assert.Equal((null, Noon), starts.Of(Billing, null));
-        Assert.True(starts.TryBegin(Billing));
+        Assert.NotNull(starts.TryBegin(Billing));
         Assert.Equal((Noon, null), starts.Of(Billing, null));
     }
 

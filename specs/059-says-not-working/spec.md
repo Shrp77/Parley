@@ -75,7 +75,8 @@ filter", names it, and Show it takes the filter off.
 
 - **FR-001** The conversation MUST draw one notice for each agent that owes the person an answer in an open exchange of it, has
   collected the latest message of that exchange sent to it, and is known not to be working, in any project, and not to be waiting on
-  anybody in this conversation, a to-do aside.
+  anybody in this conversation, a to-do aside. Where a project that may have given an attached agent a turn cannot be read, the notice MUST
+  say only that it may not be working, and which project that is.
 - **FR-002** The notice MUST say when the agent read the message, from the delivery to that agent and not from who has read the history.
 - **FR-003** Start it MUST be offered only where one decision across every project that serves the agent allows it. A freeze anywhere,
   a project that could not be read, or a process no node holds, withholds it.

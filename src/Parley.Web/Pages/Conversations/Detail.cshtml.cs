@@ -48,9 +48,9 @@ public sealed class DetailModel(BrokerDirectory directory, SeatBook seats, Parle
 
         if (resting is { Starting: null, Who: { Start: { } at } who }
             && directory.Find(at.Project) is { } asks
-            && starts.TryBegin(who.Key))
+            && starts.TryBegin(who.Key) is { } pressed)
         {
-            // A broker that took too long, or a page closed meanwhile, may still have passed it on: it is left to the minute a start
+            // A broker that took too long, a connection that dropped, or a page closed meanwhile, may still have passed it on: it is left to the minute a start
             // has, not said at once to have failed and offered again.
             var unsure = false;
             var asked = await BrokerDirectory.ReadAsync(async () =>
@@ -61,7 +61,8 @@ public sealed class DetailModel(BrokerDirectory directory, SeatBook seats, Parle
                         .StartAsync(AgentName.Create(at.Name), "a person started it from a conversation in the web UI", HttpContext.RequestAborted)
                         .ConfigureAwait(false);
                 }
-                catch (Grpc.Core.RpcException failure) when (failure.StatusCode is Grpc.Core.StatusCode.DeadlineExceeded or Grpc.Core.StatusCode.Cancelled)
+                catch (Grpc.Core.RpcException failure) when (failure.StatusCode is Grpc.Core.StatusCode.DeadlineExceeded
+                    or Grpc.Core.StatusCode.Cancelled or Grpc.Core.StatusCode.Unavailable or Grpc.Core.StatusCode.Internal)
                 {
                     unsure = true;
                     throw;
@@ -70,7 +71,7 @@ public sealed class DetailModel(BrokerDirectory directory, SeatBook seats, Parle
 
             if (!asked.Value && !unsure)
             {
-                starts.Refuse(who.Key);
+                starts.Refuse(who.Key, pressed);
             }
 
             notices.Add(

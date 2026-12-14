@@ -1387,13 +1387,12 @@ public static class NodeCommand
         {
             // Reported to the broker when there is a reporter (SPEC.md §11.6), so a surface can tell this turn running from
             // it having ended — and see what it was refused. A turn that runs out of time is still the agent at work, so its
-            // end waits for the agent to answer or go: counted from the results it had given before this turn began.
-            var seen = resident.ResultsGiven;
+            // end waits for the agent to answer or go: counted from the results it had given before this turn's prompt.
             var outcome = await TurnReporter.Run(
                     reporter,
                     asked,
                     began => resident.TakeTurnAsync(InvocationCommand.Prompt, TurnTimeout, began, cancellationToken),
-                    _ => resident.TurnSettledAsync(seen, cancellationToken))
+                    late => resident.TurnSettledAsync(late.ResultsBefore, cancellationToken))
                 .ConfigureAwait(false);
 
             if (!outcome.Succeeded)

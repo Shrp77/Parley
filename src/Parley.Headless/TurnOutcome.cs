@@ -49,6 +49,12 @@ public sealed record TurnOutcome(
     bool ProcessDied,
     string? Reply = null)
 {
+    /// <summary>Gets how many results the agent had given when this turn's prompt was said, or when it gave up before saying one:
+    /// what <see cref="ResidentAgent.TurnSettledAsync"/> counts from for a turn that ran out of time.</summary>
+    /// <remarks>Taken then and not when the turn was asked for: a turn queued behind another, or one that first waited for a reply
+    /// owed to nobody, took that result for its own, and its end was reported while the agent still worked on it.</remarks>
+    public long ResultsBefore { get; init; }
+
     /// <summary>Gets whether the turn ran to a clean finish.</summary>
     public bool Succeeded => Completed && !IsError && !TimedOut && !ProcessDied;
 

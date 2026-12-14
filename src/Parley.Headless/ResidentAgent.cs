@@ -138,7 +138,7 @@ public sealed class ResidentAgent : IAsyncDisposable
     }
 
     /// <summary>Waits until the agent gives a result after <paramref name="seen"/>, or its process ends.</summary>
-    /// <param name="seen">How many results it had given, from <see cref="ResultsGiven"/>, before the turn began.</param>
+    /// <param name="seen">How many results it had given, from <see cref="TurnOutcome.ResultsBefore"/>, before the turn's prompt.</param>
     /// <param name="cancellationToken">Stops waiting.</param>
     /// <returns>A task that completes when the agent has finished something since, or is gone.</returns>
     /// <remarks>
@@ -450,7 +450,7 @@ public sealed class ResidentAgent : IAsyncDisposable
                     return new TurnOutcome(
                         Completed: false, IsError: false, StopReason: null,
                         _clock.GetElapsedTime(started), CostUsd: 0, ModelTurns: 0,
-                        PermissionDenials: 0, TimedOut: true, ProcessDied: false);
+                        PermissionDenials: 0, TimedOut: true, ProcessDied: false) { ResultsBefore = ResultsGiven };
             }
 
             var message = new JsonObject
@@ -473,6 +473,7 @@ public sealed class ResidentAgent : IAsyncDisposable
             // From here the next reply that is not the agent's own business is this turn's: replies owed to nobody were
             // drained above, before anything was said.
             var reply = new TaskCompletionSource<RunnerEvent?>(TaskCreationOptions.RunContinuationsAsynchronously);
+            long before;
 
             lock (_ownLock)
             {
@@ -480,6 +481,8 @@ public sealed class ResidentAgent : IAsyncDisposable
                 {
                     return Died(started);
                 }
+
+                before = _results;
 
                 _reply = reply;
                 _givenAnswered = false;
@@ -543,7 +546,7 @@ public sealed class ResidentAgent : IAsyncDisposable
                 return new TurnOutcome(
                     Completed: false, IsError: false, StopReason: null,
                     _clock.GetElapsedTime(started), CostUsd: 0, ModelTurns: 0,
-                    PermissionDenials: 0, TimedOut: true, ProcessDied: false);
+                    PermissionDenials: 0, TimedOut: true, ProcessDied: false) { ResultsBefore = before };
             }
             catch (OperationCanceledException)
             {
@@ -1055,7 +1058,7 @@ public sealed class ResidentAgent : IAsyncDisposable
                 // its result comes or its process ends, never at the patience (TurnSettledAsync's remarks).
                 // Not on this turn's own ending, which nothing completes once the agent is let go and another turn holds it: on
                 // the next result the agent gives, whichever turn it ends, or its process's end.
-                _ = EndWhenSettledAsync(seen, began, outcome);
+                _ = EndWhenSettledAsync(seen, started, began, outcome);
 
                 return;
             }
@@ -1097,14 +1100,17 @@ public sealed class ResidentAgent : IAsyncDisposable
 
     /// <summary>Says a turn of the agent's own that ran past the patience has ended, once the agent has finished.</summary>
     /// <param name="seen">The results it had given when the turn began.</param>
+    /// <param name="started">When it began, on the clock turns are measured against.</param>
     /// <param name="began">When the turn began, which pairs the end with its start.</param>
-    /// <param name="outcome">How it is reported: timed out.</param>
+    /// <param name="outcome">How it is reported: timed out, with how long it really ran and not how long it was waited for.</param>
     /// <returns>A task that completes when the end has been queued.</returns>
-    private async Task EndWhenSettledAsync(long seen, DateTimeOffset began, TurnOutcome outcome)
+    private async Task EndWhenSettledAsync(long seen, long started, DateTimeOffset began, TurnOutcome outcome)
     {
         await TurnSettledAsync(seen).ConfigureAwait(false);
 
-        Notify(w => w.TurnEnded(began, outcome));
+        var ran = outcome with { Elapsed = _clock.GetElapsedTime(started) };
+
+        Notify(w => w.TurnEnded(began, ran));
     }
 
     /// <summary>Queues one call to whoever watches, so calls are made in order and never on the pump.</summary>

@@ -22,8 +22,8 @@ public sealed class StartsAsked(TimeProvider? clock = null)
 
     /// <summary>Notes that a start is about to be asked, unless one is under way.</summary>
     /// <param name="agent">The agent, by its key in every project (<see cref="Parley.Client.Views.NotWorkingHere.Key"/>).</param>
-    /// <returns>False when one asked less than <see cref="Patience"/> ago has begun no turn, so nothing more is to be asked.</returns>
-    public bool TryBegin(string agent)
+    /// <returns>When it was asked, or null when one asked less than <see cref="Patience"/> ago has begun no turn, so nothing more is to be asked.</returns>
+    public DateTimeOffset? TryBegin(string agent)
     {
         var now = clock.GetUtcNow();
         var begun = false;
@@ -41,14 +41,15 @@ public sealed class StartsAsked(TimeProvider? clock = null)
                 return begun ? new Asked(now) : before;
             });
 
-        return begun;
+        return begun ? now : null;
     }
 
-    /// <summary>Notes that the start last begun was refused, so it is said at once not to have worked.</summary>
+    /// <summary>Notes that a start was refused, so it is said at once not to have worked.</summary>
     /// <param name="agent">The agent, by its key in every project (<see cref="Parley.Client.Views.NotWorkingHere.Key"/>).</param>
-    public void Refuse(string agent)
+    /// <param name="at">When that start was asked, from <see cref="TryBegin"/>: a later one is not touched.</param>
+    public void Refuse(string agent, DateTimeOffset at)
     {
-        if (asked.TryGetValue(agent, out var last))
+        if (asked.TryGetValue(agent, out var last) && last.At == at)
         {
             _ = asked.TryUpdate(agent, last with { Refused = true }, last);
         }
