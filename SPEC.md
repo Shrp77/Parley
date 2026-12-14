@@ -4470,7 +4470,9 @@ otherwise pass the comparison above — a node could have flagged the person as 
 permission. A turn is also ignored when it is said to begin more than a day from the broker's own clock, or
 to have run longer than a day: machines' clocks differ, so the window is loose, and what it stops is one
 report holding an agent "working" for a year, or putting a turn's end past the calendar where reading it
-fails. A node gives up on a turn long before either bound.
+fails. **The end of a turn the broker holds as running is taken however long it ran**, and dated no later than a day past
+the broker's clock: its start was believed when it came, and an end ignored would leave the agent working for good. A node gives up
+waiting on a turn after twenty minutes, but the agent may work on, or its machine sleep, and the end is said when the agent finishes.
 
 A turn is reported as beginning when the agent takes it, not when it is asked for. A turn asked for while
 another is running waits for it, and a start reported at the asking would put the end, which is the start plus

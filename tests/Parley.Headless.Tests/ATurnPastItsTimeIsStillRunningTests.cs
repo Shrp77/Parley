@@ -131,7 +131,7 @@ public sealed class ATurnPastItsTimeIsStillRunningTests : IDisposable
 
         Assert.True(abandoned.TimedOut, abandoned.Describe());
 
-        var settled = agent.TurnSettledAsync(abandoned.ResultsBefore, Ct);
+        var settled = agent.GivenTurnSettledAsync(abandoned, Ct);
 
         await Task.Delay(TimeSpan.FromSeconds(1), Ct);
         Assert.False(settled.IsCompleted, "the turn settled on the result of the one before it");
@@ -175,6 +175,12 @@ public sealed class ATurnPastItsTimeIsStillRunningTests : IDisposable
         Assert.True(outcome.TimedOut, outcome.Describe());
         Assert.Equal(2, agent.ResultsGiven);
         Assert.Equal(begins, agent.IsAtWork);
+
+        // Its end is said only where the agent is in no turn: folded, it was answered by the result already given.
+        var settled = agent.GivenTurnSettledAsync(outcome, Ct);
+
+        await Task.WhenAny(settled, Task.Delay(TimeSpan.FromSeconds(8), Ct));
+        Assert.Equal(!begins, settled.IsCompletedSuccessfully);
     }
 
     [Fact]

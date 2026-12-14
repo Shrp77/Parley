@@ -195,9 +195,6 @@ internal sealed class TurnReporter(Wire.Nodes.NodesClient nodes, string machine,
             stillTrue);
     }
 
-    /// <summary>The longest turn a broker takes a report of: an end that claimed more would be ignored, and the turn read as running.</summary>
-    private static readonly TimeSpan Longest = TimeSpan.FromDays(1);
-
     private Task ReportEndAsync(Parley.Core.AgentName agent, DateTimeOffset started, TurnOutcome? outcome) =>
         SendAsync(new Wire.TurnReport
         {
@@ -206,7 +203,8 @@ internal sealed class TurnReporter(Wire.Nodes.NodesClient nodes, string machine,
             Ended = new Wire.TurnEnded
             {
                 StartedUtc = Stamp(started),
-                ElapsedMs = (long)Math.Min((outcome?.Elapsed ?? (DateTimeOffset.UtcNow - started)).TotalMilliseconds, Longest.TotalMilliseconds),
+                // Never below nothing, which a clock set back would give: a broker ignores such an end, and the turn would read as running.
+                ElapsedMs = (long)Math.Max(0, (outcome?.Elapsed ?? (DateTimeOffset.UtcNow - started)).TotalMilliseconds),
                 Clean = outcome?.Succeeded ?? false,
                 TimedOut = outcome?.TimedOut ?? false,
                 ProcessDied = outcome?.ProcessDied ?? false,

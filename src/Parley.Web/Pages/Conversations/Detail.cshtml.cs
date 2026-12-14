@@ -30,7 +30,7 @@ public sealed class DetailModel(BrokerDirectory directory, SeatBook seats, Parle
     /// <summary>Asks for an agent that stopped owing an answer here to start, in one press (feature 059).</summary>
     /// <param name="agent">The agent the notice names.</param>
     /// <param name="followed">Whether the page's script asked, which reads the conversation itself afterwards.</param>
-    /// <returns>Nothing for the script; the page otherwise.</returns>
+    /// <returns>Nothing for the script; the way back to the conversation otherwise.</returns>
     /// <remarks>
     /// <b>Decided again here</b>, from the same reading the notice was drawn from: a page open since before somebody froze the agent, or
     /// since before it began to work, asks for nothing. What became of it is said by the notice, and kept in the bell.
@@ -87,9 +87,8 @@ public sealed class DetailModel(BrokerDirectory directory, SeatBook seats, Parle
             return new NoContentResult();
         }
 
-        await OnGetAsync().ConfigureAwait(false);
-
-        return Page();
+        // Sent back to the conversation and not drawn here, so a reload of the page does not press again.
+        return RedirectToPage(new { project = project.Name.Value, id = Id });
     }
 
     /// <summary>The header a send's answer carries: <c>all</c>, <c>some</c> or <c>none</c> of the recipients took the words.</summary>

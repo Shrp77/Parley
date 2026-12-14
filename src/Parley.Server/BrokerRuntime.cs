@@ -1521,7 +1521,10 @@ public sealed class BrokerRuntime : IAsyncDisposable
     /// agent "working" until then, or put a turn's end past the calendar.
     /// </remarks>
     private bool Plausible(DateTimeOffset startedUtc) =>
-        (startedUtc - Clock.GetUtcNow()).Duration() <= TimeSpan.FromDays(1);
+        (startedUtc - Clock.GetUtcNow()).Duration() <= LongestUnheard;
+
+    /// <summary>The longest turn believed of a node when this broker did not hear it begin, and how far its clock may be from this one's.</summary>
+    private static readonly TimeSpan LongestUnheard = TimeSpan.FromDays(1);
 
     /// <summary>Records that a node's turn for one of its agents ended (SPEC.md §11.6).</summary>
     /// <param name="machine">The reporting node's machine.</param>
@@ -1539,13 +1542,24 @@ public sealed class BrokerRuntime : IAsyncDisposable
     /// <b>An end clears a running turn only if that turn is not newer than it.</b> A slow report of one turn's end arriving
     /// after the next turn's start must not make the agent read as idle while it works.
     /// </para>
+    /// <para>
+    /// <b>The end of a turn held as running here is taken however long it ran.</b> Its start was believed when it was reported, so it is not
+    /// judged again: an agent whose machine slept over a weekend mid-turn read as working until something else ended that. Its length is held to
+    /// a day past this broker's clock, as a start is. Any other end must have begun within a day and have run for no more than one.
+    /// </para>
     /// </remarks>
     public async Task<bool> TurnEndedAsync(
         string machine, AgentName agent, EndedTurn ended, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(ended);
 
-        if (!Plausible(ended.StartedUtc))
+        if (_turns.TryGetValue(agent, out var held) && held.Started == ended.StartedUtc)
+        {
+            var most = Clock.GetUtcNow() - held.Started + LongestUnheard;
+
+            ended = ended.Elapsed > most ? ended with { Elapsed = most } : ended;
+        }
+        else if (!Plausible(ended.StartedUtc) || ended.Elapsed > LongestUnheard)
         {
             return false;
         }
