@@ -5,9 +5,7 @@ namespace Parley.Client.Views;
 /// <summary>One project's registry, read beside another's.</summary>
 /// <param name="Project">The project.</param>
 /// <param name="Agents">Its rows, or null when it could not be read.</param>
-/// <param name="Late">Whether it was given up on rather than refused: a project that may be running a turn it was not given
-/// the time to say.</param>
-public sealed record ProjectRows(string Project, IReadOnlyList<AgentRecord>? Agents, bool Late = false);
+public sealed record ProjectRows(string Project, IReadOnlyList<AgentRecord>? Agents);
 
 /// <summary>A project's rows, with what the other projects said of the same agents.</summary>
 /// <param name="Rows">The project's rows, each with the turn another project reports for it.</param>
@@ -133,11 +131,11 @@ public static class TurnsElsewhere
                 await new BrokerClient(directory.ClientFor(project))
                     .RegistryAsync(cancellationToken).ConfigureAwait(false)).ConfigureAwait(false);
 
-            return new ProjectRows(project.Name.Value, read.Value, Late: read.Value is null && cancellationToken.IsCancellationRequested);
+            return new ProjectRows(project.Name.Value, read.Value);
         }
         catch (OperationCanceledException)
         {
-            return new ProjectRows(project.Name.Value, null, Late: true);
+            return new ProjectRows(project.Name.Value, null);
         }
     }
 }

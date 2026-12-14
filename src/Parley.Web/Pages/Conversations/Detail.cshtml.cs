@@ -27,7 +27,6 @@ namespace Parley.Web.Pages.Conversations;
 [RequestFormLimits(MultipartBodyLengthLimit = Parley.Web.Pages.Projects.FilesModel.PlaceLimitBytes)]
 public sealed class DetailModel(BrokerDirectory directory, SeatBook seats, Parley.Web.Notifications.NotificationLog notices, StartsAsked starts) : PageModel
 {
-    /// <summary>The header a send's answer carries: <c>all</c>, <c>some</c> or <c>none</c> of the recipients took the words.</summary>
     /// <summary>Asks for an agent that stopped owing an answer here to start, in one press (feature 059).</summary>
     /// <param name="agent">The agent the notice names.</param>
     /// <param name="followed">Whether the page's script asked, which reads the conversation itself afterwards.</param>
@@ -49,16 +48,29 @@ public sealed class DetailModel(BrokerDirectory directory, SeatBook seats, Parle
 
         if (resting is { Starting: null, Who: { Start: { } at } who }
             && directory.Find(at.Project) is { } asks
-            && starts.TryBegin(project.Name.Value, who.Agent))
+            && starts.TryBegin(who.Key))
         {
+            // A broker that took too long, or a page closed meanwhile, may still have passed it on: it is left to the minute a start
+            // has, not said at once to have failed and offered again.
+            var unsure = false;
             var asked = await BrokerDirectory.ReadAsync(async () =>
-                await new BrokerClient(directory.ClientFor(asks))
-                    .StartAsync(AgentName.Create(at.Name), "a person started it from a conversation in the web UI", HttpContext.RequestAborted)
-                    .ConfigureAwait(false)).ConfigureAwait(false);
-
-            if (!asked.Value)
             {
-                starts.Refuse(project.Name.Value, who.Agent);
+                try
+                {
+                    return await new BrokerClient(directory.ClientFor(asks))
+                        .StartAsync(AgentName.Create(at.Name), "a person started it from a conversation in the web UI", HttpContext.RequestAborted)
+                        .ConfigureAwait(false);
+                }
+                catch (Grpc.Core.RpcException failure) when (failure.StatusCode is Grpc.Core.StatusCode.DeadlineExceeded or Grpc.Core.StatusCode.Cancelled)
+                {
+                    unsure = true;
+                    throw;
+                }
+            }).ConfigureAwait(false);
+
+            if (!asked.Value && !unsure)
+            {
+                starts.Refuse(who.Key);
             }
 
             notices.Add(
@@ -79,6 +91,7 @@ public sealed class DetailModel(BrokerDirectory directory, SeatBook seats, Parle
         return Page();
     }
 
+    /// <summary>The header a send's answer carries: <c>all</c>, <c>some</c> or <c>none</c> of the recipients took the words.</summary>
     /// <remarks>
     /// <b>A send shows as sending until it lands</b> (owner, exchange 139). The page's script posts the composer with
     /// <c>fetch</c> and reads this, never the page's words, to know whether the pending message has landed or did not go.
@@ -1201,7 +1214,8 @@ public sealed class DetailModel(BrokerDirectory directory, SeatBook seats, Parle
                 ? []
                 : [.. NotWorkingHere.Of(read.Value, edges, me, project.Name.Value, everywhere, DateTimeOffset.UtcNow).Select(who =>
                 {
-                    var (starting, failed) = starts.Of(project.Name.Value, who.Agent, who.LastTurn);
+                    // One that may be working says neither that its start is under way nor that it did not work.
+                    var (starting, failed) = who.Reason == RestReason.Unsure ? (null, null) : starts.Of(who.Key, who.LastTurn);
 
                     return new RestingHere(who, starting, failed);
                 })];

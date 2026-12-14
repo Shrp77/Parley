@@ -1941,6 +1941,7 @@
                                     : on.getAttribute("data-pg-fold") !== null ? "[data-pg-fold='" + CSS.escape(on.getAttribute("data-pg-fold")) + "']"
                                     : on.getAttribute("data-pg-node") !== null ? "[data-pg-node='" + CSS.escape(on.getAttribute("data-pg-node")) + "']"
                                     : on.hasAttribute("data-pg-grip") ? "[data-pg-grip]"
+                                    : on.hasAttribute("data-pg-all") ? "[data-pg-all]"
                                     : on.classList.contains("pg-canvas") ? ".pg-canvas"
                                     : on.tagName === "SUMMARY" && on.parentElement.getAttribute("data-pg-keep") ? "details[data-pg-keep='" + on.parentElement.getAttribute("data-pg-keep") + "'] > summary"
                                     : null;

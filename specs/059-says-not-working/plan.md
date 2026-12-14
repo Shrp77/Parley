@@ -37,7 +37,7 @@ has run since, it is asked again, or an hour passes. Nothing is stored: a consol
 
 - `_Conversation.cshtml` draws the notice after the working tiles: `<li class="turn notworking">`, with the mockups' markup and styles.
 - The button is `type="submit"` with `form="start-agent"`. The form is outside the followed region, so its token does not change the
-  region's digest. `OnPostStartAsync` decides again, asks, and redirects to the conversation.
+  region's digest. `OnPostStartAsync` decides again, asks, and draws the conversation again.
 - The script posts through `window.parleyPost`, then reads the conversation at once. After a redraw it puts the focus back and tells
   `#not-working-said` (`role="status"`, outside the region) what changed.
 - `newest()` skips `.filtered-out`.

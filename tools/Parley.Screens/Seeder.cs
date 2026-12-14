@@ -383,9 +383,13 @@ internal sealed class Seeder : IAsyncDisposable
                 break;
 
             case "ended":
+                var began = _turnsStarted.GetValueOrDefault(agent) ?? throw new InvalidOperationException("no turn was started");
+
+                // As long as it was, rounded up: a broker dates the end from this, and what the agent collected in the turn came before it.
                 report.Ended = new Wire.TurnEnded
                 {
-                    StartedUtc = _turnsStarted.GetValueOrDefault(agent) ?? throw new InvalidOperationException("no turn was started"),
+                    StartedUtc = began,
+                    ElapsedMs = (long)Math.Ceiling((DateTimeOffset.UtcNow - DateTimeOffset.Parse(began, CultureInfo.InvariantCulture)).TotalMilliseconds),
                     Clean = true,
                 };
                 break;

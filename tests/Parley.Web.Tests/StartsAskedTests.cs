@@ -1,4 +1,3 @@
-using Parley.Core;
 using Xunit;
 
 namespace Parley.Web.Tests;
@@ -7,7 +6,7 @@ namespace Parley.Web.Tests;
 [Unit]
 public sealed class StartsAskedTests
 {
-    private static readonly AgentName Billing = AgentName.Create("billing@server-b");
+    private const string Billing = "billing@server-b";
     private static readonly DateTimeOffset Noon = new(2026, 12, 14, 12, 0, 0, TimeSpan.Zero);
 
     private readonly Clock _clock = new(Noon);
@@ -17,18 +16,18 @@ public sealed class StartsAskedTests
     {
         var starts = new StartsAsked(_clock);
 
-        Assert.True(starts.TryBegin("alpha", Billing));
-        Assert.False(starts.TryBegin("alpha", Billing));
-        Assert.Equal((Noon, null), starts.Of("alpha", Billing, Noon.AddHours(-1)));
-        Assert.Equal((null, null), starts.Of("beta", Billing, null));
+        Assert.True(starts.TryBegin(Billing));
+        Assert.False(starts.TryBegin(Billing));
+        Assert.Equal((Noon, null), starts.Of(Billing, Noon.AddHours(-1)));
+        Assert.Equal((null, null), starts.Of("inventory@server-b", null));
 
         _clock.Now = Noon.AddMinutes(1);
-        Assert.Equal((null, Noon), starts.Of("alpha", Billing, Noon.AddHours(-1)));
-        Assert.True(starts.TryBegin("alpha", Billing));
-        Assert.Equal((Noon.AddMinutes(1), null), starts.Of("alpha", Billing, null));
+        Assert.Equal((null, Noon), starts.Of(Billing, Noon.AddHours(-1)));
+        Assert.True(starts.TryBegin(Billing));
+        Assert.Equal((Noon.AddMinutes(1), null), starts.Of(Billing, null));
 
         _clock.Now = Noon.AddHours(2);
-        Assert.Equal((null, null), starts.Of("alpha", Billing, null));
+        Assert.Equal((null, null), starts.Of(Billing, null));
     }
 
     [Fact]
@@ -36,10 +35,10 @@ public sealed class StartsAskedTests
     {
         var starts = new StartsAsked(_clock);
 
-        Assert.True(starts.TryBegin("alpha", Billing));
+        Assert.True(starts.TryBegin(Billing));
         _clock.Now = Noon.AddMinutes(5);
 
-        Assert.Equal((null, null), starts.Of("alpha", Billing, Noon.AddMinutes(2)));
+        Assert.Equal((null, null), starts.Of(Billing, Noon.AddMinutes(2)));
     }
 
     [Fact]
@@ -47,12 +46,12 @@ public sealed class StartsAskedTests
     {
         var starts = new StartsAsked(_clock);
 
-        Assert.True(starts.TryBegin("alpha", Billing));
-        starts.Refuse("alpha", Billing);
+        Assert.True(starts.TryBegin(Billing));
+        starts.Refuse(Billing);
 
-        Assert.Equal((null, Noon), starts.Of("alpha", Billing, null));
-        Assert.True(starts.TryBegin("alpha", Billing));
-        Assert.Equal((Noon, null), starts.Of("alpha", Billing, null));
+        Assert.Equal((null, Noon), starts.Of(Billing, null));
+        Assert.True(starts.TryBegin(Billing));
+        Assert.Equal((Noon, null), starts.Of(Billing, null));
     }
 
     private sealed class Clock(DateTimeOffset now) : TimeProvider

@@ -18,8 +18,11 @@ public enum RestReason
     /// <summary>No node holds its machine, so nothing can start it.</summary>
     Unreachable,
 
-    /// <summary>A project could not be read, so a freeze there is not known and it is not started.</summary>
+    /// <summary>Nothing runs it, and a project could not be read, so a freeze there is not known and it is not started.</summary>
     NotKnown,
+
+    /// <summary>It is attached, and a project that could not be read may have given it a turn, so it is not known to be at rest.</summary>
+    Unsure,
 }
 
 /// <summary>An agent that read the person's message in this conversation, owes the answer, and is not working on anything.</summary>
@@ -28,8 +31,10 @@ public enum RestReason
 /// <param name="Reason">Why, as far as it decides what can be done.</param>
 /// <param name="Refused">How many tool calls its last turn had refused.</param>
 /// <param name="Start">Where a start is asked, or null where none is offered.</param>
-/// <param name="Unknown">Which project could not be read, in words, when <see cref="RestReason.NotKnown"/>.</param>
+/// <param name="Unknown">Which project could not be read, in words, when <see cref="RestReason.NotKnown"/> or <see cref="RestReason.Unsure"/>.</param>
 /// <param name="LastTurn">When its last turn ended in any project, or null when no node said.</param>
+/// <param name="Key">What makes it one agent in every project, so a start asked from one conversation is known in another.</param>
+/// <param name="FrozenIn">The other project it is frozen in, when <see cref="RestReason.Frozen"/> and it is not frozen in this one.</param>
 /// <remarks>
 /// Not the same as work held up (<see cref="WorkNow.Stalled"/>): an agent that waits on somebody in another conversation is calm there,
 /// and is still not working on what it read here.
@@ -41,7 +46,9 @@ public sealed record NotWorkingHere(
     int Refused,
     ActIn? Start,
     string? Unknown,
-    DateTimeOffset? LastTurn)
+    DateTimeOffset? LastTurn,
+    string Key,
+    string? FrozenIn = null)
 {
     /// <summary>How long an agent is given between two turns, or between collecting a message and its turn being reported, before it
     /// is said not to be working.</summary>
@@ -58,8 +65,17 @@ public sealed record NotWorkingHere(
     /// <param name="now">Now.</param>
     /// <returns>One entry for each agent, the one that read its message longest ago first.</returns>
     /// <remarks>
-    /// <b>Nothing is claimed where it is not known</b> (SPEC.md §11.6): an agent open outside Parley, one whose turns nobody reports, and
-    /// any agent while a project was given up on before it answered, since a turn it asked for may be running, are left out.
+    /// <para>
+    /// <b>Nothing is claimed where it is not known</b> (SPEC.md §11.6): an agent open outside Parley and one whose turns nobody reports are
+    /// left out. So is an attached one with no turn known to have ended since it collected the message: a broker that restarted, or whose
+    /// node joined again, has forgotten the turn that is answering it. So is one retired here: this project refuses it, so a
+    /// start, which another project would still take, could never bring the answer.
+    /// </para>
+    /// <para>
+    /// <b>A project that could not be read is said, not passed over.</b> A turn is reported only to the project that asked for it, so that
+    /// project may be running an attached agent: it is then said that it may not be working, with no start. A broker that is stopped and one that
+    /// is slow are not told apart, since a connection refused on Windows takes longer than the pages wait.
+    /// </para>
     /// </remarks>
     public static IReadOnlyList<NotWorkingHere> Of(
         ConversationExport export,
@@ -72,11 +88,6 @@ public sealed record NotWorkingHere(
         ArgumentNullException.ThrowIfNull(export);
         ArgumentNullException.ThrowIfNull(read);
 
-        if (read.Projects.Any(project => project.Late))
-        {
-            return [];
-        }
-
         var unread = read.Projects.Where(project => project.Agents is null).Select(project => project.Project)
             .Order(StringComparer.Ordinal).ToList();
         var found = new List<NotWorkingHere>();
@@ -85,7 +96,9 @@ public sealed record NotWorkingHere(
         {
             // Its row here already carries a turn found in another project, on whatever row that project keeps, so the notice and the
             // working tile never show together.
-            if (now - collected < Settled || read.Rows.FirstOrDefault(row => row.Name == agent) is not { Turns: not { RunningSince: not null } } own)
+            if (now - collected < Settled
+                || read.Rows.FirstOrDefault(row => row.Name == agent) is not { Turns: not { RunningSince: not null } } own
+                || own.Status == AgentStatus.Retired)
             {
                 continue;
             }
@@ -104,8 +117,18 @@ public sealed record NotWorkingHere(
             var last = rows.Select(row => row.Agent.Turns).OfType<TurnStanding>().Where(turns => turns.LastEnded is not null)
                 .MaxBy(turns => turns.LastEnded);
 
-            if (last?.LastEnded is { } ended && now - ended < Settled)
+            var attached = rows.Any(row => row.Agent.Presence == AgentPresence.Running);
+
+            if ((last?.LastEnded is { } ended && now - ended < Settled)
+                || (attached && !(last?.LastEnded > collected)))
             {
+                continue;
+            }
+
+            // With no process attached there is no turn to miss, and only a freeze is not known.
+            if (attached && rest.Offers.Missing is { } missing)
+            {
+                found.Add(new NotWorkingHere(agent, collected, RestReason.Unsure, 0, null, missing, last?.LastEnded, key));
                 continue;
             }
 
@@ -117,7 +140,8 @@ public sealed record NotWorkingHere(
                 : RestReason.Stopped;
 
             found.Add(new NotWorkingHere(
-                agent, collected, reason, last?.LastPermissionDenials ?? 0, start, rest.Offers.Unknown, last?.LastEnded));
+                agent, collected, reason, last?.LastPermissionDenials ?? 0, start, rest.Offers.Unknown, last?.LastEnded, key,
+                own.Frozen ? null : rows.FirstOrDefault(row => row.Agent.Frozen).Project));
         }
 
         return [.. found.OrderBy(entry => entry.Read).ThenBy(entry => entry.Agent.Value, StringComparer.Ordinal)];
@@ -140,6 +164,7 @@ public sealed record NotWorkingHere(
         (_, RestReason.Refused) => $"{Agent.Value} is not working: "
             + (Refused == 1 ? "1 permission was refused." : $"{Refused.ToString(CultureInfo.InvariantCulture)} permissions were refused."),
         (_, RestReason.Stopped) => $"{Agent.Value} is not working.",
+        (_, RestReason.Unsure) => $"{Agent.Value} may not be working.",
         _ => $"{Agent.Value} is not working, and can’t be started now.",
     };
 
@@ -159,9 +184,11 @@ public sealed record NotWorkingHere(
         var did = Reason switch
         {
             RestReason.Refused => "Allow it in that repository’s settings, then start it. ",
+            RestReason.Frozen when FrozenIn is { } other => $"It is frozen in {other}. Unfreeze it in that project’s Agents list first. ",
             RestReason.Frozen => "It is frozen. Unfreeze it in this project’s Agents list first. ",
             RestReason.Unreachable => $"Parley is not running on its machine, {Agent.Machine}. Check that {Agent.Machine} is on and Parley is "
                 + "running there, then start it here. ",
+            RestReason.Unsure => $"{Unknown}, so Parley can’t tell whether it is working there. ",
             RestReason.NotKnown => $"{Unknown ?? "A project could not be read, so a freeze there is not known"}. ",
             _ => string.Empty,
         };

@@ -142,13 +142,16 @@ public sealed record AgentOffers(
     ActIn? Turn = null)
 {
     /// <summary>Why Start or Restart is withheld, in one plain line, or null where nothing was withheld.</summary>
+    public string? Unknown => Withheld && Missing is { } missing ? missing + ", so a freeze there is not known" : null;
+
+    /// <summary>Which projects could not be read, in plain words, or null where every one was.</summary>
     /// <remarks>Neutralised as it is built: a project's name keeps to its grammar today, but the line is drawn text and must
     /// not depend on where every part of it came from.</remarks>
-    public string? Unknown
+    internal string? Missing
     {
         get
         {
-            if (!Withheld || (Unread.Count == 0 && !Unlisted))
+            if (Unread.Count == 0 && !Unlisted)
             {
                 return null;
             }
@@ -162,7 +165,7 @@ public sealed record AgentOffers(
                 _ => named,
             };
 
-            return HistoryText.Neutralised(why + ", so a freeze there is not known");
+            return HistoryText.Neutralised(why);
         }
     }
 

@@ -82,7 +82,8 @@ public sealed class NotWorkingHereTests
     {
         Assert.Empty(Said(Alone(Row(Ended with { LastEnded = Now.AddSeconds(-9) }))));
         Assert.Empty(Said(Alone(Row(Ended)), Conversation(Now.AddSeconds(-9))));
-        Assert.Single(Said(Alone(Row(Ended with { LastEnded = Now.AddSeconds(-10) })), Conversation(Now.AddSeconds(-10))));
+        Assert.Single(Said(Alone(Row(Ended with { LastEnded = Now.AddSeconds(-10) })), Conversation(Now.AddSeconds(-11))));
+        Assert.Single(Said(Alone(Row(null, AgentPresence.Startable)), Conversation(Now.AddSeconds(-10))));
     }
 
     [Fact]
@@ -105,14 +106,6 @@ public sealed class NotWorkingHereTests
 
         Assert.Empty(Said(new RowsEverywhere(
             TurnsElsewhere.Merge([here], [retired]), [new ProjectRows("alpha", [here]), new ProjectRows("beta", [retired])], false)));
-    }
-
-    [Fact]
-    public void Nothing_is_said_while_a_project_did_not_answer_in_time()
-    {
-        var row = Row(Ended);
-
-        Assert.Empty(Said(new RowsEverywhere([row], [new ProjectRows("alpha", [row]), new ProjectRows("beta", null, Late: true)], false)));
     }
 
     [Fact]
@@ -172,14 +165,54 @@ public sealed class NotWorkingHereTests
 
         Assert.Equal(RestReason.Frozen, said.Reason);
         Assert.Null(said.Start);
+        Assert.StartsWith("It is frozen in beta. Unfreeze it in that project’s Agents list first. ", said.Why(Now), StringComparison.Ordinal);
+
+        var own = Row(Ended, frozen: true);
+
+        Assert.StartsWith("It is frozen. Unfreeze it in this project’s Agents list first. ", Assert.Single(Said(Alone(own))).Why(Now), StringComparison.Ordinal);
     }
 
-    [Theory]
-    [InlineData(AgentPresence.Running)]
-    [InlineData(AgentPresence.Startable)]
-    public void A_project_that_could_not_be_read_takes_the_start_away_and_is_named(AgentPresence presence)
+    [Fact]
+    public void An_attached_agent_may_not_be_working_while_a_project_that_may_be_running_its_turn_could_not_be_read()
     {
-        var here = Row(Ended, presence);
+        // Frozen or not: a freeze does not end the turn under way.
+        foreach (var here in new[] { Row(Ended), Row(Ended, frozen: true) })
+        {
+            var said = Assert.Single(Said(new RowsEverywhere([here], [new ProjectRows("alpha", [here]), new ProjectRows("beta", null)], false)));
+
+            Assert.Equal(RestReason.Unsure, said.Reason);
+            Assert.Null(said.Start);
+            Assert.Equal("billing@server-b may not be working.", said.Head());
+            Assert.StartsWith("beta could not be read, so Parley can’t tell whether it is working there. It read this", said.Why(Now), StringComparison.Ordinal);
+        }
+
+        var unlisted = Row(Ended);
+
+        Assert.Equal(RestReason.Unsure, Assert.Single(Said(new RowsEverywhere([unlisted], [new ProjectRows("alpha", [unlisted])], true))).Reason);
+    }
+
+    [Fact]
+    public void An_attached_agent_is_said_only_when_a_turn_ended_after_it_read_the_message()
+    {
+        // A node that joined again, or a broker that restarted, forgot the turn under way, and holds only how the one before it ended.
+        Assert.Empty(Said(Alone(Row(Ended with { LastEnded = Read.AddMinutes(-5) }))));
+        Assert.Empty(Said(Alone(Row(Ended with { LastEnded = null }))));
+        Assert.Single(Said(Alone(Row(Ended with { LastEnded = Read.AddMinutes(-5) }, AgentPresence.Startable))));
+    }
+
+    [Fact]
+    public void One_retired_here_is_not_said_though_another_project_could_start_it()
+    {
+        var here = Row(Ended) with { Status = AgentStatus.Retired };
+        var there = new ProjectRows("beta", [Row(Ended)]);
+
+        Assert.Empty(Said(new RowsEverywhere([here], [new ProjectRows("alpha", [here]), there], false)));
+    }
+
+    [Fact]
+    public void A_project_that_could_not_be_read_takes_the_start_of_one_nothing_runs_away_and_is_named()
+    {
+        var here = Row(Ended, AgentPresence.Startable);
         var said = Assert.Single(Said(new RowsEverywhere([here], [new ProjectRows("alpha", [here]), new ProjectRows("beta", null)], false)));
         var unlisted = Assert.Single(Said(new RowsEverywhere([here], [new ProjectRows("alpha", [here])], true)));
 

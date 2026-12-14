@@ -403,8 +403,10 @@ will not help, and *Start it* sets the agent going again in one press.
 - **A permission was refused.** Allow it in that repository's Claude Code settings first, then press *Start
   it*. Otherwise it is likely to stop at the same place.
 - **It can't be started now.** There is no button, and the notice says what to do: check that its machine is on
-  and Parley is running there, or unfreeze it. When another project could not be read, the agent may be
-  frozen there, so it is not started until that project answers.
+  and Parley is running there, or unfreeze it, in the project it names. When another project could not be read, the
+  agent may be frozen there, so it is not started until that project answers.
+- ***May not be working*** means that a project could not be read, so Parley can't tell whether the agent is
+  working for it. Once that project answers again, the notice says which it is.
 - **Nothing is said** when the agent is working for any project, has background work running, or asked
   somebody in this conversation and is waiting for the answer. Nor is it said when Parley can't tell, such as for an
   agent you opened yourself. A to-do it left for you doesn't count as waiting.

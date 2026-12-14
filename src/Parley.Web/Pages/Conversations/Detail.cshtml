@@ -589,11 +589,20 @@ else
             // The agent whose button has the focus. The region is replaced under it, which drops the focus on the page's body.
             var on = null;
 
+            // Why the last press from this page did not reach the console, by agent: the conversation read next cannot know it.
+            var trouble = {};
+
             function agentOf(button) { return button.closest("li").getAttribute("data-agent"); }
 
             function startOf(target) { return target && target.closest ? target.closest("button[data-start]") : null; }
 
-            document.addEventListener("focusin", function (e) { var b = startOf(e.target); on = b ? agentOf(b) : null; });
+            // The tile itself counts: the focus goes to it when the turn begins, and is kept there through the next redraw.
+            document.addEventListener("focusin", function (e) {
+                var b = startOf(e.target);
+                var tile = !b && e.target.matches && e.target.matches("li.turn.working, li.turn.notworking");
+
+                on = b ? agentOf(b) : tile ? e.target.getAttribute("data-agent") : null;
+            });
             document.addEventListener("pointerdown", function (e) { if (!startOf(e.target)) { on = null; } });
 
             function now() {
@@ -610,6 +619,14 @@ else
             var before = now();
 
             document.addEventListener("parley:followed", function () {
+                Object.keys(trouble).forEach(function (agent) {
+                    var li = document.getElementById("notworking-" + agent);
+
+                    // Until it works, or is starting after all: the console took the press before it failed.
+                    if (li && li.querySelector("button[type=submit]")) { li.querySelector(".nw-why").textContent = trouble[agent]; }
+                    else { delete trouble[agent]; }
+                });
+
                 var after = now();
 
                 // Once for each change, and never for one that was there when the page opened.
@@ -642,6 +659,7 @@ else
                 var data = new FormData(form);
 
                 on = agent;
+                delete trouble[agent];
                 data.append("agent", agent);
                 data.append("followed", "true");
                 button.setAttribute("aria-disabled", "true");
@@ -655,7 +673,9 @@ else
                             : failure.status < 500 ? "The console refused this page (" + failure.status + "), so nothing was started. Reload the page and try again."
                             : "The console failed (" + failure.status + "), so the start may not have been asked.";
 
+                        trouble[agent] = why;
                         if (li) { li.querySelector(".nw-why").textContent = why; }
+                        before = now();
                         said.textContent = why;
                     })
                     .then(function () {

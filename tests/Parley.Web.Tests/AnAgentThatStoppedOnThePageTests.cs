@@ -126,6 +126,20 @@ public sealed partial class AnAgentThatStoppedOnThePageTests
     }
 
     [Fact]
+    public async Task A_start_whose_answer_never_came_is_not_offered_again_at_once()
+    {
+        using var console = Stopped();
+        console.Broker.StartAnswerLost = true;
+        using var client = console.CreateClient();
+
+        using var first = await StartAsync(client);
+        using var second = await StartAsync(client);
+
+        _ = Assert.Single(console.Broker.Started);
+        Assert.Contains("orders@server-b is not working yet.", await NoticeAsync(client), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task A_page_drawn_before_the_agent_was_frozen_starts_nothing()
     {
         using var console = Stopped();

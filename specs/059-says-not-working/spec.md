@@ -59,13 +59,16 @@ filter", names it, and Show it takes the filter off.
 - The agent asked somebody something in this conversation: it is waiting, as it should, so there is no notice. A to-do it left for the
   person, or a question it asked in another conversation, does not count as waiting: the answer here is still owed.
 - It read the message, or its turn ended, less than ten seconds ago: nothing is said yet, as another turn may be about to begin.
-- A project did not answer in time, so a turn it asked for may be running: nothing is said until it does.
+- Its broker restarted, or its node joined again, while it works on the message: the turn under way is forgotten, so an attached agent is
+  said to have stopped only when a turn is known to have ended after it read the message.
 - The agent works on something another project asked for: it is working, and the working tile shows.
 - It is running background work of its own: no notice.
 - It is open outside Parley, or nothing reports its turns: whether it is working is not known, so nothing is claimed.
 - The message has not been collected yet: no notice. The page already says so on the message.
-- A person froze it, in any project: it cannot be started now, and the notice says so.
-- A project's broker is down, so a freeze there is not known: the notice shows, says why it cannot be started, and has no button.
+- A person froze it, in any project: it cannot be started now, and the notice says so, with the project when it is another one.
+- A project could not be read, because its broker is down or slow: an attached agent may be in a turn that project asked for, so the notice
+  says that it *may* not be working and why that is not known, with no button. One nothing runs has no turn, but a freeze there is not known: the notice shows, says why it cannot be started, and has no button.
+- It is retired in this project and active in another: nothing is said, since no start could bring the answer.
 - It owes several answers here: one notice, with the latest time it read one.
 
 ## Requirements
@@ -79,7 +82,7 @@ filter", names it, and Show it takes the filter off.
 - **FR-004** That decision MUST be made again when the button is pressed, and a start that is no longer allowed is not asked.
 - **FR-005** Start it MUST act in one press, with no confirmation page, and with no script too.
 - **FR-006** A start asked MUST show as Starting until a turn begins or one minute passes. It is not asked again meanwhile,
-  from any window.
+  from any window, nor from a conversation of another project.
 - **FR-007** A start that did not take MUST return the notice to "is not working", say the start did not work, and offer it again.
 - **FR-008** A change in the notice MUST be announced once to a screen reader, and the focus MUST stay on the button through a redraw.
 - **FR-009** The graph MUST say how many agents its filter leaves out that are at work, name one with its project, or two, and
