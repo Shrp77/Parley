@@ -229,8 +229,8 @@ private project may appear in any commit. Placeholder agents are `orders`, `bill
 
 ## Governance
 
-This constitution restates the standing constraints recorded in `CLAUDE.md` in the form
-Spec Kit's checks read. **`CLAUDE.md` and `SPEC.md` remain the authority when they and this
+This constitution restates the standing constraints recorded in `CLAUDE.md`, whose full wording is in
+`surfaces/constraints.md`, in the form Spec Kit's checks read. **`CLAUDE.md` and `SPEC.md` remain the authority when they and this
 document disagree**; this file is a projection of them, not a second source of truth, and an
 amendment here that is not also made there is a defect.
 
