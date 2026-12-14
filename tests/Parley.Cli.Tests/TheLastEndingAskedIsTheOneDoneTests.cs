@@ -251,6 +251,35 @@ public sealed class TheLastEndingAskedIsTheOneDoneTests : IDisposable
         }
     }
 
+    // Review, round 15 lens 3 on 8dcb7895: a person stops a stuck agent and freezes it so that nothing starts it again, and the
+    // freeze took the stop's place and waited for a turn that never ends.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_freeze_asked_after_a_stop_or_a_restart_still_ends_a_turn_past_its_time(bool restart)
+    {
+        var (catalogue, _, residents, old, turn, said) = await HoldingATurnAsync(seconds: 60, patience: TimeSpan.FromSeconds(3));
+
+        try
+        {
+            await NodeCommand.StopAsync(
+                new Wire.StopAgent { Agent = Agent, Because = "stuck", Restart = restart }, catalogue, "alpha", residents, said.Writer, Ct);
+            await NodeCommand.StopAsync(
+                new Wire.StopAgent { Agent = Agent, Because = "frozen", Freeze = true }, catalogue, "alpha", residents, said.Writer, Ct);
+
+            Assert.True((await turn).TimedOut);
+
+            await said.UntilAsync("stopped once its turn was over, as a person asked");
+
+            Assert.Equal(0, old.ResultsGiven);
+            Assert.True(residents.IsEmpty, $"something is running. The node said: {said.Text}");
+        }
+        finally
+        {
+            await DisposeAllAsync(residents);
+        }
+    }
+
     // Starts the agent and begins a turn, returning once the turn is under way.
     private async Task<(NodeCatalogue Catalogue, AgentIdentity Identity, ConcurrentDictionary<AgentIdentity, ResidentAgent> Residents, ResidentAgent Old, Task<TurnOutcome> Turn, Said Said)>
         HoldingATurnAsync(int seconds = 3, TimeSpan? patience = null)

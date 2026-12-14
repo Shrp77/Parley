@@ -4197,7 +4197,8 @@ Three things end a resident agent, and nothing else may:
    with its process), and for a restart starts it again with its
    launch configuration read afresh. Only an agent the node started: one open outside Parley
    (§11.7) is held by no node, and is ended by whoever opened it, or with `kill` when a node that is gone left it running.
-   When more than one ending is asked of an agent while it waits for one turn (a stop, a restart), the node does the last one asked.
+   When more than one ending is asked of an agent while it waits for one turn (a stop, a restart), the node does the last one asked. A freeze (§14)
+   asked after a person's stop or restart drops only the starting again: the agent is still stopped no later than that stop would.
 
 A fourth act is a person's and is not one of these, because it ends no resident agent: **ending a process a node that is
 gone left running** (§10.2 `kill`). A process outlives the node that started it, and a node that is replaced, as an install
@@ -4226,7 +4227,7 @@ conversations are untouched, so it is not a way to end work (§6) and is never a
 never stops an agent on its own account. The node waits for the turn rather than cutting it short, but no longer than its
 patience with a turn: past that it ends the agent, because this is the person's one way to end an agent that is stuck. **A
 freeze (§14) stops the agent too and waits however long the turn runs**, since it says nothing of the agent being stuck and may be
-asked of every agent at once. A stop or a restart asked meanwhile takes its place.
+asked of every agent at once. A stop or a restart asked meanwhile takes its place, and a freeze never takes theirs.
 
 A stopped agent is started again by the next work for it, as any agent is, because only retirement gates
 routing (§14); a person who wants it kept stopped freezes it (§14), and one who wants it out for good
@@ -5043,8 +5044,8 @@ the next restart or by the next work for it, as any agent is. Killing the broker
 the machine, or log off, freezes the agents that would otherwise start at once (`freeze`, §10.2): the broker records it in the agent's
 row and honours it at the one place it asks a node to start an agent or give it a turn, so new work, a message and `start` all find
 it. A restart starts an agent again, so `restart` is refused for a frozen
-agent. It is the person's alone, per agent. It ends the process the way `stop` does (once the
-turn is over, never mid-turn) and closes, moves and answers nothing: the work stays open and waits. An agent that was already being
+agent. It is the person's alone, per agent. It ends the process once the
+turn is over, never mid-turn, however long that takes (§11.1), and closes, moves and answers nothing: the work stays open and waits. An agent that was already being
 started when it was frozen is stopped the same way when it attaches. The freeze belongs to the agent's row: a rename (§4.1.1) carries
 it to the new name, and a purge ends it with the row, so a name registered again later is not frozen. This is a recorded reduction in the rule above, decided by the owner on
 2026-11-20, narrow because it is a person's act on one agent and never a policy.
