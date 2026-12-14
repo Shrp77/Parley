@@ -5079,8 +5079,8 @@ pays what they put off. It waits without a limit, says whom it waits for, and do
 left running (§11.7, §11.1), which nothing can stop; it names those. One look is not enough: an agent already being started when it was
 frozen reads as at rest until it is up. A retired agent, which no freeze reaches, is waited for while its turn lasts. A person who gives up, a project that does not answer (during
 the wait, one that goes on not answering) and a broker that does not stop each end it with what it froze unfrozen wherever a
-broker answers, and what the person had frozen before left as it was: an agent the person had frozen in any project stays
-frozen in all of them, and is named, since an unfreeze reaches every one. A project another broker serves goes on running and is
+broker answers, and what the person had frozen before left as it was: it takes back its own freezes, project by
+project, and no other. A project another broker serves goes on running and is
 named, and what was frozen there is unfrozen, since no start of that broker is coming. It is the
 person's alone: an agent a node started is refused, since the broker being stopped is what holds it. No operation of the broker's
 does this, because a broker cannot start itself again.

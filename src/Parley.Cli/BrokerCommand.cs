@@ -457,35 +457,11 @@ internal sealed class BrokerCommand(
 
         foreach (var (_, outcome) in frozen)
         {
-            // Frozen somewhere before this began: that was the person's, and unfreezing reaches every project at once.
-            var theirs = outcome.Projects.Any(p => p.Problem is null && !p.Changed);
+            var left = await AgentFreezing.UndoAsync(directory, outcome, only, CancellationToken.None).ConfigureAwait(false);
 
-            // A freeze whose answer was lost may have been made all the same; one never asked for was not.
-            var made = outcome.Projects
-                .Where(p => p.Changed || (p.Problem is not null && p.Named is not null))
-                .Where(p => only is null || only.Contains(p.Project, StringComparer.Ordinal))
-                .ToList();
-
-            if (made.Count == 0)
+            if (left is null)
             {
                 continue;
-            }
-
-            var left = made.Select(p => p.Project).ToHashSet(StringComparer.Ordinal);
-
-            // Never on a lost answer alone: the freeze there may be the person's, from before. Asked through each project in turn
-            // until none is left, because one that has gone silent cannot say where else the agent is.
-            foreach (var known in made.Where(p => p.Changed && !theirs))
-            {
-                if (!left.Contains(known.Project))
-                {
-                    continue;
-                }
-
-                var undo = await AgentFreezing.UnfreezeAsync(
-                    directory, known.Project, known.Named ?? outcome.Agent, CancellationToken.None).ConfigureAwait(false);
-
-                left.ExceptWith(undo.Projects.Where(p => p.Problem is null).Select(p => p.Project));
             }
 
             if (left.Count == 0)

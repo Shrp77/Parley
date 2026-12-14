@@ -127,9 +127,9 @@ public sealed class BrokerCommandTests : IDisposable
     }
 
     [Fact]
-    public async Task A_project_missing_from_one_look_still_has_its_agents_waited_for()
+    public async Task A_project_missing_from_some_looks_still_has_its_agents_waited_for()
     {
-        // A project.json caught while it is being replaced leaves its project out of that look, without a word.
+        // A project.json that cannot be read leaves its project out of the look, and here for longer than nobody working takes.
         var alpha = Serve("alpha");
         _ = alpha.Add("orders@pc", running: true);
         var looks = 0;
@@ -138,12 +138,12 @@ public sealed class BrokerCommandTests : IDisposable
         {
             Assert.Empty(_entry.Acts);
             looks++;
-            _ = looks is 2 ? _unread.Add("alpha") : _unread.Remove("alpha");
-            alpha.Rows[0].Connected = looks < 5;
+            _ = looks is >= 2 and < 2 + BrokerCommand.Quiet + 2 ? _unread.Add("alpha") : _unread.Remove("alpha");
+            alpha.Rows[0].Connected = looks < 20;
         };
 
         Assert.Equal(0, await RunAsync("stop", "--safe"));
-        Assert.Equal(5 + BrokerCommand.Quiet - 1, looks);
+        Assert.Equal(20 + BrokerCommand.Quiet - 1, looks);
     }
 
     [Theory]
@@ -164,7 +164,7 @@ public sealed class BrokerCommandTests : IDisposable
 
         Assert.Equal(0, await RunAsync("restart", "--safe"));
         Assert.Equal(["stop", "start"], _entry.Acts);
-        Assert.True(looks >= before + 20);
+        Assert.Equal(before + 20 + BrokerCommand.Quiet - 1, looks);
     }
 
     [Fact]
@@ -201,6 +201,35 @@ public sealed class BrokerCommandTests : IDisposable
 
         Assert.Equal(["orders@pc"], _brokers[answering].Unfrozen);
         Assert.Contains($"Still frozen, or may be: orders@pc in {silent}.", _error.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_freeze_the_person_had_made_in_one_project_stands_and_the_one_made_in_the_other_is_lifted()
+    {
+        _ = Serve("alpha").Add("orders@pc", running: true);
+        _ = Serve("beta").Add("orders@pc", running: true, frozen: true);
+        _onPause = _ctrlC.Cancel;
+
+        Assert.Equal(130, await RunAsync("stop", "--safe"));
+
+        Assert.Equal(["orders@pc"], _brokers["alpha"].Unfrozen);
+        Assert.Empty(_brokers["beta"].Unfrozen);
+        Assert.DoesNotContain("Still frozen", _error.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task An_agent_renamed_during_the_wait_is_named_as_still_frozen()
+    {
+        var row = Serve("alpha").Add("orders@pc", running: true);
+
+        _onPause = () =>
+        {
+            row.Name = "sales@pc";
+            _ctrlC.Cancel();
+        };
+
+        Assert.Equal(130, await RunAsync("stop", "--safe"));
+        Assert.Contains("Still frozen, or may be: orders@pc in alpha.", _error.ToString(), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -535,10 +564,15 @@ public sealed class BrokerCommandTests : IDisposable
 
         private Wire.DidItReply Unfreeze(Wire.AgentRequest asked)
         {
-            Rows.Single(r => r.Name == asked.Agent).FrozenUtc = string.Empty;
-            Unfrozen.Add(asked.Agent);
+            var row = Rows.SingleOrDefault(r => r.Name == asked.Agent && r.FrozenUtc.Length > 0);
 
-            return new Wire.DidItReply { Changed = true };
+            if (row is not null)
+            {
+                row.FrozenUtc = string.Empty;
+                Unfrozen.Add(asked.Agent);
+            }
+
+            return new Wire.DidItReply { Changed = row is not null };
         }
     }
 }

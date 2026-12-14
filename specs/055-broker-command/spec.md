@@ -20,7 +20,7 @@ which also has the start and stop capabilities". It follows #55, which described
 - **FR-004** Giving up (Ctrl+C), a project that does not answer, an agent that cannot be frozen and a broker that does not stop
   each leave the agents this froze unfrozen wherever a broker answers, and name the rest. During the wait a project has a
   short while to answer again, and one missing from a look is never read as having no agents. An agent the person had frozen
-  stays frozen.
+  in a project stays frozen there.
 - **FR-005** Stopping is done when the supervisor says so. A project that goes on answering is another broker's: it is named,
   left running, and what this froze there is unfrozen. Starting is done when every project answers;
   one that does not is named, with the log.
