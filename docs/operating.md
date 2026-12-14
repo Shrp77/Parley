@@ -487,7 +487,8 @@ Press Enter on a running agent's row in the terminal, or open its page in the we
 choose **Stop** or **Restart**.
 
 - The node lets the current turn finish, for up to 20 minutes. An agent still in the same turn after
-  that counts as stuck, and is ended in the middle of it.
+  that counts as stuck, and is ended in the middle of it. If messages reached it while it was stuck,
+  each can add up to 20 minutes more.
 - Then it ends the agent's process. For a restart, it starts it again, so the agent starts afresh,
   under the name this machine's Agents registry gives it now.
 - What the agent owes stays owed, and its conversations are untouched. Only what the running
