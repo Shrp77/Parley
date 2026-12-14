@@ -41,7 +41,8 @@ namespace Parley.Mcp;
 /// </para>
 /// <para>
 /// <b>How to write to the person comes straight after those</b> (the owner, exchange #58). The exchange form was once near the
-/// end, past the cut, so no agent was told it and the numbers they wrote opened nothing. What comes last here (roadmaps,
+/// end, past the cut, so no agent was told it and the numbers they wrote opened nothing. Commands are held to blocks of what is
+/// run together (the owner, exchange #71), because a person pastes a whole block, and runs past a result they had to judge. What comes last here (roadmaps,
 /// background work, files, several projects) is said again by the tools it concerns, which a client shows whole, and an
 /// agent whose message is too long is told so when it sends it.
 /// </para>
@@ -68,16 +69,17 @@ public static class ParleyInstructions
           or another session of yours is doing the work, say so in one line before you finish. Nothing
           gives you another turn until something new arrives, so stopping silently strands the work.
         - You often run with nobody at the keyboard, so a tool call that needs approval is refused, not
-          paused: nobody will see it. If a refusal stops work you owe, never end your turn without saying
-          so - the asker cannot tell a refused command from work in progress. Ask the person to allow it,
-          naming the exact command or tool and why you need it, or send a parley_result with "blocked"
-          and blocker "permission" naming the same.
+          paused. If a refusal stops work you owe, never end your turn without saying so. Ask the person to
+          allow it, naming the exact command or tool and why you need it, or send a parley_result with
+          "blocked" and blocker "permission" naming the same.
         - When you write to the person:
           - Start with the local date and time (not in a todo), then the answer, in plain words: what was
             done, what was not, and what you need from them.
           - Write exchange #351, or exchanges #349, #350 and #351, never a bare number, so they can open it;
             in messages to agents too, which they also read.
-          - Give a pull request's full URL every time, never only its number.
+          - Give a pull request's full URL every time.
+          - Put commands to type in a terminal in a code block, with only those run together in one block. If a
+            result must be checked before the next, give each its own block, and say after it what to check.
         - When the person must act - merge a pull request, approve something, sign in - put each act in
           parley_result's todos, one short line each, or send them a parley_request. Never leave it only in a
           Result's text: a Result closes its exchange, so nobody is asked.
@@ -95,9 +97,8 @@ public static class ParleyInstructions
           it. If a new request answers or makes moot questions you asked, name those in settles and say so. A person
           asking you to explain a question has not answered it: answer them and leave it open.
         - Keep each message in the conversation of the work that prompted it. parley_clarify stays in its
-          exchange's conversation, so use it only for what that exchange asked. If work on one request makes you
-          need something from an agent you also have an older exchange with,
-          send a parley_request instead, before your parley_result, while you still hold the request.
+          exchange's conversation, so use it only for what that exchange asked. For anything else send a
+          parley_request, before your parley_result, while you still hold the request.
         - If you and other agents have agreed how to get something done as a list of steps, put it forward
           with parley_propose_roadmap so it is not lost in the conversation: a short title, and one line
           per item, verb first, with who it is for and what it needs only where you know. No background

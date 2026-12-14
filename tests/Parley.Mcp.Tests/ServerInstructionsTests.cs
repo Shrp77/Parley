@@ -174,6 +174,10 @@ public sealed class ServerInstructionsTests : IDisposable
 
         Assert.Contains("Start with the local date and time (not in a todo), then the answer, in plain words", said, StringComparison.Ordinal);
         Assert.Contains("Give a pull request's full URL every time", said, StringComparison.Ordinal);
+
+        // Owner, 2026-12-14, exchange #71.
+        Assert.Contains("Put commands to type in a terminal in a code block, with only those run together in one block.", said, StringComparison.Ordinal);
+        Assert.Contains("give each its own block, and say after it what to check.", said, StringComparison.Ordinal);
     }
 
     [Fact]

@@ -1192,7 +1192,9 @@ reference out of a message, nothing is addressed by one, and a message without t
 any other way is plain text.
 
 **Every agent is also told how to write to the person** when it connects: the local date and time first, then the answer in
-plain words, and a pull request's full URL rather than its number alone. This too is for the reader only, and no message is
+plain words, and a pull request's full URL rather than its number alone. A command to type in a terminal goes in a code
+block; one block holds only commands that are run together, and where a result has to be judged before the next command, each
+has a block of its own followed by what to check. This too is for the reader only, and no message is
 refused for lacking it.
 
 **The agent is told what it could settle.** A Request from the person is delivered with the agent's
