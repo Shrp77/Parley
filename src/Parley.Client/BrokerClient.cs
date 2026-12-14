@@ -28,7 +28,11 @@ public sealed class BrokerClient(Wire.Operators.OperatorsClient operators) : IPa
     {
         var said = await _operators.ImplementsAsync(new Wire.Empty(), cancellationToken: cancellationToken);
 
-        return new BrokerIdentity(said.ProtocolVersion, said.BrokerVersion, [.. said.StoreProblems]);
+        return new BrokerIdentity(
+            said.ProtocolVersion,
+            said.BrokerVersion,
+            [.. said.StoreProblems],
+            [.. said.Hosted.Select(agent => new HostedAgent(Named(agent.Name), agent.Working, agent.BackgroundTasks))]);
     }
 
     /// <inheritdoc/>

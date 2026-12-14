@@ -13,13 +13,15 @@ which also has the start and stop capabilities". It follows #55, which described
 
 - **FR-001** It acts only on the entry `parley autostart install` registered, through this platform's supervisor. A broker
   answering that the entry did not start is named and left alone. With no entry, it says how to get one.
-- **FR-002** Safe freezes every agent in every project the entry serves, with an ordinary freeze, then waits until no agent a
-  node holds is attached or in a turn for ten looks in a row, since one being started reads as at rest until it is up. There is
-  no time limit. A retired agent whose node still reports a turn is waited for too. It says whom it waits for, once per change.
-- **FR-003** An agent open outside Parley, or left running by a node that is gone, is named and not waited for.
-  So is one retired or taken out of a project while it worked, since its node reports on it no more; the command says a turn of
-  its may be cut off. Having the node go on reporting it is a follow-up.
-- **FR-004** Giving up (Ctrl+C), a project that does not answer, an agent that cannot be frozen and a broker that does not stop
+- **FR-002** Safe freezes every agent in every project the entry serves, with an ordinary freeze, then waits until, for ten looks
+  in a row, no frozen agent is held by a node and no agent the broker's process runs is in a turn, since one being started reads
+  as at rest until it is up. There is no time limit. It says whom it waits for, once per change.
+- **FR-003** An agent open outside Parley, or left running by a node that is gone, is named and not waited for: it does not end
+  with the broker.
+- **FR-003a** Who the process runs, and whether each is in a turn, is what the broker says (`implements`, SPEC.md §14), never worked
+  out from a registry. So an agent retired, purged or withdrawn while it works, and one working here for a project another broker
+  serves (SPEC.md §4.1.2), is waited for too. None of these is frozen.
+- **FR-004** Giving up (Ctrl+C), no project found, a project that does not answer, an agent that cannot be frozen and a broker that does not stop
   each leave the agents this froze unfrozen wherever a broker answers, and name the rest. During the wait a project has a
   short while to answer again, and one missing from a look is never read as having no agents. An agent the person had frozen
   in a project stays frozen there.

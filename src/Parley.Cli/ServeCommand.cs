@@ -66,6 +66,10 @@ public static class ServeCommand
     /// This machine's Agents registry, where an ownership line Auto Accept accepts is written for an agent on this
     /// machine, or <see langword="null"/> when there is none, which leaves every answer waiting for a person.
     /// </param>
+    /// <param name="running">
+    /// Reads the agents this process runs, for whichever broker here is asked who ends with it (SPEC.md §14), or
+    /// <see langword="null"/> when it hosts no node.
+    /// </param>
     /// <param name="cancellationToken">Stops every broker.</param>
     /// <returns>The exit code.</returns>
     /// <exception cref="ArgumentNullException">A required argument is null.</exception>
@@ -102,6 +106,7 @@ public static class ServeCommand
         bool heartbeat = false,
         bool watchProcess = false,
         string? registry = null,
+        Func<IReadOnlyList<HostedAgent>>? running = null,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(projects);
@@ -180,6 +185,11 @@ public static class ServeCommand
                     .ConfigureAwait(false);
 
                 return Start.Failed;
+            }
+
+            if (running is not null)
+            {
+                runtime.Hosted = running;
             }
 
             ParleyServer server;

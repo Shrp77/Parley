@@ -32,7 +32,7 @@ namespace Parley.Core;
 /// </remarks>
 public interface IParleyBrokerClient
 {
-    /// <summary>Which protocol this broker speaks, which build it is, and whether its store has the shape that build expects.</summary>
+    /// <summary>Which protocol this broker speaks, which build it is, whether its store has the shape that build expects, and which agents its process runs.</summary>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>What the broker said about itself; the protocol is rendered as <see cref="ProtocolVersion"/> renders one.</returns>
     Task<BrokerIdentity> ImplementsAsync(CancellationToken cancellationToken = default);

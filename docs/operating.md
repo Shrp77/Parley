@@ -486,7 +486,8 @@ same typed name, because both run one implementation.
 Press Enter on a running agent's row in the terminal, or open its page in the web console, and
 choose **Stop** or **Restart**.
 
-- The node lets the current turn finish. It never cuts a turn short.
+- The node lets the current turn finish, for up to 20 minutes. An agent still in the same turn after
+  that counts as stuck, and is ended in the middle of it.
 - Then it ends the agent's process. For a restart, it starts it again, so the agent starts afresh,
   under the name this machine's Agents registry gives it now.
 - What the agent owes stays owed, and its conversations are untouched. Only what the running
@@ -507,9 +508,12 @@ yourself. To keep it stopped through a logon or a reboot, see the last point in 
 - **Where:** Enter on its row in the terminal, the *Freeze* button on its page in the web console,
   or *Freeze* on it in the graph's list. *Freeze all* on a project's *Agents* page freezes a whole
   project.
-- **What happens:** the agent stops once its current turn ends. Then nothing starts it: not new
-  work, not a Start, not a Restart. What it owes stays open and waits. Anybody who sends it a
+- **What happens:** the agent stops once its current turn ends, however long that takes. Then nothing
+  starts it: not new work, not a Start, not a Restart. What it owes stays open and waits. Anybody who sends it a
   message is told it is frozen. It reads as frozen in the agents lists.
+- **If it is stuck:** an agent stuck in a turn never ends it, so it goes on running. Run
+  `parley agents stop <agent>`, which ends it and leaves it frozen. On the screens, unfreeze it, press
+  *Stop*, then freeze it again if you want it kept stopped.
 - **How it ends:** *Unfreeze* ends it by hand. The next start of the broker also ends it, and a
   logon or a reboot starts the broker. Either way, the agent is then started if it owes work, or if
   a message or a closing vote reached it while it was frozen.
@@ -850,22 +854,22 @@ a setting, and one agent is halfway through a task. With `--safe`:
    not unfreeze on logon* stays frozen.
 
 **To give up waiting**, press Ctrl+C. The broker keeps running, and the agents this froze are
-unfrozen. If you close the window instead, they stay frozen until you unfreeze them or the broker
-next starts.
+unfrozen: wait until the command ends. If you press Ctrl+C again or close the window instead, they
+stay frozen until you unfreeze them or the broker next starts.
 
-Nothing is stopped, and the agents are unfrozen, if a project does not answer, because then nobody
-can say whether its agents are working. While it waits it gives a project a short while to come
+Nothing is stopped, and the agents are unfrozen, if a project on this computer does not answer or no project is found,
+because then nobody can say whether an agent is working. While it waits it gives a project a short while to come
 back. An agent in a project that cannot be reached is named as still frozen. Leave out `--safe` to
 restart anyway.
 
-An agent open in your own editor is named and not waited for: Parley cannot stop it, and it connects
-again when the broker is back.
+The command asks the broker itself which agents it is running and which of them are in the middle of
+something. So it also waits for an agent you retired, purged or took out of a project while it was
+working, and for one that works on this computer for a project on another machine (included with
+`parley enroll <folder> --into <project> --broker <address>`). These are not frozen, so a message that
+reaches one in the last moment before the broker stops can still be cut off.
 
-An agent left running by a node that is gone is named and not waited for either. So is one you
-retired, or took out of a project, while it was working. Nothing tells Parley when their turns end,
-so a turn one of them is in may be cut off. The command says which agents these are. If you want one
-to finish first, press Ctrl+C within ten seconds, and restart the broker once the agent's work has
-appeared in its conversation.
+An agent open in your own editor is named and not waited for: Parley cannot stop it, and it connects
+again when the broker is back. The same goes for an agent left running by a node that is gone.
 
 Without `--safe` the broker stops at once. On Windows the agents it started are then left running
 with nothing holding them (see *An agent left running by a node that is gone*). On Linux and macOS
@@ -874,7 +878,8 @@ they end with it, in the middle of whatever they were doing.
 These commands act on the broker that `parley autostart install` set up. One you started yourself
 with `parley serve` is left alone, and stops with Ctrl+C. If one is serving a single project beside
 the main broker, that project is named and goes on running. `--project`, `--broker` and `--config`
-are refused here, because the entry says what its broker serves. A stopped broker starts again when you
+are refused here, because the entry says what its broker serves. `start` on a broker that is already
+running checks that every project answers, and says which does not. A stopped broker starts again when you
 next log in. An agent that Parley started is refused `stop` and `restart`.
 
 `parley broker status` exits with 0 when the broker runs and every project answers, and with 69 when

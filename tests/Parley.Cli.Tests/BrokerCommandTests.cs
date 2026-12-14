@@ -76,7 +76,6 @@ public sealed class BrokerCommandTests : IDisposable
                 return;
             }
 
-
             // The turn ends on the third look, and the one process leaves both projects.
             if (++looks == 3)
             {
@@ -112,10 +111,11 @@ public sealed class BrokerCommandTests : IDisposable
         Assert.Empty(_entry.Acts);
         Assert.Equal(["orders@pc"], alpha.Unfrozen);
         Assert.Contains("Nothing was stopped", _error.ToString(), StringComparison.Ordinal);
+        Assert.Contains("Wait until it is done", _output.ToString(), StringComparison.Ordinal);
     }
 
     [Fact]
-    public async Task A_safe_stop_is_refused_when_a_project_does_not_answer_and_the_rest_are_unfrozen()
+    public async Task A_safe_stop_is_refused_before_anything_is_frozen_when_a_project_does_not_answer()
     {
         var alpha = Serve("alpha");
         _ = alpha.Add("orders@pc", running: true);
@@ -124,8 +124,7 @@ public sealed class BrokerCommandTests : IDisposable
         Assert.Equal(69, await RunAsync("stop", "--safe"));
 
         Assert.Empty(_entry.Acts);
-        Assert.Equal(["orders@pc"], alpha.Frozen);
-        Assert.Equal(["orders@pc"], alpha.Unfrozen);
+        Assert.Empty(alpha.Frozen);
     }
 
     [Fact]
@@ -179,30 +178,47 @@ public sealed class BrokerCommandTests : IDisposable
         Assert.Equal(before + 20 + BrokerCommand.Quiet - 1, looks);
     }
 
-    [Fact]
-    public async Task A_retired_agent_is_waited_for_while_its_turn_lasts_and_not_after()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task An_agent_the_broker_runs_is_waited_for_while_it_works_whatever_the_registry_says(bool listed)
     {
-        // Retiring does not end a turn, and nothing freezes it, so it stays attached when the turn is over.
-        var row = Serve("alpha").Add("orders@pc", running: true);
-        row.Status = Wire.AgentStatus.Retired;
-        row.TurnsReported = true;
-        row.TurnRunningSinceUtc = "2026-12-13T09:00:00.0000000Z";
+        // Working for a project another broker serves, retired, purged or withdrawn: no registry here says it is in a turn, and
+        // it ends with this process all the same (SPEC.md 14).
+        var alpha = Serve("alpha");
+        _ = alpha.Add("orders@pc", running: false);
+
+        if (listed)
+        {
+            // As a withdrawal leaves it: retired, attached, and held by no node that this broker knows of.
+            var row = alpha.Add("billing@pc", running: true);
+            row.Status = Wire.AgentStatus.Retired;
+            row.OpenOutside = row.Unsupervised = true;
+        }
+
+        var billing = new Wire.HostedAgent { Name = "billing@pc", Working = true };
+        alpha.Hosted.Add(billing);
         var looks = 0;
 
-        _onPause = () =>
-        {
-            // The looks after the stop are for another broker, not for agents, so they are not counted.
-            if (_entry.Acts.Count > 0)
-            {
-                return;
-            }
-
-            row.TurnRunningSinceUtc = ++looks < 4 ? row.TurnRunningSinceUtc : string.Empty;
-        };
+        _onPause = () => billing.Working = _entry.Acts.Count == 0 && ++looks < 4;
 
         Assert.Equal(0, await RunAsync("stop", "--safe"));
         Assert.Equal(4 + BrokerCommand.Quiet - 1, looks);
-        Assert.Contains("orders@pc (retired)", _output.ToString(), StringComparison.Ordinal);
+        Assert.Contains("Waiting for billing@pc (not frozen).", _output.ToString(), StringComparison.Ordinal);
+        Assert.DoesNotContain("not waited for", _output.ToString(), StringComparison.Ordinal);
+        Assert.DoesNotContain("billing@pc", alpha.Frozen);
+    }
+
+    [Fact]
+    public async Task A_retired_agent_at_rest_does_not_hold_the_stop()
+    {
+        // Its row goes on saying it is connected until its broker starts again.
+        var alpha = Serve("alpha");
+        alpha.Add("orders@pc", running: true).Status = Wire.AgentStatus.Retired;
+        alpha.Hosted.Add(new Wire.HostedAgent { Name = "orders@pc" });
+
+        Assert.Equal(0, await RunAsync("stop", "--safe"));
+        Assert.DoesNotContain("orders@pc", _output.ToString(), StringComparison.Ordinal);
     }
 
     [Theory]
@@ -250,28 +266,47 @@ public sealed class BrokerCommandTests : IDisposable
     }
 
     [Fact]
-    public async Task An_agent_no_node_reports_on_is_said_to_risk_its_turn()
+    public async Task An_agent_a_node_that_is_gone_left_running_is_named_and_not_waited_for()
     {
-        // As a person's retirement leaves one that was working: the node rejoins without it and its turn is forgotten.
         var row = Serve("alpha").Add("orders@pc", running: true);
-        row.Status = Wire.AgentStatus.Retired;
-        row.OpenOutside = true;
-        row.Unsupervised = true;
+        row.OpenOutside = row.Unsupervised = true;
 
         Assert.Equal(0, await RunAsync("stop", "--safe"));
-        Assert.Contains("may be cut off: orders@pc.", _output.ToString(), StringComparison.Ordinal);
-        Assert.DoesNotContain("They attach again", _output.ToString(), StringComparison.Ordinal);
+        Assert.Contains("not waited for: orders@pc", _output.ToString(), StringComparison.Ordinal);
     }
 
     [Fact]
-    public async Task An_agent_purged_while_it_worked_is_said_to_risk_its_turn()
+    public async Task A_safe_stop_that_finds_no_project_stops_nothing()
     {
-        var alpha = Serve("alpha");
-        _ = alpha.Add("orders@pc", running: true);
-        _onPause = alpha.Rows.Clear;
+        // A moved root reads as no project and no problem, and its agents may be in the middle of a turn.
+        Assert.Equal(69, await RunAsync("stop", "--safe"));
+        Assert.Empty(_entry.Acts);
+        Assert.Contains("No project was found", _error.ToString(), StringComparison.Ordinal);
+        Assert.Contains("Without --safe", _error.ToString(), StringComparison.Ordinal);
 
-        Assert.Equal(0, await RunAsync("stop", "--safe"));
-        Assert.Contains("may be cut off: orders@pc.", _output.ToString(), StringComparison.Ordinal);
+        Assert.Equal(0, await RunAsync("stop"));
+        Assert.Equal(["stop"], _entry.Acts);
+    }
+
+    [Fact]
+    public async Task A_project_that_does_not_answer_is_said_without_speaking_of_a_page()
+    {
+        Serve("alpha").Down = true;
+
+        Assert.Equal(69, await RunAsync("stop", "--safe"));
+        Assert.Contains("No answer from alpha, so nobody can say whether the agents there are working. Nothing was stopped.", _error.ToString(), StringComparison.Ordinal);
+        Assert.DoesNotContain("page", _error.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_start_of_one_that_runs_and_never_answers_is_not_called_done()
+    {
+        // As a broker that ends at once and is started again for ever reads to its supervisor.
+        Serve("alpha").Down = true;
+
+        Assert.Equal(69, await RunAsync("start"));
+        Assert.Empty(_entry.Acts);
+        Assert.Contains("alpha has not answered yet", _error.ToString(), StringComparison.Ordinal);
     }
 
     [Theory]

@@ -22,10 +22,10 @@ namespace Parley.Setup;
 /// </para>
 /// <para>
 /// <b>Late-bound.</b> The alternative is a NuGet package wrapping the same COM interfaces, and
-/// four calls do not earn a dependency — particularly one that would appear in the graph of a
+/// a handful of calls do not earn a dependency — particularly one that would appear in the graph of a
 /// tool that runs on three platforms and needs this on one. The cost is that mistakes here are
 /// runtime mistakes, which is why the XML this hands over is composed and tested elsewhere: what
-/// is left is four method calls whose failure is immediate and obvious.
+/// is left is a few method calls whose failure is immediate and obvious.
 /// </para>
 /// </remarks>
 [SupportedOSPlatform("windows")]
@@ -108,8 +108,10 @@ public static class ScheduledTasks
 
     /// <summary>Whether an instance of a registered task is running now.</summary>
     /// <param name="name">The task.</param>
-    /// <returns><see langword="true"/> if one is; <see langword="false"/> when none is or there is no such task.</returns>
-    /// <exception cref="InvalidOperationException">The scheduler is not available.</exception>
+    /// <returns>
+    /// <see langword="true"/> if one is; <see langword="false"/> when none is, there is no such task, or the scheduler is not
+    /// available.
+    /// </returns>
     public static bool Running(string name)
     {
         if (!Exists(name))

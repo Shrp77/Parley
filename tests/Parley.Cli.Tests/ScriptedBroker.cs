@@ -16,6 +16,8 @@ internal sealed class ScriptedBroker : HttpMessageHandler
 
     public List<Wire.RegistryRow> Rows { get; } = [];
 
+    public List<Wire.HostedAgent> Hosted { get; } = [];
+
     public List<string> Frozen { get; } = [];
 
     public List<string> Unfrozen { get; } = [];
@@ -54,7 +56,7 @@ internal sealed class ScriptedBroker : HttpMessageHandler
     {
         if (Down || !(Answering() || ByHand))
         {
-            throw new HttpRequestException("Nothing is listening.");
+            throw new HttpRequestException("Nothing is listening.", new System.Net.Sockets.SocketException(10061));
         }
 
         var body = await request.Content!.ReadAsByteArrayAsync(cancellationToken);
@@ -62,7 +64,7 @@ internal sealed class ScriptedBroker : HttpMessageHandler
 
         IMessage reply = request.RequestUri!.AbsolutePath.Split('/')[^1] switch
         {
-            "Implements" => new Wire.ImplementsReply { ProtocolVersion = "0.26", BrokerVersion = "0.0.0" },
+            "Implements" => new Wire.ImplementsReply { ProtocolVersion = "0.26", BrokerVersion = "0.0.0", Hosted = { Hosted } },
             "DescribeRegistry" => new Wire.RegistryReply { Rows = { Rows } },
             "Freeze" => Freeze(Wire.FreezeRequest.Parser.ParseFrom(payload)),
             "Waiting" => new Wire.Notice { ExchangesOwed = Owed },

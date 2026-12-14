@@ -206,6 +206,7 @@ public static class AgentFreezing
     /// <param name="directory">The projects and their brokers.</param>
     /// <param name="made">What the freeze did.</param>
     /// <param name="only">The only projects to ask, or null for every one it was made in.</param>
+    /// <param name="silent">Projects known not to answer, which are reported and not asked, or null.</param>
     /// <param name="cancellationToken">Cancels the acts.</param>
     /// <returns>Where it still stands, or may; null when there was nothing of it to take back.</returns>
     /// <remarks>
@@ -215,7 +216,8 @@ public static class AgentFreezing
     /// or the person's may have stood there before, so that project is reported and not asked.
     /// </remarks>
     public static async Task<IReadOnlyList<FrozenIn>?> UndoAsync(
-        BrokerDirectory directory, FreezeOutcome made, IReadOnlyList<string>? only = null, CancellationToken cancellationToken = default)
+        BrokerDirectory directory, FreezeOutcome made, IReadOnlyList<string>? only = null, IReadOnlyList<string>? silent = null,
+        CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(directory);
         ArgumentNullException.ThrowIfNull(made);
@@ -229,6 +231,7 @@ public static class AgentFreezing
         foreach (var each in mine)
         {
             if (!each.Changed
+                || silent?.Contains(each.Project, StringComparer.Ordinal) == true
                 || directory.Find(each.Project) is not { } settings
                 || !await LiftedAsync(directory, settings, each.Named ?? made.Agent, cancellationToken).ConfigureAwait(false))
             {

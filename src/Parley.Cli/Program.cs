@@ -1253,6 +1253,7 @@ if (verb == "serve" && rest.Length == 0)
             watchProcess: true,
             // The same file the node reads, so an accepted line is written where this machine's adapters look for it.
             registry: Path.GetFullPath(machineCatalogue),
+            running: () => NodeCommand.Hosted(residents),
             cancellationToken: token);
         }).ConfigureAwait(false);
     }

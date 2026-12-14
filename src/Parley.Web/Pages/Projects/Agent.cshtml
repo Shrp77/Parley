@@ -173,7 +173,7 @@ else
         else if (agent.Presence == AgentPresence.Running && !agent.OpenOutside && agent.Frozen)
         {
             @* Frozen, so its node already stops it once its turn ends, and the broker refuses a restart: neither is offered, as
-               in the terminal. Unfreeze is below. *@
+               in the terminal. Unfreeze is below, and a stuck one is unfrozen and then stopped. *@
         }
         else if (agent.Presence == AgentPresence.Running && !agent.OpenOutside)
         {

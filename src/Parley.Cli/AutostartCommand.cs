@@ -939,6 +939,37 @@ public static class AutostartCommand
         return result.ExitCode == 0 ? result.Output.Trim() : "0";
     }
 
+    /// <summary>Finds a program by name in the folders PATH names in full, and nowhere else.</summary>
+    /// <param name="name">The program, such as <c>systemctl</c>.</param>
+    /// <param name="path">The value of PATH.</param>
+    /// <returns>Its full path, or null when no such folder holds one marked as a program.</returns>
+    /// <remarks>
+    /// <b>Never the folder the command is typed in.</b> Given a bare name, .NET looks in the current folder before PATH on
+    /// Linux and macOS, so a file called <c>systemctl</c> in a repository somebody pulled would have run as the person. An
+    /// empty or relative entry of PATH means the current folder too, and is passed over.
+    /// </remarks>
+    internal static string? OnPath(string name, string? path) =>
+        (path ?? string.Empty)
+            .Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries)
+            .Where(Path.IsPathFullyQualified)
+            .Select(folder => Path.Combine(folder, name))
+            .FirstOrDefault(Runnable);
+
+    private static bool Runnable(string file)
+    {
+        try
+        {
+            return File.Exists(file)
+                && (OperatingSystem.IsWindows()
+                    || (File.GetUnixFileMode(file) & (UnixFileMode.UserExecute | UnixFileMode.GroupExecute | UnixFileMode.OtherExecute)) != 0);
+        }
+        catch (Exception unreadable) when (unreadable is IOException or UnauthorizedAccessException)
+        {
+            // A link to a file that has gone exists by its name and has no mode.
+            return false;
+        }
+    }
+
     /// <summary>Runs a supervisor's own command-line tool and collects what it said.</summary>
     /// <param name="fileName">The tool.</param>
     /// <param name="arguments">Its arguments, passed separately so nothing re-quotes them.</param>
@@ -952,10 +983,15 @@ public static class AutostartCommand
     internal static async Task<(int ExitCode, string Output)> RunAsync(
         string fileName, string[] arguments, CancellationToken cancellationToken)
     {
+        if (OnPath(fileName, Environment.GetEnvironmentVariable("PATH")) is not { } tool)
+        {
+            return (1, $"{fileName} is not on this machine's PATH");
+        }
+
         // `CreateNoWindow` for the same reason the web UI child carries it: this runs `schtasks`,
         // `launchctl` or `systemctl`, and a console program started by a parent with no console of
         // its own is given a fresh window. Brief, and a flash nobody asked for is still a flash.
-        var start = new ProcessStartInfo(fileName)
+        var start = new ProcessStartInfo(tool)
         {
             RedirectStandardOutput = true,
             RedirectStandardError = true,

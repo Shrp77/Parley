@@ -331,8 +331,8 @@ public sealed class OperatorsService : Wire.Operators.OperatorsBase
         var agent = Acted(request.Agent);
         var because = string.IsNullOrWhiteSpace(request.Because) ? "the person asked for it" : request.Because;
 
-        // SPEC.md §14: nothing starts a frozen agent, and a restart starts it again. One still finishing its turn is already
-        // being stopped by the freeze, so there is nothing a stop would add either.
+        // SPEC.md §14: nothing starts a frozen agent, and a restart starts it again. A stop is let through:
+        // the freeze waits for the turn however long it runs, and a person's stop does not (§11.1).
         if (restart && _runtime.IsFrozen(agent))
         {
             throw new RpcException(new Status(
@@ -429,7 +429,7 @@ public sealed class OperatorsService : Wire.Operators.OperatorsBase
 
         // A process a node that is gone left is not somebody's editor: said apart, so the person is told only Kill ends it
         // (review, lens 3 run 2 on 6fde4ef3).
-        var process = _runtime.RequestStop(agent, restart: false, "a person froze it") switch
+        var process = _runtime.RequestStop(agent, restart: false, "a person froze it", freeze: true) switch
         {
             StopOutcome.Sent => "stopping",
             StopOutcome.OpenOutside when _runtime.Unsupervised(agent) => "left_running",
@@ -1351,6 +1351,12 @@ public sealed class OperatorsService : Wire.Operators.OperatorsBase
         };
 
         reply.StoreProblems.AddRange(_runtime.StoreProblems);
+        reply.Hosted.AddRange(_runtime.Hosted().Select(agent => new Wire.HostedAgent
+        {
+            Name = agent.Name.Value,
+            Working = agent.Working,
+            BackgroundTasks = agent.BackgroundTasks,
+        }));
 
         return Task.FromResult(reply);
     }

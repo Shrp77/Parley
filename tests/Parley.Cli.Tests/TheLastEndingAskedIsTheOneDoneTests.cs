@@ -218,11 +218,44 @@ public sealed class TheLastEndingAskedIsTheOneDoneTests : IDisposable
         }
     }
 
-    // Starts the agent and begins a three-second turn, returning once the turn is under way.
-    private async Task<(NodeCatalogue Catalogue, AgentIdentity Identity, ConcurrentDictionary<AgentIdentity, ResidentAgent> Residents, ResidentAgent Old, Task<TurnOutcome> Turn, Said Said)>
-        HoldingATurnAsync()
+    // A freeze waits for a turn however long it runs, so without this a stuck agent somebody froze could not be ended.
+    [Fact]
+    public async Task A_stop_ends_an_agent_that_a_freeze_still_waits_for_past_its_turns_time()
     {
-        var (catalogue, identity, command) = Catalogued("docs");
+        var (catalogue, _, residents, old, turn, said) = await HoldingATurnAsync(seconds: 60, patience: TimeSpan.FromSeconds(1));
+
+        try
+        {
+            Assert.True((await turn).TimedOut);
+
+            await NodeCommand.StopAsync(
+                new Wire.StopAgent { Agent = Agent, Because = "frozen", Freeze = true }, catalogue, "alpha", residents, said.Writer, Ct);
+
+            // Past the ten seconds a node gives an agent it has told to end, so one wrongly told is gone by now.
+            await Task.Delay(TimeSpan.FromSeconds(13), Ct);
+
+            Assert.True(old.IsAlive, $"the freeze ended a working agent. The node said: {said.Text}");
+            Assert.DoesNotContain("stopped once its turn was over", said.Text, StringComparison.Ordinal);
+
+            await NodeCommand.StopAsync(
+                new Wire.StopAgent { Agent = Agent, Because = "stuck" }, catalogue, "alpha", residents, said.Writer, Ct);
+
+            await said.UntilAsync("stopped once its turn was over, as a person asked");
+
+            Assert.Equal(0, old.ResultsGiven);
+            Assert.True(residents.IsEmpty, $"something is running. The node said: {said.Text}");
+        }
+        finally
+        {
+            await DisposeAllAsync(residents);
+        }
+    }
+
+    // Starts the agent and begins a turn, returning once the turn is under way.
+    private async Task<(NodeCatalogue Catalogue, AgentIdentity Identity, ConcurrentDictionary<AgentIdentity, ResidentAgent> Residents, ResidentAgent Old, Task<TurnOutcome> Turn, Said Said)>
+        HoldingATurnAsync(int seconds = 3, TimeSpan? patience = null)
+    {
+        var (catalogue, identity, command) = Catalogued("docs", seconds);
         var residents = new ConcurrentDictionary<AgentIdentity, ResidentAgent>();
         var old = ResidentAgent.Start(
             AgentName.Create(Agent), InvocationCommand.Parse(command), _workspace, TimeProvider.System);
@@ -231,7 +264,7 @@ public sealed class TheLastEndingAskedIsTheOneDoneTests : IDisposable
         var holding = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var turn = old.TakeTurnAsync(
             "do the work",
-            TimeSpan.FromSeconds(30),
+            patience ?? TimeSpan.FromSeconds(30),
             () =>
             {
                 holding.TrySetResult();
@@ -337,16 +370,16 @@ public sealed class TheLastEndingAskedIsTheOneDoneTests : IDisposable
         }
     }
 
-    private (NodeCatalogue Catalogue, AgentIdentity Identity, string Command) Catalogued(string role)
+    private (NodeCatalogue Catalogue, AgentIdentity Identity, string Command) Catalogued(string role, int seconds = 3)
     {
         var stub = Path.Combine(_workspace, "stub.ps1");
 
-        // A turn that takes three seconds, so both endings are asked while the first is waiting for it.
+        // A turn that takes three seconds unless told otherwise, so both endings are asked while the first is waiting for it.
         File.WriteAllLines(stub,
         [
             "[Console]::Out.WriteLine('{\"type\":\"system\",\"subtype\":\"init\",\"session_id\":\"s\",\"model\":\"stub\"}'); [Console]::Out.Flush()",
             "while ($null -ne ($line = [Console]::In.ReadLine())) {",
-            "  Start-Sleep -Seconds 3",
+            $"  Start-Sleep -Seconds {seconds}",
             "  [Console]::Out.WriteLine('{\"type\":\"result\",\"subtype\":\"success\",\"is_error\":false,\"result\":\"ok\",\"num_turns\":1,\"total_cost_usd\":0,\"session_id\":\"s\",\"permission_denials\":[]}'); [Console]::Out.Flush()",
             "}",
         ]);

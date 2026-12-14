@@ -59,6 +59,7 @@ public sealed class AFreezeHoldsWhateverTheAgentWasDoingTests
         Assert.Equal(Wire.NodeCommand.CommandOneofCase.Stop, command.CommandCase);
         Assert.Equal(Orders, command.Stop.Agent);
         Assert.False(command.Stop.Restart);
+        Assert.True(command.Stop.Freeze, "the node takes it for a person's stop, which ends a turn past its time");
     }
 
     [Fact]
@@ -90,6 +91,7 @@ public sealed class AFreezeHoldsWhateverTheAgentWasDoingTests
         Assert.Equal(Wire.NodeCommand.CommandOneofCase.Stop, command.CommandCase);
         Assert.Equal(Orders, command.Stop.Agent);
         Assert.False(command.Stop.Restart);
+        Assert.True(command.Stop.Freeze, "the node takes it for a person's stop, which ends a turn past its time");
     }
 
     [Fact]
