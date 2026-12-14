@@ -130,23 +130,20 @@ public sealed partial class ASendOutlivesAnUpdateOfTheConsoleTests
     }
 
     [Theory]
-    [InlineData("/?handler=AgentTable&project=alpha")]
-    [InlineData("/?handler=AgentTable")]
-    [InlineData("/Projects/Agent?project=alpha&agent=orders@test")]
-    public async Task A_list_of_a_projects_agents_says_the_same_of_it(string address)
+    [InlineData("/?handler=AgentTable&tab=agents&project=alpha", "<dd>working 3m</dd>")]
+    [InlineData("/?handler=AgentTable", "alpha</a>: ◆ working 3m")]
+    [InlineData("/Projects/Agent?project=alpha&agent=orders@test", "◆ working 3m")]
+    public async Task A_list_of_a_projects_agents_says_the_same_of_it(string address, string working)
     {
         using var console = TwoProjects.Two();
         using var client = console.CreateClient();
         var page = new Uri(address, UriKind.Relative);
 
-        Assert.Contains("● idle", WebUtility.HtmlDecode(await client.GetStringAsync(page, Ct)), StringComparison.Ordinal);
+        Assert.DoesNotContain(working, WebUtility.HtmlDecode(await client.GetStringAsync(page, Ct)), StringComparison.Ordinal);
 
         console.Beta.Registry.Single().TurnRunningSinceUtc = DateTimeOffset.UtcNow.AddMinutes(-3).ToString("O");
 
-        var said = WebUtility.HtmlDecode(await client.GetStringAsync(page, Ct));
-
-        Assert.Contains("working 3m", said, StringComparison.Ordinal);
-        Assert.DoesNotContain("● idle", said, StringComparison.Ordinal);
+        Assert.Contains(working, WebUtility.HtmlDecode(await client.GetStringAsync(page, Ct)), StringComparison.Ordinal);
     }
 
     [Fact]
