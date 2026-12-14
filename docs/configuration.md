@@ -337,7 +337,7 @@ With no project named, it joins every project this machine's agents are in, each
 broker. Leave it running. Ctrl+C stops the node and every agent it started. An agent is also told
 to quit when you retire it. Taking an agent out of a project disconnects it from that project
 within a minute. You can also stop, restart or freeze one
-agent from the terminal or the web console; see
+agent from the terminal or the web console, or with `parley agents`; see
 [Running a deployment](operating.md#stopping-and-restarting-an-agent).
 
 **It responds and does not initiate.** A node starts agents that have something waiting: a result

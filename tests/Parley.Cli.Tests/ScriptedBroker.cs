@@ -72,6 +72,8 @@ internal sealed class ScriptedBroker : HttpMessageHandler
             {
                 Edges =
                 {
+                    // One that waits on somebody else, which is nobody's here to count.
+                    new Wire.WaitingEdge { Waiter = Rows[0].Name, WaitedOn = "person@pc", ExchangeId = 999 },
                     Enumerable.Range(1, Owed).Select(id => new Wire.WaitingEdge { Waiter = "person@pc", WaitedOn = Rows[0].Name, ExchangeId = id }),
                 },
             },

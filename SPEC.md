@@ -5080,7 +5080,7 @@ who wants a freeze to outlast it sets `keep_frozen`. **A freeze is the agent's, 
 purpose is to halt all of the agent's work so that it can be updated, and then resume it. One process serves every project the agent
 is in on its machine (§4.1.2, §11.6), and nothing from any of them may start it or give it a turn until the one unfreeze. Each broker
 keeps the freeze in its own store, so a surface freezes the agent in each project that lists it by its identifier (§4.1.1), under that
-project's name for it, and says which before the person agrees; a project it cannot reach is named, and the agent is not frozen there
+project's name for it, and says which before the person agrees (the command line, §10.2, asks for no agreement and says what was done after it); a project it cannot reach is named, and the agent is not frozen there
 until it is frozen again. An unfreeze is made the same way, in each. A sender whose message reaches a frozen agent is told
 it is frozen and that the work waits (`WAKE_OUTCOME_FROZEN`); nothing times out, and work waiting on a frozen agent is flagged
 to the person like any other waiting work (§6), the roster saying why: frozen.

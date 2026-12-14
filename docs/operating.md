@@ -489,6 +489,8 @@ choose **Stop** or **Restart**.
 - The node lets the current turn finish, for up to 20 minutes. An agent still in the same turn after
   that counts as stuck, and is ended in the middle of it. If messages reached it while it was stuck,
   each can add up to 20 minutes more.
+- Work the agent left running in the background is not waited for. It ends with the agent, at once if
+  no turn is running.
 - Then it ends the agent's process. For a restart, it starts it again, so the agent starts afresh,
   under the name this machine's Agents registry gives it now.
 - What the agent owes stays owed, and its conversations are untouched. Only what the running
@@ -1021,7 +1023,7 @@ applies the policy the broker started with, which is the only policy in the depl
 
 ### The broker's log
 
-`parley serve --log <path>` writes everything the broker says to that file, and the autostart
+`parley broker log` shows the end of it. `parley serve --log <path>` writes everything the broker says to that file, and the autostart
 entry always passes one (`parley autostart install` prints where). The broker's own diagnostic lines start
 with the time, in UTC; the banner and what the web console writes are kept as they were written. Besides the broker's own messages, the log says:
 
