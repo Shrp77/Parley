@@ -532,7 +532,7 @@ internal sealed class BrokerCommand(
                     bool Rejoining(AgentRecord a) => adrift[(name, a.Name)] is > 0 and <= Rejoin;
                     bool Refused(AgentRecord a) => asks.GetValueOrDefault((name, a.Name)).Refused >= Silent;
 
-                    var busy = registry.Where(a => Rejoining(a) || (Working(a) && (!Refused(a) || a.Turns?.RunningSince is not null))).ToList();
+                    var busy = registry.Where(a => Rejoining(a) || ((elsewhere is null ? Working(a) : Held(a)) && (!Refused(a) || a.Turns?.RunningSince is not null))).ToList();
 
                     working.AddRange(busy);
                     waiting.AddRange(busy.Select(a => elsewhere is null ? Named(a) : $"{a.Name.Value} in {name}{Background(a)}"));
@@ -620,7 +620,7 @@ internal sealed class BrokerCommand(
     {
         var key = (elsewhere.Name, agent.Name);
 
-        if (!Working(agent))
+        if (!Held(agent))
         {
             _ = asks.Remove(key);
 
@@ -652,7 +652,7 @@ internal sealed class BrokerCommand(
         {
             asks[key] = (Grace, 0);
 
-            if (first)
+            if (first || refused > 0)
             {
                 await output.WriteLineAsync(
                     $"Asked to stop once its turn is over, and not frozen, because another broker serves its project: {agent.Name.Value} in {elsewhere.Name}.")
@@ -693,6 +693,10 @@ internal sealed class BrokerCommand(
         !agent.Facilitator
         && !PersonSeat.Is(agent.Name)
         && ((agent.Status == AgentStatus.Active && agent.Connected && !agent.OpenOutside) || agent.Turns?.RunningSince is not null);
+
+    // One of another broker's project: at work for as long as a node holds it, retired there or not, since it was asked to leave.
+    private static bool Held(AgentRecord agent) =>
+        Working(agent) || (agent.Connected && !agent.OpenOutside && !agent.Facilitator && !PersonSeat.Is(agent.Name));
 
     private static bool Same(AgentRecord one, AgentRecord other) =>
         one.Identity.Known && one.Identity == other.Identity

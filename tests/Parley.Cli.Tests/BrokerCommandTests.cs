@@ -437,12 +437,16 @@ public sealed class BrokerCommandTests : IDisposable
         Assert.DoesNotContain("may be cut off", _output.ToString(), StringComparison.Ordinal);
     }
 
-    [Fact]
-    public async Task One_still_here_long_after_it_was_asked_is_asked_again()
+    [Theory]
+    [InlineData(Wire.AgentStatus.Active)]
+    [InlineData(Wire.AgentStatus.Retired)]
+    public async Task One_still_here_long_after_it_was_asked_is_asked_again(Wire.AgentStatus status)
     {
+        // Retired in that project's own console it works on here, and its broker may have forgotten the turn.
         _ = Serve("alpha").Add("orders@pc", running: false);
         var beta = Reach("beta", out var billing);
 
+        billing.Status = status;
         _onPause = () => billing.Connected = beta.Stopped.Count < 2;
 
         Assert.Equal(0, await RunAsync("stop", "--safe"));

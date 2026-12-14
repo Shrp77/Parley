@@ -5082,7 +5082,7 @@ left running (§11.7, §11.1), which nothing can stop; it names those. One look 
 frozen reads as at rest until it is up. A retired agent, which no freeze reaches, is waited for while its node
 reports a turn. An agent left running, or retired, purged or taken out of a project while it worked, has no node that reports on it, so the
 tool says that a turn of its may be cut off. The broker's process also runs this machine's agents for projects it reaches by address
-(§4.1.2), and they end with it. Each is asked to stop (§11.1), which waits for its turn, and is waited for until it has gone. It is not
+(§4.1.2), and they end with it. Each one a node holds, retired there or not, is asked to stop (§11.1), which waits for its turn, and is waited for until it has gone. It is not
 frozen, since no start of the broker that serves its project is coming to lift that; its next work, or a person, starts it again, and
 it is then asked again. That it has gone is what is waited for, and never only that no turn is reported, because a broker forgets a
 running turn when the node joins it again. Work that arrives for one between the last look and the stop can still be cut off. Where
