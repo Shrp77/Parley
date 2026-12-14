@@ -747,8 +747,9 @@ files are not kept this way, since a page cannot pick files for you again. A dra
 two weeks.
 
 A message that did not go stays at the end of the conversation, with why and the buttons *Retry* and *Edit*. *Not sent*
-means nobody has it. *May not have been sent* means the console failed while it took the message, so look for it in the
-conversation before you press *Retry*.
+means the console refused it or could not be reached. *Not sent to everybody* means some of the people you chose have it.
+*May not have been sent* means the console failed while it took the message. If the connection dropped or the console
+failed, look for your message in the conversation before you press *Retry*.
 
 **The sweep.** The broker checks the whole file location when it starts, and again whenever a
 list, fetch, removal or placement finds something wrong. This check is the sweep. It does three
