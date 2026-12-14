@@ -1489,7 +1489,7 @@ else
                     })
                     .catch(function (failure) {
                         p.state = "failed";
-                        p.label = "Not sent";
+                        p.label = failure.status >= 500 ? "May not have been sent" : "Not sent";
                         p.why = !failure.status
                             ? "This page could not reach the console. Nothing was delivered."
                             : failure.status < 500

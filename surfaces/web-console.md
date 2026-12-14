@@ -36,6 +36,8 @@ Read this before adding or changing a page, a box or a handler in the web consol
     so opening a file has one implementation. Its `file` and `inConversation` are `[FromQuery]` by design, filled by the
     page that draws the form; a link cannot submit it, because the POST needs the antiforgery token, and Open only reads
     a placed file of an allowed kind on this machine.
+- A page's own script posts through `window.parleyPost` (`_Layout.cshtml`), never `fetch` with a form: a page stays open
+  across an update of the console, and that call renews a refused form token once before it says the send failed.
 - Another device browses only what Settings allows (exchange 119): the console's folder dialog, a folder searched for
   repositories and one typed repository are held to `webUi.folderBrowsing` in `settings.json` (anywhere, only inside listed
   folders, or not at all) for any request that is not a loopback name from a loopback address with no forwarder's header

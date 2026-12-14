@@ -19,7 +19,7 @@ public static class TurnsElsewhere
     /// <summary>How long the other projects are waited for, all together: a conversation never waits on a project it is not in.</summary>
     internal static readonly TimeSpan Patience = TimeSpan.FromSeconds(1);
 
-    /// <summary>The registry, with each running turn the other projects report of an agent that owes an answer here.</summary>
+    /// <summary>The registry, with each running turn the other projects report of an agent that owes an answer in a conversation.</summary>
     /// <param name="directory">The projects and their brokers.</param>
     /// <param name="here">The project the conversation is in.</param>
     /// <param name="registry">Its registry, or null when it could not be read.</param>
@@ -35,10 +35,42 @@ public static class TurnsElsewhere
         IReadOnlyList<WaitingEdge> waiting,
         CancellationToken cancellationToken)
     {
+        ArgumentNullException.ThrowIfNull(export);
+        ArgumentNullException.ThrowIfNull(waiting);
+
+        var open = export.Exchanges
+            .Where(exchange => exchange.State == ExchangeState.Open)
+            .Select(exchange => exchange.ExchangeId)
+            .ToHashSet();
+
+        return registry is null
+            ? null
+            : await AddAsync(
+                directory, here, registry,
+                waiting.Where(edge => open.Contains(edge.ExchangeId)).Select(edge => edge.WaitedOn).ToHashSet(),
+                cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>The registry, with each running turn the other projects report of an agent that owes an answer here.</summary>
+    /// <param name="directory">The projects and their brokers.</param>
+    /// <param name="here">The project the answers are owed in.</param>
+    /// <param name="registry">Its registry.</param>
+    /// <param name="owing">Who owes an answer in it.</param>
+    /// <param name="cancellationToken">Cancels the reads.</param>
+    /// <returns>The registry, unchanged where there was nothing to find or nobody said.</returns>
+    public static async Task<IReadOnlyList<AgentRecord>> AddAsync(
+        BrokerDirectory directory,
+        ProjectSettings here,
+        IReadOnlyList<AgentRecord> registry,
+        IReadOnlySet<AgentName> owing,
+        CancellationToken cancellationToken)
+    {
         ArgumentNullException.ThrowIfNull(directory);
         ArgumentNullException.ThrowIfNull(here);
+        ArgumentNullException.ThrowIfNull(registry);
+        ArgumentNullException.ThrowIfNull(owing);
 
-        if (registry is null || Sought(registry, export, waiting).Count == 0)
+        if (!registry.Any(row => Sought(row, owing)))
         {
             return registry;
         }
@@ -55,23 +87,19 @@ public static class TurnsElsewhere
 
         cancellationToken.ThrowIfCancellationRequested();
 
-        return Merge(registry, export, waiting, [.. elsewhere.SelectMany(rows => rows)]);
+        return Merge(registry, owing, [.. elsewhere.SelectMany(rows => rows)]);
     }
 
     /// <summary>Puts the running turns of other projects' rows on this project's, where they are the same agent.</summary>
     /// <param name="registry">This project's registry.</param>
-    /// <param name="export">The conversation.</param>
-    /// <param name="waiting">This project's wait-for graph.</param>
+    /// <param name="owing">Who owes an answer in it.</param>
     /// <param name="elsewhere">Every other project's rows.</param>
     /// <returns>The registry in its own order, each row its own but for the turn.</returns>
     internal static IReadOnlyList<AgentRecord> Merge(
         IReadOnlyList<AgentRecord> registry,
-        ConversationExport export,
-        IReadOnlyList<WaitingEdge> waiting,
+        IReadOnlySet<AgentName> owing,
         IReadOnlyList<AgentRecord> elsewhere)
     {
-        var sought = Sought(registry, export, waiting);
-
         // The earliest, so the same turn reads the same at every look however the projects are ordered.
         var running = elsewhere
             .Where(row => !row.OpenOutside && row.Turns?.RunningSince is not null)
@@ -80,31 +108,20 @@ public static class TurnsElsewhere
 
         return
         [
-            .. registry.Select(row => sought.Contains(row.Name) && running.TryGetValue(WorkNow.Key(row), out var since)
+            .. registry.Select(row => Sought(row, owing) && running.TryGetValue(WorkNow.Key(row), out var since)
                 ? row with { Turns = (row.Turns ?? TurnStanding.Unreported) with { Reported = true, RunningSince = since } }
                 : row),
         ];
     }
 
-    /// <summary>Who owes an answer in this conversation and is not known to be working.</summary>
-    private static HashSet<AgentName> Sought(
-        IReadOnlyList<AgentRecord> registry, ConversationExport export, IReadOnlyList<WaitingEdge> waiting)
-    {
-        var open = export.Exchanges
-            .Where(exchange => exchange.State == ExchangeState.Open)
-            .Select(exchange => exchange.ExchangeId)
-            .ToHashSet();
-
-        var owing = waiting.Where(edge => open.Contains(edge.ExchangeId)).Select(edge => edge.WaitedOn).ToHashSet();
-
-        return
-        [
-            .. registry
-                .Where(row => owing.Contains(row.Name) && !PersonSeat.Is(row.Name) && !row.OpenOutside
-                    && row.Turns?.RunningSince is null)
-                .Select(row => row.Name),
-        ];
-    }
+    /// <summary>Whether an agent owes an answer here, is attached here, and is not known to be working.</summary>
+    /// <remarks>
+    /// Attached here, because a process that has not joined this project cannot answer it in the turn it has: it reads as its
+    /// own presence says, on every surface alike.
+    /// </remarks>
+    private static bool Sought(AgentRecord row, IReadOnlySet<AgentName> owing) =>
+        owing.Contains(row.Name) && !PersonSeat.Is(row.Name) && !row.OpenOutside
+        && row.Presence == AgentPresence.Running && row.Turns?.RunningSince is null;
 
     /// <summary>One project's registry, or nothing when it did not answer in time.</summary>
     private static async Task<IReadOnlyList<AgentRecord>> RegistryOfAsync(

@@ -5168,7 +5168,7 @@ internal sealed partial class Shell : Window
                 : Inbox.DefaultDays;
 
             var read = await BrokerDirectory.ReadAsync(async () =>
-                await Inbox.ReadAsync(new BrokerClient(_directory.ClientFor(project)), me, days, 0, DateTimeOffset.UtcNow, token)
+                await Inbox.ReadAsync(_directory, project, me, days, 0, DateTimeOffset.UtcNow, token)
                     .ConfigureAwait(false))
                 .ConfigureAwait(false);
 

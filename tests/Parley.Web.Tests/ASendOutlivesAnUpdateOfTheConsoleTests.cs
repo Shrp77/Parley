@@ -93,6 +93,26 @@ public sealed partial class ASendOutlivesAnUpdateOfTheConsoleTests
     }
 
     [Fact]
+    public async Task The_Inbox_says_the_same_of_it_and_notices_when_it_starts()
+    {
+        using var console = TwoProjects.Two();
+        using var client = console.CreateClient();
+        var flight = new Uri("/Inbox?view=flight", UriKind.Relative);
+        var digest = new Uri("/Inbox?handler=Digest", UriKind.Relative);
+
+        Assert.Contains("No turn is running, and it has not replied.", await client.GetStringAsync(flight, Ct), StringComparison.Ordinal);
+        Assert.Contains("orders@test=Idle", await client.GetStringAsync(digest, Ct), StringComparison.Ordinal);
+
+        console.Beta.Registry.Single().TurnRunningSinceUtc = DateTimeOffset.UtcNow.AddMinutes(-3).ToString("O");
+
+        var page = await client.GetStringAsync(flight, Ct);
+
+        Assert.Contains("A turn has been running since", page, StringComparison.Ordinal);
+        Assert.DoesNotContain("No turn is running, and it has not replied.", page, StringComparison.Ordinal);
+        Assert.Contains("orders@test=Working", await client.GetStringAsync(digest, Ct), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Another_project_that_does_not_answer_costs_the_conversation_nothing()
     {
         using var console = TwoProjects.Two();

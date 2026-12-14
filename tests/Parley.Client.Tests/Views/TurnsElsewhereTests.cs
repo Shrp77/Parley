@@ -1,3 +1,4 @@
+using Grpc.Net.Client;
 using Parley.Client.Views;
 using Parley.Core;
 using Xunit;
@@ -24,15 +25,19 @@ public sealed class TurnsElsewhereTests
 
     private static readonly IReadOnlyList<WaitingEdge> PersonWaitsOnBilling = [new WaitingEdge(Person, Billing, 1)];
 
-    private static AgentRecord Row(string name, TurnStanding? turns, AgentIdentity identity = default, bool outside = false) =>
+    private static readonly HashSet<AgentName> Owing = [Billing];
+
+    private static AgentRecord Row(
+        string name, TurnStanding? turns, AgentIdentity identity = default, bool outside = false,
+        AgentPresence presence = AgentPresence.Running) =>
         new(AgentName.Create(name), "mcp", AgentTier.Pull, null, null, null, true, AgentStatus.Active,
-            Presence: AgentPresence.Running, Turns: turns, OpenOutside: outside, Identity: identity);
+            Presence: presence, Turns: turns, OpenOutside: outside, Identity: identity);
 
     [Fact]
     public void A_turn_another_project_asked_for_shows_the_agent_working_here()
     {
         var rows = TurnsElsewhere.Merge(
-            [Row("billing@here", Idle, Identity)], Open, PersonWaitsOnBilling, [Row("billing@here", Busy, Identity)]);
+            [Row("billing@here", Idle, Identity)], Owing, [Row("billing@here", Busy, Identity)]);
 
         var working = Assert.Single(Activities.WorkingOn(Open, PersonWaitsOnBilling, Activities.Of(Open, PersonWaitsOnBilling, rows)));
 
@@ -43,9 +48,9 @@ public sealed class TurnsElsewhereTests
     public void It_is_the_same_agent_by_its_identity_whatever_the_other_project_calls_it()
     {
         var renamed = TurnsElsewhere.Merge(
-            [Row("billing@here", Idle, Identity)], Open, PersonWaitsOnBilling, [Row("invoices@here", Busy, Identity)]);
+            [Row("billing@here", Idle, Identity)], Owing, [Row("invoices@here", Busy, Identity)]);
         var another = TurnsElsewhere.Merge(
-            [Row("billing@here", Idle, Identity)], Open, PersonWaitsOnBilling, [Row("billing@here", Busy, AgentIdentity.Mint())]);
+            [Row("billing@here", Idle, Identity)], Owing, [Row("billing@here", Busy, AgentIdentity.Mint())]);
 
         Assert.Equal(Noon, Assert.Single(renamed).Turns!.RunningSince);
         Assert.Null(Assert.Single(another).Turns!.RunningSince);
@@ -54,7 +59,7 @@ public sealed class TurnsElsewhereTests
     [Fact]
     public void An_agent_that_owes_nothing_here_is_left_as_its_own_project_says()
     {
-        var rows = TurnsElsewhere.Merge([Row("billing@here", Idle, Identity)], Open, [], [Row("billing@here", Busy, Identity)]);
+        var rows = TurnsElsewhere.Merge([Row("billing@here", Idle, Identity)], new HashSet<AgentName>(), [Row("billing@here", Busy, Identity)]);
 
         Assert.Null(Assert.Single(rows).Turns!.RunningSince);
     }
@@ -65,21 +70,66 @@ public sealed class TurnsElsewhereTests
         var own = new TurnStanding(true, Noon.AddMinutes(5), null, false, 0);
 
         var here = TurnsElsewhere.Merge(
-            [Row("billing@here", own, Identity)], Open, PersonWaitsOnBilling, [Row("billing@here", Busy, Identity)]);
+            [Row("billing@here", own, Identity)], Owing, [Row("billing@here", Busy, Identity)]);
         var outside = TurnsElsewhere.Merge(
-            [Row("billing@here", Idle, Identity, outside: true)], Open, PersonWaitsOnBilling, [Row("billing@here", Busy, Identity)]);
+            [Row("billing@here", Idle, Identity, outside: true)], Owing, [Row("billing@here", Busy, Identity)]);
 
         Assert.Equal(Noon.AddMinutes(5), Assert.Single(here).Turns!.RunningSince);
         Assert.Null(Assert.Single(outside).Turns!.RunningSince);
     }
 
     [Fact]
+    public void An_agent_not_attached_here_is_not_said_to_be_answering_here()
+    {
+        var rows = TurnsElsewhere.Merge(
+            [Row("billing@here", Idle, Identity, presence: AgentPresence.Startable)], Owing, [Row("billing@here", Busy, Identity)]);
+
+        Assert.Null(Assert.Single(rows).Turns!.RunningSince);
+    }
+
+    [Fact]
+    public async Task A_project_that_never_answers_is_given_up_on()
+    {
+        using var hangs = new Hangs();
+        ProjectSettings[] projects =
+        [
+            new(ProjectName.Create("alpha"), "alpha.db", "http://127.0.0.1:5407", null),
+            new(ProjectName.Create("beta"), "beta.db", "http://127.0.0.1:5408", null),
+        ];
+        using var directory = new BrokerDirectory(
+            projects,
+            address => GrpcChannel.ForAddress(address, new GrpcChannelOptions { HttpHandler = hangs, DisposeHttpClient = false }));
+        AgentRecord[] registry = [Row("billing@here", Idle, Identity)];
+
+        var rows = await TurnsElsewhere
+            .AddAsync(directory, projects[0], registry, Owing, TestContext.Current.CancellationToken)
+            .WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
+
+        Assert.Equal(registry, rows);
+        Assert.True(hangs.Asked, "the other project was never asked");
+    }
+
+    [Fact]
     public void How_its_last_turn_elsewhere_ended_says_nothing_here()
     {
         var rows = TurnsElsewhere.Merge(
-            [Row("billing@here", Idle, Identity)], Open, PersonWaitsOnBilling,
+            [Row("billing@here", Idle, Identity)], Owing,
             [Row("billing@here", new TurnStanding(true, null, Noon, true, 3), Identity)]);
 
         Assert.Equal(Idle, Assert.Single(rows).Turns);
+    }
+
+    /// <summary>A broker that takes every call and never answers, until the call is cancelled.</summary>
+    private sealed class Hangs : HttpMessageHandler
+    {
+        public bool Asked { get; private set; }
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Asked = true;
+            await Task.Delay(Timeout.Infinite, cancellationToken);
+
+            throw new InvalidOperationException("Never answers.");
+        }
     }
 }

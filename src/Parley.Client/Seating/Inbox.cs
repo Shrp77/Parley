@@ -1,5 +1,6 @@
 using System.Globalization;
 using Parley.Client.Rendering;
+using Parley.Client.Views;
 using Parley.Core;
 
 namespace Parley.Client.Seating;
@@ -284,7 +285,8 @@ public static class Inbox
     public const int DefaultDays = 7;
 
     /// <summary>Reads the three views for one project.</summary>
-    /// <param name="broker">The project's broker.</param>
+    /// <param name="directory">The projects and their brokers.</param>
+    /// <param name="project">The project.</param>
     /// <param name="me">The person's seat in it.</param>
     /// <param name="days">How many days the closed window covers.</param>
     /// <param name="older">Which window: 0 for the latest.</param>
@@ -292,14 +294,18 @@ public static class Inbox
     /// <param name="cancellationToken">Cancels the reads.</param>
     /// <returns>The reading.</returns>
     public static async Task<InboxReading> ReadAsync(
-        BrokerClient broker,
+        BrokerDirectory directory,
+        ProjectSettings project,
         AgentName me,
         int days,
         int older,
         DateTimeOffset nowUtc,
         CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(broker);
+        ArgumentNullException.ThrowIfNull(directory);
+        ArgumentNullException.ThrowIfNull(project);
+
+        var broker = new BrokerClient(directory.ClientFor(project));
 
         days = days is >= 1 and <= 365 ? days : DefaultDays;
         // At most a century back: a window count from a hand-typed address must not move the clock past its range, and
@@ -337,9 +343,13 @@ public static class Inbox
 
         var exports = await SummaryExports.ReadAsync(broker, wanted, cancellationToken).ConfigureAwait(false);
 
-        var inFlight = edges.Any(edge => edge.Waiter == me && edge.WaitedOn != me);
-        var registry = inFlight ? await broker.RegistryAsync(cancellationToken).ConfigureAwait(false) : [];
-        var flags = inFlight ? (await broker.FlagsAsync(cancellationToken).ConfigureAwait(false)).Exchanges : [];
+        var owing = edges.Where(edge => edge.Waiter == me && edge.WaitedOn != me).Select(edge => edge.WaitedOn).ToHashSet();
+        var registry = owing.Count > 0
+            ? await TurnsElsewhere.AddAsync(
+                directory, project, await broker.RegistryAsync(cancellationToken).ConfigureAwait(false), owing, cancellationToken)
+                .ConfigureAwait(false)
+            : [];
+        var flags = owing.Count > 0 ? (await broker.FlagsAsync(cancellationToken).ConfigureAwait(false)).Exchanges : [];
 
         return Build(me, edges, exports, registry, flags, days, older, from, until);
     }
