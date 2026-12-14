@@ -1,0 +1,114 @@
+using System.Net;
+using System.Net.Http.Headers;
+using Google.Protobuf;
+using Wire = Parley.Transport;
+
+namespace Parley.Cli.Tests;
+
+/// <summary>One project's broker, scripted over gRPC, for the commands that read and act across projects.</summary>
+internal sealed class ScriptedBroker : HttpMessageHandler
+{
+    public Func<bool> Answering { get; init; } = () => true;
+
+    public List<string> Asked { get; } = [];
+
+    public int Owed { get; set; }
+
+    public List<Wire.RegistryRow> Rows { get; } = [];
+
+    public List<string> Frozen { get; } = [];
+
+    public List<string> Unfrozen { get; } = [];
+
+    public bool KeptFrozen { get; private set; }
+
+    public bool Down { get; set; }
+
+    public bool ByHand { get; set; }
+
+    public string Process { get; set; } = "stopping";
+
+    public Wire.RegistryRow Add(string agent, bool running, bool frozen = false, string identity = "")
+    {
+        var row = new Wire.RegistryRow
+        {
+            Name = agent,
+            Adapter = "claude-code",
+            Tier = Wire.AgentTier.Full,
+            Status = Wire.AgentStatus.Active,
+            Connected = running,
+            Presence = running ? Wire.AgentPresence.Running : Wire.AgentPresence.Startable,
+            Identity = identity,
+            FrozenUtc = frozen ? "2026-12-13T09:00:00.0000000Z" : string.Empty,
+        };
+
+        Rows.Add(row);
+
+        return row;
+    }
+
+    protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    {
+        if (Down || !(Answering() || ByHand))
+        {
+            throw new HttpRequestException("Nothing is listening.");
+        }
+
+        var body = await request.Content!.ReadAsByteArrayAsync(cancellationToken);
+        var payload = body[5..];
+
+        IMessage reply = request.RequestUri!.AbsolutePath.Split('/')[^1] switch
+        {
+            "Implements" => new Wire.ImplementsReply { ProtocolVersion = "0.26", BrokerVersion = "0.0.0" },
+            "DescribeRegistry" => new Wire.RegistryReply { Rows = { Rows } },
+            "Freeze" => Freeze(Wire.FreezeRequest.Parser.ParseFrom(payload)),
+            "Waiting" => new Wire.Notice { ExchangesOwed = Owed },
+            "Start" => Ask("start", Wire.StartRequest.Parser.ParseFrom(payload).Agent),
+            "Stop" => Ask("stop", Wire.StopRequest.Parser.ParseFrom(payload).Agent),
+            "Restart" => Ask("restart", Wire.StopRequest.Parser.ParseFrom(payload).Agent),
+            "Unfreeze" => Unfreeze(Wire.AgentRequest.Parser.ParseFrom(payload)),
+            var other => throw new InvalidOperationException($"{other} is not something this command asks."),
+        };
+
+        var message = reply.ToByteArray();
+        var content = new ByteArrayContent(
+            [0, .. BitConverter.GetBytes(IPAddress.HostToNetworkOrder(message.Length)), .. message]);
+        content.Headers.ContentType = new MediaTypeHeaderValue("application/grpc");
+
+        var response = new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Version = HttpVersion.Version20,
+            RequestMessage = request,
+            Content = content,
+        };
+        response.TrailingHeaders.Add("grpc-status", "0");
+
+        return response;
+    }
+
+    private Wire.DidItReply Ask(string act, string agent)
+    {
+        Asked.Add($"{act} {agent}");
+
+        return new Wire.DidItReply { Changed = true };
+    }
+
+    private Wire.FreezeReply Freeze(Wire.FreezeRequest asked)
+    {
+        var row = Rows.Single(r => r.Name == asked.Agent);
+        var changed = row.FrozenUtc.Length == 0;
+        row.FrozenUtc = "2026-12-13T09:00:00.0000000Z";
+        Frozen.Add(asked.Agent);
+        KeptFrozen |= asked.KeepFrozen;
+
+        return new Wire.FreezeReply { Changed = changed, Process = Process };
+    }
+
+    private Wire.DidItReply Unfreeze(Wire.AgentRequest asked)
+    {
+        Rows.Single(r => r.Name == asked.Agent).FrozenUtc = string.Empty;
+        Unfrozen.Add(asked.Agent);
+
+        return new Wire.DidItReply { Changed = true };
+    }
+}
