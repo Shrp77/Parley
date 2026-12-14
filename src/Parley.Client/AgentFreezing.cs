@@ -229,7 +229,15 @@ public static class AgentFreezing
 
         foreach (var (name, named) in served.Serving)
         {
-            var broker = new BrokerClient(directory.ClientFor(directory.Find(name)!));
+            // Read again since it was listed, and a directory that follows the disk may not find it in the instant its file is replaced.
+            if (directory.Find(name) is not { } settings)
+            {
+                results.Add(new FrozenIn(name, false, null, "Its project could not be read just now.", named));
+
+                continue;
+            }
+
+            var broker = new BrokerClient(directory.ClientFor(settings));
 
             // Under this project's own name for it: a broker knows the agent by nothing else.
             var done = await BrokerDirectory.ReadAsync(async () => freeze
