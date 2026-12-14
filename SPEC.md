@@ -5079,8 +5079,8 @@ broker may first freeze, without `keep_frozen`, every active agent not already f
 shows, for several looks in a row, none that a node holds still attached or in a turn, so that no turn is cut short and the next start lifts the freezes and
 pays what they put off. It waits without a limit, says whom it waits for, and does not wait for an agent open outside Parley or
 left running (§11.7, §11.1), which nothing can stop; it names those. One look is not enough: an agent already being started when it was
-frozen reads as at rest until it is up. A retired agent, which no freeze reaches, is waited for while its node
-reports a turn. An agent left running, or retired, purged or taken out of a project while it worked, has no node that reports on it, so the
+frozen reads as at rest until it is up. A retired agent, which no freeze reaches, is asked to stop (§11.1) and waited for until it
+has gone. An agent left running, or retired, purged or taken out of a project while it worked, has no node that reports on it, so the
 tool says that a turn of its may be cut off. The broker's process also runs this machine's agents for projects it reaches by address
 (§4.1.2), and they end with it. Each one a node holds, retired there or not, is asked to stop (§11.1), which waits for its turn, and is waited for until it has gone. It is not
 frozen, since no start of the broker that serves its project is coming to lift that; its next work, or a person, starts it again, and

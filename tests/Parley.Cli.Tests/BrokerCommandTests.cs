@@ -204,10 +204,11 @@ public sealed class BrokerCommandTests : IDisposable
     }
 
     [Fact]
-    public async Task A_retired_agent_is_waited_for_while_its_turn_lasts_and_not_after()
+    public async Task A_retired_agent_is_asked_to_stop_and_waited_for_until_it_has_gone()
     {
-        // Retiring does not end a turn, and nothing freezes it, so it stays attached when the turn is over.
-        var row = Serve("alpha").Add("orders@pc", running: true);
+        // Retiring does not end a turn, and nothing freezes it. Its node then joins again and the broker forgets the turn.
+        var alpha = Serve("alpha");
+        var row = alpha.Add("orders@pc", running: true);
         row.Status = Wire.AgentStatus.Retired;
         row.TurnsReported = true;
         row.TurnRunningSinceUtc = "2026-12-13T09:00:00.0000000Z";
@@ -221,11 +222,14 @@ public sealed class BrokerCommandTests : IDisposable
                 return;
             }
 
-            row.TurnRunningSinceUtc = ++looks < 4 ? row.TurnRunningSinceUtc : string.Empty;
+            row.TurnRunningSinceUtc = ++looks < 2 ? row.TurnRunningSinceUtc : string.Empty;
+            row.Connected = looks < 4;
         };
 
         Assert.Equal(0, await RunAsync("stop", "--safe"));
         Assert.Equal(4 + BrokerCommand.Quiet - 1, looks);
+        Assert.Equal(["orders@pc"], alpha.Stopped);
+        Assert.Empty(alpha.Frozen);
         Assert.Contains("orders@pc (retired)", _output.ToString(), StringComparison.Ordinal);
     }
 
@@ -386,8 +390,10 @@ public sealed class BrokerCommandTests : IDisposable
         Assert.Equal(["stop"], _entry.Acts);
     }
 
-    [Fact]
-    public async Task One_withdrawn_while_it_works_for_another_broker_is_still_waited_for_then_named()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task One_withdrawn_while_it_works_for_another_broker_is_still_waited_for_then_named(bool seenLeft)
     {
         _ = Serve("alpha").Add("orders@pc", running: false);
         _ = Reach("beta", out var billing);
@@ -398,7 +404,10 @@ public sealed class BrokerCommandTests : IDisposable
             // Its project leaves the registry at once; its node then joins again without it, and reports on it no more.
             _reached.Clear();
             _unread.Add("beta");
-            billing.OpenOutside = billing.Unsupervised = ++looks > 3;
+            // Its adapter, which reads the registry too, leaves by itself, at times before a look has seen it without its node.
+            looks++;
+            billing.OpenOutside = billing.Unsupervised = seenLeft && looks > 3;
+            billing.Connected = looks < (seenLeft ? 8 : 4);
         };
 
         Assert.Equal(0, await RunAsync("stop", "--safe"));

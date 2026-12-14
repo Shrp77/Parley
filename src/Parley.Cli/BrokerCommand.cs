@@ -513,12 +513,18 @@ internal sealed class BrokerCommand(
                         // One no node reports on is named whoever it is: an agent withdrawn while it worked is in no registry here.
                         registry = [.. registry.Where(a => string.Equals(a.Name.Machine, NodeCatalogue.Machine, StringComparison.Ordinal)
                             && (elsewhere.Agents.ContainsKey(a.Identity) || a.Unsupervised))];
-
-                        foreach (var agent in registry)
-                        {
-                            await LeaveAsync(directory, elsewhere, agent, asked, asks, cancellationToken).ConfigureAwait(false);
-                        }
                     }
+
+                    // Whoever the freeze did not reach: one of another broker's project, and a retired one of any.
+                    foreach (var agent in registry.Where(a => elsewhere is not null || a.Status != AgentStatus.Active))
+                    {
+                        await LeaveAsync(directory, project!, name, elsewhere is not null, agent, asked, asks, cancellationToken).ConfigureAwait(false);
+                    }
+
+                    // Taken out of that project here since: its node will not be back for it, and its adapter leaves by itself,
+                    // in the middle of a turn or not.
+                    bool Withdrawn(AgentRecord a) => elsewhere is not null && now is { Problem: null } current
+                        && !current.Reached.Any(r => string.Equals(r.Name, name, StringComparison.Ordinal) && r.Agents.ContainsKey(a.Identity));
 
                     // One that cannot be asked to stop stays attached at rest for ever, so it is waited for only while a turn is seen.
                     // One left by its node may be one whose node is joining that broker again, which it tries at most half a minute apart.
@@ -529,10 +535,10 @@ internal sealed class BrokerCommand(
                         adrift[(name, agent.Name)] = Adrift(agent) ? adrift.GetValueOrDefault((name, agent.Name)) + 1 : 0;
                     }
 
-                    bool Rejoining(AgentRecord a) => adrift[(name, a.Name)] is > 0 and <= Rejoin;
+                    bool Rejoining(AgentRecord a) => adrift[(name, a.Name)] is > 0 and <= Rejoin && !Withdrawn(a);
                     bool Refused(AgentRecord a) => asks.GetValueOrDefault((name, a.Name)).Refused >= Silent;
 
-                    var busy = registry.Where(a => Rejoining(a) || ((elsewhere is null ? Working(a) : Held(a)) && (!Refused(a) || a.Turns?.RunningSince is not null))).ToList();
+                    var busy = registry.Where(a => Rejoining(a) || (Working(a) && (!Refused(a) || a.Turns?.RunningSince is not null))).ToList();
 
                     working.AddRange(busy);
                     waiting.AddRange(busy.Select(a => elsewhere is null ? Named(a) : $"{a.Name.Value} in {name}{Background(a)}"));
@@ -542,9 +548,10 @@ internal sealed class BrokerCommand(
                         .Where(a => elsewhere is null && a.Connected && a.OpenOutside && !a.Unsupervised && !Working(a) && told.Add((name, a.Name.Value, true)))
                         .Select(a => a.Name.Value));
 
-                    // Purged while it worked: its row is gone and its process is not.
+                    // Purged while it worked: its row is gone and its process is not. Or withdrawn, and gone from that broker since.
                     unseen.AddRange(held.GetValueOrDefault(name, [])
-                        .Where(was => !registry.Any(a => a.Name == was.Name || Same(a, was)))
+                        .Where(was => !registry.Any(a => a.Name == was.Name || Same(a, was))
+                            || (Withdrawn(was) && !busy.Any(a => a.Name == was.Name)))
                         .Select(was => (name, was)));
                     held[name] = busy;
                 }
@@ -608,19 +615,21 @@ internal sealed class BrokerCommand(
         }
     }
 
-    // Asks an agent of another broker's project to stop once its turn is over, and again after a while if it is still here: a node
+    // Asks an agent the freeze did not reach to stop once its turn is over, and again after a while if it is still here: a node
     // whose connection was lost while it waited for the turn may have forgotten, and work that arrived may have started it again.
     private async Task LeaveAsync(
         BrokerDirectory directory,
-        ReachedProject elsewhere,
+        ProjectSettings project,
+        string called,
+        bool elsewhere,
         AgentRecord agent,
         HashSet<(string Project, AgentName Agent)> asked,
         Dictionary<(string Project, AgentName Agent), (int Wait, int Refused)> asks,
         CancellationToken cancellationToken)
     {
-        var key = (elsewhere.Name, agent.Name);
+        var key = (called, agent.Name);
 
-        if (!Held(agent))
+        if (!Working(agent))
         {
             _ = asks.Remove(key);
 
@@ -637,14 +646,16 @@ internal sealed class BrokerCommand(
             return;
         }
 
-        // Before the call, so that one given up part-way is told of too: the broker may have passed it on.
-        var first = asked.Add(key);
+        // Before the call, so that one given up part-way is told of too: the broker may have passed it on. Nothing starts a
+        // retired one again, so there is nothing to tell of it.
+        var first = !asks.ContainsKey(key);
+        var added = agent.Status == AgentStatus.Active && asked.Add(key);
 
         using var patience = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         patience.CancelAfter(Patience);
 
         var stopped = await BrokerDirectory.ReadAsync(async () =>
-            await new BrokerClient(directory.ClientFor(elsewhere.Project))
+            await new BrokerClient(directory.ClientFor(project))
                 .StopAsync(agent.Name, "the broker on its machine is being stopped", patience.Token).ConfigureAwait(false))
             .ConfigureAwait(false);
 
@@ -655,7 +666,9 @@ internal sealed class BrokerCommand(
             if (first || refused > 0)
             {
                 await output.WriteLineAsync(
-                    $"Asked to stop once its turn is over, and not frozen, because another broker serves its project: {agent.Name.Value} in {elsewhere.Name}.")
+                    elsewhere
+                        ? $"Asked to stop once its turn is over, and not frozen, because another broker serves its project: {agent.Name.Value} in {called}."
+                        : $"Asked to stop once its turn is over, because a retired agent is not frozen: {agent.Name.Value} in {called}.")
                     .ConfigureAwait(false);
             }
 
@@ -664,7 +677,7 @@ internal sealed class BrokerCommand(
 
         asks[key] = (0, refused + 1);
 
-        if (first && stopped.Reachable)
+        if (added && stopped.Reachable)
         {
             _ = asked.Remove(key);
         }
@@ -687,16 +700,12 @@ internal sealed class BrokerCommand(
         : null;
 
     // Attached and held by a node, or in a turn its node reports. One open outside Parley, or left by a node that is gone, is
-    // held by nothing that could end it. A retired one is waited for only while its turn lasts: nothing froze it, so nothing has
-    // asked it to leave, and at rest it would be waited for without end.
+    // held by nothing that could end it. Retired or not: a broker forgets a turn when the node joins it again, so only its going
+    // says that it is over, and each was asked to leave, by the freeze or by LeaveAsync.
     private static bool Working(AgentRecord agent) =>
         !agent.Facilitator
         && !PersonSeat.Is(agent.Name)
-        && ((agent.Status == AgentStatus.Active && agent.Connected && !agent.OpenOutside) || agent.Turns?.RunningSince is not null);
-
-    // One of another broker's project: at work for as long as a node holds it, retired there or not, since it was asked to leave.
-    private static bool Held(AgentRecord agent) =>
-        Working(agent) || (agent.Connected && !agent.OpenOutside && !agent.Facilitator && !PersonSeat.Is(agent.Name));
+        && ((agent.Connected && !agent.OpenOutside) || agent.Turns?.RunningSince is not null);
 
     private static bool Same(AgentRecord one, AgentRecord other) =>
         one.Identity.Known && one.Identity == other.Identity

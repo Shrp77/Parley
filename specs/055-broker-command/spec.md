@@ -15,7 +15,7 @@ which also has the start and stop capabilities". It follows #55, which described
   answering that the entry did not start is named and left alone. With no entry, it says how to get one.
 - **FR-002** Safe freezes every agent in every project the entry serves, with an ordinary freeze, then waits until no agent a
   node holds is attached or in a turn for ten looks in a row, since one being started reads as at rest until it is up. There is
-  no time limit. A retired agent whose node still reports a turn is waited for too. It says whom it waits for, once per change.
+  no time limit. A retired agent a node still holds is asked to stop and waited for too. It says whom it waits for, once per change.
 - **FR-003** An agent open outside Parley, or left running by a node that is gone, is named and not waited for.
   So is one retired, purged or taken out of a project while it worked, since its node reports on it no more; the command says a turn of
   its may be cut off. Having the node go on reporting it is a follow-up.
