@@ -86,7 +86,8 @@ folder:
 }
 ```
 
-Then restart the broker, or the web UI, so the console reads it. When it starts, it says which
+Then restart the broker (`parley broker restart --safe`), or the web UI if you started it yourself, so the
+console reads it. When it starts, it says which
 names it also answers to.
 
 - **Write each name out in full.** A wildcard such as `*.ts.net`, an IP address or a port is left

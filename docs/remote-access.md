@@ -131,9 +131,15 @@ comma between the parts.
 Write the name out in full, as you found it in step 3. Parley leaves out anything else: no
 `https://` in front, no port, no `*` wildcard and no IP address.
 
-**Then restart Parley's broker, so the console reads the file.** The easiest way is to log out of
-the computer and back in. On Windows you can instead open Task Scheduler, find the task called
-**parley-broker**, choose **End**, then **Run**.
+**Then restart Parley's broker, so the console reads the file.** On the computer that runs Parley,
+open a terminal window, type this, and press Enter:
+
+```
+parley broker restart --safe
+```
+
+It lets every agent finish what it is doing first, so it may take a while. It tells you who it is
+waiting for, and says when the broker is running again.
 
 When the broker starts, its log, `parley-broker.log` in the same folder as `settings.json`, says
 which names the console now answers to:

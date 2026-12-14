@@ -5076,9 +5076,10 @@ to the person like any other waiting work (§6), the roster saying why: frozen.
 broker may first freeze, without `keep_frozen`, every active agent not already frozen in every project that broker serves, and wait until `registry()`
 shows none that a node holds still attached or in a turn, so that no turn is cut short and the next start lifts the freezes and
 pays what they put off. It waits without a limit, says whom it waits for, and does not wait for an agent open outside Parley or
-left running (§11.7, §11.1), which nothing can stop; it names those. A person who gives up, a project that does not answer (during
+left running (§11.7, §11.1), which nothing can stop; it names those it finds when the wait begins. A person who gives up, a project that does not answer (during
 the wait, one that goes on not answering) and a broker that does not stop each end it with what it froze unfrozen wherever a
-broker answers, and what the person had frozen before left as it was. A project another broker serves goes on running and is
+broker answers, and what the person had frozen before left as it was: an agent the person had frozen in any project stays
+frozen in all of them, and is named, since an unfreeze reaches every one. A project another broker serves goes on running and is
 named, and what was frozen there is unfrozen, since no start of that broker is coming. It is the
 person's alone: an agent a node started is refused, since the broker being stopped is what holds it. No operation of the broker's
 does this, because a broker cannot start itself again.
