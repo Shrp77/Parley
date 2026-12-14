@@ -20,6 +20,7 @@ public sealed class BrokerCommandTests : IDisposable
     private readonly CancellationTokenSource _ctrlC = new();
     private readonly HashSet<string> _unread = new(StringComparer.Ordinal);
     private Action _onPause = () => { };
+    private Action _onLook = () => { };
 
     private ScriptedBroker Serve(string project)
     {
@@ -35,8 +36,15 @@ public sealed class BrokerCommandTests : IDisposable
         new BrokerCommand(
             _entry,
             () => new BrokerDirectory(
-                [.. _brokers.Keys.Where(name => !_unread.Contains(name))
-                    .Select(name => new ProjectSettings(ProjectName.Create(name), name + ".db", "http://" + name, null))],
+                () =>
+                {
+                    _onLook();
+
+                    return new ProjectsRead(
+                        [.. _brokers.Keys.Where(name => !_unread.Contains(name))
+                            .Select(name => new ProjectSettings(ProjectName.Create(name), name + ".db", "http://" + name, null))],
+                        null);
+                },
                 address => GrpcChannel.ForAddress(address, new GrpcChannelOptions
                 {
                     HttpHandler = _brokers[new Uri(address).Host],
@@ -132,6 +140,26 @@ public sealed class BrokerCommandTests : IDisposable
 
         Assert.Equal(0, await RunAsync("stop", "--safe"));
         Assert.Equal(5, looks);
+    }
+
+    [Theory]
+    [InlineData(2)]
+    [InlineData(3)]
+    [InlineData(4)]
+    [InlineData(5)]
+    public async Task A_project_missing_at_any_read_of_the_freeze_never_leaves_an_agent_frozen_for_nothing(int missing)
+    {
+        var alpha = Serve("alpha");
+        _ = alpha.Add("orders@pc", running: true);
+        var reads = 0;
+
+        _onLook = () => _ = ++reads == missing ? _unread.Add("alpha") : _unread.Remove("alpha");
+        _onPause = () => alpha.Rows[0].Connected = false;
+
+        var exit = await RunAsync("stop", "--safe");
+
+        Assert.Equal(exit == 0 ? ["stop"] : [], _entry.Acts);
+        Assert.True(exit == 0 || alpha.Frozen.Count == alpha.Unfrozen.Count);
     }
 
     [Fact]

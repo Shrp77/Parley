@@ -11,4 +11,4 @@
 **Why a command and not a script alone:** freezing and knowing who is in a turn are the broker's operations, over gRPC.
 
 **Constitution:** nothing times out (the wait has no limit); no agent has authority (FR-006); no new broker operation and no
-schema or wire change. Version 0.70.17.
+schema or wire change. Version 0.70.19.
