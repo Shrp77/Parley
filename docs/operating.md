@@ -27,7 +27,7 @@ line when it does, or when it gives up. If it says *Web UI: did not start* becau
 the address, the console is not running: close that program, or give the console another address. For
 the broker the logon task runs, that is `parley autostart install --web-ui <address>` (add `--hidden` if
 the entry had it; `parley autostart status` shows it), and the new address takes effect when the broker
-next starts: stop and start the logon task, or log off and on. For one you start yourself, it is
+next starts: run `parley broker restart --safe`, or log off and on. For one you start yourself, it is
 `parley serve --with-web-ui --web-ui <address>`. The broker and the terminal keep working either way.
 
 ## Your seat
