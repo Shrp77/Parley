@@ -22,11 +22,63 @@ namespace Parley.Web.Pages.Conversations;
 /// <param name="directory">The projects and their brokers.</param>
 /// <param name="seats">The seats this console is holding, for the composer's voice.</param>
 /// <param name="notices">What the console tells the person, which the bell lists.</param>
+/// <param name="starts">When the person last asked for each agent to start from here.</param>
 [RequestSizeLimit(Parley.Web.Pages.Projects.FilesModel.PlaceLimitBytes)]
 [RequestFormLimits(MultipartBodyLengthLimit = Parley.Web.Pages.Projects.FilesModel.PlaceLimitBytes)]
-public sealed class DetailModel(BrokerDirectory directory, SeatBook seats, Parley.Web.Notifications.NotificationLog notices) : PageModel
+public sealed class DetailModel(BrokerDirectory directory, SeatBook seats, Parley.Web.Notifications.NotificationLog notices, StartsAsked starts) : PageModel
 {
     /// <summary>The header a send's answer carries: <c>all</c>, <c>some</c> or <c>none</c> of the recipients took the words.</summary>
+    /// <summary>Asks for an agent that stopped owing an answer here to start, in one press (feature 059).</summary>
+    /// <param name="agent">The agent the notice names.</param>
+    /// <param name="followed">Whether the page's script asked, which reads the conversation itself afterwards.</param>
+    /// <returns>Nothing for the script; the page otherwise.</returns>
+    /// <remarks>
+    /// <b>Decided again here</b>, from the same reading the notice was drawn from: a page open since before somebody froze the agent, or
+    /// since before it began to work, asks for nothing. What became of it is said by the notice, and kept in the bell.
+    /// </remarks>
+    public async Task<IActionResult> OnPostStartAsync([FromForm] string? agent, [FromForm] bool followed = false)
+    {
+        if (directory.Find(Project) is not { } project || string.IsNullOrWhiteSpace(Id))
+        {
+            return RedirectToPage("/Index");
+        }
+
+        await ReadAsync(project, Id).ConfigureAwait(false);
+
+        var resting = NotWorkingNow.FirstOrDefault(entry => entry.Who.Agent.Value == agent);
+
+        if (resting is { Starting: null, Who: { Start: { } at } who }
+            && directory.Find(at.Project) is { } asks
+            && starts.TryBegin(project.Name.Value, who.Agent))
+        {
+            var asked = await BrokerDirectory.ReadAsync(async () =>
+                await new BrokerClient(directory.ClientFor(asks))
+                    .StartAsync(AgentName.Create(at.Name), "a person started it from a conversation in the web UI", HttpContext.RequestAborted)
+                    .ConfigureAwait(false)).ConfigureAwait(false);
+
+            if (!asked.Value)
+            {
+                starts.Refuse(project.Name.Value, who.Agent);
+            }
+
+            notices.Add(
+                project.Name.Value,
+                Id,
+                who.Agent.Value,
+                asked.Value ? "It was asked to start." : asked.Problem ?? "It was not asked to start: no node on its machine can start it.",
+                asked.Value);
+        }
+
+        if (followed)
+        {
+            return new NoContentResult();
+        }
+
+        await OnGetAsync().ConfigureAwait(false);
+
+        return Page();
+    }
+
     /// <remarks>
     /// <b>A send shows as sending until it lands</b> (owner, exchange 139). The page's script posts the composer with
     /// <c>fetch</c> and reads this, never the page's words, to know whether the pending message has landed or did not go.
@@ -225,6 +277,10 @@ public sealed class DetailModel(BrokerDirectory directory, SeatBook seats, Parle
 
     /// <summary>Who owes an answer here and has a turn running, drawn at the end of the transcript until the answer comes.</summary>
     public IReadOnlyList<WorkingHere> WorkingNow { get; private set; } = [];
+
+    /// <summary>Who read the person's message here, owes the answer and is not working, drawn last until the answer comes
+    /// (feature 059).</summary>
+    public IReadOnlyList<RestingHere> NotWorkingNow { get; private set; } = [];
 
     /// <summary>When an agent's turn started and how long it has run, on the reader's clock.</summary>
     /// <param name="working">The agent.</param>
@@ -1130,12 +1186,25 @@ public sealed class DetailModel(BrokerDirectory directory, SeatBook seats, Parle
 
             // A turn another project asked for is reported there alone, so the others are asked before the page shows an
             // agent doing nothing (exchange #225).
-            var rows = roll.Value is { } rolled
-                ? await TurnsElsewhere.AddAsync(directory, project, rolled, HttpContext.RequestAborted).ConfigureAwait(false)
+            var edges = waiting.Value ?? [];
+            var me = PersonSeat.On(project.Name);
+            var everywhere = roll.Value is { } rolled && NotWorkingHere.Possible(read.Value, edges, me)
+                ? await TurnsElsewhere.ReadAsync(directory, project, rolled, HttpContext.RequestAborted).ConfigureAwait(false)
                 : null;
+            var rows = everywhere?.Rows ?? (roll.Value is { } own
+                ? await TurnsElsewhere.AddAsync(directory, project, own, HttpContext.RequestAborted).ConfigureAwait(false)
+                : null);
 
-            ParticipantActivity = Activities.Of(read.Value, waiting.Value ?? [], rows);
-            WorkingNow = Activities.WorkingOn(read.Value, waiting.Value ?? [], ParticipantActivity);
+            ParticipantActivity = Activities.Of(read.Value, edges, rows);
+            WorkingNow = Activities.WorkingOn(read.Value, edges, ParticipantActivity);
+            NotWorkingNow = everywhere is null
+                ? []
+                : [.. NotWorkingHere.Of(read.Value, edges, me, project.Name.Value, everywhere, DateTimeOffset.UtcNow).Select(who =>
+                {
+                    var (starting, failed) = starts.Of(project.Name.Value, who.Agent, who.LastTurn);
+
+                    return new RestingHere(who, starting, failed);
+                })];
             WaitingOnYou = Parley.Client.Seating.WaitingOnYou.From(
                 read.Value, waiting.Value ?? [], PersonSeat.On(project.Name));
         }

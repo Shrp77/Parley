@@ -103,7 +103,12 @@ public sealed partial class ASendShowsAsSendingTests
         Assert.Contains("data-asking=\"Sending your question to orders. This item leaves Waiting on you once it has gone.\"", form, StringComparison.Ordinal);
         Assert.Contains("data-closing=\"Sending your result to orders. This item leaves Waiting on you once it has gone.\"", form, StringComparison.Ordinal);
         Assert.Matches("""<p class="ob-status ob-failed" role="status" data-not-sent hidden>""", form);
-        Assert.Contains("Your words are still here; send again when you are ready.", form, StringComparison.Ordinal);
+        Assert.Contains("<strong data-not-sent-label>Not sent:</strong>", form, StringComparison.Ordinal);
+        Assert.Contains("Your words are still here<span data-again>; send again when you are ready</span>.", form, StringComparison.Ordinal);
+
+        // A console that failed may have sent it, so the box says neither "Not sent" nor "send again" (feature 059).
+        Assert.Contains("uncertain ? \"May not have been sent:\" : \"Not sent:\"", page, StringComparison.Ordinal);
+        Assert.Contains("failure.status >= 500);", page, StringComparison.Ordinal);
         Assert.Matches("""<span class="ob-busy" hidden><span class="sending-spin" aria-hidden="true"></span> Sending…</span>""", form);
         Assert.Matches("""<span class="ob-busy" hidden><span class="sending-spin" aria-hidden="true"></span> Closing…</span>""", form);
 

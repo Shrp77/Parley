@@ -773,6 +773,19 @@ li.turn.in-thread { margin-left: 2.75rem; padding-left: 0.75rem; border-left: 2p
 .turn.working .bubble { opacity: 0.75; border-style: dashed; }
 .turn.working .arrow { font-style: italic; }
 
+/* An agent that read the person's message and stopped (feature 059). Told from a message and from a working agent by its words and
+   shape: a hollow badge, a solid outline, no coloured edge. Nothing is lost, so nothing is red. */
+li.turn.notworking { align-items: flex-start; }
+.notworking .who { background: transparent; color: var(--md-sys-color-on-surface-variant); border: 2px solid var(--md-sys-color-outline); box-sizing: border-box; }
+.nw-tile { flex: 1 1 auto; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem 1rem; padding: 0.75rem 0.95rem; border: 1px solid var(--md-sys-color-outline); border-radius: var(--md-sys-shape-corner-medium); background: var(--md-sys-color-surface-container-lowest); }
+.nw-icon { flex: 0 0 auto; width: 1.5rem; height: 1.5rem; color: var(--md-sys-color-on-surface); }
+.nw-text { flex: 1 1 16rem; min-width: 0; display: flex; gap: 0.7rem; }
+.nw-text p { margin: 0; }
+.nw-head { font-size: 1rem; line-height: 1.5rem; color: var(--md-sys-color-on-surface); font-weight: 650; overflow-wrap: anywhere; }
+.nw-text .nw-why { margin-top: 0.1rem; font-size: 0.9rem; line-height: 1.35rem; color: var(--md-sys-color-on-surface-variant); }
+.nw-tile button, .pg-outside button { flex: 0 0 auto; min-height: 2.5rem; margin: 0; }
+.nw-tile button[aria-disabled="true"] { cursor: default; background: transparent; color: var(--md-sys-color-on-surface-variant); box-shadow: none; }
+
 .because, .field {
     margin: 0.45rem 0 0;
     font-size: 0.86rem;
@@ -1254,6 +1267,14 @@ body.pg-docked { padding-right: min(46rem, 100vw); }
 .pg-filters { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; margin-bottom: 0.6rem; }
 .pg-filters .filter-chips { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.4rem; }
 .pg-filters button.chip { cursor: pointer; }
+/* An agent at work that the filter leaves out (feature 059). */
+.pg-outside { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1rem; margin: 0 0 0.6rem; padding: 0.6rem 0.6rem 0.6rem 0.9rem; border: 1px solid var(--md-sys-color-outline); border-radius: var(--md-sys-shape-corner-medium); background: var(--md-sys-color-surface-container-high); }
+.pg-outside .nw-text { align-items: center; }
+.pg-outside .pg-outside-mark { flex: 0 0 auto; width: 1.1rem; height: 1.1rem; color: var(--md-sys-color-primary); }
+.pg-outside .nw-head { font-size: 0.95rem; line-height: 1.35rem; }
+.pg-outside .nw-why { font-size: 0.85rem; line-height: 1.2rem; }
+@media (hover: none), (max-width: 64rem) { .nw-tile button, .pg-outside button { min-height: 3rem; } }
+@media (max-width: 37.5rem) { .nw-tile button { width: 100%; } .pg-outside .nw-text { flex-basis: 11rem; } }
 .pg-filter > summary { list-style: none; display: inline-flex; align-items: center; gap: 0.3rem; cursor: pointer; }
 .pg-filter > summary::-webkit-details-marker { display: none; }
 .pg-filter-body { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(12rem, 100%), 1fr)); gap: 0.6rem 1rem; margin-top: 0.5rem; padding: 0.6rem 0.8rem; border: 1px solid var(--md-sys-color-outline-variant); border-radius: var(--md-sys-shape-corner-medium); background: var(--md-sys-color-surface-container-low); }

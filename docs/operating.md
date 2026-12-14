@@ -211,6 +211,9 @@ phone it is under *More*.
   as a sheet from the bottom of the screen.
 - *Filter* narrows it to the projects and agents you tick. Each choice shows as a chip; press a
   chip to take it off. The choice is kept in this browser.
+- When the filter leaves out an agent that is working, a line under it says so, such as *1 agent is
+  working outside this filter*, and who. *Show it* takes the whole filter off. While a filter is on, the
+  count of hidden agents at the bottom covers only the agents in it.
 - The same facts are also kept as a list after the picture, for a screen reader and the
   keyboard. It is not shown on screen: press Tab past the picture and it appears while the
   focus is in it. It has *Freeze* or *Unfreeze* for each working agent in each project it serves.
@@ -388,6 +391,23 @@ You must be seated in the project. It is not a key in the inbox itself.
 | `◇ left running by a node that is gone` | A node started that agent and is gone, so Parley cannot give it turns or stop it. It can be killed from its row or page |
 
 The web console says the same things on a conversation's page.
+
+**When an agent read your message and stopped,** the web console says so at the end of the conversation:
+*billing@server-b is not working. It read this at 10:01 and still owes you an answer.* Say you asked for
+refunds to go to store credit, went for lunch, and came back to silence: this tells you that waiting longer
+will not help, and *Start it* sets the agent going again in one press.
+
+- After you press it, the notice says *not working yet* and when you asked. The agent shows as working
+  once its turn begins. If none begins within a minute, the notice says the start did not work, and you can
+  press *Start it* again. The reason, where Parley has one, is under the bell.
+- **A permission was refused.** Allow it in that repository's Claude Code settings first, then press *Start
+  it*. Otherwise it is likely to stop at the same place.
+- **It can't be started now.** There is no button, and the notice says what to do: check that its machine is on
+  and Parley is running there, or unfreeze it. When another project could not be read, the agent may be
+  frozen there, so it is not started until that project answers.
+- **Nothing is said** when the agent is working for any project, has background work running, or asked
+  somebody in this conversation and is waiting for the answer. Nor is it said when Parley can't tell, such as for an
+  agent you opened yourself. A to-do it left for you doesn't count as waiting.
 
 ### What an agent's background work is doing
 

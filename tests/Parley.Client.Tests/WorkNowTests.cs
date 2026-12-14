@@ -185,6 +185,11 @@ public sealed class WorkNowTests
         Assert.True(drawn.FilterHidesRows);
         Assert.Equal(0, byProject.Hidden);
 
+        // Each filter says who it leaves out at work, where, and only them (feature 059).
+        Assert.Equal([new ActIn("shop", "orders@pc")], byProject.Outside);
+        Assert.Equal([new ActIn("shop", "orders@pc")], byAgent.Outside);
+        Assert.Empty(WorkNow.Build(inputs, Now).Outside);
+
         // Both lists offered stay whole, so a choice can always be taken back.
         Assert.Equal(["shop", "storefront"], byProject.Projects);
         Assert.Equal(["billing@pc", "orders@pc"], byProject.Agents);

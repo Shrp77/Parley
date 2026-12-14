@@ -1,0 +1,210 @@
+using Parley.Client.Views;
+using Parley.Core;
+using Xunit;
+
+namespace Parley.Client.Tests.Views;
+
+/// <summary>Which agents a conversation says are not working, and what it offers (feature 059).</summary>
+[Unit]
+public sealed class NotWorkingHereTests
+{
+    private static readonly AgentName Me = AgentName.Create("human-user@alpha");
+    private static readonly AgentName Billing = AgentName.Create("billing@server-b");
+    private static readonly AgentName Orders = AgentName.Create("orders@server-b");
+    private static readonly AgentIdentity Identity = AgentIdentity.Mint();
+    private static readonly DateTimeOffset Now = new(2026, 12, 14, 10, 17, 0, TimeSpan.Zero);
+    private static readonly DateTimeOffset Read = Now.AddMinutes(-16);
+    private static readonly TurnStanding Ended = new(true, null, Now.AddMinutes(-10), true, 0);
+    private static readonly WaitingEdge Owed = new(Me, Billing, 1);
+
+    private static AgentRecord Row(
+        TurnStanding? turns, AgentPresence presence = AgentPresence.Running, string name = "billing@server-b",
+        bool outside = false, bool left = false, bool frozen = false) =>
+        new(AgentName.Create(name), "mcp", AgentTier.Pull, null, null, null, true, AgentStatus.Active, Presence: presence, Turns: turns,
+            OpenOutside: outside, Identity: Identity, Unsupervised: left, FrozenUtc: frozen ? Now.AddHours(-1) : null);
+
+    private static Message Sent(long id, long exchange, AgentName from, AgentName to, DateTimeOffset? delivered) =>
+        new(id, exchange, MessageType.Request, from, to, "", """{"ask":"Pay refunds as store credit."}""", "refunds", Read.AddMinutes(-1), delivered);
+
+    private static ConversationExport Conversation(DateTimeOffset? delivered, params (long Id, AgentName From, AgentName To, string? Group)[] more) =>
+        new(
+            [Sent(1, 1, Me, Billing, delivered), .. more.Select(m => Sent(m.Id, m.Id, m.From, m.To, null))],
+            [
+                new ExchangeSnapshot(1, ExchangeState.Open, Read, null),
+                .. more.Select(m => new ExchangeSnapshot(m.Id, ExchangeState.Open, Read, null, RequestGroup: m.Group)),
+            ],
+            null);
+
+    private static RowsEverywhere Alone(AgentRecord row) => new([row], [new ProjectRows("alpha", [row])], false);
+
+    private static IReadOnlyList<NotWorkingHere> Said(
+        RowsEverywhere rows, ConversationExport? export = null, params WaitingEdge[] more) =>
+        NotWorkingHere.Of(export ?? Conversation(Read), [Owed, .. more], Me, "alpha", rows, Now);
+
+    [Fact]
+    public void An_agent_that_read_the_message_and_ended_its_turn_is_said_with_when_and_can_be_started()
+    {
+        var said = Assert.Single(Said(Alone(Row(Ended))));
+
+        Assert.Equal(RestReason.Stopped, said.Reason);
+        Assert.Equal(new ActIn("alpha", "billing@server-b"), said.Start);
+        Assert.Equal("billing@server-b is not working.", said.Head());
+        Assert.Equal("It read this at 10:01 and still owes you an answer.", said.Why(Now, zone: TimeZoneInfo.Utc));
+    }
+
+    [Fact]
+    public void One_that_nothing_runs_is_said_too()
+    {
+        var said = Assert.Single(Said(Alone(Row(null, AgentPresence.Startable))));
+
+        Assert.Equal(RestReason.Stopped, said.Reason);
+        Assert.NotNull(said.Start);
+    }
+
+    [Fact]
+    public void Nothing_is_said_before_it_reads_the_message_or_while_it_works()
+    {
+        Assert.Empty(Said(Alone(Row(Ended)), Conversation(null)));
+        Assert.Empty(Said(Alone(Row(Ended with { RunningSince = Now.AddMinutes(-1) }))));
+        Assert.Empty(Said(Alone(Row(Ended with { BackgroundTasks = 1 }))));
+    }
+
+    [Fact]
+    public void Nothing_is_said_where_it_is_not_known_whether_it_works()
+    {
+        Assert.Empty(Said(Alone(Row(Ended, outside: true))));
+        Assert.Empty(Said(Alone(Row(Ended, outside: true, left: true))));
+        Assert.Empty(Said(Alone(Row(TurnStanding.Unreported))));
+    }
+
+    [Fact]
+    public void Nothing_is_said_between_two_turns_or_as_it_reads()
+    {
+        Assert.Empty(Said(Alone(Row(Ended with { LastEnded = Now.AddSeconds(-9) }))));
+        Assert.Empty(Said(Alone(Row(Ended)), Conversation(Now.AddSeconds(-9))));
+        Assert.Single(Said(Alone(Row(Ended with { LastEnded = Now.AddSeconds(-10) })), Conversation(Now.AddSeconds(-10))));
+    }
+
+    [Fact]
+    public void One_that_works_for_another_project_is_working_even_where_it_is_not_attached_here()
+    {
+        var here = Row(Ended);
+        var away = Row(null, AgentPresence.Startable);
+        var busy = new ProjectRows("beta", [Row(Ended with { RunningSince = Now.AddMinutes(-1) }, name: "invoices@server-b")]);
+
+        Assert.Empty(Said(new RowsEverywhere([here], [new ProjectRows("alpha", [here]), busy], false)));
+        Assert.Empty(Said(new RowsEverywhere([away], [new ProjectRows("alpha", [away]), busy], false)));
+    }
+
+    [Fact]
+    public void A_turn_found_on_a_row_another_project_retired_is_working_all_the_same()
+    {
+        var here = Row(Ended);
+        var busy = Row(Ended with { RunningSince = Now.AddMinutes(-1) });
+        var retired = busy with { Status = AgentStatus.Retired };
+
+        Assert.Empty(Said(new RowsEverywhere(
+            TurnsElsewhere.Merge([here], [retired]), [new ProjectRows("alpha", [here]), new ProjectRows("beta", [retired])], false)));
+    }
+
+    [Fact]
+    public void Nothing_is_said_while_a_project_did_not_answer_in_time()
+    {
+        var row = Row(Ended);
+
+        Assert.Empty(Said(new RowsEverywhere([row], [new ProjectRows("alpha", [row]), new ProjectRows("beta", null, Late: true)], false)));
+    }
+
+    [Fact]
+    public void One_that_asked_somebody_here_is_waiting_and_a_to_do_it_left_is_not_asking()
+    {
+        var asked = Conversation(Read, (2, Billing, Orders, null));
+        var question = Conversation(Read, (2, Billing, Me, null));
+        var todo = Conversation(Read, (2, Billing, Me, ResultTodos.GroupPrefix + "9"));
+
+        Assert.Empty(Said(Alone(Row(Ended)), asked, new WaitingEdge(Billing, Orders, 2)));
+        Assert.Empty(Said(Alone(Row(Ended)), question, new WaitingEdge(Billing, Me, 2)));
+        Assert.Single(Said(Alone(Row(Ended)), todo, new WaitingEdge(Billing, Me, 2)));
+
+        // Waiting in another conversation is not waiting here.
+        Assert.Single(Said(Alone(Row(Ended)), null, new WaitingEdge(Billing, Orders, 7)));
+    }
+
+    [Fact]
+    public void What_another_agent_waits_for_is_not_said_to_the_person()
+    {
+        var export = new ConversationExport(
+            [Sent(1, 1, Orders, Billing, Read)], [new ExchangeSnapshot(1, ExchangeState.Open, Read, null)], null);
+
+        Assert.Empty(NotWorkingHere.Of(export, [new WaitingEdge(Orders, Billing, 1)], Me, "alpha", Alone(Row(Ended)), Now));
+        Assert.False(NotWorkingHere.Possible(export, [new WaitingEdge(Orders, Billing, 1)], Me));
+    }
+
+    [Fact]
+    public void A_refused_permission_is_counted_and_comes_before_the_start()
+    {
+        var one = Assert.Single(Said(Alone(Row(Ended with { LastPermissionDenials = 1 }))));
+        var two = Assert.Single(Said(Alone(Row(Ended with { LastPermissionDenials = 2 }, AgentPresence.Startable))));
+
+        Assert.Equal("billing@server-b is not working: 1 permission was refused.", one.Head());
+        Assert.Equal("billing@server-b is not working: 2 permissions were refused.", two.Head());
+        Assert.StartsWith("Allow it in that repository’s settings, then start it. It read this", one.Why(Now), StringComparison.Ordinal);
+        Assert.NotNull(one.Start);
+    }
+
+    [Fact]
+    public void One_whose_machine_is_gone_says_what_to_check_and_offers_nothing()
+    {
+        var said = Assert.Single(Said(Alone(Row(null, AgentPresence.Stranded))));
+
+        Assert.Equal(RestReason.Unreachable, said.Reason);
+        Assert.Null(said.Start);
+        Assert.Equal("billing@server-b is not working, and can’t be started now.", said.Head());
+        Assert.StartsWith("Parley is not running on its machine, server-b. Check that server-b is on", said.Why(Now), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_freeze_in_any_project_takes_the_start_away()
+    {
+        var here = Row(Ended);
+        var there = new ProjectRows("beta", [Row(Ended, frozen: true)]);
+        var said = Assert.Single(Said(new RowsEverywhere([here], [new ProjectRows("alpha", [here]), there], false)));
+
+        Assert.Equal(RestReason.Frozen, said.Reason);
+        Assert.Null(said.Start);
+    }
+
+    [Theory]
+    [InlineData(AgentPresence.Running)]
+    [InlineData(AgentPresence.Startable)]
+    public void A_project_that_could_not_be_read_takes_the_start_away_and_is_named(AgentPresence presence)
+    {
+        var here = Row(Ended, presence);
+        var said = Assert.Single(Said(new RowsEverywhere([here], [new ProjectRows("alpha", [here]), new ProjectRows("beta", null)], false)));
+        var unlisted = Assert.Single(Said(new RowsEverywhere([here], [new ProjectRows("alpha", [here])], true)));
+
+        Assert.Equal(RestReason.NotKnown, said.Reason);
+        Assert.Null(said.Start);
+        Assert.StartsWith("beta could not be read, so a freeze there is not known. It read this", said.Why(Now), StringComparison.Ordinal);
+        Assert.Null(unlisted.Start);
+    }
+
+    [Fact]
+    public void A_start_asked_and_one_that_did_not_work_are_said()
+    {
+        var said = Assert.Single(Said(Alone(Row(Ended))));
+
+        Assert.Equal("billing@server-b is not working yet.", said.Head(Now));
+        Assert.Equal(
+            "You asked for it to start at 10:17. It shows as working here once it begins.", said.Why(Now, asked: Now, zone: TimeZoneInfo.Utc));
+        Assert.StartsWith("The start you asked for at 10:15 did not work. It read this", said.Why(Now, failed: Now.AddMinutes(-2), zone: TimeZoneInfo.Utc), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_message_read_on_another_day_says_the_day()
+    {
+        var said = Assert.Single(Said(Alone(Row(Ended))));
+
+        Assert.StartsWith("It read this on 14 Dec at 10:01", said.Why(Now.AddDays(1), zone: TimeZoneInfo.Utc), StringComparison.Ordinal);
+    }
+}

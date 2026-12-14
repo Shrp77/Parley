@@ -2,6 +2,20 @@ using Parley.Core;
 
 namespace Parley.Client.Views;
 
+/// <summary>One project's registry, read beside another's.</summary>
+/// <param name="Project">The project.</param>
+/// <param name="Agents">Its rows, or null when it could not be read.</param>
+/// <param name="Late">Whether it was given up on rather than refused: a project that may be running a turn it was not given
+/// the time to say.</param>
+public sealed record ProjectRows(string Project, IReadOnlyList<AgentRecord>? Agents, bool Late = false);
+
+/// <summary>A project's rows, with what the other projects said of the same agents.</summary>
+/// <param name="Rows">The project's rows, each with the turn another project reports for it.</param>
+/// <param name="Projects">Every project read, the one asked about first, each with its own rows as read; only that one
+/// when no other was asked.</param>
+/// <param name="Unlisted">Whether the list of projects left one out because it could not be read.</param>
+public sealed record RowsEverywhere(IReadOnlyList<AgentRecord> Rows, IReadOnlyList<ProjectRows> Projects, bool Unlisted);
+
 /// <summary>Finds a turn another project asked for, running now, of an agent this one shows.</summary>
 /// <remarks>
 /// <para>
@@ -10,8 +24,7 @@ namespace Parley.Client.Views;
 /// project's page showed nothing at all happening (the person, exchange #225).
 /// </para>
 /// <para>
-/// <b>Every agent shown is looked for, whatever it owes.</b> Looking only for some of them left one surface saying idle where
-/// the next said working (three review rounds on #146).
+/// <b>Every agent attached here is looked for, whatever it owes</b>, so no two surfaces say different things about one agent.
 /// </para>
 /// <para>
 /// <b>Only a running turn is taken</b>, never how another project's last one ended: whether an agent stopped with work still
@@ -35,19 +48,36 @@ public static class TurnsElsewhere
         IReadOnlyList<AgentRecord> rows,
         CancellationToken cancellationToken)
     {
+        ArgumentNullException.ThrowIfNull(rows);
+
+        return rows.Any(Sought)
+            ? (await ReadAsync(directory, here, rows, cancellationToken).ConfigureAwait(false)).Rows
+            : rows;
+    }
+
+    /// <summary>The same, keeping what each project said, for a surface that must know more of an agent than its turn.</summary>
+    /// <param name="directory">The projects and their brokers.</param>
+    /// <param name="here">The project the rows are from.</param>
+    /// <param name="rows">The rows a surface is about to show.</param>
+    /// <param name="cancellationToken">Cancels the reads.</param>
+    /// <returns>The rows, and every project's own.</returns>
+    /// <remarks>Reads every other project, whether or not any row has a turn to look for.</remarks>
+    public static async Task<RowsEverywhere> ReadAsync(
+        BrokerDirectory directory,
+        ProjectSettings here,
+        IReadOnlyList<AgentRecord> rows,
+        CancellationToken cancellationToken)
+    {
         ArgumentNullException.ThrowIfNull(directory);
         ArgumentNullException.ThrowIfNull(here);
         ArgumentNullException.ThrowIfNull(rows);
 
-        if (!rows.Any(Sought))
-        {
-            return rows;
-        }
+        var look = directory.Read();
 
         using var patience = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         patience.CancelAfter(Patience);
 
-        var reads = directory.Projects
+        var reads = look.Projects
             .Where(project => project.Name != here.Name)
             .Select(project => RegistryOfAsync(directory, project, patience.Token))
             .ToList();
@@ -56,7 +86,10 @@ public static class TurnsElsewhere
 
         cancellationToken.ThrowIfCancellationRequested();
 
-        return Merge(rows, [.. elsewhere.SelectMany(others => others)]);
+        return new RowsEverywhere(
+            Merge(rows, [.. elsewhere.SelectMany(others => others.Agents ?? [])]),
+            [new ProjectRows(here.Name.Value, rows), .. elsewhere],
+            look.Problem is not null);
     }
 
     /// <summary>Puts the running turns other projects report on this project's rows, where they are the same agent.</summary>
@@ -91,7 +124,7 @@ public static class TurnsElsewhere
         !PersonSeat.Is(row.Name) && !row.OpenOutside && row.Presence == AgentPresence.Running && row.Turns?.RunningSince is null;
 
     /// <summary>One project's registry, or nothing when it did not answer in time.</summary>
-    private static async Task<IReadOnlyList<AgentRecord>> RegistryOfAsync(
+    private static async Task<ProjectRows> RegistryOfAsync(
         BrokerDirectory directory, ProjectSettings project, CancellationToken cancellationToken)
     {
         try
@@ -100,11 +133,11 @@ public static class TurnsElsewhere
                 await new BrokerClient(directory.ClientFor(project))
                     .RegistryAsync(cancellationToken).ConfigureAwait(false)).ConfigureAwait(false);
 
-            return read.Value ?? [];
+            return new ProjectRows(project.Name.Value, read.Value, Late: read.Value is null && cancellationToken.IsCancellationRequested);
         }
         catch (OperationCanceledException)
         {
-            return [];
+            return new ProjectRows(project.Name.Value, null, Late: true);
         }
     }
 }

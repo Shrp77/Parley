@@ -1,0 +1,185 @@
+using System.Globalization;
+using System.Net;
+using System.Text.RegularExpressions;
+using Xunit;
+using Wire = Parley.Transport;
+
+namespace Parley.Web.Tests;
+
+/// <summary>A conversation says when an agent read the person's message and stopped, and starts it in one press (feature 059).</summary>
+/// <remarks>The person, exchange #225: the page said their message was read, and nothing said that nobody was working on it.</remarks>
+[Integration]
+public sealed partial class AnAgentThatStoppedOnThePageTests
+{
+    private const string Orders = "orders@server-b";
+    private const string Person = "human-user@" + RoadmapConsole.Project;
+    private const string Page = "/Conversations/Detail?project=" + RoadmapConsole.Project + "&id=refunds";
+
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    [GeneratedRegex("""name="__RequestVerificationToken"[^>]*value="([^"]+)""")]
+    private static partial Regex Token();
+
+    [GeneratedRegex("""<li id="notworking-orders@server-b".*?</li>""", RegexOptions.Singleline)]
+    private static partial Regex Notice();
+
+    private static string Utc(DateTimeOffset at) => at.UtcDateTime.ToString("O", CultureInfo.InvariantCulture);
+
+    private static RoadmapConsole Stopped(Wire.AgentPresence presence = Wire.AgentPresence.Running, int refused = 0)
+    {
+        var console = new RoadmapConsole();
+        var now = DateTimeOffset.UtcNow;
+
+        console.Broker.ExportMessages.Add(new Wire.Message
+        {
+            Id = 1, ExchangeId = 1, Type = Wire.MessageType.Request, From = Person, To = Orders, ConversationId = "refunds",
+            PayloadJson = """{"ask":"Pay refunds as store credit."}""",
+            CreatedUtc = Utc(now.AddMinutes(-20)), DeliveredUtc = Utc(now.AddMinutes(-19)),
+        });
+        console.Broker.ExportExchanges.Add(new Wire.ExchangeSnapshot
+        {
+            ExchangeId = 1, State = Wire.ExchangeState.Open, OpenedUtc = Utc(now.AddMinutes(-20)),
+        });
+        console.Broker.Edges.Add(new Wire.WaitingEdge { Waiter = Person, WaitedOn = Orders, ExchangeId = 1 });
+        console.Broker.Registry.Add(new Wire.RegistryRow
+        {
+            Name = Orders, Adapter = "claude-code", Tier = Wire.AgentTier.Full, Status = Wire.AgentStatus.Active, Presence = presence,
+            TurnsReported = true, LastTurnEndedUtc = Utc(now.AddMinutes(-10)), LastTurnPermissionDenials = refused,
+        });
+
+        return console;
+    }
+
+    private static async Task<string> NoticeAsync(HttpClient client) =>
+        WebUtility.HtmlDecode(Notice().Match(await client.GetStringAsync(new Uri(Page + "&handler=Follow", UriKind.Relative), Ct)).Value);
+
+    private static async Task<HttpResponseMessage> StartAsync(HttpClient client, bool followed = true)
+    {
+        var page = await client.GetStringAsync(new Uri(Page, UriKind.Relative), Ct);
+        using var form = new FormUrlEncodedContent(new Dictionary<string, string>
+        {
+            ["__RequestVerificationToken"] = Token().Match(page).Groups[1].Value,
+            ["agent"] = Orders,
+            ["followed"] = followed ? "true" : "false",
+        });
+
+        return await client.PostAsync(new Uri(Page + "&handler=Start", UriKind.Relative), form, Ct);
+    }
+
+    [Fact]
+    public async Task It_is_said_last_in_the_conversation_with_a_button_that_works_with_no_script()
+    {
+        using var console = Stopped();
+        using var client = console.CreateClient();
+
+        var page = await client.GetStringAsync(new Uri(Page, UriKind.Relative), Ct);
+        var notice = Notice().Match(page);
+
+        Assert.True(notice.Index > page.IndexOf("id=\"m1\"", StringComparison.Ordinal), "the notice is not after the message");
+        Assert.Contains("orders@server-b is not working.</p>", notice.Value, StringComparison.Ordinal);
+        Assert.Contains("and still owes you an answer.</p>", notice.Value, StringComparison.Ordinal);
+        Assert.Matches("""<button type="submit" form="start-agent" name="agent" value="orders@server-b" data-start\s+class="tonal" """, notice.Value);
+        Assert.Matches("""<form method="post" id="start-agent"[^>]*handler=Start""", page);
+
+        // Outside what a follow replaces, or its token would change the region's digest at every read.
+        Assert.DoesNotContain("__RequestVerificationToken", await client.GetStringAsync(new Uri(Page + "&handler=Follow", UriKind.Relative), Ct), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task One_press_asks_for_one_start_and_says_it_is_starting(bool followed)
+    {
+        using var console = Stopped();
+        using var client = console.CreateClient();
+
+        using (var first = await StartAsync(client, followed))
+        {
+            Assert.Equal(followed ? HttpStatusCode.NoContent : HttpStatusCode.OK, first.StatusCode);
+        }
+
+        using var second = await StartAsync(client, followed);
+
+        Assert.Equal(Orders, Assert.Single(console.Broker.Started).Agent);
+
+        var notice = await NoticeAsync(client);
+
+        Assert.Contains("orders@server-b is not working yet.", notice, StringComparison.Ordinal);
+        Assert.Contains("It shows as working here once it begins.", notice, StringComparison.Ordinal);
+        Assert.Contains("data-start aria-disabled=\"true\"", notice, StringComparison.Ordinal);
+        Assert.DoesNotContain("type=\"submit\"", notice, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_start_the_broker_does_not_take_says_so_and_can_be_asked_again()
+    {
+        using var console = Stopped();
+        console.Broker.StartAccepted = false;
+        using var client = console.CreateClient();
+
+        using var reply = await StartAsync(client);
+        var notice = await NoticeAsync(client);
+
+        Assert.Contains("orders@server-b is not working.", notice, StringComparison.Ordinal);
+        Assert.Contains("did not work.", notice, StringComparison.Ordinal);
+        Assert.Contains(">Start it</button>", notice, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_page_drawn_before_the_agent_was_frozen_starts_nothing()
+    {
+        using var console = Stopped();
+        using var client = console.CreateClient();
+
+        Assert.Contains(">Start it</button>", await NoticeAsync(client), StringComparison.Ordinal);
+
+        console.Broker.Registry[0].FrozenUtc = Utc(DateTimeOffset.UtcNow);
+
+        using var reply = await StartAsync(client);
+        var notice = await NoticeAsync(client);
+
+        Assert.Empty(console.Broker.Started);
+        Assert.Contains("is not working, and can’t be started now.", notice, StringComparison.Ordinal);
+        Assert.Contains("It is frozen.", notice, StringComparison.Ordinal);
+        Assert.DoesNotContain("<button", notice, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_machine_that_is_gone_has_no_button_and_a_refused_permission_a_quieter_one()
+    {
+        using var gone = Stopped(Wire.AgentPresence.Stranded);
+        using var refused = Stopped(refused: 2);
+        using var one = gone.CreateClient();
+        using var two = refused.CreateClient();
+
+        Assert.DoesNotContain("<button", await NoticeAsync(one), StringComparison.Ordinal);
+
+        var notice = await NoticeAsync(two);
+
+        Assert.Contains("2 permissions were refused.", notice, StringComparison.Ordinal);
+        Assert.Contains("class=\"quiet\"", notice, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task The_newest_message_the_page_follows_is_one_the_filter_shows()
+    {
+        using var console = Stopped();
+        using var client = console.CreateClient();
+
+        Assert.Contains("querySelectorAll(\"li.turn:not(.filtered-out)\")", await client.GetStringAsync(new Uri(Page, UriKind.Relative), Ct), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task The_agent_working_takes_the_notices_place()
+    {
+        using var console = Stopped();
+        using var client = console.CreateClient();
+
+        console.Broker.Registry[0].TurnRunningSinceUtc = Utc(DateTimeOffset.UtcNow);
+
+        var follow = await client.GetStringAsync(new Uri(Page + "&handler=Follow", UriKind.Relative), Ct);
+
+        Assert.DoesNotContain("notworking-", follow, StringComparison.Ordinal);
+        Assert.Contains("id=\"working-orders@server-b\"", follow, StringComparison.Ordinal);
+    }
+}

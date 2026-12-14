@@ -239,6 +239,12 @@ internal sealed class Seeder : IAsyncDisposable
                     cancellationToken: cancellationToken).ConfigureAwait(false);
                 break;
 
+            case StepKind.Collect:
+                // Read is when the agent says it holds them, which this call does.
+                _ = await _agents.DrainInboxAsync(
+                    new Wire.DrainInboxRequest { Agent = _scenario.NameOf(step.Agent!) }, cancellationToken: cancellationToken).ConfigureAwait(false);
+                break;
+
             case StepKind.Turn:
                 await TurnAsync(step, cancellationToken).ConfigureAwait(false);
                 break;

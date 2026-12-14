@@ -250,6 +250,47 @@ else
                 </div>
             </li>
         }
+        @* An agent that read the person's message and stopped (feature 059). Its button belongs to a form outside this region, so the
+           form's token is no part of the digest, and it works with no script. *@
+        @foreach (var rest in Model.NotWorkingNow)
+        {
+            var name = rest.Who.Agent.Value;
+            <li id="@($"notworking-{name}")" data-agent="@name" data-to="" class="turn notworking">
+                <div class="who" aria-hidden="true">@Palette.BadgeFor(rest.Who.Agent)</div>
+
+                <div class="nw-tile">
+                    <div class="nw-text">
+                        <svg class="nw-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" focusable="false">
+                            @switch (rest.Icon)
+                            {
+                                case "lock":
+                                    <rect x="5" y="11" width="14" height="9" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" />
+                                    break;
+                                case "off":
+                                    <rect x="3" y="5" width="18" height="12" rx="2" /><path d="M8 20h8M4 2l17 19" />
+                                    break;
+                                default:
+                                    <circle cx="12" cy="12" r="9" /><rect x="9" y="9" width="6" height="6" fill="currentColor" stroke="none" />
+                                    break;
+                            }
+                        </svg>
+                        <div>
+                            <p class="nw-head">@rest.Head</p>
+                            <p class="nw-why">@rest.Why</p>
+                        </div>
+                    </div>
+                    @if (rest.Starting is not null)
+                    {
+                        <button type="button" class="tonal" data-start aria-disabled="true"><span class="sending-spin" aria-hidden="true"></span> Starting…</button>
+                    }
+                    else if (rest.Who.Start is not null)
+                    {
+                        <button type="submit" form="start-agent" name="agent" value="@name" data-start
+                                class="@(rest.Who.Reason == Parley.Client.Views.RestReason.Refused ? "quiet" : "tonal")" aria-label="Start it: @name">Start it</button>
+                    }
+                </div>
+            </li>
+        }
         @foreach (var move in movesToNote.Concat(Model.Moves.Where(m => m.FirstMessage is null)))
         {
             <li class="moved-note">

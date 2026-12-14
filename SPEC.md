@@ -4449,6 +4449,15 @@ it is in, and answers all of them in whatever turn it has. So a surface that ser
 turn of the same agent in the others before it shows an agent attached in one of them as not working there. A project that
 does not answer at once says nothing, and the agent then reads as its own project reports it.
 
+**A surface may say that an agent took the person's message and stopped.** Where an agent collected a Request of the
+person's, still owes the Result, and has neither a turn nor background work running in any project, a surface may say
+in that conversation that it is not working, and since when it has had the message. It says nothing where the facts
+do not settle it: an agent whose turns nobody reports, a project that did not answer in time, or an agent that asked
+another participant in that conversation and waits for the answer. It may offer the person a start, which is a turn and no
+message: it puts no word in the conversation. It offers none while a project cannot be read, since the agent may be
+frozen there. The offer is decided again when the person takes it, and a start that no turn
+follows is said not to have worked. This is never a timeout: the exchange stays open and nothing is sent.
+
 **A report is accepted only for an agent on the reporting node's machine, from a node that is joined.**
 Anything else is ignored and nothing is stored. §16 concedes that anything able to reach a broker can
 claim to be anything; refusing a node's claim about another machine's agent costs one comparison.
