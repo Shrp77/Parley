@@ -3974,7 +3974,7 @@ once. None of them loses what is owed, and a stop waits for the turn as any pers
 reached by address is another broker's: it is named, and neither listed nor acted on. Where the terminal is pointed at another
 broker, these are refused rather than done to an agent of the same name here. A name that fits no agent, or more than one, does
 nothing to any of those named with it. Just after a broker starts they wait until an agent that outlived the last one has had time
-to attach again, since a start before that puts a second process beside it (§11.7, §14). It refuses the rest by naming the terminal, because every other operation takes
+to attach again, since a start before that puts a second process beside it (§11.7, §14). The command line refuses every other operation by naming the terminal, because each takes
 something a person decides by looking at it first: `kill`, which waits for no turn, is one of those. A command line started by an
 agent a node launched is refused these acts. That is a guard against a mistake and not a boundary (§16): the person's alone is
 the operation, and no agent's adapter carries it. Stopping or restarting the
