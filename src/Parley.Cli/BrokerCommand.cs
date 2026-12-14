@@ -473,9 +473,15 @@ internal sealed class BrokerCommand(
 
             var left = made.Select(p => p.Project).ToHashSet(StringComparer.Ordinal);
 
-            // Never on a lost answer alone: the freeze there may be the person's, from before.
-            if (!theirs && made.Find(p => p.Changed) is { } known)
+            // Never on a lost answer alone: the freeze there may be the person's, from before. Asked through each project in turn
+            // until none is left, because one that has gone silent cannot say where else the agent is.
+            foreach (var known in made.Where(p => p.Changed && !theirs))
             {
+                if (!left.Contains(known.Project))
+                {
+                    continue;
+                }
+
                 var undo = await AgentFreezing.UnfreezeAsync(
                     directory, known.Project, known.Named ?? outcome.Agent, CancellationToken.None).ConfigureAwait(false);
 

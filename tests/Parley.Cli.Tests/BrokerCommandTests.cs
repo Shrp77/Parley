@@ -188,6 +188,21 @@ public sealed class BrokerCommandTests : IDisposable
         Assert.Contains("orders@pc (retired)", _output.ToString(), StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("alpha", "beta")]
+    [InlineData("beta", "alpha")]
+    public async Task An_agent_is_unfrozen_where_a_broker_answers_whichever_of_its_projects_went_silent(string silent, string answering)
+    {
+        _ = Serve("alpha").Add("orders@pc", running: true);
+        _ = Serve("beta").Add("orders@pc", running: true);
+        _onPause = () => _brokers[silent].Down = true;
+
+        Assert.Equal(69, await RunAsync("stop", "--safe"));
+
+        Assert.Equal(["orders@pc"], _brokers[answering].Unfrozen);
+        Assert.Contains($"Still frozen, or may be: orders@pc in {silent}.", _error.ToString(), StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task A_freeze_whose_answer_was_lost_in_one_project_is_named_there_though_it_was_undone_in_the_other()
     {
