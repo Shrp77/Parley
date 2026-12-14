@@ -928,6 +928,10 @@ For example, you have changed the permissions of two agents and want them to pic
 - An agent open in your own editor is not stopped, and the command says so. Ending an agent in the
   middle of its turn, and retiring or purging one, stay in the terminal and the web console.
 
+In the list, a number under *OWES* followed by `+?` means there may be more than it says, because a
+project could not be read in full. Every one of these commands exits with 0 when it did all it was asked
+and with 69 when it did not, such as when a project did not answer, and it says which and why.
+
 From a copy of the Parley repository, `./parley-broker.ps1 -Restart orders, billing` or
 `./parley-broker.sh --restart orders billing` does the same, and so do `-List`, `-Start`, `-Stop`,
 `-Freeze`, `-Unfreeze` and `-All`. With no agent named, `-Start`, `-Stop` and `-Restart` are about the
