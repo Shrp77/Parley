@@ -1,9 +1,10 @@
+using System.Globalization;
 using Parley.Client;
 using Parley.Core;
 
 namespace Parley.Cli;
 
-/// <summary>Starts, stops and restarts this machine's broker, and with <c>--safe</c> lets its agents finish first.</summary>
+/// <summary>Starts, stops and restarts this machine's broker, says how it is, and with <c>--safe</c> lets its agents finish first.</summary>
 /// <param name="entry">What runs the broker here.</param>
 /// <param name="open">
 /// Opens the projects the broker serves. Called again for each look while the broker comes or goes: a channel that saw it go
@@ -38,12 +39,13 @@ internal sealed class BrokerCommand(
     Func<TimeSpan, CancellationToken, Task>? pause = null)
 {
     /// <summary>The options only this command takes.</summary>
-    internal static readonly string[] OwnOptions = [Safe];
+    internal static readonly string[] OwnOptions = [Safe, LineCount];
 
     /// <summary>How the command is typed.</summary>
-    internal const string Grammar = "parley broker start | stop [--safe] | restart [--safe]";
+    internal const string Grammar = "parley broker start | stop [--safe] | restart [--safe] | status | log [--lines <count>]";
 
     private const string Safe = "--safe";
+    private const string LineCount = "--lines";
     private const int Usage = 64;          // EX_USAGE
     private const int Unavailable = 69;    // EX_UNAVAILABLE
     private const int Interrupted = 130;   // As a shell reports Ctrl+C.
@@ -54,6 +56,11 @@ internal sealed class BrokerCommand(
     // How many looks in a row a project may be missing for before it is not an outage to wait out: a file being replaced, a
     // broker that restarted by itself.
     private const int Grace = 15;
+
+    private const int DefaultLines = 40;
+
+    // Enough for a few thousand lines, and a bound on what is read of a file that is never cut short.
+    private const int MostOfTheLog = 1 << 20;
 
     private static readonly TimeSpan BetweenLooks = TimeSpan.FromSeconds(1);
 
@@ -82,6 +89,22 @@ internal sealed class BrokerCommand(
 
     private async Task<int> ActAsync(IReadOnlyList<string> arguments, bool launchedByParley, CancellationToken cancellationToken)
     {
+        if (arguments is ["status"])
+        {
+            return await StatusAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        if (arguments is ["log"])
+        {
+            return await LogAsync(DefaultLines, cancellationToken).ConfigureAwait(false);
+        }
+
+        if (arguments is ["log", LineCount, var count]
+            && int.TryParse(count, NumberStyles.None, CultureInfo.InvariantCulture, out var lines) && lines > 0)
+        {
+            return await LogAsync(lines, cancellationToken).ConfigureAwait(false);
+        }
+
         var safe = arguments.Contains(Safe, StringComparer.Ordinal);
         var words = arguments.Where(a => a != Safe).ToList();
 
@@ -144,6 +167,90 @@ internal sealed class BrokerCommand(
 
         // Not the caller's token: the broker is down by now, and giving up here would leave it so.
         return await StartAsync(CancellationToken.None).ConfigureAwait(false);
+    }
+
+    // What a person looks at before a restart: whether it runs, what it is, who answers and who is in a turn.
+    private async Task<int> StatusAsync(CancellationToken cancellationToken)
+    {
+        var exists = entry.Exists();
+        var running = exists && await entry.RunningAsync(cancellationToken).ConfigureAwait(false);
+
+        await output.WriteLineAsync(
+            !exists ? "entry:     none. `parley autostart install` registers one."
+            : $"entry:     {entry.Description}, {(running ? "running" : "not running")}").ConfigureAwait(false);
+
+        using var directory = open();
+
+        var (projects, unread) = directory.Read();
+        var well = exists && running && unread is null;
+
+        foreach (var project in projects)
+        {
+            using var patience = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            patience.CancelAfter(TimeSpan.FromSeconds(3));
+
+            var client = new BrokerClient(directory.ClientFor(project));
+            var read = await BrokerDirectory.ReadAsync(async () => (
+                Is: await client.ImplementsAsync(patience.Token).ConfigureAwait(false),
+                Agents: await client.RegistryAsync(patience.Token).ConfigureAwait(false))).ConfigureAwait(false);
+
+            if (!read.Reachable)
+            {
+                well = false;
+                await output.WriteLineAsync($"project:   {project.Name.Value}, not answering").ConfigureAwait(false);
+
+                continue;
+            }
+
+            var (said, agents) = read.Value;
+            var busy = agents.Where(a => a.Turns?.RunningSince is not null).Select(a => a.Name.Value).ToList();
+
+            await output.WriteLineAsync(
+                $"project:   {project.Name.Value}, answering; Parley {Inert.Line(said.BrokerVersion)}, protocol "
+                + $"{Inert.Line(said.Protocol)}; "
+                + (busy.Count == 0 ? "nobody in a turn" : $"in a turn: {string.Join(", ", busy)}")).ConfigureAwait(false);
+        }
+
+        if (unread is not null)
+        {
+            await output.WriteLineAsync($"left out:  {Inert.Line(unread)}").ConfigureAwait(false);
+        }
+
+        await output.WriteLineAsync($"log:       {log}").ConfigureAwait(false);
+
+        return well ? 0 : Unavailable;
+    }
+
+    private async Task<int> LogAsync(int lines, CancellationToken cancellationToken)
+    {
+        try
+        {
+            // Shared with the broker, which is writing it, and read from near its end: it grows for as long as the broker runs.
+            var file = new FileStream(log, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+
+            await using (file.ConfigureAwait(false))
+            {
+                var from = Math.Max(0, file.Length - MostOfTheLog);
+                _ = file.Seek(from, SeekOrigin.Begin);
+
+                using var reader = new StreamReader(file);
+                var text = await reader.ReadToEndAsync(cancellationToken).ConfigureAwait(false);
+
+                // Cut in the middle of a line, unless it was read from the start.
+                var read = text.ReplaceLineEndings("\n").TrimEnd('\n').Split('\n').Skip(from > 0 ? 1 : 0);
+
+                foreach (var line in read.TakeLast(lines))
+                {
+                    await output.WriteLineAsync(Inert.Line(line)).ConfigureAwait(false);
+                }
+            }
+
+            return 0;
+        }
+        catch (Exception unreadable) when (unreadable is IOException or UnauthorizedAccessException)
+        {
+            return await RefusedAsync($"The broker's log could not be read: {Inert.Line(unreadable.Message)}").ConfigureAwait(false);
+        }
     }
 
     private async Task<int> RefusedAsync(string why)

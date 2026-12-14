@@ -94,6 +94,21 @@ const string Help = """
                                                        waits leaves the broker running and unfreezes
                                                        them at once
 
+      parley broker status                             whether it runs, its version, which projects
+                                                       answer, and who is in a turn
+      parley broker log [--lines <count>]              the last lines of its log, 40 unless you say
+
+      parley agents                                    every agent in every project, once each: what it
+                                                       is doing, how many exchanges wait on its next
+                                                       word, and its projects
+      parley agents start <agent>...                   start, stop, restart, freeze or unfreeze the
+                    stop <agent>...                    agents named, or with --all in their place,
+                    restart <agent>...                 every one. A name is the role, or role@machine
+                    freeze <agent>...                  where two share it. A stop or a restart waits
+                    unfreeze <agent>...                for the turn under way. A stopped agent starts
+                                                       again when work arrives; a frozen one does not,
+                                                       until you unfreeze it or the broker next starts
+
       parley use [<project>] [--shell <name>]          choose the project this terminal's commands act
                  [--clear]                             on: prints the line that sets PARLEY_PROJECT, or
                                                        with no project says which one is in use and why
@@ -303,7 +318,7 @@ if (!forwarding && arguments.Exists(a => a is "--version" or "-v"))
 }
 
 // `files problems --all` is that command's own, so it is left for `parley files` to read, as its other options are.
-var selectAllRepositories = !(arguments.Count > 0 && arguments[0] == "files") && TakeFlag("--all");
+var selectAllRepositories = !(arguments.Count > 0 && arguments[0] == "files") && TakeFlag(AgentsCommand.Everyone);
 var selectNoRepositories = TakeFlag("--none");
 
 // **`enroll --describe` reports what would be configured and changes nothing.** Taken centrally with
@@ -1423,6 +1438,32 @@ if (verb == "broker")
 
 var resolvedNodeConfig = ProjectResolution.NodeConfig(
     nodeConfigPath, Environment.GetEnvironmentVariable, manifestPath);
+
+// **`agents` reads and acts across every project**, as a stop and a freeze reach every project an agent is in, so one project
+// beside it would be a promise it does not keep.
+if (verb == "agents")
+{
+    if (!string.IsNullOrWhiteSpace(projectName) || !string.IsNullOrWhiteSpace(brokerAddress))
+    {
+        await Console.Error.WriteLineAsync(
+            "`parley agents` reads every project this machine has, because one process serves every project an agent is in. It "
+            + "takes no --project or --broker.").ConfigureAwait(false);
+
+        return Usage;
+    }
+
+    if (!NodeCatalogue.TryReadFrom(resolvedNodeConfig.Value ?? NodeCatalogue.DefaultFileName, out var startable, out var noRegistry)
+        && noRegistry is { Length: > 0 })
+    {
+        await Console.Error.WriteLineAsync(noRegistry).ConfigureAwait(false);
+    }
+
+    return await new AgentsCommand(
+            () => BrokerDirectory.FollowingRoot(manifestPath, BrokerDirectory.Connect), startable, Console.Out, Console.Error)
+        .RunAsync(
+            rest, selectAllRepositories, !string.IsNullOrEmpty(Environment.GetEnvironmentVariable(LaunchToken.Variable)))
+        .ConfigureAwait(false);
+}
 
 // **`enroll` needs no project (SPEC.md §4.1.2).** Enrolling puts a checkout in this machine's Agents registry and names
 // no project; `--into` names the one it joins. So it is answered before a project is chosen, and `--project` is refused
