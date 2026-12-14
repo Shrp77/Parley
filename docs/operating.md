@@ -915,7 +915,7 @@ For example, you have changed the permissions of two agents and want them to pic
 - **A stop or a restart lets the current turn finish**, for up to 20 minutes, as *Stopping and
   restarting an agent* above describes. A freeze waits however long the turn runs. The command
   returns as soon as it has asked. What the agent owes stays owed.
-- **Just after the broker starts, these wait a few seconds**, 10 at most, and say so. An agent that was
+- **Just after the broker starts, these wait a few seconds**, about 15, and say so. An agent that was
   already open needs that long to connect again, and starting it before then would open a second copy.
 - **Stopped one too soon?** Type `parley agents start <agent>`. If it is still finishing its turn, it
   normally starts again once it has stopped. If another turn was already waiting for it, it may not, so look

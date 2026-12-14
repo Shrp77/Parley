@@ -21,7 +21,7 @@ namespace Parley.Cli;
 /// <para>
 /// <b>An agent is one thing here, whatever each project calls it.</b> One process serves every project it is in, so it is
 /// listed once, found by its identity as a freeze finds it (SPEC.md §4.1.1), and asked through one project: the next only when
-/// that one did not pass it on.
+/// that one did not pass it on, and never after a start was refused, whose reason is as true there.
 /// </para>
 /// <para>
 /// <b>Every name is resolved before anything is asked</b>, so a misspelt second name does not leave the first one stopped.
@@ -41,10 +41,11 @@ internal sealed class AgentsCommand(Func<BrokerDirectory> open, NodeCatalogue ca
 
     /// <summary>How long after a broker takes its store the agents that outlived the last one may still be connecting again.</summary>
     /// <remarks>
-    /// An adapter tries every two seconds, and the broker's own wakes wait five after a node joins for the same reason
-    /// (<c>BrokerRuntime.RestartWakeDelay</c>). Longer here, because it is counted from before the broker answers.
+    /// An adapter that lost its broker tries again every two seconds (<c>BrokerLink.RetryAfter</c>), and one opened while the broker
+    /// was down every ten (<c>AdapterLinks.LookEvery</c>). Longer than both, because it is counted from before the broker
+    /// answers. The broker's own wakes wait five seconds for the first kind (<c>BrokerRuntime.RestartWakeDelay</c>).
     /// </remarks>
-    internal static readonly TimeSpan Settling = TimeSpan.FromSeconds(10);
+    internal static readonly TimeSpan Settling = TimeSpan.FromSeconds(15);
 
     private const int Usage = 64;          // EX_USAGE
     private const int Unavailable = 69;    // EX_UNAVAILABLE
@@ -91,12 +92,9 @@ internal sealed class AgentsCommand(Func<BrokerDirectory> open, NodeCatalogue ca
 
         using var directory = open();
 
-        if (action != "list")
-        {
-            await SettledAsync(directory.Projects, cancellationToken).ConfigureAwait(false);
-        }
-
-        var (agents, unreachable) = await ReadAsync(directory, cancellationToken).ConfigureAwait(false);
+        var (agents, unreachable) = action == "list"
+            ? await ReadAsync(directory, cancellationToken).ConfigureAwait(false)
+            : await ReadSettledAsync(directory, cancellationToken).ConfigureAwait(false);
 
         foreach (var (project, problem) in unreachable)
         {
@@ -175,6 +173,15 @@ internal sealed class AgentsCommand(Func<BrokerDirectory> open, NodeCatalogue ca
 
         foreach (var agent in chosen.Distinct())
         {
+            // Started again since it was read, so what was read no longer says who is running.
+            if (StillSettling(here) > TimeSpan.Zero)
+            {
+                await error.WriteLineAsync(
+                    $"{agent.Name}: a project's broker started meanwhile, so nothing more was asked. Type the command again.").ConfigureAwait(false);
+
+                return Unavailable;
+            }
+
             var (did, said) = await ActAsync(directory, action, agent, everyone, unreachable.Count > 0, cancellationToken).ConfigureAwait(false);
 
             if (action is "freeze" or "unfreeze" && !agent.Retired && Elsewhere(here, agent) is { Count: > 0 } missed)
@@ -288,26 +295,46 @@ internal sealed class AgentsCommand(Func<BrokerDirectory> open, NodeCatalogue ca
 
     // An agent that outlived a broker reads as not running until it connects again, so a start would put a second process beside
     // it and a stop would pass it over. The broker writes the owner file as it takes the store, so its time is when that was.
-    private async Task SettledAsync(IReadOnlyList<ProjectSettings> projects, CancellationToken cancellationToken)
+    //
+    // Looked at again after the read, because a broker can come up while the projects are being asked. A broker that keeps
+    // starting over is not waited for without end: the look before each act refuses it.
+    private async Task<(IReadOnlyList<Agent> Agents, IReadOnlyList<(string Project, string Problem)> Unreachable)> ReadSettledAsync(
+        BrokerDirectory directory, CancellationToken cancellationToken)
+    {
+        for (var waits = 0; ; waits++)
+        {
+            if (StillSettling(directory.Projects) is var left && left > TimeSpan.Zero)
+            {
+                await output.WriteLineAsync(
+                    "A project's broker started a moment ago, so this waits a few seconds for agents that were already open to connect to it.")
+                    .ConfigureAwait(false);
+
+                // A little over, since a timer may end a moment before the clock agrees, and that would read as a wait still owed.
+                await Task.Delay(left + TimeSpan.FromMilliseconds(100), cancellationToken).ConfigureAwait(false);
+            }
+
+            var read = await ReadAsync(directory, cancellationToken).ConfigureAwait(false);
+
+            if (waits == 2 || StillSettling(directory.Projects) == TimeSpan.Zero)
+            {
+                return read;
+            }
+        }
+    }
+
+    // How much longer an agent that outlived a broker may take to connect again to the one that took its place.
+    private TimeSpan StillSettling(IReadOnlyList<ProjectSettings> projects)
     {
         var within = settling ?? Settling;
         var now = DateTimeOffset.UtcNow;
 
         // Ahead of the clock is a clock put back, and says nothing about when the broker started.
-        var left = projects
+        return projects
             .Select(p => now - TakenAt(p.Store))
             .Where(age => age >= TimeSpan.Zero && age < within)
             .Select(age => within - age)
             .DefaultIfEmpty(TimeSpan.Zero)
             .Max();
-
-        if (left > TimeSpan.Zero)
-        {
-            await output.WriteLineAsync(
-                "The broker has only just started, so this waits a few seconds for agents that were already open to connect again.")
-                .ConfigureAwait(false);
-            await Task.Delay(left, cancellationToken).ConfigureAwait(false);
-        }
     }
 
     private static DateTimeOffset TakenAt(string store)

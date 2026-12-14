@@ -175,8 +175,51 @@ public sealed class AgentsCommandTests : IDisposable
 
             Assert.Equal(0, await starting);
             Assert.Empty(Alpha.Asked);
-            Assert.Contains("only just started", _output.ToString(), StringComparison.Ordinal);
+            Assert.Contains("started a moment ago", _output.ToString(), StringComparison.Ordinal);
             Assert.Contains("open outside Parley", _output.ToString(), StringComparison.Ordinal);
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    [Theory]
+    [InlineData(1, true, "open outside Parley", 0)]
+    [InlineData(2, false, "a project's broker started meanwhile", 69)]
+    public async Task A_broker_that_starts_after_the_command_began_is_waited_for_or_asked_nothing_more(
+        int atRequest, bool attachesAgain, string said, int exits)
+    {
+        var folder = Directory.CreateTempSubdirectory("parley-agents-").FullName;
+
+        try
+        {
+            _stores = folder + Path.DirectorySeparatorChar;
+            _settling = TimeSpan.FromSeconds(1);
+
+            var requests = 0;
+            _brokers["alpha"] = new ScriptedBroker
+            {
+                Answering = () =>
+                {
+                    if (++requests == atRequest)
+                    {
+                        File.WriteAllText(_stores + "alpha.db" + StoreFiles.Owner, "pid=1");
+                    }
+                    else if (requests > atRequest && attachesAgain)
+                    {
+                        (Alpha.Rows[1].Connected, Alpha.Rows[1].OpenOutside) = (true, true);
+                    }
+
+                    return true;
+                },
+            };
+            _ = Alpha.Add("billing@pc", running: false, identity: Two);
+            _ = Alpha.Add("orders@pc", running: false, identity: One);
+
+            Assert.Equal(exits, await RunAsync("start", "--all"));
+            Assert.Equal(["start billing@pc"], Alpha.Asked);
+            Assert.Contains(said, _output.ToString() + _error, StringComparison.Ordinal);
         }
         finally
         {
