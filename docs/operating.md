@@ -853,8 +853,13 @@ can say whether its agents are working. While it waits it gives a project a shor
 back. An agent in a project that cannot be reached is named as still frozen. Leave out `--safe` to
 restart anyway.
 
-An agent open in your own editor, or left running by a node that is gone, is named and not waited
-for: Parley cannot stop it, and it connects again when the broker is back.
+An agent open in your own editor is named and not waited for: Parley cannot stop it, and it connects
+again when the broker is back.
+
+An agent left running by a node that is gone is named and not waited for either. So is one you
+retired, or took out of a project, while it was working. Nothing tells Parley when their turns end,
+so a turn one of them is in may be cut off. The command says which agents these are. If you want one
+to finish first, press Ctrl+C and restart the broker later.
 
 Without `--safe` the broker stops at once. On Windows the agents it started are then left running
 with nothing holding them (see *An agent left running by a node that is gone*). On Linux and macOS

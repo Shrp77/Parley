@@ -55,6 +55,9 @@ internal sealed class BrokerCommand(
     // broker that restarted by itself.
     private const int Grace = 15;
 
+    // How many looks in a row must hear no project before none is another broker's.
+    private const int Silent = 3;
+
     /// <summary>How many looks in a row must see nobody working before a safe stop goes on.</summary>
     /// <remarks>
     /// An agent a node was already starting when it was frozen reads as stopped until the node has started it, and one whose
@@ -218,15 +221,20 @@ internal sealed class BrokerCommand(
 
         // The entry is down by now, so a project that goes on answering is served by another broker, as one a person runs for it
         // by hand is. Looked at for a while first: a process that was ended is not gone in the same instant.
+        // Believed silent only when it is so for a few looks in a row, as one look may miss it.
         IReadOnlyList<string> elsewhere = [];
+        var silent = 0;
 
         _ = await UntilAsync(
             async () =>
             {
-                elsewhere = [.. (await LookAsync(CancellationToken.None).ConfigureAwait(false)).Looks
-                    .Where(look => look.Answers).Select(look => look.Project)];
+                var answering = (await LookAsync(CancellationToken.None).ConfigureAwait(false)).Looks
+                    .Where(look => look.Answers).Select(look => look.Project).ToList();
 
-                return elsewhere.Count == 0;
+                silent = answering.Count == 0 ? silent + 1 : 0;
+                elsewhere = answering.Count > 0 ? answering : silent < Silent ? elsewhere : [];
+
+                return silent == Silent;
             },
             Grace).ConfigureAwait(false);
 
@@ -346,6 +354,7 @@ internal sealed class BrokerCommand(
         {
             var waiting = new List<string>();
             var beyond = new List<string>();
+            var unseen = new List<string>();
 
             using (var directory = open())
             {
@@ -376,11 +385,25 @@ internal sealed class BrokerCommand(
 
                     _ = missing.Remove(name);
                     waiting.AddRange(registry.Where(Working).Select(Named));
-                    beyond.AddRange(registry.Where(a => a.Connected && a.OpenOutside && !Working(a)).Select(a => a.Name.Value));
+
+                    foreach (var agent in registry.Where(a => a.Connected && a.OpenOutside && !Working(a)))
+                    {
+                        (agent.Unsupervised ? unseen : beyond).Add(agent.Name.Value);
+                    }
                 }
             }
 
             beyond.RemoveAll(name => !told.Add(name));
+            unseen.RemoveAll(name => !told.Add(name));
+
+            // Left by a node that is gone, or retired or taken out of the project while it worked: its node reports on it no more,
+            // so a turn it is in cannot be seen, and it may be one that ends with the broker.
+            if (unseen.Count > 0)
+            {
+                await output.WriteLineAsync(
+                    "Running with no node that reports on them, so not waited for, and a turn one of them is in may be cut off: "
+                    + $"{string.Join(", ", unseen)}. Ctrl+C gives up.").ConfigureAwait(false);
+            }
 
             if (beyond.Count > 0)
             {
