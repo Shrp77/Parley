@@ -58,7 +58,8 @@ Press Enter on its row in the terminal, or open its page in the web console. Or 
 `parley agents stop <agent>` or `parley agents freeze <agent>`. **Stop** ends its
 process once its current turn is over, or after 20 minutes if the turn runs longer, but the next work for it starts it again. **Freeze** keeps
 it stopped: nothing starts it until you unfreeze it, or until the broker next starts (a logon, a
-reboot, an install or a crash), unless you asked for the freeze to outlast that. Its work waits either way. To keep agents
+reboot, an install or a crash), unless you asked for the freeze to outlast that, which the terminal and the web console offer and the
+command does not. Its work waits either way. To keep agents
 from starting straight away after you restart a machine, freeze them and ask for the freeze to
 outlast the restart.
 
