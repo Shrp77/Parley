@@ -941,9 +941,10 @@ For example, you have changed the permissions of two agents and want them to pic
   middle of its turn, and retiring or purging one, stay in the terminal and the web console.
 
 In the list, a number under *OWES* followed by `+?` means there may be more than it says, because a
-project could not be read in full. Every one of these commands exits with 0 when it did all it was asked
-and with 69 when it did not, such as when a project did not answer, and it says which and why. A command it does not
-understand exits with 64 and does nothing.
+project could not be read in full. A project that could not be read at all is named in the message under the list,
+and nothing it holds is in these numbers. Every one of these commands exits with 0 when it did all it was asked
+and with 69 when it did not, such as when a project did not answer, and it says which and why. A command or
+setting it does not understand exits with 64, and nothing is done.
 
 From a copy of the Parley repository, `./parley-broker.ps1 -Restart orders, billing` or
 `./parley-broker.sh --restart orders billing` does the same, and so do `-List`, `-Start`, `-Stop`,
