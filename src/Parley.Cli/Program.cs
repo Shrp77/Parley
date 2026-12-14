@@ -92,7 +92,8 @@ const string Help = """
                                                        for each turn under way to end, then acts; the
                                                        next start unfreezes them. Ctrl+C while it
                                                        waits leaves the broker running and unfreezes
-                                                       them at once
+                                                       them at once. An agent here working for a project
+                                                       on another broker is asked to stop instead
 
       parley use [<project>] [--shell <name>]          choose the project this terminal's commands act
                  [--clear]                             on: prints the line that sets PARLEY_PROJECT, or

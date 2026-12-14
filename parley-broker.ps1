@@ -20,7 +20,8 @@
 .PARAMETER Safe
     With -Stop or -Restart: freeze every agent so that no new work starts it, wait for each turn under way to
     end, and only then stop the broker. The next start of the broker unfreezes them. Ctrl+C while it waits
-    leaves the broker running and unfreezes them at once.
+    leaves the broker running and unfreezes them at once. An agent here working for a project on another broker
+    is asked to stop instead of frozen.
 
 .EXAMPLE
     .\parley-broker.ps1 -Restart -Safe

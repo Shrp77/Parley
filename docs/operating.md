@@ -865,9 +865,11 @@ appeared in its conversation.
 
 An agent on this computer may also work for a project on another machine, included with
 `parley enroll <folder> --into <project> --broker <address>`. This broker runs that agent too, so the
-command asks it to stop once its turn is over, and waits until it has. It does not freeze it, because that
+command asks it to stop once its turn is over, waits until it has, and asks again if it is still here a
+while later. It does not freeze it, because that
 project's broker is not the one restarting. Its next work starts it again, and so does *Start* in that
-project's console. The same is true if you give up waiting.
+project's console. A message that was already waiting for it when it was asked does not: press *Start* for
+that one. The same is true if you give up waiting.
 
 If that broker cannot be reached, for example because the tunnel is down, the command names the agents
 that may be cut off and goes on, usually within half a minute. Press Ctrl+C before then to keep the

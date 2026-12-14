@@ -2470,14 +2470,24 @@ public sealed class BrokerRuntime : IAsyncDisposable
         // sat unread while its sender was told the agent was running.
         lock (_claimAndNote)
         {
-            _ = _turnAsked.TryRemove(agent.Value, out _);
-            _ = _startWanted.TryRemove(agent.Value, out _);
-            _ = _pending.TryRemove(agent.Value, out _);
+            // A stop asked again of a process that is already to be stopped keeps the notes: they are of work that arrived since
+            // the first, which the agent is started again for. Not once a person asked for a start in between: this is their later word.
+            var again = _launches.TryGetValue(agent, out var running)
+                && _stopAsked.TryGetValue(agent.Value, out var before)
+                && string.Equals(before.Launch, running.Token, StringComparison.Ordinal)
+                && !_startWanted.ContainsKey(agent.Value);
 
-            // A wake passed over while the process read as left running, before its node took it back, is a turn asked before
-            // the stop too (review, lens 1 run A on 5de89187). Only a session a node holds gets here, so a note still owed to an
-            // agent running only as a left process is not dropped by this.
-            _ = _leftPassedOver.TryRemove(agent.Value, out _);
+            if (!again)
+            {
+                _ = _turnAsked.TryRemove(agent.Value, out _);
+                _ = _startWanted.TryRemove(agent.Value, out _);
+                _ = _pending.TryRemove(agent.Value, out _);
+
+                // A wake passed over while the process read as left running, before its node took it back, is a turn asked before
+                // the stop too (review, lens 1 run A on 5de89187). Only a session a node holds gets here, so a note still owed to an
+                // agent running only as a left process is not dropped by this.
+                _ = _leftPassedOver.TryRemove(agent.Value, out _);
+            }
         }
 
         if (!_nodes.TryGetValue(agent.Machine, out var node)

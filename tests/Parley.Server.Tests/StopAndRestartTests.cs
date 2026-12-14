@@ -104,6 +104,48 @@ public sealed class StopAndRestartTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
+    public async Task A_stop_asked_twice_keeps_the_work_that_arrived_in_between_unless_a_person_asked_for_a_start(bool startedBetween)
+    {
+        // `parley broker stop --safe` asks again while the agent is still here, as a person may press Stop twice. The second
+        // forgot the first's later work, so nothing started the agent for it.
+        await using var broker = await LoopbackBroker.StartAsync(Ct);
+        await using var node = await JoinedNodeClient.JoinAsync(broker, Here, ["billing"], Ct, reportsTurns: true);
+        await using var docs = await AttachedClient.AttachAsync(broker, "docs@m1", cancellationToken: Ct);
+
+        var operators = broker.ConnectAsOperator();
+
+        await using (var agent = await LaunchedAsync(broker, node))
+        {
+            _ = await operators.StopAsync(new Wire.StopRequest { Agent = Agent }, cancellationToken: Ct);
+            _ = await node.WaitForCommandAsync(TimeSpan.FromSeconds(5));
+
+            _ = await docs.Client.RequestAsync(Requests.Open("docs@m1", Agent, "after the stop", "c1"), cancellationToken: Ct);
+            Assert.Equal(Wire.NodeCommand.CommandOneofCase.Turn, (await node.WaitForCommandAsync(TimeSpan.FromSeconds(5))).CommandCase);
+
+            if (startedBetween)
+            {
+                _ = await operators.StartAsync(new Wire.StartRequest { Agent = Agent }, cancellationToken: Ct);
+                Assert.Equal(Wire.NodeCommand.CommandOneofCase.Turn, (await node.WaitForCommandAsync(TimeSpan.FromSeconds(5))).CommandCase);
+            }
+
+            _ = await operators.StopAsync(new Wire.StopRequest { Agent = Agent }, cancellationToken: Ct);
+            Assert.Equal(Wire.NodeCommand.CommandOneofCase.Stop, (await node.WaitForCommandAsync(TimeSpan.FromSeconds(5))).CommandCase);
+        }
+
+        if (startedBetween)
+        {
+            await broker.WaitUntilDetachedAsync(Agent, TimeSpan.FromSeconds(5));
+            await Assert.ThrowsAsync<TimeoutException>(() => node.WaitForCommandAsync(Briefly));
+
+            return;
+        }
+
+        Assert.Equal(Wire.NodeCommand.CommandOneofCase.Start, (await node.WaitForCommandAsync(TimeSpan.FromSeconds(5))).CommandCase);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
     public async Task Work_that_arrived_for_a_stopped_agent_does_not_start_it_once_a_person_has_retired_or_purged_it(bool purge)
     {
         // Retirement is a person's judgement. Work that arrived before it must not start the agent after it: the person's own

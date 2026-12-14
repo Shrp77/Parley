@@ -629,9 +629,10 @@ internal sealed class BrokerCommand(
 
         var (wait, refused) = asks.GetValueOrDefault(key);
 
+        // While a turn is reported it is the turn that keeps it here, so asking again would say nothing new.
         if (wait > 0)
         {
-            asks[key] = (wait - 1, refused);
+            asks[key] = (agent.Turns?.RunningSince is null ? wait - 1 : wait, refused);
 
             return;
         }

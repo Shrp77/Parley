@@ -4239,7 +4239,9 @@ for a start if the agent still has mail it has not collected or a closure poll w
 if a person asked for the start and no turn has begun since, unless the person has retired, purged or
 frozen the agent meanwhile. A stop forgets the turns asked before it, so the only start a stop leaves
 behind is for what was asked after it: work the process had already collected does not start the agent
-again, and neither does mail that no turn was asked for after the stop.
+again, and neither does mail that no turn was asked for after the stop. A stop asked again of a process
+already asked to stop forgets nothing more, so work that arrived between the two still starts the agent,
+unless a person asked for a start in between: the later stop is then their word.
 
 A turn that runs past the node's patience is **not** one of them. The process holds everything the
 agent has learned, and discarding that because a single turn ran long is a far worse trade than
