@@ -476,6 +476,13 @@ public sealed class OperatorsService : Wire.Operators.OperatorsBase
         var changed = await Console(
             async (console, _, ct) =>
             {
+                // A freeze that lapsed as this broker started is no freeze, though it stays stored until the start it owes has been
+                // asked for (SPEC.md §14). Clearing it here would spend that start beside a process that has not attached again yet.
+                if (!_runtime.IsFrozen(agent))
+                {
+                    return false;
+                }
+
                 var lifted = await console.UnfreezeAgentAsync(agent, ct).ConfigureAwait(false);
 
                 _runtime.MarkFrozen(agent, false);
