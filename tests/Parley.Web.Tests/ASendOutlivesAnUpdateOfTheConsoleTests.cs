@@ -112,6 +112,26 @@ public sealed partial class ASendOutlivesAnUpdateOfTheConsoleTests
         Assert.Contains("orders@test=Working", await client.GetStringAsync(digest, Ct), StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("/?handler=AgentTable&project=alpha")]
+    [InlineData("/?handler=AgentTable")]
+    [InlineData("/Projects/Agent?project=alpha&agent=orders@test")]
+    public async Task A_list_of_a_projects_agents_says_the_same_of_it(string address)
+    {
+        using var console = TwoProjects.Two();
+        using var client = console.CreateClient();
+        var page = new Uri(address, UriKind.Relative);
+
+        Assert.Contains("● idle", WebUtility.HtmlDecode(await client.GetStringAsync(page, Ct)), StringComparison.Ordinal);
+
+        console.Beta.Registry.Single().TurnRunningSinceUtc = DateTimeOffset.UtcNow.AddMinutes(-3).ToString("O");
+
+        var said = WebUtility.HtmlDecode(await client.GetStringAsync(page, Ct));
+
+        Assert.Contains("working 3m", said, StringComparison.Ordinal);
+        Assert.DoesNotContain("● idle", said, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task Another_project_that_does_not_answer_costs_the_conversation_nothing()
     {

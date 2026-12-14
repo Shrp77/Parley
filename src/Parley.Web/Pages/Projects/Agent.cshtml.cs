@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Parley.Core;
 using Parley.Client;
+using Parley.Client.Views;
 
 namespace Parley.Web.Pages.Projects;
 
@@ -73,7 +74,12 @@ public sealed class AgentModel(BrokerDirectory directory) : PageModel
                 .RegistryAsync(HttpContext.RequestAborted).ConfigureAwait(false))
             .ConfigureAwait(false);
 
-        Record = (read.Value ?? [])
+        // Only this agent's turn is looked for in the other projects: the page shows nobody else's.
+        var named = (read.Value ?? [])
+            .Where(a => string.Equals(a.Name.Value, Agent, StringComparison.Ordinal))
+            .ToList();
+
+        Record = (await TurnsElsewhere.AddAsync(directory, project, named, HttpContext.RequestAborted).ConfigureAwait(false))
             .FirstOrDefault(a => string.Equals(a.Name.Value, Agent, StringComparison.Ordinal));
 
         // Read beside the registry, never guessed: a coordinator that could not be read is not offered either way.

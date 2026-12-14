@@ -2,7 +2,7 @@ using Parley.Core;
 
 namespace Parley.Client.Views;
 
-/// <summary>Finds a turn another project asked for, running now, of an agent that owes an answer in this one.</summary>
+/// <summary>Finds a turn another project asked for, running now, of an agent this one shows.</summary>
 /// <remarks>
 /// <para>
 /// <b>One process serves an agent in every project it is in, and a turn is reported only to the project that asked for it</b>
@@ -16,7 +16,7 @@ namespace Parley.Client.Views;
 /// </remarks>
 public static class TurnsElsewhere
 {
-    /// <summary>How long the other projects are waited for, all together: a conversation never waits on a project it is not in.</summary>
+    /// <summary>How long the other projects are waited for, all together, so one that is down costs a page a second at most.</summary>
     internal static readonly TimeSpan Patience = TimeSpan.FromSeconds(1);
 
     /// <summary>The registry, with each running turn the other projects report of an agent that owes an answer in a conversation.</summary>
@@ -49,6 +49,23 @@ public static class TurnsElsewhere
                 directory, here, registry,
                 waiting.Where(edge => open.Contains(edge.ExchangeId)).Select(edge => edge.WaitedOn).ToHashSet(),
                 cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>The registry, with each running turn the other projects report of any agent in it: what a list of them shows.</summary>
+    /// <param name="directory">The projects and their brokers.</param>
+    /// <param name="here">The project listed.</param>
+    /// <param name="registry">Its registry.</param>
+    /// <param name="cancellationToken">Cancels the reads.</param>
+    /// <returns>The registry, unchanged where there was nothing to find or nobody said.</returns>
+    public static Task<IReadOnlyList<AgentRecord>> AddAsync(
+        BrokerDirectory directory,
+        ProjectSettings here,
+        IReadOnlyList<AgentRecord> registry,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(registry);
+
+        return AddAsync(directory, here, registry, Everybody(registry), cancellationToken);
     }
 
     /// <summary>The registry, with each running turn the other projects report of an agent that owes an answer here.</summary>
@@ -90,14 +107,26 @@ public static class TurnsElsewhere
         return Merge(registry, owing, [.. elsewhere.SelectMany(rows => rows)]);
     }
 
+    /// <summary>Puts the running turns other projects report on this project's rows, for a surface that has read them all.</summary>
+    /// <param name="registry">This project's registry.</param>
+    /// <param name="elsewhere">Every other project's rows.</param>
+    /// <returns>The registry in its own order, each row its own but for the turn.</returns>
+    public static IReadOnlyList<AgentRecord> Merge(IReadOnlyList<AgentRecord> registry, IReadOnlyList<AgentRecord> elsewhere)
+    {
+        ArgumentNullException.ThrowIfNull(registry);
+        ArgumentNullException.ThrowIfNull(elsewhere);
+
+        return Merge(registry, Everybody(registry), elsewhere);
+    }
+
     /// <summary>Puts the running turns of other projects' rows on this project's, where they are the same agent.</summary>
     /// <param name="registry">This project's registry.</param>
-    /// <param name="owing">Who owes an answer in it.</param>
+    /// <param name="wanted">Whose turns are looked for.</param>
     /// <param name="elsewhere">Every other project's rows.</param>
     /// <returns>The registry in its own order, each row its own but for the turn.</returns>
     internal static IReadOnlyList<AgentRecord> Merge(
         IReadOnlyList<AgentRecord> registry,
-        IReadOnlySet<AgentName> owing,
+        IReadOnlySet<AgentName> wanted,
         IReadOnlyList<AgentRecord> elsewhere)
     {
         // The earliest, so the same turn reads the same at every look however the projects are ordered.
@@ -108,19 +137,21 @@ public static class TurnsElsewhere
 
         return
         [
-            .. registry.Select(row => Sought(row, owing) && running.TryGetValue(WorkNow.Key(row), out var since)
+            .. registry.Select(row => Sought(row, wanted) && running.TryGetValue(WorkNow.Key(row), out var since)
                 ? row with { Turns = (row.Turns ?? TurnStanding.Unreported) with { Reported = true, RunningSince = since } }
                 : row),
         ];
     }
 
-    /// <summary>Whether an agent owes an answer here, is attached here, and is not known to be working.</summary>
+    private static HashSet<AgentName> Everybody(IReadOnlyList<AgentRecord> registry) => registry.Select(row => row.Name).ToHashSet();
+
+    /// <summary>Whether an agent's turn is looked for, it is attached here, and is not known to be working.</summary>
     /// <remarks>
     /// Attached here, because a process that has not joined this project cannot answer it in the turn it has: it reads as its
     /// own presence says, on every surface alike.
     /// </remarks>
-    private static bool Sought(AgentRecord row, IReadOnlySet<AgentName> owing) =>
-        owing.Contains(row.Name) && !PersonSeat.Is(row.Name) && !row.OpenOutside
+    private static bool Sought(AgentRecord row, IReadOnlySet<AgentName> wanted) =>
+        wanted.Contains(row.Name) && !PersonSeat.Is(row.Name) && !row.OpenOutside
         && row.Presence == AgentPresence.Running && row.Turns?.RunningSince is null;
 
     /// <summary>One project's registry, or nothing when it did not answer in time.</summary>

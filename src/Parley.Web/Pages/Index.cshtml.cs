@@ -893,11 +893,22 @@ public sealed class IndexModel(BrokerDirectory directory, SeatBook seats) : Page
             }
         })).ConfigureAwait(false);
 
+        // A turn is reported to the project that asked for it alone (SPEC.md §11.6), so an agent is shown working in each
+        // project it is in. With every project read, the others' rows are already here.
+        var shown = await Task.WhenAll(reads
+            .Where(read => read.Read.Value is not null)
+            .Select(async read => (read.Project, read.Coordinator, Agents: string.IsNullOrEmpty(Scope)
+                ? TurnsElsewhere.Merge(
+                    read.Read.Value!,
+                    [.. reads.Where(other => other.Project != read.Project).SelectMany(other => other.Read.Value ?? [])])
+                : await TurnsElsewhere.AddAsync(
+                    directory, look.Projects.First(project => project.Name.Value == read.Project), read.Read.Value!, token)
+                    .ConfigureAwait(false)))).ConfigureAwait(false);
+
         var now = DateTimeOffset.UtcNow;
 
-        var rows = reads
-            .Where(read => read.Read.Value is not null)
-            .SelectMany(read => read.Read.Value!
+        var rows = shown
+            .SelectMany(read => read.Agents
                 .Where(agent => !agent.Facilitator && agent.Name.Role != "human-user")
                 .Select(agent => new AgentRow(read.Project, agent, Roster.State(agent), Parley.Client.Views.Activities.Now(agent, now),
                     read.Coordinator == agent.Name)))
