@@ -843,7 +843,8 @@ a setting, and one agent is halfway through a task. With `--safe`:
 
 1. Every agent in every project is frozen, so no new work starts one.
 2. The command names each agent that is still working, and waits for its turn to end. There is no
-   time limit. Work an agent left running in the background is not waited for, and ends with it.
+   time limit. Once nobody is working it watches for ten seconds more, in case an agent was just
+   being started. Work an agent left running in the background is not waited for, and ends with it.
 3. The broker stops. For a restart it starts again, and the command says which projects answer.
 4. The start unfreezes the agents, and starts each one that owes work. An agent you froze with *Do
    not unfreeze on logon* stays frozen.
