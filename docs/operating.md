@@ -917,8 +917,8 @@ For example, you have changed the permissions of two agents and want them to pic
   returns as soon as it has asked. What the agent owes stays owed.
 - **Just after the broker starts, all of these but `freeze` wait a few seconds**, about 15, and say so. An agent that was
   already open needs that long to connect again, and starting it before then would open a second copy.
-  If the broker starts again while a command is working, the command stops there and names the agent it
-  had reached. `parley agents` then shows which ones still need it.
+  If the broker starts again while one of them is working, the command stops there and names the agent it
+  had reached. `parley agents` then shows which ones still need it. `freeze` carries on instead.
 - **Stopped one too soon?** Type `parley agents start <agent>`. If it is still finishing its turn, it
   normally starts again once it has stopped. If another turn was already waiting for it, it may not, so look
   with `parley agents` afterwards. On an agent that is simply running, `start` gives it a turn.
