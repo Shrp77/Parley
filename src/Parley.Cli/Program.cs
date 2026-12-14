@@ -623,6 +623,11 @@ if (Moved.Contains(verb, StringComparer.Ordinal))
         $"'{verb}' is not a command here. Reading and changing a deployment happens in the "
         + "terminal, which shows the lists it works on:"
         + $"{Environment.NewLine}{Environment.NewLine}    parley{Environment.NewLine}"
+        + (verb is "start" or "stop" or "restart" or "freeze" or "unfreeze"
+            ? $"{Environment.NewLine}For agents, `parley agents {verb} <agent>` does it from here"
+                + (verb is "freeze" or "unfreeze" ? string.Empty : $", and for the broker, `parley broker {verb}`")
+                + $".{Environment.NewLine}"
+            : string.Empty)
         + $"{Environment.NewLine}The web console does the same, at {WebUiAddress.Loopback} on this machine; "
         + "from another machine, forward its port over SSH.").ConfigureAwait(false);
 

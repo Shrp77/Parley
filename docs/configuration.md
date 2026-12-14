@@ -127,7 +127,7 @@ so and keeps serving.
 A project you name later gets its broker within seconds, because the process watches for new
 projects. Nothing is reinstalled and nothing restarts.
 
-Apart from `parley broker`, which starts and stops it, every other command is a client of the broker that `parley serve` runs. It connects to the
+Apart from `parley broker`, which starts and stops it, every other command that reads or changes a project is a client of the broker that `parley serve` runs. It connects to the
 project it acts on, or to the address given with `--broker` or `PARLEY_BROKER`, which is where a
 terminal's commands connect. It is never an agent's setting: an agent's projects and their
 addresses are in this machine's Agents registry.

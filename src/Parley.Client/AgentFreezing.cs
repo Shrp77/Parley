@@ -88,7 +88,7 @@ public static class AgentFreezing
 
         if (acting is null)
         {
-            return ([], [(project, $"This console has no project named '{project}'.")]);
+            return ([], [(project, $"This machine has no project named '{project}'.")]);
         }
 
         var read = await RegistryAsync(directory, acting, cancellationToken).ConfigureAwait(false);
@@ -330,7 +330,7 @@ public static class AgentFreezing
 
         if (settings is null)
         {
-            return new FreezeAllOutcome([], $"This console has no project named '{project}'.");
+            return new FreezeAllOutcome([], $"This machine has no project named '{project}'.");
         }
 
         var read = await RegistryAsync(directory, settings, cancellationToken).ConfigureAwait(false);
