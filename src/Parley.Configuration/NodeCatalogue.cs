@@ -680,7 +680,10 @@ public sealed class NodeCatalogue
     }
 
     /// <summary>Whether two broker addresses are one, compared as normalised URIs.</summary>
-    private static bool SameAddress(string? recorded, string address) =>
+    /// <param name="recorded">The address an inclusion records, or null.</param>
+    /// <param name="address">The address to compare it with.</param>
+    /// <returns>Whether they are the same address; never for one that is missing or is not an address.</returns>
+    public static bool SameAddress(string? recorded, string address) =>
         recorded is not null
         && Uri.TryCreate(recorded, UriKind.Absolute, out var left)
         && Uri.TryCreate(address, UriKind.Absolute, out var right)

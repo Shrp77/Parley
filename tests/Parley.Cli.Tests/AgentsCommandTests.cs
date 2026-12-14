@@ -8,7 +8,7 @@ using Wire = Parley.Transport;
 namespace Parley.Cli.Tests;
 
 /// <summary>That <c>parley agents</c> treats an agent as one thing across projects, and does nothing on a name it is unsure of.</summary>
-[Unit]
+[Integration]
 public sealed class AgentsCommandTests : IDisposable
 {
     private const string One = "11111111-1111-4111-8111-111111111111";
@@ -29,6 +29,8 @@ public sealed class AgentsCommandTests : IDisposable
 
     private Task<int> RunAsync(params string[] arguments) => RunAsync(false, arguments);
 
+    private NodeCatalogue _catalogue = NodeCatalogue.Empty;
+
     private Task<int> RunAsync(bool agent, params string[] arguments) =>
         new AgentsCommand(
             () => new BrokerDirectory(
@@ -38,7 +40,7 @@ public sealed class AgentsCommandTests : IDisposable
                     HttpHandler = _brokers[new Uri(address).Host],
                     DisposeHttpClient = false,
                 })),
-            NodeCatalogue.Empty,
+            _catalogue,
             _output,
             _error).RunAsync(
                 [.. arguments.Where(a => a != AgentsCommand.Everyone)],
@@ -119,6 +121,105 @@ public sealed class AgentsCommandTests : IDisposable
         Assert.Equal(69, await RunAsync(action, "orders"));
         Assert.Empty(Alpha.Asked);
         Assert.Contains("frozen", _error.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_frozen_agent_still_in_its_turn_is_not_called_running()
+    {
+        _ = Alpha.Add("orders@pc", running: true, frozen: true);
+
+        Assert.Equal(69, await RunAsync("start", "orders"));
+        Assert.Contains("frozen", _error.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_start_reaches_the_broker_though_the_agent_still_runs_because_a_stop_may_be_waiting_for_it()
+    {
+        _ = Alpha.Add("orders@pc", running: true);
+
+        Assert.Equal(0, await RunAsync("start", "orders"));
+        Assert.Equal(["start orders@pc"], Alpha.Asked);
+    }
+
+    [Fact]
+    public async Task Starting_everyone_gives_no_turn_to_those_running()
+    {
+        _ = Alpha.Add("orders@pc", running: true, identity: One);
+        _ = Alpha.Add("billing@pc", running: false, identity: Two);
+
+        Assert.Equal(0, await RunAsync("start", "--all"));
+        Assert.Equal(["start billing@pc"], Alpha.Asked);
+    }
+
+    [Fact]
+    public async Task Two_agents_of_one_whole_name_are_not_told_to_use_that_name()
+    {
+        _ = Alpha.Add("orders@pc", running: true, identity: One);
+        _ = Beta.Add("orders@pc", running: true, identity: Two);
+
+        Assert.Equal(69, await RunAsync("stop", "orders@pc"));
+        Assert.Contains("No name tells them apart", _error.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task It_is_called_what_it_is_called_where_it_is_active()
+    {
+        Alpha.Add("old@pc", running: false, identity: One).Status = Wire.AgentStatus.Retired;
+        _ = Beta.Add("orders@pc", running: true, identity: One);
+
+        Assert.Equal(0, await RunAsync());
+        Assert.Contains($"{Environment.NewLine}orders@pc", _output.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_project_on_another_broker_is_named_by_a_list_and_by_a_freeze_that_misses_it()
+    {
+        await IncludeAsync("""{ "alpha": {}, "beta": { "broker": "http://beta" }, "gamma": { "broker": "http://127.0.0.1:1" } }""");
+        _ = Alpha.Add($"orders@{NodeCatalogue.Machine}", running: true, identity: One);
+
+        Assert.Equal(0, await RunAsync());
+        Assert.Contains("gamma is on another broker", _error.ToString(), StringComparison.Ordinal);
+        Assert.DoesNotContain("beta is on another", _error.ToString(), StringComparison.Ordinal);
+
+        Assert.Equal(69, await RunAsync("freeze", "orders"));
+        Assert.Single(Alpha.Frozen);
+        Assert.Contains("Not in gamma, on another broker", _error.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Everyone_names_an_agent_only_another_broker_has()
+    {
+        await IncludeAsync("""{ "gamma": { "broker": "http://127.0.0.1:1" } }""");
+
+        Assert.Equal(69, await RunAsync("stop", "--all"));
+        Assert.Contains("orders: it is only in gamma", _error.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_terminal_pointed_at_another_broker_is_refused()
+    {
+        var (code, _, error) = ToolProcess.RunFully([("PARLEY_BROKER", "http://127.0.0.1:1")], "agents", "freeze", "orders");
+
+        Assert.Equal(64, code);
+        Assert.Contains("PARLEY_BROKER points this terminal at http://127.0.0.1:1", error, StringComparison.Ordinal);
+    }
+
+    private async Task IncludeAsync(string projects)
+    {
+        var folder = Directory.CreateTempSubdirectory("parley-agents-").FullName;
+
+        try
+        {
+            var path = Path.Combine(folder, NodeCatalogue.DefaultFileName);
+            var agent = $$"""{ "name": "orders", "command": "x", "workspace": {{System.Text.Json.JsonSerializer.Serialize(folder)}}, "projects": {{projects}} }""";
+
+            await File.WriteAllTextAsync(path, $$"""{ "agents": { "{{One}}": {{agent}} } }""", TestContext.Current.CancellationToken);
+            _catalogue = NodeCatalogue.ReadFrom(path);
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
     }
 
     [Fact]

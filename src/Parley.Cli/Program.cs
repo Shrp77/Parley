@@ -98,15 +98,16 @@ const string Help = """
                                                        answer, and who is in a turn
       parley broker log [--lines <count>]              the last lines of its log, 40 unless you say
 
-      parley agents                                    every agent in every project, once each: what it
-                                                       is doing, how many exchanges wait on its next
-                                                       word, and its projects
+      parley agents                                    every agent in this machine's projects, once
+                                                       each: what it is doing, how many exchanges
+                                                       wait on its next word, and its projects
       parley agents start <agent>...                   start, stop, restart, freeze or unfreeze the
                     stop <agent>...                    agents named, or with --all in their place,
                     restart <agent>...                 every one. A name is the role, or role@machine
                     freeze <agent>...                  where two share it. A stop or a restart waits
-                    unfreeze <agent>...                for the turn under way. A stopped agent starts
-                                                       again when work arrives; a frozen one does not,
+                    unfreeze <agent>...                for the turn under way, up to 20 minutes; a
+                                                       freeze waits however long. A stopped agent
+                                                       starts again when work arrives; a frozen one does not,
                                                        until you unfreeze it or the broker next starts
 
       parley use [<project>] [--shell <name>]          choose the project this terminal's commands act
@@ -233,7 +234,7 @@ const string Help = """
     list`; --config or PARLEY_CONFIG names a different one, for a test rig or a second account.
     Explicit flags and environment variables still win over a project.
 
-    Every command except `serve`, `autostart`, `broker`, `project`, `use`, `enroll`, `terminal` and `web-ui` connects to a
+    Every command except `serve`, `autostart`, `broker`, `agents`, `project`, `use`, `enroll`, `terminal` and `web-ui` connects to a
     broker, at --broker or PARLEY_BROKER, and defaults to the local one; `enroll` asks the broker of the project
     it includes a checkout in, and only when it writes. Nothing works until a broker is
     running: `parley autostart install` starts one at every logon, serving every project named.
@@ -1458,10 +1459,21 @@ if (verb == "agents")
         return Usage;
     }
 
+    // Refused rather than passed over: this terminal's other commands reach the broker it names, and an agent of the same
+    // role here would be frozen or stopped in its place.
+    if (Environment.GetEnvironmentVariable(BrokerEndpoint.Variable) is { Length: > 0 } elsewhere)
+    {
+        await Console.Error.WriteLineAsync(
+            $"{BrokerEndpoint.Variable} points this terminal at {Inert.Line(elsewhere)}, and `parley agents` acts on this machine's own projects. "
+            + $"Type it on that broker's machine, or clear {BrokerEndpoint.Variable} to act here.").ConfigureAwait(false);
+
+        return Usage;
+    }
+
     if (!NodeCatalogue.TryReadFrom(resolvedNodeConfig.Value ?? NodeCatalogue.DefaultFileName, out var startable, out var noRegistry)
         && noRegistry is { Length: > 0 })
     {
-        await Console.Error.WriteLineAsync(noRegistry).ConfigureAwait(false);
+        await Console.Error.WriteLineAsync(Inert.Line(noRegistry)).ConfigureAwait(false);
     }
 
     return await new AgentsCommand(

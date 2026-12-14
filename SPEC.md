@@ -3969,10 +3969,12 @@ The terminal and the web UI are two ways in to one set of operations, and each M
 operation in this table. A surface missing one is incomplete; it is not a narrower surface by design.
 The command line is not one of them: it keeps what a script or an installer reads — the registry,
 the open conversations, what is waiting, and the file location — and the five acts on an agent that can be undone,
-`start`, `stop`, `restart`, `freeze` and `unfreeze`, on one agent, several or every one, in all its projects at once. None of
-them loses work: a stop waits for the turn, and what is owed stays owed. A name that fits no agent, or more than one, does
+`start`, `stop`, `restart`, `freeze` and `unfreeze`, on one agent, several or every one, in all its projects on that machine at
+once. None of them loses what is owed, and a stop waits for the turn as any person's stop does, no longer than §11.1 allows. A project
+reached by address is another broker's: it is named, and neither listed nor acted on. Where the terminal is pointed at another
+broker, these are refused rather than done to an agent of the same name here. A name that fits no agent, or more than one, does
 nothing to any of those named with it. It refuses the rest by naming the terminal, because every other operation takes
-something a person decides by looking at it first: `kill`, which cuts a turn off, is one of those. A command line started by an
+something a person decides by looking at it first: `kill`, which waits for no turn, is one of those. A command line started by an
 agent a node launched is refused these acts. That is a guard against a mistake and not a boundary (§16): the person's alone is
 the operation, and no agent's adapter carries it. Stopping or restarting the
 broker's own process is not an operation here, since a broker cannot start itself; the freeze that makes it safe (§14) is

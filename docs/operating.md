@@ -883,14 +883,14 @@ are refused here, because the entry says what its broker serves. `start` on a br
 running checks that every project answers, and says which does not. A stopped broker starts again when you
 next log in. An agent that Parley started is refused `stop` and `restart`.
 
-`parley broker status` exits with 0 when the broker runs and every project answers, and with 69 when
-something is wrong, so a script can check it.
+`parley broker status` exits with 0 when the broker that starts at logon is running and every project
+answers, and with 69 otherwise, so a script can check it.
 
 ### Listing, starting and stopping agents
 
 ```
-parley agents                       every agent in every project: what it is doing, how many
-                                    exchanges wait on its next word, and its projects
+parley agents                       every agent in this machine's projects: what it is doing,
+                                    how many exchanges wait on its next word, and its projects
 parley agents start <agent>...      start the agents named
 parley agents stop <agent>...       stop each one once its current turn is over
 parley agents restart <agent>...    stop each one once its turn is over, and start it again
@@ -906,9 +906,18 @@ For example, you have changed the permissions of two agents and want them to pic
 `parley agents restart orders billing` restarts those two, and nobody else is disturbed.
 
 - **One agent, all its projects.** An agent runs once however many projects it is in, so it is listed
-  once, and anything you do reaches it in all of them.
-- **Nothing is cut off.** A stop or a restart waits for the turn under way, and the command returns as
-  soon as it has asked. What the agent owes stays owed.
+  once, and anything you do reaches it in all of this machine's projects.
+- **Projects on another machine's broker are named, not listed.** An agent here may also be in one
+  (added with `parley enroll <folder> --into <project> --broker <address>`). A freeze does not reach it
+  there, and the command says so, because work from there can still start the agent.
+- **A stop or a restart lets the current turn finish**, for up to 20 minutes, as *Stopping and
+  restarting an agent* above describes. A freeze waits however long the turn runs. The command
+  returns as soon as it has asked. What the agent owes stays owed.
+- **Stopped one too soon?** `parley agents start <agent>` while it is still finishing its turn starts it
+  again once it has stopped. On an agent that is simply running, it gives it a turn. `start --all` leaves the
+  running ones as they are.
+- **One that has never run is not listed.** To start one for the first time, open its project's
+  Agents list in the terminal and press Alt+u.
 - **A stopped agent starts again when work arrives.** To keep it stopped, freeze it. The next start of
   the broker lifts the freeze. To keep one frozen through that, use *Do not unfreeze on logon* in the
   terminal or the web console.
@@ -920,6 +929,10 @@ From a copy of the Parley repository, `./parley-broker.ps1 -Restart orders, bill
 `./parley-broker.sh --restart orders billing` does the same, and so do `-List`, `-Start`, `-Stop`,
 `-Freeze`, `-Unfreeze` and `-All`. With no agent named, `-Start`, `-Stop` and `-Restart` are about the
 broker.
+
+`--project` and `--broker` are refused here, and a project chosen with `parley use` makes no difference. If `PARLEY_BROKER`
+points your terminal at another machine's broker, the command refuses, rather than act on an agent of
+the same name on this machine. Type it on that machine instead.
 
 An agent that Parley started may list agents and is refused the rest: no agent has authority over
 another.
@@ -999,7 +1012,7 @@ the Claude Code plugin's hook, which reads only the counts' output, can say they
 which brokers to ask. It exits 78 when the folder is not an agent enrolled on this machine, and 69
 when no project's broker answered. This is what the Claude Code plugin's hook runs.
 
-Most of these are clients. They connect to the broker at `--broker`, or `PARLEY_BROKER`, which
+Most of these are clients. Apart from `parley agents`, they connect to the broker at `--broker`, or `PARLEY_BROKER`, which
 defaults to the local one. **None of them opens a store, and none can be pointed at one.** There
 is no option that names a database file, so a client cannot be aimed at the wrong one.
 `parley serve` and `parley up` run things instead. Pruning, in the terminal and the web console,

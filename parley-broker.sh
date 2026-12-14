@@ -17,7 +17,8 @@
 # stops the broker. The next start unfreezes them. Ctrl+C while it waits leaves the broker running and unfreezes
 # them at once.
 #
-# Agents. Name them after the choice, or say --all; the broker is left running, and each finishes its turn first.
+# Agents. Name them after the choice, or say --all; the broker is left running. A stop or a restart waits
+# for the turn under way, up to 20 minutes.
 #
 #   ./parley-broker.sh --list                          every agent, what it is doing, and what waits on it
 #   ./parley-broker.sh --restart orders billing        the same for --start, --stop, --freeze and --unfreeze
@@ -26,6 +27,7 @@ set -euo pipefail
 action=""
 safe=""
 agents=""
+lines=""
 rest=()
 
 say_usage() {
@@ -42,7 +44,8 @@ while [ $# -gt 0 ]; do
             ;;
         --safe) safe="yes" ;;
         --lines)
-            [ "$action" = "log" ] && [ $# -ge 2 ] || say_usage
+            [ $# -ge 2 ] || say_usage
+            lines="yes"
             rest+=("--lines" "$2")
             shift
             ;;
@@ -54,6 +57,7 @@ while [ $# -gt 0 ]; do
 done
 
 [ -n "$action" ] || say_usage
+[ -z "$lines" ] || [ "$action" = "log" ] || say_usage
 
 case "$action" in
     freeze|unfreeze) agents="yes" ;;
@@ -67,7 +71,7 @@ if [ -n "$safe" ]; then
     esac
 
     if [ -n "$agents" ]; then
-        echo "An agent always finishes its turn first, so --safe is only for the broker. Leave out the names, or --safe." >&2
+        echo "--safe is only for the broker. Stopping or restarting an agent already waits for its turn, up to 20 minutes: leave out --safe." >&2
         exit 64
     fi
 

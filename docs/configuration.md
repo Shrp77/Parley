@@ -129,7 +129,7 @@ projects. Nothing is reinstalled and nothing restarts.
 
 Apart from `parley broker`, which starts and stops it, every other command that reads or changes a project is a client of the broker that `parley serve` runs. It connects to the
 project it acts on, or to the address given with `--broker` or `PARLEY_BROKER`, which is where a
-terminal's commands connect. It is never an agent's setting: an agent's projects and their
+terminal's commands connect; `parley agents` takes neither, and acts on this machine's own projects. It is never an agent's setting: an agent's projects and their
 addresses are in this machine's Agents registry.
 
 A user-level supervisor stops the broker when you sign out. That suits a machine somebody works

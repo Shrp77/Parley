@@ -12,6 +12,7 @@ internal sealed class ScriptedBroker : HttpMessageHandler
 
     public List<string> Asked { get; } = [];
 
+    /// <summary>How many open exchanges wait on the first agent here.</summary>
     public int Owed { get; set; }
 
     public List<Wire.RegistryRow> Rows { get; } = [];
@@ -67,7 +68,13 @@ internal sealed class ScriptedBroker : HttpMessageHandler
             "Implements" => new Wire.ImplementsReply { ProtocolVersion = "0.26", BrokerVersion = "0.0.0", Hosted = { Hosted } },
             "DescribeRegistry" => new Wire.RegistryReply { Rows = { Rows } },
             "Freeze" => Freeze(Wire.FreezeRequest.Parser.ParseFrom(payload)),
-            "Waiting" => new Wire.Notice { ExchangesOwed = Owed },
+            "DescribeWaiting" => new Wire.WaitingReply
+            {
+                Edges =
+                {
+                    Enumerable.Range(1, Owed).Select(id => new Wire.WaitingEdge { Waiter = "person@pc", WaitedOn = Rows[0].Name, ExchangeId = id }),
+                },
+            },
             "Start" => Ask("start", Wire.StartRequest.Parser.ParseFrom(payload).Agent),
             "Stop" => Ask("stop", Wire.StopRequest.Parser.ParseFrom(payload).Agent),
             "Restart" => Ask("restart", Wire.StopRequest.Parser.ParseFrom(payload).Agent),

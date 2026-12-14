@@ -536,6 +536,15 @@ public sealed class BrokerCommandTests : IDisposable
         Assert.Contains("beta, not answering", _output.ToString(), StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task Status_names_one_only_the_brokers_own_process_knows_is_working()
+    {
+        Serve("alpha").Hosted.Add(new Wire.HostedAgent { Name = "billing@pc", Working = true });
+
+        Assert.Equal(0, await RunAsync("status"));
+        Assert.Contains("in a turn: billing@pc", _output.ToString(), StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData]
     [InlineData("pause")]

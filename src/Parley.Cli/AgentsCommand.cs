@@ -1,10 +1,8 @@
 using System.Globalization;
-using Grpc.Core;
 using Parley.Client;
 using Parley.Client.Views;
 using Parley.Configuration;
 using Parley.Core;
-using Wire = Parley.Transport;
 
 namespace Parley.Cli;
 
@@ -24,6 +22,10 @@ namespace Parley.Cli;
 /// </para>
 /// <para>
 /// <b>Every name is resolved before anything is asked</b>, so a misspelt second name does not leave the first one stopped.
+/// </para>
+/// <para>
+/// <b>It reads the projects this machine holds.</b> One an agent here is in by address is another broker's, and that machine's
+/// to list; it is named rather than passed over, because a freeze that misses it leaves work there able to start the agent.
 /// </para>
 /// </remarks>
 internal sealed class AgentsCommand(Func<BrokerDirectory> open, NodeCatalogue catalogue, TextWriter output, TextWriter error)
@@ -86,9 +88,21 @@ internal sealed class AgentsCommand(Func<BrokerDirectory> open, NodeCatalogue ca
             await error.WriteLineAsync($"{project} is left out: {Inert.Line(problem)}").ConfigureAwait(false);
         }
 
+        // Read once: the same files answer every question below about which projects are another broker's.
+        var held = directory.Projects;
+
         if (action == "list")
         {
-            return await ListAsync(directory, agents, unreachable.Count > 0, cancellationToken).ConfigureAwait(false);
+            var listed = await ListAsync(directory, agents, unreachable.Count > 0, cancellationToken).ConfigureAwait(false);
+
+            foreach (var project in catalogue.Identities.SelectMany(identity => Elsewhere(held, identity)).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal))
+            {
+                await error.WriteLineAsync(
+                    $"{project} is on another broker, reached by address, so its agents and what they owe there are not listed.")
+                    .ConfigureAwait(false);
+            }
+
+            return listed;
         }
 
         var chosen = new List<Agent>();
@@ -104,9 +118,13 @@ internal sealed class AgentsCommand(Func<BrokerDirectory> open, NodeCatalogue ca
                 continue;
             }
 
+            // Two agents can have one whole name, each in a project of its own, and then no name tells them apart.
+            var apart = found.TrueForAll(a => a.In.Any(i => agents.Count(other => other.IsCalled(i.Row.Name.Value)) == 1));
+
             await error.WriteLineAsync(found.Count == 0
                 ? $"No agent is called '{Inert.Line(name)}', so nothing was done. `parley agents` lists them."
-                : $"'{Inert.Line(name)}' is more than one agent, so nothing was done. Name one: "
+                : $"'{Inert.Line(name)}' is more than one agent, so nothing was done. "
+                    + (apart ? "Name one: " : "No name tells them apart, so use the agent's page in the terminal or the web console: ")
                     + $"{string.Join(", ", found.SelectMany(a => a.In.Select(i => $"{i.Row.Name.Value} in {i.Project}")))}.")
                 .ConfigureAwait(false);
 
@@ -118,18 +136,37 @@ internal sealed class AgentsCommand(Func<BrokerDirectory> open, NodeCatalogue ca
             chosen = [.. agents.Where(a => !a.Retired)];
         }
 
+        var all = unreachable.Count == 0;
+
+        foreach (var identity in everyone ? catalogue.Identities : [])
+        {
+            // In no project held here, so no broker here can act on it: every agent was asked for, and this one was not done.
+            if (catalogue.ProjectsOf(identity).Count is > 0 and var included && Elsewhere(held, identity) is var away && away.Count == included)
+            {
+                all = false;
+                await error.WriteLineAsync(
+                    $"{catalogue.NameOf(identity)}: it is only in {string.Join(", ", away)}, on another broker, so it was left alone.")
+                    .ConfigureAwait(false);
+            }
+        }
+
         if (chosen.Count == 0)
         {
             await output.WriteLineAsync("There is no agent to do that to.").ConfigureAwait(false);
 
-            return unreachable.Count > 0 ? Unavailable : 0;
+            return all ? 0 : Unavailable;
         }
-
-        var all = unreachable.Count == 0;
 
         foreach (var agent in chosen.Distinct())
         {
             var (did, said) = await ActAsync(directory, action, agent, everyone, cancellationToken).ConfigureAwait(false);
+
+            if (action is "freeze" or "unfreeze" && !agent.Retired && Elsewhere(held, agent) is { Count: > 0 } missed)
+            {
+                did = false;
+                said += $" Not in {string.Join(", ", missed)}, on another broker: "
+                    + (action == "freeze" ? "work from there can still start it." : "a freeze there stands.");
+            }
 
             await (did ? output : error).WriteLineAsync($"{agent.Name}: {Inert.Line(said)}").ConfigureAwait(false);
 
@@ -152,27 +189,25 @@ internal sealed class AgentsCommand(Func<BrokerDirectory> open, NodeCatalogue ca
 
         var rows = new List<(string Name, string Standing, string Owes, string Projects)> { ("AGENT", "STATE", "OWES", "PROJECTS") };
 
+        // The wait-for graph the screens count from: one edge for each open exchange, on whoever holds the next word, whether
+        // or not its message has been collected. The count an agent is told of its own work leaves the uncollected out, and
+        // one that is stopped or frozen is the one with those.
+        var waiting = new Dictionary<string, IReadOnlyList<WaitingEdge>>(StringComparer.Ordinal);
+
+        foreach (var at in agents.SelectMany(a => a.In).Select(i => i.At).DistinctBy(at => at.Name.Value))
+        {
+            if ((await BrokerDirectory.ReadAsync(() => new BrokerClient(directory.ClientFor(at)).WaitingAsync(cancellationToken))
+                    .ConfigureAwait(false)).Value is { } edges)
+            {
+                waiting[at.Name.Value] = edges;
+            }
+        }
+
         foreach (var agent in agents.OrderBy(a => a.Retired).ThenBy(a => a.Name, StringComparer.Ordinal))
         {
-            var owes = 0;
-            var counted = true;
-
-            foreach (var (project, row) in agent.In)
-            {
-                try
-                {
-                    owes += (await directory.AgentsFor(project)
-                        .WaitingAsync(
-                            new Wire.WaitingRequest { Agent = row.Name.Value },
-                            deadline: DateTime.UtcNow.Add(WaitingHere.Within),
-                            cancellationToken: cancellationToken)
-                        .ConfigureAwait(false)).ExchangesOwed;
-                }
-                catch (RpcException)
-                {
-                    counted = false;
-                }
-            }
+            var counted = agent.In.All(i => waiting.ContainsKey(i.Project));
+            var owes = agent.In.Sum(i => waiting.GetValueOrDefault(i.Project, [])
+                .Where(edge => edge.WaitedOn == i.Row.Name).Select(edge => edge.ExchangeId).Distinct().Count());
 
             rows.Add((
                 agent.Name,
@@ -212,6 +247,19 @@ internal sealed class AgentsCommand(Func<BrokerDirectory> open, NodeCatalogue ca
             .First(each => each.Name == row.Name.Value).Standing;
     }
 
+    // The projects an agent here is in that are another broker's: at an address, and not the one a project held here is at.
+    private IReadOnlyList<string> Elsewhere(IReadOnlyList<ProjectSettings> held, AgentIdentity identity) =>
+    [
+        .. catalogue.ProjectsOf(identity)
+            .Where(of => of.Value.Broker is { } address
+                && !held.Any(p => p.Name.Value == of.Key && NodeCatalogue.SameAddress(address, p.Endpoint)))
+            .Select(of => of.Key)
+            .Order(StringComparer.Ordinal),
+    ];
+
+    private IReadOnlyList<string> Elsewhere(IReadOnlyList<ProjectSettings> held, Agent agent) =>
+        agent.In[0].Row is { Identity.Known: true } row && row.Name.Machine == NodeCatalogue.Machine ? Elsewhere(held, row.Identity) : [];
+
     private static async Task<(bool Did, string Said)> ActAsync(
         BrokerDirectory directory, string action, Agent agent, bool everyone, CancellationToken cancellationToken)
     {
@@ -237,8 +285,15 @@ internal sealed class AgentsCommand(Func<BrokerDirectory> open, NodeCatalogue ca
 
         if (action == "start")
         {
-            return running.Count > 0 ? (true, "it is already running.")
-                : active.Exists(i => i.Row.Frozen) ? (false, "it is frozen, so nothing was asked. Unfreeze it first.")
+            // One still finishing the turn a stop waits for reads as running, and nothing here tells it apart. The broker keeps
+            // a start asked of it and makes it once the process has gone, so a running agent named is asked, as the screens ask
+            // it. For everyone that would buy a turn from each agent that is simply running, so it is said instead.
+            return active.Exists(i => i.Row.Frozen) ? (false, "it is frozen, so nothing was asked. Unfreeze it first.")
+                : running.Count > 0 && held is null ? (true, "it is already running.")
+                : held is not null && everyone ? (true, "it is already running. If you have just stopped it, start it by name.")
+                : held is not null ? await AskAsync(directory, [held], (broker, name) => broker.StartAsync(name, "a person asked from the command line", cancellationToken),
+                    "it is running, so its node was asked to give it a turn. If it is stopping, it starts again once it has stopped.",
+                    "nothing was asked: no node on its machine is running.").ConfigureAwait(false)
                 : await AskAsync(directory, active, (broker, name) => broker.StartAsync(name, "a person asked from the command line", cancellationToken),
                     "its node was asked to start it.", "nothing was asked: no node on its machine is running.").ConfigureAwait(false);
         }
@@ -290,7 +345,7 @@ internal sealed class AgentsCommand(Func<BrokerDirectory> open, NodeCatalogue ca
                 return (true, asked);
             }
 
-            problem ??= done.Problem;
+            problem ??= done.Problem?.Replace(BrokerDirectory.OfThePage, string.Empty, StringComparison.Ordinal);
         }
 
         return (false, problem ?? notAsked);
@@ -316,7 +371,8 @@ internal sealed class AgentsCommand(Func<BrokerDirectory> open, NodeCatalogue ca
 
             if (read.Value is not { } registry)
             {
-                unreachable.Add((project.Name.Value, read.Problem ?? "it did not answer"));
+                unreachable.Add((project.Name.Value,
+                    read.Problem?.Replace(BrokerDirectory.OfThePage, string.Empty, StringComparison.Ordinal) ?? "it did not answer"));
 
                 continue;
             }
@@ -341,7 +397,8 @@ internal sealed class AgentsCommand(Func<BrokerDirectory> open, NodeCatalogue ca
 
     private sealed record Agent(IReadOnlyList<Placed> In)
     {
-        public string Name => In[0].Row.Name.Value;
+        // What it is called where it is active: an earlier name can stand, retired, in another project.
+        public string Name => (In.FirstOrDefault(i => i.Row.Status == AgentStatus.Active) ?? In[0]).Row.Name.Value;
 
         public bool Retired => In.All(i => i.Row.Status == AgentStatus.Retired);
 

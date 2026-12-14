@@ -34,8 +34,8 @@
 .PARAMETER Safe
     With -Stop or -Restart of the broker: freeze every agent so that no new work starts it, wait for each turn under
     way to end, and only then stop the broker. The next start of the broker unfreezes them. Ctrl+C while it waits
-    leaves the broker running and unfreezes them at once. Agents always finish their turn, so it is not taken with
-    names.
+    leaves the broker running and unfreezes them at once. Not taken with names: stopping or restarting an agent already
+    waits for its turn, up to 20 minutes.
 
 .PARAMETER List
     List every agent, what it is doing, and how many exchanges wait on its next word.
@@ -99,10 +99,10 @@ if ($action -eq 'none') {
 }
 
 # Asked for by being given at all: -Agent $null or an empty list must not turn into the broker.
-$agents = $PSBoundParameters.ContainsKey('Agent') -or $All -or $action -in 'freeze', 'unfreeze'
+$agents = $PSBoundParameters.ContainsKey('Agent') -or $PSBoundParameters.ContainsKey('All') -or $action -in 'freeze', 'unfreeze'
 
 if ($agents -and $Safe) {
-    Write-Host 'An agent always finishes its turn first, so -Safe is only for the broker. Leave out the names, or -Safe.'
+    Write-Host '-Safe is only for the broker. Stopping or restarting an agent already waits for its turn, up to 20 minutes: leave out -Safe.'
     exit 64
 }
 

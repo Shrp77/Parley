@@ -214,6 +214,11 @@ internal sealed class BrokerCommand(
         var (projects, unread) = directory.Read();
         var well = exists && running && unread is null;
 
+        // Who a stop would cut off is who the broker's own process runs, which no registry says in full: one working for a
+        // project on another broker is in none of these, and a node that has just joined again has not said whose turns go on.
+        var busy = new SortedSet<string>(StringComparer.Ordinal);
+        var everyoneHeard = projects.Count > 0 && unread is null;
+
         foreach (var project in projects)
         {
             using var patience = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -226,20 +231,24 @@ internal sealed class BrokerCommand(
 
             if (!read.Reachable)
             {
-                well = false;
+                cancellationToken.ThrowIfCancellationRequested();
+                well = everyoneHeard = false;
                 await output.WriteLineAsync($"project:   {project.Name.Value}, not answering").ConfigureAwait(false);
 
                 continue;
             }
 
             var (said, agents) = read.Value;
-            var busy = agents.Where(a => a.Turns?.RunningSince is not null).Select(a => a.Name.Value).ToList();
+            busy.UnionWith(agents.Where(a => a.Turns?.RunningSince is not null).Select(a => a.Name.Value));
+            busy.UnionWith(said.Hosted.Where(a => a.Working).Select(a => a.Name.Value));
 
             await output.WriteLineAsync(
                 $"project:   {project.Name.Value}, answering; Parley {Inert.Line(said.BrokerVersion)}, protocol "
-                + $"{Inert.Line(said.Protocol)}; "
-                + (busy.Count == 0 ? "nobody in a turn" : $"in a turn: {string.Join(", ", busy)}")).ConfigureAwait(false);
+                + $"{Inert.Line(said.Protocol)}").ConfigureAwait(false);
         }
+
+        await output.WriteLineAsync("in a turn: " + (busy.Count > 0 ? string.Join(", ", busy)
+            : everyoneHeard ? "nobody" : "nobody known, and not every project could be asked")).ConfigureAwait(false);
 
         if (unread is not null)
         {
@@ -266,8 +275,28 @@ internal sealed class BrokerCommand(
                 using var reader = new StreamReader(file);
                 var text = await reader.ReadToEndAsync(cancellationToken).ConfigureAwait(false);
 
-                // Cut in the middle of a line, unless it was read from the start.
-                var read = text.ReplaceLineEndings("\n").TrimEnd('\n').Split('\n').Skip(from > 0 ? 1 : 0);
+                // Only a line feed ends a line, so nothing else in somebody's text starts one of its own.
+                var read = text.TrimEnd('\r', '\n').Split('\n').Select(line => line.TrimEnd('\r')).ToList();
+
+                // Cut in the middle of a line, unless it was read from the start. One line longer than all that is read is
+                // shown from there, rather than nothing.
+                if (from > 0 && read.Count > 1)
+                {
+                    read.RemoveAt(0);
+                }
+
+                if (text.Length == 0)
+                {
+                    await error.WriteLineAsync("The broker's log is empty.").ConfigureAwait(false);
+
+                    return 0;
+                }
+
+                if (from > 0 && read.Count < lines)
+                {
+                    await error.WriteLineAsync($"Only the end of the log is read, so this is fewer lines than asked. The whole of it: {log}")
+                        .ConfigureAwait(false);
+                }
 
                 foreach (var line in read.TakeLast(lines))
                 {
