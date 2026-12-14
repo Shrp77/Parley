@@ -161,7 +161,7 @@ internal sealed class AgentsCommand(Func<BrokerDirectory> open, NodeCatalogue ca
             {
                 try
                 {
-                    owes += (await directory.AgentsFor(directory.Find(project)!)
+                    owes += (await directory.AgentsFor(project)
                         .WaitingAsync(
                             new Wire.WaitingRequest { Agent = row.Name.Value },
                             deadline: DateTime.UtcNow.Add(WaitingHere.Within),
@@ -206,7 +206,7 @@ internal sealed class AgentsCommand(Func<BrokerDirectory> open, NodeCatalogue ca
 
         return Standing.Join(
                 [row],
-                catalogue.NamesIn(project).Values.ToHashSet(StringComparer.Ordinal),
+                catalogue.NamesIn(project.Name.Value).Values.ToHashSet(StringComparer.Ordinal),
                 PersonSeat.Adapter,
                 NodeCatalogue.Machine)
             .First(each => each.Name == row.Name.Value).Standing;
@@ -282,7 +282,7 @@ internal sealed class AgentsCommand(Func<BrokerDirectory> open, NodeCatalogue ca
 
         foreach (var (project, row) in places)
         {
-            var done = await BrokerDirectory.ReadAsync(() => ask(new BrokerClient(directory.ClientFor(directory.Find(project)!)), row.Name))
+            var done = await BrokerDirectory.ReadAsync(() => ask(new BrokerClient(directory.ClientFor(project)), row.Name))
                 .ConfigureAwait(false);
 
             if (done is { Reachable: true, Value: true })
@@ -321,7 +321,7 @@ internal sealed class AgentsCommand(Func<BrokerDirectory> open, NodeCatalogue ca
                 continue;
             }
 
-            placed.AddRange(registry.Where(a => !a.Facilitator && !PersonSeat.Is(a.Name)).Select(a => new Placed(project.Name.Value, a)));
+            placed.AddRange(registry.Where(a => !a.Facilitator && !PersonSeat.Is(a.Name)).Select(a => new Placed(project, a)));
         }
 
         // The identity and the machine are the agent (SPEC.md §4.1.1); a row with none is known only by its name.
@@ -333,7 +333,11 @@ internal sealed class AgentsCommand(Func<BrokerDirectory> open, NodeCatalogue ca
         return (agents, unreachable);
     }
 
-    private sealed record Placed(string Project, AgentRecord Row);
+    // The project as it was read, so nothing looks it up again in the instant its file is being replaced.
+    private sealed record Placed(ProjectSettings At, AgentRecord Row)
+    {
+        public string Project => At.Name.Value;
+    }
 
     private sealed record Agent(IReadOnlyList<Placed> In)
     {

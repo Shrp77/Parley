@@ -189,6 +189,9 @@ parley up --project <name> --broker <address>    run them for one project anothe
 parley autostart install --agent-only            on a machine with no broker: start its agents at logon
 parley broker start | stop | restart             the broker on this machine; add --safe to stop or restart
                                                  and every agent finishes its turn first
+parley broker status | log                       whether it runs and who is in a turn; the end of its log
+parley agents                                    every agent, what it is doing and how much waits on it
+parley agents start | stop | restart <agent>...  one agent, several, or --all; also freeze and unfreeze
 parley waiting                                   run in a repository: how much is waiting for its agent
 ```
 

@@ -10,7 +10,7 @@ Read `SPEC.md` before changing protocol behaviour. Open design questions live in
 
 ## State
 
-- Version 0.70.19, protocol 0.26, schema 13. Nothing has been released, but **live stores hold work
+- Version 0.70.20, protocol 0.26, schema 13. Nothing has been released, but **live stores hold work
   in flight and are kept**: schema 1 is fixed (`SchemaOneIsFrozenTests` pins what
   `001_initial.sql` creates), and every schema change is a new migration, `002_…` onwards, that
   upgrades a store in place and keeps its rows. A new build is installed with `install.ps1 -Force
@@ -95,9 +95,11 @@ Read `SPEC.md` before changing protocol behaviour. Open design questions live in
   `data-enter` on the root before the first paint; the one key handler has two paths into one `send`; both key notes are
   drawn and CSS shows one; every button that sends the person's words carries `_SendMark`. The terminal always sends on Enter.
 - `parley broker start|stop|restart [--safe]` (all-agents exchange #56) acts on the autostart entry's broker alone; `--safe` freezes
-  every agent, waits for their turns and stops it (SPEC.md §14). `parley-broker.ps1` and `.sh` only call it.
+  every agent, waits for their turns and stops it (SPEC.md §14). `parley-broker.ps1` and `.sh` only call it and the next one.
+- `parley agents [list|start|stop|restart|freeze|unfreeze] <agent>...|--all` (all-agents exchange #57) acts on an agent in every project
+  it is in, and only where the act can be undone (SPEC.md §10.2); `parley broker status` and `log` read.
 
-Current plan: `specs/055-broker-command/plan.md`
+Current plan: `specs/056-agents-command/plan.md`
 <!-- SPECKIT END -->
 - A person speaks to an agent only with a Request. An agent's row menu in the terminal has one
   ownership entry, *What this agent is responsible for* (`Alt+n`).
@@ -189,7 +191,7 @@ and `DriftTests` asserts both screens bind every `BrokerClient` operation. Every
 does to a deployment is the terminal's, and the web console also creates a project, enrols repositories, and retires,
 reinstates and purges agents; a project is removed or renamed only in the terminal. Renaming is two steps, removing it and naming the new one, which
 leave the conversations in the old store and every machine's Agents registry naming the old project until each withdraws it.
-The command line keeps `serve`, `up`, `autostart`, `broker`,
+The command line keeps `serve`, `up`, `autostart`, `broker`, `agents`,
 `use`, `project list`, `enroll`, `registry`, `open`, `waiting`, `files`, `web-ui` and `terminal`
 (the last two start their own tools); every other operator verb exits 64 and names the terminal.
 
