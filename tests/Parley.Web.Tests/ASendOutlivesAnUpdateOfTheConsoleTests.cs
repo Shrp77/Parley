@@ -93,6 +93,23 @@ public sealed partial class ASendOutlivesAnUpdateOfTheConsoleTests
     }
 
     [Fact]
+    public async Task The_list_of_people_says_it_of_an_agent_that_owes_nothing_here()
+    {
+        using var console = TwoProjects.Two();
+        using var client = console.CreateClient();
+
+        console.Alpha.Edges.Clear();
+        Assert.DoesNotContain("working 3m", await client.GetStringAsync(Conversation, Ct), StringComparison.Ordinal);
+
+        console.Beta.Registry.Single().TurnRunningSinceUtc = DateTimeOffset.UtcNow.AddMinutes(-3).ToString("O");
+
+        var page = await client.GetStringAsync(Conversation, Ct);
+
+        Assert.Contains("working 3m", page, StringComparison.Ordinal);
+        Assert.DoesNotMatch(WorkingTile(), page);
+    }
+
+    [Fact]
     public async Task The_Inbox_says_the_same_of_it_and_notices_when_it_starts()
     {
         using var console = TwoProjects.Two();

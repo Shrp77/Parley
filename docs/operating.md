@@ -746,6 +746,10 @@ come back the next day, and they are back in the box; an Inbox row holding them 
 files are not kept this way, since a page cannot pick files for you again. A draft nobody comes back to is dropped after
 two weeks.
 
+A message that did not go stays at the end of the conversation, with why and the buttons *Retry* and *Edit*. *Not sent*
+means nobody has it. *May not have been sent* means the console failed while it took the message, so look for it in the
+conversation before you press *Retry*.
+
 **The sweep.** The broker checks the whole file location when it starts, and again whenever a
 list, fetch, removal or placement finds something wrong. This check is the sweep. It does three
 things:

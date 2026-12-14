@@ -346,8 +346,9 @@ public static class Inbox
         var owing = edges.Where(edge => edge.Waiter == me && edge.WaitedOn != me).Select(edge => edge.WaitedOn).ToHashSet();
         var registry = owing.Count > 0
             ? await TurnsElsewhere.AddAsync(
-                directory, project, await broker.RegistryAsync(cancellationToken).ConfigureAwait(false), owing, cancellationToken)
-                .ConfigureAwait(false)
+                directory, project,
+                [.. (await broker.RegistryAsync(cancellationToken).ConfigureAwait(false)).Where(row => owing.Contains(row.Name))],
+                cancellationToken).ConfigureAwait(false)
             : [];
         var flags = owing.Count > 0 ? (await broker.FlagsAsync(cancellationToken).ConfigureAwait(false)).Exchanges : [];
 

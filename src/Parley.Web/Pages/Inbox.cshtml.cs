@@ -620,13 +620,15 @@ public sealed class InboxModel(
                 var registry = await BrokerDirectory.ReadAsync(async () =>
                     await TurnsElsewhere.AddAsync(
                         directory, project,
-                        await new BrokerClient(directory.ClientFor(project)).RegistryAsync(token).ConfigureAwait(false),
-                        awaited, token).ConfigureAwait(false))
+                        [
+                            .. (await new BrokerClient(directory.ClientFor(project)).RegistryAsync(token).ConfigureAwait(false))
+                                .Where(row => awaited.Contains(row.Name)),
+                        ],
+                        token).ConfigureAwait(false))
                     .ConfigureAwait(false);
 
                 standing = registry.Value is { } rows
                     ? "|" + string.Join(',', rows
-                        .Where(row => awaited.Contains(row.Name))
                         .Select(row => $"{row.Name.Value}={InFlightStanding.From(row, [], 0).State}")
                         .Order(StringComparer.Ordinal))
                     : "|?";

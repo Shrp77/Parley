@@ -6035,9 +6035,10 @@ internal sealed partial class Shell : Window
                 .RegistryAsync(cancellationToken).ConfigureAwait(false))
             .ConfigureAwait(false);
 
-        // A turn another project asked for is reported there alone, so whoever owes an answer here is looked up in the others.
-        var rows = await TurnsElsewhere.AddAsync(
-            _directory, project, registry.Value, export, waiting.Value ?? [], cancellationToken).ConfigureAwait(false);
+        // A turn another project asked for is reported there alone, so the others are asked before an agent is drawn idle.
+        var rows = registry.Value is { } rolled
+            ? await TurnsElsewhere.AddAsync(_directory, project, rolled, cancellationToken).ConfigureAwait(false)
+            : null;
 
         var activity = Activities.Of(export, waiting.Value ?? [], rows);
 
