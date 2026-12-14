@@ -17,6 +17,13 @@
       suppressed instead, so missing doc comments on test methods are not errors.
     -->
     <NoWarn>$(NoWarn);CS1591</NoWarn>
+
+    <!--
+      Some tests here hold a pool thread for seconds on purpose (HoldingClock), and others time a wait. The pool starts
+      with one thread a processor and grows slowly, so a timer or a pump in another test waited for a thread and the test
+      read as a slow agent. The suite took 30 s with the default and 24.5 s with this, three times each.
+    -->
+    <ThreadPoolMinThreads>80</ThreadPoolMinThreads>
   </PropertyGroup>
 
   <ItemGroup>

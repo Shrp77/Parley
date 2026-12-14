@@ -24,6 +24,9 @@ internal sealed class ScriptedBroker : HttpMessageHandler
 
     public bool Down { get; set; }
 
+    /// <summary>Whether it goes down on a freeze, having made it and said nothing.</summary>
+    public bool LosesTheFreeze { get; set; }
+
     public bool ByHand { get; set; }
 
     public string Process { get; set; } = "stopping";
@@ -101,14 +104,26 @@ internal sealed class ScriptedBroker : HttpMessageHandler
         Frozen.Add(asked.Agent);
         KeptFrozen |= asked.KeepFrozen;
 
+        if (LosesTheFreeze)
+        {
+            Down = true;
+
+            throw new HttpRequestException("The answer was lost.");
+        }
+
         return new Wire.FreezeReply { Changed = changed, Process = Process };
     }
 
     private Wire.DidItReply Unfreeze(Wire.AgentRequest asked)
     {
-        Rows.Single(r => r.Name == asked.Agent).FrozenUtc = string.Empty;
-        Unfrozen.Add(asked.Agent);
+        var row = Rows.SingleOrDefault(r => r.Name == asked.Agent && r.FrozenUtc.Length > 0);
 
-        return new Wire.DidItReply { Changed = true };
+        if (row is not null)
+        {
+            row.FrozenUtc = string.Empty;
+            Unfrozen.Add(asked.Agent);
+        }
+
+        return new Wire.DidItReply { Changed = row is not null };
     }
 }

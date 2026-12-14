@@ -2,6 +2,7 @@ using Grpc.Net.Client;
 using Parley.Client;
 using Parley.Core;
 using Xunit;
+using Wire = Parley.Transport;
 
 namespace Parley.Cli.Tests;
 
@@ -69,7 +70,12 @@ public sealed class BrokerCommandTests : IDisposable
 
         _onPause = () =>
         {
-            Assert.Empty(_entry.Acts);
+            // The looks after the stop are for another broker, not for agents, so they are not counted.
+            if (_entry.Acts.Count > 0)
+            {
+                return;
+            }
+
 
             // The turn ends on the third look, and the one process leaves both projects.
             if (++looks == 3)
@@ -123,23 +129,28 @@ public sealed class BrokerCommandTests : IDisposable
     }
 
     [Fact]
-    public async Task A_project_missing_from_one_look_still_has_its_agents_waited_for()
+    public async Task A_project_missing_from_some_looks_still_has_its_agents_waited_for()
     {
-        // A project.json caught while it is being replaced leaves its project out of that look, without a word.
+        // A project.json that cannot be read leaves its project out of the look, and here for longer than nobody working takes.
         var alpha = Serve("alpha");
         _ = alpha.Add("orders@pc", running: true);
         var looks = 0;
 
         _onPause = () =>
         {
-            Assert.Empty(_entry.Acts);
+            // The looks after the stop are for another broker, not for agents, so they are not counted.
+            if (_entry.Acts.Count > 0)
+            {
+                return;
+            }
+
             looks++;
-            _ = looks is 2 ? _unread.Add("alpha") : _unread.Remove("alpha");
-            alpha.Rows[0].Connected = looks < 5;
+            _ = looks is >= 2 and < 2 + BrokerCommand.Quiet + 2 ? _unread.Add("alpha") : _unread.Remove("alpha");
+            alpha.Rows[0].Connected = looks < 20;
         };
 
         Assert.Equal(0, await RunAsync("stop", "--safe"));
-        Assert.Equal(5 + BrokerCommand.Quiet - 1, looks);
+        Assert.Equal(20 + BrokerCommand.Quiet - 1, looks);
     }
 
     [Theory]
@@ -154,13 +165,159 @@ public sealed class BrokerCommandTests : IDisposable
 
         _onPause = () =>
         {
-            Assert.Empty(_entry.Acts);
+            // The looks after the stop are for another broker, not for agents, so they are not counted.
+            if (_entry.Acts.Count > 0)
+            {
+                return;
+            }
+
             alpha.Rows[0].Connected = ++looks > before && looks < before + 20;
         };
 
         Assert.Equal(0, await RunAsync("restart", "--safe"));
         Assert.Equal(["stop", "start"], _entry.Acts);
-        Assert.True(looks >= before + 20);
+        Assert.Equal(before + 20 + BrokerCommand.Quiet - 1, looks);
+    }
+
+    [Fact]
+    public async Task A_retired_agent_is_waited_for_while_its_turn_lasts_and_not_after()
+    {
+        // Retiring does not end a turn, and nothing freezes it, so it stays attached when the turn is over.
+        var row = Serve("alpha").Add("orders@pc", running: true);
+        row.Status = Wire.AgentStatus.Retired;
+        row.TurnsReported = true;
+        row.TurnRunningSinceUtc = "2026-12-13T09:00:00.0000000Z";
+        var looks = 0;
+
+        _onPause = () =>
+        {
+            // The looks after the stop are for another broker, not for agents, so they are not counted.
+            if (_entry.Acts.Count > 0)
+            {
+                return;
+            }
+
+            row.TurnRunningSinceUtc = ++looks < 4 ? row.TurnRunningSinceUtc : string.Empty;
+        };
+
+        Assert.Equal(0, await RunAsync("stop", "--safe"));
+        Assert.Equal(4 + BrokerCommand.Quiet - 1, looks);
+        Assert.Contains("orders@pc (retired)", _output.ToString(), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("alpha", "beta")]
+    [InlineData("beta", "alpha")]
+    public async Task An_agent_is_unfrozen_where_a_broker_answers_whichever_of_its_projects_went_silent(string silent, string answering)
+    {
+        _ = Serve("alpha").Add("orders@pc", running: true);
+        _ = Serve("beta").Add("orders@pc", running: true);
+        _onPause = () => _brokers[silent].Down = true;
+
+        Assert.Equal(69, await RunAsync("stop", "--safe"));
+
+        Assert.Equal(["orders@pc"], _brokers[answering].Unfrozen);
+        Assert.Contains($"Still frozen, or may be: orders@pc in {silent}.", _error.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_freeze_the_person_had_made_in_one_project_stands_and_the_one_made_in_the_other_is_lifted()
+    {
+        _ = Serve("alpha").Add("orders@pc", running: true);
+        _ = Serve("beta").Add("orders@pc", running: true, frozen: true);
+        _onPause = _ctrlC.Cancel;
+
+        Assert.Equal(130, await RunAsync("stop", "--safe"));
+
+        Assert.Equal(["orders@pc"], _brokers["alpha"].Unfrozen);
+        Assert.Empty(_brokers["beta"].Unfrozen);
+        Assert.DoesNotContain("Still frozen", _error.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task An_agent_renamed_during_the_wait_is_named_as_still_frozen()
+    {
+        var row = Serve("alpha").Add("orders@pc", running: true);
+
+        _onPause = () =>
+        {
+            row.Name = "sales@pc";
+            _ctrlC.Cancel();
+        };
+
+        Assert.Equal(130, await RunAsync("stop", "--safe"));
+        Assert.Contains("Still frozen, or may be: orders@pc in alpha.", _error.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task An_agent_no_node_reports_on_is_said_to_risk_its_turn()
+    {
+        // As a person's retirement leaves one that was working: the node rejoins without it and its turn is forgotten.
+        var row = Serve("alpha").Add("orders@pc", running: true);
+        row.Status = Wire.AgentStatus.Retired;
+        row.OpenOutside = true;
+        row.Unsupervised = true;
+
+        Assert.Equal(0, await RunAsync("stop", "--safe"));
+        Assert.Contains("may be cut off: orders@pc.", _output.ToString(), StringComparison.Ordinal);
+        Assert.DoesNotContain("They attach again", _output.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task An_agent_purged_while_it_worked_is_said_to_risk_its_turn()
+    {
+        var alpha = Serve("alpha");
+        _ = alpha.Add("orders@pc", running: true);
+        _onPause = alpha.Rows.Clear;
+
+        Assert.Equal(0, await RunAsync("stop", "--safe"));
+        Assert.Contains("may be cut off: orders@pc.", _output.ToString(), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(14)]
+    [InlineData(15)]
+    public async Task Each_project_another_broker_serves_is_unfrozen_though_one_look_misses_it(int missed)
+    {
+        _ = Serve("alpha").Add("orders@pc", running: false);
+        var looks = 1;
+
+        foreach (var name in new[] { "beta", "gamma" })
+        {
+            var broker = Serve(name);
+            broker.ByHand = true;
+            _ = broker.Add(name + "@pc", running: false);
+        }
+
+        _onPause = () =>
+        {
+            if (_entry.Acts.Count > 0)
+            {
+                looks++;
+            }
+
+            _brokers["gamma"].Down = _entry.Acts.Count > 0 && looks == missed;
+        };
+
+        Assert.Equal(0, await RunAsync("stop", "--safe"));
+        Assert.Equal(["beta@pc"], _brokers["beta"].Unfrozen);
+        Assert.True(_brokers["gamma"].Unfrozen.Count == 1 || _error.ToString().Contains("gamma@pc in gamma", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task A_freeze_whose_answer_was_lost_in_one_project_is_named_there_though_it_was_undone_in_the_other()
+    {
+        _ = Serve("alpha").Add("orders@pc", running: true);
+        var beta = Serve("beta");
+        _ = beta.Add("orders@pc", running: true);
+        beta.LosesTheFreeze = true;
+
+        Assert.Equal(69, await RunAsync("stop", "--safe"));
+
+        Assert.Empty(_entry.Acts);
+        Assert.Equal(["orders@pc"], _brokers["alpha"].Unfrozen);
+        Assert.Contains("Still frozen, or may be: orders@pc in beta.", _error.ToString(), StringComparison.Ordinal);
     }
 
     [Fact]

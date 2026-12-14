@@ -202,6 +202,60 @@ public static class AgentFreezing
         BrokerDirectory directory, string project, AgentName agent, CancellationToken cancellationToken = default) =>
         ActAsync(directory, project, agent, freeze: false, keepFrozen: false, cancellationToken);
 
+    /// <summary>Takes back one freeze: lifts it in the projects where it was made, and in no other.</summary>
+    /// <param name="directory">The projects and their brokers.</param>
+    /// <param name="made">What the freeze did.</param>
+    /// <param name="only">The only projects to ask, or null for every one it was made in.</param>
+    /// <param name="cancellationToken">Cancels the acts.</param>
+    /// <returns>Where it still stands, or may; null when there was nothing of it to take back.</returns>
+    /// <remarks>
+    /// <b>Not <see cref="UnfreezeAsync"/>, which is a person's wish that the agent runs</b> and so reaches every project. This puts
+    /// back what was there: a freeze the person had made in one of the agent's projects is not this one's to lift, and one project
+    /// that has gone silent does not keep the rest from being asked. Where the answer to the freeze was lost it may have been made,
+    /// or the person's may have stood there before, so that project is reported and not asked.
+    /// </remarks>
+    public static async Task<IReadOnlyList<FrozenIn>?> UndoAsync(
+        BrokerDirectory directory, FreezeOutcome made, IReadOnlyList<string>? only = null, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(directory);
+        ArgumentNullException.ThrowIfNull(made);
+
+        var mine = made.Projects
+            .Where(p => p.Changed || (p.Problem is not null && p.Named is not null))
+            .Where(p => only is null || only.Contains(p.Project, StringComparer.Ordinal))
+            .ToList();
+        var left = new List<FrozenIn>();
+
+        foreach (var each in mine)
+        {
+            if (!each.Changed
+                || directory.Find(each.Project) is not { } settings
+                || !await LiftedAsync(directory, settings, each.Named ?? made.Agent, cancellationToken).ConfigureAwait(false))
+            {
+                left.Add(each);
+            }
+        }
+
+        return mine.Count == 0 ? null : left;
+    }
+
+    private static async Task<bool> LiftedAsync(
+        BrokerDirectory directory, ProjectSettings project, AgentName agent, CancellationToken cancellationToken)
+    {
+        var lifted = await BrokerDirectory.ReadAsync(async () =>
+            await new BrokerClient(directory.ClientFor(project)).UnfreezeAsync(agent, cancellationToken).ConfigureAwait(false))
+            .ConfigureAwait(false);
+
+        if (!lifted.Reachable || lifted.Value)
+        {
+            return lifted.Reachable;
+        }
+
+        // Nothing to lift: somebody lifted it already, or the agent was renamed since and is frozen under its new name.
+        return (await RegistryAsync(directory, project, cancellationToken).ConfigureAwait(false)).Value is { } registry
+            && registry.Any(a => a.Name == agent && !a.Frozen);
+    }
+
     private static async Task<FreezeOutcome> ActAsync(
         BrokerDirectory directory, string project, AgentName agent, bool freeze, bool keepFrozen, CancellationToken cancellationToken)
     {
