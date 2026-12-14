@@ -930,8 +930,9 @@ For example, you have changed the permissions of two agents and want them to pic
   normally starts again once it has stopped. If another turn was already waiting for it, it may not, so look
   with `parley agents` afterwards. On an agent that is simply running, `start` gives it a turn.
   `start --all` leaves the running ones as they are.
-- **One that has never run is not listed.** To start one for the first time, open its project's
-  Agents list in the terminal and press Alt+u.
+- **One that has never run is not listed.** To start one for the first time, open a conversation in its
+  project in the terminal, go to the list of people and press Space on its name. To start every agent in a
+  project that has never run, open the project's Agents list and press Alt+u.
 - **A stopped agent starts again when work arrives.** To keep it stopped, freeze it. The next start of
   the broker lifts the freeze. To keep one frozen through that, use *Do not unfreeze on logon* in the
   web console, or the second Freeze entry in the terminal's menu for the agent. `unfreeze` lifts that kind too.
