@@ -168,6 +168,42 @@ public sealed class BrokerCommandTests : IDisposable
     }
 
     [Fact]
+    public async Task A_retired_agent_is_waited_for_while_its_turn_lasts_and_not_after()
+    {
+        // Retiring does not end a turn, and nothing freezes it, so it stays attached when the turn is over.
+        var row = Serve("alpha").Add("orders@pc", running: true);
+        row.Status = Wire.AgentStatus.Retired;
+        row.TurnsReported = true;
+        row.TurnRunningSinceUtc = "2026-12-13T09:00:00.0000000Z";
+        var looks = 0;
+
+        _onPause = () =>
+        {
+            Assert.Empty(_entry.Acts);
+            row.TurnRunningSinceUtc = ++looks < 4 ? row.TurnRunningSinceUtc : string.Empty;
+        };
+
+        Assert.Equal(0, await RunAsync("stop", "--safe"));
+        Assert.Equal(4 + BrokerCommand.Quiet - 1, looks);
+        Assert.Contains("orders@pc (retired)", _output.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_freeze_whose_answer_was_lost_in_one_project_is_named_there_though_it_was_undone_in_the_other()
+    {
+        _ = Serve("alpha").Add("orders@pc", running: true);
+        var beta = Serve("beta");
+        _ = beta.Add("orders@pc", running: true);
+        beta.LosesTheFreeze = true;
+
+        Assert.Equal(69, await RunAsync("stop", "--safe"));
+
+        Assert.Empty(_entry.Acts);
+        Assert.Equal(["orders@pc"], _brokers["alpha"].Unfrozen);
+        Assert.Contains("Still frozen, or may be: orders@pc in beta.", _error.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task The_broker_starts_beside_another_that_serves_one_project()
     {
         _entry.Running = false;
@@ -405,6 +441,9 @@ public sealed class BrokerCommandTests : IDisposable
 
         public bool Down { get; set; }
 
+        /// <summary>Whether it goes down on a freeze, having made it and said nothing.</summary>
+        public bool LosesTheFreeze { get; set; }
+
         public bool ByHand { get; set; }
 
         public string Process { get; set; } = "stopping";
@@ -468,6 +507,13 @@ public sealed class BrokerCommandTests : IDisposable
             row.FrozenUtc = "2026-12-13T09:00:00.0000000Z";
             Frozen.Add(asked.Agent);
             KeptFrozen |= asked.KeepFrozen;
+
+            if (LosesTheFreeze)
+            {
+                Down = true;
+
+                throw new HttpRequestException("The answer was lost.");
+            }
 
             return new Wire.FreezeReply { Changed = changed, Process = Process };
         }

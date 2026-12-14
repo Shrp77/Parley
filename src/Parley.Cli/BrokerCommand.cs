@@ -428,16 +428,16 @@ internal sealed class BrokerCommand(
     }
 
     // Attached and held by a node, or in a turn its node reports. One open outside Parley, or left by a node that is gone, is
-    // held by nothing that could end it.
+    // held by nothing that could end it. A retired one is waited for only while its turn lasts: nothing froze it, so nothing has
+    // asked it to leave, and at rest it would be waited for without end.
     private static bool Working(AgentRecord agent) =>
-        agent.Status == AgentStatus.Active
-        && !agent.Facilitator
+        !agent.Facilitator
         && !PersonSeat.Is(agent.Name)
-        && ((agent.Connected && !agent.OpenOutside) || agent.Turns?.RunningSince is not null);
+        && ((agent.Status == AgentStatus.Active && agent.Connected && !agent.OpenOutside) || agent.Turns?.RunningSince is not null);
 
     private static string Named(AgentRecord agent) =>
         agent.Name.Value
-        + (agent.Frozen ? string.Empty : " (not frozen: somebody unfroze it, or it joined since)")
+        + (agent.Status != AgentStatus.Active ? " (retired)" : agent.Frozen ? string.Empty : " (not frozen: somebody unfroze it, or it joined since)")
         + (agent.Turns?.BackgroundTasks is > 0 and var tasks ? $" (its {tasks} background tasks end with it)" : string.Empty);
 
     /// <summary>Undoes what this froze.</summary>
@@ -460,30 +460,35 @@ internal sealed class BrokerCommand(
             // Frozen somewhere before this began: that was the person's, and unfreezing reaches every project at once.
             var theirs = outcome.Projects.Any(p => p.Problem is null && !p.Changed);
 
-            var changed = outcome.Projects
-                .Where(p => p.Changed && (only is null || only.Contains(p.Project, StringComparer.Ordinal))).ToList();
+            // A freeze whose answer was lost may have been made all the same; one never asked for was not.
+            var made = outcome.Projects
+                .Where(p => p.Changed || (p.Problem is not null && p.Named is not null))
+                .Where(p => only is null || only.Contains(p.Project, StringComparer.Ordinal))
+                .ToList();
 
-            if (changed.Count == 0)
+            if (made.Count == 0)
             {
-                // A freeze whose answer was lost may have been made all the same; one never asked for was not.
-                if (only is null && outcome.Projects.Any(p => p.Problem is not null && p.Named is not null))
-                {
-                    kept.Add(outcome.Agent.Value);
-                }
-
                 continue;
             }
 
-            if (!theirs
-                && (await AgentFreezing.UnfreezeAsync(
-                    directory, changed[0].Project, changed[0].Named ?? outcome.Agent, CancellationToken.None).ConfigureAwait(false))
-                    .Projects.Count(p => p.Problem is null && changed.Exists(c => c.Project == p.Project)) == changed.Count)
+            var left = made.Select(p => p.Project).ToHashSet(StringComparer.Ordinal);
+
+            // Never on a lost answer alone: the freeze there may be the person's, from before.
+            if (!theirs && made.Find(p => p.Changed) is { } known)
+            {
+                var undo = await AgentFreezing.UnfreezeAsync(
+                    directory, known.Project, known.Named ?? outcome.Agent, CancellationToken.None).ConfigureAwait(false);
+
+                left.ExceptWith(undo.Projects.Where(p => p.Problem is null).Select(p => p.Project));
+            }
+
+            if (left.Count == 0)
             {
                 undone++;
             }
             else
             {
-                kept.Add(outcome.Agent.Value);
+                kept.Add($"{outcome.Agent.Value} in {string.Join(" and ", left)}");
             }
         }
 
