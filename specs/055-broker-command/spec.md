@@ -19,7 +19,7 @@ which also has the start and stop capabilities". It follows #55, which described
 - **FR-003** An agent open outside Parley, or left running by a node that is gone, is named and not waited for.
   So is one retired, purged or taken out of a project while it worked, since its node reports on it no more; the command says a turn of
   its may be cut off. Having the node go on reporting it is a follow-up.
-- **FR-004** Giving up (Ctrl+C), a project that does not answer, an agent that cannot be frozen and a broker that does not stop
+- **FR-004** Giving up (Ctrl+C), no project found, a project that does not answer, an agent that cannot be frozen and a broker that does not stop
   each leave the agents this froze unfrozen wherever a broker answers, and name the rest. During the wait a project has a
   short while to answer again, and one missing from a look is never read as having no agents. An agent the person had frozen
   in a project stays frozen there.
