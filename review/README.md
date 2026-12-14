@@ -1,7 +1,7 @@
 # The review gate
 
 A pull request merges when three lenses each pass three times in a row on the same shipped code, and the smoke run
-(the `smoke` workflow, on every push to a pull request) is green on the commit that merges. A commit that changes only tests, CI, docs or plugin prose keeps the counts (see below). This folder holds the rules for that gate. CLAUDE.md points here instead of carrying them.
+(the `smoke` workflow, on every push to a pull request) is green on the commit that merges. A commit that changes only tests, CI, docs or plugin prose keeps the counts (see below). This folder holds the rules for that gate. CLAUDE.md points here instead of carrying them. Read this file and the lens's file before a pass; a new review rule goes in a lens file.
 
 | File | What it covers |
 |---|---|

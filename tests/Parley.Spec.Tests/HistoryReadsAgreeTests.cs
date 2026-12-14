@@ -84,6 +84,7 @@ public sealed class HistoryReadsAgreeTests
             Read("docs", "why-parley.md"),
             Read("docs", "operating.md"),
             Read("CLAUDE.md"),
+            Read("surfaces", "broker.md"),
             Read(".specify", "memory", "constitution.md"),
             Read("src", "Parley.Mcp", "ParleyTools.cs"),
             Read("src", "Parley.Client", "Rendering", "RoomRoster.cs"),

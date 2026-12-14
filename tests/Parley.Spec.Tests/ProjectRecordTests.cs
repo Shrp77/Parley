@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.RegularExpressions;
 using Xunit;
 
@@ -143,7 +144,34 @@ public sealed partial class ProjectRecordTests
     [Fact]
     public void The_check_is_reading_the_documents()
     {
-        Assert.True(Read("CLAUDE.md").Length > 10_000);
+        Assert.True(Read("CLAUDE.md").Length > 1_000);
         Assert.True(Read("SPEC.md").Length > 10_000);
     }
+
+    [Fact]
+    public void The_repository_notes_stay_small_enough_to_load_in_every_session()
+    {
+        // Every session reads the whole file before any work starts, so a line here is paid for each time. A rule for one
+        // area belongs in that area's file under surfaces/, which is read when the work comes near it. Counted with bare line
+        // feeds, so a checkout on Windows is measured as one on Linux is.
+        const int Most = 8 * 1024;
+
+        var size = Encoding.UTF8.GetByteCount(Read("CLAUDE.md").ReplaceLineEndings("\n"));
+
+        Assert.True(size <= Most, $"CLAUDE.md is {size} bytes, over {Most}: move a rule for one area into its file in surfaces/");
+    }
+
+    [Fact]
+    public void Every_area_file_is_named_in_the_repository_notes_and_is_there()
+    {
+        // A rule moved out of the notes is lost if nothing says when to read it.
+        var named = AreaFile().Matches(Read("CLAUDE.md")).Select(match => match.Groups[1].Value).Distinct().Order(StringComparer.Ordinal);
+        var there = Directory.GetFiles(Path.Combine(Root(), "surfaces"), "*.md").Select(file => Path.GetFileName(file)!)
+            .Where(name => name != "README.md").Order(StringComparer.Ordinal);
+
+        Assert.Equal(there, named);
+    }
+
+    [GeneratedRegex(@"`surfaces/([a-z-]+\.md)`")]
+    private static partial Regex AreaFile();
 }

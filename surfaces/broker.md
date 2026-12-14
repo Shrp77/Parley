@@ -1,0 +1,95 @@
+# The broker, the node and the store
+
+Read this before changing how an exchange, a conversation, a seat, a turn, a project or a stored file behaves, or anything
+that writes a project's or a repository's files. How a placed file is shown is in [web-console.md](web-console.md). The reasoning
+is in `SPEC.md`, the feature's `research.md` and git.
+
+## Seats
+
+The broker provides two participants in every project, neither with a machine:
+`human-user@<project>` (the person; never retired, purged or released) and
+`parley-facilitator@<project>`.
+
+- The role `human-user` and the adapter `parley-console` are tied in both directions: `Attach`
+  refuses either without the other, enrolment refuses the role, and storage refuses the pair
+  apart. Surfaces act as the person with no join and no typed name. No operator operation acts
+  on the seat.
+- Presence is an open connection (§4.0), never a flag a surface keeps. A surface drops its
+  stream after 20 idle minutes; the seat itself persists. A message to an away person is
+  answered `WITH_THE_PERSON`.
+- An agent a node starts carries `PARLEY_LAUNCH_TOKEN`. One attached without it is *open
+  outside Parley*: it cannot be woken or started (§11.7). The token is not a credential.
+
+## Exchanges, turns and names
+
+- **Only the person moves an exchange** (`move_exchanges`, SPEC §5.0), in `ConversationMoveRepository` and nowhere else. A
+  whole exchange goes, all or none, and a Request to a role goes whole; a surface keeps a send to several whole, since the broker has no record of one. A move wakes nobody, so its handler must not nudge;
+  an agent on open work is told by a move notice at its next collection. A spin-off's link (`spin_off`) is recorded before
+  its first Request is sent. A list's ` - spinoff from <parent>` is display only: `row.Id` stays the name.
+- **Message payloads are inert data** (§13). Addressing is never parsed out of a payload: an
+  `@agent` completion is a chip recorded beside the text and removed at the send. An ownership
+  discussion is recognised by its conversation identifier, never by a marker in a payload.
+- **Accepting an ownership line writes it to this machine's inclusion in the Agents registry first,
+  then records it** (`record_ownership`). With no inclusion it creates none and says so. It never
+  writes `agents.owns`, which is filled from the registry on attach, so *pending* is a comparison of
+  two observations.
+- **Turns.** The node reports each turn's start and end (`Nodes.ReportTurn`). Running turns
+  live in the broker's memory, not a table. An older node reads as *unknown*, never *stopped*.
+  A permission-refused stop is flagged at once.
+- **Names use one grammar.** `ProjectName` and the role half of `AgentName` are the same
+  expression, anchored with `\z` (`$` matches before a trailing line feed in .NET).
+  `Parley.Core.NameCorrection` is the only place it is corrected as typed; a space becomes a
+  hyphen.
+
+## Projects and the files they keep
+
+- **A deployment is a root with a folder per project** under `<root>/projects/`, holding
+  `project.json` and `parley.db`. Naming a project creates it. There is no `--db`, `--listen`
+  or `PARLEY_DB`. Ports come from a band (19100–19355) claimed under an exclusive hold on
+  `ports.json`. The serve watcher polls through `reread` and changes nothing until a read is
+  clean.
+- **Project files are written atomically** (rename), preserving unknown keys, byte-order mark
+  and line endings, and refusing when anything was left out of a read. That is `project.json` and
+  `settings.json`, through `ProjectFolder.Commit`; `node.json` is written by
+  `Enrolment.OverwriteRegistryAsync` and by the move's atomic replace, both keeping unknown keys, the byte-order
+  mark and the line endings, and both refusing a result over 1 MiB (`Enrolment.RefuseTooLarge`) before anything is
+  written. `.mcp.json` has two writers, both keeping unknown keys: enrolment writes in place, only when its plan
+  changes something, with the platform's line ending and no byte-order mark; the move replaces the file whole,
+  keeping its line endings, byte-order mark and mode. `ports.json` keeps unknown keys and writes the platform's
+  line ending. A fix that relaxes a
+  reader must be checked against every writer that reads through it.
+
+## The store
+
+- Schema 1 is fixed and every change is a new migration; the files and their names are in `src/Parley.Store`.
+- Feature 027, session-owned delivery, is not committed yet. Its plan predates that rule and must move its schema change into
+  migration 014.
+
+## What a person may do to an agent, and what an agent may read
+
+- **A person's stop or restart of an agent** its node started (SPEC.md §11.1): the node waits for the turn; it ends a
+  process, never work.
+- **A freeze** (SPEC.md §14) is kept per agent in each project that serves it, honoured at the one place the broker asks a
+  node to start an agent (`BrokerRuntime.Ask`), and cleared by a person's `unfreeze` or, unless the person asked it to outlast
+  one, by the broker's next start, which lets it lapse and clears it once the start it owes has been asked.
+- **Background work** is held in the broker's memory, names beside the count, and nothing is stored (SPEC.md §11.6).
+- **Agents read the exchange history** with `read_exchange` and `search_history`. A read is a bounded, framed record that
+  changes nothing, and the person is shown each reader (SPEC.md §5.8).
+
+## To-dos, the coordinator and roadmaps
+
+- **A Result's to-dos** (`todos` on `parley_result`) each open as an exchange from the agent to the person in group
+  `todo-<N>`, and are marked done by the person's own done Result (*Mark done* on the web, Alt+d in the terminal). Marking done
+  the last thing the person owes or is owed in a conversation is their yes to a closure poll there waiting on them, in the
+  Result's transaction (SPEC.md §5.0). A to-do the broker refuses never costs the Result: the reply names it with why.
+- **The coordinator gains no operation.** The person names one agent per project. A roadmap check sent with the merge on is
+  recorded by the broker, which sends the coordinator the person's words and every answer quoted once nothing the check asked
+  is waited on, at most once, attributed `parley:merge` (SPEC.md §5.7). Quoting the answers unseen is a recorded reduction the
+  owner chose. A coordinator that runs the roadmap is a later feature. Every surface marks the coordinator's row.
+- **Archiving a roadmap changes nothing but its place in the list.** Deleting takes only an archived roadmap, with its title
+  typed (compared by the broker too), keeps every conversation, and never reuses its number (SPEC.md §5.7).
+
+## Moving a repository to the Agents registry
+
+A repository from before membership left `.mcp.json` is moved with `parley enroll --move`, then `--apply`, or by
+`install.ps1 -Migrate -Yes`. The plugin's hook finds the agent through `parley waiting` with no agent.
