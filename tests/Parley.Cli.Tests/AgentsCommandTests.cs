@@ -238,6 +238,23 @@ public sealed class AgentsCommandTests : IDisposable
         Assert.Contains("PARLEY_BROKER points this terminal at a broker of its own", error, StringComparison.Ordinal);
     }
 
+    /// <remarks>
+    /// The variable is set so that a lost refusal is still refused, and <c>log</c> only reads: no run of this test can reach an
+    /// agent or a broker of the machine it is on.
+    /// </remarks>
+    [Theory]
+    [InlineData("`parley agents` takes no --none or --describe", "agents", "stop", "--all", "--describe")]
+    [InlineData("`parley agents` takes no --none or --describe", "agents", "stop", "--none")]
+    [InlineData("`parley broker` takes no --all, --none or --describe", "broker", "log", "--all")]
+    [InlineData("`parley broker` takes no --all, --none or --describe", "broker", "log", "--describe")]
+    public void An_option_of_enrolments_is_refused(string refusal, params string[] arguments)
+    {
+        var (code, _, error) = ToolProcess.RunFully([("PARLEY_BROKER", "http://127.0.0.1:1")], arguments);
+
+        Assert.Equal(64, code);
+        Assert.Contains(refusal, error, StringComparison.Ordinal);
+    }
+
     private async Task IncludeAsync(string projects)
     {
         var folder = Directory.CreateTempSubdirectory("parley-agents-").FullName;

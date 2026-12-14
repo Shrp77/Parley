@@ -1412,6 +1412,17 @@ if (verb == "broker")
         return Usage;
     }
 
+    // Enrolment's, taken above for every verb. Passed over, `broker stop --all` typed for `agents stop --all` ends the broker
+    // as well as the agents, and `--describe` acts where it was asked only to say.
+    if (selectAllRepositories || selectNoRepositories || describeOnly)
+    {
+        await Console.Error.WriteLineAsync(
+            "`parley broker` takes no --all, --none or --describe. `parley agents stop --all` stops every agent and leaves the "
+            + "broker running.").ConfigureAwait(false);
+
+        return Usage;
+    }
+
     // What the entry serves is read from the entry, never from this shell, which may name another root.
     var entry = InstalledEntry.Installed();
     var served = entry?.Manifest is { Length: > 0 } installed ? installed : manifestPath;
@@ -1456,6 +1467,16 @@ if (verb == "agents")
         await Console.Error.WriteLineAsync(
             "`parley agents` reads every project this machine has, because one process serves every project an agent is in. It "
             + "takes no --project or --broker.").ConfigureAwait(false);
+
+        return Usage;
+    }
+
+    // Enrolment's, taken above for every verb, and passed over they would act where somebody asked only to be told.
+    if (selectNoRepositories || describeOnly)
+    {
+        await Console.Error.WriteLineAsync(
+            "`parley agents` takes no --none or --describe. `parley agents` by itself lists the agents and changes nothing.")
+            .ConfigureAwait(false);
 
         return Usage;
     }
