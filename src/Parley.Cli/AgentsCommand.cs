@@ -92,7 +92,11 @@ internal sealed class AgentsCommand(Func<BrokerDirectory> open, NodeCatalogue ca
 
         using var directory = open();
 
-        var (agents, unreachable) = action == "list"
+        // A freeze is recorded whoever is running, and stops one that attaches later (SPEC.md §14); waiting would let the broker's
+        // own wakes go first.
+        var settles = action is not ("list" or "freeze");
+
+        var (agents, unreachable) = !settles
             ? await ReadAsync(directory, cancellationToken).ConfigureAwait(false)
             : await ReadSettledAsync(directory, cancellationToken).ConfigureAwait(false);
 
@@ -135,7 +139,7 @@ internal sealed class AgentsCommand(Func<BrokerDirectory> open, NodeCatalogue ca
             var apart = found.TrueForAll(a => a.In.Any(i => agents.Count(other => other.IsCalled(i.Row.Name.Value)) == 1));
 
             await error.WriteLineAsync(found.Count == 0
-                ? $"No agent is called '{Inert.Line(name)}', so nothing was done. `parley agents` lists them."
+                ? $"No agent{(unreachable.Count > 0 ? " in a project that answered" : string.Empty)} is called '{Inert.Line(name)}', so nothing was done. `parley agents` lists them."
                 : $"'{Inert.Line(name)}' is more than one agent, so nothing was done. "
                     + (apart ? "Name one: " : "No name tells them apart, so use the agent's page in the terminal or the web console: ")
                     + $"{string.Join(", ", found.SelectMany(a => a.In.Select(i => $"{i.Row.Name.Value} in {i.Project}")))}.")
@@ -174,7 +178,7 @@ internal sealed class AgentsCommand(Func<BrokerDirectory> open, NodeCatalogue ca
         foreach (var agent in chosen.Distinct())
         {
             // Started again since it was read, so what was read no longer says who is running.
-            if (StillSettling(here) > TimeSpan.Zero)
+            if (settles && StillSettling(here) > TimeSpan.Zero)
             {
                 await error.WriteLineAsync(
                     $"{agent.Name}: a project's broker started meanwhile, so nothing more was asked. Type the command again.").ConfigureAwait(false);
@@ -263,7 +267,7 @@ internal sealed class AgentsCommand(Func<BrokerDirectory> open, NodeCatalogue ca
     // attached, a freeze outranks being at rest, and a turn stopped on a refused permission outranks one that ended well.
     private string StandingOf(Agent agent)
     {
-        var (project, row) = agent.In
+        var (project, row, _) = agent.In
             .OrderByDescending(i => i.Row.Status == AgentStatus.Active)
             .ThenByDescending(i => i.Row.Turns?.RunningSince is not null)
             .ThenByDescending(i => i.Row.Frozen)
@@ -390,8 +394,8 @@ internal sealed class AgentsCommand(Func<BrokerDirectory> open, NodeCatalogue ca
                 return (false, "it is frozen, so nothing was asked. Unfreeze it first.");
             }
 
-            Func<BrokerClient, AgentName, Task<bool>> start =
-                (broker, name) => broker.StartAsync(name, "a person asked from the command line", cancellationToken);
+            Func<BrokerClient, Placed, Task<bool>> start =
+                (broker, at) => broker.StartAsync(at.Row.Name, "a person asked from the command line", at.Run, cancellationToken);
 
             if (running.Count == 0)
             {
@@ -442,9 +446,9 @@ internal sealed class AgentsCommand(Func<BrokerDirectory> open, NodeCatalogue ca
         return await AskAsync(
             directory,
             held,
-            (broker, name) => restart
-                ? broker.RestartAsync(name, "a person restarted it from the command line", cancellationToken)
-                : broker.StopAsync(name, "a person stopped it from the command line", cancellationToken),
+            (broker, at) => restart
+                ? broker.RestartAsync(at.Row.Name, "a person restarted it from the command line", cancellationToken)
+                : broker.StopAsync(at.Row.Name, "a person stopped it from the command line", cancellationToken),
             $"its node was asked to {action} it once its current turn is over.",
             "nothing was asked: it stopped running meanwhile.").ConfigureAwait(false);
     }
@@ -452,7 +456,7 @@ internal sealed class AgentsCommand(Func<BrokerDirectory> open, NodeCatalogue ca
     private static async Task<(bool Did, string Said)> AskAsync(
         BrokerDirectory directory,
         IReadOnlyList<Placed> places,
-        Func<BrokerClient, AgentName, Task<bool>> ask,
+        Func<BrokerClient, Placed, Task<bool>> ask,
         string asked,
         string notAsked,
         bool refusalStands = false)
@@ -460,13 +464,13 @@ internal sealed class AgentsCommand(Func<BrokerDirectory> open, NodeCatalogue ca
         string? problem = null;
         string? refused = null;
 
-        foreach (var (project, row) in places)
+        foreach (var at in places)
         {
             var done = await BrokerDirectory.ReadAsync(async () =>
             {
                 try
                 {
-                    return await ask(new BrokerClient(directory.ClientFor(project)), row.Name).ConfigureAwait(false);
+                    return await ask(new BrokerClient(directory.ClientFor(at.At)), at).ConfigureAwait(false);
                 }
                 catch (RpcException refusal) when (refusalStands && refusal.StatusCode == StatusCode.FailedPrecondition)
                 {
@@ -476,8 +480,8 @@ internal sealed class AgentsCommand(Func<BrokerDirectory> open, NodeCatalogue ca
                 }
             }).ConfigureAwait(false);
 
-            // A broker refuses a start because the agent is frozen or open outside Parley, which is as true of the next project,
-            // whose broker may not have heard yet.
+            // A broker refuses a start because the agent is frozen or open outside Parley, or because it is not the run that was
+            // read. Each is as true of the next project, whose broker may not have heard yet.
             if (refused is not null)
             {
                 return (false, refused);
@@ -508,9 +512,8 @@ internal sealed class AgentsCommand(Func<BrokerDirectory> open, NodeCatalogue ca
 
         foreach (var project in projects)
         {
-            var read = await BrokerDirectory.ReadAsync(async () =>
-                await new BrokerClient(directory.ClientFor(project)).RegistryAsync(cancellationToken).ConfigureAwait(false))
-                .ConfigureAwait(false);
+            var broker = new BrokerClient(directory.ClientFor(project));
+            var read = await BrokerDirectory.ReadAsync(() => broker.RegistryAsync(cancellationToken)).ConfigureAwait(false);
 
             if (read.Value is not { } registry)
             {
@@ -520,7 +523,7 @@ internal sealed class AgentsCommand(Func<BrokerDirectory> open, NodeCatalogue ca
                 continue;
             }
 
-            placed.AddRange(registry.Where(a => !a.Facilitator && !PersonSeat.Is(a.Name)).Select(a => new Placed(project, a)));
+            placed.AddRange(registry.Where(a => !a.Facilitator && !PersonSeat.Is(a.Name)).Select(a => new Placed(project, a, broker.RegistryRun)));
         }
 
         // The identity and the machine are the agent (SPEC.md §4.1.1); a row with none is known only by its name.
@@ -532,8 +535,9 @@ internal sealed class AgentsCommand(Func<BrokerDirectory> open, NodeCatalogue ca
         return (agents, unreachable);
     }
 
-    // The project as it was read, so nothing looks it up again in the instant its file is being replaced.
-    private sealed record Placed(ProjectSettings At, AgentRecord Row)
+    // The project as it was read, so nothing looks it up again in the instant its file is being replaced, and the run of its
+    // broker that answered.
+    private sealed record Placed(ProjectSettings At, AgentRecord Row, string Run)
     {
         public string Project => At.Name.Value;
     }

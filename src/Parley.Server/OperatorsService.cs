@@ -301,6 +301,18 @@ public sealed class OperatorsService : Wire.Operators.OperatorsBase
                 $"'{agent.Value}' is frozen, so nothing starts it. Unfreeze it first."));
         }
 
+        // Asked by whoever read another run's registry: an agent that outlived that broker may not have attached to this one yet,
+        // so it reads as not running and a second process would start beside it (SPEC.md §11.7).
+        if (request.BrokerRun.Length > 0 && !string.Equals(request.BrokerRun, _runtime.RunId, StringComparison.Ordinal))
+        {
+            throw new RpcException(new Status(
+                StatusCode.FailedPrecondition,
+                "The broker started again meanwhile, so nothing was asked. Look again in a few seconds, and then start it."));
+        }
+
+        // Last, because the sessions read above are dropped as the broker stops.
+        RefuseWhileClosing();
+
         var started = _runtime.RequestAttention(
             agent, string.IsNullOrWhiteSpace(request.Because) ? "the person asked for it" : request.Because);
 
@@ -322,6 +334,14 @@ public sealed class OperatorsService : Wire.Operators.OperatorsBase
     /// </remarks>
     public override Task<Wire.DidItReply> Restart(Wire.StopRequest request, ServerCallContext context) =>
         StopOrRestart(request, context, restart: true);
+
+    private void RefuseWhileClosing()
+    {
+        if (_runtime.Closing)
+        {
+            throw new RpcException(new Status(StatusCode.Unavailable, "This broker is stopping."));
+        }
+    }
 
     private Task<Wire.DidItReply> StopOrRestart(Wire.StopRequest request, ServerCallContext context, bool restart)
     {
@@ -693,7 +713,7 @@ public sealed class OperatorsService : Wire.Operators.OperatorsBase
                 context.CancellationToken).ConfigureAwait(false))
             .ToDictionary(turn => turn.Agent);
 
-        var reply = new Wire.RegistryReply();
+        var reply = new Wire.RegistryReply { BrokerRun = _runtime.RunId };
         var words = new TaskWordBudget(MostTaskWordBytes);
 
         reply.Rows.AddRange(rows.Select(row => Conversions.Out(row with
@@ -720,6 +740,9 @@ public sealed class OperatorsService : Wire.Operators.OperatorsBase
             FrozenUtc = _runtime.IsFrozen(row.Name) ? row.FrozenUtc : null,
             KeepFrozen = _runtime.IsFrozen(row.Name) && row.KeepFrozen,
         })));
+
+        // After the rows, whose sessions are dropped as the broker stops: a running agent would be told as at rest.
+        RefuseWhileClosing();
 
         return reply;
     }

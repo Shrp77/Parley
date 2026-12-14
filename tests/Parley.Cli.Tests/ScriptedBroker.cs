@@ -32,6 +32,12 @@ internal sealed class ScriptedBroker : HttpMessageHandler
     /// <summary>Why it refuses to start anything, or null when it does not.</summary>
     public string? RefusesAStart { get; set; }
 
+    /// <summary>Which run of the broker the registry says answered.</summary>
+    public string Run { get; set; } = "first";
+
+    /// <summary>The run each start named.</summary>
+    public List<string> StartedFrom { get; } = [];
+
     public bool KeptFrozen { get; private set; }
 
     public bool Down { get; set; }
@@ -75,7 +81,7 @@ internal sealed class ScriptedBroker : HttpMessageHandler
         IMessage reply = request.RequestUri!.AbsolutePath.Split('/')[^1] switch
         {
             "Implements" => new Wire.ImplementsReply { ProtocolVersion = "0.26", BrokerVersion = "0.0.0", Hosted = { Hosted } },
-            "DescribeRegistry" => new Wire.RegistryReply { Rows = { Rows } },
+            "DescribeRegistry" => new Wire.RegistryReply { Rows = { Rows }, BrokerRun = Run },
             "Freeze" => Freeze(Wire.FreezeRequest.Parser.ParseFrom(payload)),
             "DescribeWaiting" => new Wire.WaitingReply
             {
@@ -86,7 +92,7 @@ internal sealed class ScriptedBroker : HttpMessageHandler
                     Enumerable.Range(1, Owed).Select(id => new Wire.WaitingEdge { Waiter = "person@pc", WaitedOn = Rows[0].Name, ExchangeId = id }),
                 },
             },
-            "Start" => Ask("start", Wire.StartRequest.Parser.ParseFrom(payload).Agent),
+            "Start" => Start(Wire.StartRequest.Parser.ParseFrom(payload)),
             "Stop" => Ask("stop", Wire.StopRequest.Parser.ParseFrom(payload).Agent),
             "Restart" => Ask("restart", Wire.StopRequest.Parser.ParseFrom(payload).Agent),
             "Unfreeze" => Unfreeze(Wire.AgentRequest.Parser.ParseFrom(payload)),
@@ -114,6 +120,13 @@ internal sealed class ScriptedBroker : HttpMessageHandler
         }
 
         return response;
+    }
+
+    private Wire.DidItReply Start(Wire.StartRequest asked)
+    {
+        StartedFrom.Add(asked.BrokerRun);
+
+        return Ask("start", asked.Agent);
     }
 
     private Wire.DidItReply Ask(string act, string agent)

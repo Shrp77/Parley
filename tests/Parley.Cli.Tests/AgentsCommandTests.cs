@@ -228,6 +228,38 @@ public sealed class AgentsCommandTests : IDisposable
     }
 
     [Fact]
+    public async Task A_freeze_just_after_a_broker_start_is_made_at_once()
+    {
+        var folder = Directory.CreateTempSubdirectory("parley-agents-").FullName;
+
+        try
+        {
+            _stores = folder + Path.DirectorySeparatorChar;
+            _ = Alpha.Add("orders@pc", running: false, identity: One);
+            await File.WriteAllTextAsync(_stores + "alpha.db" + StoreFiles.Owner, "pid=1", TestContext.Current.CancellationToken);
+
+            Assert.Equal(0, await RunAsync("freeze", "orders"));
+            Assert.Equal(["orders@pc"], Alpha.Frozen);
+            Assert.DoesNotContain("started a moment ago", _output.ToString(), StringComparison.Ordinal);
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    /// <remarks>A call can wait out a restart and reach the next broker, which refuses a start that names another run.</remarks>
+    [Fact]
+    public async Task A_start_names_the_run_of_the_broker_that_was_read()
+    {
+        _ = Alpha.Add("orders@pc", running: false, identity: One);
+        Alpha.Run = "the run that was read";
+
+        Assert.Equal(0, await RunAsync("start", "orders"));
+        Assert.Equal(["the run that was read"], Alpha.StartedFrom);
+    }
+
+    [Fact]
     public async Task A_start_one_project_refuses_is_not_asked_of_the_next()
     {
         _ = Alpha.Add("orders@pc", running: false, identity: One);

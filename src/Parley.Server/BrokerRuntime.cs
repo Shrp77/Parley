@@ -317,6 +317,9 @@ public sealed class BrokerRuntime : IAsyncDisposable
     /// </remarks>
     public string RunId { get; } = Guid.NewGuid().ToString("D");
 
+    /// <summary>Gets whether the host has begun stopping, from when its streams close and nothing here says who is running any more.</summary>
+    public bool Closing => Volatile.Read(ref _closing) == 1;
+
     private readonly SqliteConnection _connection;
     private readonly Parley.Broker.Broker _house;
     private readonly Parley.Broker.BrokerOptions _options;
