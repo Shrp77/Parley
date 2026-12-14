@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Parley.Configuration;
@@ -567,6 +568,23 @@ public sealed class IndexModel(BrokerDirectory directory, SeatBook seats) : Page
             .Distinct(StringComparer.Ordinal)
             .Select(PersonSeats.TidyingSays)
             .ToList());
+
+    /// <summary>A new token for the forms of a page already open, for a post whose own token this console refused.</summary>
+    /// <param name="antiforgery">Writes the token, and the cookie it goes with.</param>
+    /// <returns>The field's name and the token.</returns>
+    /// <remarks>
+    /// It gives away nothing a page does not: every page with a form carries one, and a request another site starts is refused
+    /// before it gets here (<see cref="ConsoleHost"/>). Asked here rather than by reading the page again, because opening a
+    /// page can take the person's seat and record mail as delivered.
+    /// </remarks>
+    public IActionResult OnGetFormToken([FromServices] IAntiforgery antiforgery)
+    {
+        ArgumentNullException.ThrowIfNull(antiforgery);
+
+        var tokens = antiforgery.GetAndStoreTokens(HttpContext);
+
+        return new JsonResult(new { name = tokens.FormFieldName, value = tokens.RequestToken });
+    }
 
     /// <summary>Lists the folders in one directory of this machine, for the folder dialog on the register form.</summary>
     /// <param name="path">The directory; empty for the drives, or the root on a machine without them.</param>

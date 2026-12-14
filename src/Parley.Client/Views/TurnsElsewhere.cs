@@ -1,0 +1,126 @@
+using Parley.Core;
+
+namespace Parley.Client.Views;
+
+/// <summary>Finds a turn another project asked for, running now, of an agent that owes an answer in this one.</summary>
+/// <remarks>
+/// <para>
+/// <b>One process serves an agent in every project it is in, and a turn is reported only to the project that asked for it</b>
+/// (SPEC.md §11.6). An agent started by one project collects and answers another's messages in the same turn, and that other
+/// project's page showed nothing at all happening (the person, exchange #225).
+/// </para>
+/// <para>
+/// <b>Only a running turn is taken</b>, never how another project's last one ended: whether an agent stopped with work still
+/// owed here is judged by what it collected here.
+/// </para>
+/// </remarks>
+public static class TurnsElsewhere
+{
+    /// <summary>How long the other projects are waited for, all together: a conversation never waits on a project it is not in.</summary>
+    internal static readonly TimeSpan Patience = TimeSpan.FromSeconds(1);
+
+    /// <summary>The registry, with each running turn the other projects report of an agent that owes an answer here.</summary>
+    /// <param name="directory">The projects and their brokers.</param>
+    /// <param name="here">The project the conversation is in.</param>
+    /// <param name="registry">Its registry, or null when it could not be read.</param>
+    /// <param name="export">The conversation.</param>
+    /// <param name="waiting">The project's wait-for graph.</param>
+    /// <param name="cancellationToken">Cancels the reads.</param>
+    /// <returns>The registry, unchanged where there was nothing to find or nobody said.</returns>
+    public static async Task<IReadOnlyList<AgentRecord>?> AddAsync(
+        BrokerDirectory directory,
+        ProjectSettings here,
+        IReadOnlyList<AgentRecord>? registry,
+        ConversationExport export,
+        IReadOnlyList<WaitingEdge> waiting,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(directory);
+        ArgumentNullException.ThrowIfNull(here);
+
+        if (registry is null || Sought(registry, export, waiting).Count == 0)
+        {
+            return registry;
+        }
+
+        using var patience = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        patience.CancelAfter(Patience);
+
+        var reads = directory.Projects
+            .Where(project => project.Name != here.Name)
+            .Select(project => RegistryOfAsync(directory, project, patience.Token))
+            .ToList();
+
+        var elsewhere = await Task.WhenAll(reads).ConfigureAwait(false);
+
+        cancellationToken.ThrowIfCancellationRequested();
+
+        return Merge(registry, export, waiting, [.. elsewhere.SelectMany(rows => rows)]);
+    }
+
+    /// <summary>Puts the running turns of other projects' rows on this project's, where they are the same agent.</summary>
+    /// <param name="registry">This project's registry.</param>
+    /// <param name="export">The conversation.</param>
+    /// <param name="waiting">This project's wait-for graph.</param>
+    /// <param name="elsewhere">Every other project's rows.</param>
+    /// <returns>The registry in its own order, each row its own but for the turn.</returns>
+    internal static IReadOnlyList<AgentRecord> Merge(
+        IReadOnlyList<AgentRecord> registry,
+        ConversationExport export,
+        IReadOnlyList<WaitingEdge> waiting,
+        IReadOnlyList<AgentRecord> elsewhere)
+    {
+        var sought = Sought(registry, export, waiting);
+
+        // The earliest, so the same turn reads the same at every look however the projects are ordered.
+        var running = elsewhere
+            .Where(row => !row.OpenOutside && row.Turns?.RunningSince is not null)
+            .GroupBy(WorkNow.Key, StringComparer.Ordinal)
+            .ToDictionary(rows => rows.Key, rows => rows.Min(row => row.Turns!.RunningSince), StringComparer.Ordinal);
+
+        return
+        [
+            .. registry.Select(row => sought.Contains(row.Name) && running.TryGetValue(WorkNow.Key(row), out var since)
+                ? row with { Turns = (row.Turns ?? TurnStanding.Unreported) with { Reported = true, RunningSince = since } }
+                : row),
+        ];
+    }
+
+    /// <summary>Who owes an answer in this conversation and is not known to be working.</summary>
+    private static HashSet<AgentName> Sought(
+        IReadOnlyList<AgentRecord> registry, ConversationExport export, IReadOnlyList<WaitingEdge> waiting)
+    {
+        var open = export.Exchanges
+            .Where(exchange => exchange.State == ExchangeState.Open)
+            .Select(exchange => exchange.ExchangeId)
+            .ToHashSet();
+
+        var owing = waiting.Where(edge => open.Contains(edge.ExchangeId)).Select(edge => edge.WaitedOn).ToHashSet();
+
+        return
+        [
+            .. registry
+                .Where(row => owing.Contains(row.Name) && !PersonSeat.Is(row.Name) && !row.OpenOutside
+                    && row.Turns?.RunningSince is null)
+                .Select(row => row.Name),
+        ];
+    }
+
+    /// <summary>One project's registry, or nothing when it did not answer in time.</summary>
+    private static async Task<IReadOnlyList<AgentRecord>> RegistryOfAsync(
+        BrokerDirectory directory, ProjectSettings project, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var read = await BrokerDirectory.ReadAsync(async () =>
+                await new BrokerClient(directory.ClientFor(project))
+                    .RegistryAsync(cancellationToken).ConfigureAwait(false)).ConfigureAwait(false);
+
+            return read.Value ?? [];
+        }
+        catch (OperationCanceledException)
+        {
+            return [];
+        }
+    }
+}
