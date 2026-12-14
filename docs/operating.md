@@ -923,7 +923,7 @@ For example, you have changed the permissions of two agents and want them to pic
   Agents list in the terminal and press Alt+u.
 - **A stopped agent starts again when work arrives.** To keep it stopped, freeze it. The next start of
   the broker lifts the freeze. To keep one frozen through that, use *Do not unfreeze on logon* in the
-  web console, or the second Freeze entry in the terminal's menu for the agent.
+  web console, or the second Freeze entry in the terminal's menu for the agent. `unfreeze` lifts that kind too.
 - **A mistyped name does nothing to anybody**, including the other agents you named.
 - An agent open in your own editor is not stopped, and the command says so. Ending an agent in the
   middle of its turn, and retiring or purging one, stay in the terminal and the web console.

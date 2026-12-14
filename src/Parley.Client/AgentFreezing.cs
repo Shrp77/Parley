@@ -386,7 +386,7 @@ public static class AgentFreezing
 
         if (outcome.Projects.Count == 0)
         {
-            return $"No project this console can reach lists '{outcome.Agent.Value}', so there was nothing to do.";
+            return $"No project this machine can reach lists '{outcome.Agent.Value}', so there was nothing to do.";
         }
 
         var lines = outcome.Projects.Select(p => p.Problem is { } problem

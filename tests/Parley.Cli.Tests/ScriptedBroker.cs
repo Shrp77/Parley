@@ -23,6 +23,12 @@ internal sealed class ScriptedBroker : HttpMessageHandler
 
     public List<string> Unfrozen { get; } = [];
 
+    /// <summary>Every unfreeze asked for, whether or not there was a freeze to lift.</summary>
+    public List<string> UnfreezesAsked { get; } = [];
+
+    /// <summary>Whether no node of the agent's machine is here to be asked anything.</summary>
+    public bool HoldsNoNode { get; set; }
+
     public bool KeptFrozen { get; private set; }
 
     public bool Down { get; set; }
@@ -104,7 +110,7 @@ internal sealed class ScriptedBroker : HttpMessageHandler
     {
         Asked.Add($"{act} {agent}");
 
-        return new Wire.DidItReply { Changed = true };
+        return new Wire.DidItReply { Changed = !HoldsNoNode };
     }
 
     private Wire.FreezeReply Freeze(Wire.FreezeRequest asked)
@@ -127,6 +133,8 @@ internal sealed class ScriptedBroker : HttpMessageHandler
 
     private Wire.DidItReply Unfreeze(Wire.AgentRequest asked)
     {
+        UnfreezesAsked.Add(asked.Agent);
+
         var row = Rows.SingleOrDefault(r => r.Name == asked.Agent && r.FrozenUtc.Length > 0);
 
         if (row is not null)

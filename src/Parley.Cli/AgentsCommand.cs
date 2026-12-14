@@ -146,7 +146,7 @@ internal sealed class AgentsCommand(Func<BrokerDirectory> open, NodeCatalogue ca
             {
                 all = false;
                 await error.WriteLineAsync(
-                    $"{catalogue.NameOf(identity)}: it is active only in {string.Join(", ", away)}, on another broker, so it was left alone.")
+                    $"{catalogue.NameOf(identity)}: it is in {string.Join(", ", away)}, on another broker, so it was left alone.")
                     .ConfigureAwait(false);
             }
         }
@@ -203,6 +203,11 @@ internal sealed class AgentsCommand(Func<BrokerDirectory> open, NodeCatalogue ca
             {
                 waiting[at.Name.Value] = edges;
             }
+            else
+            {
+                partly = true;
+                await error.WriteLineAsync($"{at.Name.Value} did not say what waits on its agents.").ConfigureAwait(false);
+            }
         }
 
         foreach (var agent in agents.OrderBy(a => a.Retired).ThenBy(a => a.Name, StringComparer.Ordinal))
@@ -233,13 +238,14 @@ internal sealed class AgentsCommand(Func<BrokerDirectory> open, NodeCatalogue ca
     }
 
     // One process serves every project, so the project where most is going on says what it is doing: a turn outranks being
-    // attached, and a freeze outranks being at rest.
+    // attached, a freeze outranks being at rest, and a turn stopped on a refused permission outranks one that ended well.
     private string StandingOf(Agent agent)
     {
         var (project, row) = agent.In
             .OrderByDescending(i => i.Row.Status == AgentStatus.Active)
             .ThenByDescending(i => i.Row.Turns?.RunningSince is not null)
             .ThenByDescending(i => i.Row.Frozen)
+            .ThenByDescending(i => i.Row.Turns is { LastEnded: not null, LastPermissionDenials: > 0 })
             .ThenByDescending(i => i.Row.Connected)
             .First();
 
@@ -278,6 +284,14 @@ internal sealed class AgentsCommand(Func<BrokerDirectory> open, NodeCatalogue ca
 
         if (action is "freeze" or "unfreeze")
         {
+            // Only one that reads frozen, as the screens offer it. A freeze the broker's last start lifted is kept in its store
+            // until the start it owes is made, and an unfreeze would spend that start before the agent's node is back to hear it,
+            // or beside a session that is still connecting again.
+            if (action == "unfreeze" && !active.Exists(i => i.Row.Frozen))
+            {
+                return (true, "it is not frozen.");
+            }
+
             var outcome = action == "freeze"
                 ? await AgentFreezing.FreezeAsync(directory, first.Project, first.Row.Name, cancellationToken: cancellationToken).ConfigureAwait(false)
                 : await AgentFreezing.UnfreezeAsync(directory, first.Project, first.Row.Name, cancellationToken).ConfigureAwait(false);
@@ -286,7 +300,7 @@ internal sealed class AgentsCommand(Func<BrokerDirectory> open, NodeCatalogue ca
         }
 
         var running = active.Where(i => i.Row.Connected).ToList();
-        var held = running.Find(i => !i.Row.OpenOutside);
+        var held = running.Where(i => !i.Row.OpenOutside).ToList();
 
         const string LeftRunning = "a node that is gone left it running, so only Kill ends it, in the terminal or the web console.";
         const string NoNode = "nothing was asked: no node on its machine is running.";
@@ -306,9 +320,11 @@ internal sealed class AgentsCommand(Func<BrokerDirectory> open, NodeCatalogue ca
                 return await AskAsync(directory, active, start, "its node was asked to start it.", NoNode).ConfigureAwait(false);
             }
 
-            if (held is null)
+            if (held.Count == 0)
             {
-                return running.Exists(i => i.Row.Unsupervised) ? (false, LeftRunning) : (true, "it is already running.");
+                return running.Exists(i => i.Row.Unsupervised)
+                    ? (false, LeftRunning)
+                    : (true, "it is already running, open outside Parley, so whoever opened it gives it its turns.");
             }
 
             // One still finishing the turn a stop waits for reads as running, and nothing here tells it apart, so a running
@@ -319,14 +335,14 @@ internal sealed class AgentsCommand(Func<BrokerDirectory> open, NodeCatalogue ca
                 ? (true, "it is already running. If you have just stopped it, start it by name.")
                 : await AskAsync(
                     directory,
-                    [held],
+                    held,
                     start,
                     "it is still running, so its node was asked to give it a turn. If you have just stopped it, look again with "
                     + "`parley agents` once its turn is over, and start it again if it has stopped.",
                     NoNode).ConfigureAwait(false);
         }
 
-        if (held is null)
+        if (held.Count == 0)
         {
             // Everyone is whoever this applies to: one already at rest is as a stop wants it, and is not somebody to start.
             return running.Count == 0
@@ -343,10 +359,10 @@ internal sealed class AgentsCommand(Func<BrokerDirectory> open, NodeCatalogue ca
 
         var restart = action == "restart";
 
-        // Once, at one broker: each asks the same node about the same process.
+        // Until one broker has asked: each asks the same node about the same process.
         return await AskAsync(
             directory,
-            [held],
+            held,
             (broker, name) => restart
                 ? broker.RestartAsync(name, "a person restarted it from the command line", cancellationToken)
                 : broker.StopAsync(name, "a person stopped it from the command line", cancellationToken),

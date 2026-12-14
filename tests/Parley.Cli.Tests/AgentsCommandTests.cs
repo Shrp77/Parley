@@ -153,6 +153,28 @@ public sealed class AgentsCommandTests : IDisposable
     }
 
     [Fact]
+    public async Task An_unfreeze_asks_nothing_for_one_that_is_not_frozen()
+    {
+        _ = Alpha.Add("orders@pc", running: false, identity: One);
+        _ = Alpha.Add("billing@pc", running: false, frozen: true, identity: Two);
+
+        Assert.Equal(0, await RunAsync("unfreeze", "--all"));
+        Assert.Equal(["billing@pc"], Alpha.UnfreezesAsked);
+        Assert.Contains("orders@pc: it is not frozen.", _output.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_stop_one_project_could_not_pass_on_is_asked_of_the_next()
+    {
+        _ = Alpha.Add("orders@pc", running: true, identity: One);
+        _ = Beta.Add("orders@pc", running: true, identity: One);
+        Alpha.HoldsNoNode = true;
+
+        Assert.Equal(0, await RunAsync("stop", "orders"));
+        Assert.Equal(["stop orders@pc"], Beta.Asked);
+    }
+
+    [Fact]
     public async Task Starting_everyone_gives_no_turn_to_those_running()
     {
         _ = Alpha.Add("orders@pc", running: true, identity: One);
@@ -204,7 +226,7 @@ public sealed class AgentsCommandTests : IDisposable
         Alpha.Add($"orders@{NodeCatalogue.Machine}", running: false, identity: One).Status = Wire.AgentStatus.Retired;
 
         Assert.Equal(69, await RunAsync("stop", "--all"));
-        Assert.Contains("orders: it is active only in gamma", _error.ToString(), StringComparison.Ordinal);
+        Assert.Contains("orders: it is in gamma", _error.ToString(), StringComparison.Ordinal);
     }
 
     [Fact]

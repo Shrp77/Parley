@@ -247,7 +247,7 @@ internal sealed class BrokerCommand(
                 + $"{Inert.Line(said.Protocol)}").ConfigureAwait(false);
         }
 
-        await output.WriteLineAsync("in a turn: " + (busy.Count > 0 ? string.Join(", ", busy)
+        await output.WriteLineAsync("in a turn: " + (busy.Count > 0 ? string.Join(", ", busy) + (everyoneHeard ? string.Empty : ", and not every project could be asked")
             : everyoneHeard ? "nobody" : "nobody known, and not every project could be asked")).ConfigureAwait(false);
 
         if (unread is not null)
