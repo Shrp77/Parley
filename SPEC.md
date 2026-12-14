@@ -5082,7 +5082,7 @@ reports a turn. An agent left running, or retired, purged or taken out of a proj
 tool says that a turn of its may be cut off. The broker's process also runs this machine's agents for projects it reaches by address
 (§4.1.2), and they end with it: each is waited for while it is in a turn, and is not frozen, since no start of the broker that serves
 its project is coming to lift that. Work that arrives for one between the last look and the stop can therefore still be cut off. Where
-such a broker goes on not answering, the tool names those agents as ones whose turn may be cut off, and goes on. A person who gives up, no project found, an agent that cannot be frozen, a project that cannot be read or does not answer (during
+such a broker goes on not answering, the tool names those agents as ones whose turn may be cut off, and goes on. A person who gives up, no project found on this or another broker, an Agents registry that cannot be read, an agent that cannot be frozen, a project that cannot be read or does not answer (during
 the wait, one that goes on not answering) and a broker that does not stop each end it with what it froze unfrozen wherever a
 broker answers, and what the person had frozen before left as it was: it takes back its own freezes, project by
 project, and no other. A project another broker serves goes on running and is

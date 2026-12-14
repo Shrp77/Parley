@@ -848,7 +848,8 @@ a setting, and one agent is halfway through a task. With `--safe`:
 unfrozen: wait until the command ends. If you press Ctrl+C again or close the window instead, they
 stay frozen until you unfreeze them or the broker next starts.
 
-Nothing is stopped, and the agents are unfrozen, if a project does not answer or no project is found,
+Nothing is stopped, and the agents are unfrozen, if a project on this computer does not answer, no project is found, or
+this computer's list of agents cannot be read,
 because then nobody can say whether an agent is working. While it waits it gives a project a short while to come
 back. An agent in a project that cannot be reached is named as still frozen. Leave out `--safe` to
 restart anyway.
