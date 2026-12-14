@@ -25,6 +25,7 @@ public sealed class BrokerCommandTests : IDisposable
     private readonly CancellationTokenSource _ctrlC = new();
     private readonly HashSet<string> _unread = new(StringComparer.Ordinal);
     private readonly List<ReachedProject> _reached = [];
+    private readonly List<string> _unclear = [];
     private string? _registryProblem;
     private Action _onPause = () => { };
     private Action _onLook = () => { };
@@ -76,7 +77,7 @@ public sealed class BrokerCommandTests : IDisposable
             "parley-broker.log",
             _output,
             _error,
-            () => (_registryProblem is null ? _reached : [], _registryProblem),
+            () => (_registryProblem is null ? _reached : [], _unclear, _registryProblem),
             (_, cancellation) =>
             {
                 _onPause();
@@ -305,7 +306,7 @@ public sealed class BrokerCommandTests : IDisposable
         Serve("alpha").Down = true;
 
         Assert.Equal(69, await RunAsync("stop", "--safe"));
-        Assert.Contains("alpha does not answer, so nobody can say whether its agents are working. Nothing was stopped.", _error.ToString(), StringComparison.Ordinal);
+        Assert.Contains("No answer from alpha, so nobody can say whether the agents there are working. Nothing was stopped.", _error.ToString(), StringComparison.Ordinal);
         Assert.DoesNotContain("page", _error.ToString(), StringComparison.Ordinal);
     }
 
@@ -321,24 +322,24 @@ public sealed class BrokerCommandTests : IDisposable
     }
 
     [Fact]
-    public async Task An_agent_working_here_for_a_project_on_another_broker_is_waited_for_and_never_frozen()
+    public async Task An_agent_working_here_for_a_project_on_another_broker_is_asked_to_stop_and_waited_for_and_never_frozen()
     {
-        // The broker's process runs it too (SPEC.md 4.1.2), so it would end in the middle of its turn.
+        // The broker's process runs it too (SPEC.md 4.1.2), so it would end in the middle of its turn. No turn is reported, as after
+        // its node joins that broker again: only its going says that it is over.
         _ = Serve("alpha").Add("orders@pc", running: false);
         var beta = Reach("beta", out var billing);
-        billing.TurnRunningSinceUtc = "2026-12-13T09:00:00.0000000Z";
 
         // Another machine's agent in the same project is not this one's to wait for.
         var inventory = beta.Add("inventory@elsewhere", running: true);
         inventory.TurnsReported = true;
-        inventory.TurnRunningSinceUtc = billing.TurnRunningSinceUtc;
+        inventory.TurnRunningSinceUtc = "2026-12-13T09:00:00.0000000Z";
         var looks = 0;
 
         _onPause = () =>
         {
             if (_entry.Acts.Count == 0)
             {
-                billing.TurnRunningSinceUtc = ++looks < 4 ? billing.TurnRunningSinceUtc : string.Empty;
+                billing.Connected = ++looks < 4;
             }
         };
 
@@ -346,6 +347,7 @@ public sealed class BrokerCommandTests : IDisposable
         Assert.Equal(4 + BrokerCommand.Quiet - 1, looks);
         Assert.Equal(["stop", "start"], _entry.Acts);
         Assert.Empty(beta.Frozen);
+        Assert.Equal([$"billing@{NodeCatalogue.Machine}"], beta.Stopped);
         Assert.Contains($"Waiting for billing@{NodeCatalogue.Machine} in beta at http://beta.", _output.ToString(), StringComparison.Ordinal);
         Assert.DoesNotContain("inventory", _output.ToString(), StringComparison.Ordinal);
     }
@@ -370,17 +372,104 @@ public sealed class BrokerCommandTests : IDisposable
 
         Assert.Equal(69, await RunAsync("stop", "--safe"));
         Assert.Empty(_entry.Acts);
-        Assert.Equal(["orders@pc"], alpha.Unfrozen);
+        Assert.Empty(alpha.Frozen);
         Assert.Contains("a comma is missing", _error.ToString(), StringComparison.Ordinal);
     }
 
     [Fact]
     public async Task A_machine_whose_agents_all_work_for_other_brokers_can_be_stopped_safely()
     {
-        _ = Reach("beta", out _);
+        _ = Reach("beta", out var billing);
+        billing.Connected = false;
 
         Assert.Equal(0, await RunAsync("stop", "--safe"));
         Assert.Equal(["stop"], _entry.Acts);
+    }
+
+    [Fact]
+    public async Task One_withdrawn_while_it_works_for_another_broker_is_still_waited_for_then_named()
+    {
+        _ = Serve("alpha").Add("orders@pc", running: false);
+        _ = Reach("beta", out var billing);
+        var looks = 0;
+
+        _onPause = () =>
+        {
+            // Its project leaves the registry at once; its node then joins again without it, and reports on it no more.
+            _reached.Clear();
+            _unread.Add("beta");
+            billing.OpenOutside = billing.Unsupervised = ++looks > 3;
+        };
+
+        Assert.Equal(0, await RunAsync("stop", "--safe"));
+        Assert.Contains($"may be cut off: billing@{NodeCatalogue.Machine}.", _output.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task One_that_cannot_be_asked_to_stop_is_named_and_does_not_hold_the_stop()
+    {
+        _ = Serve("alpha").Add("orders@pc", running: false);
+        Reach("beta", out _).RefusesToStop = true;
+
+        Assert.Equal(0, await RunAsync("stop", "--safe"));
+        Assert.Contains($"may be cut off: billing@{NodeCatalogue.Machine}.", _output.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task One_whose_node_is_joining_the_other_broker_again_is_waited_for_and_asked_when_it_is_back()
+    {
+        _ = Serve("alpha").Add("orders@pc", running: false);
+        var beta = Reach("beta", out var billing);
+        var looks = 0;
+
+        _onPause = () =>
+        {
+            // A tunnel that dropped in its turn: no answer, then an agent attached with no node, then its node again.
+            looks++;
+            beta.Down = looks is > 2 and < 8;
+            billing.OpenOutside = billing.Unsupervised = looks is >= 8 and < 35;
+            billing.Connected = looks < 45;
+        };
+
+        Assert.Equal(0, await RunAsync("stop", "--safe"));
+        Assert.True(looks >= 45, $"stopped after {looks} looks");
+        Assert.Equal(2, beta.Stopped.Count);
+        Assert.DoesNotContain("may be cut off", _output.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task One_still_here_long_after_it_was_asked_is_asked_again()
+    {
+        _ = Serve("alpha").Add("orders@pc", running: false);
+        var beta = Reach("beta", out var billing);
+
+        _onPause = () => billing.Connected = beta.Stopped.Count < 2;
+
+        Assert.Equal(0, await RunAsync("stop", "--safe"));
+        Assert.Equal(2, beta.Stopped.Count);
+    }
+
+    [Fact]
+    public async Task Giving_up_says_who_was_asked_to_stop()
+    {
+        _ = Serve("alpha").Add("orders@pc", running: false);
+        _ = Reach("beta", out _);
+        _onPause = _ctrlC.Cancel;
+
+        Assert.Equal(130, await RunAsync("stop", "--safe"));
+        Assert.Contains(
+            $"Asked to stop, and started again by their next work, or by a person in that project's console: billing@{NodeCatalogue.Machine} in beta at http://beta.",
+            _output.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_project_recorded_at_two_addresses_is_said_to_risk_a_turn()
+    {
+        _ = Serve("alpha").Add("orders@pc", running: false);
+        _unclear.Add("beta: agents here reach it at different addresses.");
+
+        Assert.Equal(0, await RunAsync("stop", "--safe"));
+        Assert.Contains("beta: agents here reach it at different addresses. So nobody can say", _output.ToString(), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -674,6 +763,10 @@ public sealed class BrokerCommandTests : IDisposable
 
         public List<string> Unfrozen { get; } = [];
 
+        public List<string> Stopped { get; } = [];
+
+        public bool RefusesToStop { get; set; }
+
         public bool KeptFrozen { get; private set; }
 
         public bool Down { get; set; }
@@ -717,6 +810,7 @@ public sealed class BrokerCommandTests : IDisposable
                 "Implements" => new Wire.ImplementsReply { ProtocolVersion = "0.26", BrokerVersion = "0.0.0" },
                 "DescribeRegistry" => new Wire.RegistryReply { Rows = { Rows } },
                 "Freeze" => Freeze(Wire.FreezeRequest.Parser.ParseFrom(payload)),
+                "Stop" => Stop(Wire.StopRequest.Parser.ParseFrom(payload)),
                 "Unfreeze" => Unfreeze(Wire.AgentRequest.Parser.ParseFrom(payload)),
                 var other => throw new InvalidOperationException($"{other} is not something this command asks."),
             };
@@ -735,6 +829,16 @@ public sealed class BrokerCommandTests : IDisposable
             response.TrailingHeaders.Add("grpc-status", "0");
 
             return response;
+        }
+
+        private Wire.DidItReply Stop(Wire.StopRequest asked)
+        {
+            if (!RefusesToStop)
+            {
+                Stopped.Add(asked.Agent);
+            }
+
+            return new Wire.DidItReply { Changed = !RefusesToStop };
         }
 
         private Wire.FreezeReply Freeze(Wire.FreezeRequest asked)

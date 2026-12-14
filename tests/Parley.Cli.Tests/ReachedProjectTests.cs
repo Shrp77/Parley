@@ -23,13 +23,31 @@ public sealed class ReachedProjectTests : IDisposable
         MachineRegistry.Enrol(Registry, orders, "orders", _folder, ("alpha", null));
         MachineRegistry.Include(Registry, billing, "beta", "http://127.0.0.1:19177");
 
-        var (reached, problem) = ReachedProject.Read(Registry, [Local("alpha")]);
+        var (reached, unclear, problem) = ReachedProject.Read(Registry, [Local("alpha")]);
 
         Assert.Null(problem);
+        Assert.Empty(unclear);
         var beta = Assert.Single(reached);
         Assert.Equal("beta at http://127.0.0.1:19177", beta.Name);
         Assert.Equal("billing", Assert.Single(beta.Agents).Value);
         Assert.Equal(billing, Assert.Single(beta.Agents).Key);
+    }
+
+    [Fact]
+    public void A_project_its_agents_reach_at_two_addresses_is_said_and_not_guessed()
+    {
+        var billing = AgentIdentity.Mint();
+        var orders = AgentIdentity.Mint();
+        MachineRegistry.Enrol(Registry, billing, "billing", _folder, ("beta", null));
+        MachineRegistry.Enrol(Registry, orders, "orders", _folder, ("beta", null));
+        MachineRegistry.Include(Registry, billing, "beta", "http://127.0.0.1:19177");
+        MachineRegistry.Include(Registry, orders, "beta", "http://127.0.0.1:19178");
+
+        var (reached, unclear, problem) = ReachedProject.Read(Registry, []);
+
+        Assert.Null(problem);
+        Assert.Empty(reached);
+        Assert.Contains("beta", Assert.Single(unclear), StringComparison.Ordinal);
     }
 
     [Fact]

@@ -5080,9 +5080,13 @@ left running (§11.7, §11.1), which nothing can stop; it names those. One look 
 frozen reads as at rest until it is up. A retired agent, which no freeze reaches, is waited for while its node
 reports a turn. An agent left running, or retired, purged or taken out of a project while it worked, has no node that reports on it, so the
 tool says that a turn of its may be cut off. The broker's process also runs this machine's agents for projects it reaches by address
-(§4.1.2), and they end with it: each is waited for while it is in a turn, and is not frozen, since no start of the broker that serves
-its project is coming to lift that. Work that arrives for one between the last look and the stop can therefore still be cut off. Where
-such a broker goes on not answering, the tool names those agents as ones whose turn may be cut off, and goes on. A person who gives up, no project found on this or another broker, an Agents registry that cannot be read, an agent that cannot be frozen, a project that cannot be read or does not answer (during
+(§4.1.2), and they end with it. Each is asked to stop (§11.1), which waits for its turn, and is waited for until it has gone. It is not
+frozen, since no start of the broker that serves its project is coming to lift that; its next work, or a person, starts it again, and
+it is then asked again. That it has gone is what is waited for, and never only that no turn is reported, because a broker forgets a
+running turn when the node joins it again. Work that arrives for one between the last look and the stop can still be cut off. Where
+such a broker goes on not answering, an agent cannot be asked to stop, no node reports on it for longer than a node takes to join
+again, or the registry gives one project two addresses, the tool says that a turn there may be cut off, and goes on. An agent
+taken out of its only project on such a broker before the tool was started is in no registry, and cannot be named. A person who gives up, no project found on this or another broker, an Agents registry that cannot be read, an agent that cannot be frozen, a project that cannot be read or does not answer (during
 the wait, one that goes on not answering) and a broker that does not stop each end it with what it froze unfrozen wherever a
 broker answers, and what the person had frozen before left as it was: it takes back its own freezes, project by
 project, and no other. A project another broker serves goes on running and is

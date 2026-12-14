@@ -20,8 +20,10 @@ which also has the start and stop capabilities". It follows #55, which described
   So is one retired, purged or taken out of a project while it worked, since its node reports on it no more; the command says a turn of
   its may be cut off. Having the node go on reporting it is a follow-up.
 - **FR-003a** An agent this machine's node runs for a project another broker serves (SPEC.md §4.1.2) ends with this broker too. It is
-  waited for while it is in a turn, and never frozen. A broker that goes on not answering does not hold the stop: its agents here
-  are named as ones that may be cut off. An Agents registry that cannot be read ends the stop.
+  asked to stop, which waits for its turn, and waited for until it has gone; it is asked again if it is still here a while later, and
+  never frozen. A broker that goes on not answering, an agent that cannot be asked, one no node reports on for 45 looks and a
+  project recorded at two addresses do not hold the stop: each is named as one where a turn may be cut off. One withdrawn from its
+  only project there before the command ran is in no registry and cannot be named. An Agents registry that cannot be read ends the stop.
 - **FR-004** Giving up (Ctrl+C), no project found, a project that does not answer, an agent that cannot be frozen and a broker that does not stop
   each leave the agents this froze unfrozen wherever a broker answers, and name the rest. During the wait a project has a
   short while to answer again, and one missing from a look is never read as having no agents. An agent the person had frozen

@@ -18,18 +18,22 @@ internal sealed record ReachedProject(ProjectSettings Project, IReadOnlyDictiona
     /// <summary>Reads which they are from this machine's Agents registry.</summary>
     /// <param name="registry">The registry the broker's node reads.</param>
     /// <param name="local">The projects this machine describes.</param>
-    /// <returns>One per project reached by address, and why the registry could not be read, or null.</returns>
+    /// <returns>
+    /// One per project reached by address, what the registry says of those it names in a way the node joins neither of, and why it
+    /// could not be read, or null.
+    /// </returns>
     /// <remarks>Through <see cref="MachineNode.Projects"/>, which is what decides where the node itself joins.</remarks>
-    public static (IReadOnlyList<ReachedProject> Reached, string? Problem) Read(string registry, IReadOnlyList<ProjectSettings> local)
+    public static (IReadOnlyList<ReachedProject> Reached, IReadOnlyList<string> Unclear, string? Problem) Read(string registry, IReadOnlyList<ProjectSettings> local)
     {
         if (!NodeCatalogue.TryReadFrom(registry, out var catalogue, out var problem))
         {
-            return ([], problem ?? "it is not a registry this build reads");
+            return ([], [], problem ?? "it is not a registry this build reads");
         }
 
         var reached = new List<ReachedProject>();
+        var projects = MachineNode.Projects(catalogue, local);
 
-        foreach (var reach in MachineNode.Projects(catalogue, local))
+        foreach (var reach in projects)
         {
             if (reach is { ByAddress: true, Endpoint: { } endpoint } && ProjectName.TryCreate(reach.Project, out var name))
             {
@@ -37,6 +41,6 @@ internal sealed record ReachedProject(ProjectSettings Project, IReadOnlyDictiona
             }
         }
 
-        return (reached, null);
+        return (reached, [.. projects.Where(reach => reach.ByAddress).Select(reach => reach.Problem).OfType<string>()], null);
     }
 }
