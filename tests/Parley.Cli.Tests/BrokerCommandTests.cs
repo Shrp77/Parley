@@ -22,6 +22,7 @@ public sealed class BrokerCommandTests : IDisposable
     private readonly StringWriter _output = new();
     private readonly StringWriter _error = new();
     private readonly CancellationTokenSource _ctrlC = new();
+    private readonly HashSet<string> _unread = new(StringComparer.Ordinal);
     private Action _onPause = () => { };
 
     private ScriptedBroker Serve(string project)
@@ -38,7 +39,8 @@ public sealed class BrokerCommandTests : IDisposable
         new BrokerCommand(
             _entry,
             () => new BrokerDirectory(
-                [.. _brokers.Keys.Select(name => new ProjectSettings(ProjectName.Create(name), name + ".db", "http://" + name, null))],
+                [.. _brokers.Keys.Where(name => !_unread.Contains(name))
+                    .Select(name => new ProjectSettings(ProjectName.Create(name), name + ".db", "http://" + name, null))],
                 address => GrpcChannel.ForAddress(address, new GrpcChannelOptions
                 {
                     HttpHandler = _brokers[new Uri(address).Host],
@@ -114,6 +116,61 @@ public sealed class BrokerCommandTests : IDisposable
         Assert.Empty(_entry.Acts);
         Assert.Equal(["orders@pc"], alpha.Frozen);
         Assert.Equal(["orders@pc"], alpha.Unfrozen);
+    }
+
+    [Fact]
+    public async Task A_project_missing_from_one_look_still_has_its_agents_waited_for()
+    {
+        // A project.json caught while it is being replaced leaves its project out of that look, without a word.
+        var alpha = Serve("alpha");
+        _ = alpha.Add("orders@pc", running: true);
+        var looks = 0;
+
+        _onPause = () =>
+        {
+            Assert.Empty(_entry.Acts);
+            looks++;
+            _ = looks is 2 ? _unread.Add("alpha") : _unread.Remove("alpha");
+            alpha.Rows[0].Connected = looks < 5;
+        };
+
+        Assert.Equal(0, await RunAsync("stop", "--safe"));
+        Assert.Equal(5, looks);
+    }
+
+    [Fact]
+    public async Task A_project_that_goes_on_not_answering_ends_the_wait_with_nothing_stopped()
+    {
+        var alpha = Serve("alpha");
+        var beta = Serve("beta");
+        _ = alpha.Add("orders@pc", running: true);
+        _ = beta.Add("billing@pc", running: true);
+        _onPause = () => beta.Down = true;
+
+        Assert.Equal(69, await RunAsync("stop", "--safe"));
+
+        Assert.Empty(_entry.Acts);
+        Assert.Equal(["orders@pc"], alpha.Unfrozen);
+        Assert.Contains("beta has stopped answering", _error.ToString(), StringComparison.Ordinal);
+        Assert.Contains("billing@pc", _error.ToString(), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("stop", "stop")]
+    [InlineData("restart", "stop,start")]
+    public async Task A_project_another_broker_serves_is_named_and_its_agents_unfrozen(string action, string acts)
+    {
+        _ = Serve("alpha").Add("orders@pc", running: false);
+        var beta = Serve("beta");
+        _ = beta.Add("billing@pc", running: false);
+        beta.ByHand = true;
+
+        Assert.Equal(0, await RunAsync(action, "--safe"));
+
+        Assert.Equal(acts, string.Join(',', _entry.Acts));
+        Assert.Equal(["billing@pc"], beta.Unfrozen);
+        Assert.Empty(_brokers["alpha"].Unfrozen);
+        Assert.Contains("left alone: beta", _output.ToString(), StringComparison.Ordinal);
     }
 
     [Fact]

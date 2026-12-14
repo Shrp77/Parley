@@ -1377,10 +1377,13 @@ if (verb == "autostart" && rest.Length == 1)
 // project, so a project or an address beside it would be accepted and ignored, and is refused.
 if (verb == "broker")
 {
-    if (!string.IsNullOrWhiteSpace(projectName) || !string.IsNullOrWhiteSpace(brokerAddress))
+    // --config too: the entry says which root it serves, so a command aimed at a test rig would have stopped the real one.
+    if (!string.IsNullOrWhiteSpace(projectName) || !string.IsNullOrWhiteSpace(brokerAddress)
+        || !string.IsNullOrWhiteSpace(configPath))
     {
         await Console.Error.WriteLineAsync(
-            "`parley broker` acts on this machine's broker, which serves every project. It takes no --project or --broker.")
+            "`parley broker` acts on the broker this machine's autostart entry runs, and serves what that entry serves. It "
+            + "takes no --project, --broker or --config.")
             .ConfigureAwait(false);
 
         return Usage;

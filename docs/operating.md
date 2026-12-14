@@ -550,7 +550,7 @@ Sometimes a node ends and the agents it started keep running, with nothing holdi
 - On Windows, the install script ends every Parley adapter first (it refuses without `-Force`),
   so an agent the node started loses its Parley tools rather than reading as left running. One that
   owes open work is started again once the broker is back. A broker stopped any other way (its
-  scheduled task ended, or `-Only parley`) leaves its agents running, and those read as left running.
+  scheduled task ended, `parley broker stop` without `--safe`, or `-Only parley`) leaves its agents running, and those read as left running.
 - On Linux and macOS, the agents of a broker the autostart entry runs end with it, because systemd
   and launchd end everything the entry started. A broker you started yourself and then killed outright
   (`kill -9`) leaves its agents running, as on Windows.
@@ -848,7 +848,9 @@ unfrozen. If you close the window instead, they stay frozen until you unfreeze t
 next starts.
 
 Nothing is stopped, and the agents are unfrozen, if a project does not answer, because then nobody
-can say whether its agents are working. Leave out `--safe` to restart anyway.
+can say whether its agents are working. While it waits it gives a project a short while to come
+back. An agent in a project that cannot be reached is named as still frozen. Leave out `--safe` to
+restart anyway.
 
 An agent open in your own editor, or left running by a node that is gone, is named and not waited
 for: Parley cannot stop it, and it connects again when the broker is back.
@@ -858,7 +860,9 @@ with nothing holding them (see *An agent left running by a node that is gone*). 
 they end with it, in the middle of whatever they were doing.
 
 These commands act on the broker that `parley autostart install` set up. One you started yourself
-with `parley serve` is left alone, and stops with Ctrl+C. A stopped broker starts again when you
+with `parley serve` is left alone, and stops with Ctrl+C. If one is serving a single project beside
+the main broker, that project is named and goes on running. `--project`, `--broker` and `--config`
+are refused here, because the entry says what its broker serves. A stopped broker starts again when you
 next log in. An agent that Parley started is refused `stop` and `restart`.
 
 ### Enrolling repositories

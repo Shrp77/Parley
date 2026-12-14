@@ -3969,7 +3969,9 @@ The terminal and the web UI are two ways in to one set of operations, and each M
 operation in this table. A surface missing one is incomplete; it is not a narrower surface by design.
 The command line is not one of them: it keeps only what a script or an installer reads — the registry,
 the open conversations, what is waiting, and the file location — and refuses the rest by naming the
-terminal, because every other operation takes something a person decides by looking at it first.
+terminal, because every other operation takes something a person decides by looking at it first. Stopping or restarting the
+broker's own process is not an operation here, since a broker cannot start itself; the freeze that makes it safe (§14) is
+made and undone by that act.
 
 **This table is a versioned contract, and the version is broker V1.** A broker either implements
 all of it or is not a V1 broker, and a client adapts to the broker rather than the other way round:
@@ -5074,8 +5076,10 @@ to the person like any other waiting work (§6), the roster saying why: frozen.
 broker may first freeze, without `keep_frozen`, every active agent not already frozen in every project that broker serves, and wait until `registry()`
 shows none that a node holds still attached or in a turn, so that no turn is cut short and the next start lifts the freezes and
 pays what they put off. It waits without a limit, says whom it waits for, and does not wait for an agent open outside Parley or
-left running (§11.7, §11.1), which nothing can stop; it names those. A person who gives up, a project that does not answer and a
-broker that does not stop each end it with what it froze unfrozen, and what the person had frozen before left as it was. It is the
+left running (§11.7, §11.1), which nothing can stop; it names those. A person who gives up, a project that does not answer (during
+the wait, one that goes on not answering) and a broker that does not stop each end it with what it froze unfrozen wherever a
+broker answers, and what the person had frozen before left as it was. A project another broker serves goes on running and is
+named, and what was frozen there is unfrozen, since no start of that broker is coming. It is the
 person's alone: an agent a node started is refused, since the broker being stopped is what holds it. No operation of the broker's
 does this, because a broker cannot start itself again.
 

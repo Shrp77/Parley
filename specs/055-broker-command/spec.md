@@ -17,8 +17,11 @@ which also has the start and stop capabilities". It follows #55, which described
   node holds is attached or in a turn. There is no time limit. It says whom it waits for, once per change.
 - **FR-003** An agent open outside Parley, or left running by a node that is gone, is named and not waited for.
 - **FR-004** Giving up (Ctrl+C), a project that does not answer, an agent that cannot be frozen and a broker that does not stop
-  each leave the agents this froze unfrozen. An agent the person had frozen stays frozen.
-- **FR-005** Stopping is done when the supervisor says so and no project answers. Starting is done when every project answers;
+  each leave the agents this froze unfrozen wherever a broker answers, and name the rest. During the wait a project has a
+  short while to answer again, and one missing from a look is never read as having no agents. An agent the person had frozen
+  stays frozen.
+- **FR-005** Stopping is done when the supervisor says so. A project that goes on answering is another broker's: it is named,
+  left running, and what this froze there is unfrozen. Starting is done when every project answers;
   one that does not is named, with the log.
 - **FR-006** An agent a node started is refused `stop` and `restart`, safe or not.
 - **FR-007** Exit codes: 0 done or already so, 64 not understood, 69 could not, 130 given up.

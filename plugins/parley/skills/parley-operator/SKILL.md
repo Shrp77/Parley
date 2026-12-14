@@ -160,7 +160,7 @@ or the web UI.
 
 ## The broker
 
-Every command except `serve`, `autostart`, `project`, `use`, `enroll`, `terminal` and `web-ui` is a
+Every command except `serve`, `autostart`, `broker`, `project`, `use`, `enroll`, `terminal` and `web-ui` is a
 client (`enroll` asks each project's broker only when it writes). One process owns the store and
 everything else connects to it:
 
