@@ -486,7 +486,8 @@ same typed name, because both run one implementation.
 Press Enter on a running agent's row in the terminal, or open its page in the web console, and
 choose **Stop** or **Restart**.
 
-- The node lets the current turn finish. It never cuts a turn short.
+- The node lets the current turn finish, for up to 20 minutes. An agent still in the same turn after
+  that counts as stuck, and is ended in the middle of it.
 - Then it ends the agent's process. For a restart, it starts it again, so the agent starts afresh,
   under the name this machine's Agents registry gives it now.
 - What the agent owes stays owed, and its conversations are untouched. Only what the running
@@ -507,9 +508,11 @@ yourself. To keep it stopped through a logon or a reboot, see the last point in 
 - **Where:** Enter on its row in the terminal, the *Freeze* button on its page in the web console,
   or *Freeze* on it in the graph's list. *Freeze all* on a project's *Agents* page freezes a whole
   project.
-- **What happens:** the agent stops once its current turn ends. Then nothing starts it: not new
-  work, not a Start, not a Restart. What it owes stays open and waits. Anybody who sends it a
+- **What happens:** the agent stops once its current turn ends, however long that takes. Then nothing
+  starts it: not new work, not a Start, not a Restart. What it owes stays open and waits. Anybody who sends it a
   message is told it is frozen. It reads as frozen in the agents lists.
+- **If it is stuck:** an agent stuck in a turn never ends it, so it goes on running. Unfreeze it and
+  press *Stop*, and it is ended as described above. Then freeze it again if you want it kept stopped.
 - **How it ends:** *Unfreeze* ends it by hand. The next start of the broker also ends it, and a
   logon or a reboot starts the broker. Either way, the agent is then started if it owes work, or if
   a message or a closing vote reached it while it was frozen.

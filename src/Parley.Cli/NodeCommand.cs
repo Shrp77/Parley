@@ -1471,7 +1471,7 @@ public static class NodeCommand
         ArgumentNullException.ThrowIfNull(stop);
 
         await ReplaceWhenIdleAsync(
-            stop.Agent, stop.Identity, stop.Restart ? Ending.Restart : Ending.Stop, catalogue, project, residents, output,
+            stop.Agent, stop.Identity, stop.Restart ? Ending.Restart : stop.Freeze ? Ending.Freeze : Ending.Stop, catalogue, project, residents, output,
             cancellationToken, reporter, catalogueFile).ConfigureAwait(false);
     }
 
@@ -1703,6 +1703,14 @@ public static class NodeCommand
             "stopped once its turn was over, as a person asked. The next work for it starts it again, unless it is frozen.",
             string.Empty,
             "a stop");
+
+        /// <summary>A freeze, which is nobody's word that the agent is stuck, so it waits for the turn however long it runs.</summary>
+        public static readonly Ending Freeze = new(
+            "not stopped for the freeze — this node is not running it.",
+            Restarts: false,
+            "stopped once its turn was over, because it is frozen.",
+            string.Empty,
+            "a freeze");
     }
 
     /// <summary>The ending a resident's one waiter will do once its turn is over: the latest asked.</summary>
@@ -1754,7 +1762,12 @@ public static class NodeCommand
     {
         try
         {
-            _ = await resident.ShutdownWhenIdleAsync(ShutdownGrace, asker.Token).ConfigureAwait(false);
+            // A person's stop or restart asked while a freeze waits takes its place (Supersede), and waits no further.
+            _ = await resident.ShutdownWhenIdleAsync(
+                ShutdownGrace,
+                asker.Token,
+                () => ReferenceEquals(EndingsAsked.TryGetValue(resident, out var latest) ? latest.Latest : ending, Ending.Freeze))
+                .ConfigureAwait(false);
 
             await Residency.WaitAsync(asker.Token).ConfigureAwait(false);
         }

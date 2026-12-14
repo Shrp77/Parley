@@ -109,4 +109,40 @@ public sealed class ATurnPastItsTimeIsStillRunningTests : IDisposable
 
         Assert.False(agent.IsAtWork);
     }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_prompt_given_during_a_turn_past_its_time_leaves_the_agent_at_work_only_if_it_began_another(bool begins)
+    {
+        // A prompt folded into the agent's own turn is answered by that turn's result and never on its own: waiting for another,
+        // the node took an idle agent for one at work until something else gave it a turn, and a safe stop waited for it.
+        var finish = Path.Combine(_workspace, "finish");
+        var template = StubRunner.Scripted(
+            _workspace,
+            [Started, Init, StubRunner.Until(finish), PeerDone],
+            begins ? [Init, StubRunner.Pause(60)] : []);
+
+        await using var agent = ResidentAgent.Start(
+            AgentName.Create("billing@test"), InvocationCommand.Parse(template), _workspace, TimeProvider.System);
+
+        agent.OwnTurnPatience = TimeSpan.FromSeconds(1);
+
+        Assert.Equal("STARTED", (await agent.TakeTurnAsync("1", Short, Ct)).Reply);
+
+        // Its own turn has run past its time and let go, so the next turn is given while it works.
+        await Task.Delay(TimeSpan.FromSeconds(3), Ct);
+        Assert.Equal(1, agent.ResultsGiven);
+
+        var given = agent.TakeTurnAsync("2", TimeSpan.FromSeconds(6), Ct);
+
+        await Task.Delay(TimeSpan.FromSeconds(1), Ct);
+        await File.WriteAllTextAsync(finish, string.Empty, Ct);
+
+        var outcome = await given;
+
+        Assert.True(outcome.TimedOut, outcome.Describe());
+        Assert.Equal(2, agent.ResultsGiven);
+        Assert.Equal(begins, agent.IsAtWork);
+    }
 }

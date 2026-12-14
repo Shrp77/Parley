@@ -444,7 +444,7 @@ internal sealed class BrokerCommand(
                     }
 
                     frozen.UnionWith(heard.Registry.Where(a => a.Frozen).Select(a => a.Name));
-                    outside.AddRange(heard.Registry.Where(a => a.Connected && a.OpenOutside).Select(a => a.Name));
+                    outside.AddRange(heard.Registry.Where(a => a.Status == AgentStatus.Active && a.Connected && a.OpenOutside).Select(a => a.Name));
                 }
             }
 
@@ -514,7 +514,12 @@ internal sealed class BrokerCommand(
         + (agent.Frozen ? string.Empty : " (not frozen: somebody unfroze it, or it joined since)")
         + Background(agent.Turns?.BackgroundTasks ?? 0);
 
-    private static string Background(int tasks) => tasks > 0 ? $" (its {tasks} background tasks end with it)" : string.Empty;
+    private static string Background(int tasks) => tasks switch
+    {
+        <= 0 => string.Empty,
+        1 => " (its background task ends with it)",
+        _ => $" (its {tasks} background tasks end with it)",
+    };
 
     // One project's agents and those its broker's process runs, or null when it does not answer.
     private static async Task<(IReadOnlyList<AgentRecord> Registry, IReadOnlyList<HostedAgent> Hosted)?> AskAsync(

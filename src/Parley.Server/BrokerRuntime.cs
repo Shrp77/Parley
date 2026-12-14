@@ -972,7 +972,7 @@ public sealed class BrokerRuntime : IAsyncDisposable
             // the turn it came up for is over. Without this it came up and went on working while every surface said frozen.
             if (_frozen.ContainsKey(registration.Name.Value) && attached.StartedByParley)
             {
-                _ = RequestStop(registration.Name, restart: false, "a person froze it while it was starting");
+                _ = RequestStop(registration.Name, restart: false, "a person froze it while it was starting", freeze: true);
             }
 
             return attached;
@@ -1689,7 +1689,7 @@ public sealed class BrokerRuntime : IAsyncDisposable
                  && _nodes.TryGetValue(machine, out var current)
                  && ReferenceEquals(asked.Node, current)))
         {
-            _ = RequestStop(agent, restart: false, "a person froze it");
+            _ = RequestStop(agent, restart: false, "a person froze it", freeze: true);
         }
 
         TakenBack(agent);
@@ -2443,6 +2443,7 @@ public sealed class BrokerRuntime : IAsyncDisposable
     /// <param name="agent">The agent.</param>
     /// <param name="restart">Whether to start it again once it has stopped.</param>
     /// <param name="because">Why, for the operator's benefit.</param>
+    /// <param name="freeze">Whether it is for a freeze, which waits for the turn however long it runs.</param>
     /// <returns>What became of the asking.</returns>
     /// <remarks>
     /// <para>
@@ -2453,7 +2454,7 @@ public sealed class BrokerRuntime : IAsyncDisposable
     /// so the next work for the agent is asked for afresh rather than being suppressed by a turn the stop is about to end.
     /// </para>
     /// </remarks>
-    public StopOutcome RequestStop(AgentName agent, bool restart, string because)
+    public StopOutcome RequestStop(AgentName agent, bool restart, string because, bool freeze = false)
     {
         if (PersonSeat.Is(agent)
             || Facilitation.Is(agent)
@@ -2486,7 +2487,7 @@ public sealed class BrokerRuntime : IAsyncDisposable
         }
 
         if (!_nodes.TryGetValue(agent.Machine, out var node)
-            || !node.RequestStop(agent, IdentityOf(agent), restart, because))
+            || !node.RequestStop(agent, IdentityOf(agent), restart, because, freeze))
         {
             return StopOutcome.NoNode;
         }

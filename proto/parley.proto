@@ -900,6 +900,7 @@ message StopAgent {
   string because = 2;            // for the operator's benefit, never the agent's
   string identity = 3;           // which checkout, when the broker knows; the node finds it by this and not by the name
   bool restart = 4;              // start it again once it has stopped, reading its launch configuration afresh
+  bool freeze = 5;               // for a freeze: wait for the turn however long it runs, past the node's patience too
 }
 
 message Joined {
