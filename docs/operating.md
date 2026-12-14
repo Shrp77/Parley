@@ -489,10 +489,10 @@ choose **Stop** or **Restart**.
 - The node lets the current turn finish, for up to 20 minutes. An agent still in the same turn after
   that counts as stuck, and is ended in the middle of it. If messages reached it while it was stuck,
   each can add up to 20 minutes more.
-- Work the agent left running in the background is not waited for. It ends with the agent, at once if
-  no turn is running.
 - Then it ends the agent's process. For a restart, it starts it again, so the agent starts afresh,
   under the name this machine's Agents registry gives it now.
+- Work the agent left running in the background is not waited for. It ends with the agent, at once if
+  no turn is running.
 - What the agent owes stays owed, and its conversations are untouched. Only what the running
   session had learned is lost.
 
@@ -509,8 +509,8 @@ Freeze an agent when you want it to stay stopped: for example, while you work in
 yourself. To keep it stopped through a logon or a reboot, see the last point in the list below.
 
 - **Where:** Enter on its row in the terminal, the *Freeze* button on its page in the web console,
-  or *Freeze* on it in the graph's list. *Freeze all* on a project's *Agents* page freezes a whole
-  project.
+  or *Freeze* on it in the graph's list, or `parley agents freeze <agent>`. *Freeze all* on a project's
+  *Agents* page freezes a whole project.
 - **What happens:** the agent stops once its current turn ends, however long that takes. Then nothing
   starts it: not new work, not a Start, not a Restart. What it owes stays open and waits. Anybody who sends it a
   message is told it is frozen. It reads as frozen in the agents lists.
