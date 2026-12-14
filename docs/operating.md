@@ -931,7 +931,7 @@ For example, you have changed the permissions of two agents and want them to pic
   with `parley agents` afterwards. On an agent that is simply running, `start` gives it a turn.
   `start --all` leaves the running ones as they are.
 - **One that has never run is not listed.** To start one for the first time, open a conversation in its
-  project in the terminal, go to the list of people and press Space on its name. To start every agent in a
+  project in the terminal, go to the Room pane and press Space on its name. To start every agent in a
   project that has never run, open the project's Agents list and press Alt+u.
 - **A stopped agent starts again when work arrives.** To keep it stopped, freeze it. The next start of
   the broker lifts the freeze. To keep one frozen through that, use *Do not unfreeze on logon* in the
@@ -942,7 +942,8 @@ For example, you have changed the permissions of two agents and want them to pic
 
 In the list, a number under *OWES* followed by `+?` means there may be more than it says, because a
 project could not be read in full. Every one of these commands exits with 0 when it did all it was asked
-and with 69 when it did not, such as when a project did not answer, and it says which and why.
+and with 69 when it did not, such as when a project did not answer, and it says which and why. A command it does not
+understand exits with 64 and does nothing.
 
 From a copy of the Parley repository, `./parley-broker.ps1 -Restart orders, billing` or
 `./parley-broker.sh --restart orders billing` does the same, and so do `-List`, `-Start`, `-Stop`,
