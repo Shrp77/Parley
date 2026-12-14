@@ -171,7 +171,7 @@ One Parley server serves an agent in every project it is in. Its tools are alway
 ## The command line
 
 Most things are done in the terminal or the web console. The command line keeps what you need to
-set a machine up:
+set a machine up, run its broker, and start or stop its agents:
 
 ```
 parley enroll <folder> [--name <role>]           enrol a repository on this machine, in no project

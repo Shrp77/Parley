@@ -200,7 +200,8 @@ A command acts on the project `--project` names. Failing that, on the terminal's
 `parley use <name>` prints the line to set. Failing that, on the project this machine includes the
 repository it runs in in, when there is exactly one. That comes from this machine's Agents
 registry: a repository's `.mcp.json` names no project. Failing that, on the only project. With several and nothing choosing, **every command refuses and lists
-them**, because picking silently would act on a deployment nobody asked for. On such a machine,
+them**, because picking silently would act on a deployment nobody asked for. `parley agents` and `parley broker` are
+about every project on the machine and take none. On such a machine,
 each command says on standard error which project it acted on, and why.
 
 **Creating a project is done in the terminal or the web UI, and changing or removing one in the
