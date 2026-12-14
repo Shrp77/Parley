@@ -1274,7 +1274,7 @@ enum DestroyVerdict {
 message StartRequest {
   string agent = 1;
   string because = 2;              // for whoever reads the node's log
-  string broker_run = 3;           // the run whose registry the caller acted on; another run refuses it (section 11.7). Empty to ask any
+  string broker_run = 3;           // the run whose registry the caller acted on; another run refuses it (section 10.2). Empty to ask any
 }
 
 message StopRequest {
