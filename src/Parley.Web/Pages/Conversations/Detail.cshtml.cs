@@ -1128,7 +1128,13 @@ public sealed class DetailModel(BrokerDirectory directory, SeatBook seats, Parle
                     .WaitingAsync(HttpContext.RequestAborted).ConfigureAwait(false))
                 .ConfigureAwait(false);
 
-            ParticipantActivity = Activities.Of(read.Value, waiting.Value ?? [], roll.Value);
+            // A turn another project asked for is reported there alone, so the others are asked before the page shows an
+            // agent doing nothing (exchange #225).
+            var rows = roll.Value is { } rolled
+                ? await TurnsElsewhere.AddAsync(directory, project, rolled, HttpContext.RequestAborted).ConfigureAwait(false)
+                : null;
+
+            ParticipantActivity = Activities.Of(read.Value, waiting.Value ?? [], rows);
             WorkingNow = Activities.WorkingOn(read.Value, waiting.Value ?? [], ParticipantActivity);
             WaitingOnYou = Parley.Client.Seating.WaitingOnYou.From(
                 read.Value, waiting.Value ?? [], PersonSeat.On(project.Name));

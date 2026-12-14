@@ -605,10 +605,8 @@
                     if (by.name) { data.append(by.name, by.value); }
                 }
 
-                fetch(by.formAction || form.action, { method: "POST", body: data, credentials: "same-origin", cache: "no-store" })
+                window.parleyPost(by.formAction || form.action, data)
                     .then(function (reply) {
-                        if (!reply.ok) { throw new Error(String(reply.status)); }
-
                         if (reply.headers.get("@InboxModel.SentHeader") === "1") {
                             if (window.parleyDraftSent && box) { window.parleyDraftSent(box.getAttribute("data-draft")); }
                             if (window.parleyInboxKeepPlace) { window.parleyInboxKeepPlace(form); }
@@ -620,7 +618,13 @@
                         try { said = decodeURIComponent(reply.headers.get("@InboxModel.OutcomeHeader") || ""); } catch (x) { }
                         unlock(said || "the console did not say why.");
                     })
-                    .catch(function () { unlock("this page could not reach the console."); });
+                    .catch(function (failure) {
+                        unlock(!failure.status
+                            ? "this page could not reach the console."
+                            : failure.status < 500
+                                ? "the console refused this page (" + failure.status + "). Copy your words, reload the page and send them again."
+                                : "the console failed while it took this (" + failure.status + "), so it may have gone. Reload the page to see before you send again.");
+                    });
             });
 
             if (!close || !menu || !select) { return; }

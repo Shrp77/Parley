@@ -4050,7 +4050,14 @@ internal sealed partial class Shell : Window
                 await new BrokerClient(_directory.ClientFor(project)).RegistryAsync(cancellationToken).ConfigureAwait(false))
                 .ConfigureAwait(false);
 
-            if (registry.Value is not { } agents || Current?.Name != project.Name)
+            if (registry.Value is not { } own)
+            {
+                return;
+            }
+
+            var agents = await TurnsElsewhere.AddAsync(_directory, project, own, cancellationToken).ConfigureAwait(false);
+
+            if (Current?.Name != project.Name)
             {
                 return;
             }
@@ -4694,6 +4701,10 @@ internal sealed partial class Shell : Window
         var registry = await BrokerDirectory.ReadAsync(async () =>
             await client.RegistryAsync(cancellationToken).ConfigureAwait(false)).ConfigureAwait(false);
 
+        var listed = registry.Value is { } own
+            ? await TurnsElsewhere.AddAsync(_directory, project, own, cancellationToken).ConfigureAwait(false)
+            : null;
+
         var conversations = await BrokerDirectory.ReadAsync(async () =>
             await client.ConversationsAsync(
                 includeArchived: _showArchived, cancellationToken: cancellationToken)
@@ -4764,7 +4775,7 @@ internal sealed partial class Shell : Window
         }
 
         Agents.Coordinator = coordinator.Value;
-        Agents.Show(registry.Value, Catalogue(), registry.Problem, project.Name.Value);
+        Agents.Show(listed, Catalogue(), registry.Problem, project.Name.Value);
         Conversations.Show(
             Ordered(conversations.Value?.Items)?.Where(c => ConversationsOf is not { } only || c.Participants.Contains(only))
                 .ToList(),
@@ -5168,7 +5179,7 @@ internal sealed partial class Shell : Window
                 : Inbox.DefaultDays;
 
             var read = await BrokerDirectory.ReadAsync(async () =>
-                await Inbox.ReadAsync(new BrokerClient(_directory.ClientFor(project)), me, days, 0, DateTimeOffset.UtcNow, token)
+                await Inbox.ReadAsync(_directory, project, me, days, 0, DateTimeOffset.UtcNow, token)
                     .ConfigureAwait(false))
                 .ConfigureAwait(false);
 
@@ -5991,6 +6002,10 @@ internal sealed partial class Shell : Window
                     .RegistryAsync(cancellationToken).ConfigureAwait(false))
                 .ConfigureAwait(false);
 
+            var unseatedRows = unseatedRegistry.Value is { } unseated
+                ? await TurnsElsewhere.AddAsync(_directory, project, unseated, cancellationToken).ConfigureAwait(false)
+                : null;
+
             var participants = Pairing.Participants(export).OrderBy(a => a.Value, StringComparer.Ordinal).ToList();
 
             Room.Unstarted = UnstartedIn(unseatedRegistry.Value);
@@ -6001,7 +6016,7 @@ internal sealed partial class Shell : Window
                 seated: false,
                 me: null,
                 addressed: null,
-                activity: Activities.Of(export, [], unseatedRegistry.Value),
+                activity: Activities.Of(export, [], unseatedRows),
                 now: null,
                 others: RoomRoster.NotInIt(unseatedRegistry.Value, participants, me: null));
 
@@ -6020,7 +6035,12 @@ internal sealed partial class Shell : Window
                 .RegistryAsync(cancellationToken).ConfigureAwait(false))
             .ConfigureAwait(false);
 
-        var activity = Activities.Of(export, waiting.Value ?? [], registry.Value);
+        // A turn another project asked for is reported there alone, so the others are asked before an agent is drawn idle.
+        var rows = registry.Value is { } rolled
+            ? await TurnsElsewhere.AddAsync(_directory, project, rolled, cancellationToken).ConfigureAwait(false)
+            : null;
+
+        var activity = Activities.Of(export, waiting.Value ?? [], rows);
 
         Room.Unstarted = UnstartedIn(registry.Value);
 
