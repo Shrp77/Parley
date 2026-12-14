@@ -1,5 +1,4 @@
 using Parley.Client;
-using Parley.Configuration;
 using Parley.Core;
 
 namespace Parley.Cli;
@@ -13,10 +12,6 @@ namespace Parley.Cli;
 /// <param name="log">Where the broker writes its log, to name when it does not answer.</param>
 /// <param name="output">Where to report.</param>
 /// <param name="error">Where to report what stopped it.</param>
-/// <param name="reach">
-/// Reads the projects other brokers serve in which this machine's node runs agents (<see cref="ReachedProject.Read"/>), or null
-/// when there is none to read.
-/// </param>
 /// <param name="pause">Waits between two looks.</param>
 /// <remarks>
 /// <para>
@@ -30,10 +25,10 @@ namespace Parley.Cli;
 /// terminal and the web console do.
 /// </para>
 /// <para>
-/// <b>An agent here may work for a project another broker serves</b> (SPEC.md §4.1.2), and it ends with this broker's node like the
-/// rest. It is asked to stop once its turn is over and waited for until it has gone, as a frozen one is. It is not frozen: that broker
-/// is not starting again, so nothing would lift the freeze, where an agent that was stopped starts again at its next work. What is
-/// waited for is that it has gone and never only that no turn is reported, because a broker forgets a turn when the node rejoins.
+/// <b>Who would be cut off is asked of the process being stopped</b> (<see cref="BrokerIdentity.Hosted"/>), never worked out from what a
+/// registry says. A registry forgets a turn when a node joins again, keeps no row of a purged agent, and never lists an agent here
+/// that works for a project another broker serves (SPEC.md §4.1.2), and each of those ends with this broker like the rest. Such an
+/// agent is waited for and not frozen: that broker is not starting again, so nothing would lift the freeze.
 /// </para>
 /// <para>
 /// <b>The wait has no limit, because nothing times out.</b> It says who it waits for, and Ctrl+C gives up: the broker is
@@ -46,7 +41,6 @@ internal sealed class BrokerCommand(
     string log,
     TextWriter output,
     TextWriter error,
-    Func<(IReadOnlyList<ReachedProject> Reached, IReadOnlyList<string> Unclear, string? Problem)>? reach = null,
     Func<TimeSpan, CancellationToken, Task>? pause = null)
 {
     /// <summary>The options only this command takes.</summary>
@@ -70,10 +64,6 @@ internal sealed class BrokerCommand(
 
     // How many looks in a row must not hear a project before it is believed silent.
     private const int Silent = 3;
-
-    // How many looks an agent of another broker's project that no node reports on is waited for: longer than the half minute a
-    // node can leave between two tries to join a broker it lost.
-    private const int Rejoin = 45;
 
     /// <summary>How many looks in a row must see nobody working before a safe stop goes on.</summary>
     /// <remarks>
@@ -197,7 +187,6 @@ internal sealed class BrokerCommand(
     {
         var frozen = new List<FreezeOutcome>();
         var served = new HashSet<string>(StringComparer.Ordinal);
-        var asked = new HashSet<(string Project, AgentName Agent)>();
 
         if (safe)
         {
@@ -205,9 +194,8 @@ internal sealed class BrokerCommand(
 
             try
             {
-                problem = Unreadable()
-                    ?? await FreezeAsync(frozen, served, cancellationToken).ConfigureAwait(false)
-                    ?? await WaitAsync(served, asked, cancellationToken).ConfigureAwait(false);
+                problem = await FreezeAsync(frozen, served, cancellationToken).ConfigureAwait(false)
+                    ?? await WaitAsync(served, cancellationToken).ConfigureAwait(false);
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
@@ -219,8 +207,6 @@ internal sealed class BrokerCommand(
                 await error.WriteLineAsync(
                     problem is { Length: > 0 } ? problem + " Nothing was stopped. Without --safe the broker stops at once, whoever is working." : "Given up. Nothing was stopped.")
                     .ConfigureAwait(false);
-
-                await SayAskedAsync(asked).ConfigureAwait(false);
                 await UnfreezeAsync(frozen).ConfigureAwait(false);
 
                 return problem is { Length: > 0 } ? Unavailable : Interrupted;
@@ -236,7 +222,6 @@ internal sealed class BrokerCommand(
         {
             await error.WriteLineAsync(
                 $"The broker is still running: {Inert.Line(refused ?? "it was asked to stop and did not")}").ConfigureAwait(false);
-            await SayAskedAsync(asked).ConfigureAwait(false);
             await UnfreezeAsync(frozen).ConfigureAwait(false);
 
             return Unavailable;
@@ -330,7 +315,7 @@ internal sealed class BrokerCommand(
 
         await output.WriteLineAsync(
             looked.Count == 0
-                ? "The broker is running. It serves no project on this machine yet."
+                ? "The broker is running. This machine has no project yet."
                 : $"The broker is running and answers for {string.Join(", ", looked.Select(look => look.Project))}.")
             .ConfigureAwait(false);
 
@@ -362,16 +347,9 @@ internal sealed class BrokerCommand(
 
         // Nothing found is not nobody working: a root that was moved, or that the entry spells in a way only its supervisor reads,
         // holds no project either.
-        if (projects.Count == 0 && reach?.Invoke().Reached is not { Count: > 0 })
-        {
-            return "No project was found where the broker's entry says they are, so nobody can say whether an agent is working.";
-        }
-
         if (projects.Count == 0)
         {
-            await output.WriteLineAsync(
-                "No project of this machine's own was found where the broker's entry says they are, only those another broker serves.")
-                .ConfigureAwait(false);
+            return "No project was found where the broker's entry says they are, so nobody can say whether an agent is working.";
         }
 
         served.UnionWith(projects.Select(p => p.Name.Value));
@@ -407,182 +385,92 @@ internal sealed class BrokerCommand(
         return null;
     }
 
-    // Every agent a node holds, whoever froze it: one the person froze a moment ago may still be finishing its turn.
+    // Every agent the broker's process runs that is in a turn, and every one a node still holds in a project it serves, whoever
+    // froze it: the node may be on its way to ending it, or to giving it a turn it was asked for before the freeze.
     //
     // A project is one this knows of, never only one the look in hand lists: a project.json caught while it is being replaced is
     // missing from that look without a word, and its agents would count as nobody.
-    private async Task<string?> WaitAsync(
-        HashSet<string> served, HashSet<(string Project, AgentName Agent)> asked, CancellationToken cancellationToken)
+    private async Task<string?> WaitAsync(HashSet<string> served, CancellationToken cancellationToken)
     {
         var said = string.Empty;
         var quiet = 0;
-        var told = new HashSet<(string Project, string Agent, bool Seen)>();
-        var held = new Dictionary<string, IReadOnlyList<AgentRecord>>(StringComparer.Ordinal);
+        var told = new HashSet<string>(StringComparer.Ordinal);
         var missing = new Dictionary<string, int>(StringComparer.Ordinal);
-        var heard = new HashSet<string>(StringComparer.Ordinal);
-        var adrift = new Dictionary<(string Project, AgentName Agent), int>();
-        var asks = new Dictionary<(string Project, AgentName Agent), (int Wait, int Refused)>();
-
-        // By name, and kept once reached: an agent withdrawn from its project while it works is still this process's.
-        var reached = new Dictionary<string, ReachedProject>(StringComparer.Ordinal);
-
-        if (Unreadable() is { } problem)
-        {
-            return problem;
-        }
 
         while (true)
         {
-            var waiting = new List<string>();
-            var beyond = new List<string>();
-            var unseen = new List<(string Project, AgentRecord Agent)>();
-            var working = new List<AgentRecord>();
+            var waiting = new Dictionary<AgentName, string>();
+            var absent = new List<string>();
+            var hosted = new Dictionary<AgentName, HostedAgent>();
+            var frozen = new HashSet<AgentName>();
+            var outside = new List<AgentName>();
 
             using (var directory = open())
             {
                 var listed = directory.Read().Projects.ToDictionary(p => p.Name.Value, StringComparer.Ordinal);
                 served.UnionWith(listed.Keys);
 
-                // Kept as it was when the registry cannot be read just now, as the node keeps the projects it has joined.
-                var now = reach?.Invoke();
-
-                foreach (var which in (now?.Unclear ?? []).Where(which => told.Add((which, string.Empty, false))))
+                foreach (var name in served)
                 {
-                    await output.WriteLineAsync(
-                        $"{Inert.Line(which)} So nobody can say whether one is working for it, and a turn may be cut off. Ctrl+C gives up.")
-                        .ConfigureAwait(false);
-                }
-
-                foreach (var each in now?.Reached ?? [])
-                {
-                    var agents = new Dictionary<AgentIdentity, string>(each.Agents);
-
-                    foreach (var (identity, called) in reached.GetValueOrDefault(each.Name)?.Agents ?? agents)
-                    {
-                        _ = agents.TryAdd(identity, called);
-                    }
-
-                    reached[each.Name] = each with { Agents = agents };
-                }
-
-                var watched = served
-                    .Select(name => (Name: name, Project: listed.GetValueOrDefault(name), Elsewhere: (ReachedProject?)null))
-                    .Concat(reached.Values.Select(r => (Name: r.Name, Project: (ProjectSettings?)r.Project, Elsewhere: (ReachedProject?)r)));
-
-                foreach (var (name, project, elsewhere) in watched.ToList())
-                {
-                    var registry = project is null ? null
-                        : elsewhere is null ? await AgentsAsync(directory, project, null, cancellationToken).ConfigureAwait(false)
-                        : await AgentsAsync(directory, project, Patience, cancellationToken).ConfigureAwait(false);
+                    var answer = listed.TryGetValue(name, out var project)
+                        ? await AskAsync(directory, project, cancellationToken).ConfigureAwait(false)
+                        : null;
 
                     cancellationToken.ThrowIfCancellationRequested();
 
-                    if (registry is null)
+                    if (answer is not { } heard)
                     {
-                        var looks = missing[name] = missing.GetValueOrDefault(name) + 1;
-
-                        if (looks <= (elsewhere is null || heard.Contains(name) ? Grace : Silent))
-                        {
-                            waiting.Add($"{name} to answer");
-                        }
-                        else if (elsewhere is null)
+                        if ((missing[name] = missing.GetValueOrDefault(name) + 1) > Grace)
                         {
                             return $"{name} has stopped answering, so nobody can say whether its agents are working.";
                         }
-                        else if (told.Add((name, string.Empty, false)))
-                        {
-                            // Named rather than waited for without end: a tunnel that is down for the week is no reason never to restart.
-                            await output.WriteLineAsync(
-                                $"{name} does not answer, so nobody can say whether an agent here is working for it, and a turn may be cut off: "
-                                + $"{string.Join(", ", elsewhere.Agents.Values.Order(StringComparer.Ordinal))}. Ctrl+C gives up.").ConfigureAwait(false);
-                        }
+
+                        absent.Add($"{name} to answer");
 
                         continue;
                     }
 
-                    // One that was away has agents still attaching to it again, so the looks that missed them say nothing.
-                    if (missing.Remove(name))
+                    _ = missing.Remove(name);
+
+                    // Two processes can each run the same checkout's agent for a project of their own, and either may be at work.
+                    foreach (var agent in heard.Hosted.Where(a => a.Working || !hosted.ContainsKey(a.Name)))
                     {
-                        quiet = 0;
+                        hosted[agent.Name] = agent;
                     }
 
-                    _ = heard.Add(name);
-
-                    if (elsewhere is not null)
+                    foreach (var agent in heard.Registry.Where(Held))
                     {
-                        // One no node reports on is named whoever it is: an agent withdrawn while it worked is in no registry here.
-                        registry = [.. registry.Where(a => string.Equals(a.Name.Machine, NodeCatalogue.Machine, StringComparison.Ordinal)
-                            && (elsewhere.Agents.ContainsKey(a.Identity) || a.Unsupervised))];
+                        waiting[agent.Name] = Named(agent);
                     }
 
-                    // Whoever the freeze did not reach: one of another broker's project, and a retired one of any.
-                    foreach (var agent in registry.Where(a => elsewhere is not null || a.Status != AgentStatus.Active))
-                    {
-                        await LeaveAsync(directory, project!, name, elsewhere is not null, agent, asked, asks, cancellationToken).ConfigureAwait(false);
-                    }
-
-                    // Taken out of that project here since: its node will not be back for it, and its adapter leaves by itself,
-                    // in the middle of a turn or not.
-                    bool Withdrawn(AgentRecord a) => elsewhere is not null && now is { Problem: null } current
-                        && !current.Reached.Any(r => string.Equals(r.Name, name, StringComparison.Ordinal) && r.Agents.ContainsKey(a.Identity));
-
-                    // One that cannot be asked to stop stays attached at rest for ever, so it is waited for only while a turn is seen.
-                    // One left by its node may be one whose node is joining that broker again, which it tries at most half a minute apart.
-                    bool Adrift(AgentRecord a) => elsewhere is not null && a.Connected && a.Unsupervised;
-
-                    foreach (var agent in registry)
-                    {
-                        adrift[(name, agent.Name)] = Adrift(agent) ? adrift.GetValueOrDefault((name, agent.Name)) + 1 : 0;
-                    }
-
-                    bool Rejoining(AgentRecord a) => adrift[(name, a.Name)] is > 0 and <= Rejoin && !Withdrawn(a);
-                    bool Refused(AgentRecord a) => asks.GetValueOrDefault((name, a.Name)).Refused >= Silent;
-
-                    var busy = registry.Where(a => Rejoining(a) || (Working(a) && (!Refused(a) || a.Turns?.RunningSince is not null))).ToList();
-
-                    working.AddRange(busy);
-                    waiting.AddRange(busy.Select(a => elsewhere is null ? Named(a) : $"{a.Name.Value} in {name}{Background(a)}"));
-
-                    unseen.AddRange(registry.Where(a => a.Connected && (a.Unsupervised || Refused(a)) && !busy.Contains(a)).Select(a => (name, a)));
-                    beyond.AddRange(registry
-                        .Where(a => elsewhere is null && a.Connected && a.OpenOutside && !a.Unsupervised && !Working(a) && told.Add((name, a.Name.Value, true)))
-                        .Select(a => a.Name.Value));
-
-                    // Purged while it worked: its row is gone and its process is not. Or withdrawn, and gone from that broker since.
-                    unseen.AddRange(held.GetValueOrDefault(name, [])
-                        .Where(was => !registry.Any(a => a.Name == was.Name || Same(a, was))
-                            || (Withdrawn(was) && !busy.Any(a => a.Name == was.Name)))
-                        .Select(was => (name, was)));
-                    held[name] = busy;
+                    frozen.UnionWith(heard.Registry.Where(a => a.Frozen).Select(a => a.Name));
+                    outside.AddRange(heard.Registry.Where(a => a.Connected && a.OpenOutside).Select(a => a.Name));
                 }
             }
 
-            // One that another of its projects is waited on for is seen there.
-            unseen.RemoveAll(each => working.Any(a => Same(a, each.Agent)) || !told.Add((each.Project, each.Agent.Name.Value, false)));
-
-            // Left by a node that is gone, or retired or taken out of the project while it worked: its node reports on it no more,
-            // so a turn it is in cannot be seen, and it may be one that ends with the broker.
-            if (unseen.Count > 0)
+            foreach (var agent in hosted.Values.Where(a => a.Working))
             {
-                await output.WriteLineAsync(
-                    "Running with no node that reports on them, so not waited for, and a turn one of them is in may be cut off: "
-                    + $"{string.Join(", ", unseen.Select(each => each.Agent.Name.Value).Distinct(StringComparer.Ordinal))}. Ctrl+C gives up.").ConfigureAwait(false);
+                _ = waiting.TryAdd(agent.Name, agent.Name.Value + (frozen.Contains(agent.Name) ? string.Empty : " (not frozen)") + Background(agent.BackgroundTasks));
             }
+
+            // One open in an editor, or left by a node that is gone, does not end with the broker. One this process runs is not
+            // one of those, whatever a registry that lost sight of it says.
+            var beyond = outside.Where(name => !hosted.ContainsKey(name) && !waiting.ContainsKey(name) && told.Add(name.Value))
+                .Select(name => name.Value).ToList();
 
             if (beyond.Count > 0)
             {
                 await output.WriteLineAsync(
                     "Running where Parley cannot stop them, so not waited for: "
-                    + $"{string.Join(", ", beyond.Distinct(StringComparer.Ordinal))}. They attach again when the broker is back.")
+                    + $"{string.Join(", ", beyond)}. They attach again when the broker is back.")
                     .ConfigureAwait(false);
             }
 
-            if (waiting.Count == 0)
+            if (waiting.Count == 0 && absent.Count == 0)
             {
                 if (++quiet == Quiet)
                 {
-                    await output.WriteLineAsync(
-                        told.Any(each => !each.Seen) ? "No other agent is working." : "No agent is working.").ConfigureAwait(false);
+                    await output.WriteLineAsync("No agent this would end is working.").ConfigureAwait(false);
 
                     return null;
                 }
@@ -603,136 +491,44 @@ internal sealed class BrokerCommand(
             quiet = 0;
 
             // Once per change: a line a second for an hour-long turn would bury the one that says what changed.
-            var whom = string.Join("; ", waiting.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal));
+            var now = string.Join("; ", waiting.Values.Concat(absent).Order(StringComparer.Ordinal));
 
-            if (!string.Equals(whom, said, StringComparison.Ordinal))
+            if (!string.Equals(now, said, StringComparison.Ordinal))
             {
-                await output.WriteLineAsync($"Waiting for {whom}. Ctrl+C gives up, and unfreezes those this froze.").ConfigureAwait(false);
-                said = whom;
+                await output.WriteLineAsync($"Waiting for {now}. Ctrl+C gives up, and unfreezes those this froze.").ConfigureAwait(false);
+                said = now;
             }
 
             await _pause(BetweenLooks, cancellationToken).ConfigureAwait(false);
         }
     }
 
-    // Asks an agent the freeze did not reach to stop once its turn is over, and again after a while if it is still here: a node
-    // whose connection was lost while it waited for the turn may have forgotten, and work that arrived may have started it again.
-    private async Task LeaveAsync(
-        BrokerDirectory directory,
-        ProjectSettings project,
-        string called,
-        bool elsewhere,
-        AgentRecord agent,
-        HashSet<(string Project, AgentName Agent)> asked,
-        Dictionary<(string Project, AgentName Agent), (int Wait, int Refused)> asks,
-        CancellationToken cancellationToken)
-    {
-        var key = (called, agent.Name);
-
-        if (!Working(agent))
-        {
-            _ = asks.Remove(key);
-
-            return;
-        }
-
-        var (wait, refused) = asks.GetValueOrDefault(key);
-
-        // While a turn is reported it is the turn that keeps it here, so asking again would say nothing new.
-        if (wait > 0)
-        {
-            asks[key] = (agent.Turns?.RunningSince is null ? wait - 1 : wait, refused);
-
-            return;
-        }
-
-        // Before the call, so that one given up part-way is told of too: the broker may have passed it on. Nothing starts a
-        // retired one again, so there is nothing to tell of it.
-        var first = !asks.ContainsKey(key);
-        var added = agent.Status == AgentStatus.Active && asked.Add(key);
-
-        using var patience = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        patience.CancelAfter(Patience);
-
-        var stopped = await BrokerDirectory.ReadAsync(async () =>
-            await new BrokerClient(directory.ClientFor(project))
-                .StopAsync(agent.Name, "the broker on its machine is being stopped", patience.Token).ConfigureAwait(false))
-            .ConfigureAwait(false);
-
-        if (stopped is { Reachable: true, Value: true })
-        {
-            asks[key] = (Grace, 0);
-
-            if (first || refused > 0)
-            {
-                await output.WriteLineAsync(
-                    elsewhere
-                        ? $"Asked to stop once its turn is over, and not frozen, because another broker serves its project: {agent.Name.Value} in {called}."
-                        : $"Asked to stop once its turn is over, because a retired agent is not frozen: {agent.Name.Value} in {called}.")
-                    .ConfigureAwait(false);
-            }
-
-            return;
-        }
-
-        asks[key] = (0, refused + 1);
-
-        if (added && stopped.Reachable)
-        {
-            _ = asked.Remove(key);
-        }
-    }
-
-    // What an agent that was asked to stop does next, for a person whose broker is not stopping after all.
-    private async Task SayAskedAsync(HashSet<(string Project, AgentName Agent)> asked)
-    {
-        if (asked.Count > 0)
-        {
-            await output.WriteLineAsync(
-                "Asked to stop, and started again by their next work, or by a person in that project's console: "
-                + $"{string.Join(", ", asked.Select(a => $"{a.Agent.Value} in {a.Project}").Order(StringComparer.Ordinal))}.")
-                .ConfigureAwait(false);
-        }
-    }
-
-    private string? Unreadable() => reach?.Invoke().Problem is { } problem
-        ? $"This machine's Agents registry could not be read, so nobody can say who works here for a project on another broker: {Inert.Line(problem)}"
-        : null;
-
-    // Attached and held by a node, or in a turn its node reports. One open outside Parley, or left by a node that is gone, is
-    // held by nothing that could end it. Retired or not: a broker forgets a turn when the node joins it again, so only its going
-    // says that it is over, and each was asked to leave, by the freeze or by LeaveAsync.
-    private static bool Working(AgentRecord agent) =>
-        !agent.Facilitator
-        && !PersonSeat.Is(agent.Name)
-        && ((agent.Connected && !agent.OpenOutside) || agent.Turns?.RunningSince is not null);
-
-    private static bool Same(AgentRecord one, AgentRecord other) =>
-        one.Identity.Known && one.Identity == other.Identity
-        && string.Equals(one.Name.Machine, other.Name.Machine, StringComparison.Ordinal);
+    // Attached and held by a node, which the freeze asked to end it. A retired one was asked nothing, so it is waited for only
+    // where the process that runs it says it is in a turn.
+    private static bool Held(AgentRecord agent) =>
+        agent.Status == AgentStatus.Active && agent.Connected && !agent.OpenOutside
+        && !agent.Facilitator && !PersonSeat.Is(agent.Name);
 
     private static string Named(AgentRecord agent) =>
         agent.Name.Value
-        + (agent.Status != AgentStatus.Active ? " (retired)" : agent.Frozen ? string.Empty : " (not frozen: somebody unfroze it, or it joined since)")
-        + Background(agent);
+        + (agent.Frozen ? string.Empty : " (not frozen: somebody unfroze it, or it joined since)")
+        + Background(agent.Turns?.BackgroundTasks ?? 0);
 
-    private static string Background(AgentRecord agent) =>
-        agent.Turns?.BackgroundTasks is > 0 and var tasks ? $" (its {tasks} background tasks end with it)" : string.Empty;
+    private static string Background(int tasks) => tasks > 0 ? $" (its {tasks} background tasks end with it)" : string.Empty;
 
-    // One project's agents, or null when it does not answer, in the time given where one is.
-    private static async Task<IReadOnlyList<AgentRecord>?> AgentsAsync(
-        BrokerDirectory directory, ProjectSettings project, TimeSpan? within, CancellationToken cancellationToken)
+    // One project's agents and those its broker's process runs, or null when it does not answer.
+    private static async Task<(IReadOnlyList<AgentRecord> Registry, IReadOnlyList<HostedAgent> Hosted)?> AskAsync(
+        BrokerDirectory directory, ProjectSettings project, CancellationToken cancellationToken)
     {
-        using var patience = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-
-        if (within is { } bound)
+        var read = await BrokerDirectory.ReadAsync(async () =>
         {
-            patience.CancelAfter(bound);
-        }
+            var client = new BrokerClient(directory.ClientFor(project));
+            var registry = await client.RegistryAsync(cancellationToken).ConfigureAwait(false);
 
-        return (await BrokerDirectory.ReadAsync(async () =>
-            await new BrokerClient(directory.ClientFor(project)).RegistryAsync(patience.Token).ConfigureAwait(false))
-            .ConfigureAwait(false)).Value;
+            return (registry, (await client.ImplementsAsync(cancellationToken).ConfigureAwait(false)).Hosted);
+        }).ConfigureAwait(false);
+
+        return read.Reachable ? read.Value : null;
     }
 
     /// <summary>Undoes what this froze.</summary>

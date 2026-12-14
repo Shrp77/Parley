@@ -848,33 +848,19 @@ a setting, and one agent is halfway through a task. With `--safe`:
 unfrozen: wait until the command ends. If you press Ctrl+C again or close the window instead, they
 stay frozen until you unfreeze them or the broker next starts.
 
-Nothing is stopped, and the agents are unfrozen, if a project on this computer does not answer, no project is found, or
-this computer's list of agents cannot be read,
+Nothing is stopped, and the agents are unfrozen, if a project on this computer does not answer or no project is found,
 because then nobody can say whether an agent is working. While it waits it gives a project a short while to come
 back. An agent in a project that cannot be reached is named as still frozen. Leave out `--safe` to
 restart anyway.
 
+The command asks the broker itself which agents it is running and which of them are in the middle of
+something. So it also waits for an agent you retired, purged or took out of a project while it was
+working, and for one that works on this computer for a project on another machine (included with
+`parley enroll <folder> --into <project> --broker <address>`). These are not frozen, so a message that
+reaches one in the last moment before the broker stops can still be cut off.
+
 An agent open in your own editor is named and not waited for: Parley cannot stop it, and it connects
-again when the broker is back.
-
-An agent left running by a node that is gone is named and not waited for either. So is one you
-retired, purged or took out of a project while it was working. Nothing tells Parley when their turns end,
-so a turn one of them is in may be cut off. The command says which agents these are. If you want one
-to finish first, press Ctrl+C within ten seconds, and restart the broker once the agent's work has
-appeared in its conversation.
-
-An agent on this computer may also work for a project on another machine, included with
-`parley enroll <folder> --into <project> --broker <address>`. This broker runs that agent too, so the
-command asks it to stop once its turn is over, waits until it has, and asks again if it is still here a
-while later. It does not freeze it, because that
-project's broker is not the one restarting. Its next work starts it again, and so does *Start* in that
-project's console. A message that was already waiting for it when it was asked does not: press *Start* for
-that one. The same is true if you give up waiting.
-
-If that broker cannot be reached, for example because the tunnel is down, the command names the agents
-that may be cut off and goes on, usually within half a minute. Press Ctrl+C before then to keep the
-broker running. If you took an agent out of such a project while it was working, before you ran the command,
-Parley no longer knows of it here: check that its work has appeared in its conversation first.
+again when the broker is back. The same goes for an agent left running by a node that is gone.
 
 Without `--safe` the broker stops at once. On Windows the agents it started are then left running
 with nothing holding them (see *An agent left running by a node that is gone*). On Linux and macOS

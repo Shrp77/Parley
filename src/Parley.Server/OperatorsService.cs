@@ -1351,6 +1351,12 @@ public sealed class OperatorsService : Wire.Operators.OperatorsBase
         };
 
         reply.StoreProblems.AddRange(_runtime.StoreProblems);
+        reply.Hosted.AddRange(_runtime.Hosted().Select(agent => new Wire.HostedAgent
+        {
+            Name = agent.Name.Value,
+            Working = agent.Working,
+            BackgroundTasks = agent.BackgroundTasks,
+        }));
 
         return Task.FromResult(reply);
     }

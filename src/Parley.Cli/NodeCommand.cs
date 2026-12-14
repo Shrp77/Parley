@@ -1967,6 +1967,13 @@ public static class NodeCommand
         }
     }
 
+    /// <summary>The agents a table of running agents holds, and whether each is at work.</summary>
+    /// <param name="residents">The table.</param>
+    /// <returns>One for each whose process still runs.</returns>
+    internal static IReadOnlyList<HostedAgent> Hosted(ConcurrentDictionary<AgentIdentity, ResidentAgent> residents) =>
+        [.. residents.Values.Where(resident => resident.IsAlive)
+            .Select(resident => new HostedAgent(resident.Name, resident.IsAtWork, resident.BackgroundTasks))];
+
     /// <summary>Stops every agent this node started.</summary>
     /// <param name="residents">The agents running here.</param>
     /// <param name="output">Where to report.</param>

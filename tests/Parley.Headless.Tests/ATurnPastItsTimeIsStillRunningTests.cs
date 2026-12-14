@@ -74,8 +74,11 @@ public sealed class ATurnPastItsTimeIsStillRunningTests : IDisposable
         // Well past the patience, and well before the result: still running.
         await Task.Delay(TimeSpan.FromSeconds(3), Ct);
         Assert.False(ended.Task.IsCompleted, "the turn was said to end at the patience while the agent still worked");
+        Assert.True(agent.IsAtWork, "ending the process now would cut the turn off");
 
         var own = await ended.Task.WaitAsync(Short, Ct);
+
+        Assert.False(agent.IsAtWork);
 
         Assert.True(own.TimedOut, own.Describe());
     }
@@ -89,6 +92,8 @@ public sealed class ATurnPastItsTimeIsStillRunningTests : IDisposable
             _workspace,
             TimeProvider.System);
 
+        Assert.False(agent.IsAtWork);
+
         var seen = agent.ResultsGiven;
         var abandoned = await agent.TakeTurnAsync("go", TimeSpan.FromMilliseconds(300), Ct);
 
@@ -98,7 +103,10 @@ public sealed class ATurnPastItsTimeIsStillRunningTests : IDisposable
 
         await Task.Delay(TimeSpan.FromSeconds(1), Ct);
         Assert.False(settled.IsCompleted, "the turn settled before the agent answered");
+        Assert.True(agent.IsAtWork, "ending the process now would cut the turn off");
 
         await settled.WaitAsync(Short, Ct);
+
+        Assert.False(agent.IsAtWork);
     }
 }

@@ -96,6 +96,10 @@ public sealed class ResidentAgent : IAsyncDisposable
     // came, signalled each time one is paid or the output ends; and, so a reply that will never come is told apart from one
     // that is slow, how many results had been read when the last prompt was written. Lines read is read without the lock.
     private int _owed;
+
+    // How many results the agent had given when a turn stopped being waited for while it went on, or -1: it is at work until
+    // it gives another.
+    private long _leftAtWork = -1;
     private TaskCompletionSource _owedChanged = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private long _results;
     private long _resultsAtLastPrompt;
@@ -236,6 +240,27 @@ public sealed class ResidentAgent : IAsyncDisposable
     {
         get => _startAskedWhileStopping;
         set => _startAskedWhileStopping = value;
+    }
+
+    /// <summary>Gets whether the agent is in a turn, whoever began it, one that is no longer waited for included.</summary>
+    /// <remarks>
+    /// What ending the process now would cut off. A turn that ran past its time, or whose project this node has left, holds the
+    /// agent no more and is still the agent at work, so the lock alone does not say it.
+    /// </remarks>
+    public bool IsAtWork
+    {
+        get
+        {
+            if (!IsAlive)
+            {
+                return false;
+            }
+
+            lock (_ownLock)
+            {
+                return _turnLock.CurrentCount == 0 || _leftAtWork == _results;
+            }
+        }
     }
 
     /// <summary>Gets whether the agent's process is still running.</summary>
@@ -675,6 +700,7 @@ public sealed class ResidentAgent : IAsyncDisposable
             }
 
             _owed++;
+            _leftAtWork = _results;
 
             return false;
         }
@@ -983,6 +1009,11 @@ public sealed class ResidentAgent : IAsyncDisposable
                 // its result comes or its process ends, never at the patience (TurnSettledAsync's remarks).
                 // Not on this turn's own ending, which nothing completes once the agent is let go and another turn holds it: on
                 // the next result the agent gives, whichever turn it ends, or its process's end.
+                lock (_ownLock)
+                {
+                    _leftAtWork = seen;
+                }
+
                 _ = EndWhenSettledAsync(seen, began, outcome);
 
                 return;

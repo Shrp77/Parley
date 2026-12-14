@@ -92,8 +92,7 @@ const string Help = """
                                                        for each turn under way to end, then acts; the
                                                        next start unfreezes them. Ctrl+C while it
                                                        waits leaves the broker running and unfreezes
-                                                       them at once. An agent here working for a project
-                                                       on another broker is asked to stop instead
+                                                       them at once
 
       parley use [<project>] [--shell <name>]          choose the project this terminal's commands act
                  [--clear]                             on: prints the line that sets PARLEY_PROJECT, or
@@ -1239,6 +1238,7 @@ if (verb == "serve" && rest.Length == 0)
             watchProcess: true,
             // The same file the node reads, so an accepted line is written where this machine's adapters look for it.
             registry: Path.GetFullPath(machineCatalogue),
+            running: () => NodeCommand.Hosted(residents),
             cancellationToken: token);
         }).ConfigureAwait(false);
     }
@@ -1414,10 +1414,7 @@ if (verb == "broker")
                 BrokerDirectory.Connect),
             plan.LogPath,
             Console.Out,
-            Console.Error,
-            () => ReachedProject.Read(
-                AutostartCommand.MachineCatalogue(entry?.NodeConfig, served),
-                ProjectManifest.TryRead(served, out var described, out _) ? described : []))
+            Console.Error)
         .RunAsync(
             rest,
             !string.IsNullOrEmpty(Environment.GetEnvironmentVariable(LaunchToken.Variable)),

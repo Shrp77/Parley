@@ -1518,6 +1518,14 @@ message ImplementsReply {
   string protocol_version = 1;
   string broker_version = 2;          // the build serving this, so a surface can say when it is not from the same release
   repeated string store_problems = 3; // how this broker's store differs from the shape the build expects; empty when it matches
+  repeated HostedAgent hosted = 4;    // the agents that end with this broker's process, whatever project or broker each works for
+}
+
+// An agent the broker's own process runs, as the process itself sees it (section 14).
+message HostedAgent {
+  string name = 1;
+  bool working = 2;                   // in a turn, one that ran past its time included
+  int32 background_tasks = 3;
 }
 
 // Deliberately carries no project. Section 4.1: membership is which endpoint the caller connected to.

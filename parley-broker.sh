@@ -12,7 +12,7 @@
 #
 # --safe freezes every agent so that no new work starts it, waits for each turn under way to end, and only then
 # stops the broker. The next start unfreezes them. Ctrl+C while it waits leaves the broker running and unfreezes
-# them at once. An agent here working for a project on another broker is asked to stop instead of frozen.
+# them at once.
 set -euo pipefail
 
 action=""
