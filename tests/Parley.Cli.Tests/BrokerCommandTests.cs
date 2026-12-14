@@ -267,6 +267,48 @@ public sealed class BrokerCommandTests : IDisposable
     }
 
     [Fact]
+    public async Task An_agent_purged_while_it_worked_is_said_to_risk_its_turn()
+    {
+        var alpha = Serve("alpha");
+        _ = alpha.Add("orders@pc", running: true);
+        _onPause = alpha.Rows.Clear;
+
+        Assert.Equal(0, await RunAsync("stop", "--safe"));
+        Assert.Contains("may be cut off: orders@pc.", _output.ToString(), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(14)]
+    [InlineData(15)]
+    public async Task Each_project_another_broker_serves_is_unfrozen_though_one_look_misses_it(int missed)
+    {
+        _ = Serve("alpha").Add("orders@pc", running: false);
+        var looks = 1;
+
+        foreach (var name in new[] { "beta", "gamma" })
+        {
+            var broker = Serve(name);
+            broker.ByHand = true;
+            _ = broker.Add(name + "@pc", running: false);
+        }
+
+        _onPause = () =>
+        {
+            if (_entry.Acts.Count > 0)
+            {
+                looks++;
+            }
+
+            _brokers["gamma"].Down = _entry.Acts.Count > 0 && looks == missed;
+        };
+
+        Assert.Equal(0, await RunAsync("stop", "--safe"));
+        Assert.Equal(["beta@pc"], _brokers["beta"].Unfrozen);
+        Assert.True(_brokers["gamma"].Unfrozen.Count == 1 || _error.ToString().Contains("gamma@pc in gamma", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public async Task A_freeze_whose_answer_was_lost_in_one_project_is_named_there_though_it_was_undone_in_the_other()
     {
         _ = Serve("alpha").Add("orders@pc", running: true);

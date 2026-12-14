@@ -859,7 +859,8 @@ again when the broker is back.
 An agent left running by a node that is gone is named and not waited for either. So is one you
 retired, or took out of a project, while it was working. Nothing tells Parley when their turns end,
 so a turn one of them is in may be cut off. The command says which agents these are. If you want one
-to finish first, press Ctrl+C and restart the broker later.
+to finish first, press Ctrl+C within ten seconds, and restart the broker once the agent's work has
+appeared in its conversation.
 
 Without `--safe` the broker stops at once. On Windows the agents it started are then left running
 with nothing holding them (see *An agent left running by a node that is gone*). On Linux and macOS

@@ -207,14 +207,14 @@ public static class AgentFreezing
     /// <param name="made">What the freeze did.</param>
     /// <param name="only">The only projects to ask, or null for every one it was made in.</param>
     /// <param name="cancellationToken">Cancels the acts.</param>
-    /// <returns>The projects where it still stands, or may; null when there was nothing of it to take back.</returns>
+    /// <returns>Where it still stands, or may; null when there was nothing of it to take back.</returns>
     /// <remarks>
     /// <b>Not <see cref="UnfreezeAsync"/>, which is a person's wish that the agent runs</b> and so reaches every project. This puts
     /// back what was there: a freeze the person had made in one of the agent's projects is not this one's to lift, and one project
     /// that has gone silent does not keep the rest from being asked. Where the answer to the freeze was lost it may have been made,
     /// or the person's may have stood there before, so that project is reported and not asked.
     /// </remarks>
-    public static async Task<IReadOnlyList<string>?> UndoAsync(
+    public static async Task<IReadOnlyList<FrozenIn>?> UndoAsync(
         BrokerDirectory directory, FreezeOutcome made, IReadOnlyList<string>? only = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(directory);
@@ -224,7 +224,7 @@ public static class AgentFreezing
             .Where(p => p.Changed || (p.Problem is not null && p.Named is not null))
             .Where(p => only is null || only.Contains(p.Project, StringComparer.Ordinal))
             .ToList();
-        var left = new List<string>();
+        var left = new List<FrozenIn>();
 
         foreach (var each in mine)
         {
@@ -232,7 +232,7 @@ public static class AgentFreezing
                 || directory.Find(each.Project) is not { } settings
                 || !await LiftedAsync(directory, settings, each.Named ?? made.Agent, cancellationToken).ConfigureAwait(false))
             {
-                left.Add(each.Project);
+                left.Add(each);
             }
         }
 
