@@ -5859,8 +5859,8 @@ internal sealed partial class Shell : Window
     /// The list <see cref="Clarify"/> offers, for the same reason (what is waiting on the person is more than what this seat
     /// collected), less the to-dos: closing the last one is the person's yes to a waiting poll (SPEC.md §5.0), which this
     /// dialog does not say, and they have their own Close that does (exchange #251). The list leaves out the to-dos it can
-    /// see; what it cannot (mail collected says nothing of it, and the room is this conversation's) is refused by a fresh
-    /// read just before the close.
+    /// see; what it cannot (mail collected says nothing of it, the room is this conversation's, and one the person asked
+    /// back on waits on nobody's list of theirs) is refused just before the close by a fresh read of the exchange's own group.
     /// </remarks>
     internal Task CloseRequest()
     {
@@ -5907,7 +5907,7 @@ internal sealed partial class Shell : Window
         var lines = Numbered(choices).Select(one => (one.Label, one.Exchange)).ToList();
 
         return ClosingARequest.OpenAsync(app, new BrokerClient(_directory.ClientFor(project)), hold, lines, Queue,
-            (exchange, token) => RefusalToCloseWithoutAnswerAsync(project, hold, exchange, token), async said =>
+            (exchange, token) => RefusalToCloseWithoutAnswerAsync(project, exchange, token), async said =>
         {
             Said = said;
 
@@ -5915,24 +5915,27 @@ internal sealed partial class Shell : Window
         });
     }
 
-    /// <summary>Why the person's close without answering must not close an exchange, read from what they owe now.</summary>
+    /// <summary>Why the person's close without answering must not close an exchange, read from the exchange itself.</summary>
     /// <param name="project">The project it is in.</param>
-    /// <param name="hold">The person's seat there.</param>
     /// <param name="exchange">The exchange chosen.</param>
     /// <param name="cancellationToken">Cancels the read.</param>
     /// <returns>The sentence the person is told, or null to close it.</returns>
-    /// <remarks>A read that failed closes nothing rather than guessing, as Close and Mark done do.</remarks>
-    private async Task<string?> RefusalToCloseWithoutAnswerAsync(
-        ProjectSettings project, SeatHold hold, long exchange, CancellationToken cancellationToken)
+    /// <remarks>
+    /// Any to-do, whoever owes its next move (<see cref="TodoLookup"/>): one the person asked back on is not waiting on them,
+    /// and its close still votes. A read that failed closes nothing rather than guessing, as Close and Mark done do.
+    /// </remarks>
+    private async Task<string?> RefusalToCloseWithoutAnswerAsync(ProjectSettings project, long exchange, CancellationToken cancellationToken)
     {
-        var owed = await OwedNowAsync(project, hold.Seat.Name, cancellationToken).ConfigureAwait(false);
+        var todo = await BrokerDirectory.ReadAsync(async () =>
+            await TodoLookup.IsTodoAsync(new BrokerClient(_directory.ClientFor(project)), exchange, cancellationToken)
+                .ConfigureAwait(false)).ConfigureAwait(false);
 
-        if (owed.Problem is { } problem)
+        if (todo.Problem is { } problem)
         {
             return $"Nothing was closed. {problem}";
         }
 
-        return owed.Value?.Any(item => item.Message.ExchangeId == exchange && item.CanMarkDone) == true
+        return todo.Value
             ? $"That is a to-do, so nothing was closed. {_commands.Label(CloseTodoTitle)} closes it, and says what that does."
             : null;
     }

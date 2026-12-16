@@ -376,6 +376,41 @@ public sealed class MarkingATodoDoneOnTheTerminalTests
     }
 
     [Fact]
+    public async Task Close_a_request_without_answering_refuses_a_todo_the_person_asked_back_on()
+    {
+        // Asked back on, a to-do waits on the agent, so no list of what the person owes holds it, yet the broker still
+        // counts its close as their yes; the refusal reads the exchange's own group (lens 1, 2 and 3 on f9eecd9b).
+        await using var seated = await Seated.OpenAsync(Ct);
+        var asked = await seated.AsksAsync(seated.Person, Seated.Orders, "fix the rounding", "elsewhere", Ct);
+        var todo = Assert.Single(await seated.ResultsWithTodosAsync(Seated.Orders, asked, ["Merge orders PR #9"], Ct));
+
+        await Walking.GoAsync(seated.Shell, Viewing.Conversation, "elsewhere");
+        await seated.Shell.Settled;
+        await Walking.GoAsync(seated.Shell, Viewing.Conversation, Seated.Conversation);
+        await seated.Shell.Settled;
+
+        await seated.ConcludesAsync(Seated.Orders, "elsewhere", Ct);
+        await seated.ClarifiesAsync(seated.Person, todo, "which branch?", Ct);
+
+        await seated.Shell.CloseRequest();
+
+        var list = (ChoiceDialog)seated.Session.Find(ClosingARequest.Title);
+        seated.Session.Row(list.Choices, "Merge orders PR #9");
+        list.Choices.InvokeCommand(Command.Accept);
+
+        var reason = (TextDialog)seated.Session.Find(ClosingARequest.Title);
+        reason.Finish(taken: true);
+        await seated.Shell.Settled;
+
+        Assert.Contains("That is a to-do, so nothing was closed.", seated.Shell.Said, StringComparison.Ordinal);
+
+        var export = await seated.Operators.ExportAsync("elsewhere", Ct);
+        Assert.Equal(ExchangeState.Open, export.Exchanges.Single(e => e.ExchangeId == todo).State);
+        var page = await seated.Operators.ConversationsAsync(cancellationToken: Ct);
+        Assert.False(page.Items.Single(c => c.Id == "elsewhere").Closed, "the close cast the person's yes and closed the conversation");
+    }
+
+    [Fact]
     public async Task Closing_from_a_list_read_in_another_project_closes_nothing_there()
     {
         // CloseRequest drew on the room's list the same way, and is older than to-dos (lens 2).

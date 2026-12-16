@@ -93,11 +93,11 @@ Computed from a `ConversationExport`:
 - Close a to-do, in `MarkingDone.cs` beside Mark done (`CloseTodo`, `RefusalToCloseTodo`), with key **Alt+t**: in the
   transcript (pick among the to-dos waiting) and in the Inbox window (the selected row). It goes through
   `ClosingARequest.CloseTodoAsync` and `client.CloseRequestAsync`, from `Shell.CloseTodoAsync`, since only Shell.cs makes
-  clients.
+  clients. Declared in the key tables (`ShellCommands`, `InboxWindow`), so the key probes cover it.
 - The older Close a request without answering (Alt+j) says the conversation stays open, so it closes no to-do: its list
-  leaves out the to-dos the room shows, and a fresh read just before the close refuses any other (collected mail does
-  not say which are to-dos). The web's Held-up close refuses a to-do the same way. Declared in the key
-  tables (`ShellCommands`, `InboxWindow`), so the key probes cover it.
+  leaves out the to-dos the room shows, and just before the close `TodoLookup.IsTodoAsync` reads the exchange's own
+  group and refuses any to-do, whoever owes its next move (collected mail does not say which are to-dos, and one the
+  person asked back on is not waiting on them). The web's Held-up close refuses a to-do the same way.
 
 ### 4. Broker
 

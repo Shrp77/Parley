@@ -215,6 +215,28 @@ public sealed partial class MarkingATodoDoneFromTheInboxTests
     }
 
     [Fact]
+    public async Task The_held_up_close_refuses_a_todo_the_person_asked_back_on()
+    {
+        // Asked back on, the to-do waits on the agent and is on no list of what the person owes, yet its close is still their
+        // yes to a waiting poll; the refusal reads the exchange's own group (lens 1, 2 and 3 on f9eecd9b).
+        using var console = Waiting(ResultTodos.GroupFor(RaisedBy));
+        using var client = console.CreateClient();
+
+        var page = await client.GetStringAsync(new Uri("/Inbox", UriKind.Relative), Ct);
+
+        // The person asks back on it from elsewhere after this page was drawn.
+        console.Broker.Edges.Clear();
+        console.Broker.Edges.Add(new Wire.WaitingEdge { Waiter = Person, WaitedOn = Billing, ExchangeId = Exchange });
+
+        using var form = Done(page);
+        using var response = await client.PostAsync(new Uri("/Inbox?handler=Close", UriKind.Relative), form, Ct);
+        var after = await response.Content.ReadAsStringAsync(Ct);
+
+        Assert.Empty(console.Broker.ClosedUnanswered);
+        Assert.Contains("That is a to-do, so nothing was closed.", after, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task The_conversation_pages_close_closes_a_todo_and_refuses_anything_else()
     {
         foreach (var (group, closes) in new[] { (ResultTodos.GroupFor(RaisedBy), true), ((string?)null, false) })

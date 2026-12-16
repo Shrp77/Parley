@@ -664,7 +664,7 @@ timezone, sortable either way.
 - **Close a request without answering** (`Alt+j` in a conversation, or the button on the message)
   ends one question that is waiting on you, when it has gone stale or been answered elsewhere. The
   conversation stays open. The agent is told it was closed, with your reason if you give one. A to-do is
-  not closed here, even when it is listed from another conversation: it has its own **Close** (`Alt+t`),
+  not closed here, even when it is listed from another conversation or you have asked back on it: it has its own **Close** (`Alt+t`),
   which says what it does.
 
 ## Roadmaps

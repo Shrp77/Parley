@@ -847,17 +847,19 @@ public sealed class InboxModel(
             return await NotSeatedAsync(followUp: false, "closed", why ?? "This console has no such project.").ConfigureAwait(false);
         }
 
-        // Never a to-do: closing the last one is the person's yes to a waiting poll (SPEC.md §5.0), which this act does not
-        // say, and a to-do has its own Close that does (exchange #251). The form offers none; a post naming one closes nothing.
-        var owed = await BrokerDirectory
-            .ReadAsync(async () => await OwedAsync(project, seat.Name, HttpContext.RequestAborted).ConfigureAwait(false))
-            .ConfigureAwait(false);
+        // Never a to-do, whoever owes its next move: closing the last one is the person's yes to a waiting poll (SPEC.md §5.0),
+        // which this act does not say, and a to-do has its own Close that does (exchange #251). The form offers none; a post
+        // naming one closes nothing. Read from the exchange itself (TodoLookup), since one the person asked back on is not
+        // waiting on them and its close still votes.
+        var todo = await BrokerDirectory.ReadAsync(async () =>
+            await TodoLookup.IsTodoAsync(new BrokerClient(directory.ClientFor(project)), Exchange, HttpContext.RequestAborted)
+                .ConfigureAwait(false)).ConfigureAwait(false);
 
-        if (owed.Problem is { } problem)
+        if (todo.Problem is { } problem)
         {
             Outcome = $"Nothing was closed. {problem}";
         }
-        else if (owed.Value?.Any(item => item.Message.ExchangeId == Exchange && item.CanMarkDone) == true)
+        else if (todo.Value)
         {
             Outcome = "That is a to-do, so nothing was closed. Close it with the Close beside its Mark done.";
         }
