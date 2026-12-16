@@ -665,8 +665,8 @@ timezone, sortable either way.
   ends one question that is waiting on you, when it has gone stale or been answered elsewhere. The
   conversation stays open. The agent is told it was closed, with your reason if you give one. A to-do is
   not closed here, even when it is listed from another conversation or you have asked back on it. It has
-  its own **Close** (`Alt+t`), which says what it does, offered while the to-do waits on you; once you
-  have asked back, the agent answers first.
+  its own **Close** (`Alt+t`) in its conversation or the Inbox, which says what it does, offered while
+  the to-do waits on you; once you have asked back, the agent answers first.
 
 ## Roadmaps
 

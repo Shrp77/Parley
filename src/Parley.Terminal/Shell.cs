@@ -5938,8 +5938,8 @@ internal sealed partial class Shell : Window
         return todo.Value switch
         {
             null => "Nothing was closed: it moved to another conversation as it was read. Look again and choose.",
-            true => $"That is a to-do, so nothing was closed. {_commands.Label(CloseTodoTitle)} closes it while it waits on you, "
-                + "and says what that does; if you asked back on it, the agent answers first.",
+            true => $"That is a to-do, so nothing was closed. Open its conversation or the Inbox and use {_commands.Label(CloseTodoTitle)} "
+                + "there, which says what it does, while it waits on you; if you asked back on it, the agent answers first.",
             false => null,
         };
     }

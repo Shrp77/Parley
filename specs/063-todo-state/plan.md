@@ -97,7 +97,8 @@ Computed from a `ConversationExport`:
 - The older Close a request without answering (Alt+j) says the conversation stays open, so it closes no to-do: its list
   leaves out the to-dos the room shows, and just before the close `TodoLookup.IsTodoAsync` reads the exchange's own
   group and refuses any to-do, whoever owes its next move (collected mail does not say which are to-dos, and one the
-  person asked back on is not waiting on them). The web's Held-up close refuses a to-do the same way.
+  person asked back on is not waiting on them). An exchange that moved to another conversation between its two reads
+  is answered as unknown, and nothing is closed. The web's Held-up close refuses a to-do the same way.
 
 ### 4. Broker
 
