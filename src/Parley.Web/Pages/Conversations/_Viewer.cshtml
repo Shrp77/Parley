@@ -72,6 +72,7 @@
             caption.textContent = link.getAttribute("data-caption") || "";
             download.href = link.getAttribute("data-full");
             download.setAttribute("download", link.getAttribute("data-name") || "");
+            download.hidden = false;
             if (open) {
                 open.hidden = !link.hasAttribute("data-open");
                 if (!open.hidden) { open.action = link.getAttribute("data-open"); }
@@ -84,6 +85,14 @@
             download.removeAttribute("href");
             if (from && document.body.contains(from)) { from.focus(); }
             from = null;
+        });
+
+        // An image the console would not serve in full (past the copy limit, or bytes that are not the image its name says)
+        // says so, and offers no Download of the refusal. Open on this computer stays: it checks the file itself.
+        image.addEventListener("error", function () {
+            if (!image.getAttribute("src")) { return; }
+            caption.textContent = (image.alt || "This file") + " can't be shown here.";
+            download.hidden = true;
         });
 
         // A thumbnail the console would not serve, whose bytes are not the format its name says, becomes a tile.
@@ -139,7 +148,12 @@
                     // A tile pressed since has its own answer coming, and this one must not take the page from under it.
                     if (mine !== asked) { return; }
                     // The page the tile names shows the same, so a body that could not be had is no dead end.
-                    if (link.target === "_blank") { window.open(link.href, "_blank", "noopener"); return; }
+                    // A new tab keeps this page's place; where the browser blocks it, this page goes there instead. Not
+                    // "noopener", which makes window.open answer null whether or not the tab opened.
+                    if (link.target === "_blank") {
+                        var tab = window.open(link.href, "_blank");
+                        if (tab) { tab.opener = null; return; }
+                    }
                     (link.target === "_top" ? window.top : window).location.assign(link.href);
                 });
         });

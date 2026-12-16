@@ -285,8 +285,8 @@ right there, on any device, without leaving the conversation. A Markdown file is
 message, and shows the images it names that were placed in the same conversation. A text file shows
 with line numbers. Each has **Copy text** (where the browser keeps the clipboard from a page opened
 by its plain `http` address, it selects the words for you to copy) and **Download**; a Markdown file with images also offers
-**Download with images (.zip)**. When the console runs on the broker's machine, **Open on this
-computer** opens the file in its own app. A file over 1 MiB is not shown: its card says so and
+**Download with images (.zip)**. In a browser on the computer that runs the console, **Open on this
+computer** opens the file in its own app there; from a phone, a tablet or another computer it is not offered. A file over 1 MiB is not shown: its card says so and
 offers the download. A Markdown file over 64,000 characters, one with very many lines holding `|` (they could make
 a very large table), one that repeats the same long link or image very many times, or one whose page would come to
 more than 1,048,576 characters (about 1 MiB of plain text), is shown as written, with no formatting and no images, and says which; it still offers the download.
@@ -794,7 +794,8 @@ open a file to read it, open its folder, remove files, or remove every file. Rem
 type the project's name. In the web console, Open shows the file in your browser, on whatever device you are using,
 with Download to save it there. From a browser on the computer that runs the console, it also offers Open on this
 computer, which opens the file in its usual app there, and the side menu offers Open the folder; from a phone, a tablet
-or another computer, neither is offered, because they would open on a screen you are not at. Only `.md`, `.txt` and image files are ever opened. On the broker's own
+or another computer, neither is offered, because they would open on a screen you are not at (a browser reaching the
+console through an SSH tunnel counts as that computer, and opens there). Only `.md`, `.txt` and image files are ever opened. On the broker's own
 machine the terminal, the web console and `parley files open` open the placed file itself. When the broker is on another machine, they read
 the file through the broker, check it against its hash, and open a copy kept in your own application-data folder (never the shared temp folder), replacing anything there that is not that file;
 since a placed file never changes, the copy is the same file. An image is opened only when its

@@ -27,8 +27,9 @@ namespace Parley.Web.Pages.Projects;
 /// <para>
 /// <b>Opening launches on the machine running this console, and only there.</b> The broker says which machine holds
 /// the location; on that machine the file opens in place, and anywhere else the console reads it through the broker and
-/// opens a checked copy (<see cref="LocalLauncher.OpenPlacedAsync"/>). A console viewed from another machine's browser
-/// opens files where the console runs. Every action is a POST, so a link or an
+/// opens a checked copy (<see cref="LocalLauncher.OpenPlacedAsync"/>). Opening a file or a folder serves only a browser on
+/// this machine (<see cref="OnThisMachine"/>), because anywhere else it would open on a screen the person is not at; a row's
+/// Open shows the file in the browser, wherever it is. Every action is a POST, so a link or an
 /// image elsewhere cannot open, remove or prune anything, and Razor Pages refuses a POST without this page's
 /// antiforgery token.
 /// </para>
@@ -308,7 +309,8 @@ public sealed class FilesModel(BrokerDirectory directory) : PageModel
     /// <param name="inConversation">Its conversation.</param>
     /// <returns>The page, saying what happened.</returns>
     /// <remarks>
-    /// From the query by choice: each file's button carries its own file in its action, so one form serves every row.
+    /// From the query by choice: the viewer's Open form carries the file in its action (a row's data-open, or the action
+    /// _Document draws), so one handler serves every file.
     /// Opening changes nothing and opens only a kind of file that can be placed, that the broker holds, and a POST still needs
     /// the page's antiforgery token. Only a browser on this machine is served: anywhere else the file would open on a
     /// screen the person is not at, so the Open buttons are not drawn there and a post from there opens nothing.
