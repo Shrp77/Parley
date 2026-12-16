@@ -76,8 +76,9 @@ prioritises, closes or overrides anything.
   bytes. So the console serves an image to be shown only from its Media page, only for an image name,
   and only when the file's first bytes are the format its name claims. It tells the browser not to
   guess the type and not to run anything in the response, and it shows an image over 20 MiB only when
-  you ask. The one other way an image's bytes leave the console is inside the zip a Markdown file is
-  downloaded as (below), checked the same way and saved as a file, never shown.
+  you ask. The image viewer's Download saves that same checked response as a file. The one other way an
+  image's bytes leave the console is inside the zip a Markdown file is downloaded as (below), checked the
+  same way and saved as a file, never shown.
 - **The web console shows placed `.md` and `.txt` files in their conversation**, and from its Files page. This is a recorded
   reduction in a control too, made so you can read a file on a phone or tablet. The console reads
   the file through the broker and draws it itself: a Markdown file the way a message is drawn, so

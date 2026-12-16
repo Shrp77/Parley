@@ -797,7 +797,7 @@ type the project's name. In the web console, Open shows the file in your browser
 with Download to save it there (an image the console will not show, too large or not the image its name says, offers no
 Download and says so). From a browser on the computer that runs the console, opened at `localhost`, `127.0.0.1` or
 `[::1]`, it also offers Open on this
-computer, which opens the file in its usual app there, and the side menu offers Open the folder; from a phone, a tablet
+computer, which opens the file in its usual app there, and the page offers Open the folder; from a phone, a tablet
 or another computer, or by the computer's Tailscale name, neither is offered, because they would open on a screen you
 are not at (a browser reaching the console through an SSH tunnel counts as that computer, and opens there). Only `.md`, `.txt` and image files are ever opened. On the broker's own
 machine the terminal, the web console and `parley files open` open the placed file itself. When the broker is on another machine, they read
