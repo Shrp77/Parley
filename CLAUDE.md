@@ -7,7 +7,7 @@ before changing protocol behaviour; open questions are in its §17. Design histo
 
 ## State
 
-- Version 0.70.21, protocol 0.26, schema 13. Nothing has been released, but **live stores hold work in flight and are kept**:
+- Version 0.70.25, protocol 0.26, schema 13. Nothing has been released, but **live stores hold work in flight and are kept**:
   schema 1 is fixed (`SchemaOneIsFrozenTests`), and every schema change is a new migration that upgrades a store in place and
   keeps its rows. The wire, enums and protocol still change freely. Install a new build with `install.ps1 -Force -Hidden`,
   never `-Reset`. `-Force` ends the broker and every `parley-mcp`, so other open sessions lose their Parley tools.
