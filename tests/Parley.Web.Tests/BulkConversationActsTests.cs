@@ -30,8 +30,8 @@ public sealed partial class BulkConversationActsTests
     /// closed-and-archived.
     /// </summary>
     /// <remarks>
-    /// The idle one is what tells "closed" from "holds nothing open": without it a page that filed every conversation
-    /// nobody ended would pass every count here.
+    /// The idle one is what tells "holds nothing open" from "ended": the person reads a conversation with no "still open"
+    /// tag as closed, so Archive all closed files it too, and a page that filed only what was ended would fail here.
     /// </remarks>
     private static RoadmapConsole Console()
     {
@@ -104,13 +104,14 @@ public sealed partial class BulkConversationActsTests
     }
 
     [Fact]
-    public async Task Archiving_all_closed_takes_only_what_the_broker_says_is_closed_and_not_yet_archived_whatever_is_ticked()
+    public async Task Archiving_all_closed_takes_every_conversation_the_broker_says_holds_nothing_open_and_is_not_archived_whatever_is_ticked()
     {
         using var console = Console();
 
         using var response = await BulkAsync(console, "archiveclosed", "open");
 
-        Assert.Equal(1, Asked(console, Archive));
+        // The idle one and the ended one; never the one with work open, nor the one already archived.
+        Assert.Equal(2, Asked(console, Archive));
         Assert.Equal(0, Asked(console, Unarchive));
     }
 
@@ -125,8 +126,8 @@ public sealed partial class BulkConversationActsTests
 
         using var response = await BulkAsync(console, "archiveclosed");
 
-        // Only the fixture's one closed conversation that holds nothing.
-        Assert.Equal(1, Asked(console, Archive));
+        // Only the fixture's two that hold nothing.
+        Assert.Equal(2, Asked(console, Archive));
         Assert.Equal(0, Asked(console, Unarchive));
     }
 
@@ -143,8 +144,8 @@ public sealed partial class BulkConversationActsTests
 
         using var response = await BulkAsync(console, "archiveclosed");
 
-        // The fixture's own closed conversation is on the second page, and these two are on the third.
-        Assert.Equal(3, Asked(console, Archive));
+        // The fixture's idle and closed conversations are on the first and second pages, and these two are on the third.
+        Assert.Equal(4, Asked(console, Archive));
         Assert.Equal(0, Asked(console, Unarchive));
     }
 

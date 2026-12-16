@@ -215,15 +215,17 @@ public sealed class AgentsModel(BrokerDirectory directory) : PageModel
     /// <summary>The most conversations one bulk act takes, so a forged form cannot hold the broker for minutes.</summary>
     private const int MostAtOnce = 500;
 
-    /// <summary>Files several conversations away at once, brings them back, or files every closed one.</summary>
+    /// <summary>Files several conversations away at once, brings them back, or files every one with nothing still open.</summary>
     /// <param name="ids">The ticked conversations. Ignored by <c>archiveclosed</c>.</param>
     /// <param name="op"><c>archive</c>, <c>unarchive</c> or <c>archiveclosed</c>.</param>
     /// <returns>The page again, saying how many were changed and how many were not.</returns>
     /// <remarks>
     /// Archiving stays unconfirmed for the reason the single act is: nothing is lost and it reverses. Each is its own
     /// broker call, so one that fails (a conversation destroyed since the page was drawn) is counted and the rest go on.
-    /// <c>archiveclosed</c> asks the broker which are closed rather than trusting the page, so a conversation that
-    /// reopened since the page was drawn is not filed away.
+    /// <c>archiveclosed</c> files every conversation that holds nothing still open, ended or only quiet: what the list
+    /// shows without its "still open" tag, which is what the person means by closed. It asks the broker rather than
+    /// trusting the page, so one where work opened since the page was drawn is not filed away. A quiet one can take new
+    /// work later; that still reaches the person's Inbox, and the list keeps the count of what is archived.
     /// </remarks>
     public async Task<IActionResult> OnPostBulkAsync([FromForm] string[] ids, [FromForm] string op)
     {
@@ -253,7 +255,7 @@ public sealed class AgentsModel(BrokerDirectory directory) : PageModel
                     break;
                 }
 
-                targets.AddRange(page.Value.Items.Where(c => c.Closed && !c.Archived && !c.HasOpenExchange).Select(c => c.Id));
+                targets.AddRange(page.Value.Items.Where(c => !c.Archived && !c.HasOpenExchange).Select(c => c.Id));
                 next = page.Value.NextPageToken;
             }
             while (next is not null && targets.Count < MostAtOnce);

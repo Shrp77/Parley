@@ -601,8 +601,10 @@ timezone, sortable either way.
   it.
 - **Several at once**, in the web console's conversation list. Tick the rows you mean, then:
   - *Archive selected* or *Bring back selected*. One click each, because one undoes the other.
-  - *Archive all closed* files every conversation that is closed and not yet archived, whatever
-    is ticked. It never files an open one.
+  - *Archive all closed* files every conversation without a *still open* tag that is not yet
+    archived, whatever is ticked: the ones that ended and the ones that have only gone quiet. It never
+    files one with work still open. A quiet one can take new work later; that still reaches your
+    Inbox and the bell, and *Show them* brings it back to the list.
   - *End selected* closes the ticked conversations for everybody, and that cannot be undone. So it
     opens a page that lists them, asks why, and does nothing until you type `end`. Each
     participant holding open work is told your reason.
