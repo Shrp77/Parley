@@ -26,6 +26,7 @@ public sealed partial class AttachingToTheComposerTests
         {
             ["__RequestVerificationToken"] = Token().Match(page).Groups[1].Value,
             ["Finishing"] = "12",
+            ["Pressed"] = "MarkDone",
         });
 
         using var response = await client.PostAsync(new Uri(Page + "&handler=MarkDone", UriKind.Relative), form, Ct);

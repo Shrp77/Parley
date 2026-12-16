@@ -369,6 +369,14 @@ public sealed class DetailModel(BrokerDirectory directory, SeatBook seats, Parle
     [BindProperty, FromForm]
     public long Finishing { get; set; }
 
+    /// <summary>Which of the one-press buttons the person pressed, as its own form says: <c>MarkDone</c> or <c>CloseTodo</c>.</summary>
+    /// <remarks>
+    /// The address picks the handler, and a link can carry one, so each handler also checks the form it was sent is its own:
+    /// a press of Close can never send Mark done, nor the reverse.
+    /// </remarks>
+    [BindProperty, FromForm]
+    public string? Pressed { get; set; }
+
     /// <summary>Sends the Done Result, with no words, on one agent's Request waiting on the person (SPEC.md §5.3).</summary>
     /// <returns>The page, saying what happened.</returns>
     /// <remarks>
@@ -381,6 +389,11 @@ public sealed class DetailModel(BrokerDirectory directory, SeatBook seats, Parle
         if (directory.Find(Project) is not { } project)
         {
             return RedirectToPage("/Index");
+        }
+
+        if (!string.Equals(Pressed, "MarkDone", StringComparison.Ordinal))
+        {
+            return await NotPressedAsync("Nothing was marked done").ConfigureAwait(false);
         }
 
         var token = HttpContext.RequestAborted;
@@ -430,6 +443,11 @@ public sealed class DetailModel(BrokerDirectory directory, SeatBook seats, Parle
             return RedirectToPage("/Index");
         }
 
+        if (!string.Equals(Pressed, "CloseTodo", StringComparison.Ordinal))
+        {
+            return await NotPressedAsync("Nothing was closed").ConfigureAwait(false);
+        }
+
         await OnGetAsync().ConfigureAwait(false);
 
         if (!IsOpenTodo(Finishing))
@@ -451,6 +469,18 @@ public sealed class DetailModel(BrokerDirectory directory, SeatBook seats, Parle
 
         Sent = [("Closed", says)];
         notices.Add(project.Name.Value, Id, "Closed", says, closed);
+
+        await OnGetAsync().ConfigureAwait(false);
+
+        return Page();
+    }
+
+    /// <summary>Refuses a one-press post whose form is not the handler's own, and draws the page again.</summary>
+    /// <param name="nothing">What did not happen, such as "Nothing was closed".</param>
+    /// <returns>The page, saying so.</returns>
+    private async Task<IActionResult> NotPressedAsync(string nothing)
+    {
+        SendProblem = $"{nothing}: the page's address asked for a different button than the one you pressed. Press it again.";
 
         await OnGetAsync().ConfigureAwait(false);
 

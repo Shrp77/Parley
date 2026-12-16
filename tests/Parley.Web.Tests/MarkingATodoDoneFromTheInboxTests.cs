@@ -210,12 +210,41 @@ public sealed partial class MarkingATodoDoneFromTheInboxTests
             [
                 new("__RequestVerificationToken", Token().Match(page).Groups[1].Value),
                 new("Finishing", Exchange.ToString(System.Globalization.CultureInfo.InvariantCulture)),
+                new("Pressed", "CloseTodo"),
             ]);
             using var response = await client.PostAsync(new Uri(detail + "&handler=CloseTodo", UriKind.Relative), form, Ct);
             var after = await response.Content.ReadAsStringAsync(Ct);
 
             Assert.Equal(closes ? 1 : 0, console.Broker.ClosedUnanswered.Count);
             Assert.Contains(closes ? "Closed, and the agent is told." : "not a to-do waiting on you", after, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public async Task A_link_carrying_a_handler_cannot_turn_one_button_into_the_other()
+    {
+        // The address picks the handler, and a link can carry one in any case; the form says which button was pressed.
+        foreach (var (carried, pressed) in new[] { ("MarkDone", "CloseTodo"), ("CloseTodo", "MarkDone") })
+        {
+            using var console = Waiting(ResultTodos.GroupFor(RaisedBy));
+            using var client = console.CreateClient();
+
+            var detail = $"/Conversations/Detail?project={RoadmapConsole.Project}&id=shared";
+            var page = await client.GetStringAsync(new Uri($"{detail}&Handler={carried}", UriKind.Relative), Ct);
+
+            using var form = new FormUrlEncodedContent(
+            [
+                new("__RequestVerificationToken", Token().Match(page).Groups[1].Value),
+                new("Finishing", Exchange.ToString(System.Globalization.CultureInfo.InvariantCulture)),
+                new("Pressed", pressed),
+            ]);
+            using var response = await client.PostAsync(
+                new Uri($"{detail}&Handler={carried}&handler={pressed}", UriKind.Relative), form, Ct);
+            var after = await response.Content.ReadAsStringAsync(Ct);
+
+            Assert.Empty(console.Broker.Resulted);
+            Assert.Empty(console.Broker.ClosedUnanswered);
+            Assert.Contains("asked for a different button than the one you pressed", after, StringComparison.Ordinal);
         }
     }
 
