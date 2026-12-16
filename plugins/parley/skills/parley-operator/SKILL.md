@@ -39,7 +39,7 @@ every action with its key. **F3** opens a project's configuration (Auto Accept a
 | Move entries to another conversation | In the conversation, Alt+v. It lists everything that would go first. | *Move entries* in the panel, then tick them. |
 | Go to a linked conversation | In the conversation, Alt+l. | The links in the panel. |
 | Archive or unarchive a conversation | Conversations list, Alt+h. | The project's *Conversations* page: *Archive* or *Bring back* beside each conversation. |
-| Archive, bring back or end many conversations at once | One at a time only. | The project's *Conversations* page: tick them, then *Archive selected*, *Bring back selected* or *End selected…* (which asks for a reason and `end` typed back). *Archive all closed* needs no ticks. |
+| Archive, bring back or end many conversations at once | One at a time only. | The project's *Conversations* page: tick them, then *Archive selected*, *Bring back selected* or *End selected…* (which asks for a reason and `end` typed back). *Archive all closed* needs no ticks and files every conversation in the project without a *still open* tag, ended or only quiet. |
 | Destroy a conversation | Conversations list, Alt+d. It takes the conversation's identifier typed back. | The project's *Conversations* page: *Destroy…* beside each conversation, which takes the identifier typed back. |
 | Retire or purge an agent | Agents list, Alt+r (*Remove this agent*). It describes the agent, offers keeping it first, and takes the agent's name typed back. | The agent's page: Retire, Purge. |
 | Reinstate a retired agent | Agents list, Alt+i. | The agent's page: Reinstate. |

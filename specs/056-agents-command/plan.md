@@ -9,4 +9,4 @@
 - `AgentWithdrawal` (Parley.Setup): a retire or purge stops, changing nothing, when the registry cannot be read first.
 - SPEC.md §10.2: the command line carries the five acts on an agent that can be undone.
 
-**Constitution:** no agent has authority (FR-007); no new broker operation and no schema change; two additive wire fields, named in FR-006b. Version 0.70.22.
+**Constitution:** no agent has authority (FR-007); no new broker operation and no schema change; two additive wire fields, named in FR-006b. Version 0.70.26.
