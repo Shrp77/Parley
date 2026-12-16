@@ -603,10 +603,11 @@ timezone, sortable either way.
   - *Archive selected* or *Bring back selected*. One click each, because one undoes the other.
   - *Archive all closed* files every conversation in the project without a *still open* tag that
     is not yet archived, whatever is ticked or filtered: the ones that ended and the ones that have
-    only gone quiet. It never files one with work still open. A quiet one can take new work later.
-    Work that involves you reaches your Inbox and the bell; work between two agents does not, so the
-    line under the filter counts it: "11 archived conversations are not shown, 2 with work still
-    open." *Show them* brings them back to the list.
+    only gone quiet. It leaves out every one with work still open when you press it. A quiet one can
+    take new work later. Work that involves you reaches your Inbox and the bell; work between two
+    agents does not, so the line under the list counts it, in the web console and in the terminal:
+    "11 archived conversations are not shown, 2 with work still open." When it could not look at
+    them all, it says so rather than leave it out. *Show them* brings them back to the list.
   - *End selected* closes the ticked conversations for everybody, and that cannot be undone. So it
     opens a page that lists them, asks why, and does nothing until you type `end`. Each
     participant holding open work is told your reason.

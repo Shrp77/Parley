@@ -174,6 +174,51 @@ public sealed partial class BulkConversationActsTests
         Assert.Contains("2 archived conversations are not shown, 1 with work still open.", page, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData(1, "2 archived conversations are not shown; they could not be checked for work still open.")]
+    [InlineData(3, "3 archived conversations are not shown, at least 2 with work still open.")]
+    public async Task A_count_the_broker_stops_answering_never_reads_as_none(int listingsAnswered, string says)
+    {
+        // The list itself is the first listing; the count's pages follow. Failing at the count's first page knows nothing;
+        // failing later keeps what was found and says it is not all.
+        using var console = new RoadmapConsole();
+
+        console.Broker.OmitsArchived = true;
+        console.Broker.ConversationPageSize = 1;
+        console.Broker.ListingsBeforeFailure = listingsAnswered;
+        console.Broker.Conversations.Add(new Wire.ConversationSummary { ConversationId = "filed-a", Archived = true, HasOpenExchange = true });
+        console.Broker.Conversations.Add(new Wire.ConversationSummary { ConversationId = "filed-b", Archived = true, HasOpenExchange = true });
+
+        if (listingsAnswered > 1)
+        {
+            console.Broker.Conversations.Add(new Wire.ConversationSummary { ConversationId = "filed-c", Archived = true });
+        }
+
+        using var client = console.CreateClient();
+        var page = await client.GetStringAsync(new Uri($"/Projects/Agents?project={RoadmapConsole.Project}", UriKind.Relative), Ct);
+
+        Assert.Contains(says, page, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_count_that_stops_at_its_bound_finding_nothing_says_not_all_were_checked()
+    {
+        using var console = new RoadmapConsole();
+
+        console.Broker.OmitsArchived = true;
+        console.Broker.ConversationPageSize = 1;
+
+        for (var i = 0; i < 12; i++)
+        {
+            console.Broker.Conversations.Add(new Wire.ConversationSummary { ConversationId = $"filed-{i}", Archived = true });
+        }
+
+        using var client = console.CreateClient();
+        var page = await client.GetStringAsync(new Uri($"/Projects/Agents?project={RoadmapConsole.Project}", UriKind.Relative), Ct);
+
+        Assert.Contains("12 archived conversations are not shown; not all were checked for work still open.", page, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task The_count_of_archived_work_is_left_unsaid_when_nothing_archived_holds_work()
     {

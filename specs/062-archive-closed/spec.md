@@ -24,8 +24,10 @@ archived. One with work still open is never archived, nor one already archived. 
 - FR-004: docs/operating.md says what the button files, in the whole project whatever the filter, and that a quiet
   conversation can take new work.
 - FR-005 (the person chose A1): the line saying how many archived conversations are not shown also says how many hold
-  work still open: "11 archived conversations are not shown, 2 with work still open." It reads at most ten pages of the
-  list, and says "at least" when it stopped before seeing every archived one.
+  work still open: "11 archived conversations are not shown, 2 with work still open.", in the web console and the
+  terminal alike (one shared count, `ArchivedWork`). It reads at most ten pages of the list. The bare count means every
+  archived one was seen and none holds work; otherwise it says "at least N", "not all were checked", or "could not be
+  checked", never a line that reads as none. It never says more hold work than are hidden.
 
 ## Accepted cost
 

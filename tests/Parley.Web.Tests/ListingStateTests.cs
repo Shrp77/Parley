@@ -83,7 +83,7 @@ public sealed class ListingStateTests
 
         Assert.Contains("var omitted = listed.Value?.ArchivedOmitted ?? 0;", model, StringComparison.Ordinal);
         Assert.Contains(
-            "ConversationsView.Hidden(omitted, ShowArchived, withOpenWork, countedAll)",
+            "ConversationsView.Hidden(omitted, ShowArchived, work)",
             model,
             StringComparison.Ordinal);
     }
