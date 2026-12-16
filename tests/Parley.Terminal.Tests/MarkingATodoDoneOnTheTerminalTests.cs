@@ -324,6 +324,28 @@ public sealed class MarkingATodoDoneOnTheTerminalTests
     }
 
     [Fact]
+    public async Task Close_a_request_without_answering_leaves_a_todo_to_its_own_close()
+    {
+        // Closing the last to-do is the person's yes (SPEC.md §5.0), which only the to-do's own Close says; this dialog
+        // says the conversation stays open, so it does not offer one.
+        var (seated, todo) = await HandedATodoAsync();
+        await using var _ = seated;
+
+        await seated.Shell.CloseRequest();
+        await seated.Shell.Settled;
+
+        // The fixture's question is offered; the to-do is not.
+        var list = (ChoiceDialog)seated.Session.Find(ClosingARequest.Title);
+        var offered = list.Choices.Source!.ToList().Cast<object?>().Select(choice => choice?.ToString() ?? string.Empty).ToList();
+
+        Assert.Contains(offered, choice => choice.Contains("is the build green?", StringComparison.Ordinal));
+        Assert.DoesNotContain(offered, choice => choice.Contains("Merge orders PR #9", StringComparison.Ordinal));
+
+        var export = await seated.Operators.ExportAsync(Seated.Conversation, Ct);
+        Assert.Equal(ExchangeState.Open, export.Exchanges.Single(e => e.ExchangeId == todo).State);
+    }
+
+    [Fact]
     public async Task Closing_from_a_list_read_in_another_project_closes_nothing_there()
     {
         // CloseRequest drew on the room's list the same way, and is older than to-dos (lens 2).

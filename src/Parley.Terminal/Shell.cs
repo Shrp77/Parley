@@ -5878,14 +5878,17 @@ internal sealed partial class Shell : Window
             return Task.CompletedTask;
         }
 
+        // Not a to-do: closing the last one is the person's yes to a waiting poll (SPEC.md §5.0), which this dialog does not
+        // say, and to-dos have their own Close that does (Alt+t, exchange #251).
+        var todos = waiting.Items.SelectMany(item => item.Questions).Where(q => q.TodoFrom is not null).Select(q => q.Exchange).ToHashSet();
         var choices = hold.Delivered
-            .Where(one => one.Owes)
+            .Where(one => one.Owes && !one.CanMarkDone && !todos.Contains(one.Message.ExchangeId))
             .Select(one => (Label: Participation.Label(one), Exchange: one.Message.ExchangeId, Shown: string.Empty))
             .ToList();
 
         foreach (var item in waiting.Items)
         {
-            foreach (var question in item.Questions.Where(q => choices.All(c => c.Exchange != q.Exchange)))
+            foreach (var question in item.Questions.Where(q => q.TodoFrom is null && choices.All(c => c.Exchange != q.Exchange)))
             {
                 choices.Add(RoomLine(item.Peer, question));
             }
@@ -5893,7 +5896,9 @@ internal sealed partial class Shell : Window
 
         if (choices.Count == 0)
         {
-            Said = "Nothing is waiting on you to close.";
+            Said = TodosWaiting.Count > 0
+                ? $"Nothing but to-dos is waiting on you. {_commands.Label(CloseTodoTitle)} closes one."
+                : "Nothing is waiting on you to close.";
 
             return Task.CompletedTask;
         }

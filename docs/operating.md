@@ -663,7 +663,8 @@ timezone, sortable either way.
   from it, and where entries moved to or from. On the web, a move's note in the transcript links to where entries went or came from.
 - **Close a request without answering** (`Alt+j` in a conversation, or the button on the message)
   ends one question that is waiting on you, when it has gone stale or been answered elsewhere. The
-  conversation stays open. The agent is told it was closed, with your reason if you give one.
+  conversation stays open. The agent is told it was closed, with your reason if you give one. A to-do is
+  not listed here: it has its own **Close** (`Alt+t`), which says what it does.
 
 ## Roadmaps
 
