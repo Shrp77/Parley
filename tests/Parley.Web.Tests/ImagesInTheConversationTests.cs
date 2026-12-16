@@ -70,6 +70,9 @@ public sealed class ImagesInTheConversationTests : IDisposable
         Assert.Contains("default-src 'none'", policy, StringComparison.Ordinal);
         Assert.Contains("sandbox", policy, StringComparison.Ordinal);
         Assert.Equal("inline", response.Content.Headers.ContentDisposition?.DispositionType);
+
+        // Named, so a download from any viewer link keeps the placed name, not the route's (feature 061).
+        Assert.Equal("mockup.png", response.Content.Headers.ContentDisposition?.FileNameStar);
     }
 
     [Fact]
