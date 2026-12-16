@@ -118,4 +118,14 @@ public sealed class TodoStateOnTheEntryTests
         Assert.Contains(System.Net.WebUtility.HtmlEncode(ResultTodos.AgreesToClose), page, StringComparison.Ordinal);
         Assert.Contains("id=\"close-todo\"", page, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void The_buttons_set_their_handler_rather_than_add_one_to_the_address()
+    {
+        // A link carrying &handler=MarkDone would otherwise run first, so Close would send Mark done (and the reverse).
+        var page = ScriptSource.Page("src/Parley.Web/Pages/Conversations/Detail.cshtml");
+
+        Assert.DoesNotContain("\"&handler=", page, StringComparison.Ordinal);
+        Assert.Contains("searchParams.set(\"handler\"", page, StringComparison.Ordinal);
+    }
 }

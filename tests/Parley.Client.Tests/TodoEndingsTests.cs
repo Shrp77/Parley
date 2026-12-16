@@ -145,6 +145,31 @@ public sealed class TodoEndingsTests
     }
 
     [Fact]
+    public void Once_the_request_is_pruned_the_state_sits_on_what_is_left()
+    {
+        var export = Export(ExchangeOutcome.Complete, [PersonsResult("done", ResultTodos.DoneWords)]);
+        var pruned = export with { Messages = [.. export.Messages.Skip(1)] };
+
+        Assert.True(TodoEndings.CarriesState(pruned.Messages[0], pruned));
+        Assert.False(TodoEndings.CarriesState(export.Messages[1], export));
+
+        var lines = Reading.Lines(pruned, TimeZoneInfo.Utc);
+
+        Assert.Contains(lines, line => line.Kind == LineKind.Annotation && line.Text.Trim() == "Done · 16 Dec 14:40" && line.Message == 2);
+    }
+
+    [Fact]
+    public void A_close_that_carries_the_persons_reason_is_drawn()
+    {
+        // The reason is the person's own words (FR-003); the bare notice says nothing the state does not.
+        var export = Export(ExchangeOutcome.Closed, BrokerClosed(ClosedWords.Request + ClosedWords.Reason + "already merged by hand"));
+
+        Assert.Equal(TodoEndKind.Closed, TodoEndings.Of(export.Exchanges[0], export)!.Kind);
+        Assert.All(export.Messages.Skip(1), message => Assert.False(TodoEndings.Folds(message, export)));
+        Assert.Contains(Reading.Lines(export, TimeZoneInfo.Utc), line => line.Text.Contains("already merged by hand", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void A_result_on_a_todo_still_open_folds_nothing()
     {
         var export = Export(null, [PersonsResult("done", ResultTodos.DoneWords)]);

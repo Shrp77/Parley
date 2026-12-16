@@ -96,7 +96,10 @@ exchange, end each. Only the to-do's ending is folded.
   something said. The to-do entry shows "Settled" and the time.
 - **The to-do was moved to another conversation** (SPEC.md §5.0). Its state shows where the to-do now is.
 - **Retention has pruned the message text** (SPEC.md §9.4). The state still shows, from the exchange's rolled-up outcome
-  and the time it closed. If the to-do's own text was pruned, the entry shows what is left today, plus the state.
+  and the time it closed. If the to-do's own text was pruned, what is left is drawn as today, nothing of it folded, and
+  the state shows on the first of it.
+- **The person gave a reason for closing** (the terminal's Close a request without answering, or closing a whole
+  conversation). The broker's notice carries their words, so it is drawn as an entry, as any answer in words is.
 - **Two surfaces end the same to-do at once.** The first wins, as today; the second is told it was already ended, and its
   view then shows the state the first applied.
 - **The person presses Close on their last open item in a conversation with a close poll waiting on them.** See FR-009.

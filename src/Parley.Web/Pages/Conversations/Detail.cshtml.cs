@@ -473,12 +473,15 @@ public sealed class DetailModel(BrokerDirectory directory, SeatBook seats, Parle
 
     /// <summary>How a to-do ended, drawn on its entry, or <see langword="null"/> for one still open or any other exchange.</summary>
     /// <param name="message">A message of the conversation.</param>
-    /// <returns>The ending, for the Request that opened a to-do; otherwise <see langword="null"/>.</returns>
+    /// <returns>
+    /// The ending, for the Request that opened a to-do, or what is left of it once retention has taken that; otherwise
+    /// <see langword="null"/>.
+    /// </returns>
     public TodoEnding? EndingOf(Message message)
     {
         ArgumentNullException.ThrowIfNull(message);
 
-        return message.Type == MessageType.Request && Endings.TryGetValue(message.ExchangeId, out var ending) ? ending : null;
+        return Endings.TryGetValue(message.ExchangeId, out var ending) && TodoEndings.CarriesState(message, Whole) ? ending : null;
     }
 
     /// <summary>Whether a whole entry is left out, because its to-do's state already says it (SPEC.md §5.3).</summary>

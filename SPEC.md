@@ -1000,7 +1000,9 @@ exchange the Result closes and in the same transaction: an ordinary Request, owe
   how the person's worded answer came out, with the time its exchange closed. The person's one-press Result (outcome
   `done`, the words `Done.` or none) and the broker's `closed` Results on a to-do are not drawn as entries: they say
   nothing the to-do's state does not, and they can arrive days later, far below it. A Result with any other words of the
-  person's is drawn as every answer is. This is drawing only: every message is still stored, delivered and exported, and
+  person's is drawn as every answer is, and so is a `closed` Result that carries the reason the person gave. Once
+  retention (§9.4) has removed the to-do's own Request, nothing of it is hidden: what is left is drawn, and the state
+  shows on the first of it. This is drawing only: every message is still stored, delivered and exported, and
   `read_exchange` returns it.
 - **The agent learns of it as of any Result**: at its next collection, with the to-do attached as the Request it answers.
 - **Every agent is told to use it.** When the person must act, the step goes in `todos` or in a Request to the person,

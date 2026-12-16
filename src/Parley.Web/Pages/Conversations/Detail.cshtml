@@ -1289,6 +1289,14 @@ else
 
             function clear() { field.value = ""; bar.hidden = true; outcome.value = ""; outcome.hidden = true; }
 
+            // This page's address with its handler set, never added: a handler already in the address (a link can carry one)
+            // would otherwise come first and run instead, so Close could send Mark done or Mark done close.
+            function postTo(handler) {
+                var url = new URL(location.href);
+                url.searchParams.set("handler", handler);
+                return url.pathname + url.search;
+            }
+
             document.addEventListener("click", function (e) {
                 var done = e.target.closest ? e.target.closest("button.mark-done") : null;
 
@@ -1297,7 +1305,7 @@ else
                 var marker = document.getElementById("mark-done");
 
                 // Back to the address this page was opened at, so an embedded page stays embedded.
-                marker.action = location.pathname + location.search + "&handler=MarkDone";
+                marker.action = postTo("MarkDone");
                 document.getElementById("finishing").value = done.getAttribute("data-exchange");
                 done.disabled = true;
                 marker.submit();
@@ -1311,7 +1319,7 @@ else
                 var closer = document.getElementById("close-todo");
 
                 // As Mark done: back to the address this page was opened at, so an embedded page stays embedded.
-                closer.action = location.pathname + location.search + "&handler=CloseTodo";
+                closer.action = postTo("CloseTodo");
                 document.getElementById("closing").value = close.getAttribute("data-exchange");
                 close.disabled = true;
                 closer.submit();

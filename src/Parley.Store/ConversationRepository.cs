@@ -723,7 +723,7 @@ public sealed class ConversationRepository(SqliteConnection connection)
         if (!string.IsNullOrWhiteSpace(reason))
         {
             var trimmed = reason.Trim();
-            text += " Their reason: " + (trimmed.Length > MaxReasonCharacters
+            text += ClosedWords.Reason + (trimmed.Length > MaxReasonCharacters
                 ? string.Concat(trimmed.AsSpan(0, MaxReasonCharacters), "...")
                 : trimmed);
         }

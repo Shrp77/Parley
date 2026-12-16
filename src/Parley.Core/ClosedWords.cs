@@ -11,4 +11,7 @@ public static class ClosedWords
 {
     /// <summary>What the broker says when the person closes one Request without an answer (<c>close_request</c>).</summary>
     public const string Request = "The person closed this request without an answer.";
+
+    /// <summary>What comes before the reason the person gave for a close, when they gave one.</summary>
+    public const string Reason = " Their reason: ";
 }

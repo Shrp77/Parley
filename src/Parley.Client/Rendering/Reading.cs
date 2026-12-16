@@ -219,7 +219,7 @@ public static class Reading
                 lines.Add(new TranscriptLine(Pad(role), LineKind.Annotation, null, id));
             }
 
-            if (message.Type == MessageType.Request && endings.TryGetValue(message.ExchangeId, out var ending))
+            if (endings.TryGetValue(message.ExchangeId, out var ending) && TodoEndings.CarriesState(message, export))
             {
                 lines.Add(new TranscriptLine(Pad(TodoEndings.Line(ending, zone)), LineKind.Annotation, null, id));
             }

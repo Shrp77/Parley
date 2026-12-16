@@ -112,7 +112,9 @@ public static class TodoEndings
     /// </returns>
     /// <remarks>
     /// A Result carrying any other words of the person's is drawn, as every answer is: those words are something said, not a
-    /// state (FR-003). Nothing folds once retention has taken the to-do's Request, because the state has no entry to sit on.
+    /// state (FR-003), and so is a broker notice carrying the reason the person gave for closing. Nothing folds once
+    /// retention has taken the to-do's Request: what is left is drawn, and the state sits on the first of it
+    /// (<see cref="CarriesState"/>).
     /// </remarks>
     public static bool Folds(Message message, ConversationExport export)
     {
@@ -129,12 +131,28 @@ public static class TodoEndings
             return false;
         }
 
+        // The broker's notice, unless it carries the reason the person gave: those are their words, and they are drawn.
         if (string.Equals(message.ResponderModel, Responder.Broker, StringComparison.Ordinal))
         {
-            return true;
+            return !PayloadShape.Spoken(message.PayloadJson).Contains(ClosedWords.Reason, StringComparison.Ordinal);
         }
 
         return PersonSeat.Is(message.From) && IsMarkDone(message.PayloadJson);
+    }
+
+    /// <summary>
+    /// Whether a message is the one its to-do's state is drawn on: the to-do's Request, or, once retention has taken that,
+    /// the first of its messages that is left (SPEC.md §5.3).
+    /// </summary>
+    /// <param name="message">A message of the conversation.</param>
+    /// <param name="export">The conversation.</param>
+    /// <returns><see langword="true"/> for the earliest message of its exchange here.</returns>
+    public static bool CarriesState(Message message, ConversationExport export)
+    {
+        ArgumentNullException.ThrowIfNull(message);
+        ArgumentNullException.ThrowIfNull(export);
+
+        return !export.Messages.Any(m => m.ExchangeId == message.ExchangeId && m.Id < message.Id);
     }
 
     /// <summary>The ending as one short line: how, then when, in the reader's own time.</summary>

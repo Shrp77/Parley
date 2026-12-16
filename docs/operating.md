@@ -242,7 +242,7 @@ The Inbox has three views. Every row opens in place, and each has a link to its 
   **Mark done** once you have done it (the agent is sent "Done." from you), press **Close** if you
   will not do it (the agent is told it was closed), or answer it in words. In the conversation, the
   to-do then shows how it ended and when, such as "Done · 16 Dec 14:40", on the to-do itself:
-  nothing new is added at the bottom of the conversation.
+  nothing new is added at the bottom of the conversation, unless you gave a reason for closing it, which shows as you wrote it.
   If the agents have asked to close the conversation while it waited on you, marking done or closing
   the last thing you owe or are owed there also says yes for you, so the conversation can close
   without you closing it.
