@@ -607,7 +607,8 @@ timezone, sortable either way.
     take new work later. Work that involves you reaches your Inbox and the bell; work between two
     agents does not, so the line under the list counts it, in the web console and in the terminal:
     "11 archived conversations are not shown, 2 with work still open." When it could not look at
-    them all, it says so rather than leave it out. *Show them* brings them back to the list.
+    them all, it says so rather than leave it out. *Show them* in the web console, or *Show archived
+    conversations* in the terminal, lists them again without un-archiving them.
   - *End selected* closes the ticked conversations for everybody, and that cannot be undone. So it
     opens a page that lists them, asks why, and does nothing until you type `end`. Each
     participant holding open work is told your reason.
