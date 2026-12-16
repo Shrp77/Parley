@@ -302,6 +302,9 @@ public sealed class RoadmapBroker : HttpMessageHandler
     /// <summary>Every operation asked of this broker, by its path.</summary>
     public System.Collections.Concurrent.ConcurrentQueue<string> Paths { get; } = new();
 
+    /// <summary>Every conversation the broker was asked to archive, in order.</summary>
+    public System.Collections.Concurrent.ConcurrentQueue<string> ArchiveAsked { get; } = new();
+
     /// <summary>How many messages the person's seat is told are waiting. This script serves no delivery stream.</summary>
     public int MessagesWaiting { get; set; }
 
@@ -394,6 +397,11 @@ public sealed class RoadmapBroker : HttpMessageHandler
 
         var body = request.Content is null ? [] : await request.Content.ReadAsByteArrayAsync(cancellationToken);
         var payload = body.Length > 5 ? body.AsSpan(5).ToArray() : [];
+
+        if (request.RequestUri!.AbsolutePath == "/parley.v1.Operators/Archive")
+        {
+            ArchiveAsked.Enqueue(Wire.ConversationRequest.Parser.ParseFrom(payload).ConversationId);
+        }
 
         // The seat: the broker's first event, and then a stream that stays open as long as the seat is held.
         if (Seats && request.RequestUri!.AbsolutePath == "/parley.v1.Agents/Attach")
@@ -800,14 +808,15 @@ public sealed class RoadmapBroker : HttpMessageHandler
     private Wire.ListConversationsReply Listed(Wire.ListConversationsRequest request)
     {
         var listed = Conversations.Where(c => !OmitsArchived || request.IncludeArchived || !c.Archived).ToList();
+        var omitted = OmitsArchived && !request.IncludeArchived ? Conversations.Count(c => c.Archived) : 0;
 
         if (ConversationPageSize <= 0)
         {
-            return new Wire.ListConversationsReply { Conversations = { listed } };
+            return new Wire.ListConversationsReply { Conversations = { listed }, ArchivedOmitted = omitted };
         }
 
         var from = int.TryParse(request.PageToken, NumberStyles.None, CultureInfo.InvariantCulture, out var at) ? at : 0;
-        var reply = new Wire.ListConversationsReply { Conversations = { listed.Skip(from).Take(ConversationPageSize) } };
+        var reply = new Wire.ListConversationsReply { Conversations = { listed.Skip(from).Take(ConversationPageSize) }, ArchivedOmitted = omitted };
 
         if (from + ConversationPageSize < listed.Count)
         {

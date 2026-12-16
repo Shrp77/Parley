@@ -178,7 +178,11 @@ public sealed class AgentsModel(BrokerDirectory directory) : PageModel
         ];
 
         NextPageToken = listed.Value?.NextPageToken;
-        Hidden = ConversationsView.Hidden(listed.Value?.ArchivedOmitted ?? 0, ShowArchived);
+        var omitted = listed.Value?.ArchivedOmitted ?? 0;
+        var (withOpenWork, countedAll) = omitted > 0 && !ShowArchived
+            ? await ArchivedWithOpenWorkAsync(broker, participant, omitted, token).ConfigureAwait(false)
+            : (0, true);
+        Hidden = ConversationsView.Hidden(omitted, ShowArchived, withOpenWork, countedAll);
         ConversationProblem = listed.Problem;
         AsOf = DateTimeOffset.Now;
 
@@ -212,6 +216,51 @@ public sealed class AgentsModel(BrokerDirectory directory) : PageModel
         return RedirectToPage(new { project = Project, showArchived = ShowArchived, sort = Sort });
     }
 
+    /// <summary>The most listing pages read to count the archived conversations holding work, so a page load stays quick.</summary>
+    private const int MostPagesCounted = 10;
+
+    /// <summary>Counts the archived conversations that hold work still open.</summary>
+    /// <param name="broker">The project's broker.</param>
+    /// <param name="participant">The list's filter, so the count matches the line it adds to.</param>
+    /// <param name="archived">How many archived conversations the list left out.</param>
+    /// <param name="token">Cancelled when the request ends.</param>
+    /// <returns>How many hold work still open, and whether every archived one was seen.</returns>
+    /// <remarks>
+    /// Archiving files a quiet conversation away, and work two agents start in it later reaches neither the person's
+    /// Inbox nor this list. The broker lists most recently active first, so a filed conversation that took new work is
+    /// near the front; the count reads at most <see cref="MostPagesCounted"/> pages, and says "at least" when it stopped
+    /// before seeing every archived one. A broker that cannot be read adds nothing, rather than a count that is wrong.
+    /// </remarks>
+    private static async Task<(int WithOpenWork, bool CountedAll)> ArchivedWithOpenWorkAsync(
+        BrokerClient broker, AgentName? participant, int archived, CancellationToken token)
+    {
+        int seen = 0, open = 0;
+        string? next = null;
+
+        for (var pages = 0; pages < MostPagesCounted; pages++)
+        {
+            var page = await BrokerDirectory.ReadAsync(async () =>
+                await broker.ConversationsAsync(participant, pageToken: next, includeArchived: true, cancellationToken: token)
+                    .ConfigureAwait(false)).ConfigureAwait(false);
+
+            if (page.Value is null)
+            {
+                return (0, true);
+            }
+
+            seen += page.Value.Items.Count(c => c.Archived);
+            open += page.Value.Items.Count(c => c.Archived && c.HasOpenExchange);
+            next = page.Value.NextPageToken;
+
+            if (next is null || seen >= archived)
+            {
+                return (open, true);
+            }
+        }
+
+        return (open, false);
+    }
+
     /// <summary>The most conversations one bulk act takes, so a forged form cannot hold the broker for minutes.</summary>
     private const int MostAtOnce = 500;
 
@@ -222,10 +271,12 @@ public sealed class AgentsModel(BrokerDirectory directory) : PageModel
     /// <remarks>
     /// Archiving stays unconfirmed for the reason the single act is: nothing is lost and it reverses. Each is its own
     /// broker call, so one that fails (a conversation destroyed since the page was drawn) is counted and the rest go on.
-    /// <c>archiveclosed</c> files every conversation that holds nothing still open, ended or only quiet: what the list
-    /// shows without its "still open" tag, which is what the person means by closed. It asks the broker rather than
-    /// trusting the page, so one where work opened since the page was drawn is not filed away. A quiet one can take new
-    /// work later; that still reaches the person's Inbox, and the list keeps the count of what is archived.
+    /// <c>archiveclosed</c> files every conversation in the project that holds nothing still open, ended or only quiet:
+    /// what the list shows without its "still open" tag, which is what the person means by closed. It ignores the
+    /// list's filter and ticks. It asks the broker rather than trusting the page, so one where work opened before the
+    /// broker was asked is not filed; work that opens between that answer and its own archive is filed with it. A quiet
+    /// one can take new work later: work that involves the person reaches their Inbox, and the line under the filter
+    /// says how many archived conversations hold work still open.
     /// </remarks>
     public async Task<IActionResult> OnPostBulkAsync([FromForm] string[] ids, [FromForm] string op)
     {

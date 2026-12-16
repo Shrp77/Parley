@@ -111,8 +111,81 @@ public sealed partial class BulkConversationActsTests
         using var response = await BulkAsync(console, "archiveclosed", "open");
 
         // The idle one and the ended one; never the one with work open, nor the one already archived.
-        Assert.Equal(2, Asked(console, Archive));
+        Assert.Equal(["idle", "closed"], console.Broker.ArchiveAsked);
         Assert.Equal(0, Asked(console, Unarchive));
+    }
+
+    [Fact]
+    public async Task The_list_says_how_many_archived_conversations_hold_work_still_open()
+    {
+        // Work two agents start in a quiet conversation the person filed reaches neither the person's Inbox nor the list:
+        // the line under the filter is where they see it.
+        using var console = Console();
+
+        console.Broker.OmitsArchived = true;
+        console.Broker.Conversations.Add(new Wire.ConversationSummary { ConversationId = "filed-busy", Archived = true, HasOpenExchange = true });
+
+        using var client = console.CreateClient();
+        var page = await client.GetStringAsync(new Uri($"/Projects/Agents?project={RoadmapConsole.Project}", UriKind.Relative), Ct);
+
+        Assert.Contains("2 archived conversations are not shown, 1 with work still open.", page, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task The_count_of_archived_work_stops_at_its_bound_and_says_at_least()
+    {
+        using var console = new RoadmapConsole();
+
+        console.Broker.OmitsArchived = true;
+        console.Broker.ConversationPageSize = 1;
+
+        for (var i = 0; i < 12; i++)
+        {
+            console.Broker.Conversations.Add(new Wire.ConversationSummary { ConversationId = $"filed-{i}", Archived = true, HasOpenExchange = true });
+        }
+
+        using var client = console.CreateClient();
+        var page = await client.GetStringAsync(new Uri($"/Projects/Agents?project={RoadmapConsole.Project}", UriKind.Relative), Ct);
+
+        // Ten pages of one: ten of the twelve seen.
+        Assert.Contains("12 archived conversations are not shown, at least 10 with work still open.", page, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task The_count_of_archived_work_is_exact_once_every_archived_one_is_seen_however_long_the_list()
+    {
+        // The broker lists most recently active first, so the archived ones can all be seen early; reading on to the bound
+        // would then say "at least" about a count that is exact.
+        using var console = new RoadmapConsole();
+
+        console.Broker.OmitsArchived = true;
+        console.Broker.ConversationPageSize = 1;
+        console.Broker.Conversations.Add(new Wire.ConversationSummary { ConversationId = "filed-busy", Archived = true, HasOpenExchange = true });
+        console.Broker.Conversations.Add(new Wire.ConversationSummary { ConversationId = "filed-quiet", Archived = true });
+
+        for (var i = 0; i < 12; i++)
+        {
+            console.Broker.Conversations.Add(new Wire.ConversationSummary { ConversationId = $"quiet-{i}" });
+        }
+
+        using var client = console.CreateClient();
+        var page = await client.GetStringAsync(new Uri($"/Projects/Agents?project={RoadmapConsole.Project}", UriKind.Relative), Ct);
+
+        Assert.Contains("2 archived conversations are not shown, 1 with work still open.", page, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task The_count_of_archived_work_is_left_unsaid_when_nothing_archived_holds_work()
+    {
+        using var console = Console();
+
+        console.Broker.OmitsArchived = true;
+
+        using var client = console.CreateClient();
+        var page = await client.GetStringAsync(new Uri($"/Projects/Agents?project={RoadmapConsole.Project}", UriKind.Relative), Ct);
+
+        Assert.Contains("1 archived conversation is not shown.", page, StringComparison.Ordinal);
+        Assert.DoesNotContain("with work still open", page, StringComparison.Ordinal);
     }
 
     [Fact]

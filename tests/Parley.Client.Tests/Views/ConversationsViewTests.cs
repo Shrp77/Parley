@@ -90,6 +90,27 @@ public sealed class ConversationsViewTests
     }
 
     [Fact]
+    public void The_hidden_line_says_how_many_of_them_hold_work_still_open()
+    {
+        // Work two agents start in a filed conversation reaches nobody's Inbox but theirs: this line is where the person sees it.
+        Assert.Equal(
+            "11 archived conversations are not shown, 2 with work still open.",
+            ConversationsView.Hidden(11, showingArchived: false, withOpenWork: 2));
+
+        Assert.Equal(
+            "1 archived conversation is not shown, and it has work still open.",
+            ConversationsView.Hidden(1, showingArchived: false, withOpenWork: 1));
+
+        Assert.Equal(
+            "600 archived conversations are not shown, at least 3 with work still open.",
+            ConversationsView.Hidden(600, showingArchived: false, withOpenWork: 3, countedAll: false));
+
+        Assert.Equal(
+            "2 archived conversations are not shown.",
+            ConversationsView.Hidden(2, showingArchived: false, withOpenWork: 0, countedAll: false));
+    }
+
+    [Fact]
     public void The_hidden_line_is_absent_when_nothing_is_hidden()
     {
         Assert.Equal(string.Empty, ConversationsView.Hidden(0, showingArchived: false));

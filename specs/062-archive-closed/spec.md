@@ -18,12 +18,17 @@ archived. One with work still open is never archived, nor one already archived. 
 
 - FR-001: *Archive all closed* archives every conversation the broker lists that holds no open exchange and is not
   archived, whether or not it has ended.
-- FR-002: The broker is asked, not the page, so work that opened since the page was drawn keeps its conversation listed.
+- FR-002: The broker is asked, not the page, so work that opened before it answered keeps its conversation listed. Work
+  that opens between that answer and the conversation's own archive is filed with it, and FR-005 shows it.
 - FR-003: At most 500 at a time, reading every page of the list, as before.
-- FR-004: docs/operating.md says what the button files and that a quiet conversation can take new work, which still
-  reaches the Inbox.
+- FR-004: docs/operating.md says what the button files, in the whole project whatever the filter, and that a quiet
+  conversation can take new work.
+- FR-005 (the person chose A1): the line saying how many archived conversations are not shown also says how many hold
+  work still open: "11 archived conversations are not shown, 2 with work still open." It reads at most ten pages of the
+  list, and says "at least" when it stopped before seeing every archived one.
 
 ## Accepted cost
 
-A quiet conversation can take new work after it is archived, and a message does not bring it back to the list. The work
-still reaches the person's Inbox and the bell, and the list keeps the count of archived conversations with *Show them*.
+A quiet conversation can take new work after it is archived, and a message does not bring it back to the list. Work that
+involves the person reaches their Inbox and the bell. Work between two agents reaches neither, so FR-005 counts it on the
+list, beside *Show them*.

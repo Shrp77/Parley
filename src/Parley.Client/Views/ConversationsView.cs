@@ -117,23 +117,38 @@ public static class ConversationsView
     /// <summary>What the list says under the rows, about what it is not showing.</summary>
     /// <param name="archivedOmitted">How many archived conversations were left out.</param>
     /// <param name="showingArchived">Whether the toggle is on.</param>
+    /// <param name="withOpenWork">How many of those hold work still open, as far as they were counted.</param>
+    /// <param name="countedAll">Whether every archived one was counted, so <paramref name="withOpenWork"/> is exact.</param>
     /// <returns>The line, or empty when there is nothing to say.</returns>
     /// <remarks>
     /// <b>Always present when anything is hidden.</b> Archiving does not stop a conversation
     /// receiving messages, and an operator's decision not to un-archive on a message (SPEC.md
     /// §10.2) is only safe because this line exists: without it, a busy conversation somebody filed
-    /// away last month is invisible with nothing saying so.
+    /// away last month is invisible with nothing saying so. Work between two agents in an archived
+    /// conversation reaches nobody's Inbox but theirs, so the line also says how many hold work still open.
     /// </remarks>
-    public static string Hidden(int archivedOmitted, bool showingArchived)
+    public static string Hidden(int archivedOmitted, bool showingArchived, int withOpenWork = 0, bool countedAll = true)
     {
         if (showingArchived || archivedOmitted <= 0)
         {
             return string.Empty;
         }
 
-        return archivedOmitted == 1
-            ? "1 archived conversation is not shown."
-            : $"{archivedOmitted} archived conversations are not shown.";
+        if (withOpenWork <= 0)
+        {
+            return archivedOmitted == 1
+                ? "1 archived conversation is not shown."
+                : $"{archivedOmitted} archived conversations are not shown.";
+        }
+
+        if (archivedOmitted == 1)
+        {
+            return "1 archived conversation is not shown, and it has work still open.";
+        }
+
+        var atLeast = countedAll ? string.Empty : "at least ";
+
+        return $"{archivedOmitted} archived conversations are not shown, {atLeast}{withOpenWork} with work still open.";
     }
 
     /// <summary>Describes the highlighted conversation.</summary>
