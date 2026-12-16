@@ -13,7 +13,7 @@
 
 ## Requirement Completeness
 
-- [ ] No [NEEDS CLARIFICATION] markers remain (FR-009, put to the owner in exchange #251)
+- [x] No [NEEDS CLARIFICATION] markers remain (FR-009 answered in exchange #251)
 - [x] Requirements are testable and unambiguous
 - [x] Success criteria are measurable
 - [x] Success criteria are technology-agnostic (no implementation details)

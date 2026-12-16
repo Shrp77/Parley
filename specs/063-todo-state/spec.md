@@ -1,4 +1,4 @@
-# Feature Specification: To-do state on the to-do entry
+# Feature Specification: To-do state on the to-do entry, and Close
 
 **Feature Branch**: `063-todo-state`
 **Created**: 2026-12-16
@@ -50,23 +50,23 @@ entries as before, the to-do entry shows Done and the time, and the agent's next
 ### User Story 2 - Closing a to-do without action (Priority: P2)
 
 An agent hands the person a step they decide not to take, for example "Approve the staging deployment" after the plan
-changed. Beside Mark done there is a second button, Won't do. One press ends the to-do with the existing `closed`
-outcome. The to-do entry shows "Won't do · 16 Dec 14:42". No new entry is added. The agent is told as for any close.
+changed. Beside Mark done there is a second button, Close. One press ends the to-do with the existing `closed`
+outcome. The to-do entry shows "Closed · 16 Dec 14:42". No new entry is added. The agent is told as for any close.
 
 **Why this priority**: Today the person cannot end a to-do they will not do, so it waits on them forever, or they answer
 it in words.
 
-**Independent Test**: Press Won't do on a to-do in the web console, in its Inbox and in the terminal. The exchange ends
-`closed`, the entry shows Won't do and the time, no new entry is added, and the agent receives the broker's `closed`
+**Independent Test**: Press Close on a to-do in the web console, in its Inbox and in the terminal. The exchange ends
+`closed`, the entry shows Closed and the time, no new entry is added, and the agent receives the broker's `closed`
 Result.
 
 **Acceptance Scenarios**:
 
-1. **Given** an open to-do, **When** the person presses Won't do, **Then** the to-do ends `closed` without words, and the
+1. **Given** an open to-do, **When** the person presses Close, **Then** the to-do ends `closed` without words, and the
    conversation stays open.
-2. **Given** a to-do closed with Won't do, **When** the conversation is shown, **Then** the to-do entry shows "Won't do"
+2. **Given** a to-do closed with Close, **When** the conversation is shown, **Then** the to-do entry shows "Closed"
    and the time, and neither the broker's `closed` Result nor anything else is added as an entry.
-3. **Given** Won't do and Mark done side by side, **When** the person reads them before pressing, **Then** each says
+3. **Given** Close and Mark done side by side, **When** the person reads them before pressing, **Then** each says
    plainly what it sends and that the agent is told.
 
 ---
@@ -91,7 +91,7 @@ exchange, end each. Only the to-do's ending is folded.
 ### Edge Cases
 
 - **The conversation is closed while a to-do is open.** The broker ends the to-do `closed`. The to-do entry shows
-  "Closed with the conversation" and the time, folded like Won't do.
+  "Closed with the conversation" and the time, folded like Close.
 - **The agent settles the to-do as its own question** (SPEC.md §5.6). The agent's message stays an entry, since it is
   something said. The to-do entry shows "Settled" and the time.
 - **The to-do was moved to another conversation** (SPEC.md §5.0). Its state shows where the to-do now is.
@@ -99,35 +99,34 @@ exchange, end each. Only the to-do's ending is folded.
   and the time it closed. If the to-do's own text was pruned, the entry shows what is left today, plus the state.
 - **Two surfaces end the same to-do at once.** The first wins, as today; the second is told it was already ended, and its
   view then shows the state the first applied.
-- **The person presses Won't do on their last open item in a conversation with a close poll waiting on them.** See FR-009.
+- **The person presses Close on their last open item in a conversation with a close poll waiting on them.** See FR-009.
 
 ## Requirements *(mandatory)*
 
 ### Functional Requirements
 
 - **FR-001**: Every surface that shows a conversation's entries (web console conversation page, terminal transcript)
-  MUST show a to-do's state on the to-do entry itself: waiting, Done, Won't do, Closed with the conversation, or Settled,
+  MUST show a to-do's state on the to-do entry itself: waiting, Done, Closed, Closed with the conversation, or Settled,
   with the local date and time the state was applied once it has ended.
 - **FR-002**: Those surfaces MUST NOT show as a separate entry the person's Result sent by Mark done, or the broker's
-  `closed` Result that ends a to-do, whether from Won't do or from closing the conversation.
+  `closed` Result that ends a to-do, whether from Close or from closing the conversation.
 - **FR-003**: A Result on a to-do that carries the person's own words (anything other than Mark done's fixed words)
   MUST still show as its own entry.
 - **FR-004**: The time shown MUST be when the to-do ended, not when it was opened, and MUST follow the surface's existing
   local-time display.
-- **FR-005**: Wherever Mark done is offered (conversation page, Inbox, terminal), Won't do MUST be offered beside it,
+- **FR-005**: Wherever Mark done is offered (conversation page, Inbox, terminal), Close MUST be offered beside it,
   for the same to-dos and under the same conditions.
-- **FR-006**: Won't do MUST end the to-do with the existing close-without-an-answer operation and no reason text, so the
+- **FR-006**: Close MUST end the to-do with the existing close-without-an-answer operation and no reason text, so the
   exchange ends `closed`, the conversation stays open, and the agent receives the broker's `closed` Result as today.
-- **FR-007**: Won't do MUST take one press, like Mark done, and MUST say before it is pressed what it does and that the
+- **FR-007**: Close MUST take one press, like Mark done, and MUST say before it is pressed what it does and that the
   agent is told.
 - **FR-008**: Nothing sent, stored or delivered may change: the agent receives the same messages as today, and reading an
   exchange as a record (`read_exchange`, exports) still shows every message.
-- **FR-009**: Whether Won't do on the last thing the person owes or is owed in a conversation counts as their yes to a
-  close poll waiting on them, as Mark done does: [NEEDS CLARIFICATION: SPEC.md §5.0 grants this to Mark done only. The
-  owner asked for "same behavior, just different outcome", which suggests yes, but that changes §5.0's consensus rule
-  and the broker, not only the surfaces.]
-- **FR-010**: SPEC.md MUST be updated in the same change: §5.3 (how a to-do's ending is shown, and that Won't do is a
-  surface for `close_request`), and §5.0 and §17 question 18 if FR-009 is answered yes.
+- **FR-009**: Close on the last thing the person owes or is owed in a conversation MUST count as their yes to a close
+  poll waiting on them, exactly as Mark done does (SPEC.md §5.0). This holds for the person's close of a to-do only, not
+  for their close of any other Request, and in the same write as the close.
+- **FR-010**: SPEC.md MUST be updated in the same change: §5.3 (how a to-do's ending is shown, and that Close is a
+  surface for `close_request`), §5.0 (FR-009) and §17 question 18.
 
 ### Key Entities
 
@@ -138,7 +137,7 @@ exchange, end each. Only the to-do's ending is folded.
 
 ### Measurable Outcomes
 
-- **SC-001**: Marking a to-do done or Won't do adds 0 entries to the conversation on every surface.
+- **SC-001**: Marking a to-do done or Close adds 0 entries to the conversation on every surface.
 - **SC-002**: The person can tell whether any to-do is finished, and when, from the to-do entry alone, without
   scrolling, in 100% of cases including after retention.
 - **SC-003**: The agent receives the same messages for a to-do as before this feature, checked by comparing its inbox
@@ -149,10 +148,11 @@ exchange, end each. Only the to-do's ending is folded.
 
 - This is a change to how surfaces show things, plus one new button. No new outcome, no wire change, no store migration
   (owner answer 2 rules out a new outcome).
-- Labels: the button is "Won't do"; the ended states are "Done", "Won't do", "Closed with the conversation" and
-  "Settled". The high-fidelity mockups may change the wording; the owner approves them before building.
+- Labels (owner, exchange #251): the button is "Close", not "Won't do"; the ended states are "Done", "Closed", "Closed
+  with the conversation" and "Settled". The terminal key is `t`, since c, w, o, n and d are taken there (owner did not
+  object). Mockups approved 2026-12-16 with that one change.
 - The fold applies to the conversation views. The Inbox's views of what waits on the person already drop a to-do once
   it ends.
 - Agents' records (`read_exchange`, search, export) stay whole, because they are records, not views.
-- Install note: this ships in `src`, so `VersionPrefix` gets a patch bump (no breaking change), or a minor one if FR-009
-  changes the protocol.
+- Install note: this ships in `src`. FR-009 changes a protocol rule (§5.0), so the protocol minor and `VersionPrefix`'s
+  minor are bumped.
