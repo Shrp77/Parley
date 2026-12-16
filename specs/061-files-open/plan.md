@@ -16,7 +16,11 @@ Version 0.70.24 (patch: shipped behaviour changes, nothing breaking). Only `Parl
 4. `Pages/Conversations/Document.cshtml.cs`: `OnThisMachine` is `FolderLimit.FromThisMachine` instead of the broker's
    location, which also drops one broker read per viewer.
 5. CSS: the image viewer is a column, so a tall image never pushes its buttons out of the box.
-6. Docs: SPEC §9.5, docs/operating.md, surfaces/web-console.md.
+6. Docs: SPEC §9.5, docs/operating.md, docs/remote-access.md, docs/security.md, surfaces/web-console.md.
+7. Added in review: `Pages/Conversations/_OpenHere.cshtml` draws Open on this computer in every view of the file viewer,
+   so a file too large to show or one that could not be read can still be opened; the image route answers with
+   `filename*` and the conversation thumbs carry `data-name`, so Download keeps the file's name; both viewer feet hide
+   what is marked `hidden`.
 
 Tests: FilesPageTests (each row's Open and its `data-open`; another device offered nothing and opening nothing),
 PlacedTextInTheConversationTests (the viewer's Open by the browser's machine). Each guard broken on purpose fails its test.

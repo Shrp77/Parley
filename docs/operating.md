@@ -278,7 +278,7 @@ message arrives, it follows. If you are reading earlier and a long message arriv
 where you are and offers a **New message** button.
 
 An image placed in the conversation shows where it was placed, as a thumbnail. Click it to see it
-full size. An image over 20 MiB shows as a tile with its size until you ask for it.
+full size, with Download under it. An image over 20 MiB shows as a tile with its size until you ask for it.
 
 A `.md` or `.txt` file shows as a card with its name, its size and its first line. Tap it to read it
 right there, on any device, without leaving the conversation. A Markdown file is formatted like a

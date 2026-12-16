@@ -32,7 +32,8 @@ Read this before adding or changing a page, a box or a handler in the web consol
   field a form left out would otherwise come from the link. `FormBindingTests` holds it. Two forms post elsewhere:
   - All Agents' Close without answering submits the Inbox's own Close form (`asp-page="/Inbox"`), so the act and its
     words are the Inbox's. It is safe because the Inbox's `For` and `Exchange` are `[FromForm]`, so a link cannot fill them.
-  - The file viewer's Open on this computer (`_Document.cshtml`) submits Files' own Open (`asp-page="/Projects/Files"`),
+  - Open on this computer, in the file viewer (`_OpenHere.cshtml`, drawn by `_Document.cshtml`) and in the image
+    viewer (a hidden form in `_Viewer.cshtml`, shown and aimed by its script), submits Files' own Open (`asp-page="/Projects/Files"`),
     so opening a file has one implementation. Its `file` and `inConversation` are `[FromQuery]` by design, filled by the
     page that draws the form; a link cannot submit it, because the POST needs the antiforgery token, and Open only reads
     a placed file of an allowed kind on this machine. Opened from a Files row, the viewer's script points the form at
