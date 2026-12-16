@@ -605,7 +605,8 @@ timezone, sortable either way.
     is not yet archived, whatever is ticked or filtered: the ones that ended and the ones that have
     only gone quiet. It leaves out every one with work still open when you press it. A quiet one can
     take new work later. Work that involves you reaches your Inbox and the bell; work between two
-    agents does not, so the line under the list counts it, in the web console and in the terminal:
+    agents does not, so the line that counts archived conversations counts it too (above the list in the
+    web console, below it in the terminal):
     "11 archived conversations are not shown, 2 with work still open." When it could not look at
     them all, it says so rather than leave it out. *Show them* in the web console, or *Show archived
     conversations* in the terminal, lists them again without un-archiving them.
