@@ -207,7 +207,7 @@ public sealed class ImagesInTheConversationTests : IDisposable
         Assert.Contains("#f-MOCKUP.PNG\"", body, StringComparison.Ordinal);
         Assert.Contains("loading=\"lazy\"", body, StringComparison.Ordinal);
 
-        // The viewer's Download names the file by its placed name; the image route answers inline with none (feature 061).
+        // The viewer's Download names the file by its placed name; the image route names it too, by the broker's name (feature 061).
         Assert.Matches(new System.Text.RegularExpressions.Regex("<a class=\"thumb\"[^>]*data-name=\"mockup.png\"", System.Text.RegularExpressions.RegexOptions.None, TimeSpan.FromSeconds(1)), body);
 
         // Listing reads no image's bytes: thumbnails are fetched by the browser, one at a time, as they come into view. A

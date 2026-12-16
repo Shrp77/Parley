@@ -194,8 +194,8 @@ shown no folders at all, and can add no repository, until you save the setting a
 valid JSON, for example), Settings can't save it either: open `settings.json` in a text editor and
 fix it, or ask for help.
 
-An SSH tunnel counts as being at the computer when your browser opens it as `localhost` or
-`127.0.0.1`, because then it arrives the same way. Anything you open by your Tailscale name counts
+An SSH tunnel counts as being at the computer when your browser opens it as `localhost`,
+`127.0.0.1` or `[::1]`, because then it arrives the same way. Anything you open by your Tailscale name counts
 as another device, however it is passed on.
 
 ## If it doesn't work
@@ -213,7 +213,7 @@ as another device, however it is passed on.
 
 ## Keep it private
 
-- **Anyone who can open your name can do anything you can do in the console.** The console has no
+- **Anyone who can open your name can do almost anything you can do in the console.** Opening a file or a folder on the Parley computer, and widening what the folder dialog shows, are kept to the computer itself. The console has no
   password of its own. Who can reach it is up to your tailnet. If you share your tailnet with
   other people, use Tailscale's access controls so only your own devices can reach the Parley
   computer.
