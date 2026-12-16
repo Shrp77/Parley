@@ -49,7 +49,8 @@ Read this before adding or changing a page, a box or a handler in the web consol
 ## Placed files
 
 - A placed image is served to a browser to be shown only by the console's Media
-  page, and as a download only inside a placed Markdown file's zip (`/Conversations/Document`), each after its leading
+  page (the viewer's Download saves that same response), and as a download inside a placed Markdown file's zip
+  (`/Conversations/Document`), each after its leading
   bytes are checked (SPEC.md §9.5); `read_shared_file` reads a file as the person and records nothing.
 - A placed `.md` or `.txt` opens where it is placed, in the console's viewer (the owner, exchanges #117, #118, #121):
   drawn as a message is, never served as a document, up to 1 MiB; a `.md`'s bare-name references to images placed in
