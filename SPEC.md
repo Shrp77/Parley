@@ -990,7 +990,7 @@ exchange the Result closes and in the same transaction: an ordinary Request, owe
   person owes or is owed there, done or closed, is their yes to it (§5.0), so the conversation then closes as it would
   had they voted.
 - **The person ends it with one press, Mark done or Close, on every surface where a to-do is offered.** Mark done sends a
-  Result of their own: outcome `done`, the words `Done.`. Close is `close_request` (§10.2), with no reason: the
+  Result of their own: outcome `done`, with the words `Done.` or none. Close is `close_request` (§10.2), with no reason: the
   to-do ends `closed` and both sides get the broker's `closed` Result. Each button says what it sends before the person
   presses it, and that on the last thing they owe or are owed there it also agrees to close a conversation whose poll
   waits on them (§5.0). The person may answer in words instead or ask back, as for any Request to them, and the agent may

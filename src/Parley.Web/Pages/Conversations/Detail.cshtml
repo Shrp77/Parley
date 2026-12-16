@@ -337,7 +337,7 @@ else
 <form method="post" id="mark-done" asp-page-handler="MarkDone" asp-route-project="@Model.Project" asp-route-id="@Model.Id" hidden>
     <input type="hidden" name="Finishing" id="finishing" value="" />
 </form>
-@* Submitted by Close on a to-do, which sits in the followed region too (exchange #251). *@
+@* Submitted by Close on a to-do, which sits in the followed region too (exchange 251). *@
 <form method="post" id="close-todo" asp-page-handler="CloseTodo" asp-route-project="@Model.Project" asp-route-id="@Model.Id" hidden>
     <input type="hidden" name="Finishing" id="closing" value="" />
 </form>

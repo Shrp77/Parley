@@ -298,40 +298,12 @@ internal sealed partial class Shell
         });
     }
 
-    /// <summary>Closes one to-do without an answer, after reading again that it is still one waiting on the person.</summary>
-    /// <param name="project">The project it is in.</param>
-    /// <param name="exchange">The to-do's exchange.</param>
-    /// <param name="cancellationToken">Cancels the close.</param>
-    /// <returns>What happened, in a sentence.</returns>
-    /// <remarks>
-    /// The broker's <c>close_request</c> would close any open Request the person is party to, so the same fresh check Mark
-    /// done makes comes first: a stale list or a number that means something else by now closes nothing.
-    /// </remarks>
-    private async Task<string> CloseTodoAsync(ProjectSettings project, long exchange, CancellationToken cancellationToken)
-    {
-        if (Seats?.Held(project.Name.Value) is not { } projectHeld)
-        {
-            return "Closing it acts as you, and you are not seated in this project.";
-        }
-
-        var owed = await OwedNowAsync(project, projectHeld.Seat.Name, cancellationToken).ConfigureAwait(false);
-
-        if (RefusalToCloseTodo(owed, exchange) is { } refused)
-        {
-            return refused;
-        }
-
-        return await ClosingARequest
-            .CloseTodoAsync(new BrokerClient(_directory.ClientFor(project)), projectHeld, exchange, cancellationToken)
-            .ConfigureAwait(false);
-    }
-
     /// <summary>Why a to-do must not be closed, judged from what the person owes as just read.</summary>
     /// <param name="owed">What waits on the person, read from the project's broker now, or why it could not be read.</param>
     /// <param name="exchange">The exchange the person chose.</param>
     /// <returns>The sentence the person is told, or null when it is still a to-do waiting on them.</returns>
     /// <remarks>The web's words, so both surfaces refuse alike.</remarks>
-    internal static string? RefusalToCloseTodo(ProjectRead<IReadOnlyList<Delivered>> owed, long exchange)
+    private static string? RefusalToCloseTodo(ProjectRead<IReadOnlyList<Delivered>> owed, long exchange)
     {
         ArgumentNullException.ThrowIfNull(owed);
 

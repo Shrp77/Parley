@@ -369,7 +369,7 @@ public sealed class DetailModel(BrokerDirectory directory, SeatBook seats, Parle
     [BindProperty, FromForm]
     public long Finishing { get; set; }
 
-    /// <summary>Sends the Done Result, with Mark done's words, on one agent's Request waiting on the person (SPEC.md §5.3).</summary>
+    /// <summary>Sends the Done Result, with no words, on one agent's Request waiting on the person (SPEC.md §5.3).</summary>
     /// <returns>The page, saying what happened.</returns>
     /// <remarks>
     /// <b>Mark as done, not Close without answering</b> (owner, exchanges #133 and #144): the person did what was asked, and
@@ -395,9 +395,8 @@ public sealed class DetailModel(BrokerDirectory directory, SeatBook seats, Parle
             return Page();
         }
 
-        // The words every surface's Mark done sends and shows beside the button, ResultTodos.DoneWords (SPEC.md §5.3).
         var answered = await new SeatVoice(directory.AgentsFor(project), hold.Seat)
-            .MarkDoneAsync(hold, Finishing, token)
+            .ResultAsync(hold, Finishing, [(PayloadShape.WholeRequest, string.Empty, SeatVoice.MayGoWithoutWords)], token)
             .ConfigureAwait(false);
 
         Sent = [("Done", answered.Says)];

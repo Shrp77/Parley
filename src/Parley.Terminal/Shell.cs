@@ -5908,6 +5908,34 @@ internal sealed partial class Shell : Window
         });
     }
 
+    /// <summary>Closes one to-do without an answer, after reading again that it is still one waiting on the person.</summary>
+    /// <param name="project">The project it is in.</param>
+    /// <param name="exchange">The to-do's exchange.</param>
+    /// <param name="cancellationToken">Cancels the close.</param>
+    /// <returns>What happened, in a sentence.</returns>
+    /// <remarks>
+    /// Here, beside <see cref="CloseRequest"/>, because only the shell builds an operator client. The broker's <c>close_request</c> would close any open Request the person is party to, so the same fresh check Mark
+    /// done makes comes first: a stale list or a number that means something else by now closes nothing.
+    /// </remarks>
+    private async Task<string> CloseTodoAsync(ProjectSettings project, long exchange, CancellationToken cancellationToken)
+    {
+        if (Seats?.Held(project.Name.Value) is not { } projectHeld)
+        {
+            return "Closing it acts as you, and you are not seated in this project.";
+        }
+
+        var owed = await OwedNowAsync(project, projectHeld.Seat.Name, cancellationToken).ConfigureAwait(false);
+
+        if (RefusalToCloseTodo(owed, exchange) is { } refused)
+        {
+            return refused;
+        }
+
+        return await ClosingARequest
+            .CloseTodoAsync(new BrokerClient(_directory.ClientFor(project)), projectHeld, exchange, cancellationToken)
+            .ConfigureAwait(false);
+    }
+
     /// <summary>Reads one conversation and draws it.</summary>
     /// <param name="project">The project it belongs to.</param>
     /// <param name="conversationId">Which conversation.</param>

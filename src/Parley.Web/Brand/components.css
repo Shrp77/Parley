@@ -1814,7 +1814,7 @@ form.dropping { outline: 2px dashed var(--accent); outline-offset: -4px; }
 .reply-line .todo-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.6rem; margin: 0; }
 .reply-line .todo-acts > strong { margin-right: 0.3rem; }
 
-/* A to-do waiting on the person (spec 063, exchange #251): Mark done the stronger, Close beside it, then what each sends. */
+/* A to-do waiting on the person (spec 063, exchange 251): Mark done the stronger, Close beside it, then what each sends. */
 .todo-open { margin: 0.6rem 0 0; }
 @media (max-width: 37.5rem) { .todo-open .todo-acts > strong { flex-basis: 100%; } }
 .todo-open button.tonal, .todo-open button.quiet { min-height: 2.25rem; padding: 0 1rem 0 0.8rem; gap: 0.4rem; }
