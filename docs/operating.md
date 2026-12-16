@@ -267,7 +267,7 @@ that is gone, the page says so instead.
 
 **Ask which are still open** sends each agent that has questions waiting on you one request per
 conversation, listing them. The agent can then say which ones a later message already answered.
-Only the agent closes its own questions. Your to-dos are not included: you mark those done yourself.
+Only the agent closes its own questions. Your to-dos are not included: you mark those done or close them yourself.
 
 While the agents think about it, each item they were asked about says *Asked if still open*. The ones
 they close leave the list. The ones still open say *Still open*, and the Reply column links to what

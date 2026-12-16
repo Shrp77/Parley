@@ -109,8 +109,9 @@ exchange, end each. Only the to-do's ending is folded.
 ### Functional Requirements
 
 - **FR-001**: Every surface that shows a conversation's entries (web console conversation page, terminal transcript)
-  MUST show a to-do's state on the to-do entry itself: waiting, Done, Closed, Closed with the conversation, or Settled,
-  with the local date and time the state was applied once it has ended.
+  MUST show, on the to-do entry itself, how a to-do ended: Done, Closed, Closed with the conversation, or Settled (or
+  how the person's worded answer came out), with the local date and time it ended. While it waits, the web page shows
+  "Waiting on you" with its buttons; the terminal shows the to-do line, and its keys.
 - **FR-002**: Those surfaces MUST NOT show as a separate entry the person's Result sent by Mark done, or the broker's
   `closed` Result that ends a to-do, whether from Close or from closing the conversation.
 - **FR-003**: A Result on a to-do that carries the person's own words (anything other than Mark done's fixed words)

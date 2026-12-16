@@ -34,7 +34,7 @@ only with a Request (Close writes no words); nothing times out.
 - **Payloads are inert.** What folds is decided from the broker's record: the exchange's group (`todo-N`, written only by
   the broker), its outcome, the `parley:broker` responder (only the broker can write it, §9.3), and the person seat as
   sender. The only words read are the person's own Result's words, compared with Mark done's fixed words, and the broker's
-  own fixed sentence for a closed request. A peer's words are never read.
+  own fixed sentences for a closed request and for a reason the person gave (`ClosedWords`). A peer's words are never read.
 - **Terseness, network bind, credentials, store ownership**: not touched.
 
 Gate: passes. No violation to justify.
@@ -53,36 +53,47 @@ Computed from a `ConversationExport`:
   - `Closed`: **Closed** when the broker's message says the person closed this request, otherwise **Closed with the
     conversation**. The broker's sentence moves to a Core constant, `ClosedWords.Request`, which the store writes and the
     rule reads. A pruned message reads as **Closed**.
-  - `Settled`: **Settled**, with `SettledBy`.
+  - `Settled`: **Settled**, with `SettledBy` and the agent that handed it over (`Agent`).
   - `Blocked`: **Blocked** (unreachable today; drawn honestly if it ever happens).
   - The time is `ClosedUtc`.
 - `bool Folds(Message, ConversationExport)`. True for a Result on a closed to-do that is either:
   - from the person seat, with one outcome, `done`, and words that are empty or `ResultTodos.DoneWords` (Mark done on the
     web sends none; the terminal and Inbox send `Done.`); or
-  - from responder `parley:broker` (the `closed` notices, one to each side).
+  - from responder `parley:broker` (the `closed` notices, one to each side), unless it carries the reason the person
+    gave (`ClosedWords.Reason`): those are their words.
 
-  A Result with the person's own words is never folded (FR-003).
+  A Result with the person's own words is never folded (FR-003). Nothing folds once retention has taken the to-do's
+  Request; what is left is drawn.
+- `bool CarriesState(Message, ConversationExport)`. The message the state is drawn on: the to-do's Request, or the first
+  of its messages left once retention has taken that.
 - `string Line(TodoEnding, TimeZoneInfo?)`. For example "Done · 16 Dec 14:40" or "Settled in exchange #7 · 16 Dec 15:20",
   in the format `ReadLine` already uses.
 
 ### 2. Web console
 
-- `DetailModel`: `EndingOf(exchangeId)`, `Folded(turn)` (every message of the turn folds), `IsTodo(exchangeId)`.
+- `DetailModel`: `EndingOf(message)` (through `CarriesState`), `Folded(turn)` (every message of the turn folds),
+  `IsTodo(exchangeId)`, `IsOpenTodo(exchangeId)`.
   `ThreadSize` counts unfolded messages only. `OnPostCloseTodoAsync` closes through the person's operator client, as the
   Inbox's Close does, refusing anything that is not an open to-do waiting on the person.
 - `_Conversation.cshtml`: a folded turn is skipped. A to-do's entry draws its ending as a pill where the buttons were,
   and is not ghosted. On an open to-do, Close sits beside Mark done with the approved note. Mark done stays on other
   agents' Requests as today, without Close (spec: to-dos only).
-- `Detail.cshtml`: a hidden `close-todo` form outside the followed region, and a click handler like Mark done's.
-- `Inbox.cshtml(.cs)`: Close beside Mark done on a to-do row, through the Inbox's own close handler, allowed on a to-do.
+- `Detail.cshtml`: a hidden `close-todo` form outside the followed region, and a click handler like Mark done's. Each
+  hidden form posts `Pressed` (its own handler's name), and each handler refuses a post that is not its own, because the
+  address picks the handler and a link can carry one; the script also removes any `handler` key, in any case, before
+  setting its own.
+- `Inbox.cshtml(.cs)`: Close beside Mark done on a to-do row, through a new `OnPostCloseTodoAsync` with Mark done's check
+  of what is owed.
 - `components.css`: `.todo-state` pill (Done in the tertiary container; the others neutral), from the mockup.
 
 ### 3. Terminal
 
 - `Reading.Lines(export)` lays out only the messages that do not fold, and adds the ending line beneath the to-do line.
   The text export (`Transcript.Write`) stays whole: it is a record.
-- `ClosingATodo`, beside `MarkingDone`, with key **Alt+t** ("Close a to-do"): in the transcript (pick among the to-dos
-  waiting) and in the Inbox window (the selected row). It goes through `client.CloseRequestAsync`. Declared in the key
+- Close a to-do, in `MarkingDone.cs` beside Mark done (`CloseTodo`, `RefusalToCloseTodo`), with key **Alt+t**: in the
+  transcript (pick among the to-dos waiting) and in the Inbox window (the selected row). It goes through
+  `ClosingARequest.CloseTodoAsync` and `client.CloseRequestAsync`, from `Shell.CloseTodoAsync`, since only Shell.cs makes
+  clients. Declared in the key
   tables (`ShellCommands`, `InboxWindow`), so the key probes cover it.
 
 ### 4. Broker
@@ -90,6 +101,8 @@ Computed from a `ConversationExport`:
 - `ConversationRepository.CloseRequestAsync`: after closing, when the exchange is a to-do, it runs the same "last to-do is
   the person's yes" step the Result path runs, in the same write. That step moves from `Broker` into
   `ConversationRepository.AgreeOnTheLastTodoAsync`, so both paths share one implementation.
+- `OperatorsService.CloseRequest` then asks again any participant the poll now waits on only for its vote, as the Result
+  path does; that wake moves to `BrokerRuntime.WakeSilentVotersAsync`, shared by both.
 
 ### 5. Documents and version
 
@@ -116,6 +129,7 @@ src/Parley.Store/ConversationRepository.cs
 src/Parley.Broker/Broker.cs
 src/Parley.Web/Pages/Conversations/{Detail.cshtml,Detail.cshtml.cs,_Conversation.cshtml}
 src/Parley.Web/Pages/{Inbox.cshtml,Inbox.cshtml.cs}, src/Parley.Web/Brand/components.css
-src/Parley.Terminal/{ClosingATodo.cs (new),ShellCommands.cs,InboxWindow.cs,Shell.cs}
+src/Parley.Server/{AgentsService.cs,OperatorsService.cs,BrokerRuntime.cs}
+src/Parley.Terminal/{MarkingDone.cs,ClosingARequest.cs,ShellCommands.cs,InboxWindow.cs,Shell.cs}
 SPEC.md, surfaces/broker.md, CLAUDE.md, Directory.Build.props
 ```

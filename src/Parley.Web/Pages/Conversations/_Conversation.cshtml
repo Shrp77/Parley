@@ -198,7 +198,7 @@ else
                         @* How a to-do ended, and when, where its buttons were (SPEC.md §5.3, exchange #251). *@
                         var endedAt = TimeZoneInfo.ConvertTime(ending.AtUtc, TimeZoneInfo.Local);
                         <p class="todo-state@(ending.Kind == Parley.Client.Rendering.TodoEndKind.Done ? " done" : null)"
-                           title="@Parley.Client.Rendering.TodoEndings.Label(ending) on @endedAt.ToString("dddd, d MMMM yyyy 'at' HH:mm", System.Globalization.CultureInfo.InvariantCulture). The agent was told.">
+                           title="@Parley.Client.Rendering.TodoEndings.Label(ending) on @endedAt.ToString("dddd, d MMMM yyyy 'at' HH:mm", System.Globalization.CultureInfo.InvariantCulture).@(ending.Kind == Parley.Client.Rendering.TodoEndKind.Settled ? null : " The agent was told.")">
                             <svg class="svgi" viewBox="0 -960 960 960" width="18" height="18" aria-hidden="true" focusable="false"><path fill="currentColor" d="@Parley.Web.TodoIcons.For(ending.Kind)" /></svg>
                             <span>@Parley.Client.Rendering.TodoEndings.Label(ending)</span>
                             <span class="when">· @endedAt.ToString("d MMM HH:mm", System.Globalization.CultureInfo.InvariantCulture)</span>

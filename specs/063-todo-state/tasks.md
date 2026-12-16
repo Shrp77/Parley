@@ -12,7 +12,7 @@
 - [x] T007 Store/broker tests: last to-do Close votes yes and concludes; another open item, no vote; non-to-do, no vote
 
 ## Phase 3: Web (US1, US2)
-- [x] T008 DetailModel: EndingOf, Folded, IsTodo, ThreadSize without folded, OnPostCloseTodoAsync
+- [x] T008 DetailModel: EndingOf, Folded, IsTodo, ThreadSize without folded, OnPostCloseTodoAsync, Pressed
 - [x] T009 _Conversation: skip folded turns, pill, Close beside Mark done on to-dos, no ghost on to-dos
 - [x] T010 Detail.cshtml: close-todo form and click handler
 - [x] T011 Inbox: Close beside Mark done on to-do rows
@@ -21,7 +21,7 @@
 
 ## Phase 4: Terminal (US1, US2)
 - [x] T014 Reading.Lines(export): skip folded, ending line under the to-do line
-- [x] T015 ClosingATodo with Alt+t in the transcript and the Inbox window
+- [x] T015 Close a to-do (MarkingDone.cs, Shell.cs, ClosingARequest.cs) with Alt+t in the transcript and the Inbox window
 - [x] T016 Terminal tests: transcript fold, Alt+t declared and live only with a to-do waiting
 
 ## Phase 5: Finish

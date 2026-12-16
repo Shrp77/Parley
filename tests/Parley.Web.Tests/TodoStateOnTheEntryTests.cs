@@ -117,6 +117,10 @@ public sealed class TodoStateOnTheEntryTests
         // Each button says what it sends before it is pressed, and that the last one can vote yes (SPEC.md §5.0).
         Assert.Contains(System.Net.WebUtility.HtmlEncode(ResultTodos.AgreesToClose), page, StringComparison.Ordinal);
         Assert.Contains("id=\"close-todo\"", page, StringComparison.Ordinal);
+
+        // Each form says which button it is; a handler refuses any other (see the next test).
+        Assert.Contains("name=\"Pressed\" value=\"MarkDone\"", page, StringComparison.Ordinal);
+        Assert.Contains("name=\"Pressed\" value=\"CloseTodo\"", page, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -127,5 +131,6 @@ public sealed class TodoStateOnTheEntryTests
 
         Assert.DoesNotContain("\"&handler=", page, StringComparison.Ordinal);
         Assert.Contains("searchParams.set(\"handler\"", page, StringComparison.Ordinal);
+        Assert.Contains("key.toLowerCase() === \"handler\"", page, StringComparison.Ordinal);
     }
 }
