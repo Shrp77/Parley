@@ -285,8 +285,8 @@ right there, on any device, without leaving the conversation. A Markdown file is
 message, and shows the images it names that were placed in the same conversation. A text file shows
 with line numbers. Each has **Copy text** (where the browser keeps the clipboard from a page opened
 by its plain `http` address, it selects the words for you to copy) and **Download**; a Markdown file with images also offers
-**Download with images (.zip)**. In a browser on the computer that runs the console, opened at `localhost` or
-`127.0.0.1`, **Open on this computer** opens the file in its own app there; from a phone, a tablet or another computer,
+**Download with images (.zip)**. In a browser on the computer that runs the console, opened at `localhost`,
+`127.0.0.1` or `[::1]`, **Open on this computer** opens the file in its own app there; from a phone, a tablet or another computer,
 or by the computer's Tailscale name, it is not offered (see
 [Choose which folders your phone can see](remote-access.md#7-choose-which-folders-your-phone-can-see)). A file over 1 MiB is not shown: its card says so and
 offers the download. A Markdown file over 64,000 characters, one with very many lines holding `|` (they could make
@@ -794,8 +794,9 @@ on disk. `parley files problems` lists them, `--all` includes the dismissed ones
 The terminal and the console both list the files, with who placed how much. You can place a file,
 open a file to read it, open its folder, remove files, or remove every file. Removing every file asks you to
 type the project's name. In the web console, Open shows the file in your browser, on whatever device you are using,
-with Download to save it there. From a browser on the computer that runs the console, opened at `localhost` or
-`127.0.0.1`, it also offers Open on this
+with Download to save it there (an image the console will not show, too large or not the image its name says, offers no
+Download and says so). From a browser on the computer that runs the console, opened at `localhost`, `127.0.0.1` or
+`[::1]`, it also offers Open on this
 computer, which opens the file in its usual app there, and the side menu offers Open the folder; from a phone, a tablet
 or another computer, or by the computer's Tailscale name, neither is offered, because they would open on a screen you
 are not at (a browser reaching the console through an SSH tunnel counts as that computer, and opens there). Only `.md`, `.txt` and image files are ever opened. On the broker's own

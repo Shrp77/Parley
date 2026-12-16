@@ -294,6 +294,7 @@ public sealed class DocumentModel(BrokerDirectory directory) : PageModel
         }
 
         var token = HttpContext.RequestAborted;
+        OnThisMachine = FolderLimit.FromThisMachine(HttpContext);
         var listed = await BrokerDirectory.ReadAsync(() => Placements.EveryAsync(target.Broker, Id!, token)).ConfigureAwait(false);
 
         if (!listed.Reachable)
@@ -340,8 +341,6 @@ public sealed class DocumentModel(BrokerDirectory directory) : PageModel
                     ?? "The broker would not read that file.";
             }
         }
-
-        OnThisMachine = FolderLimit.FromThisMachine(HttpContext);
 
         return true;
     }
