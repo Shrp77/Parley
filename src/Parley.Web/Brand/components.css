@@ -2055,6 +2055,7 @@ details.dgrid-row[open] > summary, details.dgrid-row[open] > summary:hover {
 .viewer-foot form { margin: 0; padding: 0; border: 0; background: none; }
 .viewer-foot .button, .viewer-foot button { min-height: 2.5rem; display: inline-flex; align-items: center; gap: 0.5rem; }
 @media (pointer: coarse) { .viewer-foot .button, .viewer-foot button { min-height: 3rem; } }
+.viewer-foot [hidden] { display: none; }
 ol.points .verdict, .tag, .msgs, .moved-note, .moved-notes li, li.day {
     display: inline-flex;
     align-items: center;
@@ -3498,6 +3499,7 @@ dialog.fv::backdrop { background: var(--md-ext-scrim); }
 .fv-gap { flex: 1 1 auto; }
 .fv-foot button, .fv-foot .button { display: inline-flex; align-items: center; gap: 0.5rem; }
 .fv-foot .button { text-decoration: none; }
+.fv-foot [hidden] { display: none; }
 .fv-foot-zip .fv-zip-line {
     flex: 1 0 100%; display: flex; align-items: center; gap: 0.4rem; margin: 0 0 0.1rem;
     font: var(--md-sys-typescale-body-small); color: var(--md-sys-color-on-surface-variant); justify-content: flex-end;

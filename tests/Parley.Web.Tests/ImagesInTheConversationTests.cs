@@ -335,6 +335,27 @@ public sealed class PlacementsInTheTranscriptTests
         Assert.True(hides >= 0 && keeps > hides, $"the day-keeping statement is not live in run()'s loop (hides at {hides}, keeps at {keeps})");
     }
 
+    [Fact]
+    public void The_viewer_foot_hides_what_the_script_hides()
+    {
+        // The viewer's Download is hidden when an image will not show, but the foot's own rule sets its buttons to
+        // inline-flex, which beats the browser's [hidden] rule, so it stayed on screen pointing at the refusal. Checked in
+        // a headless browser (2026-12-16: without the line Download kept display flex; with it, none); held here by the
+        // line itself, which must come after the rule it overrides, since both weigh the same.
+        var css = File.ReadAllText(Path.Combine(Root(), "src", "Parley.Web", "Brand", "components.css"));
+        var shows = css.IndexOf(".viewer-foot .button, .viewer-foot button { min-height: 2.5rem; display: inline-flex;", StringComparison.Ordinal);
+        var hides = css.IndexOf(".viewer-foot [hidden] { display: none; }", StringComparison.Ordinal);
+
+        Assert.True(shows >= 0 && hides > shows, $"the viewer foot's [hidden] rule is missing or before the rule it overrides (shows at {shows}, hides at {hides})");
+
+        // The file viewer's foot has the same shape: Copy text is hidden until the script can copy, so without a page
+        // script it must stay hidden.
+        var fileShows = css.IndexOf(".fv-foot button, .fv-foot .button { display: inline-flex;", StringComparison.Ordinal);
+        var fileHides = css.IndexOf(".fv-foot [hidden] { display: none; }", StringComparison.Ordinal);
+
+        Assert.True(fileShows >= 0 && fileHides > fileShows, $"the file viewer foot's [hidden] rule is missing or before the rule it overrides (shows at {fileShows}, hides at {fileHides})");
+    }
+
     private static string Root()
     {
         var directory = AppContext.BaseDirectory;
