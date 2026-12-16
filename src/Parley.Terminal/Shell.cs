@@ -724,6 +724,9 @@ internal sealed partial class Shell : Window
     private SortBy _sort = SortBy.Activity;
     private bool _showArchived;
     private int _archivedOmitted;
+
+    /// <summary>What is known of the work open in the archived conversations not shown; kept, like the count, when a read fails.</summary>
+    private ArchivedWork? _archivedWork = new(0, CountedAll: true);
     private readonly Lock _chain = new();
 
     /// <summary>Guards the view tree, which two threads can reach.</summary>
@@ -4711,6 +4714,12 @@ internal sealed partial class Shell : Window
                 .ConfigureAwait(false))
             .ConfigureAwait(false);
 
+        // Work two agents start in an archived conversation reaches nobody's Inbox but theirs, so the line that counts
+        // the archived ones says how many hold work, counted as the web console counts it.
+        var archivedWork = conversations.Value is { ArchivedOmitted: > 0 } hiding && !_showArchived
+            ? await ArchivedWork.CountAsync(client, null, hiding.ArchivedOmitted, cancellationToken).ConfigureAwait(false)
+            : new ArchivedWork(0, CountedAll: true);
+
         // Who merges this project's roadmap checks, marked on its row (SPEC.md §5.7); unread, nobody is marked.
         var coordinator = await BrokerDirectory.ReadAsync(async () =>
             await client.CoordinatorAsync(cancellationToken).ConfigureAwait(false)).ConfigureAwait(false);
@@ -4772,6 +4781,7 @@ internal sealed partial class Shell : Window
         if (conversations.Value is { } page)
         {
             _archivedOmitted = page.ArchivedOmitted;
+            _archivedWork = archivedWork;
         }
 
         Agents.Coordinator = coordinator.Value;
@@ -4782,7 +4792,8 @@ internal sealed partial class Shell : Window
             conversations.Problem,
             _archivedOmitted,
             _showArchived,
-            ConversationsOf);
+            ConversationsOf,
+            _archivedWork);
 
         // **A project read never clears a conversation that is open.** Enter and Escape start this read off the work
         // queue, so on a slow broker it can land after the person has opened a conversation; clearing then left the

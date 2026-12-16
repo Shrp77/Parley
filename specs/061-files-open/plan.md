@@ -1,6 +1,6 @@
 # Plan: Files' Open shows the file in the browser (061)
 
-Version 0.70.24 (patch: shipped behaviour changes, nothing breaking). Only `Parley.Web` changes.
+Version 0.70.28 (patch: shipped behaviour changes, nothing breaking). Only `Parley.Web` changes.
 
 1. `Pages/Projects/Files.cshtml`: each row's Open is a link. A `.md` or `.txt` file: the Document page, `data-body` its body,
    as a conversation's tile. An image: the image route (large when past the inline limit), `data-full`, `data-name`,
