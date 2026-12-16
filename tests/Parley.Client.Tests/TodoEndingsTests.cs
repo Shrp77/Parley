@@ -128,6 +128,39 @@ public sealed class TodoEndingsTests
     }
 
     [Fact]
+    public void Nothing_folds_once_retention_has_taken_the_todos_request()
+    {
+        // The state sits on the Request; with that gone, folding the Result would leave no trace of the to-do at all.
+        foreach (var export in new[]
+        {
+            Export(ExchangeOutcome.Complete, [PersonsResult("done", ResultTodos.DoneWords)]),
+            Export(ExchangeOutcome.Closed, BrokerClosed(ClosedWords.Request)),
+        })
+        {
+            var pruned = export with { Messages = [.. export.Messages.Skip(1)] };
+
+            Assert.All(pruned.Messages, message => Assert.False(TodoEndings.Folds(message, pruned)));
+            Assert.NotEmpty(Reading.Lines(pruned, TimeZoneInfo.Utc));
+        }
+    }
+
+    [Fact]
+    public void A_result_on_a_todo_still_open_folds_nothing()
+    {
+        var export = Export(null, [PersonsResult("done", ResultTodos.DoneWords)]);
+
+        Assert.False(TodoEndings.Folds(export.Messages[1], export));
+    }
+
+    [Fact]
+    public void Only_the_done_outcome_folds_even_with_no_words()
+    {
+        var export = Export(ExchangeOutcome.Complete, [PersonsResult("answered", string.Empty)]);
+
+        Assert.False(TodoEndings.Folds(export.Messages[1], export));
+    }
+
+    [Fact]
     public void An_open_todo_and_any_other_exchange_have_no_ending_and_fold_nothing()
     {
         var open = Export(null, []);

@@ -112,7 +112,7 @@ public static class TodoEndings
     /// </returns>
     /// <remarks>
     /// A Result carrying any other words of the person's is drawn, as every answer is: those words are something said, not a
-    /// state (FR-003).
+    /// state (FR-003). Nothing folds once retention has taken the to-do's Request, because the state has no entry to sit on.
     /// </remarks>
     public static bool Folds(Message message, ConversationExport export)
     {
@@ -122,7 +122,9 @@ public static class TodoEndings
         if (message.Type != MessageType.Result
             || export.Exchanges.FirstOrDefault(e => e.ExchangeId == message.ExchangeId) is not { } snapshot
             || !ResultTodos.IsTodo(snapshot.RequestGroup)
-            || snapshot.State == ExchangeState.Open)
+            || snapshot.State == ExchangeState.Open
+            // The state is drawn on the to-do's own Request; once retention has taken that, what is left is all that shows.
+            || !export.Messages.Any(m => m.ExchangeId == message.ExchangeId && m.Type == MessageType.Request))
         {
             return false;
         }
