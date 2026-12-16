@@ -154,5 +154,5 @@ exchange, end each. Only the to-do's ending is folded.
 - The fold applies to the conversation views. The Inbox's views of what waits on the person already drop a to-do once
   it ends.
 - Agents' records (`read_exchange`, search, export) stay whole, because they are records, not views.
-- Install note: this ships in `src`. FR-009 changes a protocol rule (§5.0), so the protocol minor and `VersionPrefix`'s
-  minor are bumped.
+- Install note: this ships in `src`. FR-009 changes a broker rule (§5.0) but nothing on the wire, so the protocol stays
+  0.26 and `VersionPrefix` takes a patch bump.

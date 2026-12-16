@@ -337,6 +337,10 @@ else
 <form method="post" id="mark-done" asp-page-handler="MarkDone" asp-route-project="@Model.Project" asp-route-id="@Model.Id" hidden>
     <input type="hidden" name="Finishing" id="finishing" value="" />
 </form>
+@* Submitted by Close on a to-do, which sits in the followed region too (exchange #251). *@
+<form method="post" id="close-todo" asp-page-handler="CloseTodo" asp-route-project="@Model.Project" asp-route-id="@Model.Id" hidden>
+    <input type="hidden" name="Finishing" id="closing" value="" />
+</form>
 </div>
 </div>
 
@@ -1297,6 +1301,20 @@ else
                 document.getElementById("finishing").value = done.getAttribute("data-exchange");
                 done.disabled = true;
                 marker.submit();
+            });
+
+            document.addEventListener("click", function (e) {
+                var close = e.target.closest ? e.target.closest("button.close-todo") : null;
+
+                if (!close) { return; }
+
+                var closer = document.getElementById("close-todo");
+
+                // As Mark done: back to the address this page was opened at, so an embedded page stays embedded.
+                closer.action = location.pathname + location.search + "&handler=CloseTodo";
+                document.getElementById("closing").value = close.getAttribute("data-exchange");
+                close.disabled = true;
+                closer.submit();
             });
 
             document.addEventListener("click", function (e) {

@@ -27,7 +27,8 @@ only with a Request (Close writes no words); nothing times out.
 
 - **I. The specification is the product.** SPEC.md changes first in the same change: §5.0 (Close on the last to-do is
   the person's yes), §5.3 (how a to-do's end is shown; Close is the surface for `close_request` on a to-do), §10.2's
-  `close_request` row, and §17 question 18. Protocol 0.26 → 0.27, because §5.0's consensus rule changes.
+  `close_request` row, and §17 question 18. The protocol stays 0.26: §18 moves it only for a change a second
+  implementation could observe on the wire, and nothing on the wire changes.
 - **II. No agent has authority over another.** Unchanged: Close is the person's operator act, which they already hold.
   The vote is the person's own, recorded as theirs.
 - **Payloads are inert.** What folds is decided from the broker's record: the exchange's group (`todo-N`, written only by
@@ -92,8 +93,8 @@ Computed from a `ConversationExport`:
 
 ### 5. Documents and version
 
-SPEC.md as above. `surfaces/broker.md` (to-dos bullet), CLAUDE.md State line (protocol 0.27), `VersionPrefix`
-0.70.25 → 0.71.0.
+SPEC.md as above. `surfaces/broker.md` (to-dos bullet), CLAUDE.md State line, `VersionPrefix`
+0.70.25 → 0.70.26 (not breaking).
 
 ## Testing
 

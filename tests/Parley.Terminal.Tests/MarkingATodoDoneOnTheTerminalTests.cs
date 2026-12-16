@@ -69,6 +69,72 @@ public sealed class MarkingATodoDoneOnTheTerminalTests
         Assert.DoesNotContain(seated.Shell.Actions(), a => a.Label == Shell.MarkDoneTitle);
     }
 
+    private static async Task AssertClosedAsync(Seated seated, long todo)
+    {
+        var export = await seated.Operators.ExportAsync(Seated.Conversation, Ct);
+
+        Assert.Equal(ExchangeOutcome.Closed, export.Exchanges.Single(e => e.ExchangeId == todo).Outcome);
+        Assert.All(
+            export.Messages.Where(m => m.ExchangeId == todo && m.Type == MessageType.Result),
+            notice => Assert.Equal(Responder.Broker, notice.ResponderModel));
+    }
+
+    [Fact]
+    public async Task The_transcript_key_closes_the_todo_picked_and_the_transcript_says_so_on_the_todo()
+    {
+        // Close beside Mark done (exchange #251): one press, no words, and no entry below the to-do for it.
+        var (seated, todo) = await HandedATodoAsync();
+        await using var _ = seated;
+
+        Assert.Contains(seated.Shell.Actions(), a => a.Label == Shell.CloseTodoTitle);
+
+        seated.Focus<TranscriptRegion>();
+        await seated.Session.PressThenSettleAsync(new Key(Shell.CloseTodoKey).WithAlt, () => seated.Shell.Settled);
+
+        var list = (ChoiceDialog)seated.Session.Find(Shell.CloseTodoTitle);
+
+        Assert.Contains(ResultTodos.AgreesToClose, list.Described, StringComparison.Ordinal);
+
+        seated.Session.Row(list.Choices, "Merge orders PR #9");
+        list.Choices.InvokeCommand(Command.Accept);
+        await seated.Shell.Settled;
+
+        await AssertClosedAsync(seated, todo);
+        Assert.Empty(seated.Shell.TodosWaiting);
+        Assert.DoesNotContain(seated.Shell.Actions(), a => a.Label == Shell.CloseTodoTitle);
+
+        // The transcript as laid out: the state under the to-do, and no entry for the broker's notice.
+        var written = seated.Shell.Transcript.Written;
+        Assert.Contains("Closed · ", written, StringComparison.Ordinal);
+        Assert.DoesNotContain(Parley.Core.ClosedWords.Request, written, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task The_inbox_key_closes_a_todo_row_and_is_not_live_on_a_question()
+    {
+        var (seated, todo) = await HandedATodoAsync();
+        await using var _ = seated;
+
+        seated.Focus<RoomRegion>();
+        await seated.Session.PressThenSettleAsync(new Key(Shell.InboxKey).WithAlt, () => seated.Shell.Settled);
+
+        var inbox = Assert.IsType<InboxWindow>(seated.Shell.InboxShown);
+        var lines = inbox.Shown.ToList();
+
+        // The fixture's question offers no Close: its Alt+t does nothing.
+        inbox.Select(lines.FindIndex(line => line.Contains(Seated.Orders.Value, StringComparison.Ordinal) && !line.Contains("to do", StringComparison.Ordinal)));
+        inbox.NewKeyDownEvent(new Key(Shell.CloseTodoKey).WithAlt);
+        await seated.Shell.Settled;
+        Assert.Single(seated.Shell.TodosWaiting);
+
+        inbox.Select(lines.FindIndex(line => line.Contains("Merge orders PR #9", StringComparison.Ordinal)));
+        inbox.NewKeyDownEvent(new Key(Shell.CloseTodoKey).WithAlt);
+        await seated.Shell.Settled;
+
+        await AssertClosedAsync(seated, todo);
+        Assert.Empty(seated.Shell.TodosWaiting);
+    }
+
     [Fact]
     public async Task The_inbox_says_a_row_is_a_todo_and_its_key_marks_it_done()
     {

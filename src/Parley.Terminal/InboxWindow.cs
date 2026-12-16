@@ -1,4 +1,4 @@
-using System.Collections.ObjectModel;
+﻿using System.Collections.ObjectModel;
 using System.Globalization;
 using Parley.Client.Rendering;
 using Parley.Client.Seating;
@@ -41,8 +41,8 @@ internal sealed class InboxWindow : TableDialog<InboxWindow>, IKeyTable<InboxWin
 
     private readonly ListView _list = Lists.Filling();
 
-    /// <summary>The rows under the list that say what marking a to-do done sends and agrees to.</summary>
-    private const int HintRows = 4;
+    /// <summary>The rows under the list that say what marking a to-do done or closing it sends and agrees to.</summary>
+    private const int HintRows = 5;
 
     internal InboxWindow(string project, InboxReading reading)
     {
@@ -71,12 +71,12 @@ internal sealed class InboxWindow : TableDialog<InboxWindow>, IKeyTable<InboxWin
             }
         };
 
-        // Alt+d sends at once, with no list to describe it, so what it sends and what it agrees to are said here, before the
+        // Alt+d and Alt+t act at once, with no list to describe them, so what each sends and agrees to is said here, before the
         // press: on the last thing the person owes there it is their yes to a vote to close (SPEC.md §5.0). The vote comes
         // first and the whole fits its rows at sixty columns, so a narrow terminal cuts nothing a person must read.
         var hint = new Plain
         {
-            Text = $"{ResultTodos.AgreesToCloseShort} {Table.Label(MarkDoneTitle)}",
+            Text = $"{ResultTodos.AgreesToCloseShort} {Table.Label(MarkDoneTitle)} {Table.Label(CloseTodoTitle)}",
             X = 0,
             Y = Pos.AnchorEnd(HintRows),
             Width = Dim.Fill(),
@@ -97,8 +97,14 @@ internal sealed class InboxWindow : TableDialog<InboxWindow>, IKeyTable<InboxWin
     /// <summary>Raised with the to-do row the person marks done.</summary>
     internal event EventHandler<InboxRow>? MarkingDone;
 
+    /// <summary>Raised with the to-do row the person closes without an answer (exchange #251).</summary>
+    internal event EventHandler<InboxRow>? ClosingTodo;
+
     /// <summary>The mark-done command's name here, saying what it sends, since there is no list to say it.</summary>
     internal static readonly string MarkDoneTitle = $"Mark this to-do done (sends “{ResultTodos.DoneWords}”)";
+
+    /// <summary>The Close command's name here, saying what it does, since there is no list to say it.</summary>
+    internal const string CloseTodoTitle = "Close this to-do without an answer";
 
     /// <summary>Every line this dialog shows.</summary>
     internal IReadOnlyList<string> Shown => _lines;
@@ -202,6 +208,18 @@ internal sealed class InboxWindow : TableDialog<InboxWindow>, IKeyTable<InboxWin
                     if (dialog.Selected is { CanMarkDone: true } row)
                     {
                         dialog.MarkingDone?.Invoke(dialog, row);
+                    }
+                }),
+                dialog => dialog.Selected is { CanMarkDone: true }),
+            new(
+                KeyContext.InboxDialog,
+                Shell.CloseTodoKey,
+                CloseTodoTitle,
+                KeyCommand.Doing<InboxWindow>(dialog =>
+                {
+                    if (dialog.Selected is { CanMarkDone: true } row)
+                    {
+                        dialog.ClosingTodo?.Invoke(dialog, row);
                     }
                 }),
                 dialog => dialog.Selected is { CanMarkDone: true }),

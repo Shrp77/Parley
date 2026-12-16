@@ -1811,6 +1811,32 @@ form.dropping { outline: 2px dashed var(--accent); outline-offset: -4px; }
 .recipients li.subgroup > details > ul { margin-left: 0.3rem; padding-left: 0.5rem; gap: 0.35rem; }
 .recipients .msgs { grid-column: -1; grid-row: 1 / span 2; font-size: 0.72rem; font-weight: 600; color: var(--ink-soft); background: var(--page); border: 1px solid var(--rule); border-radius: 999px; padding: 0 0.5rem; min-width: 1.4rem; text-align: center; }
 .reply-line { margin: 0.5rem 0 0; }
+.reply-line .todo-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.6rem; margin: 0; }
+.reply-line .todo-acts > strong { margin-right: 0.3rem; }
+
+/* A to-do waiting on the person (spec 063, exchange #251): Mark done the stronger, Close beside it, then what each sends. */
+.todo-open { margin: 0.6rem 0 0; }
+@media (max-width: 37.5rem) { .todo-open .todo-acts > strong { flex-basis: 100%; } }
+.todo-open button.tonal, .todo-open button.quiet { min-height: 2.25rem; padding: 0 1rem 0 0.8rem; gap: 0.4rem; }
+.todo-open button.tonal { --md-btn-container: var(--md-sys-color-tertiary-container); --md-btn-content: var(--md-sys-color-on-tertiary-container); }
+.todo-open button.close-todo { --md-btn-content: var(--md-sys-color-on-surface-variant); --md-btn-outline: var(--md-sys-color-outline-variant); }
+.todo-open .composer-note { margin: 0.5rem 0 0; font: var(--md-sys-typescale-body-small); color: var(--md-sys-color-on-surface-variant); max-width: 46rem; }
+.todo-open .composer-note b { font-weight: 600; color: var(--md-sys-color-on-surface); }
+
+/* How a to-do ended, on its own entry where its buttons were: done in the to-do's tertiary family, any other end neutral. */
+.todo-state {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    margin: 0.6rem 0 0;
+    padding: 0.25rem 0.85rem 0.25rem 0.6rem;
+    border-radius: var(--md-sys-shape-corner-small);
+    font: var(--md-sys-typescale-label-large);
+    background: var(--md-sys-color-surface-container-high);
+    color: var(--md-sys-color-on-surface-variant);
+}
+.todo-state .when { font-weight: 400; }
+.todo-state.done { background: var(--md-sys-color-tertiary-container); color: var(--md-sys-color-on-tertiary-container); }
 .reply-to { cursor: pointer; border-radius: 999px; padding: 0.25rem 0.9rem; font-size: 0.85rem; font-weight: 600; color: var(--ink); background: none; border: 1px solid var(--accent); }
 .composer-replying { display: flex; align-items: center; gap: 0.8rem; margin: 0.4rem 0; padding: 0.4rem 0.8rem; border-left: 3px solid var(--accent); background: var(--quiet-wash); }
 .composer-replying[hidden] { display: none; }
@@ -3017,6 +3043,9 @@ form.mark-done {
 }
 form.mark-done .todo-origin { flex: 1 1 100%; margin: 0; }
 form.mark-done .composer-note { margin: 0; color: inherit; opacity: 0.85; }
+form.mark-done .composer-note b { font-weight: 600; }
+form.mark-done .todo-buttons { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+form.mark-done button.close-todo { --md-btn-content: var(--md-sys-color-on-tertiary-container); --md-btn-outline: color-mix(in srgb, var(--md-sys-color-on-tertiary-container) 45%, transparent); }
 .todo-or { margin: 0.75rem 0 0.25rem; font: var(--md-sys-typescale-label-large); color: var(--md-sys-color-on-surface-variant); }
 
 /* The Inbox's one reply box (owner, exchanges 130 and 133): the box, then Add files on the left and the two sends on the

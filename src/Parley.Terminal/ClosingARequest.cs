@@ -90,6 +90,42 @@ internal static class ClosingARequest
         return Task.CompletedTask;
     }
 
+    /// <summary>Closes one to-do without an answer, with no reason: the terminal's Close (SPEC.md §5.3, exchange #251).</summary>
+    /// <param name="client">The operator's client for the to-do's project.</param>
+    /// <param name="hold">The person's seat, which stops holding it once it is closed.</param>
+    /// <param name="exchange">The to-do's exchange, already checked to be a to-do still waiting on the person.</param>
+    /// <param name="cancellationToken">Cancels the close.</param>
+    /// <returns>What happened, in a sentence.</returns>
+    /// <remarks>
+    /// One press like Mark done, so no reason is asked: the press is the person's choice not to do it, and the broker's own
+    /// sentence tells the agent. Here because every <c>CloseRequestAsync</c> of this surface is.
+    /// </remarks>
+    internal static async Task<string> CloseTodoAsync(
+        BrokerClient client,
+        SeatHold hold,
+        long exchange,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(client);
+        ArgumentNullException.ThrowIfNull(hold);
+
+        var outcome = await BrokerDirectory.ReadAsync(
+            async () => await client.CloseRequestAsync(exchange, null, cancellationToken).ConfigureAwait(false))
+            .ConfigureAwait(false);
+
+        if (!outcome.Reachable)
+        {
+            return outcome.Problem!;
+        }
+
+        if (outcome.Value)
+        {
+            hold.Forget(exchange);
+        }
+
+        return outcome.Value ? "Closed, and the agent is told." : "That to-do is not open, so nothing changed.";
+    }
+
     /// <summary>Closes it and says what happened.</summary>
     private static async Task CloseAsync(
         BrokerClient client,
