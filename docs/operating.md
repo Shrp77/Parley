@@ -791,7 +791,10 @@ on disk. `parley files problems` lists them, `--all` includes the dismissed ones
 
 The terminal and the console both list the files, with who placed how much. You can place a file,
 open a file to read it, open its folder, remove files, or remove every file. Removing every file asks you to
-type the project's name. Only `.md`, `.txt` and image files are ever opened. On the broker's own
+type the project's name. In the web console, Open shows the file in your browser, on whatever device you are using,
+with Download to save it there. From a browser on the computer that runs the console, it also offers Open on this
+computer, which opens the file in its usual app there, and the side menu offers Open the folder; from a phone, a tablet
+or another computer, neither is offered, because they would open on a screen you are not at. Only `.md`, `.txt` and image files are ever opened. On the broker's own
 machine the terminal, the web console and `parley files open` open the placed file itself. When the broker is on another machine, they read
 the file through the broker, check it against its hash, and open a copy kept in your own application-data folder (never the shared temp folder), replacing anything there that is not that file;
 since a placed file never changes, the copy is the same file. An image is opened only when its

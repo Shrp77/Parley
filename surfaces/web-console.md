@@ -35,7 +35,9 @@ Read this before adding or changing a page, a box or a handler in the web consol
   - The file viewer's Open on this computer (`_Document.cshtml`) submits Files' own Open (`asp-page="/Projects/Files"`),
     so opening a file has one implementation. Its `file` and `inConversation` are `[FromQuery]` by design, filled by the
     page that draws the form; a link cannot submit it, because the POST needs the antiforgery token, and Open only reads
-    a placed file of an allowed kind on this machine.
+    a placed file of an allowed kind on this machine. Opened from a Files row, the viewer's script points the form at
+    that row's `data-open`, the same handler with the page's own filter and page token, so Files keeps its place. Open and
+    Folder serve only a browser on this machine (`FolderLimit.FromThisMachine`), and are not drawn anywhere else.
 - A page's own script posts through `window.parleyPost` (`_Layout.cshtml`), never `fetch` with a form: a page stays open
   across an update of the console, and that call renews a refused form token once before it says the send failed.
 - Another device browses only what Settings allows (exchange 119): the console's folder dialog, a folder searched for

@@ -97,6 +97,15 @@ public sealed class FilesModel(BrokerDirectory directory) : PageModel
     /// <summary>What happened, once something has.</summary>
     public string? Outcome { get; private set; }
 
+    /// <summary>
+    /// Whether the browser is on the machine this console runs on, the only place opening a file or a folder shows it.
+    /// </summary>
+    public bool OnThisMachine => FolderLimit.FromThisMachine(HttpContext);
+
+    /// <summary>What opening a file or a folder says to a browser anywhere else, where it would open on a screen nobody is at.</summary>
+    public const string OpensOnlyHere =
+        "Nothing was opened: opening shows it on the computer that runs this console, so it works only from a browser there.";
+
     /// <summary>Why the page could not be read, if it could not.</summary>
     public string? Problem { get; private set; }
 
@@ -301,13 +310,22 @@ public sealed class FilesModel(BrokerDirectory directory) : PageModel
     /// <remarks>
     /// From the query by choice: each file's button carries its own file in its action, so one form serves every row.
     /// Opening changes nothing and opens only a kind of file that can be placed, that the broker holds, and a POST still needs
-    /// the page's antiforgery token.
+    /// the page's antiforgery token. Only a browser on this machine is served: anywhere else the file would open on a
+    /// screen the person is not at, so the Open buttons are not drawn there and a post from there opens nothing.
     /// </remarks>
     public async Task<IActionResult> OnPostOpenAsync([FromQuery] string? file, [FromQuery] string? inConversation)
     {
         if (directory.Find(Project) is not { } project)
         {
             return RedirectToPage("/Index");
+        }
+
+        if (!OnThisMachine)
+        {
+            Outcome = OpensOnlyHere;
+            await LoadAsync(project).ConfigureAwait(false);
+
+            return Page();
         }
 
         var broker = new BrokerClient(directory.ClientFor(project));
@@ -344,6 +362,14 @@ public sealed class FilesModel(BrokerDirectory directory) : PageModel
         if (directory.Find(Project) is not { } project)
         {
             return RedirectToPage("/Index");
+        }
+
+        if (!OnThisMachine)
+        {
+            Outcome = OpensOnlyHere;
+            await LoadAsync(project).ConfigureAwait(false);
+
+            return Page();
         }
 
         var broker = new BrokerClient(directory.ClientFor(project));

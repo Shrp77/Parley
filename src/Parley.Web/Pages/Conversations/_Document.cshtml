@@ -106,8 +106,9 @@ else
         <span class="fv-gap"></span>
         @if (Model.OnThisMachine)
         {
-            @* The Files page's own Open, which launches the file on this machine. Offered only when the broker says the file is
-               here, so a person at another machine's browser is never offered what would open on a screen they are not at. *@
+            @* The Files page's own Open, which launches the file on the machine this console runs on. Offered only to a browser
+               on that machine, so a person at a phone or another computer is never offered what would open on a screen they
+               are not at; the viewer's script points it back at the Files page as shown when a Files row opened it. *@
             <form method="post" asp-page="/Projects/Files" asp-page-handler="Open" asp-route-project="@Model.Project"
                   asp-route-file="@name" asp-route-inConversation="@conversation" target="_top" class="fv-open-form">
                 <button type="submit" class="quiet fv-open"><svg class="svgi" viewBox="0 -960 960 960" width="20" height="20" aria-hidden="true" focusable="false"><path fill="currentColor" d="@FileIcons.Open" /></svg>Open on this computer</button>

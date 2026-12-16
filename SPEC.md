@@ -3681,8 +3681,10 @@ reorder a line becomes a space, one for one. An image the Markdown names by a ba
 (above), and one larger than is shown without being asked for is a link to show it, not counted and not zipped; anything else it names, an address of any scheme, a path with a folder or a name the conversation does not
 hold, is shown as a note and never fetched. A download, of the file alone or as a zip with the images it shows, is an
 attachment, typed as text or a zip, with content sniffing off and the same policy as an image; each image in a zip is
-read the same way and checked as an image is, and a zip holds at most 256 MiB. A surface on the broker's machine may
-also open the file there, as its files view does. What remains: a person who downloads a file and opens it in another
+read the same way and checked as an image is, and a zip holds at most 256 MiB. A surface may also open the file on the
+machine it runs on, as its files view does; the web console offers that only to a browser on its own machine, because
+the file opens there and nowhere else, and shows a file from its files view in the same viewer as from its conversation.
+What remains: a person who downloads a file and opens it in another
 program meets whatever that program does with it.
 
 **A placement is renamed rather than refused for its characters.** The broker replaces each character

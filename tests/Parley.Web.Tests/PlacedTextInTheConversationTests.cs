@@ -294,15 +294,18 @@ public sealed class PlacedTextInTheConversationTests : IDisposable
     }
 
     [Fact]
-    public async Task Open_on_this_computer_is_offered_only_when_the_file_is_on_this_machine()
+    public async Task Open_on_this_computer_is_offered_only_to_a_browser_on_this_machine()
     {
+        // Feature 061: it opens on the console's machine, so it is offered where the browser is there, wherever the broker is.
+        using var away = _console.CreateClient();
+        away.DefaultRequestHeaders.Add("X-Forwarded-For", "100.64.0.7");
+
+        var there = await away.GetStringAsync(Document("notes.md", Notes, "Body"), Ct);
+
+        Assert.DoesNotContain("Open on this computer", there, StringComparison.Ordinal);
+        Assert.Contains("Download", there, StringComparison.Ordinal);
+
         using var client = _console.CreateClient();
-
-        var away = await client.GetStringAsync(Document("notes.md", Notes, "Body"), Ct);
-
-        Assert.DoesNotContain("Open on this computer", away, StringComparison.Ordinal);
-
-        _console.Broker.Where = _ => new Wire.FileLocationReply { Ok = true, Machine = MachineName.Current, Path = Path.GetTempPath() };
 
         var here = await client.GetStringAsync(Document("notes.md", Notes, "Body"), Ct);
 
