@@ -8,5 +8,5 @@
 - [X] T006 `WorkPicture.Outside`, the graph's notice and its footer, with tests.
 - [X] T007 `newest()` and the Inbox's label, with tests.
 - [X] T008 Looked at in a browser on desktop, tablet and phone, in both themes, from a test console.
-- [X] T009 SPEC.md, `docs/operating.md`, `surfaces/`, version 0.70.23.
+- [X] T009 SPEC.md, `docs/operating.md`, `surfaces/`, version 0.70.27.
 - [ ] T010 Review gate, smoke, site agent asked.

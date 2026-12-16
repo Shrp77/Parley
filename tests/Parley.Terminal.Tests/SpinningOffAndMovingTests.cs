@@ -2011,6 +2011,29 @@ public sealed class SpinningOffAndMovingTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task The_terminal_says_how_many_archived_conversations_hold_work_still_open()
+    {
+        // Work two agents start in an archived conversation reaches nobody's Inbox but theirs; the terminal's line under
+        // the list counts it, as the web console's does.
+        var (shell, _, _) = await SeatedAsync();
+        using var held = shell;
+
+        var seat = new Broker.Broker(_connection, Parley.Broker.BrokerOptions.Default);
+
+        await seat.StartAsync(shell.Held!.Seat.Name, T0, Ct);
+        Assert.True((await seat.RequestAsync(shell.Held!.Seat.Name, Orders, "model-a", """{"ask":"filed but busy"}""", T0, "filed-busy", Ct)).Succeeded);
+        Assert.True(await Client.ArchiveAsync("filed-busy", Ct));
+
+        await Walking.GoAsync(shell, Viewing.Project);
+        await shell.RefreshAsync(Ct);
+        await shell.Settled;
+
+        var rows = shell.Conversations.List.Source!.ToList().Cast<string>().ToList();
+
+        Assert.Contains("1 archived conversation is not shown, and it has work still open.", rows);
+    }
+
+    [Fact]
     public async Task A_move_to_a_conversation_with_no_link_is_still_somewhere_to_go_and_so_is_a_child()
     {
         var (shell, driving, message) = await SeatedAsync();

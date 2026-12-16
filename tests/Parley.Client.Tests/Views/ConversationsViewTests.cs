@@ -82,18 +82,57 @@ public sealed class ConversationsViewTests
     {
         Assert.Equal(
             "2 archived conversations are not shown.",
-            ConversationsView.Hidden(2, showingArchived: false));
+            ConversationsView.Hidden(2, showingArchived: false, new ArchivedWork(0, CountedAll: true)));
 
         Assert.Equal(
             "1 archived conversation is not shown.",
-            ConversationsView.Hidden(1, showingArchived: false));
+            ConversationsView.Hidden(1, showingArchived: false, new ArchivedWork(0, CountedAll: true)));
+    }
+
+    [Fact]
+    public void The_hidden_line_says_how_many_of_them_hold_work_still_open()
+    {
+        // Work two agents start in a filed conversation reaches nobody's Inbox but theirs: this line is where the person sees it.
+        Assert.Equal(
+            "11 archived conversations are not shown, 2 with work still open.",
+            ConversationsView.Hidden(11, showingArchived: false, new ArchivedWork(2, CountedAll: true)));
+
+        Assert.Equal(
+            "1 archived conversation is not shown, and it has work still open.",
+            ConversationsView.Hidden(1, showingArchived: false, new ArchivedWork(1, CountedAll: true)));
+
+        Assert.Equal(
+            "600 archived conversations are not shown, at least 3 with work still open.",
+            ConversationsView.Hidden(600, showingArchived: false, new ArchivedWork(3, CountedAll: false)));
+
+        // A count raced by a message can come out above what is hidden; the line never says more than is hidden.
+        Assert.Equal(
+            "2 archived conversations are not shown, 2 with work still open.",
+            ConversationsView.Hidden(2, showingArchived: false, new ArchivedWork(3, CountedAll: true)));
+    }
+
+    [Fact]
+    public void The_hidden_line_never_reads_as_none_when_not_every_one_was_checked()
+    {
+        // The bare count means every archived one was seen and none holds work; anything less is said.
+        Assert.Equal(
+            "600 archived conversations are not shown; not all were checked for work still open.",
+            ConversationsView.Hidden(600, showingArchived: false, new ArchivedWork(0, CountedAll: false)));
+
+        Assert.Equal(
+            "2 archived conversations are not shown; they could not be checked for work still open.",
+            ConversationsView.Hidden(2, showingArchived: false, null));
+
+        Assert.Equal(
+            "1 archived conversation is not shown; it could not be checked for work still open.",
+            ConversationsView.Hidden(1, showingArchived: false, null));
     }
 
     [Fact]
     public void The_hidden_line_is_absent_when_nothing_is_hidden()
     {
-        Assert.Equal(string.Empty, ConversationsView.Hidden(0, showingArchived: false));
-        Assert.Equal(string.Empty, ConversationsView.Hidden(4, showingArchived: true));
+        Assert.Equal(string.Empty, ConversationsView.Hidden(0, showingArchived: false, null));
+        Assert.Equal(string.Empty, ConversationsView.Hidden(4, showingArchived: true, null));
     }
 
     [Fact]

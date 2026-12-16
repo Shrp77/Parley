@@ -1,7 +1,7 @@
 # Plan: feature 059
 
 Web console and `Parley.Client` views, and two faults in how the node dates the end of a long turn, which the notice would have
-shown. Version 0.70.23.
+shown. Version 0.70.27.
 
 ## Who is not working
 

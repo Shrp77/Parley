@@ -623,8 +623,15 @@ timezone, sortable either way.
   it.
 - **Several at once**, in the web console's conversation list. Tick the rows you mean, then:
   - *Archive selected* or *Bring back selected*. One click each, because one undoes the other.
-  - *Archive all closed* files every conversation that is closed and not yet archived, whatever
-    is ticked. It never files an open one.
+  - *Archive all closed* files every conversation in the project without a *still open* tag that
+    is not yet archived, whatever is ticked or filtered: the ones that ended and the ones that have
+    only gone quiet. It leaves out every one with work still open when you press it. A quiet one can
+    take new work later. Work that involves you reaches your Inbox and the bell; work between two
+    agents does not, so the line that counts archived conversations counts it too (above the list in the
+    web console, below it in the terminal):
+    "11 archived conversations are not shown, 2 with work still open." When it could not look at
+    them all, it says so rather than leave it out. *Show them* in the web console, or *Show archived
+    conversations* in the terminal, lists them again without un-archiving them.
   - *End selected* closes the ticked conversations for everybody, and that cannot be undone. So it
     opens a page that lists them, asks why, and does nothing until you type `end`. Each
     participant holding open work is told your reason.

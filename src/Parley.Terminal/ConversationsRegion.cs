@@ -96,12 +96,14 @@ internal sealed class ConversationsRegion : FrameView
     /// <param name="archivedOmitted">How many archived conversations were left out.</param>
     /// <param name="showingArchived">Whether the archived ones were asked for.</param>
     /// <param name="only">The agent the list is filtered to, or null when it is not filtered.</param>
+    /// <param name="archivedWork">What is known of the work open in the archived ones; null when it could not be read.</param>
     internal void Show(
         IReadOnlyList<ConversationSummary>? conversations,
         string? problem,
         int archivedOmitted = 0,
         bool showingArchived = false,
-        AgentName? only = null)
+        AgentName? only = null,
+        ArchivedWork? archivedWork = null)
     {
         var keep = Selected?.Id;
 
@@ -113,7 +115,7 @@ internal sealed class ConversationsRegion : FrameView
         // Archiving does not stop a conversation receiving messages, and a message does not
         // un-archive it, so without this line a busy conversation somebody filed away last month is
         // invisible with nothing saying so.
-        var hidden = ConversationsView.Hidden(archivedOmitted, showingArchived);
+        var hidden = ConversationsView.Hidden(archivedOmitted, showingArchived, archivedWork);
 
         var lines = problem is not null
             ? [Safe.Text(problem)]
