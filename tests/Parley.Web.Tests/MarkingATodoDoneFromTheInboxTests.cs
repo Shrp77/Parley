@@ -194,6 +194,27 @@ public sealed partial class MarkingATodoDoneFromTheInboxTests
     }
 
     [Fact]
+    public async Task The_held_up_close_without_answering_closes_no_todo()
+    {
+        // That act says the conversation stays open; closing the last to-do is the person's yes (SPEC.md §5.0), so a post
+        // naming a to-do closes nothing. A question that is not a to-do still closes.
+        foreach (var (group, closes) in new[] { (ResultTodos.GroupFor(RaisedBy), false), ((string?)null, true) })
+        {
+            using var console = Waiting(group);
+            using var client = console.CreateClient();
+
+            var page = await client.GetStringAsync(new Uri("/Inbox", UriKind.Relative), Ct);
+
+            using var form = Done(page);
+            using var response = await client.PostAsync(new Uri("/Inbox?handler=Close", UriKind.Relative), form, Ct);
+            var after = await response.Content.ReadAsStringAsync(Ct);
+
+            Assert.Equal(closes ? 1 : 0, console.Broker.ClosedUnanswered.Count);
+            Assert.Contains(closes ? "Closed, and they have been told." : "That is a to-do, so nothing was closed.", after, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
     public async Task The_conversation_pages_close_closes_a_todo_and_refuses_anything_else()
     {
         foreach (var (group, closes) in new[] { (ResultTodos.GroupFor(RaisedBy), true), ((string?)null, false) })

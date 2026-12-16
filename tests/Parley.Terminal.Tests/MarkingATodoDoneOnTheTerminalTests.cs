@@ -346,6 +346,36 @@ public sealed class MarkingATodoDoneOnTheTerminalTests
     }
 
     [Fact]
+    public async Task Close_a_request_without_answering_refuses_a_todo_from_another_conversation()
+    {
+        // The room is this conversation's and collected mail says nothing of to-dos, so a to-do elsewhere can reach the
+        // list; the fresh read before the close refuses it, so the person's yes is never cast under words that deny it.
+        await using var seated = await Seated.OpenAsync(Ct);
+        var asked = await seated.AsksAsync(seated.Person, Seated.Orders, "fix the rounding", "elsewhere", Ct);
+        var todo = Assert.Single(await seated.ResultsWithTodosAsync(Seated.Orders, asked, ["Merge orders PR #9"], Ct));
+
+        await Walking.GoAsync(seated.Shell, Viewing.Conversation, "elsewhere");
+        await seated.Shell.Settled;
+        await Walking.GoAsync(seated.Shell, Viewing.Conversation, Seated.Conversation);
+        await seated.Shell.Settled;
+
+        await seated.Shell.CloseRequest();
+
+        var list = (ChoiceDialog)seated.Session.Find(ClosingARequest.Title);
+        seated.Session.Row(list.Choices, "Merge orders PR #9");
+        list.Choices.InvokeCommand(Command.Accept);
+
+        var reason = (TextDialog)seated.Session.Find(ClosingARequest.Title);
+        reason.Finish(taken: true);
+        await seated.Shell.Settled;
+
+        Assert.Contains("That is a to-do, so nothing was closed.", seated.Shell.Said, StringComparison.Ordinal);
+
+        var export = await seated.Operators.ExportAsync("elsewhere", Ct);
+        Assert.Equal(ExchangeState.Open, export.Exchanges.Single(e => e.ExchangeId == todo).State);
+    }
+
+    [Fact]
     public async Task Closing_from_a_list_read_in_another_project_closes_nothing_there()
     {
         // CloseRequest drew on the room's list the same way, and is older than to-dos (lens 2).
