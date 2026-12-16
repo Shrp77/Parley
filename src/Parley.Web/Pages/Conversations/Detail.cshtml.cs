@@ -430,7 +430,8 @@ public sealed class DetailModel(BrokerDirectory directory, SeatBook seats, Parle
     /// <para>
     /// <b>A to-do waiting on the person, and nothing else</b> (owner, exchange #251: to-dos only). The broker would close any
     /// open Request the person is party to, so this page checks first, against a fresh read of this conversation, that the
-    /// exchange is an open to-do in it: a post naming anything else closes nothing.
+    /// exchange is an open to-do in it that waits on the person, as the button is drawn only then and the terminal's and
+    /// Inbox's Close check the same: a post naming anything else closes nothing.
     /// </para>
     /// <para>
     /// No reason is sent. The press is the person's choice not to do it, and the agent is told by the broker's own sentence.
@@ -450,7 +451,7 @@ public sealed class DetailModel(BrokerDirectory directory, SeatBook seats, Parle
 
         await OnGetAsync().ConfigureAwait(false);
 
-        if (!IsOpenTodo(Finishing))
+        if (!IsOpenTodo(Finishing) || !WaitingOnYou.Any(on => on.Questions.Any(question => question.Exchange == Finishing)))
         {
             SendProblem = "Nothing was closed: that is not a to-do waiting on you in this conversation.";
 

@@ -403,6 +403,7 @@ public sealed class MarkingATodoDoneOnTheTerminalTests
         await seated.Shell.Settled;
 
         Assert.Contains("That is a to-do, so nothing was closed.", seated.Shell.Said, StringComparison.Ordinal);
+        Assert.Contains("if you asked back on it, the agent answers first.", seated.Shell.Said, StringComparison.Ordinal);
 
         var export = await seated.Operators.ExportAsync("elsewhere", Ct);
         Assert.Equal(ExchangeState.Open, export.Exchanges.Single(e => e.ExchangeId == todo).State);

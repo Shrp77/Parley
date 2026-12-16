@@ -30,9 +30,9 @@ internal static class ClosingARequest
     /// <param name="choices">What is waiting on the person.</param>
     /// <param name="queue">Runs the close off the loop.</param>
     /// <param name="refusal">
-    /// Why the one chosen must not be closed here, read fresh just before it is, or null to close it: any to-do, whoever
-    /// owes its next move, is closed by its own Close, which says it can agree to close the conversation (SPEC.md §5.0,
-    /// exchange #251).
+    /// Why the one chosen must not be closed here, read fresh just before it is, or null to close it: no to-do is closed
+    /// here, whoever owes its next move, since its close can agree to close the conversation (SPEC.md §5.0) and this
+    /// dialog says it stays open. A to-do has its own Close, which says so, while it waits on the person.
     /// </param>
     /// <param name="done">Says what happened.</param>
     /// <returns>When the first dialog has been opened.</returns>
@@ -47,6 +47,7 @@ internal static class ClosingARequest
     {
         ArgumentNullException.ThrowIfNull(app);
         ArgumentNullException.ThrowIfNull(client);
+        ArgumentNullException.ThrowIfNull(refusal);
         ArgumentNullException.ThrowIfNull(hold);
         ArgumentNullException.ThrowIfNull(choices);
         ArgumentNullException.ThrowIfNull(queue);

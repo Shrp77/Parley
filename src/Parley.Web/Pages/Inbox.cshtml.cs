@@ -859,9 +859,14 @@ public sealed class InboxModel(
         {
             Outcome = $"Nothing was closed. {problem}";
         }
-        else if (todo.Value)
+        else if (todo.Value is null)
         {
-            Outcome = "That is a to-do, so nothing was closed. Close it with the Close beside its Mark done.";
+            Outcome = "Nothing was closed: it moved to another conversation as it was read. Look again and choose.";
+        }
+        else if (todo.Value == true)
+        {
+            Outcome = "That is a to-do, so nothing was closed. The Close beside its Mark done closes it while it waits on you; "
+                + "if you asked back on it, the agent answers first.";
         }
         else
         {
