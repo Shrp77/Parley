@@ -752,7 +752,7 @@ public static class WorkNow
     /// The two shapes cannot meet: an identity is 36 characters, longer than a role may be (<see cref="AgentName"/>).
     /// </para>
     /// </remarks>
-    private static string Key(AgentRecord agent) =>
+    internal static string Key(AgentRecord agent) =>
         agent.Identity.Known ? $"{agent.Identity}@{agent.Name.Machine}" : agent.Name.Value;
 
     private static bool Counts(AgentRecord agent) =>

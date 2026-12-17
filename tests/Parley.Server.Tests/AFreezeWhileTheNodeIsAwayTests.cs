@@ -61,6 +61,7 @@ public sealed class AFreezeWhileTheNodeIsAwayTests
 
         Assert.Equal(Agent, stop.Stop.Agent);
         Assert.False(stop.Stop.Restart);
+        Assert.True(stop.Stop.Freeze, "the node takes it for a person's stop, which ends a turn past its time");
     }
 
     [Fact]

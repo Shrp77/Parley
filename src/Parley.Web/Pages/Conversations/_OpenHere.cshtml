@@ -1,0 +1,13 @@
+@model Parley.Web.Pages.Conversations.DocumentModel
+@* The Files page's own Open, which launches the file on the machine this console runs on. Offered only to a browser on that
+   machine (DocumentModel.OnThisMachine), so a person at a phone or another computer is never offered what would open on a
+   screen they are not at; the viewer's script points it back at the Files page as shown when a Files row opened it. Drawn
+   wherever the viewer offers a way out, a file too large to show and one that could not be read included, because opening
+   it in its own app is that way out at the computer. *@
+@if (Model.OnThisMachine && Model.Placement is { } file)
+{
+    <form method="post" asp-page="/Projects/Files" asp-page-handler="Open" asp-route-project="@Model.Project"
+          asp-route-file="@file.Name.Value" asp-route-inConversation="@Model.Id" target="_top" class="fv-open-form">
+        <button type="submit" class="quiet fv-open"><svg class="svgi" viewBox="0 -960 960 960" width="20" height="20" aria-hidden="true" focusable="false"><path fill="currentColor" d="@Parley.Web.FileIcons.Open" /></svg>Open on this computer</button>
+    </form>
+}

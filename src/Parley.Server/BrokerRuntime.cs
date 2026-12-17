@@ -116,6 +116,51 @@ public sealed class BrokerRuntime : IAsyncDisposable
     /// </remarks>
     private readonly ConcurrentDictionary<string, byte> _askedAgain = new(StringComparer.Ordinal);
 
+    /// <summary>Asks again, once a poll, each participant a conversation now waits on for nothing but a vote (§5.0).</summary>
+    /// <param name="conversationId">The conversation that just moved, or <see langword="null"/> for none.</param>
+    /// <param name="cancellationToken">Cancels the read.</param>
+    /// <returns>A task that completes when each has been woken.</returns>
+    /// <remarks>
+    /// Shared by every operation that can close the last work a poll waited behind: an agent's Result, a vote, and the
+    /// person's Close on their last to-do, which is their yes as Mark done is (exchange #251). The bound and its reasons
+    /// are <see cref="TryAskAgain"/>'s.
+    /// </remarks>
+    public async Task WakeSilentVotersAsync(string? conversationId, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrEmpty(conversationId))
+        {
+            return;
+        }
+
+        var silent = await UseConnectionAsync(
+            async (connection, _, ct) => await new ConversationRepository(connection)
+                .GetSilentVotersAsync(conversationId, ct).ConfigureAwait(false),
+            cancellationToken).ConfigureAwait(false);
+
+        foreach (var (voter, polled) in silent)
+        {
+            if (TryAskAgain(conversationId, voter, polled))
+            {
+                await NudgeAsync(voter, cancellationToken).ConfigureAwait(false);
+                _ = RequestAttentionForMail(voter, "a conversation it is in is waiting only on its vote");
+            }
+        }
+    }
+
+    /// <summary>As <see cref="WakeSilentVotersAsync"/>, for the conversation an exchange is in.</summary>
+    /// <param name="exchangeId">The exchange that just closed.</param>
+    /// <param name="cancellationToken">Cancels the read.</param>
+    /// <returns>A task that completes when each has been woken.</returns>
+    public async Task WakeSilentVotersOfAsync(long exchangeId, CancellationToken cancellationToken = default)
+    {
+        var conversation = await UseConnectionAsync(
+            async (connection, _, ct) => await new ExchangeRepository(connection)
+                .GetConversationOfAsync(exchangeId, ct).ConfigureAwait(false),
+            cancellationToken).ConfigureAwait(false);
+
+        await WakeSilentVotersAsync(conversation, cancellationToken).ConfigureAwait(false);
+    }
+
     /// <summary>Claims the one time a silent participant may be asked again in a poll (§5.0).</summary>
     /// <param name="conversationId">The conversation being polled.</param>
     /// <param name="agent">The participant that has not voted.</param>
@@ -476,6 +521,11 @@ public sealed class BrokerRuntime : IAsyncDisposable
     /// <summary>Gets how the store this runtime serves differs from the shape this build expects.</summary>
     /// <value>Empty when it matches, and for an in-memory store, which is made by this build.</value>
     public IReadOnlyList<string> StoreProblems { get; init; } = [];
+
+    /// <summary>Gets or sets what reads the agents this broker's process runs, for every project and broker they work for.</summary>
+    /// <value>Nobody, unless the process hosts a node.</value>
+    /// <remarks>Given by the process, because a runtime serves one project and a node is the process's.</remarks>
+    public Func<IReadOnlyList<HostedAgent>> Hosted { get; set; } = () => [];
 
     /// <summary>Gets where the store was copied before this runtime upgraded it.</summary>
     /// <value><see langword="null"/> when no migration was applied, and for a new or in-memory store.</value>
@@ -967,7 +1017,7 @@ public sealed class BrokerRuntime : IAsyncDisposable
             // the turn it came up for is over. Without this it came up and went on working while every surface said frozen.
             if (_frozen.ContainsKey(registration.Name.Value) && attached.StartedByParley)
             {
-                _ = RequestStop(registration.Name, restart: false, "a person froze it while it was starting");
+                _ = RequestStop(registration.Name, restart: false, "a person froze it while it was starting", freeze: true);
             }
 
             return attached;
@@ -1684,7 +1734,7 @@ public sealed class BrokerRuntime : IAsyncDisposable
                  && _nodes.TryGetValue(machine, out var current)
                  && ReferenceEquals(asked.Node, current)))
         {
-            _ = RequestStop(agent, restart: false, "a person froze it");
+            _ = RequestStop(agent, restart: false, "a person froze it", freeze: true);
         }
 
         TakenBack(agent);
@@ -2438,6 +2488,7 @@ public sealed class BrokerRuntime : IAsyncDisposable
     /// <param name="agent">The agent.</param>
     /// <param name="restart">Whether to start it again once it has stopped.</param>
     /// <param name="because">Why, for the operator's benefit.</param>
+    /// <param name="freeze">Whether it is for a freeze, which waits for the turn however long it runs.</param>
     /// <returns>What became of the asking.</returns>
     /// <remarks>
     /// <para>
@@ -2448,7 +2499,7 @@ public sealed class BrokerRuntime : IAsyncDisposable
     /// so the next work for the agent is asked for afresh rather than being suppressed by a turn the stop is about to end.
     /// </para>
     /// </remarks>
-    public StopOutcome RequestStop(AgentName agent, bool restart, string because)
+    public StopOutcome RequestStop(AgentName agent, bool restart, string because, bool freeze = false)
     {
         if (PersonSeat.Is(agent)
             || Facilitation.Is(agent)
@@ -2481,7 +2532,7 @@ public sealed class BrokerRuntime : IAsyncDisposable
         }
 
         if (!_nodes.TryGetValue(agent.Machine, out var node)
-            || !node.RequestStop(agent, IdentityOf(agent), restart, because))
+            || !node.RequestStop(agent, IdentityOf(agent), restart, because, freeze))
         {
             return StopOutcome.NoNode;
         }

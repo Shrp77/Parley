@@ -66,8 +66,8 @@ web console's **Settings** page, at the foot of the menu on the left (under *Mor
   or not at all. It is kept in `settings.json` as `webUi.folderBrowsing`. From another
   device it can only be narrowed. See
   [Choose which folders your phone can see](remote-access.md#7-choose-which-folders-your-phone-can-see).
-- **The console's theme, colors, density and where a page puts its commands.** These are kept in
-  your browser only.
+- **The console's theme, colors, density, where a page puts its commands and what Enter does in a
+  box you type in.** These are kept in your browser only.
 
 ### Reaching the console by another name
 
@@ -86,7 +86,8 @@ folder:
 }
 ```
 
-Then restart the broker, or the web UI, so the console reads it. When it starts, it says which
+Then restart the broker (`parley broker restart --safe`), or the web UI if you started it yourself, so the
+console reads it. When it starts, it says which
 names it also answers to.
 
 - **Write each name out in full.** A wildcard such as `*.ts.net`, an IP address or a port is left
@@ -126,7 +127,7 @@ so and keeps serving.
 A project you name later gets its broker within seconds, because the process watches for new
 projects. Nothing is reinstalled and nothing restarts.
 
-Every other command is a client of the broker that `parley serve` runs. It connects to the
+Apart from `parley broker`, which starts and stops it, every other command that reads or changes a project is a client of the broker that `parley serve` runs. It connects to the
 project it acts on, or to the address given with `--broker` or `PARLEY_BROKER`, which is where a
 terminal's commands connect. It is never an agent's setting: an agent's projects and their
 addresses are in this machine's Agents registry.

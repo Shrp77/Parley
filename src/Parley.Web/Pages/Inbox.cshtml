@@ -350,8 +350,12 @@
                                             <text>, in <a href="/Conversations/Detail?project=@Uri.EscapeDataString(projectName)&amp;id=@Uri.EscapeDataString(origin)">its conversation</a></text>
                                         }.</span>
                                     </p>
-                                    <button type="submit"><span class="icon" aria-hidden="true">check</span> Mark done</button>
-                                    <p class="composer-note">Sends “@ResultTodos.DoneWords” to @item.Message.From.Role under your name, and closes it. @ResultTodos.AgreesToClose</p>
+                                    @* Close beside it (exchange #251): one press, no words, through close_request. *@
+                                    <div class="todo-buttons">
+                                        <button type="submit"><span class="icon" aria-hidden="true">check</span> Mark done</button>
+                                        <button type="submit" class="quiet close-todo" asp-page-handler="CloseTodo" asp-all-route-data="Model.FilterRoute"><svg class="svgi" viewBox="0 -960 960 960" width="18" height="18" aria-hidden="true" focusable="false"><path fill="currentColor" d="@Parley.Web.TodoIcons.Closed" /></svg> Close</button>
+                                    </div>
+                                    <p class="composer-note"><b>Mark done</b> sends “@ResultTodos.DoneWords” to @item.Message.From.Role under your name, and closes it. <b>Close</b> closes it without an answer, and @item.Message.From.Role is told it was closed. @ResultTodos.AgreesToClose</p>
                                 </form>
                                 <p class="todo-or">Or answer in words</p>
                             }
@@ -392,7 +396,7 @@
                                         Draft: $"{projectName}/reply/{exchange}",
                                         Mentions: Model.MentionsIn(projectName)))" />
                                     <div class="ob-actions">
-                                        <button type="submit" class="tonal ob-ask" asp-page-handler="Clarify" asp-all-route-data="Model.FilterRoute"><span class="ob-idle"><svg class="svgi" viewBox="0 -960 960 960" width="20" height="20" aria-hidden="true" focusable="false"><path fill="currentColor" d="@FileIcons.Reply" /></svg> @(item.OwesReply ? "Reply" : "Ask back")</span><span class="ob-busy" hidden><span class="sending-spin" aria-hidden="true"></span> Sending…</span></button>
+                                        <button type="submit" class="tonal ob-ask" asp-page-handler="Clarify" asp-all-route-data="Model.FilterRoute"><span class="ob-idle"><partial name="_SendMark" /> @(item.OwesReply ? "Reply" : "Ask back")</span><span class="ob-busy" hidden><span class="sending-spin" aria-hidden="true"></span> Sending…</span></button>
                                         @if (item.OwesResult)
                                         {
                                             <span class="ob-close-wrap">
@@ -437,11 +441,11 @@
                                     <ul class="ob-explain">
                                         @if (item.OwesReply)
                                         {
-                                            <li><svg class="svgi" viewBox="0 -960 960 960" width="16" height="16" aria-hidden="true" focusable="false"><path fill="currentColor" d="@FileIcons.Reply" /></svg><span><strong>Reply</strong> sends your words to @who and waits for them. Enter does this.</span></li>
+                                            <li><partial name="_SendMark" /><span><strong>Reply</strong> sends your words to @who and waits for them.<span class="keys-send"> Enter does this.</span><span class="keys-newline"> Shift+Enter or Ctrl+Enter does this.</span></span></li>
                                         }
                                         else
                                         {
-                                            <li><svg class="svgi" viewBox="0 -960 960 960" width="16" height="16" aria-hidden="true" focusable="false"><path fill="currentColor" d="@FileIcons.Reply" /></svg><span><strong>Ask back</strong> keeps this open and waits for @who. Enter does this.</span></li>
+                                            <li><partial name="_SendMark" /><span><strong>Ask back</strong> keeps this open and waits for @who.<span class="keys-send"> Enter does this.</span><span class="keys-newline"> Shift+Enter or Ctrl+Enter does this.</span></span></li>
                                             <li><span class="icon" aria-hidden="true">check</span><span><strong>Answer and close</strong> sends your words as your result and closes this @what. You pick how it ended; Done needs no words.</span></li>
                                         }
                                     </ul>
@@ -605,10 +609,8 @@
                     if (by.name) { data.append(by.name, by.value); }
                 }
 
-                fetch(by.formAction || form.action, { method: "POST", body: data, credentials: "same-origin", cache: "no-store" })
+                window.parleyPost(by.formAction || form.action, data)
                     .then(function (reply) {
-                        if (!reply.ok) { throw new Error(String(reply.status)); }
-
                         if (reply.headers.get("@InboxModel.SentHeader") === "1") {
                             if (window.parleyDraftSent && box) { window.parleyDraftSent(box.getAttribute("data-draft")); }
                             if (window.parleyInboxKeepPlace) { window.parleyInboxKeepPlace(form); }
@@ -620,7 +622,13 @@
                         try { said = decodeURIComponent(reply.headers.get("@InboxModel.OutcomeHeader") || ""); } catch (x) { }
                         unlock(said || "the console did not say why.");
                     })
-                    .catch(function () { unlock("this page could not reach the console."); });
+                    .catch(function (failure) {
+                        unlock(!failure.status
+                            ? "this page could not reach the console."
+                            : failure.status < 500
+                                ? "the console refused this page (" + failure.status + "). Copy your words, reload the page and send them again."
+                                : "the console failed while it took this (" + failure.status + "), so it may have gone. Reload the page to see before you send again.");
+                    });
             });
 
             if (!close || !menu || !select) { return; }

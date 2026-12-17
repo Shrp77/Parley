@@ -649,7 +649,8 @@ public sealed class Broker
 
         if (marksDone)
         {
-            await AgreeOnTheLastTodoAsync(exchange.Id, from, nowUtc, scope.Transaction, cancellationToken).ConfigureAwait(false);
+            await _conversations.AgreeOnTheLastTodoAsync(exchange.Id, from, nowUtc, scope.Transaction, cancellationToken)
+                .ConfigureAwait(false);
         }
 
         // The last answer a roadmap check waited on sends its merge, in this transaction, so the merge needs no console open
@@ -662,48 +663,6 @@ public sealed class Broker
 
         scope.Complete();
         return said;
-    }
-
-    /// <summary>
-    /// Counts the person marking the last to-do in a conversation done as their yes to a poll waiting on them (SPEC.md §5.0,
-    /// §5.3), inside the Result's own transaction.
-    /// </summary>
-    /// <param name="closed">The exchange the Result has just closed.</param>
-    /// <param name="speaker">Who sent it: on a to-do, always the person, the only participant who can close one.</param>
-    /// <param name="nowUtc">The Result's instant, which the vote carries.</param>
-    /// <param name="transaction">The Result's transaction.</param>
-    /// <param name="cancellationToken">Cancels the reads and writes.</param>
-    /// <remarks>
-    /// <para>
-    /// <b>No surface lets a person vote</b>, and a poll begun while a to-do waited on them asks them, so without this the
-    /// conversation stayed open after the to-do was done until the person closed it by hand (owner, 2026-12-01, option b).
-    /// Marking the last thing they owe there done says they have nothing left there, which is what agreeing to close says.
-    /// </para>
-    /// <para>
-    /// <b>Only a poll still waiting on them, and only once it was the last thing they owed or were owed there.</b> With
-    /// another to-do, a Request of theirs or a question to them still open nothing is voted, because agreement would close it
-    /// unanswered; an answer already given stands; a conversation not being polled is not polled. The vote goes through
-    /// the one poll-answer path, so it is recorded as theirs, and the conversation closes by consensus exactly when it would
-    /// had they voted. Done in the Result's transaction, so the to-do and the vote are stored together or not at all.
-    /// </para>
-    /// </remarks>
-    private async Task AgreeOnTheLastTodoAsync(
-        long closed,
-        AgentName speaker,
-        DateTimeOffset nowUtc,
-        SqliteTransaction transaction,
-        CancellationToken cancellationToken)
-    {
-        if (await _exchanges.ConversationOfLastTodoAsync(closed, speaker, transaction, cancellationToken).ConfigureAwait(false)
-                is not { } conversation
-            || !await _conversations.IsWaitingOnAsync(conversation, speaker, transaction, cancellationToken).ConfigureAwait(false))
-        {
-            return;
-        }
-
-        _ = await _conversations.RecordVoteAsync(conversation, speaker, Vote.Done, nowUtc, transaction, cancellationToken)
-            .ConfigureAwait(false);
-        _ = await _conversations.TryConcludeAsync(conversation, nowUtc, transaction, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>Opens what a Result handed the person to do, inside the Result's own transaction (SPEC.md §5.3).</summary>
