@@ -246,7 +246,7 @@ public sealed class BrokerRuntime : IAsyncDisposable
     /// <b>The store keeps the lapse until it is paid.</b> The row stays frozen under the earlier run until that turn has been
     /// asked for, and only then is it cleared (<see cref="AgentRepository.ClearLapseAsync"/>), so a broker that starts again
     /// before the join reads the same lapse and owes the same turn. Nothing here reads it as frozen meanwhile: it is never in
-    /// <see cref="_frozen"/>. A person's freeze or unfreeze of the agent takes it out, because either settles the debt itself.
+    /// <see cref="_frozen"/>, so an unfreeze leaves it alone. A person's freeze of the agent takes it out, and so does its purge.
     /// </para>
     /// </remarks>
     private readonly ConcurrentDictionary<string, bool> _lapsed = new(StringComparer.Ordinal);
@@ -361,6 +361,9 @@ public sealed class BrokerRuntime : IAsyncDisposable
     /// that is not marked to outlast one lapses with it.
     /// </remarks>
     public string RunId { get; } = Guid.NewGuid().ToString("D");
+
+    /// <summary>Gets whether the host has begun stopping, from when its streams close and nothing here says who is running any more.</summary>
+    public bool Closing => Volatile.Read(ref _closing) == 1;
 
     private readonly SqliteConnection _connection;
     private readonly Parley.Broker.Broker _house;
@@ -2478,7 +2481,7 @@ public sealed class BrokerRuntime : IAsyncDisposable
     /// <param name="frozen">Whether it is frozen now.</param>
     /// <remarks>
     /// Either way a lapse still owed is settled: a new freeze puts the debt off again, to be paid by its own unfreeze or lapse,
-    /// and an unfreeze pays it, so the join that was to pay it does not ask a second time.
+    /// and a purge leaves nobody to pay. An unfreeze of a lapse never comes here: no freeze is in force, and the join pays.
     /// </remarks>
     internal void MarkFrozen(AgentName agent, bool frozen)
     {

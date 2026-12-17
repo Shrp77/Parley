@@ -181,13 +181,17 @@ public sealed class WakeCoalescingTests
         using var start = new Barrier(60);
         var outcomes = new WakeOutcome[60];
 
-        await Task.WhenAll(Enumerable.Range(0, 60).Select(at => Task.Run(
+        // On threads of their own: sixty pool threads held at the barrier wait for the pool to grow, a thread a second, and every
+        // other test in the process that needs one waits with them (the Linux smoke, 2026-12-14).
+        await Task.WhenAll(Enumerable.Range(0, 60).Select(at => Task.Factory.StartNew(
             () =>
             {
                 start.SignalAndWait(token);
                 outcomes[at] = broker.Runtime.RequestAttentionForMail(Orders, $"notice {at}");
             },
-            token)));
+            token,
+            TaskCreationOptions.LongRunning,
+            TaskScheduler.Default)));
 
         Assert.Equal(1, outcomes.Count(one => one == WakeOutcome.Started));
         Assert.Equal(59, outcomes.Count(one => one == WakeOutcome.AlreadyComing));

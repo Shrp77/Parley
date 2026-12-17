@@ -34,7 +34,8 @@ public static class StoreFiles
     /// <remarks>
     /// A separate file because the lock itself cannot be read by anybody else on Windows, and a
     /// refusal that cannot say who holds the store sends somebody looking through every process on
-    /// the machine.
+    /// the machine. Written as the store is taken and at no other time: <c>parley agents</c> reads the file's time as when
+    /// that was, and waits for agents already open to connect again (SPEC.md §11.7).
     /// </remarks>
     public const string Owner = ".owner";
 

@@ -1,4 +1,6 @@
+using System.Reflection;
 using System.Text.Json.Nodes;
+using Grpc.Core;
 using Microsoft.Data.Sqlite;
 using Parley.Client;
 using Parley.Configuration;
@@ -425,6 +427,55 @@ public sealed class WithdrawalHoldsTests : IAsyncDisposable
         Assert.Contains($"Took '{Orders.Value}' out of", said, StringComparison.Ordinal);
         Assert.Empty(ProjectsOf(a));
         Assert.Equal(["acme"], ProjectsOf(b));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_withdrawal_that_cannot_read_whose_row_it_is_changes_nothing(bool purges)
+    {
+        // Review, round 10, exchange #57: a broker that has begun to stop refuses the registry and still takes a retire. Going on
+        // by name took B, which has the name on this machine now, out of the project in A's place.
+        StartBrokers();
+        var a = await EnrolAsAsync("a", "orders", "acme");
+
+        await RegisterAsync(_acmeStore, Orders, a, Path.Combine(_root, "a"));
+        await RenameHereAsync(a, "orders-old");
+
+        var b = await EnrolAsAsync("b", "orders", "acme");
+        var acme = new BrokerClient(_acme!.Operators);
+        var stopping = RefusesItsRegistry.Over(acme);
+
+        await Assert.ThrowsAsync<RpcException>(() => purges
+            ? AgentWithdrawal.PurgeAsync(stopping, Orders, "acme", Registry, Ct)
+            : AgentWithdrawal.RetireAsync(stopping, Orders, "acme", Registry, Ct));
+
+        Assert.Equal(["acme"], ProjectsOf(a));
+        Assert.Equal(["acme"], ProjectsOf(b));
+        Assert.Contains(await acme.RegistryAsync(Ct), row => row.Name == Orders && row.Status == AgentStatus.Active);
+    }
+
+    /// <summary>A broker's client whose registry read is refused as a stopping broker refuses it, and nothing else is.</summary>
+    public class RefusesItsRegistry : DispatchProxy
+    {
+        private IParleyBrokerClient? _inner;
+
+        /// <summary>Wraps a client.</summary>
+        /// <param name="inner">The client that answers everything else.</param>
+        /// <returns>The wrapped client.</returns>
+        public static IParleyBrokerClient Over(IParleyBrokerClient inner)
+        {
+            var wrapped = Create<IParleyBrokerClient, RefusesItsRegistry>();
+            ((RefusesItsRegistry)(object)wrapped)._inner = inner;
+
+            return wrapped;
+        }
+
+        /// <inheritdoc/>
+        protected override object? Invoke(MethodInfo? targetMethod, object?[]? args) =>
+            targetMethod!.Name == nameof(IParleyBrokerClient.RegistryAsync)
+                ? throw new RpcException(new Status(StatusCode.Unavailable, "This broker is stopping."))
+                : targetMethod.Invoke(_inner, args);
     }
 
     [Fact]
