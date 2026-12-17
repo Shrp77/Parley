@@ -4319,7 +4319,7 @@ internal sealed partial class Shell : Window
 
             if (plan.Count == 0)
             {
-                said.Insert(0, StartEverything.NothingHeld(notRead is not null));
+                said.Insert(0, StartEverything.NothingHeld(unread, unlisted));
             }
 
             if (notRead is not null)

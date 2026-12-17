@@ -356,4 +356,24 @@ public sealed class RunnerHoldsTests
 
         Assert.Equal(["depot"], StartEverything.UnreadProjects(inputs));
     }
+
+    // While one project's agents are not known no agent anywhere is started, and the plan said only that project's were held
+    // back, giving every other agent its row's reason instead (lens 3 on 458b3b5d).
+    [Fact]
+    public void Start_everything_says_an_agent_is_not_started_because_a_project_could_not_be_read()
+    {
+        var owed = Edge("human-user@shop", "website@devbox", 1);
+        var plan = StartEverything.Plan(WorkNow.Stalled(
+            [new WorkInput("shop", [Agent("website@devbox", Idle, AgentPresence.Startable)], Read(owed), null, [owed]),
+             new WorkInput("depot", null, [], "The broker did not answer.")],
+            Now));
+
+        var line = Assert.Single(plan);
+
+        Assert.Equal(0, StartEverything.Starts(plan));
+        Assert.Equal("website@devbox is not started: depot could not be read, so a freeze there is not known (1 waiting).", StartEverything.Says(line));
+        Assert.Equal(
+            "depot could not be read, so no agent is started: a freeze there is not known, and it may be on any of them.",
+            StartEverything.Unread(StartEverything.UnreadProjects([new WorkInput("depot", null, [], "x")]), unlisted: false));
+    }
 }

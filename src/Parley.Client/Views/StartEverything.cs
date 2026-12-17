@@ -109,7 +109,12 @@ public static class StartEverything
     /// <param name="unread">The projects that could not be read, each already neutralised.</param>
     /// <param name="unlisted">Whether the list of projects could not be read whole.</param>
     /// <returns>The sentence, or null when everything was read.</returns>
-    /// <remarks>One sentence for the web console and the terminal, so both say the same of what they could not see.</remarks>
+    /// <remarks>
+    /// One sentence for the web console and the terminal, so both say the same of what they could not see. While one
+    /// project's agents are not known no agent anywhere is started, since one process serves every project its agent is in
+    /// and a freeze there may be on it (<see cref="AgentOffers"/>); saying only that project's were held back named the
+    /// wrong reason for every other (lens 3 on 458b3b5d).
+    /// </remarks>
     public static string? Unread(IReadOnlyList<string> unread, bool unlisted)
     {
         ArgumentNullException.ThrowIfNull(unread);
@@ -122,14 +127,15 @@ public static class StartEverything
             _ => null,
         };
 
-        return what is null ? null : what + ", so an agent there is not started: a freeze there is not known.";
+        return what is null ? null : what + ", so no agent is started: a freeze there is not known, and it may be on any of them.";
     }
 
     /// <summary>What is said when nothing is held up, of what could be read.</summary>
-    /// <param name="somethingUnread">Whether a project could not be read or listed.</param>
+    /// <param name="unread">The projects that could not be read, each already neutralised.</param>
+    /// <param name="unlisted">Whether the list of projects could not be read whole.</param>
     /// <returns>The sentence: never an all-clear about what was not seen.</returns>
-    public static string NothingHeld(bool somethingUnread) =>
-        somethingUnread ? "Nothing is held up in what could be read." : "Nothing is held up.";
+    public static string NothingHeld(IReadOnlyList<string> unread, bool unlisted) =>
+        Unread(unread, unlisted) is null ? "Nothing is held up." : "Nothing is held up in what could be read.";
 
     /// <summary>One line of the card, before the press: <c>website starts now (1 waiting).</c></summary>
     /// <param name="line">The line.</param>
@@ -154,7 +160,9 @@ public static class StartEverything
             },
             StartWill.StaysFrozen => $"{name} stays frozen, as you asked. Unfreeze it on its own card.",
             StartWill.Outside => $"{name} is left alone: no node here runs its process {waiting}.",
-            _ => $"{name} is left alone: {stall.Reason}. Its card says what moves it.",
+            // Its start withheld for a project that could not be read says that, not what its row would otherwise say.
+            _ when agent.Offers is { StartWithheld: true, Unknown: { } unknown } => $"{name} is not started: {unknown} {waiting}.",
+            _ => $"{name} is left alone: {stall.Reason} {waiting}.",
         };
     }
 

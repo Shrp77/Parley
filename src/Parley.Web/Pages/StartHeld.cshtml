@@ -44,7 +44,7 @@
 
 @if (Model.Plan.Count == 0)
 {
-    <p class="held-none" role="status">@StartEverything.NothingHeld(Model.Unlisted || Model.Unread.Count > 0)</p>
+    <p class="held-none" role="status">@StartEverything.NothingHeld(Model.Unread, Model.Unlisted)</p>
 }
 else
 {
