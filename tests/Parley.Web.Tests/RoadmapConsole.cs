@@ -143,6 +143,9 @@ public sealed class RoadmapBroker : HttpMessageHandler
     /// <summary>What a start is answered with: false for a node that was not asked.</summary>
     public bool StartAccepted { get; set; } = true;
 
+    /// <summary>When set, a start is passed on and the answer never comes: the call ends <c>DEADLINE_EXCEEDED</c>.</summary>
+    public bool StartAnswerLost { get; set; }
+
     /// <summary>
     /// When set, a start is refused as the broker refuses one it will not ask for (a frozen agent, or one open outside
     /// Parley): the call ends <c>FAILED_PRECONDITION</c> with this sentence as its detail.
@@ -583,7 +586,9 @@ public sealed class RoadmapBroker : HttpMessageHandler
     {
         Started.Add(asked);
 
-        return new Wire.DidItReply { Changed = StartAccepted };
+        return StartAnswerLost
+            ? throw new Grpc.Core.RpcException(new Grpc.Core.Status(Grpc.Core.StatusCode.DeadlineExceeded, string.Empty))
+            : new Wire.DidItReply { Changed = StartAccepted };
     }
 
     private Wire.FreezeReply AskedToFreeze(Wire.FreezeRequest asked)

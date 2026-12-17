@@ -148,10 +148,10 @@ internal sealed record Scenario(
                 }
             }
 
-            if (step.Agent is { } subject && step.Do is StepKind.Freeze or StepKind.Turn or StepKind.Leave or StepKind.Coordinate
+            if (step.Agent is { } subject && step.Do is StepKind.Freeze or StepKind.Collect or StepKind.Turn or StepKind.Leave or StepKind.Coordinate
                 && string.Equals(subject, Person, StringComparison.Ordinal))
             {
-                yield return $"{at}: the person cannot be frozen, given turns, made to leave or named coordinator";
+                yield return $"{at}: the person cannot be frozen, made to collect, given turns, made to leave or named coordinator";
             }
 
             if (step.Exchange is { } reference && !exchanges.Contains(reference) && !long.TryParse(reference, out _))
@@ -249,6 +249,9 @@ internal static class StepKind
 
     /// <summary>The person freezing an agent.</summary>
     public const string Freeze = "freeze";
+
+    /// <summary>An agent collecting what waits for it (parley_inbox).</summary>
+    public const string Collect = "collect";
 
     /// <summary>The node reporting a turn.</summary>
     public const string Turn = "turn";
@@ -354,7 +357,7 @@ internal sealed record ScenarioStep(
                                Render is not null && (Width is <= 0 or > 4000 || Height is <= 0 or > 4000) ? "render needs width and height, 1 to 4000" : null],
             StepKind.Propose => [Need(By, "by"), Need(Title, "title"), Items is { Count: > 0 } ? null : "needs items", Need(Label, "label")],
             StepKind.Confirm => [Need(Proposal, "proposal")],
-            StepKind.Freeze or StepKind.Leave => [Need(Agent, "agent")],
+            StepKind.Freeze or StepKind.Collect or StepKind.Leave => [Need(Agent, "agent")],
             StepKind.Turn => [Need(Agent, "agent"), Phase is "working" or "ended" or "background" ? null : "phase must be working, ended or background",
                               Labels is { Count: > 0 } && Labels.Count > Tasks ? "labels cannot outnumber tasks" : null],
             StepKind.Describe => [Need(Agent, "agent"), Need(Task, "task"), Need(Name, "name")],

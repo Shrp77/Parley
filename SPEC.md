@@ -4472,6 +4472,17 @@ it is in, and answers all of them in whatever turn it has. So a surface that ser
 turn of the same agent in the others before it shows an agent attached in one of them as not working there. A project that
 does not answer at once says nothing, and the agent then reads as its own project reports it.
 
+**A surface may say that an agent took the person's message and stopped.** Where an agent collected a Request of the
+person's, still owes the Result, is not retired there, and has neither a turn nor background work running in any
+project, a surface may say in that conversation that it is not working, and since when it has had the message. It says
+nothing where the facts do not settle it: an agent whose turns nobody reports, an attached agent with no turn known to
+have ended since it collected the message, as after a broker's restart, or an agent that asked another participant in
+that conversation and waits for the answer. While a project cannot be read, an attached agent may be in a turn that
+project asked for, and a surface says no more than that it may not be working. It may offer the person a start, which
+is a turn and no message: it puts no word in the conversation. It offers none while a project cannot be read, since
+the agent may be frozen there. The offer is decided again when the person takes it, and a start that no turn follows
+is said not to have worked. This is never a timeout: the exchange stays open and nothing is sent.
+
 **A report is accepted only for an agent on the reporting node's machine, from a node that is joined.**
 Anything else is ignored and nothing is stored. §16 concedes that anything able to reach a broker can
 claim to be anything; refusing a node's claim about another machine's agent costs one comparison.
@@ -4482,7 +4493,9 @@ otherwise pass the comparison above — a node could have flagged the person as 
 permission. A turn is also ignored when it is said to begin more than a day from the broker's own clock, or
 to have run longer than a day: machines' clocks differ, so the window is loose, and what it stops is one
 report holding an agent "working" for a year, or putting a turn's end past the calendar where reading it
-fails. A node gives up on a turn long before either bound.
+fails. **The end of a turn the broker holds as running is taken however long it ran**, and dated no later than a day past
+the broker's clock: its start was believed when it came, and an end ignored would leave the agent working for good. A node gives up
+waiting on a turn after twenty minutes, but the agent may work on, or its machine sleep, and the end is said when the agent finishes.
 
 A turn is reported as beginning when the agent takes it, not when it is asked for. A turn asked for while
 another is running waits for it, and a start reported at the asking would put the end, which is the start plus

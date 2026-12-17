@@ -123,7 +123,7 @@ public sealed class NodesService : Wire.Nodes.NodesBase
 
             case Wire.TurnReport.PhaseOneofCase.Ended
                 when Timestamp(request.Ended.StartedUtc) is { } began
-                    && request.Ended.ElapsedMs is >= 0 and <= LongestTurnMs:
+                    && request.Ended.ElapsedMs >= 0:
                 var ended = request.Ended;
 
                 _ = await _runtime.TurnEndedAsync(
@@ -131,7 +131,7 @@ public sealed class NodesService : Wire.Nodes.NodesBase
                     agent,
                     new EndedTurn(
                         began,
-                        TimeSpan.FromMilliseconds(ended.ElapsedMs),
+                        TimeSpan.FromMilliseconds(Math.Min(ended.ElapsedMs, MostMs)),
                         ended.Clean,
                         ended.TimedOut,
                         ended.ProcessDied,
@@ -155,14 +155,13 @@ public sealed class NodesService : Wire.Nodes.NodesBase
         return new Wire.Empty();
     }
 
-    /// <summary>The longest turn a report may claim: a day.</summary>
+    /// <summary>The longest length read off a report: ten years.</summary>
     /// <remarks>
-    /// A node gives up on a turn after twenty minutes, so a day is not a limit any real turn meets. What it stops is a
-    /// length that put a turn's end past the calendar, which made every later registry and flags read throw — one report
-    /// breaking both for the whole broker. A report beyond it is ignored like any other that
-    /// does not check out.
+    /// Only so that every number a node can send is a length of time: what is believed is the runtime's to say
+    /// (<see cref="BrokerRuntime.TurnEndedAsync"/>). A length that put a turn's end past the calendar once made every later registry and flags
+    /// read throw, so one report broke both for the whole broker.
     /// </remarks>
-    internal const long LongestTurnMs = 24L * 60 * 60 * 1000;
+    private const long MostMs = 10L * 365 * 24 * 60 * 60 * 1000;
 
     /// <summary>Reads a time from the wire, or null when it is not one.</summary>
     /// <param name="value">RFC 3339, in UTC.</param>

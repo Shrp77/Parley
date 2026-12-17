@@ -130,6 +130,10 @@ internal sealed class TurnReporter(Wire.Nodes.NodesClient nodes, string machine,
                     {
                         // The node is stopping: the end is said now, as it was before, rather than never.
                     }
+
+                    // How long it really ran. A broker dates the turn's end from this (SPEC.md §11.6): given the node's patience
+                    // instead, an end came before messages the agent collected in that same turn.
+                    outcome = late with { Elapsed = DateTimeOffset.UtcNow - started };
                 }
 
                 await ReportEndAsync(agent, started, outcome).ConfigureAwait(false);
@@ -199,7 +203,8 @@ internal sealed class TurnReporter(Wire.Nodes.NodesClient nodes, string machine,
             Ended = new Wire.TurnEnded
             {
                 StartedUtc = Stamp(started),
-                ElapsedMs = (long)(outcome?.Elapsed ?? (DateTimeOffset.UtcNow - started)).TotalMilliseconds,
+                // Never below nothing, which a clock set back would give: a broker ignores such an end, and the turn would read as running.
+                ElapsedMs = (long)Math.Max(0, (outcome?.Elapsed ?? (DateTimeOffset.UtcNow - started)).TotalMilliseconds),
                 Clean = outcome?.Succeeded ?? false,
                 TimedOut = outcome?.TimedOut ?? false,
                 ProcessDied = outcome?.ProcessDied ?? false,

@@ -73,6 +73,13 @@ Read this before adding or changing a page, a box or a handler in the web consol
   with or without Shift or Ctrl, whatever the choice (exchange 216), and each choice has its own path. A one-line box draws its own
   note; any other box draws both key notes and CSS shows one; every button that sends the person's
   words carries `_SendMark`. The terminal always sends on Enter (`specs/051-enter-key/`).
+- **An agent that read the person's message and stopped is said at the end of the conversation**, with *Start it*
+  (`NotWorkingHere`, `specs/059-says-not-working/`). It says *not working*, never *held up*: it does not ask whom the agent waits on in
+  other conversations. An attached agent needs a turn known to have ended since it read the message, and while a project cannot be read it *may
+  not be working*, with no button. Its reasons and its offer come from `WorkNow`, and the press decides again. The button names a form outside
+  the followed region, because a token inside it would change the region's digest at every read. `StartsAsked` keeps the start asked, in
+  memory, so one press is one start whichever window made it.
+- **The graph says what its filter leaves out at work** (`WorkPicture.Outside`), so an empty picture is never taken for nothing happening.
 - **What counts as held up has one rule**, `WorkNow.Stalled`, for the graph and All Agents' Held-up work. Nothing on the
   graph posts anything new: every entry is a page that already asks (`specs/044-graph-actions/`).
 

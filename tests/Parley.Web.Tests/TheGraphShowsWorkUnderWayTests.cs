@@ -73,7 +73,7 @@ public sealed class TheGraphShowsWorkUnderWayTests
         // The idle agent is left out of the picture and the list, and counted.
         Assert.DoesNotContain(">orders@pc</text>", fragment, StringComparison.Ordinal);
         Assert.DoesNotContain("<h3>orders@pc</h3>", fragment, StringComparison.Ordinal);
-        Assert.Contains("1 agent not working is hidden", fragment, StringComparison.Ordinal);
+        Assert.Contains("1 agent has nothing to do and is hidden", fragment, StringComparison.Ordinal);
 
         // Every fact is in the list too, with each agent's Freeze. Freezing a whole project moved to its Agents page, and the
         // list is drawn only while the focus is in it (the person's feedback on feature 042).
@@ -123,6 +123,28 @@ public sealed class TheGraphShowsWorkUnderWayTests
     }
 
     [Fact]
+    public async Task An_agent_at_work_that_the_filter_leaves_out_is_said_with_a_way_to_show_it()
+    {
+        // The person, exchange #228: the graph was filtered to another project, and read as nothing being worked on.
+        using var console = new TranscriptConsole();
+        Script(console.Broker);
+        using var client = console.CreateClient();
+
+        var filtered = await client.GetStringAsync(new Uri("/Graph?agent=orders%40pc", UriKind.Relative), Ct);
+        var whole = await client.GetStringAsync(new Uri("/Graph", UriKind.Relative), Ct);
+        var shown = await client.GetStringAsync(new Uri("/Graph?agent=billing%40pc", UriKind.Relative), Ct);
+
+        Assert.Contains("1 agent is working outside this filter</p>", filtered, StringComparison.Ordinal);
+        Assert.Contains(">billing@pc, in alpha</p>", filtered, StringComparison.Ordinal);
+        Assert.Contains("data-pg-all", filtered, StringComparison.Ordinal);
+        Assert.Contains("aria-label=\"Show it. This takes the filter off.\">Show it</button>", filtered, StringComparison.Ordinal);
+        Assert.Contains("1 agent in this filter has nothing to do and is hidden.", filtered, StringComparison.Ordinal);
+
+        Assert.DoesNotContain("pg-outside", whole, StringComparison.Ordinal);
+        Assert.DoesNotContain("pg-outside", shown, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Choosing_an_agent_narrows_the_picture_and_shows_the_choice_as_a_chip()
     {
         using var console = new TranscriptConsole();
@@ -131,7 +153,7 @@ public sealed class TheGraphShowsWorkUnderWayTests
 
         var fragment = await client.GetStringAsync(new Uri("/Graph?agent=orders%40pc", UriKind.Relative), Ct);
 
-        Assert.Contains("Nothing is being worked on right now in what is chosen", fragment, StringComparison.Ordinal);
+        Assert.Contains("In this filter, nothing is being worked on and no agent owes work.", fragment, StringComparison.Ordinal);
         Assert.Contains("data-pg-drop=\"agent\" value=\"orders@pc\"", fragment, StringComparison.Ordinal);
         Assert.Matches("<input type=\"checkbox\" name=\"agent\" value=\"orders@pc\" checked", fragment);
 

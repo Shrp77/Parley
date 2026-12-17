@@ -1862,6 +1862,13 @@
                     if (z) { var how = z.getAttribute("data-pg-zoom"); if (how === "fit") { whole(); } else { zoom(how === "in" ? 1.2 : 1 / 1.2); } return; }
                     var f = e.target.closest("[data-pg-fold]");
                     if (f) { fold(f.getAttribute("data-pg-fold")); return; }
+                    // Show it takes the whole filter off, so what was left out is drawn whatever left it out. The button goes with the
+                    // notice, so the focus is given to Filter.
+                    if (e.target.closest("[data-pg-all]")) {
+                        state.projects = []; state.agents = []; save();
+                        var summary = body.querySelector(".pg-filter > summary"); if (summary) { summary.focus({ preventScroll: true }); }
+                        read(); return;
+                    }
                     var drop = e.target.closest("[data-pg-drop]");
                     if (drop) {
                         var kind = drop.getAttribute("data-pg-drop") === "agent" ? "agents" : "projects";
@@ -1947,6 +1954,7 @@
                                     : on.getAttribute("data-pg-fold") !== null ? "[data-pg-fold='" + CSS.escape(on.getAttribute("data-pg-fold")) + "']"
                                     : on.getAttribute("data-pg-node") !== null ? "[data-pg-node='" + CSS.escape(on.getAttribute("data-pg-node")) + "']"
                                     : on.hasAttribute("data-pg-grip") ? "[data-pg-grip]"
+                                    : on.hasAttribute("data-pg-all") ? "[data-pg-all]"
                                     : on.classList.contains("pg-canvas") ? ".pg-canvas"
                                     : on.tagName === "SUMMARY" && on.parentElement.getAttribute("data-pg-keep") ? "details[data-pg-keep='" + on.parentElement.getAttribute("data-pg-keep") + "'] > summary"
                                     : null;

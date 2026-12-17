@@ -49,6 +49,10 @@ public sealed record TurnOutcome(
     bool ProcessDied,
     string? Reply = null)
 {
+    /// <summary>Gets how many prompts the agent had been given, this turn's among them if it said one: what
+    /// <see cref="ResidentAgent.GivenTurnSettledAsync"/> knows this turn by once it ran out of time.</summary>
+    public long Prompts { get; init; }
+
     /// <summary>Gets whether the turn ran to a clean finish.</summary>
     public bool Succeeded => Completed && !IsError && !TimedOut && !ProcessDied;
 
