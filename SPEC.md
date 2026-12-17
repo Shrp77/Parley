@@ -4545,8 +4545,9 @@ most 200 characters by the node and again by the broker.
   when it first heard it. Each report carries when the node read it, as background work does, and one older than what is
   held changes nothing. The node leaving takes it along, and a node that rejoins says again what still stands. It is read
   only where the agent's turns are reported at all. A reason the broker does not know is ignored, and never read as the
-  runner working. A person's stop or freeze, a retirement and a purge clear it, since no process is left to try and a new
-  agent of a purged name must not inherit it; a person's restart, and the node's own retry, keep it until the new process
+  runner working. A person's stop or freeze clears it once the process has gone, and not before, since its row reads
+  running until then; a retirement and a purge clear it at once, since a retired agent is not tried and a new agent of a
+  purged name must not inherit it; a person's restart, and the node's own retry, keep it until the new process
   says. The node tells every project it is in when a launch is a start of an agent that was not running, and a start lets
   it go there, so a report of the last process landing late, older than the launch, cannot hand it to the new one.
 - **Each surface says it where the person looks** (feature 049): one banner a machine and reason on every page, naming

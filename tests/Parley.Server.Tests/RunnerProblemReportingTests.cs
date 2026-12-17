@@ -147,19 +147,34 @@ public sealed class RunnerProblemReportingTests
     }
 
     [Fact]
-    public async Task A_persons_stop_clears_it_and_a_restart_keeps_it_until_the_new_process_says()
+    public async Task A_persons_stop_clears_it_once_the_process_has_gone_and_a_restart_keeps_it_until_the_new_process_says()
     {
         await using var broker = await LoopbackBroker.StartAsync(Ct);
         await using var node = await JoinedNodeClient.JoinAsync(broker, Here, ["billing"], Ct, reportsTurns: true);
-        await using var agent = await LaunchedAsync(broker, node);
+        var agent = await LaunchedAsync(broker, node);
         var operators = broker.ConnectAsOperator();
 
         await SayAsync(node, 1, SignedOut());
         _ = await operators.RestartAsync(new Wire.StopRequest { Agent = Agent, Because = "try" }, cancellationToken: Ct);
         Assert.NotNull(await ProblemAsync(broker));
 
-        // No process is left to try, so nothing would ever clear it: the banner would outlast the cause.
+        // While the stopped process is going its row reads running, and a reason gone would read as Claude working again.
         _ = await operators.StopAsync(new Wire.StopRequest { Agent = Agent, Because = "enough" }, cancellationToken: Ct);
+        Assert.NotNull(await ProblemAsync(broker));
+
+        // Once it has gone no process is left to try, so nothing would ever clear it: the banner would outlast the cause.
+        await agent.DisposeAsync();
+        await GoneAsync(broker);
+    }
+
+    // The broker hears that a process went when its stream ends, a moment after the client lets go of it.
+    private static async Task GoneAsync(LoopbackBroker broker)
+    {
+        for (var tries = 0; tries < 100 && await ProblemAsync(broker) is not null; tries++)
+        {
+            await Task.Delay(50, Ct);
+        }
+
         Assert.Null(await ProblemAsync(broker));
     }
 
@@ -172,11 +187,14 @@ public sealed class RunnerProblemReportingTests
 
         await SayAsync(node, 1, SignedOut());
         _ = await broker.ConnectAsOperator().StopAsync(new Wire.StopRequest { Agent = Agent, Because = "enough" }, cancellationToken: Ct);
-        Assert.Null(await ProblemAsync(broker));
 
-        // The turn the stop waited for fails, and says so after the stop.
+        // The turn the stop waited for fails, says so, and the process goes.
         await SayAsync(node, 2, SignedOut());
         await agent.DisposeAsync();
+        await GoneAsync(broker);
+
+        // Its node's report of that turn, held up, lands after it went.
+        await SayAsync(node, 2, SignedOut());
 
         // The person signs in and starts it again: the node says it is a start, in every project it is in.
         _ = await node.Nodes.ReportLaunchAsync(

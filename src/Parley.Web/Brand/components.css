@@ -4032,7 +4032,6 @@ html[data-commands] .page-commands.pc-main-more.page-commands .panel-strip { fle
 .runner-command code { flex: 1; font-size: 1.05rem; }
 .runner-help-acts { text-align: right; margin: 0.5rem 0 0; }
 .runner-done { display: flex; align-items: center; gap: 0.5rem; margin: 0 0 1rem; padding: 0.5rem 1rem; border-radius: var(--md-sys-shape-corner-medium); background: var(--md-sys-color-tertiary-container); color: var(--md-sys-color-on-tertiary-container); }
-.held-runner { margin: 0.25rem 0 0; }
 .start-everything { border-left: 4px solid var(--md-sys-color-primary); }
 .start-everything ul { list-style: none; padding: 0; margin: 0.5rem 0 0.75rem; }
 .start-everything li { display: flex; gap: 0.5rem; align-items: baseline; margin: 0 0 0.35rem; }

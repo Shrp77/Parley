@@ -170,8 +170,8 @@ each of the others.
 - **FR-002**: The node MUST decide the reason only from the runner's own error for a failed turn, never from the text
   of a reply, and MUST treat an error it does not recognise as an ordinary failed turn.
 - **FR-003**: The broker MUST hold each agent's reason in memory beside its turn state. It MUST clear it when the
-  agent's runner next answers, when the reporting node leaves, when the broker restarts, when the person stops,
-  freezes, retires or purges the agent, and when the node starts the agent afresh. A restart keeps it until the new
+  agent's runner next answers, when the reporting node leaves, when the broker restarts, when the stopped process
+  has gone after the person stopped or froze the agent, when the person retires or purges it, and when the node starts the agent afresh. A restart keeps it until the new
   process says. Nothing about a reason is stored. A surface shows a reason only for an agent that
   is running and not frozen (SPEC.md §11.1 item 4).
 - **FR-004**: An agent with a reason MUST read on every surface as held up with that reason's words ("can't sign in to

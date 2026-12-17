@@ -251,6 +251,9 @@ public sealed class RunnerHoldsTests
         Assert.False(RunnerHolds.WorksAgain(Agent("billing@devbox", Held(RunnerProblemKind.SignedOut))));
         Assert.False(RunnerHolds.WorksAgain(Agent("billing@devbox", Idle, AgentPresence.Startable)));
         Assert.False(RunnerHolds.WorksAgain(Agent("billing@devbox", Idle, frozen: Now)));
+
+        // Retired, which takes the reason away and leaves the process running: not Claude working again.
+        Assert.False(RunnerHolds.WorksAgain(Agent("billing@devbox", Idle, status: AgentStatus.Retired)));
     }
 
     [Fact]

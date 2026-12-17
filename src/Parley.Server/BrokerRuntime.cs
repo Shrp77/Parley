@@ -2620,13 +2620,14 @@ public sealed class BrokerRuntime : IAsyncDisposable
         // Only an agent its node holds for its runner is retried by the node, so only such an agent can be between two processes.
         var retried = !restart && _problems.TryGetValue(agent, out var held) && held.Problem is not null;
 
-        if (!restart)
-        {
-            ForgetProblem(agent);
-        }
-
         if (!_attached.TryGetValue(agent.Value, out var sessions) || sessions.IsEmpty)
         {
+            // Nothing runs it, so nothing is left to try: the reason goes now.
+            if (!restart)
+            {
+                ForgetProblem(agent);
+            }
+
             // Between the two processes of its node's own retry nothing is attached, and the node would start the second
             // after the person said stop. Told anyway, the node's retry gives way to it (security pass on 3b742d64). Still
             // answered not running: what was running has gone, and the node says in its log what it did.
@@ -3440,6 +3441,15 @@ public sealed class BrokerRuntime : IAsyncDisposable
             }
 
             return;
+        }
+
+        // **A process a person stopped takes its runner's reason with it**, once it has gone and not before: while it is still
+        // going its row reads running, and a reason gone then would read as Claude working again (review, lens 1 on
+        // d0672fcb). A restart keeps it until the new process says (SPEC.md §11.6).
+        if (_stopAsked.TryGetValue(attached.Name.Value, out var stopped)
+            && string.Equals(stopped.Launch, attached.LaunchToken, StringComparison.Ordinal))
+        {
+            ForgetProblem(attached.Name);
         }
 
         // The process has gone. Each note is taken whatever the others say, so none is left behind for a later process.

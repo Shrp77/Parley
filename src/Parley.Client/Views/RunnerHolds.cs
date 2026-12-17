@@ -74,8 +74,8 @@ public static class RunnerHolds
         return agent.Presence == AgentPresence.Running && !agent.Frozen ? agent.Turns?.Problem : null;
     }
 
-    /// <summary>Whether an agent is working again by its runner: running, not frozen, its turns reported by a node that is
-    /// here, and nothing holding it. Only such an agent may be said to have been restarted once its banner goes.</summary>
+    /// <summary>Whether an agent is working again by its runner: running, not frozen or retired, its turns reported by a node
+    /// that is here, and nothing holding it. Only such an agent may be said to have been restarted once its banner goes.</summary>
     /// <param name="agent">The agent's row.</param>
     /// <returns>True when it works.</returns>
     /// <remarks>
@@ -87,7 +87,7 @@ public static class RunnerHolds
         ArgumentNullException.ThrowIfNull(agent);
 
         return agent.Presence == AgentPresence.Running && !agent.Frozen && !agent.Unsupervised
-            && agent.Turns is { Reported: true, Problem: null };
+            && agent.Status != AgentStatus.Retired && agent.Turns is { Reported: true, Problem: null };
     }
 
     /// <summary>The key that names one banner, a machine and a reason: <c>SignedOut@devbox</c>.</summary>
