@@ -8,7 +8,7 @@ using Wire = Parley.Transport;
 namespace Parley.Cli.Tests;
 
 /// <summary>
-/// What a node does when a person stops or restarts an agent it started (SPEC.md §11.1, the fourth way an agent ends).
+/// What a node does when a person stops or restarts an agent it started (SPEC.md §11.1, the third way an agent ends).
 /// </summary>
 /// <remarks>
 /// Driven with a stand-in agent process. The wait for the turn is held in <c>AStopWaitsForTheTurnTests</c>, so what is

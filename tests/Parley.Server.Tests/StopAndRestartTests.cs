@@ -5,7 +5,7 @@ using Wire = Parley.Transport;
 namespace Parley.Server.Tests;
 
 /// <summary>
-/// A person stopping or restarting an agent (SPEC.md §10.2 <c>stop</c>, <c>restart</c>; §11.1, the fourth way an agent
+/// A person stopping or restarting an agent (SPEC.md §10.2 <c>stop</c>, <c>restart</c>; §11.1, the third way an agent
 /// ends).
 /// </summary>
 /// <remarks>

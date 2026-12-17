@@ -29,6 +29,7 @@
   - a retry that cannot start the new process says so in the node's log.
   Settle first: an agent retired or purged from another machine is still tried, because only this machine's registry is asked;
   a person's Stop that lands between the two processes is answered "not running", and the retry starts the agent anyway.
+  Settled since: such a Stop still reaches the node, which does it instead of the restart (SPEC.md §11.1 item 4).
 
 ## Phase 3: the web console (US1, US3, US4). The owner approved the mockups on exchange #193
 

@@ -189,7 +189,9 @@ each of the others.
 - **FR-008**: When a try succeeds, the node MUST restart every agent on that machine held for that reason, except
   frozen ones, and each MUST collect its waiting work. In the web console the banner MUST become a confirmation naming who
   restarted, only those now working, and go after a short time (two minutes); in the terminal the line goes.
-- **FR-009**: Restart and Start it MUST stay available on every held agent and MUST work as today.
+- **FR-009**: Restart MUST stay available on every held agent and MUST work as today. Start it, which gives a running
+  agent a turn, MUST NOT be offered while Claude cannot work on its machine, since the turn would stop the same way: the
+  conversation's notice says why, and the held-up card offers the banner's act in its place.
 - **FR-010**: All Agents' Held-up work MUST show a Start everything that is held up card when any agent is held up.
   It lists each held-up agent with what one press does to it: starts now, waits for its reason (with that reason's
   act), stays frozen, or is left alone because no node here runs it (open outside Parley, or left running by a node that
@@ -234,6 +236,6 @@ each of the others.
 - A retry interval capped at 5 minutes is fast enough for the person and costs nothing, since a turn that fails to
   sign in spends nothing.
 - Feature 038's Restart and feature 044's Start it and held-up rule (`WorkNow.Stalled`) are the base; this feature
-  adds a reason to them and changes neither's act.
+  adds a reason to them, keeps Restart's act, and withholds Start it's turn while the reason stands (FR-009).
 - The icon font subset could not gain the glyphs the mockups drew (`key`, `login`, `restart_alt`, `content_copy`,
   `play_arrow`): the full font is not in the repository. The banner, dialog and button use the glyphs the subset has.
