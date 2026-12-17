@@ -188,6 +188,9 @@ public sealed class OperatorsService : Wire.Operators.OperatorsBase
         {
             await _runtime.NudgeAsync(closed.Requester, context.CancellationToken).ConfigureAwait(false);
             await _runtime.NudgeAsync(closed.Receiver, context.CancellationToken).ConfigureAwait(false);
+
+            // Closing the person's last to-do is their yes, as Mark done is, so a poll may now wait only on silent voters.
+            await _runtime.WakeSilentVotersOfAsync(closed.Id, context.CancellationToken).ConfigureAwait(false);
         }
 
         return new Wire.DidItReply { Changed = closed is not null };

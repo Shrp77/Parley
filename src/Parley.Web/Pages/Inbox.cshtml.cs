@@ -737,6 +737,61 @@ public sealed class InboxModel(
         return Page();
     }
 
+    /// <summary>Closes one to-do without an answer: the Close beside a to-do's Mark done (SPEC.md §5.3, exchange #251).</summary>
+    /// <returns>The page, saying what happened.</returns>
+    /// <remarks>
+    /// <b>A to-do still waiting on the person, and nothing else.</b> The broker's <c>close_request</c> would close any open
+    /// Request the person is party to, and the Inbox's rows keep closing anything else off this page (owner, exchange #133),
+    /// so the same check Mark done makes comes first.
+    /// </remarks>
+    public async Task<IActionResult> OnPostCloseTodoAsync()
+    {
+        var (seat, hold, _, why) = await SeatedAsync().ConfigureAwait(false);
+
+        if (seat is null || hold is null || directory.Find(For) is not { } project)
+        {
+            return await NotSeatedAsync(followUp: false, "closed", why ?? "Your seat in that project could not be taken.").ConfigureAwait(false);
+        }
+
+        var owed = await BrokerDirectory
+            .ReadAsync(async () => await OwedAsync(project, seat.Name, HttpContext.RequestAborted).ConfigureAwait(false))
+            .ConfigureAwait(false);
+
+        if (owed.Problem is { } problem)
+        {
+            Outcome = $"Nothing was closed. {problem}";
+        }
+        else if (owed.Value?.Any(item => item.Message.ExchangeId == Exchange && item.CanMarkDone) != true)
+        {
+            Outcome = "That is not a to-do still waiting on you, so nothing was closed.";
+        }
+        else
+        {
+            var read = await BrokerDirectory.ReadAsync(async () =>
+                await new BrokerClient(directory.ClientFor(project))
+                    .CloseRequestAsync(Exchange, null, HttpContext.RequestAborted)
+                    .ConfigureAwait(false)).ConfigureAwait(false);
+
+            var closed = read is { Reachable: true, Value: true };
+
+            if (closed)
+            {
+                hold.Forget(Exchange);
+            }
+
+            Outcome = !read.Reachable
+                ? read.Problem
+                : closed ? "Closed, and the agent is told." : "That to-do is not open, so nothing changed.";
+            notices.Add(For ?? string.Empty, null, "Inbox", Outcome ?? string.Empty, closed);
+        }
+
+        Me = seat;
+
+        await LoadAsync().ConfigureAwait(false);
+
+        return Page();
+    }
+
     /// <summary>Asks back on one exchange, or replies to what was asked: the row's Ask back or Reply.</summary>
     /// <returns>The page, saying what happened.</returns>
     /// <remarks>
@@ -792,19 +847,43 @@ public sealed class InboxModel(
             return await NotSeatedAsync(followUp: false, "closed", why ?? "This console has no such project.").ConfigureAwait(false);
         }
 
-        var read = await BrokerDirectory.ReadAsync(async () =>
-            await new BrokerClient(directory.ClientFor(project))
-                .CloseRequestAsync(Exchange, null, HttpContext.RequestAborted)
+        // Never a to-do, whoever owes its next move: closing the last one is the person's yes to a waiting poll (SPEC.md §5.0),
+        // which this act does not say, and a to-do has its own Close that does (exchange #251). The form offers none; a post
+        // naming one closes nothing. Read from the exchange itself (TodoLookup), since one the person asked back on is not
+        // waiting on them and its close still votes.
+        var todo = await BrokerDirectory.ReadAsync(async () =>
+            await TodoLookup.IsTodoAsync(new BrokerClient(directory.ClientFor(project)), Exchange, HttpContext.RequestAborted)
                 .ConfigureAwait(false)).ConfigureAwait(false);
 
-        if (read is { Reachable: true, Value: true })
+        if (todo.Problem is { } problem)
         {
-            hold.Forget(Exchange);
+            Outcome = $"Nothing was closed. {problem}";
         }
+        else if (todo.Value is null)
+        {
+            Outcome = "Nothing was closed: it moved to another conversation as it was read. Look again and choose.";
+        }
+        else if (todo.Value == true)
+        {
+            Outcome = "That is a to-do, so nothing was closed. The Close beside its Mark done closes it while it waits on you; "
+                + "if you asked back on it, the agent answers first.";
+        }
+        else
+        {
+            var read = await BrokerDirectory.ReadAsync(async () =>
+                await new BrokerClient(directory.ClientFor(project))
+                    .CloseRequestAsync(Exchange, null, HttpContext.RequestAborted)
+                    .ConfigureAwait(false)).ConfigureAwait(false);
 
-        Outcome = !read.Reachable
-            ? read.Problem
-            : read.Value ? "Closed, and they have been told." : "That request is not open, so nothing changed.";
+            if (read is { Reachable: true, Value: true })
+            {
+                hold.Forget(Exchange);
+            }
+
+            Outcome = !read.Reachable
+                ? read.Problem
+                : read.Value ? "Closed, and they have been told." : "That request is not open, so nothing changed.";
+        }
 
         Me = seat;
 

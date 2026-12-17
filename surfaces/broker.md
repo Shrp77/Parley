@@ -79,9 +79,11 @@ The broker provides two participants in every project, neither with a machine:
 ## To-dos, the coordinator and roadmaps
 
 - **A Result's to-dos** (`todos` on `parley_result`) each open as an exchange from the agent to the person in group
-  `todo-<N>`, and are marked done by the person's own done Result (*Mark done* on the web, Alt+d in the terminal). Marking done
-  the last thing the person owes or is owed in a conversation is their yes to a closure poll there waiting on them, in the
-  Result's transaction (SPEC.md §5.0). A to-do the broker refuses never costs the Result: the reply names it with why.
+  `todo-<N>`, and are ended by the person with one press: *Mark done* (their own done Result, Alt+d in the terminal) or
+  *Close* (`close_request`, Alt+t). Ending the last thing the person owes or is owed in a conversation either way is their
+  yes to a closure poll there waiting on them, in the same write (SPEC.md §5.0). How a to-do ended is drawn on the to-do's
+  entry, and the messages that only said so are not drawn (`TodoEndings`, SPEC.md §5.3). A to-do the broker refuses never
+  costs the Result: the reply names it with why.
 - **The coordinator gains no operation.** The person names one agent per project. A roadmap check sent with the merge on is
   recorded by the broker, which sends the coordinator the person's words and every answer quoted once nothing the check asked
   is waited on, at most once, attributed `parley:merge` (SPEC.md §5.7). Quoting the answers unseen is a recorded reduction the

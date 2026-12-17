@@ -359,6 +359,7 @@ internal sealed partial class Shell : IKeyTable<Shell>
         // **What an agent's Result handed the person to do** (spec 045): live only while one waits on them here, and with a
         // seat, because marking it done answers as the person.
         new(KeyContext.Transcript, MarkDoneKey, MarkDoneTitle, s => s.MarkTodoDone(), s => s.Held is not null && s.TodosWaiting.Count > 0),
+        new(KeyContext.Transcript, CloseTodoKey, CloseTodoTitle, s => s.CloseTodo(), s => s.Held is not null && s.TodosWaiting.Count > 0),
 
         // **The person's own.** Spinning off and moving start from what is under the cursor; going to a linked one does not (SPEC.md §5.0).
         new(KeyContext.Transcript, 'b', SpinningOff.Title, s => s.SpinOff(), s => s.Held is not null && s.Transcript.Open is not null),

@@ -239,9 +239,14 @@ The Inbox has three views. Every row opens in place, and each has a link to its 
   many times you and the agent ask each other back. On a question the agent asked about your own
   request: **Reply**. A *to do* is something an agent's result
   handed you to do, such as "Merge billing PR #152". It stays here until you deal with it: press
-  **Mark done** once you have done it (the agent is sent "Done." from you), or answer it in words.
-  If the agents have asked to close the conversation while it waited on you, marking done the
-  last thing you owe or are owed there also says yes for you, so the conversation can close
+  **Mark done** once you have done it (the agent is sent "Done." from you), press **Close** if you
+  will not do it (the agent is told it was closed), or answer it in words. In the conversation, the
+  to-do then shows how it ended and when, such as "Done · 16 Dec 14:40", on the to-do itself. Mark
+  done and Close add nothing at the bottom of the conversation. An answer in words shows there as
+  any answer does, and so does a reason you give when you close it some other way, such as closing
+  the whole conversation.
+  If the agents have asked to close the conversation while it waited on you, marking done or closing
+  the last thing you owe or are owed there also says yes for you, so the conversation can close
   without you closing it.
 - **In flight** is what you answered, or asked an agent, that it has not replied to yet. A chip
   says where the agent stands: working, background work, idle, running (its turns are not
@@ -262,7 +267,7 @@ that is gone, the page says so instead.
 
 **Ask which are still open** sends each agent that has questions waiting on you one request per
 conversation, listing them. The agent can then say which ones a later message already answered.
-Only the agent closes its own questions. Your to-dos are not included: you mark those done yourself.
+Only the agent closes its own questions. Your to-dos are not included: you mark those done or close them yourself.
 
 While the agents think about it, each item they were asked about says *Asked if still open*. The ones
 they close leave the list. The ones still open say *Still open*, and the Reply column links to what
@@ -278,15 +283,17 @@ message arrives, it follows. If you are reading earlier and a long message arriv
 where you are and offers a **New message** button.
 
 An image placed in the conversation shows where it was placed, as a thumbnail. Click it to see it
-full size. An image over 20 MiB shows as a tile with its size until you ask for it.
+full size, with Download under it. An image over 20 MiB shows as a tile with its size until you ask for it.
 
 A `.md` or `.txt` file shows as a card with its name, its size and its first line. Tap it to read it
 right there, on any device, without leaving the conversation. A Markdown file is formatted like a
 message, and shows the images it names that were placed in the same conversation. A text file shows
 with line numbers. Each has **Copy text** (where the browser keeps the clipboard from a page opened
 by its plain `http` address, it selects the words for you to copy) and **Download**; a Markdown file with images also offers
-**Download with images (.zip)**. When the console runs on the broker's machine, **Open on this
-computer** opens the file in its own app. A file over 1 MiB is not shown: its card says so and
+**Download with images (.zip)**. In a browser on the computer that runs the console, opened at `localhost`,
+`127.0.0.1` or `[::1]`, **Open on this computer** opens the file in its own app there; from a phone, a tablet or another computer,
+or by the computer's Tailscale name, it is not offered (see
+[Choose which folders your phone can see](remote-access.md#7-choose-which-folders-your-phone-can-see)). A file over 1 MiB is not shown: its card says so and
 offers the download. A Markdown file over 64,000 characters, one with very many lines holding `|` (they could make
 a very large table), one that repeats the same long link or image very many times, or one whose page would come to
 more than 1,048,576 characters (about 1 MiB of plain text), is shown as written, with no formatting and no images, and says which; it still offers the download.
@@ -369,7 +376,9 @@ newest first, and Enter opens the one you choose.
 with the same three views as the web console (*Waiting on you*, *In flight* and *Closed*); it reads
 the number of days set in the web console's settings, and shows the current window only. Enter on a row goes to its conversation.
 In the inbox, `Alt+u` sends the agent on the row a new request that follows up on its exchange, and `Alt+d` marks a
-*to do* row done. In a conversation's transcript, `Alt+d` lists the to-dos waiting on you there and marks the one you pick done. On a message that names
+*to do* row done (`Alt+t` closes it without an answer instead). In a conversation's transcript, `Alt+d` lists the to-dos waiting on
+you there and marks the one you pick done, and `Alt+t` lists them and closes the one you pick. The transcript shows how each to-do
+ended, and when, under the to-do itself. On a message that names
 exchanges (`exchange #351`), `Alt+g` opens them.
 
 **Which questions are still open.** `Alt+o`, on a project's conversations or in the room, does what the web console's
@@ -658,7 +667,10 @@ timezone, sortable either way.
   from it, and where entries moved to or from. On the web, a move's note in the transcript links to where entries went or came from.
 - **Close a request without answering** (`Alt+j` in a conversation, or the button on the message)
   ends one question that is waiting on you, when it has gone stale or been answered elsewhere. The
-  conversation stays open. The agent is told it was closed, with your reason if you give one.
+  conversation stays open. The agent is told it was closed, with your reason if you give one. A to-do is
+  not closed here, even when it is listed from another conversation or you have asked back on it. It has
+  its own **Close** (`Alt+t`) in its conversation or the Inbox, which says what it does, offered while
+  the to-do waits on you; once you have asked back, the agent answers first.
 
 ## Roadmaps
 
@@ -800,7 +812,13 @@ on disk. `parley files problems` lists them, `--all` includes the dismissed ones
 
 The terminal and the console both list the files, with who placed how much. You can place a file,
 open a file to read it, open its folder, remove files, or remove every file. Removing every file asks you to
-type the project's name. Only `.md`, `.txt` and image files are ever opened. On the broker's own
+type the project's name. In the web console, Open shows the file in your browser, on whatever device you are using,
+with Download to save it there (an image the console will not show, too large or not the image its name says, offers no
+Download and says so). From a browser on the computer that runs the console, opened at `localhost`, `127.0.0.1` or
+`[::1]`, it also offers Open on this
+computer, which opens the file in its usual app there, and the page offers Open the folder; from a phone, a tablet
+or another computer, or by the computer's Tailscale name, neither is offered, because they would open on a screen you
+are not at (a browser reaching the console through an SSH tunnel counts as that computer, and opens there). Only `.md`, `.txt` and image files are ever opened. On the broker's own
 machine the terminal, the web console and `parley files open` open the placed file itself. When the broker is on another machine, they read
 the file through the broker, check it against its hash, and open a copy kept in your own application-data folder (never the shared temp folder), replacing anything there that is not that file;
 since a placed file never changes, the copy is the same file. An image is opened only when its

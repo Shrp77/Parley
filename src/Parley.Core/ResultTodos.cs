@@ -56,10 +56,13 @@ public static class ResultTodos
     public const string AgreesToClose =
         "If it is the last thing you owe or are owed in its conversation and a vote to close the conversation is waiting on you, it also votes yes.";
 
-    /// <summary><see cref="AgreesToClose"/> said short enough for three rows of a narrow terminal, the vote first.</summary>
-    /// <remarks>The terminal Inbox's hint has three rows under its list, and the vote is the part a person must not miss.</remarks>
+    /// <summary><see cref="AgreesToClose"/> said short enough for a few rows of a narrow terminal, the vote first.</summary>
+    /// <remarks>
+    /// The terminal Inbox's hint has a few rows under its list, beside both keys that end a to-do, and the vote is the part
+    /// a person must not miss. Mark done and Close both cast it (SPEC.md §5.0, exchange #251).
+    /// </remarks>
     public const string AgreesToCloseShort =
-        "Marking the last thing you owe or are owed here done also votes yes to a vote to close that waits on you.";
+        "Ending the last thing you owe or are owed here, done or closed, also votes yes to a vote to close that waits on you.";
 
     /// <summary>The group of the to-dos one Result handed over.</summary>
     /// <param name="resultExchange">The exchange the Result closed.</param>

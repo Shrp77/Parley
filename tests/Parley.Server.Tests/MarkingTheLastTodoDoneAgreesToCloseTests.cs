@@ -55,6 +55,52 @@ public sealed class MarkingTheLastTodoDoneAgreesToCloseTests
         Assert.True(await ClosedAsync(operators));
     }
 
+    [Fact]
+    public async Task Closing_the_last_todo_gives_a_participant_the_poll_now_waits_on_only_for_its_vote_a_turn()
+    {
+        // Close is the person's yes as Mark done is (exchange #251), so after it the poll may wait on nothing but a
+        // silent voter, which has no reason to collect again. The node offers only inventory, so a turn is inventory's.
+        const string Inventory = "inventory@test";
+        const string Asker = Person;
+        const string Holder = Billing;
+
+        await using var broker = await LoopbackBroker.StartAsync(Ct);
+        await using var node = await JoinedNodeClient.JoinAsync(broker, "test", ["inventory"], Ct);
+        await using var inventory = await AttachedClient.AttachAsync(broker, Inventory, cancellationToken: Ct, startedBy: node);
+        await using var seat = await AttachedClient.AttachAsync(broker, Asker, cancellationToken: Ct, adapter: Parley.Core.PersonSeat.Adapter);
+        await using var billing = await AttachedClient.AttachAsync(broker, Holder, cancellationToken: Ct);
+        var operators = broker.ConnectAsOperator();
+
+        var asked = Assert.Single((await seat.Client.RequestAsync(
+            Requests.Open(Asker, Holder, "fix the invoice rounding", Conversation), cancellationToken: Ct)).Outcomes).ExchangeId;
+        _ = await billing.Client.DrainInboxAsync(new Wire.DrainInboxRequest { Agent = Holder }, cancellationToken: Ct);
+
+        var side = Assert.Single((await billing.Client.RequestAsync(
+            Requests.Open(Holder, Inventory, "is the rounding table still read?", Conversation), cancellationToken: Ct)).Outcomes).ExchangeId;
+        Assert.Equal(Wire.NodeCommand.CommandOneofCase.Turn, (await node.WaitForCommandAsync(TimeSpan.FromSeconds(5))).CommandCase);
+        _ = await inventory.Client.DrainInboxAsync(new Wire.DrainInboxRequest { Agent = Inventory }, cancellationToken: Ct);
+
+        var result = Requests.Result(Holder, asked, "done");
+        result.Todos.Add("Merge billing PR #152");
+        Assert.True((await billing.Client.ResultAsync(result, cancellationToken: Ct)).Ok);
+        Assert.True((await billing.Client.ConcludeAsync(
+            new Wire.ConcludeRequest { From = Holder, ConversationId = Conversation, Vote = Wire.Vote.Done }, cancellationToken: Ct)).Ok);
+
+        // Inventory finishes its part and never votes; the poll still waits on the person, so nobody is asked yet.
+        Assert.True((await inventory.Client.ResultAsync(Requests.Result(Inventory, side, "answered"), cancellationToken: Ct)).Ok);
+        _ = await inventory.Client.DrainInboxAsync(new Wire.DrainInboxRequest { Agent = Inventory }, cancellationToken: Ct);
+        await Assert.ThrowsAsync<TimeoutException>(() => node.WaitForCommandAsync(TimeSpan.FromMilliseconds(250)));
+
+        var todo = Assert.Single(
+            (await operators.ExportAsync(new Wire.ExportRequest { ConversationId = Conversation }, cancellationToken: Ct)).Exchanges,
+            e => e.RequestGroup == $"todo-{asked}").ExchangeId;
+
+        Assert.True((await operators.CloseRequestAsync(new Wire.CloseRequestRequest { ExchangeId = todo }, cancellationToken: Ct)).Changed);
+
+        Assert.Equal(Wire.NodeCommand.CommandOneofCase.Turn, (await node.WaitForCommandAsync(TimeSpan.FromSeconds(5))).CommandCase);
+        Assert.False(await ClosedAsync(operators));
+    }
+
     private static async Task<bool> ClosedAsync(Wire.Operators.OperatorsClient operators) =>
         Assert.Single(
             (await operators.ListConversationsAsync(new Wire.ListConversationsRequest(), cancellationToken: Ct)).Conversations,
