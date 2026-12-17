@@ -288,6 +288,10 @@ public sealed partial class MarkingATodoDoneFromTheInboxTests
 
             Assert.Equal(closes ? 1 : 0, console.Broker.ClosedUnanswered.Count);
             Assert.Contains(closes ? "Closed, and the agent is told." : "not a to-do waiting on you", after, StringComparison.Ordinal);
+
+            // Exchange 257: a Close that went leaves the composer as the person had it, its entry saying how it ended; a
+            // refusal keeps it open, in plain view.
+            Assert.Contains($"data-keep-open=\"{(closes ? "false" : "true")}\"", after, StringComparison.Ordinal);
         }
     }
 
