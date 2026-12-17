@@ -1,4 +1,4 @@
-﻿using Parley.Client.Views;
+using Parley.Client.Views;
 using Parley.Core;
 using Xunit;
 
