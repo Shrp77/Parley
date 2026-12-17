@@ -28,5 +28,5 @@ Nothing is stored. No migration; the schema stays 13.
 
 `RunnerWaits`, one for each table of processes. Per checkout: its process, the reason, whether it is being tried and when it
 last was. Per reason: the next wait (1 minute growing to 5) and when it is due, when its runner last answered and with what wait,
-and when it last came and went (failed within ten minutes of answering). Per checkout that answered: when it was last
-tried. When this machine last tried anything.
+and when it last came and went (failed within ten minutes of its own answer). Per checkout that answered: when it was last
+tried and when it answered. When this machine last tried anything.

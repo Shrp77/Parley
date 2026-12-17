@@ -178,6 +178,108 @@ public sealed class RunnerWaitsTests
         }
     }
 
+    // Any failure soon after any answer was taken for the runner coming and going: a held agent's old process failing as it
+    // did, or another agent first failing, kept each later answer from restarting the rest (lens 1 on b9e22896).
+    [Fact]
+    public void Only_an_agents_own_answer_then_failure_is_its_runner_coming_and_going()
+    {
+        var (first, second, waiting) = (Agent(), Agent(), Agent());
+        _ = Fails(first);
+        _ = Fails(second);
+        _ = Fails(waiting, RunnerProblemKind.SignedOut);
+        _clock.Advance(TimeSpan.FromMinutes(1));
+        var tried = Assert.Single(_tries).Identity;
+
+        // It answers, and every other agent is restarted. One stays held and fails again on the same process, and two more
+        // first fail.
+        Answers(tried);
+        Assert.Equal(3, _tries.Count);
+        _tries.Skip(1).Select(each => each.Identity).Where(each => each != waiting).ToList().ForEach(Answers);
+        _ = Fails(waiting);
+        var (third, fourth) = (Agent(), Agent());
+        _ = Fails(third);
+        _ = Fails(fourth);
+        _ = Fails(waiting);
+
+        var before = _tries.Count;
+        Next(TimeSpan.FromMinutes(5));
+        Assert.Equal(before + 1, _tries.Count);
+
+        // Its answer brings back the rest, none of which came and went.
+        Answers(_tries[^1].Identity);
+        Assert.Equal(before + 3, _tries.Count);
+    }
+
+    // A relapse after an answer that restarted the rest left the pace at a minute, so a runner that comes and goes while
+    // other agents are held was tried each minute (lens 1 on b9e22896).
+    [Fact]
+    public void A_relapse_after_the_rest_were_restarted_goes_back_to_the_wait_it_had_reached()
+    {
+        var (first, second) = (Agent(), Agent());
+        _ = Fails(first);
+        _ = Fails(second);
+
+        // Tried in turn at 1, 3 and 7 minutes, each failing: the wait has reached five.
+        for (var minute = 0; minute < 7; minute++)
+        {
+            Next(TimeSpan.FromMinutes(1), fail: true);
+        }
+
+        Assert.Equal([1, 3, 7], _tries.Select(tried => tried.Minute));
+        var answering = _tries[^1].Identity;
+        var other = answering == first ? second : first;
+
+        // It answers, and the other is restarted and fails; then the one that answered fails again.
+        Answers(answering);
+        Assert.Equal(other, _tries[^1].Identity);
+        _ = Fails(other);
+        _ = Fails(answering);
+
+        _clock.Advance(TimeSpan.FromMinutes(4));
+        Assert.Equal(4, _tries.Count);
+
+        _clock.Advance(TimeSpan.FromMinutes(1));
+        Assert.Equal(5, _tries.Count);
+    }
+
+    // An agent whose own usage limit reset waited for its reason's pace, up to five minutes after the reset, where SC-002
+    // says within a minute of it (lens 1 on b9e22896).
+    [Fact]
+    public void An_agent_is_tried_at_its_own_reset_whatever_its_reasons_pace_and_the_pace_goes_on()
+    {
+        var (paced, resetting) = (Agent(), Agent());
+        _ = Fails(paced, RunnerProblemKind.UsageLimit);
+        _ = Fails(resetting, RunnerProblemKind.UsageLimit, T0.AddMinutes(20));
+
+        for (var minute = 0; minute < 25; minute++)
+        {
+            Next(TimeSpan.FromMinutes(1), fail: true, kind: RunnerProblemKind.UsageLimit);
+        }
+
+        Assert.Equal([20], _tries.Where(tried => tried.Identity == resetting).Select(tried => tried.Minute));
+        Assert.Equal([1, 3, 7, 12, 17, 22], _tries.Where(tried => tried.Identity == paced).Select(tried => tried.Minute));
+    }
+
+    // Moves the clock a minute at a time until something is tried or `limit` passes; with `fail`, the agent tried fails again
+    // on its new process.
+    private void Next(TimeSpan limit, bool fail = false, RunnerProblemKind kind = RunnerProblemKind.SignedOut)
+    {
+        var before = _tries.Count;
+
+        for (var waited = TimeSpan.Zero; waited < limit && _tries.Count == before; waited += TimeSpan.FromMinutes(1))
+        {
+            _clock.Advance(TimeSpan.FromMinutes(1));
+        }
+
+        if (fail)
+        {
+            foreach (var (tried, _) in _tries.Skip(before))
+            {
+                _ = Fails(tried, kind);
+            }
+        }
+    }
+
     [Fact]
     public void A_reset_that_passes_while_the_machine_sleeps_is_seen_within_a_minute_of_waking()
     {

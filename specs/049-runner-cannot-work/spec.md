@@ -223,7 +223,7 @@ each of the others.
   in the terminal within one refresh of the page, with no action by the person.
 - **SC-002**: Once the cause is gone (sign-in renewed or credit added), held agents are working again within
   5 minutes with no action in Parley. For a usage limit with a reset time, within a minute of that time. Where Claude
-  came and went (answered, then failed again within ten minutes) in the ten minutes before, within 15 minutes: until
+  came and went (an agent's runner answered, then failed that agent again within ten minutes) in the ten minutes before, within 15 minutes: until
   then an answer is no proof, and restarting every agent on each one spends the person's usage over and over.
 - **SC-003**: Getting from "Claude signed out" to every waiting message collected takes the person one act outside
   Parley (`claude /login`) and none inside it.

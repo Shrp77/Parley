@@ -77,7 +77,7 @@ internal class RunnerWaits<TProcess>(
     private readonly Dictionary<RunnerProblemKind, Pace> _paces = [];
     private readonly Dictionary<AgentIdentity, long> _heard = [];
     private readonly Dictionary<RunnerProblemKind, Pace> _answered = [];
-    private readonly Dictionary<AgentIdentity, DateTimeOffset> _triedBefore = [];
+    private readonly Dictionary<AgentIdentity, Answered> _answeredBefore = [];
     private readonly Dictionary<RunnerProblemKind, DateTimeOffset> _relapsed = [];
     private ITimer? _timer;
     private DateTimeOffset _lastTry = DateTimeOffset.MinValue;
@@ -109,28 +109,36 @@ internal class RunnerWaits<TProcess>(
             if (standing.Problem is { } problem)
             {
                 newly = !_held.TryGetValue(identity, out var was) || was.Kind != problem.Kind;
+
                 // One that answered and fails again keeps when it was last tried, so its failing does not make it the first
                 // to restart (security pass on a22d85d7).
-                var tried = was?.Tried ?? (_triedBefore.Remove(identity, out var before0) ? before0 : DateTimeOffset.MinValue);
-                _held[identity] = new Held(process, problem.Kind, Trying: false, tried, problem.Resets);
+                Answered? came = was is null && _answeredBefore.Remove(identity, out var gone) ? gone : null;
+                _held[identity] = new Held(process, problem.Kind, Trying: false, was?.Tried ?? came?.Tried ?? DateTimeOffset.MinValue, problem.Resets);
 
-                // A runner that answered a little while ago and fails again has relapsed: it goes on at the wait it had
-                // reached, so one that comes and goes is not restarted once a minute (security pass on 3b742d64), and its
+                // A runner that answered this agent's turn a little while ago and fails it again has relapsed. Only this
+                // agent's own answer counts: one still held whose old process is given a turn fails as it did, and another
+                // account's limit says nothing of this one, and counting those kept every answer from restarting the rest
+                // (lens 1 on b9e22896). It goes on at the wait it had reached, even after an answer set the pace back to a
+                // minute, so one that comes and goes is not restarted once a minute (security pass on 3b742d64), and its
                 // answers for Soon after are no proof the cause has gone.
-                var relapse = _answered.TryGetValue(problem.Kind, out var before) && Within(now, before.Due);
-
-                if (relapse)
+                if (came is { } answered && Within(now, answered.At))
                 {
                     _relapsed[problem.Kind] = now;
+                    var reached = _answered.TryGetValue(problem.Kind, out var before) ? before.Wait : Least;
+
+                    if (!_paces.TryGetValue(problem.Kind, out var pace) || pace.Wait < reached)
+                    {
+                        _paces[problem.Kind] = new Pace(reached, now + reached);
+                    }
                 }
-
-                var wait = relapse ? before!.Wait : Least;
-
-                _ = _paces.TryAdd(problem.Kind, new Pace(wait, now + wait));
+                else
+                {
+                    _ = _paces.TryAdd(problem.Kind, new Pace(Least, now + Least));
+                }
             }
             else if (_held.Remove(identity, out var was))
             {
-                _triedBefore[identity] = was.Tried;
+                _answeredBefore[identity] = new Answered(was.Tried, now);
 
                 // It answered, so the cause has gone for everybody held for it: the rest are restarted (SPEC.md §11.1).
                 // Unless its runner relapsed within Soon: one that comes and goes answers and fails over and over, and
@@ -194,7 +202,7 @@ internal class RunnerWaits<TProcess>(
                 if (process is null)
                 {
                     _ = _held.Remove(identity);
-                    _ = _triedBefore.Remove(identity);
+                    _ = _answeredBefore.Remove(identity);
                 }
                 else if (held.Trying)
                 {
@@ -208,17 +216,20 @@ internal class RunnerWaits<TProcess>(
             }
 
             if (now - _lastTry >= Least
-                && _paces.Where(pace => pace.Value.Due <= now).OrderBy(pace => pace.Value.Due).Select(pace => pace.Key)
-                    .Select(kind => _held.Where(entry => entry.Value.Kind == kind && entry.Value.From <= now)
-                        .OrderBy(entry => entry.Value.Tried).Select(entry => (KeyValuePair<AgentIdentity, Held>?)entry)
-                        .FirstOrDefault())
-                    .FirstOrDefault(entry => entry is not null) is { } next)
+                && _held.Where(entry => Due(entry.Value) <= now).OrderBy(entry => Due(entry.Value))
+                    .ThenBy(entry => entry.Value.Tried).Select(entry => (KeyValuePair<AgentIdentity, Held>?)entry)
+                    .FirstOrDefault() is { } next)
             {
-                var wait = _paces[next.Value.Kind].Wait * 2;
+                var wait = (_paces.TryGetValue(next.Value.Kind, out var pace) ? pace.Wait : Least) * 2;
 
                 wait = wait < Most ? wait : Most;
                 _lastTry = now;
-                _paces[next.Value.Kind] = new Pace(wait, now + wait);
+
+                // A try at an agent's own reset is not its reason's turn: the others keep the pace they had (SC-002).
+                if (pace is null || pace.Due <= now)
+                {
+                    _paces[next.Value.Kind] = new Pace(wait, now + wait);
+                }
                 _held[next.Key] = next.Value with { Trying = true, Tried = now };
                 again.Add((next.Key, next.Value.Process));
             }
@@ -232,6 +243,25 @@ internal class RunnerWaits<TProcess>(
     // Whether something at `at` was within Soon of now. A time after now, which a clock set back leaves, is not: it would
     // otherwise hold every answer as a flap until the clock caught up (lens 1 on 0ff41638).
     private static bool Within(DateTimeOffset now, DateTimeOffset at) => now >= at && now - at < Soon;
+
+    // When an agent may next be tried. One whose own limit resets after it was last tried is due then, whatever its reason's
+    // pace, so it starts within a minute of that time (SC-002); any other when its reason's pace comes round.
+    private DateTimeOffset Due(Held held)
+    {
+        if (held.Trying)
+        {
+            return DateTimeOffset.MaxValue;
+        }
+
+        if (held.Resets is { } resets && held.Tried < resets)
+        {
+            return resets;
+        }
+
+        var paced = _paces.TryGetValue(held.Kind, out var pace) ? pace.Due : DateTimeOffset.MinValue;
+
+        return held.From > paced ? held.From : paced;
+    }
 
     // Restarts every agent held for a reason whose cause has gone. One already being tried is on its way, and one tried within
     // the minute waits its turn. One whose own limit has not reset yet waits for it: its runner said when, and another's answer
@@ -264,7 +294,7 @@ internal class RunnerWaits<TProcess>(
         }
 
         // Each agent by its own reset and its reason's pace, and none sooner than the least time after the last try.
-        var due = _held.Values.Min(held => held.From > _paces[held.Kind].Due ? held.From : _paces[held.Kind].Due);
+        var due = _held.Values.Min(Due);
         var soonest = _lastTry == DateTimeOffset.MinValue ? now : _lastTry + Least;
         var at = due > soonest ? due : soonest;
         var wait = at > now && at - now < Least ? at - now : Least;
@@ -343,4 +373,9 @@ internal class RunnerWaits<TProcess>(
     /// <param name="Wait">The wait that ended, or is ending, at <paramref name="Due"/>.</param>
     /// <param name="Due">When the next is due.</param>
     private sealed record Pace(TimeSpan Wait, DateTimeOffset Due);
+
+    /// <summary>An agent whose runner answered after it was held.</summary>
+    /// <param name="Tried">When it was last tried, kept should it fail again.</param>
+    /// <param name="At">When it answered, so a failure soon after is its runner coming and going.</param>
+    private sealed record Answered(DateTimeOffset Tried, DateTimeOffset At);
 }
