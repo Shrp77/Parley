@@ -24,6 +24,10 @@ namespace Parley.Web;
 /// in the words; where the form also carries a <c>Targets</c> box for that agent, it is ticked too. None for a box whose
 /// words are not a message.
 /// </param>
+/// <param name="OneLine">
+/// Whether what it holds must be one line, as an ownership line must. Enter in it always sends, whatever the person chose
+/// on Settings, and no key makes a line break in it.
+/// </param>
 /// <remarks>
 /// <para>
 /// <b>One box and one set of keys everywhere a person types more than a line</b> (owner, 2026-11-06: "Anywhere where you
@@ -36,6 +40,10 @@ namespace Parley.Web;
 /// <b>Unless the person chose Enter starts a new line</b> on Settings (feature 051, exchanges 202 to 204: a phone keyboard
 /// has no Shift+Enter). Then, in every such box in that browser, Enter makes a line break and Shift+Enter or Ctrl+Enter
 /// sends. It is still one handler and one set of keys for every box; only which key sends changes.
+/// </para>
+/// <para>
+/// <b>Except a box that holds one line</b> (<see cref="OneLine"/>; the person, exchange 216: a single-line field is not
+/// governed by the choice). Enter, with Shift or Ctrl or without, sends it whatever the person chose.
 /// </para>
 /// <para>
 /// A box that only shows text and takes none (<c>readonly</c>) is not a composer.
@@ -70,7 +78,8 @@ public sealed record ComposerBox(
     bool Attach = false,
     IReadOnlyList<string>? Attached = null,
     string? Draft = null,
-    IReadOnlyList<string>? Mentions = null)
+    IReadOnlyList<string>? Mentions = null,
+    bool OneLine = false)
 {
     /// <summary>What every composer says about its keys while Enter sends, the choice a browser has until the person makes one.</summary>
     public const string Keys = "Enter sends. Shift+Enter or Ctrl+Enter makes a new line.";
@@ -81,6 +90,14 @@ public sealed record ComposerBox(
     /// the words and a page drawn before the choice was read says the right thing.
     /// </remarks>
     public const string KeysWhenEnterBreaks = "Enter makes a new line. Shift+Enter or Ctrl+Enter sends.";
+
+    /// <summary>What a box that holds one line says about its keys, whatever the person chose on Settings.</summary>
+    /// <remarks>
+    /// The person's rule (exchange 216): a single-line field is not governed by the Enter choice, and Enter submits it. A
+    /// line break there could only be refused (the console checks an ownership line before the broker does), and the page that
+    /// says so no longer holds what was typed.
+    /// </remarks>
+    public const string KeysOnOneLine = "Enter sends. This box holds one line.";
 
     /// <summary>How long pasted text may be before it is attached as a file rather than put in the box.</summary>
     /// <remarks>
