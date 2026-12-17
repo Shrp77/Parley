@@ -49,6 +49,21 @@ public sealed class MarkDoneKeepsTheReadersPlaceTests
     }
 
     [Fact]
+    public void Nothing_else_sets_what_the_guards_compare()
+    {
+        // A pinned guard is defeated by a second assignment anywhere, or by reading the conversation from somewhere else,
+        // without touching the statement pinned, so every assignment is held.
+        Assert.Equal(
+            ["place = null", "place = JSON.parse(stored || \"null\")", "place = null", "place = null"],
+            ScriptSource.Assignments(Opening, "place"));
+        Assert.Equal(["pressedOn = document.getElementById(\"mark-done\")"], ScriptSource.Assignments(Opening, "pressedOn"));
+        Assert.Equal(
+            ["conversation = pressedOn ? pressedOn.getAttribute(\"data-conversation\") : null"],
+            ScriptSource.Assignments(Opening, "conversation"));
+        Assert.Equal(["settled = false", "settled = true"], ScriptSource.Assignments(Opening, "settled"));
+    }
+
+    [Fact]
     public void The_page_that_comes_back_puts_the_reader_back_until_they_move_instead_of_at_the_newest_message()
     {
         Assert.Contains(
