@@ -4314,7 +4314,7 @@ internal sealed partial class Shell : Window
             // Speaks only of what was read, in the words the web console's confirm page uses: a project that could not be
             // read, or one the list of projects left out, may hold agents nobody started, so an empty plan there is no
             // all-clear (lens 3 on 322cc4c0 and a6e1d26f).
-            var unread = inputs.Where(input => input.Problem is not null).Select(input => Safe.Text(input.Project)).ToList();
+            var unread = StartEverything.UnreadProjects(inputs).Select(Safe.Text).ToList();
             var notRead = StartEverything.Unread(unread, unlisted);
 
             if (plan.Count == 0)

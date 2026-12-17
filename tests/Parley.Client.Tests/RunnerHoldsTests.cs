@@ -341,4 +341,19 @@ public sealed class RunnerHoldsTests
             AgentState.Idle,
             InFlightStanding.From(Agent("billing@devbox", Held(RunnerProblemKind.SignedOut), frozen: Now), [], 1).State);
     }
+
+    // A project whose owed work was cut short was called unread, so the page said its agents were not started while the press
+    // started them (lens 1 on e987f1aa). Only one whose agents could not be read is.
+    [Fact]
+    public void Only_a_project_whose_agents_could_not_be_read_is_named_as_unread()
+    {
+        var inputs = new[]
+        {
+            new WorkInput("shop", [Agent("billing@devbox", Held(RunnerProblemKind.SignedOut))], [], "Only 100 of the 150 exchanges were read."),
+            new WorkInput("depot", null, [], "The broker did not answer."),
+            new WorkInput("yard", [], [], null),
+        };
+
+        Assert.Equal(["depot"], StartEverything.UnreadProjects(inputs));
+    }
 }

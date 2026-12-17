@@ -90,6 +90,21 @@ public static class StartEverything
     public const string Lead =
         "Starts each agent below that owes work and can start, so it collects what is waiting. Nothing is sent, closed or moved.";
 
+    /// <summary>The projects whose agents could not be read, so nothing there is started.</summary>
+    /// <param name="inputs">What was read of each project.</param>
+    /// <returns>Their names, as read: the caller neutralises them for its surface.</returns>
+    /// <remarks>
+    /// Only a project whose registry was not read, the rule <see cref="WorkNow"/> withholds starts by. One whose owed work
+    /// was cut short (more exchanges than are read, a failed graph) still has its agents known and started, so calling it
+    /// unread told the person the opposite of what the press did (lens 1 on e987f1aa).
+    /// </remarks>
+    public static IReadOnlyList<string> UnreadProjects(IEnumerable<WorkInput> inputs)
+    {
+        ArgumentNullException.ThrowIfNull(inputs);
+
+        return [.. inputs.Where(input => input.Agents is null).Select(input => input.Project)];
+    }
+
     /// <summary>What is said of the projects that could not be read or listed, whose agents nobody starts.</summary>
     /// <param name="unread">The projects that could not be read, each already neutralised.</param>
     /// <param name="unlisted">Whether the list of projects could not be read whole.</param>

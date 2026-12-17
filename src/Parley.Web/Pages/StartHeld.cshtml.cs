@@ -77,7 +77,7 @@ public sealed class StartHeldModel(BrokerDirectory directory) : PageModel
         var (inputs, unlisted) = await WorkReading.ReadAsync(directory, now, HttpContext.RequestAborted).ConfigureAwait(false);
 
         Plan = StartEverything.Plan(WorkNow.Stalled(inputs, now, null, unlisted));
-        Unread = [.. inputs.Where(input => input.Problem is not null).Select(input => HistoryText.Neutralised(input.Project))];
+        Unread = [.. StartEverything.UnreadProjects(inputs).Select(HistoryText.Neutralised)];
         Unlisted = unlisted;
     }
 }
