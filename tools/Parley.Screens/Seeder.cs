@@ -369,6 +369,8 @@ internal sealed class Seeder : IAsyncDisposable
         _proposals[step.Label!] = (proposed.ProposalId, content);
     }
 
+    private long _runnerSequence;
+
     private async Task TurnAsync(ScenarioStep step, CancellationToken cancellationToken)
     {
         var agent = _scenario.NameOf(step.Agent!);
@@ -391,6 +393,14 @@ internal sealed class Seeder : IAsyncDisposable
                     StartedUtc = began,
                     ElapsedMs = (long)Math.Ceiling((DateTimeOffset.UtcNow - DateTimeOffset.Parse(began, CultureInfo.InvariantCulture)).TotalMilliseconds),
                     Clean = true,
+                };
+                break;
+
+            case "signed-out":
+                report.Runner = new Wire.RunnerStanding
+                {
+                    RunnerProblem = new Wire.RunnerProblem { Kind = Wire.RunnerProblemKind.SignedOut, Message = step.Text ?? string.Empty },
+                    Sequence = ++_runnerSequence,
                 };
                 break;
 

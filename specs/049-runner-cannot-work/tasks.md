@@ -19,7 +19,7 @@
 - [x] T012 [test] with a fake clock: the timing, one try at a time, a frozen agent left alone, a person's stop winning
 - [x] T013 SPEC.md §11.1
 
-- [ ] T013b From the two security passes of 2026-12-13 on 3b742d64, none above low, all to fix with the next change to `src`:
+- [x] T013b From the two security passes of 2026-12-13 on 3b742d64, none above low, all to fix with the next change to `src`:
   - a registry that cannot be read when a try is due counts as "try later", not as the copy taken when the agent was last
     asked (`Asker.MayStart`), so an agent the person withdrew is not restarted;
   - a runner that answers and then fails again keeps the longer wait, instead of one restart a minute;
@@ -31,17 +31,19 @@
 
 ## Phase 3: the web console (US1, US3, US4). Waits for the owner's yes to the mockups on #193
 
-- [ ] T013a Settle first: an agent stopped or frozen while held keeps its reason on the broker until it next runs, so a
+- [x] T013a Settle first: an agent stopped or frozen while held keeps its reason on the broker until it next runs, so a
   banner would stay after the cause has gone
-- [ ] T014 A held reason in `WorkNow.Stalled`, ahead of the other held-up states
-- [ ] T015 One banner a machine and reason in `_Layout.cshtml`; the confirmation after
-- [ ] T016 Sign in again: the steps, the command with Copy, the runner's words
-- [ ] T017 Start everything that is held up on Held-up work
-- [ ] T018 The icon subset gains the glyphs; screens at three widths against the mockups
+- [x] T014 A held reason in `WorkNow.Stalled`, ahead of the other held-up states
+- [x] T015 One banner a machine and reason in `_Layout.cshtml`; the confirmation after
+- [x] T016 Sign in again: the steps, the command with Copy, the runner's words
+- [x] T017 Start everything that is held up on Held-up work. The held-up region is refreshed and holds no form, so the
+  button opens a page (`/StartHeld`) that lists what it will start and starts it on one press
+- [x] T018 Screens at three widths (round `tools/Parley.Screens/rounds/049-runner-cannot-work`) against the mockups. The icon subset could not gain new glyphs (the full font is not
+  in the repository), so the banner and dialog use the glyphs the subset has: warning, info, check, close
 
 ## Phase 4: the terminal. Waits for the same yes
 
-- [ ] T019 Banner, row words, Sign in again, Start everything, with declared keys
+- [x] T019 Banner, row words, Sign in again, Start everything, with declared keys
 
 ## Phase 5
 

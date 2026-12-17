@@ -273,6 +273,10 @@ Parley is early. The specification is settling down, and the code is still movin
   on it; counters and placeholders, such as "N more queued", "and more not read" or "Nothing it holds", open no menu. Nothing happens from the menu itself, and a page that changes something asks first.
 - *Held-up work*, in All Agents, lists every stalled agent and each piece of work it owes, with who
   asked and how long ago, so you can judge what still matters and open, move or close it.
+  *Start everything that is held up* starts every one it can in one press.
+- When Claude is signed out on a machine, out of credit, or at its usage limit, every page says
+  so once for that machine, with the steps to fix it. Parley tries again on its own, and the
+  agents carry on with their work as soon as Claude works.
 - An agent can read an old exchange by its number, or search past messages, to pick up where it
   left off. You see every read.
 - Tidy up many conversations at once: archive, bring back, or end the ones you tick.

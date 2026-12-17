@@ -1,0 +1,27 @@
+// Feature 049 against its mockups (049-board-tablet.png, 049-board-phone.png): the banner on every page, Sign in again,
+// the held-up work with Start everything, and the page that starts it; at desktop, tablet and phone widths.
+{
+  "theme": "light",
+  "scale": 1,
+  "maximumBytes": 0,
+  "shots": [
+    { "file": "banner-desktop.png", "width": 1440, "height": 900, "path": "/",
+      "shows": "Projects, with one banner above it: Claude is signed out on devbox, billing and orders can't take a turn, Sign in again.",
+      "actions": [ { "pause": 1500 } ] },
+    { "file": "banner-tablet.png", "width": 1280, "height": 800, "path": "/?tab=agents&by=held",
+      "shows": "Held-up work on a tablet: the banner, Start everything at the top, and billing and orders each offering Sign in again instead of Start it.",
+      "actions": [ { "pause": 1500 } ] },
+    { "file": "sign-in-tablet.png", "width": 1280, "height": 800, "path": "/?tab=agents&by=held",
+      "shows": "Sign in again open: why, who is waiting, what Claude said, and the steps with the command and Copy.",
+      "actions": [ { "pause": 1500 }, { "click": "[data-runner-banner] summary" }, { "pause": 400 } ] },
+    { "file": "banner-phone.png", "width": 412, "height": 915, "path": "/?tab=agents&by=held",
+      "shows": "The same on a phone.",
+      "actions": [ { "pause": 1500 } ] },
+    { "file": "sign-in-phone.png", "width": 412, "height": 915, "path": "/?tab=agents&by=held",
+      "shows": "Sign in again open on a phone.",
+      "actions": [ { "pause": 1500 }, { "click": "[data-runner-banner] summary" }, { "pause": 400 } ] },
+    { "file": "start-held-tablet.png", "width": 1280, "height": 800, "path": "/StartHeld",
+      "shows": "Start everything that is held up: what it starts now, what waits for Claude, what stays frozen and what is left alone.",
+      "actions": [ { "pause": 800 } ] }
+  ]
+}

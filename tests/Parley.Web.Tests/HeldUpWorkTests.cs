@@ -632,6 +632,71 @@ public sealed class HeldUpWorkTests
         return card[at..(next < 0 ? card.Length : next)];
     }
 
+    // Feature 049: the banner saying Claude cannot take turns on a machine, as the pages draw it. The home page does not wait
+    // for brokers, so its frame draws only what was last read; its own handler is what shows a sign-out there.
+
+    /// <summary>In shop, orders is running, signed out, and owes exchange 5 to the person.</summary>
+    private static void SignedOut(TwoProjectConsole console)
+    {
+        var now = DateTimeOffset.UtcNow;
+
+        console.Shop.Registry.Add(new Wire.RegistryRow
+        {
+            Name = "orders@pc", Adapter = "claude-code", Tier = Wire.AgentTier.Full, Status = Wire.AgentStatus.Active,
+            Presence = Wire.AgentPresence.Running, Connected = true, TurnsReported = true, LastTurnEndedUtc = Utc(now.AddHours(-1)),
+            RunnerProblem = new Wire.RunnerProblem
+            {
+                Kind = Wire.RunnerProblemKind.SignedOut, Message = "OAuth token has expired", SinceUtc = Utc(now.AddMinutes(-10)),
+            },
+        });
+        console.Shop.Messages.Add(new Wire.Message
+        {
+            Id = 51, ExchangeId = 5, Type = Wire.MessageType.Request, From = "human-user@shop", To = "orders@pc",
+            PayloadJson = """{"ask":"Refund order 1042"}""", ConversationId = "returns", CreatedUtc = Utc(now.AddMinutes(-30)),
+        });
+        console.Shop.Edges.Add(new Wire.WaitingEdge { Waiter = "human-user@shop", WaitedOn = "orders@pc", ExchangeId = 5 });
+    }
+
+    [Fact]
+    public async Task The_home_page_asks_for_the_banner_itself_and_it_names_the_machine_and_who_cannot_work()
+    {
+        using var console = new TwoProjectConsole();
+        SignedOut(console);
+        using var client = console.CreateClient();
+
+        var region = WebUtility.HtmlDecode(
+            await client.GetStringAsync(new Uri("/?handler=RunnerBanners", UriKind.Relative), Ct));
+
+        Assert.Contains("id=\"runner-SignedOut@pc\"", region, StringComparison.Ordinal);
+        Assert.Contains("Claude is signed out on pc", region, StringComparison.Ordinal);
+        Assert.Contains("orders can't take a turn", region, StringComparison.Ordinal);
+        Assert.Contains("claude /login", region, StringComparison.Ordinal);
+
+        // And the page itself has the place it goes, and the script that asks for it.
+        var page = await client.GetStringAsync(new Uri("/", UriKind.Relative), Ct);
+
+        Assert.Contains("data-runner-banners", page, StringComparison.Ordinal);
+        Assert.Contains("'RunnerBanners'", page, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_page_that_waits_for_brokers_draws_the_banner_and_the_held_card_links_to_it()
+    {
+        using var console = new TwoProjectConsole();
+        SignedOut(console);
+        using var client = console.CreateClient();
+
+        var inbox = WebUtility.HtmlDecode(await client.GetStringAsync(new Uri("/Inbox", UriKind.Relative), Ct));
+
+        Assert.Contains("Claude is signed out on pc", inbox, StringComparison.Ordinal);
+
+        var held = WebUtility.HtmlDecode(
+            await client.GetStringAsync(new Uri("/?tab=agents&by=held&handler=HeldUp", UriKind.Relative), Ct));
+
+        Assert.Contains("href=\"#runner-SignedOut@pc\"", held, StringComparison.Ordinal);
+        Assert.Contains("data-runner-open=\"SignedOut@pc\"", held, StringComparison.Ordinal);
+    }
+
     private sealed class TwoProjectConsole : WebApplicationFactory<Program>
     {
         public ScriptedExport Shop { get; } = new();

@@ -230,5 +230,5 @@ each of the others.
   sign in spends nothing.
 - Feature 038's Restart and feature 044's Start it and held-up rule (`WorkNow.Stalled`) are the base; this feature
   adds a reason to them and changes neither's act.
-- The icon font subset gains the glyphs the mockups need (`key`, `login`, `restart_alt`, `content_copy`,
-  `play_arrow`).
+- The icon font subset could not gain the glyphs the mockups drew (`key`, `login`, `restart_alt`, `content_copy`,
+  `play_arrow`): the full font is not in the repository. The banner, dialog and button use the glyphs the subset has.

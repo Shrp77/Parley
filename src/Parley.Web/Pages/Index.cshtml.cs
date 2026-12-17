@@ -553,6 +553,16 @@ public sealed class IndexModel(BrokerDirectory directory, SeatBook seats) : Page
         return new JsonResult(new { waiting, certain });
     }
 
+    /// <summary>The banners saying where Claude cannot take turns (feature 049), for this page to draw once it has loaded.</summary>
+    /// <param name="banners">The console's banners.</param>
+    /// <returns>The region's markup.</returns>
+    /// <remarks>
+    /// The frame draws what was last read on this page, which does not wait for brokers, so this page asks for a fresh read
+    /// once it has loaded and again while it stays open. Without it, the page a person keeps open would never show a sign-out.
+    /// </remarks>
+    public async Task<IActionResult> OnGetRunnerBannersAsync([FromServices] RunnerBanners banners) =>
+        Partial("_RunnerBanners", await banners.NowAsync(wait: true, HttpContext.RequestAborted).ConfigureAwait(false));
+
     /// <summary>Says which projects' brokers are rewriting their stores, for every page to show while it is open.</summary>
     /// <returns>A sentence for each, or none.</returns>
     /// <remarks>

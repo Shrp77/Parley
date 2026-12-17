@@ -474,6 +474,24 @@ console's health page, instead of after the usual four hours. Only a person can 
 it, by allowing the command in that repository's Claude Code permission settings and starting the
 agent again.
 
+**When Claude cannot work on a machine, every page says so.** Claude Code may be signed out on a
+machine, out of credit, or at its usage limit. Then no agent there can take a turn, and Parley
+says it once for that machine, at the top of every page of the console and above the agents in
+the terminal: for example *Claude is signed out on devbox: billing and orders can't take a turn.*
+Each of those agents' rows says why too.
+
+- *Sign in again* (or *What to do*) opens the steps. For a sign-in, open a terminal on that
+  machine and run the command it shows (*Copy* copies it). You do not need to restart anything:
+  Parley tries again on its own, a little less often each time, up to every five minutes, and
+  when Claude works the agents carry on with what they were asked. A usage limit waits for the
+  time it resets.
+- Once Claude works again, the banner gives way to a line saying who was started again and how
+  much they are collecting. It goes after two minutes.
+- *Start everything that is held up*, at the top of *Held-up work*, lists what it would start,
+  what waits for Claude, what stays frozen, and what is open outside Parley and is left alone.
+  One press starts the ones it can. In the terminal it is `Alt+h` on the agents pane, and
+  `Alt+l` there opens the sign-in steps.
+
 The terminal uses colour, but no fact rests on it. A project is green because the line says
 `answering`, and an agent is pink because the line says `retired`. Remove every colour and
 nothing on the screen is lost.
