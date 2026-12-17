@@ -69,6 +69,72 @@ public sealed class MarkingATodoDoneOnTheTerminalTests
         Assert.DoesNotContain(seated.Shell.Actions(), a => a.Label == Shell.MarkDoneTitle);
     }
 
+    private static async Task AssertClosedAsync(Seated seated, long todo)
+    {
+        var export = await seated.Operators.ExportAsync(Seated.Conversation, Ct);
+
+        Assert.Equal(ExchangeOutcome.Closed, export.Exchanges.Single(e => e.ExchangeId == todo).Outcome);
+        Assert.All(
+            export.Messages.Where(m => m.ExchangeId == todo && m.Type == MessageType.Result),
+            notice => Assert.Equal(Responder.Broker, notice.ResponderModel));
+    }
+
+    [Fact]
+    public async Task The_transcript_key_closes_the_todo_picked_and_the_transcript_says_so_on_the_todo()
+    {
+        // Close beside Mark done (exchange #251): one press, no words, and no entry below the to-do for it.
+        var (seated, todo) = await HandedATodoAsync();
+        await using var _ = seated;
+
+        Assert.Contains(seated.Shell.Actions(), a => a.Label == Shell.CloseTodoTitle);
+
+        seated.Focus<TranscriptRegion>();
+        await seated.Session.PressThenSettleAsync(new Key(Shell.CloseTodoKey).WithAlt, () => seated.Shell.Settled);
+
+        var list = (ChoiceDialog)seated.Session.Find(Shell.CloseTodoTitle);
+
+        Assert.Contains(ResultTodos.AgreesToClose, list.Described, StringComparison.Ordinal);
+
+        seated.Session.Row(list.Choices, "Merge orders PR #9");
+        list.Choices.InvokeCommand(Command.Accept);
+        await seated.Shell.Settled;
+
+        await AssertClosedAsync(seated, todo);
+        Assert.Empty(seated.Shell.TodosWaiting);
+        Assert.DoesNotContain(seated.Shell.Actions(), a => a.Label == Shell.CloseTodoTitle);
+
+        // The transcript as laid out: the state under the to-do, and no entry for the broker's notice.
+        var written = seated.Shell.Transcript.Written;
+        Assert.Contains("Closed · ", written, StringComparison.Ordinal);
+        Assert.DoesNotContain(Parley.Core.ClosedWords.Request, written, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task The_inbox_key_closes_a_todo_row_and_is_not_live_on_a_question()
+    {
+        var (seated, todo) = await HandedATodoAsync();
+        await using var _ = seated;
+
+        seated.Focus<RoomRegion>();
+        await seated.Session.PressThenSettleAsync(new Key(Shell.InboxKey).WithAlt, () => seated.Shell.Settled);
+
+        var inbox = Assert.IsType<InboxWindow>(seated.Shell.InboxShown);
+        var lines = inbox.Shown.ToList();
+
+        // The fixture's question offers no Close: its Alt+t does nothing.
+        inbox.Select(lines.FindIndex(line => line.Contains(Seated.Orders.Value, StringComparison.Ordinal) && !line.Contains("to do", StringComparison.Ordinal)));
+        inbox.NewKeyDownEvent(new Key(Shell.CloseTodoKey).WithAlt);
+        await seated.Shell.Settled;
+        Assert.Single(seated.Shell.TodosWaiting);
+
+        inbox.Select(lines.FindIndex(line => line.Contains("Merge orders PR #9", StringComparison.Ordinal)));
+        inbox.NewKeyDownEvent(new Key(Shell.CloseTodoKey).WithAlt);
+        await seated.Shell.Settled;
+
+        await AssertClosedAsync(seated, todo);
+        Assert.Empty(seated.Shell.TodosWaiting);
+    }
+
     [Fact]
     public async Task The_inbox_says_a_row_is_a_todo_and_its_key_marks_it_done()
     {
@@ -255,6 +321,95 @@ public sealed class MarkingATodoDoneOnTheTerminalTests
 
         var beta = await seated.BetaOperators.ExportAsync("beta-talk", Ct);
         Assert.DoesNotContain(beta.Messages, m => m.ExchangeId == same && m.Type == MessageType.Result);
+    }
+
+    [Fact]
+    public async Task Close_a_request_without_answering_leaves_a_todo_to_its_own_close()
+    {
+        // Closing the last to-do is the person's yes (SPEC.md §5.0), which only the to-do's own Close says; this dialog
+        // says the conversation stays open, so it does not offer one.
+        var (seated, todo) = await HandedATodoAsync();
+        await using var _ = seated;
+
+        await seated.Shell.CloseRequest();
+        await seated.Shell.Settled;
+
+        // The fixture's question is offered; the to-do is not.
+        var list = (ChoiceDialog)seated.Session.Find(ClosingARequest.Title);
+        var offered = list.Choices.Source!.ToList().Cast<object?>().Select(choice => choice?.ToString() ?? string.Empty).ToList();
+
+        Assert.Contains(offered, choice => choice.Contains("is the build green?", StringComparison.Ordinal));
+        Assert.DoesNotContain(offered, choice => choice.Contains("Merge orders PR #9", StringComparison.Ordinal));
+
+        var export = await seated.Operators.ExportAsync(Seated.Conversation, Ct);
+        Assert.Equal(ExchangeState.Open, export.Exchanges.Single(e => e.ExchangeId == todo).State);
+    }
+
+    [Fact]
+    public async Task Close_a_request_without_answering_refuses_a_todo_from_another_conversation()
+    {
+        // The room is this conversation's and collected mail says nothing of to-dos, so a to-do elsewhere can reach the
+        // list; the fresh read before the close refuses it, so the person's yes is never cast under words that deny it.
+        await using var seated = await Seated.OpenAsync(Ct);
+        var asked = await seated.AsksAsync(seated.Person, Seated.Orders, "fix the rounding", "elsewhere", Ct);
+        var todo = Assert.Single(await seated.ResultsWithTodosAsync(Seated.Orders, asked, ["Merge orders PR #9"], Ct));
+
+        await Walking.GoAsync(seated.Shell, Viewing.Conversation, "elsewhere");
+        await seated.Shell.Settled;
+        await Walking.GoAsync(seated.Shell, Viewing.Conversation, Seated.Conversation);
+        await seated.Shell.Settled;
+
+        await seated.Shell.CloseRequest();
+
+        var list = (ChoiceDialog)seated.Session.Find(ClosingARequest.Title);
+        seated.Session.Row(list.Choices, "Merge orders PR #9");
+        list.Choices.InvokeCommand(Command.Accept);
+
+        var reason = (TextDialog)seated.Session.Find(ClosingARequest.Title);
+        reason.Finish(taken: true);
+        await seated.Shell.Settled;
+
+        Assert.Contains("That is a to-do, so nothing was closed.", seated.Shell.Said, StringComparison.Ordinal);
+
+        var export = await seated.Operators.ExportAsync("elsewhere", Ct);
+        Assert.Equal(ExchangeState.Open, export.Exchanges.Single(e => e.ExchangeId == todo).State);
+    }
+
+    [Fact]
+    public async Task Close_a_request_without_answering_refuses_a_todo_the_person_asked_back_on()
+    {
+        // Asked back on, a to-do waits on the agent, so no list of what the person owes holds it, yet the broker still
+        // counts its close as their yes; the refusal reads the exchange's own group (lens 1, 2 and 3 on f9eecd9b).
+        await using var seated = await Seated.OpenAsync(Ct);
+        var asked = await seated.AsksAsync(seated.Person, Seated.Orders, "fix the rounding", "elsewhere", Ct);
+        var todo = Assert.Single(await seated.ResultsWithTodosAsync(Seated.Orders, asked, ["Merge orders PR #9"], Ct));
+
+        await Walking.GoAsync(seated.Shell, Viewing.Conversation, "elsewhere");
+        await seated.Shell.Settled;
+        await Walking.GoAsync(seated.Shell, Viewing.Conversation, Seated.Conversation);
+        await seated.Shell.Settled;
+
+        await seated.ConcludesAsync(Seated.Orders, "elsewhere", Ct);
+        await seated.ClarifiesAsync(seated.Person, todo, "which branch?", Ct);
+
+        await seated.Shell.CloseRequest();
+
+        var list = (ChoiceDialog)seated.Session.Find(ClosingARequest.Title);
+        seated.Session.Row(list.Choices, "Merge orders PR #9");
+        list.Choices.InvokeCommand(Command.Accept);
+
+        var reason = (TextDialog)seated.Session.Find(ClosingARequest.Title);
+        reason.Finish(taken: true);
+        await seated.Shell.Settled;
+
+        Assert.Contains("That is a to-do, so nothing was closed.", seated.Shell.Said, StringComparison.Ordinal);
+        Assert.Contains("if you asked back on it, the agent answers first.", seated.Shell.Said, StringComparison.Ordinal);
+        Assert.Contains("Open its conversation or the Inbox", seated.Shell.Said, StringComparison.Ordinal);
+
+        var export = await seated.Operators.ExportAsync("elsewhere", Ct);
+        Assert.Equal(ExchangeState.Open, export.Exchanges.Single(e => e.ExchangeId == todo).State);
+        var page = await seated.Operators.ConversationsAsync(cancellationToken: Ct);
+        Assert.False(page.Items.Single(c => c.Id == "elsewhere").Closed, "the close cast the person's yes and closed the conversation");
     }
 
     [Fact]

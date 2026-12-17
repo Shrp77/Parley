@@ -822,26 +822,8 @@ public sealed class AgentsService : Wire.Agents.AgentsBase
     /// forgets and may ask once more.
     /// </para>
     /// </remarks>
-    private async Task WakeSilentVotersAsync(string? conversationId, ServerCallContext context)
-    {
-        if (string.IsNullOrEmpty(conversationId))
-        {
-            return;
-        }
-
-        var silent = await _runtime.UseConnectionAsync(
-            async (connection, _, ct) => await new ConversationRepository(connection)
-                .GetSilentVotersAsync(conversationId, ct).ConfigureAwait(false),
-            context.CancellationToken).ConfigureAwait(false);
-
-        foreach (var (voter, polled) in silent)
-        {
-            if (_runtime.TryAskAgain(conversationId, voter, polled))
-            {
-                _ = await WakeAsync(voter, "a conversation it is in is waiting only on its vote", context).ConfigureAwait(false);
-            }
-        }
-    }
+    private Task WakeSilentVotersAsync(string? conversationId, ServerCallContext context) =>
+        _runtime.WakeSilentVotersAsync(conversationId, context.CancellationToken);
 
     private static Wire.SayReply Said(Parley.Broker.SayOutcome outcome, bool waited)
     {

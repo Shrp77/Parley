@@ -817,11 +817,12 @@ others.
 - **New activity voids a poll.** A Request opened in a conversation discards any poll in
   progress and every answer cast in it, because a participant that was finished may not be
   once somebody reopens the subject.
-- **The person's last to-do done is their yes.** No surface lets a person vote, and a poll begun while a to-do waits on
-  them (§5.3) asks them. So when the person marks a to-do done (their Result on it, outcome `done`) and it was the last
-  thing they owed or were owed in that conversation, that counts as their agreeing to close it, if a poll there is
-  waiting on them: recorded as their answer, in the same act as the Result, and the conversation closes by consensus if
-  that completes it. While they are party to any other open exchange there, in either direction (another to-do, a
+- **The person's last to-do ended is their yes.** No surface lets a person vote, and a poll begun while a to-do waits on
+  them (§5.3) asks them. So when the person ends a to-do, by marking it done (their Result on it, outcome `done`) or by
+  closing it without an answer (`close_request`, §10.2), and it was the last thing they owed or were owed in that
+  conversation, that counts as their agreeing to close it, if a poll there is waiting on them: recorded as their answer,
+  in the same act as the Result or the close, and the conversation closes by consensus if that completes it. Closing any
+  other Request without an answer votes nothing. While they are party to any other open exchange there, in either direction (another to-do, a
   Request of theirs, a question to them), nothing is voted, because agreement would close it unanswered. An answer they
   already gave stands, a conversation not being polled is not polled, and a poll elsewhere is not touched.
 - **A retired participant's decline lapses** (§14). A judgement is only worth honouring while
@@ -985,12 +986,24 @@ exchange the Result closes and in the same transaction: an ordinary Request, owe
   agent.
 - **It waits on the person like any Request to them.** Every count and list of what waits on the person shows it (§5.6),
   and the conversation is open with work in it. A poll in progress is voided when one opens (§5.0), and a poll begun while
-  one is open asks the person. It does not close by agreement while a to-do is open: marking done the last thing the
-  person owes or is owed there is their yes to it (§5.0), so the conversation then closes as it would had they voted.
-- **The person marks it done with a Result of their own**: outcome `done`, the words `Done.`, one act on every surface,
-  which says what it sends before the person sends it, and that on the last thing they owe or are owed there it also
-  agrees to close a conversation whose poll waits on them (§5.0). The person may answer in words instead, ask back, or close it
-  without an answer, as for any Request to them, and the agent may settle it as its own question to the person (§5.6).
+  one is open asks the person. It does not close by agreement while a to-do is open: ending the last thing the
+  person owes or is owed there, done or closed, is their yes to it (§5.0), so the conversation then closes as it would
+  had they voted.
+- **The person ends it with one press, Mark done or Close, on every surface where a to-do is offered.** Mark done sends a
+  Result of their own: outcome `done`, with the words `Done.` or none. Close is `close_request` (§10.2), with no reason: the
+  to-do ends `closed` and both sides get the broker's `closed` Result. Each button says what it sends before the person
+  presses it, and that on the last thing they owe or are owed there it also agrees to close a conversation whose poll
+  waits on them (§5.0). The person may answer in words instead or ask back, as for any Request to them, and the agent may
+  settle it as its own question to the person (§5.6).
+- **How a to-do ended is shown on the to-do, not as an entry of its own.** Every surface that draws a conversation for
+  the person shows, on the to-do's entry, how it ended and when: done, closed, closed with the conversation, settled, or
+  how the person's worded answer came out, with the time its exchange closed. The person's one-press Result (outcome
+  `done`, the words `Done.` or none) and the broker's `closed` Results on a to-do are not drawn as entries: they say
+  nothing the to-do's state does not, and they can arrive days later, far below it. A Result with any other words of the
+  person's is drawn as every answer is, and so is a `closed` Result that carries the reason the person gave. Once
+  retention (§9.4) has removed the to-do's own Request, nothing of it is hidden: what is left is drawn, and the state
+  shows on the first of it. This is drawing only: every message is still stored, delivered and exported, and
+  `read_exchange` returns it.
 - **The agent learns of it as of any Result**: at its next collection, with the to-do attached as the Request it answers.
 - **Every agent is told to use it.** When the person must act, the step goes in `todos` or in a Request to the person,
   never only in a Result's words.
@@ -4011,7 +4024,7 @@ other could.
 | `ask_again(agent)` | Have the facilitator ask an agent what it owns, as a new question. Needs no seat, because the facilitator sends it. Refused for the facilitator, a seat, a retired agent, or an agent whose question is asked, asked back, answered or waiting — asking again then would lose an answer nobody has decided on. |
 | `reply_to_asked_back(agent, text)` | Send a person's reply to an agent that asked the facilitator a question back instead of answering. Sent on the facilitator's exchange, attributed `parley:person` (§5), and held to rule 8.4's cap. Refused when that agent's question is not asked back. |
 | `discard_answer(agent)` | Discard an answer that is waiting. Nothing is written, and the agent keeps whatever line it had. The agent is not asked again unless a person asks. |
-| `close_request(exchange, reason?)` | Close one open Request the person is a party to, without an answer: the question has gone stale or been answered elsewhere. The exchange ends `closed` and its conversation stays open. Both sides are sent the broker's `closed` Result, with the reason when one is given. Any other exchange is refused: between agents a Request is closed by its receiver, or with its conversation. |
+| `close_request(exchange, reason?)` | Close one open Request the person is a party to, without an answer: the question has gone stale or been answered elsewhere. The exchange ends `closed`, and its conversation stays open unless this was the person's yes below. Both sides are sent the broker's `closed` Result, with the reason when one is given. On a to-do (§5.3) this is the person's Close, and on the last thing they owe or are owed in its conversation it is also their yes to a poll waiting on them, in the same write (§5.0). Any other exchange is refused: between agents a Request is closed by its receiver, or with its conversation. |
 | `spin_off(parent, child)` | Open a new conversation `child` with `parent` as its parent (§5.0). Sends nothing. Refused when `parent` does not exist or was destroyed, or `child` is not a valid name, was destroyed, is reserved for a roadmap item, begins `owns-`, or already exists with anything in it or a different parent. Repeating it for a still-empty child with the same parent succeeds, so a send that was refused can be tried again. |
 | `abandon_spin_off(parent, child)` | Take back a spin-off whose first Request reached nobody: its link and the empty conversation go, and the name is free. A child with anything in it is left alone. |
 | `preview_move(source, exchanges)` | Say what moving those exchanges would take, changing nothing: each exchange with whether it is open, its parties, its message count and its first words, including any added because it shares a role's group (§5.5), and the files that stay. |
@@ -5623,8 +5636,9 @@ decided is removed and its number is not reused, so the list has gaps.
     change to principle 2.11 if it ever is. A second thing waits on the same evidence: the sizes recorded
     with every proposal (§16), from which a bound might one day be chosen.
 18. **Should the person be asked in a poll?** The person is a participant, so a poll begun while they hold an
-    open exchange asks them (§5.0), and no surface lets a person vote. For a to-do this is settled: marking done
-    the last thing the person owes or is owed in a conversation is their yes (§5.0, owner 2026-12-01). It is not settled for an
+    open exchange asks them (§5.0), and no surface lets a person vote. For a to-do this is settled: marking done or
+    closing the last thing the person owes or is owed in a conversation is their yes (§5.0, owner 2026-12-01 and
+    exchange #251). It is not settled for an
     ordinary question to the person: a conversation polled while one waited on them still waits for the person
     to close it after they answer. Leaving the person out of polls, and holding closure while anything waits on
     them instead, would fix that, and is a change to §5.0's consensus rule. Not decided.
