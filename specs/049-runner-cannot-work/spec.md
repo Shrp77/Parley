@@ -220,7 +220,9 @@ each of the others.
 - **SC-001**: After the first turn that fails for one of the three reasons, the banner is on every console page and
   in the terminal within one refresh of the page, with no action by the person.
 - **SC-002**: Once the cause is gone (sign-in renewed or credit added), held agents are working again within
-  5 minutes with no action in Parley. For a usage limit with a reset time, within a minute of that time.
+  5 minutes with no action in Parley. For a usage limit with a reset time, within a minute of that time. Where Claude
+  came and went (answered, then failed again within ten minutes) in the ten minutes before, within 15 minutes: until
+  then an answer is no proof, and restarting every agent on each one spends the person's usage over and over.
 - **SC-003**: Getting from "Claude signed out" to every waiting message collected takes the person one act outside
   Parley (`claude /login`) and none inside it.
 - **SC-004**: After any outage, every held-up agent that can start is started with one press.

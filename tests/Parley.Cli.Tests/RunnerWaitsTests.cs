@@ -376,6 +376,89 @@ public sealed class RunnerWaitsTests
         Assert.True(hours.GetValueOrDefault(1) <= 13 && hours.GetValueOrDefault(2) <= 13, $"tries an hour: {said}");
     }
 
+    // Once a runner that came and went works for good, every held agent is back within the confirmation and one pace:
+    // taking each answer after a flap as another flap brought them back one every five minutes, ten in 48 (lens 1 on
+    // 0ff41638). SPEC.md §11.1: answers within ten minutes of a relapse are no proof; the first after that restarts the rest.
+    [Theory]
+    [InlineData(0)]
+    [InlineData(60)]
+    [InlineData(180)]
+    public void A_runner_that_came_and_went_brings_every_agent_back_soon_once_it_works(int liftAfterTwoHours)
+    {
+        var held = Enumerable.Range(0, 10).Select(_ => Agent()).ToList();
+        held.ForEach(agent => Fails(agent));
+        var lift = T0.AddHours(2).AddSeconds(liftAfterTwoHours);
+
+        var back = Run(TimeSpan.FromHours(3), answered => answered < lift);
+
+        Assert.All(held, agent => Assert.True(back.ContainsKey(agent), "every agent is back"));
+        var last = back.Values.Max() - lift;
+        Assert.True(last <= RunnerWaits<object>.Soon + RunnerWaits<object>.Most + TimeSpan.FromMinutes(2), $"all back after {last}");
+    }
+
+    // A relapse dated after now, which a clock set back leaves, is not a recent one: it held every answer as a flap until the
+    // clock caught up (lens 1 on 0ff41638).
+    [Fact]
+    public void A_clock_set_back_after_a_relapse_does_not_hold_up_recovery()
+    {
+        var first = Agent();
+        _ = Fails(first);
+        _ = Run(TimeSpan.FromMinutes(3), _ => true);
+        _clock.Sleep(TimeSpan.FromHours(-3));
+        var since = _clock.GetUtcNow();
+        var held = Enumerable.Range(0, 10).Select(_ => Agent()).ToList();
+        held.ForEach(agent => Fails(agent));
+
+        var back = Run(TimeSpan.FromMinutes(30), _ => false);
+
+        Assert.All(held, agent => Assert.True(back.ContainsKey(agent), "every agent is back"));
+        Assert.True(back.Values.Max() - since < RunnerWaits<object>.Soon, $"all back after {back.Values.Max() - since}");
+    }
+
+    // Moves the clock ten seconds at a time. Each restarted process answers twenty seconds after its try, then fails ten
+    // seconds later when failsAfter says so for when it answered. Returns when each agent first answered and stayed working.
+    private Dictionary<AgentIdentity, DateTimeOffset> Run(TimeSpan length, Func<DateTimeOffset, bool> failsAfter)
+    {
+        var seen = _tries.Count;
+        var due = new List<(DateTimeOffset At, AgentIdentity Agent, bool Answer)>();
+        var back = new Dictionary<AgentIdentity, DateTimeOffset>();
+        var until = _clock.GetUtcNow() + length;
+
+        while (_clock.GetUtcNow() < until)
+        {
+            _clock.Advance(TimeSpan.FromSeconds(10));
+
+            foreach (var (agent, minute) in _tries.Skip(seen))
+            {
+                due.Add((T0.AddMinutes(minute).AddSeconds(20), agent, true));
+            }
+
+            seen = _tries.Count;
+
+            foreach (var word in due.Where(word => word.At <= _clock.GetUtcNow()).OrderBy(word => word.At).ToList())
+            {
+                _ = due.Remove(word);
+
+                if (!word.Answer)
+                {
+                    _ = Fails(word.Agent);
+                }
+                else if (failsAfter(word.At))
+                {
+                    Answers(word.Agent);
+                    due.Add((word.At.AddSeconds(10), word.Agent, false));
+                }
+                else
+                {
+                    Answers(word.Agent);
+                    _ = back.TryAdd(word.Agent, word.At);
+                }
+            }
+        }
+
+        return back;
+    }
+
     /// <summary>A clock moved by hand, whose timers fire in order as it passes them.</summary>
     private sealed class ManualClock(DateTimeOffset now) : TimeProvider
     {

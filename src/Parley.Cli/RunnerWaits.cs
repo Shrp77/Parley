@@ -60,7 +60,8 @@ internal class RunnerWaits<TProcess>(
     /// <summary>The most time between two tries, however long the cause lasts.</summary>
     internal static readonly TimeSpan Most = TimeSpan.FromMinutes(5);
 
-    /// <summary>How soon after an answer a failure, or another answer, means the runner comes and goes.</summary>
+    /// <summary>How soon after an answer a failure means the runner comes and goes, and how long after that its answers are
+    /// no proof the cause has gone.</summary>
     /// <remarks>Longer than <see cref="Most"/>: once tries are five minutes apart, a flapping runner's answers are too, and a
     /// window of five minutes took each as the cause gone, restarting every held agent at once and starting the pace again
     /// (security pass on 67d80c49).</remarks>
@@ -77,6 +78,7 @@ internal class RunnerWaits<TProcess>(
     private readonly Dictionary<AgentIdentity, long> _heard = [];
     private readonly Dictionary<RunnerProblemKind, Pace> _answered = [];
     private readonly Dictionary<AgentIdentity, DateTimeOffset> _triedBefore = [];
+    private readonly Dictionary<RunnerProblemKind, DateTimeOffset> _relapsed = [];
     private ITimer? _timer;
     private DateTimeOffset _lastTry = DateTimeOffset.MinValue;
 
@@ -112,9 +114,17 @@ internal class RunnerWaits<TProcess>(
                 var tried = was?.Tried ?? (_triedBefore.Remove(identity, out var before0) ? before0 : DateTimeOffset.MinValue);
                 _held[identity] = new Held(process, problem.Kind, Trying: false, tried, problem.Resets);
 
-                // A runner that answered a little while ago and fails again goes on at the wait it had reached, so one that
-                // comes and goes is not restarted once a minute (security pass on 3b742d64).
-                var wait = _answered.TryGetValue(problem.Kind, out var before) && now - before.Due < Soon ? before.Wait : Least;
+                // A runner that answered a little while ago and fails again has relapsed: it goes on at the wait it had
+                // reached, so one that comes and goes is not restarted once a minute (security pass on 3b742d64), and its
+                // answers for Soon after are no proof the cause has gone.
+                var relapse = _answered.TryGetValue(problem.Kind, out var before) && Within(now, before.Due);
+
+                if (relapse)
+                {
+                    _relapsed[problem.Kind] = now;
+                }
+
+                var wait = relapse ? before!.Wait : Least;
 
                 _ = _paces.TryAdd(problem.Kind, new Pace(wait, now + wait));
             }
@@ -122,26 +132,22 @@ internal class RunnerWaits<TProcess>(
             {
                 _triedBefore[identity] = was.Tried;
 
-                // A runner that answered for this reason within Soon and has failed since comes and goes: its answer
-                // is not taken as the cause gone, so it neither restarts the rest nor sets the pace back to a minute. They
-                // go on at the wait reached, or two agents restart each other at the speed of a process start (security
-                // pass on a22d85d7; SPEC.md §11.1).
-                var comesAndGoes = _answered.TryGetValue(was.Kind, out var lastAnswer) && now - lastAnswer.Due < Soon;
+                // It answered, so the cause has gone for everybody held for it: the rest are restarted (SPEC.md §11.1).
+                // Unless its runner relapsed within Soon: one that comes and goes answers and fails over and over, and
+                // taking each answer as the cause gone made held agents restart each other at the speed of a process start
+                // (security passes on a22d85d7 and 67d80c49). Then the rest go on at their pace, which is not set back to
+                // a minute, and the first answer once Soon has passed with no relapse restarts them (lens 1 on 0ff41638).
+                var comesAndGoes = _relapsed.TryGetValue(was.Kind, out var relapsed) && Within(now, relapsed);
 
-                // It answered, so the cause has gone for everybody held for it. One already being tried is on its way,
-                // and one tried within the minute waits its turn.
-                // One whose own limit has not reset yet waits for it: its runner said when, and another's answer says
-                // nothing of a limit that may be another's (SPEC.md §11.1).
-                foreach (var (other, held) in comesAndGoes ? [] : _held.Where(entry =>
-                    entry.Value.Kind == was.Kind && !entry.Value.Trying && entry.Value.From <= now
-                    && now - entry.Value.Tried >= Least).ToList())
+                if (!comesAndGoes)
                 {
-                    _held[other] = held with { Trying = true, Tried = now };
-                    again.Add((other, held.Process));
+                    RestartTheRest(was.Kind, now, again);
                 }
 
                 // Remembered with when it answered, not kept as the pace, which goes with the last agent held for it.
-                var reached = _paces.TryGetValue(was.Kind, out var pace) ? pace.Wait : comesAndGoes ? lastAnswer!.Wait : Least;
+                var reached = _paces.TryGetValue(was.Kind, out var pace) ? pace.Wait
+                    : comesAndGoes && _answered.TryGetValue(was.Kind, out var lastAnswer) ? lastAnswer.Wait
+                    : Least;
                 _answered[was.Kind] = new Pace(reached, now);
 
                 if (!comesAndGoes)
@@ -221,6 +227,24 @@ internal class RunnerWaits<TProcess>(
         }
 
         Restart(again);
+    }
+
+    // Whether something at `at` was within Soon of now. A time after now, which a clock set back leaves, is not: it would
+    // otherwise hold every answer as a flap until the clock caught up (lens 1 on 0ff41638).
+    private static bool Within(DateTimeOffset now, DateTimeOffset at) => now >= at && now - at < Soon;
+
+    // Restarts every agent held for a reason whose cause has gone. One already being tried is on its way, and one tried within
+    // the minute waits its turn. One whose own limit has not reset yet waits for it: its runner said when, and another's answer
+    // says nothing of a limit that may be another's (SPEC.md §11.1). Called under the lock.
+    private void RestartTheRest(RunnerProblemKind kind, DateTimeOffset now, List<(AgentIdentity, TProcess)> again)
+    {
+        foreach (var (other, held) in _held.Where(entry =>
+            entry.Value.Kind == kind && !entry.Value.Trying && entry.Value.From <= now
+            && now - entry.Value.Tried >= Least).ToList())
+        {
+            _held[other] = held with { Trying = true, Tried = now };
+            again.Add((other, held.Process));
+        }
     }
 
     // Wakes when the next try is due, and at least every minute while anything is held: a timer does not count the time a
