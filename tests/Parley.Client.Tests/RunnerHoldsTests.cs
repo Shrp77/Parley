@@ -1,3 +1,4 @@
+using Parley.Client.Seating;
 using Parley.Client.Views;
 using Parley.Core;
 using Xunit;
@@ -311,5 +312,33 @@ public sealed class RunnerHoldsTests
         Assert.False(rows.Single(r => r.Name == "billing@devbox").Held);
         Assert.Equal(Standing.Freezing, rows.Single(r => r.Name == "orders@devbox").Standing);
         Assert.False(rows.Single(r => r.Name == "orders@devbox").Held);
+    }
+
+    // The Inbox chip on both surfaces said "Idle" or "Background work ... carries on when that work finishes" of an agent
+    // Claude could not run (review, lens 1 run 1 on 22906267).
+    [Theory]
+    [InlineData(0)]
+    [InlineData(2)]
+    public void The_inbox_chip_says_claude_cannot_work_and_why(int background)
+    {
+        var turns = Held(RunnerProblemKind.OutOfCredit) with { BackgroundTasks = background };
+
+        var standing = InFlightStanding.From(Agent("billing@devbox", turns), [], 1);
+
+        Assert.Equal(AgentState.CannotWork, standing.State);
+        Assert.Equal("Claude can't work", standing.Chip);
+        Assert.Contains(RunnerHolds.OutOfCreditReason, standing.Detail, StringComparison.Ordinal);
+        Assert.DoesNotContain("carries on", standing.Detail, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void The_inbox_chip_says_working_while_a_turn_runs_and_says_nothing_of_a_frozen_agents_runner()
+    {
+        var working = Held(RunnerProblemKind.SignedOut) with { RunningSince = Now.AddMinutes(-1) };
+
+        Assert.Equal(AgentState.Working, InFlightStanding.From(Agent("billing@devbox", working), [], 1).State);
+        Assert.Equal(
+            AgentState.Idle,
+            InFlightStanding.From(Agent("billing@devbox", Held(RunnerProblemKind.SignedOut), frozen: Now), [], 1).State);
     }
 }

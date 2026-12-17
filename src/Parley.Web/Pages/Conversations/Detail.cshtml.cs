@@ -334,7 +334,7 @@ public sealed class DetailModel(BrokerDirectory directory, SeatBook seats, Parle
                 ? (says, doing.Doing switch
                 {
                     Parley.Client.Views.Doing.Working or Parley.Client.Views.Doing.Background => "working",
-                    Parley.Client.Views.Doing.Stopped => "stopped",
+                    Parley.Client.Views.Doing.Stopped or Parley.Client.Views.Doing.Held => "stopped",
                     Parley.Client.Views.Doing.NotRunning => "off",
                     _ => "on",
                 })

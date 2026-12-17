@@ -118,4 +118,33 @@ public sealed class ActivitiesTests
     [InlineData(7500, "2h05m")]
     public void How_long_is_said_in_few_characters(int seconds, string expected) =>
         Assert.Equal(expected, Activities.For(T0, T0.AddSeconds(seconds)));
+
+    // SPEC.md §11.6: a running agent whose runner cannot take turns says that reason instead of anything but working. A
+    // conversation's participant marks said "waiting on 2 background tasks", "waiting on orders" or "idle" (review, lens 1
+    // run 1 on 22906267).
+    private static TurnStanding SignedOut(int background = 0) =>
+        new(true, null, T0.AddMinutes(2), true, 0, background,
+            Problem: RunnerProblem.Create(RunnerProblemKind.SignedOut, "", null, T0.AddMinutes(3), T0.AddMinutes(3)));
+
+    [Fact]
+    public void A_participant_whose_runner_cannot_take_turns_says_why_whatever_else_is_true()
+    {
+        var background = Of(SignedOut(background: 2));
+        var waiting = Activities.Of(Asked(), AskerWaitsOnWorker, [Agent(Worker, null), Agent(Asker, SignedOut())])[Asker];
+
+        foreach (var held in new[] { background, waiting })
+        {
+            Assert.Equal(Doing.Held, held.Doing);
+            Assert.Equal(RunnerHolds.SignedOutReason, Activities.Says(held, T0.AddHours(1)));
+            Assert.Equal(Activities.Mark(new Activity(Doing.Stopped, T0)), Activities.Mark(held));
+        }
+    }
+
+    [Fact]
+    public void A_participant_whose_turn_runs_is_working_though_its_runner_was_held()
+    {
+        var activity = Of(SignedOut() with { RunningSince = T0.AddMinutes(4) });
+
+        Assert.Equal(Doing.Working, activity.Doing);
+    }
 }

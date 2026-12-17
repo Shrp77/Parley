@@ -1182,7 +1182,7 @@ td code, td.path { overflow-wrap: anywhere; }
 .inbox-views a[aria-current="page"] { background: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); border-color: transparent; font-weight: 600; }
 .chip-state { display: inline-block; padding: 0 0.55rem; border-radius: 999px; font-size: 0.8rem; font-weight: 600; background: var(--md-sys-color-surface-container-high); }
 .chip-state.state-working, .chip-state.state-background { background: var(--md-sys-color-primary-container); color: var(--md-sys-color-on-primary-container); }
-.chip-state.state-cannotstart, .chip-state.flag { background: var(--md-sys-color-error-container); color: var(--md-sys-color-on-error-container); }
+.chip-state.state-cannotstart, .chip-state.state-cannotwork, .chip-state.flag { background: var(--md-sys-color-error-container); color: var(--md-sys-color-on-error-container); }
 .inbox-window { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
 .inbox-window input { width: 6rem; }
 .inbox-changed { margin: 0; padding: 0.5rem 1.1rem; border-radius: var(--radius); background: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); }
