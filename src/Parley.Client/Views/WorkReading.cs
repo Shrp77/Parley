@@ -7,8 +7,8 @@ namespace Parley.Client.Views;
 /// terminal's) are drawn from: each project's registry, its wait-for graph, and what the agents drawn owe (feature 044).</summary>
 /// <remarks>
 /// <para>
-/// <b>One reading for both pages</b>, so the graph and Held-up work are drawn from the same facts and <see cref="WorkNow"/>'s
-/// one rule decides who is stalled on both.
+/// <b>One reading for every surface that draws held-up work</b>: the web console's graph and Held-up work, and the terminal's
+/// Start everything, are drawn from the same facts, and <see cref="WorkNow"/>'s one rule decides who is stalled on each.
 /// </para>
 /// <para>
 /// <b>Reading changes nothing</b>: registries, wait-for graphs, locating an exchange and a whole export are operator reads

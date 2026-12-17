@@ -5,10 +5,11 @@ namespace Parley.Client.Views;
 
 /// <summary>One agent whose runner cannot take turns, as a banner names it.</summary>
 /// <param name="Name">Its name, as the first project that serves it calls it.</param>
-/// <param name="Owes">How many open exchanges wait on it, across the projects read.</param>
+/// <param name="Owes">How many open exchanges wait on it, across the projects that serve it; null when a project's wait-for
+/// graph could not be read, since then it is not known.</param>
 /// <param name="Projects">Every project that serves it, in name order, each with its name there, so a read can tell whether
 /// it works again.</param>
-public sealed record HeldAgent(string Name, int Owes, IReadOnlyList<ActIn> Projects)
+public sealed record HeldAgent(string Name, int? Owes, IReadOnlyList<ActIn> Projects)
 {
     /// <summary>Gets the agent's role, the part of its name a person says.</summary>
     public string Role => Name.Split('@')[0];
@@ -30,8 +31,8 @@ public sealed record RunnerHold(
     DateTimeOffset? Resets,
     string Message)
 {
-    /// <summary>Gets how many open exchanges wait on these agents.</summary>
-    public int Waiting => Agents.Sum(agent => agent.Owes);
+    /// <summary>Gets how many open exchanges wait on these agents, or null when that is not known for one of them.</summary>
+    public int? Waiting => Agents.Any(agent => agent.Owes is null) ? null : Agents.Sum(agent => agent.Owes!.Value);
 
     /// <summary>Gets what makes it one banner: the machine and the reason.</summary>
     public string Key => RunnerHolds.KeyFor(Kind, Machine);
@@ -97,7 +98,8 @@ public static class RunnerHolds
     public static string KeyFor(RunnerProblemKind kind, string machine) => $"{kind}@{machine}";
 
     /// <summary>Groups every held agent the brokers report into one banner a machine and reason.</summary>
-    /// <param name="projects">Each project's registry, and its wait-for graph where it was read.</param>
+    /// <param name="projects">Each project's registry, and its wait-for graph where it was read: null where it was not, which
+    /// leaves what its agents owe not known rather than none.</param>
     /// <returns>The banners, by machine and then reason.</returns>
     public static IReadOnlyList<RunnerHold> From(
         IEnumerable<(string Project, IReadOnlyList<AgentRecord>? Agents, IReadOnlyList<WaitingEdge>? Waiting)> projects)
@@ -108,7 +110,7 @@ public static class RunnerHolds
             .SelectMany(p => (p.Agents ?? [])
                 .Where(WorkNow.Counts)
                 .Where(agent => HeldBy(agent) is not null)
-                .Select(agent => (p.Project, Agent: agent, Owes: WorkNow.Owes(p.Waiting, agent.Name))))
+                .Select(agent => (p.Project, Agent: agent, Owes: p.Waiting is null ? (int?)null : WorkNow.Owes(p.Waiting, agent.Name))))
             .ToList();
 
         return
@@ -125,7 +127,7 @@ public static class RunnerHolds
 
                             return new HeldAgent(
                                 HistoryText.Neutralised(ordered[0].Agent.Name.Value),
-                                ordered.Sum(r => r.Owes),
+                                ordered.Any(r => r.Owes is null) ? null : ordered.Sum(r => r.Owes!.Value),
                                 [.. ordered.Select(r => new ActIn(r.Project, r.Agent.Name.Value))]);
                         })
                         .OrderBy(agent => agent.Name, StringComparer.Ordinal)
@@ -172,9 +174,9 @@ public static class RunnerHolds
         var who = Names(hold.Agents.Select(agent => agent.Role).ToList());
         var waiting = hold.Waiting switch
         {
-            0 => "",
+            null or 0 => "",
             1 => " 1 message is waiting for " + (hold.Agents.Count == 1 ? "it." : "them."),
-            var n => $" {n.ToString(CultureInfo.InvariantCulture)} messages are waiting for " + (hold.Agents.Count == 1 ? "it." : "them."),
+            int n => $" {n.ToString(CultureInfo.InvariantCulture)} messages are waiting for " + (hold.Agents.Count == 1 ? "it." : "them."),
         };
         var act = hold.Kind switch
         {
@@ -222,9 +224,9 @@ public static class RunnerHolds
         var them = Names(hold.Agents.Select(agent => agent.Role).ToList());
         var collect = hold.Waiting switch
         {
-            0 => "",
+            null or 0 => "",
             1 => ", and they pick up the 1 message waiting",
-            var n => $", and they pick up their {n.ToString(CultureInfo.InvariantCulture)} messages",
+            int n => $", and they pick up their {n.ToString(CultureInfo.InvariantCulture)} messages",
         };
         var after = $"Parley tries again by itself every few minutes. Once Claude answers, it restarts {them}{collect}. Nothing to press.";
 
@@ -307,9 +309,10 @@ public static class RunnerHolds
 
         return agent.Owes switch
         {
+            null => "what waits for it is not known",
             0 => "nothing waiting",
             1 => "1 message waiting",
-            var n => $"{n.ToString(CultureInfo.InvariantCulture)} messages waiting",
+            int n => $"{n.ToString(CultureInfo.InvariantCulture)} messages waiting",
         };
     }
 
@@ -331,9 +334,9 @@ public static class RunnerHolds
         var one = hold.Agents.Count == 1;
         var collect = hold.Waiting switch
         {
-            0 => "",
+            null or 0 => "",
             1 => $" and {(one ? "is" : "are")} collecting the 1 message waiting",
-            var n => $" and {(one ? "is" : "are")} collecting {(one ? "its" : "their")} {n.ToString(CultureInfo.InvariantCulture)} messages",
+            int n => $" and {(one ? "is" : "are")} collecting {(one ? "its" : "their")} {n.ToString(CultureInfo.InvariantCulture)} messages",
         };
 
         return $"{opening} {them} {(one ? "was" : "were")} restarted{collect}.";
