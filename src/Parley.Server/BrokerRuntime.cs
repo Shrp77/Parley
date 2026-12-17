@@ -1728,14 +1728,8 @@ public sealed class BrokerRuntime : IAsyncDisposable
     /// <remarks>
     /// Its process is gone, so nothing tries its runner again until something starts it, and its next turn says afresh. Kept,
     /// it would hold a banner after the cause had gone, and a purged name would hand it to a new agent of that name.
-    /// <para>
-    /// <b>Held as forgotten, at a reading no report is above, not removed,</b> so the last turn of the process the person
-    /// ended, reported after this, cannot bring the reason back and hand it to the next process they start (review, lens 2
-    /// on 2a1648a0). The next launch reported for the agent ends it (<see cref="LaunchReported"/>).
-    /// </para>
     /// </remarks>
-    public void ForgetProblem(AgentName agent) =>
-        _problems[agent] = new HeldProblem(agent.Machine, long.MaxValue, null, Forgotten: true);
+    public void ForgetProblem(AgentName agent) => _ = _problems.TryRemove(agent, out _);
 
     /// <summary>When the turn running now for an agent began, or null when none is.</summary>
     /// <param name="agent">The agent.</param>
@@ -1781,12 +1775,13 @@ public sealed class BrokerRuntime : IAsyncDisposable
     /// <param name="token">The token it chose for this launch.</param>
     /// <param name="sequence">The node's reading number when it launched, so the last process's readings, lower, change
     /// nothing once this lands; 0 when it gave none.</param>
+    /// <param name="freshStart">Whether the agent was not running and was started, rather than restarted or announced again.</param>
     /// <returns>Whether the report was accepted.</returns>
     /// <remarks>
     /// Only from the node joined for the agent's machine, and never for the person or Parley, whom no node starts — the
     /// same checks a turn report meets. A newer launch's token replaces an older one's, which is what a restart is.
     /// </remarks>
-    public bool LaunchReported(string machine, AgentName agent, string token, long sequence = 0)
+    public bool LaunchReported(string machine, AgentName agent, string token, long sequence = 0, bool freshStart = false)
     {
         if (PersonSeat.Is(agent)
             || Facilitation.Is(agent)
@@ -1811,12 +1806,19 @@ public sealed class BrokerRuntime : IAsyncDisposable
         {
             ForgetBackground(machine, agent, token, sequence);
 
-            // After a person's end the runner's word is heard again from this launch on, and not before: held as nothing
-            // known at this launch's reading, so a report of the last process landing late, lower, cannot bring the reason
-            // back (SPEC.md §11.6). The node's own retry ends nothing, and its reason stands until the new process says.
-            if (_problems.TryGetValue(agent, out var forgotten) && forgotten.Forgotten)
+            // **A start lets go of what the last process's runner said; a restart keeps it until the new process says**
+            // (SPEC.md §11.6). Held as nothing known at this launch's reading, as background work is, so a late report of
+            // the last process, numbered lower, cannot bring the reason back to a process that has said nothing yet (review,
+            // lens 2 on 2a1648a0). Told by the node to every project it is in, so none holds it on past the person's start.
+            if (freshStart)
             {
-                _ = _problems.TryUpdate(agent, new HeldProblem(machine, sequence, null), forgotten);
+                var unknown = new HeldProblem(machine, sequence, null);
+                _ = _problems.AddOrUpdate(
+                    agent,
+                    unknown,
+                    (_, was) => sequence > 0 && was.Sequence > sequence
+                        ? was
+                        : unknown with { Sequence = Math.Max(was.Sequence, sequence) });
             }
         }
 
@@ -2432,8 +2434,7 @@ public sealed class BrokerRuntime : IAsyncDisposable
     /// <param name="Machine">The node that said so, whose leaving ends the claim.</param>
     /// <param name="Sequence">When the node read it; a later reading from the same node is higher.</param>
     /// <param name="Problem">Why it cannot, or null when it answered.</param>
-    /// <param name="Forgotten">Whether a person ended the process, so nothing is heard of its runner until the next launch.</param>
-    private sealed record HeldProblem(string Machine, long Sequence, RunnerProblem? Problem, bool Forgotten = false);
+    private sealed record HeldProblem(string Machine, long Sequence, RunnerProblem? Problem);
 
     /// <summary>Releases a node when its stream has ended.</summary>
     /// <param name="joined">The join.</param>

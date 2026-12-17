@@ -791,6 +791,10 @@ message LaunchReport {
   // launch changes nothing, and the new process's are higher, so one that landed first is kept. On a rejoin's
   // announcement, a number taken then. 0 from a sender that gives none: the broker then holds nothing running at the number it held.
   int64 sequence = 6;
+  // True when the agent was not running and work or a person started it: what was said of the last process's runner is let
+  // go, and a late report of that process, numbered lower, cannot bring it back. False for a restart, a person's or the
+  // node's own retry, and for a process announced again: its reason stands until the new process says (SPEC.md §11.6).
+  bool fresh_start = 7;
 }
 
 message JoinRequest {

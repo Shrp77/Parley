@@ -4546,7 +4546,9 @@ most 200 characters by the node and again by the broker.
   held changes nothing. The node leaving takes it along, and a node that rejoins says again what still stands. It is read
   only where the agent's turns are reported at all. A reason the broker does not know is ignored, and never read as the
   runner working. A person's stop or freeze, a retirement and a purge clear it, since no process is left to try and a new
-  agent of a purged name must not inherit it; a person's restart keeps it until the new process says.
+  agent of a purged name must not inherit it; a person's restart, and the node's own retry, keep it until the new process
+  says. The node tells every project it is in when a launch is a start of an agent that was not running, and a start lets
+  it go there, so a report of the last process landing late, older than the launch, cannot hand it to the new one.
 - **Each surface says it where the person looks** (feature 049): one banner a machine and reason on every page, naming
   the agents and what waits for them, with the one thing only the person can do (sign in, add credit, or nothing while a
   limit resets); the reason as the agent's held-up state, ahead of the others but after *working* and a freeze, which is the person's

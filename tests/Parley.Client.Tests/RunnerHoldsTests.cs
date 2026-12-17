@@ -215,7 +215,7 @@ public sealed class RunnerHoldsTests
             plan.Select(line => (line.Agent.Name, line.Will)));
         Assert.Equal(1, StartEverything.Starts(plan));
         Assert.Equal(
-            "inventory@devbox is left alone: it runs where Parley cannot start or stop it (1 waiting).",
+            "inventory@devbox is left alone: no node here runs its process (1 waiting).",
             StartEverything.Says(plan[1]));
         Assert.Null(plan[1].StartIn);
     }

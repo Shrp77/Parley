@@ -190,7 +190,8 @@ each of the others.
 - **FR-009**: Restart and Start it MUST stay available on every held agent and MUST work as today.
 - **FR-010**: All Agents' Held-up work MUST show a Start everything that is held up card when any agent is held up.
   It lists each held-up agent with what one press does to it: starts now, waits for its reason (with that reason's
-  act), stays frozen, or is left alone because it is open outside Parley. The button names how many it starts.
+  act), stays frozen, or is left alone because no node here runs it (open outside Parley, or left running by a node that
+  has gone). The button names how many it starts.
 - **FR-011**: Start everything MUST start only agents that are, when pressed, held up and able to start. It MUST send,
   close and move nothing. It MUST report what it did for each agent. It MUST be the same act as each agent's own Start
   it, done for each, so that it has one implementation and a door on every surface (`EveryActionHasADoorTests`).

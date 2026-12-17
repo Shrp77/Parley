@@ -252,6 +252,7 @@ internal sealed class TurnReporter(Wire.Nodes.NodesClient nodes, string machine,
     /// <param name="agent">The agent about to be started.</param>
     /// <param name="sequence">The node's reading number for this launch, taken before the process starts and given to every
     /// project told of it (<see cref="ReportRunningAsync"/>); 0 to take the next.</param>
+    /// <param name="freshStart">Whether the agent was not running and is started, rather than restarted (SPEC.md §11.6).</param>
     /// <returns>The environment to add to the process: its launch token.</returns>
     /// <remarks>
     /// <b>Reported before the process starts</b>, so the broker knows the token when the adapter presents it; and, like a
@@ -259,7 +260,8 @@ internal sealed class TurnReporter(Wire.Nodes.NodesClient nodes, string machine,
     /// Parley, which is honest about what it knows. A fresh token each launch, so a process left from an earlier launch of
     /// the agent cannot pass for the new one.
     /// </remarks>
-    internal async Task<IReadOnlyDictionary<string, string>> LaunchAsync(Parley.Core.AgentName agent, long sequence = 0)
+    internal async Task<IReadOnlyDictionary<string, string>> LaunchAsync(
+        Parley.Core.AgentName agent, long sequence = 0, bool freshStart = false)
     {
         var token = Guid.NewGuid().ToString("N");
 
@@ -279,6 +281,7 @@ internal sealed class TurnReporter(Wire.Nodes.NodesClient nodes, string machine,
                         Agent = agent.Value,
                         Token = token,
                         Sequence = sequence,
+                        FreshStart = freshStart,
                     },
                     deadline: deadline))
                 .ConfigureAwait(false);
@@ -356,6 +359,7 @@ internal sealed class TurnReporter(Wire.Nodes.NodesClient nodes, string machine,
     /// <param name="workspace">The checkout's folder, which the broker holds the name to (lens 2 run 111).</param>
     /// <param name="stillRunning">Whether the process started with <paramref name="token"/> is still the one running.</param>
     /// <param name="sequence">The node's reading number to announce it at; 0 to take the next.</param>
+    /// <param name="freshStart">Whether the process was just started for an agent that was not running (SPEC.md §11.6).</param>
     /// <returns>A task that completes when it has been reported, or could not be.</returns>
     /// <remarks>
     /// <para>
@@ -373,7 +377,13 @@ internal sealed class TurnReporter(Wire.Nodes.NodesClient nodes, string machine,
     /// </para>
     /// </remarks>
     internal async Task ReportRunningAsync(
-        Parley.Core.AgentIdentity identity, string role, string token, string workspace, Func<bool> stillRunning, long sequence = 0)
+        Parley.Core.AgentIdentity identity,
+        string role,
+        string token,
+        string workspace,
+        Func<bool> stillRunning,
+        long sequence = 0,
+        bool freshStart = false)
     {
         if (!Parley.Core.AgentName.TryJoin(role, machine, out var named))
         {
@@ -400,6 +410,7 @@ internal sealed class TurnReporter(Wire.Nodes.NodesClient nodes, string machine,
                         // process's late reading must lose to it there too (lens 1 run 3 on #115). For a process the
                         // broker already knows it changes nothing.
                         Sequence = sequence,
+                        FreshStart = freshStart,
                     },
                     deadline: deadline),
                     stillRunning)

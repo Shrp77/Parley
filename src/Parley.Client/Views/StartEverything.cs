@@ -112,7 +112,7 @@ public static class StartEverything
                 _ => $"{name} starts once Claude's usage limit resets {waiting}.",
             },
             StartWill.StaysFrozen => $"{name} stays frozen, as you asked. Unfreeze it on its own card.",
-            StartWill.Outside => $"{name} is left alone: it runs where Parley cannot start or stop it {waiting}.",
+            StartWill.Outside => $"{name} is left alone: no node here runs its process {waiting}.",
             _ => $"{name} is left alone: {stall.Reason}. Its card says what moves it.",
         };
     }

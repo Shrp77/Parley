@@ -176,18 +176,38 @@ public sealed class RunnerProblemReportingTests
 
         // The turn the stop waited for fails, and says so after the stop.
         await SayAsync(node, 2, SignedOut());
-        Assert.Null(await ProblemAsync(broker));
         await agent.DisposeAsync();
 
-        // The person signs in and starts it again.
+        // The person signs in and starts it again: the node says it is a start, in every project it is in.
         _ = await node.Nodes.ReportLaunchAsync(
-            new Wire.LaunchReport { Machine = Here, Agent = Agent, Token = "t-2", Sequence = 3 }, cancellationToken: Ct);
+            new Wire.LaunchReport { Machine = Here, Agent = Agent, Token = "t-2", Sequence = 3, FreshStart = true },
+            cancellationToken: Ct);
         await using var again = await AttachedClient.AttachAsync(broker, Agent, cancellationToken: Ct, launchToken: "t-2");
         Assert.Null(await ProblemAsync(broker));
 
         // What the new process's runner says is heard.
         await SayAsync(node, 4, SignedOut());
         Assert.NotNull(await ProblemAsync(broker));
+    }
+
+    [Fact]
+    public async Task A_restart_keeps_the_reason_until_the_new_process_says()
+    {
+        await using var broker = await LoopbackBroker.StartAsync(Ct);
+        await using var node = await JoinedNodeClient.JoinAsync(broker, Here, ["billing"], Ct, reportsTurns: true);
+        var agent = await LaunchedAsync(broker, node);
+
+        await SayAsync(node, 1, SignedOut());
+        await agent.DisposeAsync();
+
+        // The node's own retry, or a person's restart: not a start.
+        _ = await node.Nodes.ReportLaunchAsync(
+            new Wire.LaunchReport { Machine = Here, Agent = Agent, Token = "t-2", Sequence = 2 }, cancellationToken: Ct);
+        await using var again = await AttachedClient.AttachAsync(broker, Agent, cancellationToken: Ct, launchToken: "t-2");
+        Assert.NotNull(await ProblemAsync(broker));
+
+        await SayAsync(node, 3, problem: null);
+        Assert.Null(await ProblemAsync(broker));
     }
 
     [Fact]

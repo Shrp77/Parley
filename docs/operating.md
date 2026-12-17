@@ -489,9 +489,10 @@ Each of those agents' rows says why too.
   started again and how much they are collecting. It goes after two minutes. In the terminal the
   line above the agents just goes.
 - *Start everything that is held up*, at the top of *Held-up work*, lists what it would start,
-  what waits for Claude, what stays frozen, and what is open outside Parley and is left alone
-  (on the card itself only while the calm cases are shown; the page its button opens always lists
-  them). One press starts the ones it can. In the terminal, `Alt+h` on the agents pane starts them at
+  what waits for Claude, what stays frozen, and what is left alone because no node here runs it:
+  open outside Parley, or left running by a node that has gone. The card shows those only while
+  the calm cases are shown; the page its button opens lists them all. One press starts the ones it
+  can. In the terminal, `Alt+h` on the agents pane starts them at
   once and then says what became of each, and `Alt+l` there opens the sign-in steps.
 
 The terminal uses colour, but no fact rests on it. A project is green because the line says

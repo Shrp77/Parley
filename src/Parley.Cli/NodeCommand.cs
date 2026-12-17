@@ -878,14 +878,16 @@ public static class NodeCommand
                 // it starts, and every project is told that number, so a reading the process makes before another project
                 // hears of it is newer than the launch there and is kept (lens 3 run 4 on #115).
                 var launch = BackgroundSnapshot.NextSequence();
-                var launched = reporter is null ? null : await reporter.LaunchAsync(agent, launch).ConfigureAwait(false);
+                var launched = reporter is null
+                    ? null
+                    : await reporter.LaunchAsync(agent, launch, freshStart: true).ConfigureAwait(false);
                 var resident = Watched(
                     ResidentAgent.Start(agent, invocation, workspace, TimeProvider.System, launched), identity, residents, output);
                 residents[identity] = resident;
 
                 // Every project joined here that starts this checkout knows it as Parley's too (this one again, with
                 // the same token).
-                await TellJoinedAsync(residents, identity, resident, launch).ConfigureAwait(false);
+                await TellJoinedAsync(residents, identity, resident, launch, freshStart: true).ConfigureAwait(false);
 
                 // **A replacement says so, and that is not decoration.** Starting an agent because nothing
                 // was running is an ordinary event; starting one because the process behind an attached
@@ -2122,8 +2124,12 @@ public static class NodeCommand
                 return;
             }
 
+            // A restart, the person's or this node's own retry, keeps what the broker heard of the runner until the new
+            // process says; a start asked while the process was going is a start (SPEC.md §11.6).
             var launch = BackgroundSnapshot.NextSequence();
-            var launched = reporter is null ? null : await reporter.LaunchAsync(agent, launch).ConfigureAwait(false);
+            var launched = reporter is null
+                ? null
+                : await reporter.LaunchAsync(agent, launch, freshStart: !ending.Restarts).ConfigureAwait(false);
             ResidentAgent restarted;
 
             try
@@ -2153,7 +2159,7 @@ public static class NodeCommand
 
             // As at a start, and after it is in the table, as there (lens 1 run 109): every project joined here that starts
             // this checkout learns its new token, and one joining meanwhile finds it in the table.
-            await TellJoinedAsync(residents, identity, restarted, launch).ConfigureAwait(false);
+            await TellJoinedAsync(residents, identity, restarted, launch, freshStart: !ending.Restarts).ConfigureAwait(false);
 
             await output.WriteLineAsync(
                 $"  {agent.Value}: {(wanted ? "started again, for the start that was asked for while it was stopping." : ending.Restarted)}")
@@ -2376,9 +2382,14 @@ public static class NodeCommand
     /// <param name="identity">The checkout.</param>
     /// <param name="resident">Its process.</param>
     /// <param name="launch">The node's reading number for the launch, taken before the process started.</param>
+    /// <param name="freshStart">Whether the agent was not running and was started, rather than restarted.</param>
     /// <returns>A task that completes when each has been told, or could not be.</returns>
     private static async Task TellJoinedAsync(
-        ConcurrentDictionary<AgentIdentity, ResidentAgent> residents, AgentIdentity identity, ResidentAgent resident, long launch)
+        ConcurrentDictionary<AgentIdentity, ResidentAgent> residents,
+        AgentIdentity identity,
+        ResidentAgent resident,
+        long launch,
+        bool freshStart)
     {
         if (resident.IssuedToken is not { Length: > 0 } token)
         {
@@ -2388,7 +2399,7 @@ public static class NodeCommand
         foreach (var (reporter, role) in Boards.GetOrCreateValue(residents).Starting(identity))
         {
             await reporter.ReportRunningAsync(
-                    identity, role, token, resident.Workspace, () => TurnReporter.Current(resident, token), launch)
+                    identity, role, token, resident.Workspace, () => TurnReporter.Current(resident, token), launch, freshStart)
                 .ConfigureAwait(false);
         }
     }
