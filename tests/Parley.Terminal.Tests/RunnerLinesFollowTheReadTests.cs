@@ -14,9 +14,9 @@ using Wire = Parley.Transport;
 namespace Parley.Terminal.Tests;
 
 /// <summary>
-/// That the line above the agents saying Claude cannot take turns follows what the project's broker says (feature 049): it
-/// goes on the pane's own refresh once Claude works, a read that failed keeps it only for its own project, and one project's
-/// line never shows in another's view.
+/// That the line above the agents saying Claude cannot take turns follows what the brokers say (feature 049): it goes on the
+/// pane's own refresh once Claude works, a read that failed keeps it, and since a sign-in is the machine's it shows in every
+/// project's view (FR-005).
 /// </summary>
 /// <remarks>
 /// The pane's refresh runs only from the mail watch, so it is called through reflection, as
@@ -75,30 +75,30 @@ public sealed class RunnerLinesFollowTheReadTests
     }
 
     [Fact]
-    public async Task Alphas_line_is_not_kept_in_betas_view_when_betas_read_fails()
+    public async Task A_machines_line_shows_in_every_projects_view_whether_or_not_that_project_can_be_read()
     {
-        // Must fail against keeping the line by the roadmap panes' project, which the mail watch sets for whatever project is
-        // current when it runs: it can say beta before this pane has been drawn for beta.
+        // Must fail against reading only the project in view: in beta nothing said Claude was signed out on the machine,
+        // though beta's agents there fail their next turn the same way (lens 1 on fedfa432).
         var alpha = new ScriptedBroker { Registry = Held(signedOut: true) };
-        var beta = new ScriptedBroker { AnswersRegistry = false };
+        var beta = new ScriptedBroker();
         using var driving = Driving.Open();
         using var directory = Directory(("alpha", alpha), ("beta", beta));
         using var shell = new Shell(directory) { MailEvery = null, FollowEvery = null };
 
         driving.Show(shell);
-        await Walking.GoAsync(shell, Viewing.Project);
-        await AgentsOnceAsync(shell);
-        Assert.Single(shell.Agents.Holds);
-
-        // The mail watch ran for beta first.
-        typeof(Shell).GetField("_panesFor", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(shell, "beta");
-
         await shell.GoAsync(ViewPlace.Into(ProjectName.Create("beta")));
         await shell.Settled;
+        await AgentsOnceAsync(shell);
 
         Assert.Equal("beta", shell.Place.Project?.Value);
-        Assert.Empty(shell.Agents.Holds);
-        Assert.DoesNotContain("Claude is signed out on test", driving.Text(), StringComparison.Ordinal);
+        Assert.Single(shell.Agents.Holds);
+        Assert.Contains(Drawn.Rows(shell.Agents.List), row => row.StartsWith("! Claude is signed out on test", StringComparison.Ordinal));
+
+        // Beta's own read failing takes nothing away: alpha's was read.
+        beta.AnswersRegistry = false;
+        await AgentsOnceAsync(shell);
+
+        Assert.Single(shell.Agents.Holds);
     }
 
     private static BrokerDirectory Directory(params (string Name, ScriptedBroker Broker)[] projects)

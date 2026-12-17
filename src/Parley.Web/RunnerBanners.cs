@@ -1,6 +1,5 @@
 using Parley.Client;
 using Parley.Client.Views;
-using Parley.Core;
 
 namespace Parley.Web;
 
@@ -33,7 +32,7 @@ public sealed class RunnerBanners(BrokerDirectory directory, TimeProvider? clock
     public static readonly TimeSpan Fresh = TimeSpan.FromSeconds(5);
 
     /// <summary>How long one project's broker is given to answer a read, both calls together.</summary>
-    public static readonly TimeSpan ReadFor = TimeSpan.FromSeconds(5);
+    public static readonly TimeSpan ReadFor = RunnerReading.ReadFor;
 
     /// <summary>How long the line after a banner goes is said.</summary>
     public static readonly TimeSpan SaidFor = TimeSpan.FromMinutes(2);
@@ -62,9 +61,9 @@ public sealed class RunnerBanners(BrokerDirectory directory, TimeProvider? clock
             // Another page may have read while this one waited.
             if (_clock.GetUtcNow() - Current.At >= Fresh)
             {
-                var (holds, working, complete) = await ReadAsync(cancellationToken).ConfigureAwait(false);
+                var read = await RunnerReading.ReadAsync(directory, cancellationToken).ConfigureAwait(false);
 
-                Take(holds, working, complete);
+                Take(read.Holds, read.Working, read.Complete);
             }
         }
         finally
@@ -90,12 +89,7 @@ public sealed class RunnerBanners(BrokerDirectory directory, TimeProvider? clock
 
         lock (_lock)
         {
-            if (!complete)
-            {
-                var read = holds.Select(hold => hold.Key).ToHashSet(StringComparer.Ordinal);
-
-                holds = [.. holds, .. _shown.Holds.Where(hold => !read.Contains(hold.Key))];
-            }
+            holds = RunnerReading.Kept(new RunnerRead(holds, working, complete), _shown.Holds);
 
             var keys = holds.Select(hold => hold.Key).ToHashSet(StringComparer.Ordinal);
             var gone = _shown.Holds
@@ -116,7 +110,7 @@ public sealed class RunnerBanners(BrokerDirectory directory, TimeProvider? clock
     /// <param name="project">The project.</param>
     /// <param name="agent">The agent's name in it.</param>
     /// <returns>The entry.</returns>
-    public static string Working(string project, string agent) => project + "\n" + agent;
+    public static string Working(string project, string agent) => RunnerReading.Working(project, agent);
 
     private Shown Current
     {
@@ -134,43 +128,6 @@ public sealed class RunnerBanners(BrokerDirectory directory, TimeProvider? clock
         var now = _clock.GetUtcNow();
 
         return (shown.Holds, [.. shown.Cleared.Where(line => now - line.Cleared < SaidFor)]);
-    }
-
-    // Every project at once, each on its own guard, so one broker that is down costs one wait and hides only its own agents.
-    // A broker that answers nothing is given ReadFor, not the client's whole patience: every page that waits for brokers
-    // waits for this read, so one hung broker would otherwise hold every page. Not read in time counts as not read, so the
-    // banners it last showed are kept (Take).
-    private async Task<(IReadOnlyList<RunnerHold> Holds, IReadOnlySet<string> Working, bool Complete)> ReadAsync(CancellationToken cancellationToken)
-    {
-        var reads = await Task.WhenAll(directory.Projects.Select(async settings =>
-        {
-            using var within = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            within.CancelAfter(ReadFor);
-            var token = within.Token;
-
-            var read = await BrokerDirectory.ReadAsync(async () =>
-            {
-                var client = new BrokerClient(directory.ClientFor(settings));
-                var agents = await client.RegistryAsync(token).ConfigureAwait(false);
-
-                // The wait-for graph is a second call, only made where there is a banner to count for.
-                IReadOnlyList<WaitingEdge> waiting = agents.Any(agent => RunnerHolds.HeldBy(agent) is not null)
-                    ? await client.WaitingAsync(token).ConfigureAwait(false)
-                    : [];
-
-                return (Agents: agents, Waiting: waiting);
-            }).ConfigureAwait(false);
-
-            return (Project: settings.Name.Value, read.Value.Agents, read.Value.Waiting, Read: read.Problem is null);
-        })).ConfigureAwait(false);
-
-        var read = reads.Where(one => one.Read).ToList();
-
-        return (
-            RunnerHolds.From(read.Select(one => (one.Project, one.Agents, one.Waiting))),
-            read.SelectMany(one => one.Agents.Where(RunnerHolds.WorksAgain).Select(agent => Working(one.Project, agent.Name.Value)))
-                .ToHashSet(StringComparer.Ordinal),
-            reads.All(one => one.Read));
     }
 
     private sealed record Shown(IReadOnlyList<RunnerHold> Holds, IReadOnlyList<RunnerCleared> Cleared, DateTimeOffset At);

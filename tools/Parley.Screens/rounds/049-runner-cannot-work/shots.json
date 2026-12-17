@@ -21,7 +21,7 @@
       "shows": "Sign in again open on a phone.",
       "actions": [ { "pause": 1500 }, { "click": "[data-runner-banner] summary" }, { "pause": 400 } ] },
     { "file": "start-held-tablet.png", "width": 1280, "height": 800, "path": "/StartHeld",
-      "shows": "Start everything that is held up: what it starts now, what waits for Claude, what stays frozen and what is left alone.",
+      "shows": "Start everything that is held up, with nothing it can start yet: what waits for Claude, what stays frozen and what is left alone.",
       "actions": [ { "pause": 800 } ] }
   ]
 }

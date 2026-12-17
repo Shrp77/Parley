@@ -708,11 +708,6 @@ internal sealed partial class Shell : Window
     private int _agentsQueued;
     private string? _agentsSaid;
 
-    /// <summary>The project the lines saying Claude cannot take turns were last drawn for, or null before any.</summary>
-    /// <remarks>Its own, not the roadmap panes' <see cref="_panesFor"/>: the mail watch sets that one for whatever project is
-    /// current when it runs, which can be the next one before this pane has been drawn for it.</remarks>
-    private string? _holdsFor;
-
     private bool _stacked;
 
     /// <summary>Whether the regions have been given a size at least once.</summary>
@@ -4064,8 +4059,7 @@ internal sealed partial class Shell : Window
             }
 
             var agents = await TurnsElsewhere.AddAsync(_directory, project, own, cancellationToken).ConfigureAwait(false);
-            var holds = await HoldsAsync(
-                new BrokerClient(_directory.ClientFor(project)), project.Name.Value, agents, cancellationToken).ConfigureAwait(false);
+            var holds = await RunnerReading.ReadAsync(_directory, cancellationToken).ConfigureAwait(false);
 
             if (Current?.Name != project.Name)
             {
@@ -4073,7 +4067,7 @@ internal sealed partial class Shell : Window
             }
 
             // Claude working again takes its line away here too, as the web console's banners go on their next read.
-            var linesChanged = ShowHolds(project.Name.Value, holds);
+            var linesChanged = ShowHolds(holds);
 
             // The words a row draws and the tasks Alt+B lists: an agent naming its task, or one task giving way to another at
             // the same count, changes no activity's words but changes the row (lens 1 run 3 on #115).
@@ -4094,42 +4088,18 @@ internal sealed partial class Shell : Window
         }
     }
 
-    /// <summary>Why Claude cannot take turns for a project's agents, one line a machine and reason (feature 049).</summary>
-    /// <param name="client">The project's broker.</param>
-    /// <param name="project">The project.</param>
-    /// <param name="listed">Its agents, as just read.</param>
-    /// <param name="cancellationToken">Cancels the read.</param>
-    /// <returns>The lines, or null when the wait-for graph could not be read, so no count is said that was not read. The graph
-    /// is read only where somebody is held.</returns>
-    private static async Task<IReadOnlyList<RunnerHold>?> HoldsAsync(
-        BrokerClient client, string project, IReadOnlyList<AgentRecord> listed, CancellationToken cancellationToken)
-    {
-        if (!listed.Any(record => RunnerHolds.HeldBy(record) is not null))
-        {
-            return [];
-        }
-
-        var waiting = await BrokerDirectory.ReadAsync(async () =>
-            await client.WaitingAsync(cancellationToken).ConfigureAwait(false)).ConfigureAwait(false);
-
-        return waiting.Value is { } edges ? RunnerHolds.From([(project, listed, edges)]) : null;
-    }
-
-    /// <summary>Sets the lines above the agents for the project in view.</summary>
-    /// <param name="project">The project they were read for.</param>
-    /// <param name="holds">The lines, or null when they could not be read.</param>
+    /// <summary>Sets the lines above the agents from a read of every project.</summary>
+    /// <param name="read">The read.</param>
     /// <returns>Whether what the lines say changed.</returns>
-    /// <remarks>A read that failed keeps the lines shown only when they are this project's, as the web console keeps its
-    /// banners; arriving from another project with a read that failed, there are none, so one project's lines never show
-    /// in another's view.</remarks>
-    private bool ShowHolds(string project, IReadOnlyList<RunnerHold>? holds)
+    /// <remarks>A sign-in is the machine's, so the lines are the same in every project's view, as the web console's banners
+    /// are on every page (FR-005; lens 1 on fedfa432). A line a read could only have missed, its project not read, is kept.
+    /// </remarks>
+    private bool ShowHolds(RunnerRead read)
     {
-        var mine = string.Equals(_holdsFor, project, StringComparison.Ordinal);
-        var next = holds ?? (mine ? Agents.Holds : []);
-        var changed = !mine || !string.Equals(Said(Agents.Holds), Said(next), StringComparison.Ordinal);
+        var next = RunnerReading.Kept(read, Agents.Holds);
+        var changed = !string.Equals(Said(Agents.Holds), Said(next), StringComparison.Ordinal);
 
         Agents.Holds = next;
-        _holdsFor = project;
 
         return changed;
 
@@ -4862,7 +4832,7 @@ internal sealed partial class Shell : Window
             ? await ArchivedWork.CountAsync(client, null, hiding.ArchivedOmitted, cancellationToken).ConfigureAwait(false)
             : new ArchivedWork(0, CountedAll: true);
 
-        var holds = listed is null ? null : await HoldsAsync(client, project.Name.Value, listed, cancellationToken).ConfigureAwait(false);
+        var holds = await RunnerReading.ReadAsync(_directory, cancellationToken).ConfigureAwait(false);
 
         // Who merges this project's roadmap checks, marked on its row (SPEC.md §5.7); unread, nobody is marked.
         var coordinator = await BrokerDirectory.ReadAsync(async () =>
@@ -4929,7 +4899,7 @@ internal sealed partial class Shell : Window
         }
 
         Agents.Coordinator = coordinator.Value;
-        _ = ShowHolds(project.Name.Value, holds);
+        _ = ShowHolds(holds);
         Agents.Show(listed, Catalogue(), registry.Problem, project.Name.Value);
         Conversations.Show(
             Ordered(conversations.Value?.Items)?.Where(c => ConversationsOf is not { } only || c.Participants.Contains(only))

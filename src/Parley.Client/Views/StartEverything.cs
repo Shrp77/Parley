@@ -18,7 +18,7 @@ public enum StartWill
     /// <summary>It is open outside Parley or left running by a node that is gone, so Parley cannot start it.</summary>
     Outside,
 
-    /// <summary>Nothing a start can do moves it, or a start is withheld; its card says why.</summary>
+    /// <summary>Nothing a start can do moves it, or a start is withheld; its line says why.</summary>
     LeftAlone,
 }
 
@@ -127,7 +127,7 @@ public static class StartEverything
             _ => null,
         };
 
-        return what is null ? null : what + ", so no agent is started: a freeze there is not known, and it may be on any of them.";
+        return what is null ? null : what + ", so this starts no agent: a freeze there is not known, and it may be on any of them.";
     }
 
     /// <summary>What is said when nothing is held up, of what could be read.</summary>
@@ -161,7 +161,8 @@ public static class StartEverything
             StartWill.StaysFrozen => $"{name} stays frozen, as you asked. Unfreeze it on its own card.",
             StartWill.Outside => $"{name} is left alone: no node here runs its process {waiting}.",
             // Its start withheld for a project that could not be read says that, not what its row would otherwise say.
-            _ when agent.Offers is { StartWithheld: true, Unknown: { } unknown } => $"{name} is not started: {unknown} {waiting}.",
+            _ when agent.Offers is { StartWithheld: true, Unknown: { } unknown } =>
+                $"{name} is not started: {char.ToLowerInvariant(unknown[0])}{unknown[1..]} {waiting}.",
             _ => $"{name} is left alone: {stall.Reason} {waiting}.",
         };
     }

@@ -27,7 +27,7 @@ public sealed class StartHeldModel(BrokerDirectory directory) : PageModel
     public IReadOnlyList<StartLine> Plan { get; private set; } = [];
 
     /// <summary>Gets what the press did to each agent it started, once pressed.</summary>
-    public IReadOnlyList<(string Agent, string Said)>? Done { get; private set; }
+    public IReadOnlyList<(string Agent, string Said, bool Started)>? Done { get; private set; }
 
     /// <summary>Gets the projects that could not be read, whose agents are not known.</summary>
     public IReadOnlyList<string> Unread { get; private set; } = [];
@@ -51,19 +51,27 @@ public sealed class StartHeldModel(BrokerDirectory directory) : PageModel
         await PlanAsync().ConfigureAwait(false);
 
         var token = HttpContext.RequestAborted;
-        var done = new List<(string, string)>();
+        var done = new List<(string, string, bool)>();
 
         foreach (var line in Plan)
         {
-            if (line.StartIn is not { } at || directory.Find(at.Project) is not { } project || !AgentName.TryCreate(at.Name, out var agent))
+            if (line.StartIn is not { } at || !AgentName.TryCreate(at.Name, out var agent))
             {
+                continue;
+            }
+
+            // A project gone from the console's list since the plan was made is said, not passed over in silence.
+            if (directory.Find(at.Project) is not { } project)
+            {
+                done.Add((HistoryText.Neutralised(line.Agent.Name), "Not started: its project is no longer in this console's list.", false));
+
                 continue;
             }
 
             var read = await BrokerDirectory.ReadAsync(
                 () => ActModel.StartAsync(new BrokerClient(directory.ClientFor(project)), agent, token)).ConfigureAwait(false);
 
-            done.Add((HistoryText.Neutralised(line.Agent.Name), read.Value ?? read.Problem ?? "Nothing was asked."));
+            done.Add((HistoryText.Neutralised(line.Agent.Name), read.Value ?? read.Problem ?? "Nothing was asked.", read.Value is not null));
         }
 
         Done = done;
