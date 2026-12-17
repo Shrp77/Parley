@@ -32,6 +32,9 @@ public sealed class RunnerBanners(BrokerDirectory directory, TimeProvider? clock
     /// <summary>How long one read serves every page.</summary>
     public static readonly TimeSpan Fresh = TimeSpan.FromSeconds(5);
 
+    /// <summary>How long one project's broker is given to answer a read, both calls together.</summary>
+    public static readonly TimeSpan ReadFor = TimeSpan.FromSeconds(5);
+
     /// <summary>How long the line after a banner goes is said.</summary>
     public static readonly TimeSpan SaidFor = TimeSpan.FromMinutes(2);
 
@@ -134,18 +137,25 @@ public sealed class RunnerBanners(BrokerDirectory directory, TimeProvider? clock
     }
 
     // Every project at once, each on its own guard, so one broker that is down costs one wait and hides only its own agents.
+    // A broker that answers nothing is given ReadFor, not the client's whole patience: every page that waits for brokers
+    // waits for this read, so one hung broker would otherwise hold every page. Not read in time counts as not read, so the
+    // banners it last showed are kept (Take).
     private async Task<(IReadOnlyList<RunnerHold> Holds, IReadOnlySet<string> Working, bool Complete)> ReadAsync(CancellationToken cancellationToken)
     {
         var reads = await Task.WhenAll(directory.Projects.Select(async settings =>
         {
+            using var within = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            within.CancelAfter(ReadFor);
+            var token = within.Token;
+
             var read = await BrokerDirectory.ReadAsync(async () =>
             {
                 var client = new BrokerClient(directory.ClientFor(settings));
-                var agents = await client.RegistryAsync(cancellationToken).ConfigureAwait(false);
+                var agents = await client.RegistryAsync(token).ConfigureAwait(false);
 
                 // The wait-for graph is a second call, only made where there is a banner to count for.
                 IReadOnlyList<WaitingEdge>? waiting = agents.Any(agent => RunnerHolds.HeldBy(agent) is not null)
-                    ? await client.WaitingAsync(cancellationToken).ConfigureAwait(false)
+                    ? await client.WaitingAsync(token).ConfigureAwait(false)
                     : [];
 
                 return (Agents: agents, Waiting: waiting);

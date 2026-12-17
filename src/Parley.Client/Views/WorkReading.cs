@@ -3,8 +3,8 @@ using Parley.Core;
 
 namespace Parley.Client.Views;
 
-/// <summary>Reads what the picture of work under way, and All Agents' Held-up work, are drawn from: each project's registry,
-/// its wait-for graph, and what the agents drawn owe (feature 044).</summary>
+/// <summary>Reads what the picture of work under way, All Agents' Held-up work and Start everything (the console's and the
+/// terminal's) are drawn from: each project's registry, its wait-for graph, and what the agents drawn owe (feature 044).</summary>
 /// <remarks>
 /// <para>
 /// <b>One reading for both pages</b>, so the graph and Held-up work are drawn from the same facts and <see cref="WorkNow"/>'s
@@ -29,7 +29,7 @@ public static class WorkReading
     /// <summary>The most exchanges one project's drawn agents are read for.</summary>
     public const int MostExchanges = 100;
 
-    /// <summary>Reads every project the console serves.</summary>
+    /// <summary>Reads every project the directory serves.</summary>
     /// <param name="directory">The projects and their brokers.</param>
     /// <param name="now">Now.</param>
     /// <param name="token">Cancels the reads.</param>

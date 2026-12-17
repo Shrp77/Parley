@@ -2070,6 +2070,18 @@ public static class NodeCommand
                 return;
             }
 
+            // **The node's own retry asks the registry again, now** (SPEC.md §11.1 item 4): nobody asked for it, and the stop
+            // before it can take seconds, in which the person can take the agent out. Unreadable, or out of the project, it
+            // is not started; never by the copy taken when the agent was last asked.
+            if (ReferenceEquals(ending, Ending.Retry) && asker.MayStartNow(identity) != true)
+            {
+                await output.WriteLineAsync(
+                    $"  {agent.Value}: stopped for {ending.For}, and not restarted — it is no longer in that project, or this "
+                    + "machine's Agents registry could not be read.").ConfigureAwait(false);
+
+                return;
+            }
+
             if (catalogue.CommandFor(identity) is not { } command)
             {
                 await output.WriteLineAsync(

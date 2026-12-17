@@ -84,7 +84,8 @@ Read this before adding or changing a page, a box or a handler in the web consol
   graph posts anything new: every entry is a page that already asks (`specs/044-graph-actions/`).
 - **When Claude cannot work on a machine, one banner says it**, a machine and a reason, on every page (`RunnerBanners`,
   `RunnerHolds`, `specs/049-runner-cannot-work/`). Every page shares one read at most every five seconds; a page that waits for
-  brokers waits for that read when it is older, and the home page, which does not, asks for the region once loaded. Its help is a `<details>` that a script lifts into a dialog, so it works with no script. A held-up card for
+  brokers waits for that read when it is older, and the home page, which does not, asks for the region once loaded and every 30 seconds after. One project's read is
+  given five seconds (`RunnerBanners.ReadFor`), so a hung broker cannot hold every page. Its help is a `<details>` that a script lifts into a dialog, so it works with no script. A held-up card for
   such an agent links to the banner instead of offering *Start it*. *Start everything* is a page (`/StartHeld`), because
   the held-up region is refreshed and holds no form; it plans with `StartEverything` and starts with `ActModel.StartAsync`.
 

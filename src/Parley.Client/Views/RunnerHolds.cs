@@ -6,7 +6,8 @@ namespace Parley.Client.Views;
 /// <summary>One agent whose runner cannot take turns, as a banner names it.</summary>
 /// <param name="Name">Its name, as the first project that serves it calls it.</param>
 /// <param name="Owes">How many open exchanges wait on it, across the projects read.</param>
-/// <param name="Projects">Every project that serves it, in name order, each with its name there, for its Restart.</param>
+/// <param name="Projects">Every project that serves it, in name order, each with its name there, so a read can tell whether
+/// it works again.</param>
 public sealed record HeldAgent(string Name, int Owes, IReadOnlyList<ActIn> Projects)
 {
     /// <summary>Gets the agent's role, the part of its name a person says.</summary>

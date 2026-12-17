@@ -29,6 +29,11 @@ public sealed class WorkStartsAgainOnceTheRunnerWorksTests : IDisposable
 
     private string Held => Path.Combine(_root, "held");
 
+    // While this exists, orders lingers after its input closes, as a process taking its time to go.
+    private string Linger => Path.Combine(_root, "linger");
+
+    private string Lingering => Path.Combine(_root, "lingering");
+
     private readonly ConcurrentDictionary<AgentIdentity, ResidentAgent> _residents = new();
     private readonly StringWriter _written = new();
     private readonly Dictionary<string, AgentIdentity> _identities = [];
@@ -152,6 +157,44 @@ public sealed class WorkStartsAgainOnceTheRunnerWorksTests : IDisposable
         }
     }
 
+    [Fact]
+    public async Task One_the_person_takes_out_while_its_retry_is_stopping_it_is_not_started_again()
+    {
+        var catalogue = Catalogued("billing", "orders");
+
+        try
+        {
+            await StartedAndHeldAsync(catalogue);
+            var orders = Running("orders")!;
+
+            // orders' retry has asked the registry and is stopping it, slowly, when the person takes it out.
+            await File.WriteAllTextAsync(Linger, string.Empty, Ct);
+            await File.WriteAllTextAsync(SignedIn, string.Empty, Ct);
+            await RestartBillingAsync(catalogue);
+            await UntilAsync(() => File.Exists(Lingering), "orders stopping for its retry");
+
+            var registry = System.Text.Json.Nodes.JsonNode.Parse(await File.ReadAllTextAsync(Registry, Ct))!;
+            registry["agents"]![_identities["orders"].ToString()]!["projects"] = new System.Text.Json.Nodes.JsonObject();
+            await File.WriteAllTextAsync(Registry, registry.ToJsonString(), Ct);
+            File.Delete(Linger);
+
+            await UntilAsync(
+                () => Text().Contains("orders@m1: stopped for", StringComparison.Ordinal)
+                    && Text().Contains("not restarted — it is no longer in that project", StringComparison.Ordinal),
+                "orders not restarted");
+            await Task.Delay(TimeSpan.FromSeconds(1), Ct);
+
+            Assert.False(orders.IsAlive);
+            Assert.Null(Running("orders"));
+            Assert.DoesNotContain("orders@m1: restarted", Text(), StringComparison.Ordinal);
+        }
+        finally
+        {
+            File.Delete(Linger);
+            await EndedAsync();
+        }
+    }
+
     private string Registry => Path.Combine(_root, "node.json");
 
     private ResidentAgent? Running(string role) => _residents.GetValueOrDefault(_identities[role]);
@@ -221,6 +264,10 @@ public sealed class WorkStartsAgainOnceTheRunnerWorksTests : IDisposable
             """    Say '{"type":"assistant","message":{"model":"<synthetic>","content":[]},"parent_tool_use_id":null,"error":"authentication_failed","is_api_error_message":true}'""",
             """    Say '{"type":"result","subtype":"success","is_error":true,"result":"Please run /login","num_turns":1,"total_cost_usd":0,"permission_denials":[]}'""",
             "  }",
+            "}",
+            "if ((Split-Path -Leaf (Get-Location)) -eq 'orders' -and (Test-Path -LiteralPath '" + Linger + "')) {",
+            "  Set-Content -LiteralPath '" + Lingering + "' -Value ''",
+            "  while (Test-Path -LiteralPath '" + Linger + "') { Start-Sleep -Milliseconds 50 }",
             "}",
         ]);
 

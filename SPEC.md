@@ -4481,7 +4481,8 @@ project's.
 **A list of agents says who is working.** Where turns are reported, an agent is *working* for as long as a
 turn has run, *stopped* when its last turn had a tool call refused for want of permission, *waiting on its
 background work* when no turn runs and background tasks it started do, and *idle* when attached with no turn
-and no background work running. Where they are not, it reads by its presence alone. A turn report does not say
+and no background work running. A running agent whose runner cannot take turns says that reason instead of any of these
+but *working* (below). Where they are not, it reads by its presence alone. A turn report does not say
 which conversation the turn is for, so a list says who and for how long, and not on what.
 
 **A turn a project asked for is reported to that project alone**, while one process serves the agent in every project
