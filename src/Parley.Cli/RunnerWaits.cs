@@ -76,7 +76,6 @@ internal class RunnerWaits<TProcess>(
     private readonly Dictionary<AgentIdentity, Held> _held = [];
     private readonly Dictionary<RunnerProblemKind, Pace> _paces = [];
     private readonly Dictionary<AgentIdentity, long> _heard = [];
-    private readonly Dictionary<RunnerProblemKind, Pace> _answered = [];
     private readonly Dictionary<AgentIdentity, Answered> _answeredBefore = [];
     private readonly Dictionary<RunnerProblemKind, DateTimeOffset> _relapsed = [];
     private ITimer? _timer;
@@ -118,17 +117,17 @@ internal class RunnerWaits<TProcess>(
                 // A runner that answered this agent's turn a little while ago and fails it again has relapsed. Only this
                 // agent's own answer counts: one still held whose old process is given a turn fails as it did, and another
                 // account's limit says nothing of this one, and counting those kept every answer from restarting the rest
-                // (lens 1 on b9e22896). It goes on at the wait it had reached, even after an answer set the pace back to a
-                // minute, so one that comes and goes is not restarted once a minute (security pass on 3b742d64), and its
-                // answers for Soon after are no proof the cause has gone.
+                // (lens 1 on b9e22896). It goes on at the wait reached when it answered, kept with its own answer, since
+                // the agents its answer restarted answer too and the pace went back to a minute (lens 3 on ede10346), so
+                // one that comes and goes is not restarted once a minute (security pass on 3b742d64), and its answers for
+                // Soon after are no proof the cause has gone.
                 if (came is { } answered && Within(now, answered.At))
                 {
                     _relapsed[problem.Kind] = now;
-                    var reached = _answered.TryGetValue(problem.Kind, out var before) ? before.Wait : Least;
 
-                    if (!_paces.TryGetValue(problem.Kind, out var pace) || pace.Wait < reached)
+                    if (!_paces.TryGetValue(problem.Kind, out var pace) || pace.Wait < answered.Wait)
                     {
-                        _paces[problem.Kind] = new Pace(reached, now + reached);
+                        _paces[problem.Kind] = new Pace(answered.Wait, now + answered.Wait);
                     }
                 }
                 else
@@ -138,7 +137,9 @@ internal class RunnerWaits<TProcess>(
             }
             else if (_held.Remove(identity, out var was))
             {
-                _answeredBefore[identity] = new Answered(was.Tried, now);
+                // The pace its reason is held for stays until Arrange, so it says the wait reached when this one answered.
+                var reached = _paces.TryGetValue(was.Kind, out var pace) ? pace.Wait : Least;
+                _answeredBefore[identity] = new Answered(was.Tried, now, reached);
 
                 // It answered, so the cause has gone for everybody held for it: the rest are restarted (SPEC.md §11.1).
                 // Unless its runner relapsed within Soon: one that comes and goes answers and fails over and over, and
@@ -151,12 +152,6 @@ internal class RunnerWaits<TProcess>(
                 {
                     RestartTheRest(was.Kind, now, again);
                 }
-
-                // Remembered with when it answered, not kept as the pace, which goes with the last agent held for it.
-                var reached = _paces.TryGetValue(was.Kind, out var pace) ? pace.Wait
-                    : comesAndGoes && _answered.TryGetValue(was.Kind, out var lastAnswer) ? lastAnswer.Wait
-                    : Least;
-                _answered[was.Kind] = new Pace(reached, now);
 
                 if (!comesAndGoes)
                 {
@@ -202,7 +197,6 @@ internal class RunnerWaits<TProcess>(
                 if (process is null)
                 {
                     _ = _held.Remove(identity);
-                    _ = _answeredBefore.Remove(identity);
                 }
                 else if (held.Trying)
                 {
@@ -377,5 +371,7 @@ internal class RunnerWaits<TProcess>(
     /// <summary>An agent whose runner answered after it was held.</summary>
     /// <param name="Tried">When it was last tried, kept should it fail again.</param>
     /// <param name="At">When it answered, so a failure soon after is its runner coming and going.</param>
-    private sealed record Answered(DateTimeOffset Tried, DateTimeOffset At);
+    /// <param name="Wait">The wait its reason had reached then, which a failure soon after goes on at.</param>
+    /// <remarks>One entry for each agent that answered, kept while the node runs: bounded by the agents it holds.</remarks>
+    private sealed record Answered(DateTimeOffset Tried, DateTimeOffset At, TimeSpan Wait);
 }

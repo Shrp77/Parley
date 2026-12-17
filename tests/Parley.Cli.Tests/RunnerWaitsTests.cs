@@ -211,9 +211,12 @@ public sealed class RunnerWaitsTests
     }
 
     // A relapse after an answer that restarted the rest left the pace at a minute, so a runner that comes and goes while
-    // other agents are held was tried each minute (lens 1 on b9e22896).
-    [Fact]
-    public void A_relapse_after_the_rest_were_restarted_goes_back_to_the_wait_it_had_reached()
+    // other agents are held was tried each minute (lens 1 on b9e22896); and when they answered too, theirs set the wait it
+    // went back to at a minute (lens 3 on ede10346).
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_relapse_after_the_rest_were_restarted_goes_back_to_the_wait_it_had_reached(bool theRestAnswer)
     {
         var (first, second) = (Agent(), Agent());
         _ = Fails(first);
@@ -229,10 +232,19 @@ public sealed class RunnerWaitsTests
         var answering = _tries[^1].Identity;
         var other = answering == first ? second : first;
 
-        // It answers, and the other is restarted and fails; then the one that answered fails again.
+        // It answers, and the other is restarted and fails or answers; then the one that answered fails again.
         Answers(answering);
         Assert.Equal(other, _tries[^1].Identity);
-        _ = Fails(other);
+
+        if (theRestAnswer)
+        {
+            Answers(other);
+        }
+        else
+        {
+            _ = Fails(other);
+        }
+
         _ = Fails(answering);
 
         _clock.Advance(TimeSpan.FromMinutes(4));

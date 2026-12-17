@@ -188,7 +188,7 @@ each of the others.
   most 5 minutes. It tries with one held agent, and never more often than once a minute a machine.
 - **FR-008**: When a try succeeds, the node MUST restart every agent on that machine held for that reason, except
   frozen ones and one whose own usage limit has not reset, and each MUST collect its waiting work. Where the runner came
-  and went (answered, then failed again within ten minutes) in the ten minutes before, the others wait for the first
+  and went (an agent's runner answered, then failed that agent again within ten minutes) in the ten minutes before, the others wait for the first
   answer after those ten minutes (SC-002, SPEC.md §11.1). In the web console the banner MUST become a confirmation naming who
   restarted, only those now working, and go after a short time (two minutes); in the terminal the line goes.
 - **FR-009**: Restart MUST stay available on every held agent and MUST work as today. Start it, which gives a running
@@ -222,7 +222,8 @@ each of the others.
 - **SC-001**: After the first turn that fails for one of the three reasons, the banner is on every console page and
   in the terminal within one refresh of the page, with no action by the person.
 - **SC-002**: Once the cause is gone (sign-in renewed or credit added), held agents are working again within
-  5 minutes with no action in Parley. For a usage limit with a reset time, within a minute of that time. Where Claude
+  5 minutes with no action in Parley. For a usage limit with a reset time, within a minute of that time (a minute more for each other agent
+  whose limit resets in the same minute, since the machine tries one a minute). Where Claude
   came and went (an agent's runner answered, then failed that agent again within ten minutes) in the ten minutes before, within 15 minutes: until
   then an answer is no proof, and restarting every agent on each one spends the person's usage over and over.
 - **SC-003**: Getting from "Claude signed out" to every waiting message collected takes the person one act outside

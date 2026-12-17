@@ -27,6 +27,5 @@ Nothing is stored. No migration; the schema stays 13.
 ## Held by the node, per machine (FR-007, FR-008)
 
 `RunnerWaits`, one for each table of processes. Per checkout: its process, the reason, whether it is being tried and when it
-last was. Per reason: the next wait (1 minute growing to 5) and when it is due, when its runner last answered and with what wait,
-and when it last came and went (failed within ten minutes of its own answer). Per checkout that answered: when it was last
-tried and when it answered. When this machine last tried anything.
+last was. Per reason: the next wait (1 minute growing to 5) and when it is due, and when it last came and went (failed within ten minutes of its own answer). Per checkout that
+answered: when it was last tried, when it answered and the wait its reason had reached then. When this machine last tried anything.
