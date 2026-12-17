@@ -60,6 +60,12 @@ internal class RunnerWaits<TProcess>(
     /// <summary>The most time between two tries, however long the cause lasts.</summary>
     internal static readonly TimeSpan Most = TimeSpan.FromMinutes(5);
 
+    /// <summary>How soon after an answer a failure, or another answer, means the runner comes and goes.</summary>
+    /// <remarks>Longer than <see cref="Most"/>: once tries are five minutes apart, a flapping runner's answers are too, and a
+    /// window of five minutes took each as the cause gone, restarting every held agent at once and starting the pace again
+    /// (security pass on 67d80c49).</remarks>
+    internal static readonly TimeSpan Soon = Most * 2;
+
     /// <summary>How long a try is left to show something before its agent may be tried again.</summary>
     /// <remarks>Longer than the longest turn, which a restart waits for and the restarted agent may then take: what it is for
     /// is a try that came to nothing, such as a process that did not start.</remarks>
@@ -108,7 +114,7 @@ internal class RunnerWaits<TProcess>(
 
                 // A runner that answered a little while ago and fails again goes on at the wait it had reached, so one that
                 // comes and goes is not restarted once a minute (security pass on 3b742d64).
-                var wait = _answered.TryGetValue(problem.Kind, out var before) && now - before.Due < Most ? before.Wait : Least;
+                var wait = _answered.TryGetValue(problem.Kind, out var before) && now - before.Due < Soon ? before.Wait : Least;
 
                 _ = _paces.TryAdd(problem.Kind, new Pace(wait, now + wait));
             }
@@ -116,11 +122,11 @@ internal class RunnerWaits<TProcess>(
             {
                 _triedBefore[identity] = was.Tried;
 
-                // A runner that answered for this reason a little while ago and has failed since comes and goes: its answer
+                // A runner that answered for this reason within Soon and has failed since comes and goes: its answer
                 // is not taken as the cause gone, so it neither restarts the rest nor sets the pace back to a minute. They
                 // go on at the wait reached, or two agents restart each other at the speed of a process start (security
                 // pass on a22d85d7; SPEC.md §11.1).
-                var comesAndGoes = _answered.TryGetValue(was.Kind, out var lastAnswer) && now - lastAnswer.Due < Most;
+                var comesAndGoes = _answered.TryGetValue(was.Kind, out var lastAnswer) && now - lastAnswer.Due < Soon;
 
                 // It answered, so the cause has gone for everybody held for it. One already being tried is on its way,
                 // and one tried within the minute waits its turn.
