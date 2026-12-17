@@ -775,7 +775,7 @@ else
             // because fonts and the recipients tree change the height after the first look, and a message just sent
             // (this page is the answer to that post) must be the one on screen.
             //
-            // **Except after a press of Mark done, Mark as done or Close** (owner, exchange #257: the page does not scroll at
+            // **Except after a press of Mark done, Mark as done or Close** (owner, exchange 257: the page does not scroll at
             // all). Each posts the whole page, which comes back here. The reader is put back with the entry they pressed on
             // where it stood on screen, not carried to the newest message, even when the press added a Result below (Mark as
             // done on a Request that is not a to-do): the owner chose that the page stays put. The place is read once and
@@ -1342,7 +1342,7 @@ else
 
             // Where the reader is, written just before Mark done, Mark as done or Close posts the page: the entry pressed on and
             // how far down the window it stood, for this conversation. The page that comes back puts the reader there again
-            // (exchange #257).
+            // (exchange 257).
             function keepPlace(button) {
                 try {
                     var turn = button.closest("li.turn[id]");
