@@ -312,6 +312,50 @@ public sealed class WorkStartsAgainOnceTheRunnerWorksTests : IDisposable
         }
     }
 
+    [Fact]
+    public async Task One_whose_node_stops_while_its_retry_stops_it_is_said_to_be_left_for_that_reason()
+    {
+        var catalogue = Catalogued("billing", "orders");
+        using var loop = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+
+        try
+        {
+            await NodeCommand.StartAsync(
+                new Wire.StartAgent { Agent = "billing@m1", Because = "work" }, catalogue, "alpha", _residents, _output, Ct,
+                catalogueFile: Registry);
+            await UntilAsync(
+                () => Text().Contains("billing@m1: its runner cannot take turns: nobody is signed in", StringComparison.Ordinal),
+                "billing held");
+            await NodeCommand.StartAsync(
+                new Wire.StartAgent { Agent = "orders@m1", Because = "work" }, catalogue, "alpha", _residents, _output,
+                loop.Token, catalogueFile: Registry);
+            await UntilAsync(
+                () => Text().Contains("orders@m1: its runner cannot take turns: nobody is signed in", StringComparison.Ordinal),
+                "orders held");
+
+            await File.WriteAllTextAsync(Linger, string.Empty, Ct);
+            await File.WriteAllTextAsync(SignedIn, string.Empty, Ct);
+            await RestartBillingAsync(catalogue);
+            await UntilAsync(() => File.Exists(Lingering), "orders stopping for its retry");
+
+            // Its node stops, as a stopping node ends its loops before it sweeps, while orders is going.
+            await loop.CancelAsync();
+            File.Delete(Linger);
+
+            await UntilAsync(
+                () => Text().Contains("not restarted — every project that sent it work here has stopped its node", StringComparison.Ordinal),
+                "orders let go because its node stopped");
+
+            Assert.DoesNotContain("could not be read", Text(), StringComparison.Ordinal);
+            Assert.DoesNotContain("orders@m1: restarted", Text(), StringComparison.Ordinal);
+        }
+        finally
+        {
+            File.Delete(Linger);
+            await EndedAsync();
+        }
+    }
+
     private string Registry => Path.Combine(_root, "node.json");
 
     private ResidentAgent? Running(string role) => _residents.GetValueOrDefault(_identities[role]);

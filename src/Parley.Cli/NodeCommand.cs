@@ -1798,6 +1798,12 @@ public static class NodeCommand
 
             return (asker, asker is null && live.Count > 0);
         }
+
+        /// <summary>Whether the node loop of anyone who asked something of a checkout still runs.</summary>
+        /// <param name="identity">The checkout.</param>
+        /// <returns>True when one does.</returns>
+        public bool AnyLoopRuns(AgentIdentity identity) =>
+            _askers.TryGetValue(identity, out var askers) && askers.Any(one => !one.Token.IsCancellationRequested);
     }
 
     private static readonly ConditionalWeakTable<
@@ -1864,9 +1870,10 @@ public static class NodeCommand
 
         return outcome;
 
-        // Asked while the turn is held, so it takes the ending's own lock and never the gate; and again once the process has
-        // gone, just before the restart, where only who still starts it counts, since a process that has gone answers
-        // nothing. The project it finds is the one the restart is made for (EndWhenIdleAsync reads asked.Asker after it).
+        // Asked while the turn is held, so it takes only the ending's own lock and never waits for the gate; again once the
+        // process has gone, just before the restart, where only who still starts it counts, since a process that has gone
+        // answers nothing; and when the loop it was made in ends (HandedOnAsync, which holds the gate already). The project
+        // it finds is the one the restart is made for (EndWhenIdleAsync reads asked.Asker after it).
         bool StillWanted()
         {
             lock (asked)
@@ -2168,7 +2175,10 @@ public static class NodeCommand
     /// <param name="resident">The process the waiter was waiting to end.</param>
     /// <param name="residents">The agents running here.</param>
     /// <param name="stillWanted">As the waiter was given it.</param>
-    /// <returns>True when a new waiter goes on in the latest asker's name; false when there is no waiter now.</returns>
+    /// <returns>
+    /// True when a new waiter goes on in the latest asker's name, or for the node's own retry in that of a project that still
+    /// starts the agent; false when there is no waiter now.
+    /// </returns>
     /// <remarks>
     /// <para>
     /// <b>The last ending asked during one turn is done</b> (SPEC.md §11.1), and the loop that started the waiter is not
@@ -2196,6 +2206,7 @@ public static class NodeCommand
         Ending? ending = null;
         Asker? next = null;
         Asker? letGo = null;
+        var loopsEnded = false;
 
         await Residency.WaitAsync(CancellationToken.None).ConfigureAwait(false);
 
@@ -2206,11 +2217,18 @@ public static class NodeCommand
             // names that project's asker, or gives the retry up, as it would just before the restart.
             if (stillWanted is not null
                 && EndingsAsked.TryGetValue(resident, out var retry)
-                && retry.Asker.Token.IsCancellationRequested
-                && !stillWanted()
-                && !resident.IsAlive)
+                && retry.Asker.Token.IsCancellationRequested)
             {
-                letGo = retry.Asker;
+                // Read before the check, so one that dies after its runner answered is not said to have been let go.
+                var gone = !resident.IsAlive;
+
+                if (!stillWanted() && gone)
+                {
+                    letGo = retry.Asker;
+
+                    // A stopping node ends every loop before it sweeps: then no project was asked, and the line says so.
+                    loopsEnded = !RevivalFor(residents).AnyLoopRuns(identity);
+                }
             }
 
             if (EndingsAsked.TryGetValue(resident, out var asked)
@@ -2233,7 +2251,11 @@ public static class NodeCommand
 
         if (letGo is not null)
         {
-            await letGo.Output.WriteLineAsync(RetryLetGo(letGo.Agent)).ConfigureAwait(false);
+            await letGo.Output.WriteLineAsync(
+                loopsEnded
+                    ? $"  {letGo.Agent.Value}: stopped for {Ending.Retry.For}, and not restarted — every project that sent it "
+                        + "work here has stopped its node."
+                    : RetryLetGo(letGo.Agent)).ConfigureAwait(false);
         }
 
         if (ending is null || next is null)

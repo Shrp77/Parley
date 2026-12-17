@@ -246,8 +246,8 @@ internal class RunnerWaits<TProcess>(
         }
         catch
         {
-            // Nothing awaits this. Whatever stopped the restart, such as the node loop it was made for ending, the agent is
-            // still held and still to be tried.
+            // Nothing awaits this. Whatever stopped the restart, such as the node loop it was made for ending, it is as
+            // Later: one still running is still held and tried again, and one the try had already stopped is let go.
             outcome = TryOutcome.Later;
         }
 
