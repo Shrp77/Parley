@@ -490,8 +490,8 @@ Each of those agents' rows says why too.
   line above the agents just goes.
 - *Start everything that is held up*, at the top of *Held-up work*, lists what it would start,
   what waits for Claude, what stays frozen, and what is open outside Parley and is left alone.
-  One press starts the ones it can. In the terminal it is `Alt+h` on the agents pane, and
-  `Alt+l` there opens the sign-in steps.
+  One press starts the ones it can. In the terminal, `Alt+h` on the agents pane starts them at
+  once and then says what became of each, and `Alt+l` there opens the sign-in steps.
 
 The terminal uses colour, but no fact rests on it. A project is green because the line says
 `answering`, and an agent is pink because the line says `retired`. Remove every colour and
