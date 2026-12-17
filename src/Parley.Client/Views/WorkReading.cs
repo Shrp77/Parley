@@ -1,9 +1,7 @@
-using Parley.Client;
 using Parley.Client.Rendering;
-using Parley.Client.Views;
 using Parley.Core;
 
-namespace Parley.Web.Pages;
+namespace Parley.Client.Views;
 
 /// <summary>Reads what the picture of work under way, and All Agents' Held-up work, are drawn from: each project's registry,
 /// its wait-for graph, and what the agents drawn owe (feature 044).</summary>

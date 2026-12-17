@@ -313,6 +313,12 @@ public static class Activities
             return new AgentNow($"{WorkingMark} working {For(running, now)}", 0, Working: true, Mark: WorkingMark);
         }
 
+        // Its runner cannot take turns (feature 049): first among the stopped, since nothing runs until the cause has gone.
+        if (turns.Problem is { } problem && agent.Presence == AgentPresence.Running)
+        {
+            return new AgentNow($"{StoppedMark} {RunnerHolds.State(problem, TimeZoneInfo.Local)}", 1, Mark: StoppedMark);
+        }
+
         if (turns.BackgroundTasks > 0 && agent.Presence == AgentPresence.Running)
         {
             return new AgentNow($"{BackgroundMark} {WaitingOnBackground(turns.BackgroundTasks)}", 0, Mark: BackgroundMark);

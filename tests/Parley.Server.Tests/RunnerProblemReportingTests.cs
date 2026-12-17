@@ -145,4 +145,42 @@ public sealed class RunnerProblemReportingTests
         await SayAsync(rejoined, 2, SignedOut());
         Assert.NotNull(await ProblemAsync(broker));
     }
+
+    [Fact]
+    public async Task A_persons_stop_clears_it_and_a_restart_keeps_it_until_the_new_process_says()
+    {
+        await using var broker = await LoopbackBroker.StartAsync(Ct);
+        await using var node = await JoinedNodeClient.JoinAsync(broker, Here, ["billing"], Ct, reportsTurns: true);
+        await using var agent = await LaunchedAsync(broker, node);
+        var operators = broker.ConnectAsOperator();
+
+        await SayAsync(node, 1, SignedOut());
+        _ = await operators.RestartAsync(new Wire.StopRequest { Agent = Agent, Because = "try" }, cancellationToken: Ct);
+        Assert.NotNull(await ProblemAsync(broker));
+
+        // No process is left to try, so nothing would ever clear it: the banner would outlast the cause.
+        _ = await operators.StopAsync(new Wire.StopRequest { Agent = Agent, Because = "enough" }, cancellationToken: Ct);
+        Assert.Null(await ProblemAsync(broker));
+    }
+
+    [Fact]
+    public async Task A_stop_asked_between_the_two_processes_of_its_nodes_retry_still_reaches_the_node()
+    {
+        await using var broker = await LoopbackBroker.StartAsync(Ct);
+        await using var node = await JoinedNodeClient.JoinAsync(broker, Here, ["billing"], Ct, reportsTurns: true);
+        var agent = await LaunchedAsync(broker, node);
+
+        await SayAsync(node, 1, SignedOut());
+
+        // The node's retry has ended the first process and not yet started the second: nothing is attached.
+        await agent.DisposeAsync();
+
+        var reply = await broker.ConnectAsOperator().StopAsync(new Wire.StopRequest { Agent = Agent, Because = "enough" }, cancellationToken: Ct);
+        Assert.False(reply.Changed);
+
+        var command = await node.WaitForCommandAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal(Wire.NodeCommand.CommandOneofCase.Stop, command.CommandCase);
+        Assert.False(command.Stop.Restart);
+        Assert.Null(await ProblemAsync(broker));
+    }
 }

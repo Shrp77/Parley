@@ -260,6 +260,7 @@ public sealed class KeysTakenBeforeTheTableTests
             Dialog<InboxWindow>(KeyContext.InboxDialog),
             Dialog<ExchangeView>(KeyContext.ExchangeDialog),
             Dialog<BackgroundWorkView>(KeyContext.BackgroundWorkDialog),
+            Dialog<RunnerHelpView>(KeyContext.RunnerHelpDialog),
         ];
     }
 

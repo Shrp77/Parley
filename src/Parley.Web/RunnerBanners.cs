@@ -74,7 +74,7 @@ public sealed class RunnerBanners(BrokerDirectory directory, TimeProvider? clock
     /// <param name="holds">The banners as read now.</param>
     /// <param name="complete">Whether every project was read. A banner missing from a read that left a project out may only
     /// have been in that project, so it is kept as it was rather than said to have gone.</param>
-    internal void Take(IReadOnlyList<RunnerHold> holds, bool complete = true)
+    public void Take(IReadOnlyList<RunnerHold> holds, bool complete = true)
     {
         ArgumentNullException.ThrowIfNull(holds);
 

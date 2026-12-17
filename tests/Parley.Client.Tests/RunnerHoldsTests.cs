@@ -1,0 +1,202 @@
+using Parley.Client.Views;
+using Parley.Core;
+using Xunit;
+
+namespace Parley.Client.Tests;
+
+/// <summary>
+/// When Claude cannot take turns on a machine, every surface says it the same way: one banner a machine and reason, the
+/// reason as the agent's held-up state, and what Start everything does to each held-up agent (feature 049).
+/// </summary>
+[Unit]
+public sealed class RunnerHoldsTests
+{
+    private static readonly DateTimeOffset Now = new(2026, 12, 17, 12, 0, 0, TimeSpan.Zero);
+
+    private static TurnStanding Held(RunnerProblemKind kind, string message = "", DateTimeOffset? resets = null) =>
+        new(true, null, Now.AddMinutes(-5), false, 0, Problem: RunnerProblem.Create(kind, message, resets, Now, Now.AddMinutes(-10)));
+
+    private static TurnStanding Idle => new(true, null, Now.AddMinutes(-30), true, 0);
+
+    private static AgentRecord Agent(
+        string name,
+        TurnStanding? turns,
+        AgentPresence presence = AgentPresence.Running,
+        AgentStatus status = AgentStatus.Active,
+        DateTimeOffset? frozen = null,
+        string adapter = "claude-code",
+        AgentIdentity identity = default) =>
+        new(AgentName.Create(name), adapter, AgentTier.Full, null, null, null, true, status,
+            Presence: presence, Turns: turns, FrozenUtc: frozen, Identity: identity);
+
+    private static WaitingEdge Edge(string waiter, string waitedOn, long exchange) =>
+        new(AgentName.Create(waiter), AgentName.Create(waitedOn), exchange);
+
+    // Everything each edge's agent owes, read, so what it owes is known in full.
+    private static OwedWork[] Read(params WaitingEdge[] edges) =>
+        [.. edges.Select(e => new OwedWork(e.ExchangeId, e.WaitedOn, "returns", "Refund the order", Now.AddMinutes(-e.ExchangeId), true, Request: e.ExchangeId * 10))];
+
+    [Fact]
+    public void Agents_held_for_one_reason_on_one_machine_are_one_banner_counting_what_waits_for_them()
+    {
+        var holds = RunnerHolds.From(
+        [
+            ("shop",
+             [Agent("billing@devbox", Held(RunnerProblemKind.SignedOut, "OAuth token has expired")),
+              Agent("orders@devbox", Held(RunnerProblemKind.SignedOut)),
+              Agent("stock@devbox", Idle)],
+             [Edge("human-user@shop", "billing@devbox", 7), Edge("human-user@shop", "billing@devbox", 9), Edge("website@devbox", "orders@devbox", 4)]),
+        ]);
+
+        var hold = Assert.Single(holds);
+
+        Assert.Equal("devbox", hold.Machine);
+        Assert.Equal(RunnerProblemKind.SignedOut, hold.Kind);
+        Assert.Equal(["billing@devbox", "orders@devbox"], hold.Agents.Select(agent => agent.Name));
+        Assert.Equal(3, hold.Waiting);
+        Assert.Equal("OAuth token has expired", hold.Message);
+        Assert.Equal(Now.AddMinutes(-10), hold.Since);
+        Assert.Equal("Claude is signed out on devbox", RunnerHolds.Title(hold));
+        Assert.Equal(
+            "billing and orders can't take a turn. 3 messages are waiting for them. Nothing is lost. Sign in again on devbox, and Parley starts the work again.",
+            RunnerHolds.Body(hold, TimeZoneInfo.Utc));
+        Assert.Equal("Sign in again", RunnerHolds.Act(hold));
+    }
+
+    [Fact]
+    public void Each_machine_and_reason_is_its_own_banner()
+    {
+        var holds = RunnerHolds.From(
+        [
+            ("shop",
+             [Agent("billing@devbox", Held(RunnerProblemKind.SignedOut)),
+              Agent("orders@server", Held(RunnerProblemKind.UsageLimit, resets: Now.AddHours(2))),
+              Agent("stock@server", Held(RunnerProblemKind.OutOfCredit))],
+             []),
+        ]);
+
+        Assert.Equal(
+            ["SignedOut@devbox", "OutOfCredit@server", "UsageLimit@server"],
+            holds.Select(hold => hold.Key));
+        Assert.Equal("Claude reached a usage limit on server", RunnerHolds.Title(holds[2]));
+        Assert.EndsWith("14:00. Nothing needs doing.", RunnerHolds.Body(holds[2], TimeZoneInfo.Utc), StringComparison.Ordinal);
+        Assert.Contains("Add credit to the account Claude uses on server", RunnerHolds.Body(holds[1], TimeZoneInfo.Utc), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void An_agent_several_projects_serve_is_named_once_and_owes_what_it_owes_in_each()
+    {
+        var identity = AgentIdentity.TryRead("0f8fad5b-d9cb-469f-a165-70867728950e", out var read) ? read : default;
+
+        var hold = Assert.Single(RunnerHolds.From(
+        [
+            ("alpha", [Agent("billing@devbox", Held(RunnerProblemKind.SignedOut), identity: identity)], [Edge("human-user@alpha", "billing@devbox", 1)]),
+            ("beta", [Agent("billing@devbox", Held(RunnerProblemKind.SignedOut), identity: identity)], [Edge("human-user@beta", "billing@devbox", 1)]),
+        ]));
+
+        var agent = Assert.Single(hold.Agents);
+
+        Assert.Equal(2, agent.Owes);
+        Assert.Equal(["alpha", "beta"], agent.Projects.Select(project => project.Project));
+    }
+
+    [Fact]
+    public void The_person_Parley_and_a_retired_agent_are_never_in_a_banner()
+    {
+        Assert.Empty(RunnerHolds.From(
+        [
+            ("shop",
+             [Agent("billing@devbox", Held(RunnerProblemKind.SignedOut), status: AgentStatus.Retired),
+              Agent("parley-facilitator@shop", Held(RunnerProblemKind.SignedOut), adapter: "parley-facilitator")],
+             []),
+        ]));
+    }
+
+    [Fact]
+    public void What_the_runner_said_is_drawn_on_one_line_with_nothing_that_reorders_it()
+    {
+        var hold = Assert.Single(RunnerHolds.From(
+            [("shop", [Agent("billing@devbox", Held(RunnerProblemKind.SignedOut, "expired‮niged\nrun /login"))], [])]));
+
+        Assert.DoesNotContain('‮', hold.Message);
+        Assert.DoesNotContain('\n', hold.Message);
+    }
+
+    [Fact]
+    public void A_held_agent_reads_by_its_reason_ahead_of_refused_permissions_and_after_a_freeze()
+    {
+        var owed = Edge("human-user@shop", "billing@devbox", 5);
+
+        var held = Assert.Single(WorkNow.Build(
+            [new WorkInput("shop", [Agent("billing@devbox", Held(RunnerProblemKind.SignedOut) with { LastPermissionDenials = 2 })], Read(owed), null, [owed])],
+            Now).Working);
+
+        Assert.Equal("can't sign in to Claude", held.Stalled!.Reason);
+        Assert.True(held.Stalled.Alarm);
+        Assert.Equal(RunnerProblemKind.SignedOut, held.Stalled.Runner!.Kind);
+        Assert.Equal("OWES 1 · CAN'T SIGN IN", held.Stalled.Tag);
+
+        var frozen = Assert.Single(WorkNow.Build(
+            [new WorkInput("shop", [Agent("billing@devbox", Held(RunnerProblemKind.SignedOut), frozen: Now)], [], null, [owed])],
+            Now).Working);
+
+        Assert.Equal("frozen", frozen.Stalled!.Reason);
+        Assert.Null(frozen.Stalled.Runner);
+    }
+
+    [Fact]
+    public void The_reason_is_the_agents_state_on_every_list()
+    {
+        Assert.Equal("■ can't sign in to Claude", Activities.Now(Agent("billing@devbox", Held(RunnerProblemKind.SignedOut)), Now).Words);
+        Assert.Equal("■ Claude is out of credit", Activities.Now(Agent("billing@devbox", Held(RunnerProblemKind.OutOfCredit)), Now).Words);
+
+        // A turn running now is the proof that the runner works, whatever an older report said.
+        Assert.True(Activities.Now(Agent("billing@devbox", Held(RunnerProblemKind.SignedOut) with { RunningSince = Now }), Now).Working);
+    }
+
+    [Fact]
+    public void Start_everything_starts_only_what_can_start_and_says_what_becomes_of_the_rest()
+    {
+        var owed = new[]
+        {
+            Edge("human-user@shop", "website@devbox", 1),
+            Edge("human-user@shop", "billing@devbox", 2),
+            Edge("human-user@shop", "inventory@devbox", 3),
+        };
+        var stalled = WorkNow.Stalled(
+            [new WorkInput(
+                "shop",
+                [Agent("website@devbox", Idle, AgentPresence.Startable),
+                 Agent("billing@devbox", Held(RunnerProblemKind.SignedOut)),
+                 Agent("inventory@devbox", Idle, AgentPresence.Startable, frozen: Now)],
+                Read(owed),
+                null,
+                owed)],
+            Now);
+
+        var plan = StartEverything.Plan(stalled);
+
+        Assert.Equal(
+            [("website@devbox", StartWill.StartsNow), ("billing@devbox", StartWill.WaitsForRunner), ("inventory@devbox", StartWill.StaysFrozen)],
+            plan.Select(line => (line.Agent.Name, line.Will)));
+        Assert.Equal(1, StartEverything.Starts(plan));
+        Assert.Equal("Start 1 agent now", StartEverything.Button(1));
+        Assert.Equal("website@devbox starts now (1 waiting).", StartEverything.Says(plan[0]));
+        Assert.Equal("billing@devbox starts once you sign in to Claude on devbox (1 waiting).", StartEverything.Says(plan[1]));
+        Assert.Equal("inventory@devbox stays frozen, as you asked. Unfreeze it on its own card.", StartEverything.Says(plan[2]));
+        Assert.Equal(new ActIn("shop", "website@devbox"), plan[0].StartIn);
+        Assert.Null(plan[1].StartIn);
+    }
+
+    [Fact]
+    public void The_line_after_a_banner_goes_names_who_were_restarted()
+    {
+        var hold = Assert.Single(RunnerHolds.From(
+            [("shop", [Agent("billing@devbox", Held(RunnerProblemKind.SignedOut)), Agent("orders@devbox", Held(RunnerProblemKind.SignedOut))],
+              [Edge("human-user@shop", "billing@devbox", 1), Edge("human-user@shop", "orders@devbox", 2), Edge("human-user@shop", "orders@devbox", 3)])]));
+
+        Assert.Equal(
+            "Signed in on devbox. billing and orders were restarted and are collecting their 3 messages.",
+            RunnerHolds.Done(new RunnerCleared(hold, Now)));
+    }
+}

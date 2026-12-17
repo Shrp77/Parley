@@ -105,6 +105,9 @@ internal enum KeyContext
 
     /// <summary>A dialog: every background task an agent has running, by name, read-only.</summary>
     BackgroundWorkDialog,
+
+    /// <summary>A dialog: what to do when Claude cannot take turns on a machine, read-only (feature 049).</summary>
+    RunnerHelpDialog,
 }
 
 /// <summary>A place on the surface, and the layers that are live in it as well.</summary>

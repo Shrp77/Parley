@@ -123,6 +123,62 @@ public sealed class RunnerWaitsTests
     }
 
     [Fact]
+    public void Another_agents_answer_restarts_none_whose_own_limit_has_not_reset()
+    {
+        var (answering, waiting) = (Agent(), Agent());
+        _ = Fails(answering, RunnerProblemKind.UsageLimit);
+        _ = Fails(waiting, RunnerProblemKind.UsageLimit, T0.AddHours(3));
+
+        _clock.Advance(TimeSpan.FromMinutes(1));
+        Assert.Equal([answering], _tries.Select(tried => tried.Identity));
+
+        // Its runner answers, which says nothing of a limit that may be another account's.
+        Answers(answering);
+        Assert.Single(_tries);
+
+        _clock.Advance(TimeSpan.FromHours(3));
+        Assert.Equal([answering, waiting], _tries.Select(tried => tried.Identity));
+    }
+
+    [Fact]
+    public void A_runner_that_answers_and_soon_fails_again_goes_on_at_the_wait_it_had_reached()
+    {
+        var only = Agent();
+        _ = Fails(only);
+
+        // Each try's new process fails as the last did. Tried at 1, 3 and 7 minutes: the wait has reached five.
+        Minutes(7, only);
+        Assert.Equal([1, 3, 7], _tries.Select(tried => tried.Minute));
+
+        // The runner answers, and fails again on the next turn.
+        Answers(only);
+        _ = Fails(only);
+
+        // Not one restart a minute: the next try keeps the wait it had reached, and grows from it.
+        Minutes(3, only);
+        Assert.Equal([1, 3, 7], _tries.Select(tried => tried.Minute));
+
+        Minutes(10, only);
+        Assert.Equal([1, 3, 7, 12, 17], _tries.Select(tried => tried.Minute));
+    }
+
+    // Moves the clock a minute at a time, the agent failing again on each process a try started.
+    private void Minutes(int count, AgentIdentity agent)
+    {
+        for (var i = 0; i < count; i++)
+        {
+            var before = _tries.Count;
+
+            _clock.Advance(TimeSpan.FromMinutes(1));
+
+            if (_tries.Count > before)
+            {
+                _ = Fails(agent);
+            }
+        }
+    }
+
+    [Fact]
     public void A_reset_that_passes_while_the_machine_sleeps_is_seen_within_a_minute_of_waking()
     {
         _ = Fails(Agent(), RunnerProblemKind.UsageLimit, T0.AddHours(5));

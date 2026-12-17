@@ -4202,6 +4202,76 @@ internal sealed partial class Shell : Window
     /// Queued like every other action, so the surface stays drawn while it runs: this is one
     /// process launch per agent and a wait on each, which is the slowest thing this screen does.
     /// </remarks>
+    /// <summary>The key for Start everything that is held up (feature 049): <c>h</c>, as in held.</summary>
+    internal const char HeldKey = 'h';
+
+    /// <summary>What Start everything that is held up is called.</summary>
+    internal const string StartHeldTitle = "Start everything that is held up";
+
+    /// <summary>The dialog of what to do when Claude cannot take turns, while it is open.</summary>
+    internal RunnerHelpView? RunnerHelpShown { get; private set; }
+
+    /// <summary>The dialog's session, while it is open.</summary>
+    internal SessionToken? RunnerHelpSession { get; private set; }
+
+    /// <summary>Opens what to do when Claude cannot take turns on a machine, from what the pane last read.</summary>
+    /// <returns>A completed task.</returns>
+    private Task SignInAgain()
+    {
+        if (App is { } app && Agents.Holds.Count > 0)
+        {
+            (RunnerHelpShown, RunnerHelpSession) = RunnerHelpView.Open(app, Agents.Holds);
+        }
+
+        return Task.CompletedTask;
+    }
+
+    /// <summary>Starts every held-up agent that can start now, in every project, and says what became of each.</summary>
+    /// <returns>When the work has been queued.</returns>
+    /// <remarks>
+    /// <b>The console's Start everything</b>: the plan is made from a fresh read when pressed (<see cref="StartEverything"/>),
+    /// and each agent it starts is started as Start it starts one, in the project its offers chose. Nothing is sent, closed or
+    /// moved; the message line says what was done to each agent.
+    /// </remarks>
+    internal Task StartEverythingHeld()
+    {
+        Queue(async cancellationToken =>
+        {
+            var now = DateTimeOffset.UtcNow;
+            var (inputs, unlisted) = await WorkReading.ReadAsync(_directory, now, cancellationToken).ConfigureAwait(false);
+            var plan = StartEverything.Plan(WorkNow.Stalled(inputs, now, null, unlisted));
+            var said = new List<string>();
+
+            foreach (var line in plan)
+            {
+                if (line.StartIn is { } at && _directory.Find(at.Project) is { } project && AgentName.TryCreate(at.Name, out var agent))
+                {
+                    var started = await BrokerDirectory.ReadAsync(async () =>
+                        await new BrokerClient(_directory.ClientFor(project))
+                            .StartAsync(agent, "a person started everything that was held up, from the terminal", cancellationToken)
+                            .ConfigureAwait(false)).ConfigureAwait(false);
+
+                    said.Add(started.Value
+                        ? $"{Safe.Text(line.Agent.Name)}: its node was asked to start it."
+                        : $"{Safe.Text(line.Agent.Name)}: not started. {Safe.Text(started.Problem ?? "It is retired, or no node on its machine is running.")}");
+                }
+                else
+                {
+                    said.Add(Safe.Text(StartEverything.Says(line)));
+                }
+            }
+
+            Said = said.Count == 0 ? "Nothing is held up." : string.Join(" ", said);
+
+            if (Current is { } current)
+            {
+                await SelectAsync(current, cancellationToken).ConfigureAwait(false);
+            }
+        });
+
+        return Settled;
+    }
+
     internal Task StartEvery()
     {
         if (Current is not { } project)
@@ -4720,6 +4790,13 @@ internal sealed partial class Shell : Window
             ? await ArchivedWork.CountAsync(client, null, hiding.ArchivedOmitted, cancellationToken).ConfigureAwait(false)
             : new ArchivedWork(0, CountedAll: true);
 
+        // Why Claude cannot take turns for this project's agents, one line a machine and reason (feature 049); the wait-for
+        // graph is read only where there is something to count for.
+        var holds = listed?.Any(record => record.Turns?.Problem is not null) == true
+            ? RunnerHolds.From([(project.Name.Value, listed, (await BrokerDirectory.ReadAsync(async () =>
+                await client.WaitingAsync(cancellationToken).ConfigureAwait(false)).ConfigureAwait(false)).Value)])
+            : [];
+
         // Who merges this project's roadmap checks, marked on its row (SPEC.md §5.7); unread, nobody is marked.
         var coordinator = await BrokerDirectory.ReadAsync(async () =>
             await client.CoordinatorAsync(cancellationToken).ConfigureAwait(false)).ConfigureAwait(false);
@@ -4785,6 +4862,7 @@ internal sealed partial class Shell : Window
         }
 
         Agents.Coordinator = coordinator.Value;
+        Agents.Holds = holds;
         Agents.Show(listed, Catalogue(), registry.Problem, project.Name.Value);
         Conversations.Show(
             Ordered(conversations.Value?.Items)?.Where(c => ConversationsOf is not { } only || c.Participants.Contains(only))

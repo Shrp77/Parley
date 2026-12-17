@@ -143,6 +143,24 @@ internal sealed class AgentsRegion : FrameView
     /// <summary>What is said above the rows while an agent is being added, or null when none is.</summary>
     internal string? Enrolling { get; set; }
 
+    /// <summary>Every machine and reason Claude cannot take turns for, among this project's agents (feature 049).</summary>
+    /// <remarks>Set by the surface with each read of the project, before <see cref="Show"/> draws it: one line each above
+    /// the rows, as the console's banner, saying the key that opens what to do.</remarks>
+    internal IReadOnlyList<RunnerHold> Holds { get; set; } = [];
+
+    /// <summary>The key for what to do when Claude cannot take turns, which the line names: <c>l</c>, as in log in.</summary>
+    internal const char SignInKey = 'l';
+
+    /// <summary>The line above the rows for one machine and reason.</summary>
+    /// <param name="hold">The banner.</param>
+    /// <returns><c>! Claude is signed out on devbox: billing can't take a turn. … Alt+l: Sign in again</c>.</returns>
+    private static string BannerLine(RunnerHold hold)
+    {
+        ArgumentNullException.ThrowIfNull(hold);
+
+        return Safe.Text($"! {RunnerHolds.Title(hold)}: {RunnerHolds.Body(hold, TimeZoneInfo.Local)} {RunnerHolds.Act(hold)} (Alt+{SignInKey})");
+    }
+
     /// <summary>Whichever row the person is on, or null when they are on a heading.</summary>
     /// <remarks>
     /// Read through <see cref="_at"/> rather than by arithmetic. Headings and a broker's complaint
@@ -370,6 +388,15 @@ internal sealed class AgentsRegion : FrameView
             tone.Add(Colours.Bad);
         }
 
+        // **Claude cannot take turns on a machine** (feature 049): said above everything, in the colour of bad news, until
+        // the agents can work. A line, not a row: nothing is done to a machine from here but what its key opens.
+        foreach (var hold in Holds)
+        {
+            lines.Add(BannerLine(hold));
+            map.Add(null);
+            tone.Add(Colours.Bad);
+        }
+
         // **An agent being added is on this pane while it is added.** A line above the rows, not a row: it has no
         // name the broker knows yet, so nothing can be done to it, and it is gone as soon as the add is over.
         if (Enrolling is { } enrolling)
@@ -585,6 +612,9 @@ internal sealed class AgentsRegion : FrameView
         return turns switch
         {
             { Reported: true, RunningSince: { } running } => "  — " + Activities.For(running, DateTimeOffset.UtcNow),
+
+            // Its runner cannot take turns (feature 049): the reason, as every surface says it.
+            { Reported: true, Problem: { } problem } => "  — " + Safe.Text(RunnerHolds.State(problem, TimeZoneInfo.Local)),
 
             // Waiting on its background work: the first task by name and how many more, so the row says what, not only
             // how many. Alt+B lists them all. Before a refused stop, as the heading decides it (AgentStanding): the agent
