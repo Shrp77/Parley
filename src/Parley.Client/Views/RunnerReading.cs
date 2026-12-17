@@ -16,8 +16,7 @@ public sealed record RunnerRead(IReadOnlyList<RunnerHold> Holds, IReadOnlySet<st
 /// </summary>
 /// <remarks>
 /// <b>Every project</b>: a sign-in is a machine's, not a project's, so a view inside one project still says the machine is
-/// signed out for the agents of another. The terminal read only the project in view, and said nothing in a project whose
-/// agents would fail their next turn the same way (lens 1 on fedfa432).
+/// signed out for the agents of another, whose next turn there fails the same way.
 /// </remarks>
 public static class RunnerReading
 {

@@ -26,7 +26,7 @@ public sealed class StartHeldModel(BrokerDirectory directory) : PageModel
     /// <summary>Gets what one press does to each held-up agent.</summary>
     public IReadOnlyList<StartLine> Plan { get; private set; } = [];
 
-    /// <summary>Gets what the press did to each agent it started, once pressed.</summary>
+    /// <summary>Gets what became of each agent the press would start, once pressed: started, or why not.</summary>
     public IReadOnlyList<(string Agent, string Said, bool Started)>? Done { get; private set; }
 
     /// <summary>Gets the projects that could not be read, whose agents are not known.</summary>

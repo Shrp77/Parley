@@ -98,9 +98,9 @@ public static class RunnerHolds
 
     /// <summary>Groups every held agent the brokers report into one banner a machine and reason.</summary>
     /// <param name="projects">Each project read in full: its registry and its wait-for graph. A project whose registry or graph
-    /// could not be read is left out, so a count is never said that was not read; what the caller then keeps is its own rule
-    /// (the web console keeps a banner it last showed only where no project read draws that machine and reason; the terminal
-    /// keeps its one project's lines).</param>
+    /// could not be read is left out, so a count is never said that was not read; the web console and the terminal then keep a
+    /// banner they last showed only where no project read draws that machine and reason (<see cref="RunnerReading.Kept"/>).
+    /// </param>
     /// <returns>The banners, by machine and then reason.</returns>
     public static IReadOnlyList<RunnerHold> From(
         IEnumerable<(string Project, IReadOnlyList<AgentRecord> Agents, IReadOnlyList<WaitingEdge> Waiting)> projects)
