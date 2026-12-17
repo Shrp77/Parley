@@ -1,0 +1,35 @@
+// Exchange #257: Mark done and Close leave the conversation where the person was, rather than at its end.
+{
+  "theme": "light",
+  "scale": 1,
+  "maximumBytes": 0,
+  "shots": [
+    {
+      "file": "before-press.png",
+      "width": 1280,
+      "height": 560,
+      "path": "/Conversations/Detail?project={project}&id=invoice-rounding",
+      "shows": "The first to-do's Mark done scrolled into view, before the press.",
+      "storage": { "parley-convo-composer": "closed" },
+      "actions": [ { "pause": 600 }, { "scroll": "button.mark-done.tonal >> nth=0" }, { "pause": 300 } ]
+    },
+    {
+      "file": "after-mark-done.png",
+      "width": 1280,
+      "height": 560,
+      "path": "/Conversations/Detail?project={project}&id=invoice-rounding",
+      "shows": "After Mark done: the same entry, now saying it is done, where it was; the page did not go to the end.",
+      "storage": { "parley-convo-composer": "closed" },
+      "actions": [ { "pause": 600 }, { "scroll": "button.mark-done.tonal >> nth=0" }, { "pause": 300 }, { "click": "button.mark-done.tonal >> nth=0" }, { "wait": ".todo-state.done" }, { "pause": 1000 } ]
+    },
+    {
+      "file": "after-close.png",
+      "width": 1280,
+      "height": 560,
+      "path": "/Conversations/Detail?project={project}&id=invoice-rounding",
+      "shows": "After Close on the next to-do: the entry where it was.",
+      "storage": { "parley-convo-composer": "closed" },
+      "actions": [ { "pause": 600 }, { "scroll": "button.close-todo >> nth=0" }, { "pause": 300 }, { "click": "button.close-todo >> nth=0" }, { "wait": ".todo-state:not(.done)" }, { "pause": 1000 } ]
+    }
+  ]
+}

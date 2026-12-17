@@ -693,6 +693,19 @@ else
         })();
     </script>
     <script>
+        // This conversation's address without any handler in it: what Mark done and Close post to once they set theirs, and
+        // what the place a press saves is kept for, so the press and the page answering it agree. A handler already in the
+        // address (a link can carry one, in any case, since the server reads the key that way) would otherwise come first.
+        window.parleyHere = function () {
+            var url = new URL(location.href);
+
+            Array.from(url.searchParams.keys())
+                .filter(function (key) { return key.toLowerCase() === "handler"; })
+                .forEach(function (key) { url.searchParams.delete(key); });
+
+            return url;
+        };
+
         // Following the conversation, the way the terminal's open transcript does. Progressive
         // enhancement: with no script the page is the conversation as it was when it was read, and
         // says when that was.
@@ -888,7 +901,57 @@ else
             // Opened at the newest message, unless the address names one to go to. Again once everything has loaded,
             // because fonts and the recipients tree change the height after the first look, and a message just sent
             // (this page is the answer to that post) must be the one on screen.
-            if (!window.location.hash) {
+            // Except after Mark done, Mark as done or Close (exchange 257): the person asked for the page not to move, even when
+            // the Result adds an entry at the end, so the page that answers the press puts the entry pressed back where it was
+            // on screen. The press saved which and where. Per tab, used once, good for a minute, and only by this same
+            // conversation, opened with no message named in its address, when that entry is on it: anything else (a link to
+            // a message, a post answered by another page, a press that never landed) opens as any page does.
+            var holdKey = "parley:held-entry";
+
+            function page() { var url = window.parleyHere(); return url.pathname + url.search; }
+
+            window.parleyHeldEntry = {
+                hold: function (button) {
+                    var entry = button.closest("li.turn[id]");
+
+                    if (!entry) { return; }
+
+                    try {
+                        sessionStorage.setItem(holdKey, JSON.stringify({ page: page(), id: entry.id, top: entry.getBoundingClientRect().top, at: Date.now() }));
+                    } catch (ignored) { /* No storage: the page opens at the newest message, as before. */ }
+                }
+            };
+
+            function take() {
+                try {
+                    var saved = JSON.parse(sessionStorage.getItem(holdKey) || "null");
+
+                    sessionStorage.removeItem(holdKey);
+
+                    return saved
+                        && !window.location.hash
+                        && saved.page === page()
+                        && typeof saved.id === "string"
+                        && typeof saved.top === "number"
+                        && Date.now() - saved.at < 60000
+                        && document.getElementById(saved.id) ? saved : null;
+                } catch (ignored) {
+                    return null;
+                }
+            }
+
+            var kept = take();
+
+            function stay() {
+                var again = document.getElementById(kept.id);
+
+                if (again) { jump(window.scrollY + again.getBoundingClientRect().top - kept.top); }
+            }
+
+            if (kept) {
+                stay();
+                window.addEventListener("load", stay);
+            } else if (!window.location.hash) {
                 tail();
                 window.addEventListener("load", tail);
             }
@@ -1410,10 +1473,7 @@ else
             // in any case, since the server reads the key that way) would otherwise come first and run instead, so Close could
             // send Mark done or Mark done close. The server refuses a mismatch too: each form says which button it is.
             function postTo(handler) {
-                var url = new URL(location.href);
-                Array.from(url.searchParams.keys())
-                    .filter(function (key) { return key.toLowerCase() === "handler"; })
-                    .forEach(function (key) { url.searchParams.delete(key); });
+                var url = window.parleyHere();
                 url.searchParams.set("handler", handler);
                 return url.pathname + url.search;
             }
@@ -1428,6 +1488,7 @@ else
                 // Back to the address this page was opened at, so an embedded page stays embedded.
                 marker.action = postTo("MarkDone");
                 document.getElementById("finishing").value = done.getAttribute("data-exchange");
+                if (window.parleyHeldEntry) { window.parleyHeldEntry.hold(done); }
                 done.disabled = true;
                 marker.submit();
             });
@@ -1442,6 +1503,7 @@ else
                 // As Mark done: back to the address this page was opened at, so an embedded page stays embedded.
                 closer.action = postTo("CloseTodo");
                 document.getElementById("closing").value = close.getAttribute("data-exchange");
+                if (window.parleyHeldEntry) { window.parleyHeldEntry.hold(close); }
                 close.disabled = true;
                 closer.submit();
             });
