@@ -1,4 +1,4 @@
-using Parley.Client.Views;
+﻿using Parley.Client.Views;
 using Parley.Core;
 using Xunit;
 
@@ -272,5 +272,44 @@ public sealed class RunnerHoldsTests
         Assert.Equal(
             "Signed in on devbox. billing and orders were restarted and are collecting their 3 messages.",
             RunnerHolds.Done(new RunnerCleared(hold, Now)));
+    }
+
+    // SPEC.md §11.6: a running agent whose runner cannot take turns says that reason instead of anything but working. The
+    // terminal's group headings and `parley agents` read it from Standing.Join, which said "idle" (review, lens 1 run 3 on
+    // cb0a8bd1).
+    [Theory]
+    [InlineData(0, 0)]
+    [InlineData(2, 0)]
+    [InlineData(0, 1)]
+    public void A_list_gives_a_held_agent_its_runners_reason_whatever_its_last_turn_left(int background, int refused)
+    {
+        var turns = Held(RunnerProblemKind.UsageLimit, resets: Now.AddHours(2)) with
+        {
+            BackgroundTasks = background,
+            LastPermissionDenials = refused,
+        };
+
+        var row = Assert.Single(Standing.Join([Agent("billing@devbox", turns)], new HashSet<string>(), "parley-console", "devbox"));
+
+        // No reset time in it, so the agents one reason holds share one heading; the row beside it says when.
+        Assert.Equal(RunnerHolds.UsageLimitReason, row.Standing);
+        Assert.True(row.Held);
+    }
+
+    [Fact]
+    public void A_list_says_working_of_a_held_agent_whose_turn_runs_and_says_no_reason_of_a_frozen_one()
+    {
+        var working = Held(RunnerProblemKind.SignedOut) with { RunningSince = Now.AddMinutes(-1) };
+
+        var rows = Standing.Join(
+            [Agent("billing@devbox", working), Agent("orders@devbox", Held(RunnerProblemKind.SignedOut), frozen: Now)],
+            new HashSet<string>(),
+            "parley-console",
+            "devbox");
+
+        Assert.Equal(Standing.Working, rows.Single(r => r.Name == "billing@devbox").Standing);
+        Assert.False(rows.Single(r => r.Name == "billing@devbox").Held);
+        Assert.Equal(Standing.Freezing, rows.Single(r => r.Name == "orders@devbox").Standing);
+        Assert.False(rows.Single(r => r.Name == "orders@devbox").Held);
     }
 }

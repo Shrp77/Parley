@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using Parley.Core;
 
 namespace Parley.Client.Views;
@@ -292,14 +292,30 @@ public static class RunnerHolds
         ArgumentNullException.ThrowIfNull(problem);
         ArgumentNullException.ThrowIfNull(zone);
 
-        return problem.Kind switch
-        {
-            RunnerProblemKind.SignedOut => "can't sign in to Claude",
-            RunnerProblemKind.OutOfCredit => "Claude is out of credit",
-            _ when problem.Resets is { } at => $"Claude's usage limit reached, resets at {At(at, zone)}",
-            _ => "Claude's usage limit reached",
-        };
+        return problem.Resets is { } at && problem.Kind == RunnerProblemKind.UsageLimit
+            ? $"{Reason(problem.Kind)}, resets at {At(at, zone)}"
+            : Reason(problem.Kind);
     }
+
+    /// <summary>The reason alone, with no time in it: what a list of agents heads a held agent's group with, so the agents
+    /// one reason holds share one heading (SPEC.md §11.6).</summary>
+    /// <param name="kind">The reason.</param>
+    /// <returns>The words.</returns>
+    public static string Reason(RunnerProblemKind kind) => kind switch
+    {
+        RunnerProblemKind.SignedOut => SignedOutReason,
+        RunnerProblemKind.OutOfCredit => OutOfCreditReason,
+        _ => UsageLimitReason,
+    };
+
+    /// <summary>What a list says of an agent whose runner is signed out.</summary>
+    public const string SignedOutReason = "can't sign in to Claude";
+
+    /// <summary>What a list says of an agent whose runner is out of credit.</summary>
+    public const string OutOfCreditReason = "Claude is out of credit";
+
+    /// <summary>What a list says of an agent whose runner reached its usage limit.</summary>
+    public const string UsageLimitReason = "Claude's usage limit reached";
 
     /// <summary>What one agent's waiting line says: <c>billing: 2 messages waiting</c>.</summary>
     /// <param name="agent">The agent.</param>

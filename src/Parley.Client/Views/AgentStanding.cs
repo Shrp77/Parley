@@ -14,6 +14,7 @@ namespace Parley.Client.Views;
 /// <param name="Owns">What it says it is for, or that it has said nothing.</param>
 /// <param name="Workspace">Where it runs, as the registry or the catalogue records it.</param>
 /// <param name="Seat">Whether this is a person's seat rather than an agent.</param>
+/// <param name="Held">Whether its runner cannot take turns, so <paramref name="Standing"/> gives that reason (feature 049).</param>
 /// <remarks>
 /// <see cref="Seat"/> is carried rather than derived again by each caller because it decides what
 /// may be done to a row: a seat is never offered for retiring or purging, whoever holds it.
@@ -28,7 +29,8 @@ public sealed record AgentStanding(
     string Tier,
     string Owns,
     string Workspace,
-    bool Seat);
+    bool Seat,
+    bool Held = false);
 
 /// <summary>
 /// What an agent's row says, in words somebody can act on without reading the specification.
@@ -192,11 +194,9 @@ public static class Standing
             var retired = agent.Status == AgentStatus.Retired;
             var running = agent.Presence == AgentPresence.Running;
 
-            rows.Add(new AgentStanding(
-                agent.Name.Value,
-                // The person reads here or away and nothing else: whether anybody is there is the one fact a
-                // peer asking them needs.
-                seat ? (agent.Presence == AgentPresence.Here ? Here : Away)
+            // The person reads here or away and nothing else: whether anybody is there is the one fact a
+            // peer asking them needs.
+            var standing = seat ? (agent.Presence == AgentPresence.Here ? Here : Away)
                     // A freeze outranks what the turns say, but not what holds the process: "stopping once its turn ends"
                     // is true only of a process a node holds (review, lens 3 run B on d99806d9).
                     : agent.Frozen && !retired
@@ -207,7 +207,11 @@ public static class Standing
                     : agent.Unsupervised && !retired ? Left
                     : agent.OpenOutside && !retired ? Outside
                     : !retired && FromTurns(agent, running) is { } turn ? turn
-                    : Phrase(retired, running, agent.Presence, startable, everRun: true),
+                    : Phrase(retired, running, agent.Presence, startable, everRun: true);
+
+            rows.Add(new AgentStanding(
+                agent.Name.Value,
+                standing,
                 running,
                 EverRun: true,
                 startable,
@@ -216,7 +220,10 @@ public static class Standing
                 (Roster.HasStatedWhatItOwns(agent) ? agent.Owns ?? string.Empty : "not stated")
                     + Roster.PendingMark(agent),
                 agent.Workspace ?? "—",
-                seat));
+                seat,
+                // Held when the phrase chosen above is its runner's reason, so the flag cannot disagree with the words.
+                Held: !seat && RunnerHolds.HeldBy(agent) is { } held
+                    && string.Equals(standing, RunnerHolds.Reason(held.Kind), StringComparison.Ordinal)));
         }
 
         // Roles registered *here*, because a role registered on another machine is not this
@@ -261,6 +268,13 @@ public static class Standing
         if (turns.RunningSince is not null)
         {
             return Working;
+        }
+
+        // Its runner cannot take turns: that reason, instead of anything but working (SPEC.md §11.6). Without the time a
+        // usage limit resets, so one reason is one heading; the terminal's row and the board say when.
+        if (RunnerHolds.HeldBy(agent) is { } held)
+        {
+            return RunnerHolds.Reason(held.Kind);
         }
 
         // Not idle: its turn ended while work it started runs on, and it takes that up itself (SPEC.md §11.6).

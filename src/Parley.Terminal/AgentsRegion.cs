@@ -531,6 +531,7 @@ internal sealed class AgentsRegion : FrameView
         return standing is null ? null
             : standing.Seat ? Colours.Seated
             : standing.Retired ? Colours.Bad
+            : standing.Held ? Colours.Warn
             : standing.Running ? Colours.Good
             : standing.StartableHere ? Colours.Warn
             : Colours.Quiet;
@@ -550,6 +551,7 @@ internal sealed class AgentsRegion : FrameView
         Seats => 0,
         Standing.Working => 1,
         Standing.StoppedRefused => 1,
+        RunnerHolds.SignedOutReason or RunnerHolds.OutOfCreditReason or RunnerHolds.UsageLimitReason => 1,
         Standing.Ready => 2,
         Standing.Running => 2,
         Standing.NeverRun => 3,
