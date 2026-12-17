@@ -207,7 +207,8 @@ public sealed record AgentStall(int Owes, string Reason, string Mark, bool Alarm
         + (Partial ? ", not all read" : "");
 
     /// <summary>The line a stalled agent's box draws under its state: <c>OWES 3 · NOT BEING WORKED ON</c>, or
-    /// <c>OWES 3+ · NOT BEING WORKED ON</c> where not all it owes was read.</summary>
+    /// <c>OWES 3+ · NOT BEING WORKED ON</c> where not all it owes was read; where Claude cannot take its turns, that reason
+    /// instead: <c>OWES 3 · CAN'T SIGN IN</c>, <c>· OUT OF CREDIT</c> or <c>· USAGE LIMIT</c> (feature 049).</summary>
     /// <remarks>Short enough for the box: the plus says there may be more than was read, and the words, the tooltip and the list
     /// say "not all read".</remarks>
     public string Tag =>

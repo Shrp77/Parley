@@ -158,7 +158,8 @@ phone it is under *More*.
   running, idle, stranded because its machine's node is gone, stopped on a refused
   permission, or held because Claude can't take its turns (signed out, out of credit or at its
   usage limit). It is drawn first, in the error colors, with *OWES 3 · NOT BEING WORKED ON* and
-  why. The box at the top counts it as stalled.
+  why. When Claude can't take its turns the tag names that instead: *OWES 3 · CAN'T SIGN IN*,
+  *· OUT OF CREDIT* or *· USAGE LIMIT*. The box at the top counts it as stalled.
 - Some agents owe work but are not stalled. One waiting on somebody else has done what it
   should, unless it is also frozen, stranded or stopped on a refused permission, which only you
   can clear, or Claude can't take its turns for it, or work sent to it is still uncollected: then

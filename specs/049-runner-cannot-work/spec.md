@@ -175,7 +175,7 @@ each of the others.
   process says. Nothing about a reason is stored. A surface shows a reason only for an agent that
   is running and not frozen (SPEC.md §11.1 item 4).
 - **FR-004**: An agent with a reason MUST read on every surface as held up with that reason's words ("can't sign in to
-  Claude", "Claude is out of credit", "Claude's usage limit reached, resets at 14:00"), ahead of other held-up states,
+  Claude", "Claude is out of credit", "Claude's usage limit reached, resets at 14:00"), instead of any state but working, after a freeze (SPEC.md §11.6),
   and MUST count in the "N held up" link.
 - **FR-005**: Every web console page and the terminal MUST show one banner per machine and reason while any agent has
   that reason. It names the machine, the agents, how many messages wait for them, that nothing is lost, and the one
