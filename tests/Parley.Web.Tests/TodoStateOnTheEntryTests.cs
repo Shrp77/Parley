@@ -147,6 +147,7 @@ public sealed class TodoStateOnTheEntryTests
         // Only this conversation's own answer uses the place, and only while the entry is on it: a place left by a press
         // answered by another page would otherwise open the next conversation at the top rather than at its newest message.
         Assert.Contains("&& saved.page === page()", page, StringComparison.Ordinal);
+        Assert.Contains("&& !window.location.hash", page, StringComparison.Ordinal);
         Assert.Contains("&& document.getElementById(saved.id) ? saved : null;", page, StringComparison.Ordinal);
 
         var opening = page.IndexOf("var kept = take();", StringComparison.Ordinal);

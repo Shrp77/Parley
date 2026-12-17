@@ -556,9 +556,10 @@ public sealed class DetailModel(BrokerDirectory directory, SeatBook seats, Parle
     /// start, is something the person has to act on.
     /// </para>
     /// <para>
-    /// A Mark done or Close that ended its exchange counts as asked whatever else it says (exchange #257): its entry already
-    /// shows how it ended, so opening the composer to say so again covers the place the person pressed it. One that did not
-    /// end it stays in plain view.
+    /// A Mark done, Mark as done or Close that ended its exchange counts as asked whatever else it says (exchange #257): the
+    /// transcript already shows how it ended (a to-do on its own entry, any other Request in its state and the Result), so
+    /// opening the composer to say so again covers the place the person pressed it. One that did not end it stays in plain
+    /// view.
     /// </para>
     /// </remarks>
     public bool SentAsAsked => Sent.Count > 0
