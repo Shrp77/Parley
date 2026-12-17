@@ -154,7 +154,7 @@ public sealed class RunnerBanners(BrokerDirectory directory, TimeProvider? clock
                 var agents = await client.RegistryAsync(token).ConfigureAwait(false);
 
                 // The wait-for graph is a second call, only made where there is a banner to count for.
-                IReadOnlyList<WaitingEdge>? waiting = agents.Any(agent => RunnerHolds.HeldBy(agent) is not null)
+                IReadOnlyList<WaitingEdge> waiting = agents.Any(agent => RunnerHolds.HeldBy(agent) is not null)
                     ? await client.WaitingAsync(token).ConfigureAwait(false)
                     : [];
 

@@ -97,8 +97,10 @@ public static class RunnerHolds
     public static string KeyFor(RunnerProblemKind kind, string machine) => $"{kind}@{machine}";
 
     /// <summary>Groups every held agent the brokers report into one banner a machine and reason.</summary>
-    /// <param name="projects">Each project read in full: its registry and its wait-for graph. A project either could not be
-    /// read is left out by the caller, which keeps the banners it last showed, so a count is never said that was not read.</param>
+    /// <param name="projects">Each project read in full: its registry and its wait-for graph. A project whose registry or graph
+    /// could not be read is left out, so a count is never said that was not read; what the caller then keeps is its own rule
+    /// (the web console keeps a banner it last showed only where no project read draws that machine and reason; the terminal
+    /// keeps its one project's lines).</param>
     /// <returns>The banners, by machine and then reason.</returns>
     public static IReadOnlyList<RunnerHold> From(
         IEnumerable<(string Project, IReadOnlyList<AgentRecord> Agents, IReadOnlyList<WaitingEdge> Waiting)> projects)
