@@ -16,7 +16,9 @@ Nothing is stored. No migration; the schema stays 13.
 
 - A report with a problem sets it. `Since` is kept while the kind stays the same.
 - A report that the runner answered holds "none" at that number.
-- A report older than the one held changes nothing, so a slow report cannot bring a problem back.
+- A report older than the one held changes nothing, so a slow report cannot bring a problem back over a newer reading.
+  A person's stop removes what is held, so the stopped process's last failed turn can report it again; a surface shows
+  it only while the agent runs, and the node's next start of the agent lets it go.
 - Nothing is reported for any other ending (timed out, process died, an error the node does not know).
 - The node leaving removes it. A broker's restart forgets it. A person's stop, freeze, retirement or purge removes it
   (`ForgetProblem`); a restart keeps it until the new process says. A launch the node calls a start

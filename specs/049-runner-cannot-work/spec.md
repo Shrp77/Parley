@@ -114,7 +114,8 @@ words and act, and work resumes when the runner succeeds again (or, for a limit 
 
 On All Agents' Held-up work, a card at the top, **Start everything that is held up**, lists what one press will do
 for each held-up agent: start it now; wait for a reason to clear (with Sign in again or the reason's act); stay frozen
-because the person froze it; or nothing, because it is open outside Parley. The button names how many agents it will
+because the person froze it; or nothing, because no node here runs it (open outside Parley, or left running by a node
+that has gone). The button names how many agents it will
 start. It starts them and nothing else.
 
 **Why this priority**: Exchange #196. After any outage, stopped agents and agents a node lost still owe work, and
@@ -169,8 +170,9 @@ each of the others.
 - **FR-002**: The node MUST decide the reason only from the runner's own error for a failed turn, never from the text
   of a reply, and MUST treat an error it does not recognise as an ordinary failed turn.
 - **FR-003**: The broker MUST hold each agent's reason in memory beside its turn state. It MUST clear it when the
-  agent's runner next answers, when the reporting node leaves, when the broker restarts, and when the person stops,
-  freezes, retires or purges the agent. Nothing about a reason is stored. A surface shows a reason only for an agent that
+  agent's runner next answers, when the reporting node leaves, when the broker restarts, when the person stops,
+  freezes, retires or purges the agent, and when the node starts the agent afresh. A restart keeps it until the new
+  process says. Nothing about a reason is stored. A surface shows a reason only for an agent that
   is running and not frozen (SPEC.md §11.1 item 4).
 - **FR-004**: An agent with a reason MUST read on every surface as held up with that reason's words ("can't sign in to
   Claude", "Claude is out of credit", "Claude's usage limit reached, resets at 14:00"), ahead of other held-up states,
