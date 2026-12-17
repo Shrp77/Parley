@@ -195,6 +195,69 @@ public sealed class WorkStartsAgainOnceTheRunnerWorksTests : IDisposable
         }
     }
 
+    [Fact]
+    public async Task One_still_in_another_project_after_its_retry_stopped_it_is_started_for_that_project()
+    {
+        Catalogued("billing", "orders");
+        var registry = System.Text.Json.Nodes.JsonNode.Parse(await File.ReadAllTextAsync(Registry, Ct))!;
+        registry["agents"]![_identities["orders"].ToString()]!["projects"]!["beta"] = new System.Text.Json.Nodes.JsonObject();
+        await File.WriteAllTextAsync(Registry, registry.ToJsonString(), Ct);
+        var catalogue = NodeCatalogue.ReadFrom(Registry);
+
+        // Each project's loop has its own token, as `parley serve` gives them, and its own log.
+        using var beta = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+        var betaWritten = new StringWriter();
+        var betaOutput = TextWriter.Synchronized(betaWritten);
+
+        try
+        {
+            await StartedAndHeldAsync(catalogue);
+            var orders = Running("orders")!;
+
+            // beta asked for it last, so its retry is made in beta's name.
+            await NodeCommand.StartAsync(
+                new Wire.StartAgent { Agent = "orders@m1", Because = "more" }, catalogue, "beta", _residents, betaOutput,
+                beta.Token, catalogueFile: Registry);
+            await UntilAsync(
+                () =>
+                {
+                    lock (betaOutput)
+                    {
+                        return betaWritten.ToString().Contains("orders@m1", StringComparison.Ordinal);
+                    }
+                },
+                "orders' turn for beta");
+
+            await File.WriteAllTextAsync(Linger, string.Empty, Ct);
+            await File.WriteAllTextAsync(SignedIn, string.Empty, Ct);
+            await RestartBillingAsync(catalogue);
+            await UntilAsync(() => File.Exists(Lingering), "orders stopping for its retry");
+
+            // The person takes it out of beta only, while it is going.
+            registry = System.Text.Json.Nodes.JsonNode.Parse(await File.ReadAllTextAsync(Registry, Ct))!;
+            _ = registry["agents"]![_identities["orders"].ToString()]!["projects"]!.AsObject().Remove("beta");
+            await File.WriteAllTextAsync(Registry, registry.ToJsonString(), Ct);
+            File.Delete(Linger);
+
+            await UntilAsync(
+                () => Text().Contains("orders@m1: restarted, to see whether its runner can take turns again", StringComparison.Ordinal),
+                "orders restarted for alpha");
+            await UntilAsync(() => Running("orders")?.Standing is { Problem: null }, "orders answering");
+
+            Assert.NotSame(orders, Running("orders"));
+
+            lock (betaOutput)
+            {
+                Assert.DoesNotContain("orders@m1: restarted", betaWritten.ToString(), StringComparison.Ordinal);
+            }
+        }
+        finally
+        {
+            File.Delete(Linger);
+            await EndedAsync();
+        }
+    }
+
     private string Registry => Path.Combine(_root, "node.json");
 
     private ResidentAgent? Running(string role) => _residents.GetValueOrDefault(_identities[role]);

@@ -35,7 +35,10 @@ internal enum TryOutcome
     /// <summary>It was restarted, or something else is already seeing to it: what its process shows next decides.</summary>
     InHand,
 
-    /// <summary>Nobody could restart it now. It is tried again in its turn.</summary>
+    /// <summary>
+    /// Nobody could restart it now. One still running is tried again in its turn; one this try had already stopped is let
+    /// go, and the next work for it starts it.
+    /// </summary>
     Later,
 
     /// <summary>This node is no longer to start it, so it is let go.</summary>

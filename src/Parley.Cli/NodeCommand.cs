@@ -1864,8 +1864,9 @@ public static class NodeCommand
 
         return outcome;
 
-        // Run with the turn held, so it takes the ending's own lock and never the gate; and again once the process has gone,
-        // just before the restart, where only who still starts it counts, since a process that has gone answers nothing.
+        // Asked while the turn is held, so it takes the ending's own lock and never the gate; and again once the process has
+        // gone, just before the restart, where only who still starts it counts, since a process that has gone answers
+        // nothing. The project it finds is the one the restart is made for (EndWhenIdleAsync reads asked.Asker after it).
         bool StillWanted()
         {
             lock (asked)
@@ -2074,13 +2075,29 @@ public static class NodeCommand
             // **The node's own retry asks again, now, by the same rule as before the stop** (RetryAsync's StillWanted, SPEC.md
             // §11.1 item 4): nobody asked for it, and the stop can take seconds, in which the person can take the agent out of
             // every project, or the registry can stop being readable. Then it is not started, and the try says why.
-            if (ReferenceEquals(ending, Ending.Retry) && stillWanted?.Invoke() == false)
+            if (ReferenceEquals(ending, Ending.Retry))
             {
-                await output.WriteLineAsync(
-                    $"  {agent.Value}: stopped for {ending.For}, and not restarted — no project here starts it any more, or "
-                    + "this machine's Agents registry could not be read.").ConfigureAwait(false);
+                if (stillWanted?.Invoke() == false)
+                {
+                    await output.WriteLineAsync(
+                        $"  {agent.Value}: stopped for {ending.For}, and not restarted — no project here starts it any more, or "
+                        + "this machine's Agents registry could not be read.").ConfigureAwait(false);
 
-                return;
+                    return;
+                }
+
+                // The project that asked can be one of those that let it go, and the check names one that still starts
+                // it: the restart, its log line, its launch report and its first turn are made in that project's name.
+                if (asked is not null && !ReferenceEquals(asked.Asker, asker))
+                {
+                    asker = asked.Asker;
+                    (agent, _, catalogue, output, reporter, cancellationToken, catalogueFile) = asker;
+
+                    if (catalogueFile is not null && NodeCatalogue.TryReadFrom(catalogueFile, out var theirs, out _))
+                    {
+                        catalogue = theirs;
+                    }
+                }
             }
 
             if (catalogue.CommandFor(identity) is not { } command)
