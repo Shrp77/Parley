@@ -336,6 +336,12 @@ else
 @* Submitted by "Mark as done" on a message, which sits in the followed region. *@
 <form method="post" id="mark-done" asp-page-handler="MarkDone" asp-route-project="@Model.Project" asp-route-id="@Model.Id" hidden>
     <input type="hidden" name="Finishing" id="finishing" value="" />
+    <input type="hidden" name="Pressed" value="MarkDone" />
+</form>
+@* Submitted by Close on a to-do, which sits in the followed region too (exchange 251). *@
+<form method="post" id="close-todo" asp-page-handler="CloseTodo" asp-route-project="@Model.Project" asp-route-id="@Model.Id" hidden>
+    <input type="hidden" name="Finishing" id="closing" value="" />
+    <input type="hidden" name="Pressed" value="CloseTodo" />
 </form>
 </div>
 </div>
@@ -1285,6 +1291,18 @@ else
 
             function clear() { field.value = ""; bar.hidden = true; outcome.value = ""; outcome.hidden = true; }
 
+            // This page's address with its handler set, never added: a handler already in the address (a link can carry one,
+            // in any case, since the server reads the key that way) would otherwise come first and run instead, so Close could
+            // send Mark done or Mark done close. The server refuses a mismatch too: each form says which button it is.
+            function postTo(handler) {
+                var url = new URL(location.href);
+                Array.from(url.searchParams.keys())
+                    .filter(function (key) { return key.toLowerCase() === "handler"; })
+                    .forEach(function (key) { url.searchParams.delete(key); });
+                url.searchParams.set("handler", handler);
+                return url.pathname + url.search;
+            }
+
             document.addEventListener("click", function (e) {
                 var done = e.target.closest ? e.target.closest("button.mark-done") : null;
 
@@ -1293,10 +1311,24 @@ else
                 var marker = document.getElementById("mark-done");
 
                 // Back to the address this page was opened at, so an embedded page stays embedded.
-                marker.action = location.pathname + location.search + "&handler=MarkDone";
+                marker.action = postTo("MarkDone");
                 document.getElementById("finishing").value = done.getAttribute("data-exchange");
                 done.disabled = true;
                 marker.submit();
+            });
+
+            document.addEventListener("click", function (e) {
+                var close = e.target.closest ? e.target.closest("button.close-todo") : null;
+
+                if (!close) { return; }
+
+                var closer = document.getElementById("close-todo");
+
+                // As Mark done: back to the address this page was opened at, so an embedded page stays embedded.
+                closer.action = postTo("CloseTodo");
+                document.getElementById("closing").value = close.getAttribute("data-exchange");
+                close.disabled = true;
+                closer.submit();
             });
 
             document.addEventListener("click", function (e) {

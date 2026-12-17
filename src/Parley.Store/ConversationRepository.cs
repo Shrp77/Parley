@@ -520,6 +520,8 @@ public sealed class ConversationRepository(SqliteConnection connection)
     /// not mean. It is the same <c>closed</c> Result a person's close of a conversation writes, so both sides are told.
     /// <b>Only the person's own.</b> Between two agents a Request is closed by its receiver, or with its conversation:
     /// closing one out from under them from here would also strand what a facilitator's question keeps beside it.
+    /// <b>On a to-do it is the person's Close</b>, and on the last thing they owe or are owed in its conversation it is their
+    /// yes to a poll waiting on them, as Mark done is (SPEC.md §5.0, exchange #251), in this same write.
     /// </remarks>
     public async Task<Exchange?> CloseRequestAsync(
         long exchangeId,
@@ -549,7 +551,7 @@ public sealed class ConversationRepository(SqliteConnection connection)
         }
 
         var payload = RenderClosed(
-            "The person closed this request without an answer.", ConversationCloser.Person, reason);
+            ClosedWords.Request, ConversationCloser.Person, reason);
         var messages = new MessageRepository(_connection);
 
         await messages.AppendAsync(
@@ -566,8 +568,56 @@ public sealed class ConversationRepository(SqliteConnection connection)
             throw new InvalidOperationException($"Exchange {exchange.Id} changed while it was being closed.");
         }
 
+        // A to-do is always the agent's Request to the person, so its receiver is the person; anything else is no to-do, and
+        // the step finds no conversation for it.
+        await AgreeOnTheLastTodoAsync(exchange.Id, exchange.Receiver, nowUtc, scope.Transaction, cancellationToken)
+            .ConfigureAwait(false);
+
         scope.Complete();
         return exchange;
+    }
+
+    /// <summary>
+    /// Counts the person ending the last to-do in a conversation, by Mark done or by Close, as their yes to a poll waiting on
+    /// them (SPEC.md §5.0, §5.3), inside the write that ended it.
+    /// </summary>
+    /// <param name="closed">The exchange that has just closed.</param>
+    /// <param name="person">The person: the to-do's receiver, the only participant who can end one.</param>
+    /// <param name="nowUtc">The instant it closed, which the vote carries.</param>
+    /// <param name="transaction">The write that closed it.</param>
+    /// <param name="cancellationToken">Cancels the reads and writes.</param>
+    /// <returns>A task that completes when the vote, if any, is recorded.</returns>
+    /// <remarks>
+    /// <para>
+    /// <b>No surface lets a person vote</b>, and a poll begun while a to-do waited on them asks them, so without this the
+    /// conversation stayed open after the to-do ended until the person closed it by hand (owner, 2026-12-01, option b; Close
+    /// added in exchange #251). Ending the last thing they owe there says they have nothing left there, which is what agreeing
+    /// to close says.
+    /// </para>
+    /// <para>
+    /// <b>Only a to-do, only a poll still waiting on them, and only once it was the last thing they owed or were owed
+    /// there.</b> With another to-do, a Request of theirs or a question to them still open nothing is voted, because agreement
+    /// would close it unanswered; an answer already given stands; a conversation not being polled is not polled. The vote goes
+    /// through the one poll-answer path, so it is recorded as theirs, and the conversation closes by consensus exactly when it
+    /// would had they voted. In the closing write, so the to-do and the vote are stored together or not at all.
+    /// </para>
+    /// </remarks>
+    public async Task AgreeOnTheLastTodoAsync(
+        long closed,
+        AgentName person,
+        DateTimeOffset nowUtc,
+        SqliteTransaction transaction,
+        CancellationToken cancellationToken = default)
+    {
+        if (await new ExchangeRepository(_connection).ConversationOfLastTodoAsync(closed, person, transaction, cancellationToken)
+                .ConfigureAwait(false) is not { } conversation
+            || !await IsWaitingOnAsync(conversation, person, transaction, cancellationToken).ConfigureAwait(false))
+        {
+            return;
+        }
+
+        _ = await RecordVoteAsync(conversation, person, Vote.Done, nowUtc, transaction, cancellationToken).ConfigureAwait(false);
+        _ = await TryConcludeAsync(conversation, nowUtc, transaction, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -673,7 +723,7 @@ public sealed class ConversationRepository(SqliteConnection connection)
         if (!string.IsNullOrWhiteSpace(reason))
         {
             var trimmed = reason.Trim();
-            text += " Their reason: " + (trimmed.Length > MaxReasonCharacters
+            text += ClosedWords.Reason + (trimmed.Length > MaxReasonCharacters
                 ? string.Concat(trimmed.AsSpan(0, MaxReasonCharacters), "...")
                 : trimmed);
         }

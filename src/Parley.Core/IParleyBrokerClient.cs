@@ -217,7 +217,11 @@ public interface IParleyBrokerClient
     /// <param name="reason">Why, if the person said. The other side is told it.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>Whether this call closed it. It may be closed already, or not the person's.</returns>
-    /// <remarks>Its conversation stays open. Both sides are sent the broker's <c>closed</c> Result in the same write.</remarks>
+    /// <remarks>
+    /// Both sides are sent the broker's <c>closed</c> Result in the same write. On a to-do that was the last thing the person
+    /// owed or was owed in its conversation, with a poll waiting on them, the close is also their yes to that poll, in the
+    /// same write; the conversation closes when that completes the vote (SPEC.md §5.0). Otherwise it stays open.
+    /// </remarks>
     Task<bool> CloseRequestAsync(long exchangeId, string? reason = null, CancellationToken cancellationToken = default);
 
     /// <summary>Opens a new conversation with a parent, sending nothing (SPEC.md §5.0, <c>spin_off</c>).</summary>

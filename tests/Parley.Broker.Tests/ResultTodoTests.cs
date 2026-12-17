@@ -317,6 +317,66 @@ public sealed class ResultTodoTests : IDisposable
         Assert.Equal("CLOSED", StateOf(Conversation));
     }
 
+    private Task<Exchange?> CloseAsync(long exchange, int minute) =>
+        new OperatorConsole(_connection).CloseRequestAsync(exchange, null, T0.AddMinutes(minute), Ct);
+
+    [Fact]
+    public async Task Closing_the_last_todo_is_the_persons_yes_and_closes_a_poll_waiting_on_them()
+    {
+        // Close beside Mark done (exchange #251): ending the last to-do either way is the person's yes (SPEC.md §5.0).
+        var todo = Assert.Single(await PolledWhileTodosWaitAsync("Merge billing PR #152"));
+
+        Assert.NotNull(await CloseAsync(todo, 4));
+
+        Assert.Equal("closed", OutcomeOf(todo));
+        Assert.Equal("CLOSED", StateOf(Conversation));
+        Assert.Equal("consensus", ClosedBy(Conversation));
+    }
+
+    [Fact]
+    public async Task Closing_a_todo_while_another_waits_votes_nothing_and_marking_the_last_one_done_does()
+    {
+        var todos = await PolledWhileTodosWaitAsync("Merge billing PR #152", "Approve the deploy of billing 4.2");
+
+        Assert.NotNull(await CloseAsync(todos[0], 4));
+
+        Assert.Null(VoteOf(Person, Conversation));
+        Assert.Equal("CLOSING", StateOf(Conversation));
+
+        Assert.True((await MarkDoneAsync(todos[1], 5)).Succeeded);
+
+        Assert.Equal("CLOSED", StateOf(Conversation));
+    }
+
+    [Fact]
+    public async Task Closing_the_last_todo_with_no_poll_votes_nothing_and_closes_nothing()
+    {
+        var asked = await AskAsync(Person, Billing, "fix the invoice rounding", 1);
+        var todo = Assert.Single((await ResultAsync(asked, Billing, 2, "Merge billing PR #152")).Todos).ExchangeId;
+
+        Assert.NotNull(await CloseAsync(todo, 3));
+
+        Assert.Equal("OPEN", StateOf(Conversation));
+        Assert.Null(VoteOf(Person, Conversation));
+    }
+
+    [Fact]
+    public async Task Closing_a_question_to_the_person_that_is_no_todo_votes_nothing()
+    {
+        // Only a to-do's Close is a yes: closing any other Request without an answer votes nothing (SPEC.md §5.0).
+        var asked = await AskAsync(Person, Billing, "fix the invoice rounding", 1);
+        _ = await ResultAsync(asked, Billing, 2);
+        var question = await AskAsync(Billing, Person, "old invoices too?", 3);
+
+        _ = await _broker.ConcludeAsync(Conversation, Billing, finished: true, T0.AddMinutes(4), Ct);
+        Assert.True(Polled(Person, Conversation));
+
+        Assert.NotNull(await CloseAsync(question, 5));
+
+        Assert.Null(VoteOf(Person, Conversation));
+        Assert.Equal("CLOSING", StateOf(Conversation));
+    }
+
     [Fact]
     public async Task Marking_the_last_todo_done_with_no_poll_votes_nothing_and_closes_nothing()
     {

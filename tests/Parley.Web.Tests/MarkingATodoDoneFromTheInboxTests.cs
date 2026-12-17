@@ -160,6 +160,166 @@ public sealed partial class MarkingATodoDoneFromTheInboxTests
     }
 
     [Fact]
+    public async Task Close_beside_mark_done_closes_a_todo_without_an_answer_and_a_question_not_at_all()
+    {
+        // Exchange #251: one press, no words, through close_request; to-dos only.
+        foreach (var (group, closes) in new[] { (ResultTodos.GroupFor(RaisedBy), true), ((string?)null, false) })
+        {
+            using var console = Waiting(group);
+            using var client = console.CreateClient();
+
+            var page = await client.GetStringAsync(new Uri("/Inbox", UriKind.Relative), Ct);
+
+            Assert.Equal(closes, page.Contains("?handler=CloseTodo", StringComparison.Ordinal));
+
+            using var form = Done(page);
+            using var response = await client.PostAsync(new Uri("/Inbox?handler=CloseTodo", UriKind.Relative), form, Ct);
+            var after = await response.Content.ReadAsStringAsync(Ct);
+
+            Assert.Empty(console.Broker.Resulted);
+
+            if (closes)
+            {
+                var closed = Assert.Single(console.Broker.ClosedUnanswered);
+                Assert.Equal(Exchange, closed.ExchangeId);
+                Assert.Equal(string.Empty, closed.Reason);
+                Assert.Contains("Closed, and the agent is told.", after, StringComparison.Ordinal);
+            }
+            else
+            {
+                Assert.Empty(console.Broker.ClosedUnanswered);
+                Assert.Contains("not a to-do", after, StringComparison.Ordinal);
+            }
+        }
+    }
+
+    [Fact]
+    public async Task The_held_up_close_without_answering_closes_no_todo()
+    {
+        // That act says the conversation stays open; closing the last to-do is the person's yes (SPEC.md §5.0), so a post
+        // naming a to-do closes nothing. A question that is not a to-do still closes.
+        foreach (var (group, closes) in new[] { (ResultTodos.GroupFor(RaisedBy), false), ((string?)null, true) })
+        {
+            using var console = Waiting(group);
+            using var client = console.CreateClient();
+
+            var page = await client.GetStringAsync(new Uri("/Inbox", UriKind.Relative), Ct);
+
+            using var form = Done(page);
+            using var response = await client.PostAsync(new Uri("/Inbox?handler=Close", UriKind.Relative), form, Ct);
+            var after = await response.Content.ReadAsStringAsync(Ct);
+
+            Assert.Equal(closes ? 1 : 0, console.Broker.ClosedUnanswered.Count);
+            Assert.Contains(closes ? "Closed, and they have been told." : "That is a to-do, so nothing was closed.", after, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public async Task The_held_up_close_refuses_a_todo_the_person_asked_back_on()
+    {
+        // Asked back on, the to-do waits on the agent and is on no list of what the person owes, yet its close is still their
+        // yes to a waiting poll; the refusal reads the exchange's own group (lens 1, 2 and 3 on f9eecd9b).
+        using var console = Waiting(ResultTodos.GroupFor(RaisedBy));
+        using var client = console.CreateClient();
+
+        var page = await client.GetStringAsync(new Uri("/Inbox", UriKind.Relative), Ct);
+
+        // The person asks back on it from elsewhere after this page was drawn.
+        console.Broker.Edges.Clear();
+        console.Broker.Edges.Add(new Wire.WaitingEdge { Waiter = Person, WaitedOn = Billing, ExchangeId = Exchange });
+
+        using var form = Done(page);
+        using var response = await client.PostAsync(new Uri("/Inbox?handler=Close", UriKind.Relative), form, Ct);
+        var after = await response.Content.ReadAsStringAsync(Ct);
+
+        Assert.Empty(console.Broker.ClosedUnanswered);
+        Assert.Contains("That is a to-do, so nothing was closed.", after, StringComparison.Ordinal);
+        Assert.Contains("if you asked back on it, the agent answers first.", after, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task The_conversation_pages_close_refuses_a_todo_the_person_asked_back_on()
+    {
+        // Its button is drawn only while the to-do waits on the person, and the terminal's and Inbox's Close check the same,
+        // so a post naming one the person has since asked back on closes nothing (lens 3 on 14eb0205).
+        using var console = Waiting(ResultTodos.GroupFor(RaisedBy));
+        using var client = console.CreateClient();
+
+        var detail = $"/Conversations/Detail?project={RoadmapConsole.Project}&id=shared";
+        var page = await client.GetStringAsync(new Uri(detail, UriKind.Relative), Ct);
+
+        console.Broker.Edges.Clear();
+        console.Broker.Edges.Add(new Wire.WaitingEdge { Waiter = Person, WaitedOn = Billing, ExchangeId = Exchange });
+
+        using var form = new FormUrlEncodedContent(
+        [
+            new("__RequestVerificationToken", Token().Match(page).Groups[1].Value),
+            new("Finishing", Exchange.ToString(System.Globalization.CultureInfo.InvariantCulture)),
+            new("Pressed", "CloseTodo"),
+        ]);
+        using var response = await client.PostAsync(new Uri(detail + "&handler=CloseTodo", UriKind.Relative), form, Ct);
+        var after = await response.Content.ReadAsStringAsync(Ct);
+
+        Assert.Empty(console.Broker.ClosedUnanswered);
+        Assert.Contains("Nothing was closed: that is not a to-do waiting on you in this conversation.", after, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task The_conversation_pages_close_closes_a_todo_and_refuses_anything_else()
+    {
+        foreach (var (group, closes) in new[] { (ResultTodos.GroupFor(RaisedBy), true), ((string?)null, false) })
+        {
+            using var console = Waiting(group);
+            using var client = console.CreateClient();
+
+            var detail = $"/Conversations/Detail?project={RoadmapConsole.Project}&id=shared";
+            var page = await client.GetStringAsync(new Uri(detail, UriKind.Relative), Ct);
+
+            Assert.Equal(closes, page.Contains($"class=\"close-todo quiet\" data-exchange=\"{Exchange}\"", StringComparison.Ordinal));
+
+            using var form = new FormUrlEncodedContent(
+            [
+                new("__RequestVerificationToken", Token().Match(page).Groups[1].Value),
+                new("Finishing", Exchange.ToString(System.Globalization.CultureInfo.InvariantCulture)),
+                new("Pressed", "CloseTodo"),
+            ]);
+            using var response = await client.PostAsync(new Uri(detail + "&handler=CloseTodo", UriKind.Relative), form, Ct);
+            var after = await response.Content.ReadAsStringAsync(Ct);
+
+            Assert.Equal(closes ? 1 : 0, console.Broker.ClosedUnanswered.Count);
+            Assert.Contains(closes ? "Closed, and the agent is told." : "not a to-do waiting on you", after, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public async Task A_link_carrying_a_handler_cannot_turn_one_button_into_the_other()
+    {
+        // The address picks the handler, and a link can carry one in any case; the form says which button was pressed.
+        foreach (var (carried, pressed) in new[] { ("MarkDone", "CloseTodo"), ("CloseTodo", "MarkDone") })
+        {
+            using var console = Waiting(ResultTodos.GroupFor(RaisedBy));
+            using var client = console.CreateClient();
+
+            var detail = $"/Conversations/Detail?project={RoadmapConsole.Project}&id=shared";
+            var page = await client.GetStringAsync(new Uri($"{detail}&Handler={carried}", UriKind.Relative), Ct);
+
+            using var form = new FormUrlEncodedContent(
+            [
+                new("__RequestVerificationToken", Token().Match(page).Groups[1].Value),
+                new("Finishing", Exchange.ToString(System.Globalization.CultureInfo.InvariantCulture)),
+                new("Pressed", pressed),
+            ]);
+            using var response = await client.PostAsync(
+                new Uri($"{detail}&Handler={carried}&handler={pressed}", UriKind.Relative), form, Ct);
+            var after = await response.Content.ReadAsStringAsync(Ct);
+
+            Assert.Empty(console.Broker.Resulted);
+            Assert.Empty(console.Broker.ClosedUnanswered);
+            Assert.Contains("asked for a different button than the one you pressed", after, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
     public async Task The_conversation_pages_waiting_panel_tags_a_todo_and_not_a_question()
     {
         // ResultTodos.Tag's word on every list of what waits on the person, the conversation page's panel included (lens 3).

@@ -239,9 +239,14 @@ The Inbox has three views. Every row opens in place, and each has a link to its 
   many times you and the agent ask each other back. On a question the agent asked about your own
   request: **Reply**. A *to do* is something an agent's result
   handed you to do, such as "Merge billing PR #152". It stays here until you deal with it: press
-  **Mark done** once you have done it (the agent is sent "Done." from you), or answer it in words.
-  If the agents have asked to close the conversation while it waited on you, marking done the
-  last thing you owe or are owed there also says yes for you, so the conversation can close
+  **Mark done** once you have done it (the agent is sent "Done." from you), press **Close** if you
+  will not do it (the agent is told it was closed), or answer it in words. In the conversation, the
+  to-do then shows how it ended and when, such as "Done · 16 Dec 14:40", on the to-do itself. Mark
+  done and Close add nothing at the bottom of the conversation. An answer in words shows there as
+  any answer does, and so does a reason you give when you close it some other way, such as closing
+  the whole conversation.
+  If the agents have asked to close the conversation while it waited on you, marking done or closing
+  the last thing you owe or are owed there also says yes for you, so the conversation can close
   without you closing it.
 - **In flight** is what you answered, or asked an agent, that it has not replied to yet. A chip
   says where the agent stands: working, background work, idle, running (its turns are not
@@ -262,7 +267,7 @@ that is gone, the page says so instead.
 
 **Ask which are still open** sends each agent that has questions waiting on you one request per
 conversation, listing them. The agent can then say which ones a later message already answered.
-Only the agent closes its own questions. Your to-dos are not included: you mark those done yourself.
+Only the agent closes its own questions. Your to-dos are not included: you mark those done or close them yourself.
 
 While the agents think about it, each item they were asked about says *Asked if still open*. The ones
 they close leave the list. The ones still open say *Still open*, and the Reply column links to what
@@ -369,7 +374,9 @@ newest first, and Enter opens the one you choose.
 with the same three views as the web console (*Waiting on you*, *In flight* and *Closed*); it reads
 the number of days set in the web console's settings, and shows the current window only. Enter on a row goes to its conversation.
 In the inbox, `Alt+u` sends the agent on the row a new request that follows up on its exchange, and `Alt+d` marks a
-*to do* row done. In a conversation's transcript, `Alt+d` lists the to-dos waiting on you there and marks the one you pick done. On a message that names
+*to do* row done (`Alt+t` closes it without an answer instead). In a conversation's transcript, `Alt+d` lists the to-dos waiting on
+you there and marks the one you pick done, and `Alt+t` lists them and closes the one you pick. The transcript shows how each to-do
+ended, and when, under the to-do itself. On a message that names
 exchanges (`exchange #351`), `Alt+g` opens them.
 
 **Which questions are still open.** `Alt+o`, on a project's conversations or in the room, does what the web console's
@@ -656,7 +663,10 @@ timezone, sortable either way.
   from it, and where entries moved to or from. On the web, a move's note in the transcript links to where entries went or came from.
 - **Close a request without answering** (`Alt+j` in a conversation, or the button on the message)
   ends one question that is waiting on you, when it has gone stale or been answered elsewhere. The
-  conversation stays open. The agent is told it was closed, with your reason if you give one.
+  conversation stays open. The agent is told it was closed, with your reason if you give one. A to-do is
+  not closed here, even when it is listed from another conversation or you have asked back on it. It has
+  its own **Close** (`Alt+t`) in its conversation or the Inbox, which says what it does, offered while
+  the to-do waits on you; once you have asked back, the agent answers first.
 
 ## Roadmaps
 

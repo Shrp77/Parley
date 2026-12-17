@@ -116,6 +116,51 @@ public sealed class BrokerRuntime : IAsyncDisposable
     /// </remarks>
     private readonly ConcurrentDictionary<string, byte> _askedAgain = new(StringComparer.Ordinal);
 
+    /// <summary>Asks again, once a poll, each participant a conversation now waits on for nothing but a vote (§5.0).</summary>
+    /// <param name="conversationId">The conversation that just moved, or <see langword="null"/> for none.</param>
+    /// <param name="cancellationToken">Cancels the read.</param>
+    /// <returns>A task that completes when each has been woken.</returns>
+    /// <remarks>
+    /// Shared by every operation that can close the last work a poll waited behind: an agent's Result, a vote, and the
+    /// person's Close on their last to-do, which is their yes as Mark done is (exchange #251). The bound and its reasons
+    /// are <see cref="TryAskAgain"/>'s.
+    /// </remarks>
+    public async Task WakeSilentVotersAsync(string? conversationId, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrEmpty(conversationId))
+        {
+            return;
+        }
+
+        var silent = await UseConnectionAsync(
+            async (connection, _, ct) => await new ConversationRepository(connection)
+                .GetSilentVotersAsync(conversationId, ct).ConfigureAwait(false),
+            cancellationToken).ConfigureAwait(false);
+
+        foreach (var (voter, polled) in silent)
+        {
+            if (TryAskAgain(conversationId, voter, polled))
+            {
+                await NudgeAsync(voter, cancellationToken).ConfigureAwait(false);
+                _ = RequestAttentionForMail(voter, "a conversation it is in is waiting only on its vote");
+            }
+        }
+    }
+
+    /// <summary>As <see cref="WakeSilentVotersAsync"/>, for the conversation an exchange is in.</summary>
+    /// <param name="exchangeId">The exchange that just closed.</param>
+    /// <param name="cancellationToken">Cancels the read.</param>
+    /// <returns>A task that completes when each has been woken.</returns>
+    public async Task WakeSilentVotersOfAsync(long exchangeId, CancellationToken cancellationToken = default)
+    {
+        var conversation = await UseConnectionAsync(
+            async (connection, _, ct) => await new ExchangeRepository(connection)
+                .GetConversationOfAsync(exchangeId, ct).ConfigureAwait(false),
+            cancellationToken).ConfigureAwait(false);
+
+        await WakeSilentVotersAsync(conversation, cancellationToken).ConfigureAwait(false);
+    }
+
     /// <summary>Claims the one time a silent participant may be asked again in a poll (§5.0).</summary>
     /// <param name="conversationId">The conversation being polled.</param>
     /// <param name="agent">The participant that has not voted.</param>
