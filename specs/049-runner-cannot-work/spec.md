@@ -44,7 +44,7 @@ waiting message.
 
 1. **Given** an agent started by Parley on machine *devbox*, **When** a turn it is given ends with the runner saying
    the sign-in has expired, **Then** every console page and the terminal show one banner for *devbox* that names the
-   agent, counts what waits for it, and says to run `claude /login` on *devbox*.
+   agent, counts what waits for it, and says to sign in again on *devbox*; its steps give the command, `claude /login`.
 2. **Given** two agents on *devbox* whose turns both failed to sign in, **When** the person looks at any page,
    **Then** they see one banner for *devbox* naming both agents, not one banner each.
 3. **Given** the banner, **When** the person opens Sign in again, **Then** they see the steps for that machine, the
@@ -77,7 +77,7 @@ their waiting Requests collected with no action in Parley, then the banner repla
 2. **Given** an agent held for a usage limit whose runner said when the limit resets, **When** that time passes,
    **Then** Parley tries again then, not before, and on success restarts the held agents on that machine.
 3. **Given** the cause has not gone, **When** Parley tries again and the runner fails the same way, **Then** nothing
-   changes on screen except when it last tried, and Parley tries again later. It never gives up, and it never tries
+   changes on screen, and Parley tries again later. It never gives up, and it never tries
    more often than once a minute for a machine.
 4. **Given** an agent the person froze, **When** the cause clears, **Then** that agent is not started, because a
    freeze is the person's choice (SPEC.md §14).
@@ -152,8 +152,8 @@ each of the others.
 - **The broker restarts.** It forgets the reason, as it forgets running turns. The next failed turn brings it back.
   Nothing is stored.
 - **A machine whose runner is not Claude Code.** A runner whose errors Parley does not recognise shows a failed turn
-  as today. Recognising its errors is a later change in the one place that knows the runner (SPEC.md §11.6's vendor
-  isolation).
+  as today. Recognising its errors is a later change in the one place that reads the runner's result
+  (`ResidentAgent`).
 - **The sign-in works for a probe but the next turn fails again.** The banner comes back with the next failure. A
   restart that fails costs nothing but the try.
 - **Text from the runner** (its error message) is somebody else's text: it is neutralised and cut to one line before
@@ -190,7 +190,8 @@ each of the others.
   frozen ones, and each MUST collect its waiting work. In the web console the banner MUST become a confirmation naming who
   restarted, only those now working, and go after a short time (two minutes); in the terminal the line goes.
 - **FR-009**: Restart MUST stay available on every held agent and MUST work as today. Start it, which gives a running
-  agent a turn, MUST NOT be offered while Claude cannot work on its machine, since the turn would stop the same way: the
+  agent a turn, MUST NOT be offered to an agent whose own turn failed for a reason Claude cannot work, since the turn would stop the
+  same way: the
   conversation's notice says why, and the held-up card offers the banner's act in its place.
 - **FR-010**: All Agents' Held-up work MUST show a Start everything that is held up card when any agent is held up.
   It lists each held-up agent with what one press does to it: starts now, waits for its reason (with that reason's
@@ -208,7 +209,7 @@ each of the others.
 ### Key Entities
 
 - **Reason an agent can't work**: one of *signed out*, *out of credit*, *usage limit*; the machine; the runner's
-  one-line message; when it was first and last seen; the reset time for a usage limit. Held by the broker in memory
+  one-line message; when it was first heard; the reset time for a usage limit. Held by the broker in memory
   per agent, cleared as FR-003 says.
 - **Machine banner**: derived when read, grouping agents with the same reason on the same machine. Not kept.
 
@@ -229,7 +230,7 @@ each of the others.
 
 - Claude Code reports a failed turn's cause in its own result (an error kind, plus a message), separately from any
   reply text, and gives a reset time for a usage limit. The plan confirms the exact forms against the runner and
-  isolates them in the one vendor-specific place (`InvocationCommand`).
+  isolates them in the one place that reads the runner's result (`ResidentAgent`).
 - A restart is needed after a renewed sign-in because a running process may hold the old one. Restarting costs
   little and is what fixed the 2026-12-07 outage.
 - The person's machines each have their own Claude sign-in. A banner is per machine because the cause is per machine.
