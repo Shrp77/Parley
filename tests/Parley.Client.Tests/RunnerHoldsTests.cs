@@ -326,7 +326,7 @@ public sealed class RunnerHoldsTests
         var standing = InFlightStanding.From(Agent("billing@devbox", turns), [], 1);
 
         Assert.Equal(AgentState.CannotWork, standing.State);
-        Assert.Equal("Claude can't work", standing.Chip);
+        Assert.Equal("Claude is out of credit", standing.Chip);
         Assert.Contains(RunnerHolds.OutOfCreditReason, standing.Detail, StringComparison.Ordinal);
         Assert.DoesNotContain("carries on", standing.Detail, StringComparison.Ordinal);
     }

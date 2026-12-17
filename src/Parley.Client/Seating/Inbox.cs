@@ -95,6 +95,9 @@ public sealed record InFlightStanding(
         AgentState.CannotStart => "Cannot be started now",
         AgentState.OpenOutside => "Open outside Parley",
         AgentState.Left => "Left running",
+        // The reason itself, not only that Claude can't work: the chip is all the terminal draws, and the web's sentence is
+        // a tooltip a tablet never shows (FR-004 of feature 049).
+        AgentState.CannotWork when Problem is { } problem => Capitalised(RunnerHolds.Reason(problem.Kind)),
         AgentState.CannotWork => "Claude can't work",
         _ => "Unknown",
     };
@@ -110,7 +113,7 @@ public sealed record InFlightStanding(
             + "It carries on when that work finishes.",
         AgentState.Idle => "No turn is running, and it has not replied.",
         AgentState.CannotWork when Problem is { } problem =>
-            $"Claude can't take its turns here: {RunnerHolds.State(problem, TimeZoneInfo.Local)}. It reads this once Claude works again.",
+            $"Claude can't take its turns here: {RunnerHolds.State(problem, TimeZoneInfo.Local)}. It takes this up once Claude works again.",
         AgentState.Running => "Its turns are not reported, so Parley cannot say whether it is working.",
         AgentState.NotRunning => "A node can start it; Parley starts it when a message waits for it.",
         AgentState.CannotStart => "Nothing happens until somebody starts it.",
@@ -118,6 +121,9 @@ public sealed record InFlightStanding(
         AgentState.Left => "A node that is gone started it, so Parley cannot give it a turn or stop it. It reads this when it next looks.",
         _ => "Nothing the broker reports says where it stands.",
     };
+
+    private static string Capitalised(string words) =>
+        words.Length == 0 ? words : char.ToUpperInvariant(words[0]) + words[1..];
 
     /// <summary>The flag's words, or <see langword="null"/> when there is none.</summary>
     public string? FlagWords => Flag switch

@@ -253,7 +253,9 @@ The Inbox has three views. Every row opens in place, and each has a link to its 
   without you closing it.
 - **In flight** is what you answered, or asked an agent, that it has not replied to yet. A chip
   says where the agent stands: working, background work, idle, running (its turns are not
-  reported), not running, cannot be started now, open outside Parley, left running, or unknown.
+  reported), not running, cannot be started now, open outside Parley, left running, or unknown. When
+  Claude can't work for that agent, the chip says why instead: can't sign in to Claude, Claude is out of
+  credit, or Claude's usage limit reached.
   Beside it is a warning when one applies: stalled, not collected yet, stopped on a refused
   permission, or retired.
 - **Closed** is what ended in the last 7 days, with how it ended. The number of days is a setting.
@@ -395,6 +397,7 @@ You must be seated in the project. It is not a key in the inbox itself.
 |---|---|
 | `◆ working 4m` | A turn is running for it right now |
 | `■ stopped 2h48m` | Its last turn ended while it still owes work here. A reason follows, such as `1 permission refused` |
+| `■ can't sign in to Claude` | Claude can't take its turns for that agent: it is signed out, out of credit (`Claude is out of credit`) or at its usage limit (`Claude's usage limit reached, resets at 16:40`). This is said instead of anything but working. The banner at the top of the page says what to do |
 | `● waiting on orders` | It asked somebody and is waiting for the answer. This is not stopped |
 | `◈ waiting on 2 background tasks` | Its turn ended while sub-agents or commands it started run on. It takes up what they found on its own when they finish, and reads as working while it does. In the terminal the row names the first task and how many more, and `Alt+b` lists them all |
 | `◇ open outside Parley` | Somebody opened that agent themselves, so Parley cannot give it turns. A message waits until somebody there takes a turn |

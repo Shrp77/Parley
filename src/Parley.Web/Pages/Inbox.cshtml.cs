@@ -629,7 +629,9 @@ public sealed class InboxModel(
 
                 standing = registry.Value is { } rows
                     ? "|" + string.Join(',', rows
-                        .Select(row => $"{row.Name.Value}={InFlightStanding.From(row, [], 0).State}")
+                        .Select(row => InFlightStanding.From(row, [], 0) is var said
+                            ? $"{row.Name.Value}={said.State}{said.Problem?.Kind}"
+                            : string.Empty)
                         .Order(StringComparer.Ordinal))
                     : "|?";
             }
