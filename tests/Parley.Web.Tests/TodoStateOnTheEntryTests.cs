@@ -144,6 +144,11 @@ public sealed class TodoStateOnTheEntryTests
         Assert.Contains("if (window.parleyHeldEntry) { window.parleyHeldEntry.hold(done); }", page, StringComparison.Ordinal);
         Assert.Contains("if (window.parleyHeldEntry) { window.parleyHeldEntry.hold(close); }", page, StringComparison.Ordinal);
 
+        // Only this conversation's own answer uses the place, and only while the entry is on it: a place left by a press
+        // answered by another page would otherwise open the next conversation at the top rather than at its newest message.
+        Assert.Contains("&& saved.page === page()", page, StringComparison.Ordinal);
+        Assert.Contains("&& document.getElementById(saved.id) ? saved : null;", page, StringComparison.Ordinal);
+
         var opening = page.IndexOf("var kept = take();", StringComparison.Ordinal);
 
         Assert.True(opening > 0, "the opening scroll no longer reads the place a press saved");

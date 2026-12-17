@@ -1,4 +1,4 @@
-// Feature 045: a Result that hands the person things to do. Every name and fact here is invented.
+// Exchange 257: two to-dos and a question waiting on the person, to press Mark done and Close on. Every name and fact here is invented.
 {
   "project": "shop",
   "machine": "devbox",

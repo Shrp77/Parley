@@ -551,11 +551,14 @@ public sealed class DetailModel(BrokerDirectory directory, SeatBook seats, Parle
 
     /// <summary>Whether everything went as asked, so what became of it is there to look up rather than to read.</summary>
     /// <remarks>
-    /// Anything else stays in plain view: a refused send, or one whose receiver nothing can start, is something the person
-    /// has to act on.
     /// <para>
-    /// A to-do's Mark done or Close that went counts as asked too (exchange #257): its entry already shows how it ended, so
-    /// opening the composer to say so again covers the place the person pressed it.
+    /// A message sent from the composer stays in plain view otherwise: a refused send, or one whose receiver nothing can
+    /// start, is something the person has to act on.
+    /// </para>
+    /// <para>
+    /// A Mark done or Close that ended its exchange counts as asked whatever else it says (exchange #257): its entry already
+    /// shows how it ended, so opening the composer to say so again covers the place the person pressed it. One that did not
+    /// end it stays in plain view.
     /// </para>
     /// </remarks>
     public bool SentAsAsked => Sent.Count > 0
