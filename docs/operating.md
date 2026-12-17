@@ -493,9 +493,9 @@ Each of those agents' rows says why too.
   machine and run the command it shows (in the web console *Copy* copies it). You do not need to restart anything:
   Parley tries again on its own, a little less often each time, up to every five minutes, and
   when Claude works the agents carry on with what they were asked. A usage limit waits for the
-  time it resets. If Claude keeps working for a moment and then failing again, Parley stays at
-  that pace and starts the rest only once ten minutes pass without a failure, because each
-  start is a turn that uses your Claude allowance.
+  time it resets. If Claude works for a moment and then fails again within ten minutes, Parley
+  stays at that pace and starts the rest only once ten minutes pass without that happening,
+  because each start is a turn that uses your Claude allowance.
 - In the web console, once Claude works again, the banner gives way to a line saying who was
   started again and how much they are collecting. It goes after two minutes. In the terminal the
   line above the agents just goes.

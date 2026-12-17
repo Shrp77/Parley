@@ -187,7 +187,9 @@ each of the others.
   for *usage limit* with a reset time, at that time; otherwise at intervals that start at one minute and grow to at
   most 5 minutes. It tries with one held agent, and never more often than once a minute a machine.
 - **FR-008**: When a try succeeds, the node MUST restart every agent on that machine held for that reason, except
-  frozen ones, and each MUST collect its waiting work. In the web console the banner MUST become a confirmation naming who
+  frozen ones and one whose own usage limit has not reset, and each MUST collect its waiting work. Where the runner came
+  and went (answered, then failed again within ten minutes) in the ten minutes before, the others wait for the first
+  answer after those ten minutes (SC-002, SPEC.md §11.1). In the web console the banner MUST become a confirmation naming who
   restarted, only those now working, and go after a short time (two minutes); in the terminal the line goes.
 - **FR-009**: Restart MUST stay available on every held agent and MUST work as today. Start it, which gives a running
   agent a turn, MUST NOT be offered to an agent whose own turn failed for a reason Claude cannot work, since the turn would stop the

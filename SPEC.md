@@ -4235,9 +4235,10 @@ Four things end a resident agent, and nothing else may:
    long as the cause lasts; and an agent whose runner said when its own usage limit resets, not before that time, even when
    another agent's runner answers first, since that limit may be another account's. The agent is given a turn, and once its
    runner answers, every other agent the node holds for the same reason is restarted too, and collects what waits for it.
-   A runner that answers and fails again within ten minutes comes and goes: it goes on at the wait it had reached, and its
-   answers for ten minutes after it last failed restart nobody else, since each restart is a turn that spends the
-   person's usage. The first answer after those ten minutes restarts the rest. One that answered in the turn the node
+   A runner that answers and fails again within ten minutes of answering comes and goes: it goes on at the wait it had
+   reached, and its answers for ten minutes after it last did so restart nobody else, since each restart is a turn that
+   spends the person's usage. The first answer after those ten minutes restarts the rest. A failure more than ten
+   minutes after an answer is the cause going on, not coming and going. One that answered in the turn the node
    waited for is left running. The node asks only the projects that have sent the agent work and whose node is still running here, because
    it knows no other: one the person has taken out of all of those is not tried, and while the machine's Agents registry
    cannot be read, nobody is tried. Once the turn is over and the process has gone, just before starting it, it asks
