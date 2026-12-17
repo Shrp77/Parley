@@ -65,7 +65,7 @@ public sealed record FreezeAllOutcome(IReadOnlyList<FreezeOutcome> Agents, strin
 /// can freeze it when it is back.
 /// </para>
 /// <para>
-/// Shared by the web console and the terminal, as <c>AgentWithdrawal</c> is, so neither calls the broker's operation itself.
+/// Shared by the web console, the terminal and the command line, so none calls the broker's operation itself.
 /// </para>
 /// </remarks>
 public static class AgentFreezing
@@ -88,7 +88,7 @@ public static class AgentFreezing
 
         if (acting is null)
         {
-            return ([], [(project, $"This console has no project named '{project}'.")]);
+            return ([], [(project, $"This machine has no project named '{project}'.")]);
         }
 
         var read = await RegistryAsync(directory, acting, cancellationToken).ConfigureAwait(false);
@@ -202,6 +202,63 @@ public static class AgentFreezing
         BrokerDirectory directory, string project, AgentName agent, CancellationToken cancellationToken = default) =>
         ActAsync(directory, project, agent, freeze: false, keepFrozen: false, cancellationToken);
 
+    /// <summary>Takes back one freeze: lifts it in the projects where it was made, and in no other.</summary>
+    /// <param name="directory">The projects and their brokers.</param>
+    /// <param name="made">What the freeze did.</param>
+    /// <param name="only">The only projects to ask, or null for every one it was made in.</param>
+    /// <param name="silent">Projects known not to answer, which are reported and not asked, or null.</param>
+    /// <param name="cancellationToken">Cancels the acts.</param>
+    /// <returns>Where it still stands, or may; null when there was nothing of it to take back.</returns>
+    /// <remarks>
+    /// <b>Not <see cref="UnfreezeAsync"/>, which is a person's wish that the agent runs</b> and so reaches every project. This puts
+    /// back what was there: a freeze the person had made in one of the agent's projects is not this one's to lift, and one project
+    /// that has gone silent does not keep the rest from being asked. Where the answer to the freeze was lost it may have been made,
+    /// or the person's may have stood there before, so that project is reported and not asked.
+    /// </remarks>
+    public static async Task<IReadOnlyList<FrozenIn>?> UndoAsync(
+        BrokerDirectory directory, FreezeOutcome made, IReadOnlyList<string>? only = null, IReadOnlyList<string>? silent = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(directory);
+        ArgumentNullException.ThrowIfNull(made);
+
+        var mine = made.Projects
+            .Where(p => p.Changed || (p.Problem is not null && p.Named is not null))
+            .Where(p => only is null || only.Contains(p.Project, StringComparer.Ordinal))
+            .ToList();
+        var left = new List<FrozenIn>();
+
+        foreach (var each in mine)
+        {
+            if (!each.Changed
+                || silent?.Contains(each.Project, StringComparer.Ordinal) == true
+                || directory.Find(each.Project) is not { } settings
+                || !await LiftedAsync(directory, settings, each.Named ?? made.Agent, cancellationToken).ConfigureAwait(false))
+            {
+                left.Add(each);
+            }
+        }
+
+        return mine.Count == 0 ? null : left;
+    }
+
+    private static async Task<bool> LiftedAsync(
+        BrokerDirectory directory, ProjectSettings project, AgentName agent, CancellationToken cancellationToken)
+    {
+        var lifted = await BrokerDirectory.ReadAsync(async () =>
+            await new BrokerClient(directory.ClientFor(project)).UnfreezeAsync(agent, cancellationToken).ConfigureAwait(false))
+            .ConfigureAwait(false);
+
+        if (!lifted.Reachable || lifted.Value)
+        {
+            return lifted.Reachable;
+        }
+
+        // Nothing to lift: somebody lifted it already, or the agent was renamed since and is frozen under its new name.
+        return (await RegistryAsync(directory, project, cancellationToken).ConfigureAwait(false)).Value is { } registry
+            && registry.Any(a => a.Name == agent && !a.Frozen);
+    }
+
     private static async Task<FreezeOutcome> ActAsync(
         BrokerDirectory directory, string project, AgentName agent, bool freeze, bool keepFrozen, CancellationToken cancellationToken)
     {
@@ -229,7 +286,15 @@ public static class AgentFreezing
 
         foreach (var (name, named) in served.Serving)
         {
-            var broker = new BrokerClient(directory.ClientFor(directory.Find(name)!));
+            // Read again since it was listed, and a directory that follows the disk may not find it in the instant its file is replaced.
+            if (directory.Find(name) is not { } settings)
+            {
+                results.Add(new FrozenIn(name, false, null, "Its project could not be read just now.", named));
+
+                continue;
+            }
+
+            var broker = new BrokerClient(directory.ClientFor(settings));
 
             // Under this project's own name for it: a broker knows the agent by nothing else.
             var done = await BrokerDirectory.ReadAsync(async () => freeze
@@ -265,7 +330,7 @@ public static class AgentFreezing
 
         if (settings is null)
         {
-            return new FreezeAllOutcome([], $"This console has no project named '{project}'.");
+            return new FreezeAllOutcome([], $"This machine has no project named '{project}'.");
         }
 
         var read = await RegistryAsync(directory, settings, cancellationToken).ConfigureAwait(false);
@@ -321,7 +386,7 @@ public static class AgentFreezing
 
         if (outcome.Projects.Count == 0)
         {
-            return $"No project this console can reach lists '{outcome.Agent.Value}', so there was nothing to do.";
+            return $"No project this machine can reach lists '{outcome.Agent.Value}', so there was nothing to do.";
         }
 
         var lines = outcome.Projects.Select(p => p.Problem is { } problem

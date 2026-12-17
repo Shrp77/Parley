@@ -117,23 +117,41 @@ public static class ConversationsView
     /// <summary>What the list says under the rows, about what it is not showing.</summary>
     /// <param name="archivedOmitted">How many archived conversations were left out.</param>
     /// <param name="showingArchived">Whether the toggle is on.</param>
+    /// <param name="work">What is known of the work still open in them; null when it could not be read.</param>
     /// <returns>The line, or empty when there is nothing to say.</returns>
     /// <remarks>
     /// <b>Always present when anything is hidden.</b> Archiving does not stop a conversation
     /// receiving messages, and an operator's decision not to un-archive on a message (SPEC.md
     /// §10.2) is only safe because this line exists: without it, a busy conversation somebody filed
-    /// away last month is invisible with nothing saying so.
+    /// away last month is invisible with nothing saying so. Work between two agents in an archived
+    /// conversation reaches nobody's Inbox but theirs, so the line also says how many hold work still open
+    /// (<see cref="ArchivedWork"/>). The bare count means only that every one was seen and none holds work: when
+    /// they could not all be seen, it says so, because a line that left it out would read as "none".
     /// </remarks>
-    public static string Hidden(int archivedOmitted, bool showingArchived)
+    public static string Hidden(int archivedOmitted, bool showingArchived, ArchivedWork? work)
     {
         if (showingArchived || archivedOmitted <= 0)
         {
             return string.Empty;
         }
 
-        return archivedOmitted == 1
-            ? "1 archived conversation is not shown."
-            : $"{archivedOmitted} archived conversations are not shown.";
+        // A message during the count can move a conversation the list already passed, so the count can come out above
+        // what is hidden; it never says more than that.
+        work = work is null ? null : work with { Open = Math.Min(work.Open, archivedOmitted) };
+        var one = archivedOmitted == 1;
+        var count = one ? "1 archived conversation is not shown" : $"{archivedOmitted} archived conversations are not shown";
+
+        return work switch
+        {
+            null => one
+                ? $"{count}; it could not be checked for work still open."
+                : $"{count}; they could not be checked for work still open.",
+            { Open: > 0 } when one => $"{count}, and it has work still open.",
+            { Open: > 0, CountedAll: true } => $"{count}, {work.Open} with work still open.",
+            { Open: > 0 } => $"{count}, at least {work.Open} with work still open.",
+            { CountedAll: true } => $"{count}.",
+            _ => $"{count}; not all were checked for work still open.",
+        };
     }
 
     /// <summary>Describes the highlighted conversation.</summary>

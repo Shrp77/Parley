@@ -825,6 +825,47 @@
         })();
     </script>
     <script>
+        // A page's own script sends a form through this. A console that was updated or restarted may refuse the form's token,
+        // because an earlier one wrote it, and the same post again is refused for ever (exchange #223). The token is judged
+        // before anything reads the form, so a refused post did nothing: a new token is asked for and the post is sent once
+        // more. The answer is handed back when it went well; otherwise this fails with the status it got, or none when nothing
+        // answered.
+        window.parleyPost = function (address, data) {
+            function post() {
+                return fetch(address, { method: "POST", body: data, credentials: "same-origin", cache: "no-store" });
+            }
+
+            function renewed() {
+                return fetch('/?handler=FormToken', { cache: 'no-store', credentials: 'same-origin' })
+                    .then(function (r) { return r.ok ? r.json() : null; })
+                    .catch(function () { return null; });
+            }
+
+            return post()
+                .then(function (reply) {
+                    if (reply.status !== 400) { return reply; }
+
+                    return renewed().then(function (token) {
+                        if (!token) { return reply; }
+
+                        data.set(token.name, token.value);
+                        document.getElementsByName(token.name).forEach(function (field) { field.value = token.value; });
+
+                        return post();
+                    });
+                })
+                .then(function (reply) {
+                    if (!reply.ok) {
+                        var refused = new Error(String(reply.status));
+                        refused.status = reply.status;
+                        throw refused;
+                    }
+
+                    return reply;
+                });
+        };
+    </script>
+    <script>
         // Whether a project's broker is rewriting its store, asked of the seats and never of a broker, so the answer comes
         // while a rewrite holds everything else up (SPEC.md §9.1). Every two seconds while the page is open.
         (function () {
@@ -945,7 +986,9 @@
        or Ctrl+Enter sends, because a phone's keyboard has no Shift+Enter and its Enter is where a new line is looked for.
        Left alone while an input method is composing, where Enter confirms the text and is not the person's send, and when
        something nearer the box took the key first (the @@name completion list). An empty box sends nothing unless files
-       are attached. *@
+       are attached. A box that holds one line (`data-one-line="true"`, an ownership line) is not the choice's: Enter, with
+       Shift or Ctrl or without, sends it, and nothing makes a line break that would only be refused (the person, exchange
+       216). The value is tested, not the attribute's presence, because Razor writes a `data-` attribute even when null. *@
     <script>
         (function () {
             function lineBreak(box, from, to) {
@@ -965,6 +1008,14 @@
                 var box = e.target;
 
                 if (!(box instanceof HTMLTextAreaElement) || !box.hasAttribute("data-composer")) { return; }
+
+                if (box.getAttribute("data-one-line") === "true") {
+                    if (e.key !== "Enter" || e.isComposing || e.keyCode === 229 || e.altKey || e.metaKey || e.defaultPrevented) { return; }
+
+                    e.preventDefault();
+                    send(box);
+                    return;
+                }
 
                 if (document.documentElement.getAttribute("data-enter") === "newline") {
                     if (e.key !== "Enter" || e.isComposing || e.keyCode === 229 || e.altKey || e.metaKey || e.defaultPrevented) { return; }
@@ -1416,6 +1467,8 @@
             }
 
             function write(key, text) {
+                if (!key) { return; }
+
                 try {
                     if (text.trim() === "") { store.removeItem(prefix + key); }
                     else { store.setItem(prefix + key, JSON.stringify({ text: text, at: Date.now() })); }
@@ -1443,7 +1496,8 @@
             // For a page's own script that sent a box's words and was told they went.
             window.parleyDraftSent = function (key) { try { store.removeItem(prefix + key); } catch (e) { } };
 
-            document.querySelectorAll("textarea[data-composer][data-draft]").forEach(function (box) {
+            // A box with no key is drawn `data-draft=""` (Razor writes a data- attribute even when null), and is not a draft.
+            document.querySelectorAll('textarea[data-composer][data-draft]:not([data-draft=""])').forEach(function (box) {
                 var key = box.getAttribute("data-draft");
 
                 if (box.value.trim() !== "") { write(key, box.value); return; }
@@ -1465,14 +1519,14 @@
             document.addEventListener("input", function (e) {
                 var box = e.target;
 
-                if (box instanceof HTMLTextAreaElement && box.hasAttribute("data-draft")) { write(box.getAttribute("data-draft"), box.value); }
+                if (box instanceof HTMLTextAreaElement && box.getAttribute("data-draft")) { write(box.getAttribute("data-draft"), box.value); }
             });
 
             document.addEventListener("submit", function (e) {
                 if (e.defaultPrevented || !(e.target instanceof HTMLFormElement)) { return; }
                 if (e.target.hasAttribute("data-draft-until-sent")) { return; }
 
-                e.target.querySelectorAll("textarea[data-draft]").forEach(function (box) { write(box.getAttribute("data-draft"), ""); });
+                e.target.querySelectorAll('textarea[data-draft]:not([data-draft=""])').forEach(function (box) { write(box.getAttribute("data-draft"), ""); });
             });
         })();
     </script>
@@ -1808,6 +1862,13 @@
                     if (z) { var how = z.getAttribute("data-pg-zoom"); if (how === "fit") { whole(); } else { zoom(how === "in" ? 1.2 : 1 / 1.2); } return; }
                     var f = e.target.closest("[data-pg-fold]");
                     if (f) { fold(f.getAttribute("data-pg-fold")); return; }
+                    // Show it takes the whole filter off, so what was left out is drawn whatever left it out. The button goes with the
+                    // notice, so the focus is given to Filter.
+                    if (e.target.closest("[data-pg-all]")) {
+                        state.projects = []; state.agents = []; save();
+                        var summary = body.querySelector(".pg-filter > summary"); if (summary) { summary.focus({ preventScroll: true }); }
+                        read(); return;
+                    }
                     var drop = e.target.closest("[data-pg-drop]");
                     if (drop) {
                         var kind = drop.getAttribute("data-pg-drop") === "agent" ? "agents" : "projects";
@@ -1893,6 +1954,7 @@
                                     : on.getAttribute("data-pg-fold") !== null ? "[data-pg-fold='" + CSS.escape(on.getAttribute("data-pg-fold")) + "']"
                                     : on.getAttribute("data-pg-node") !== null ? "[data-pg-node='" + CSS.escape(on.getAttribute("data-pg-node")) + "']"
                                     : on.hasAttribute("data-pg-grip") ? "[data-pg-grip]"
+                                    : on.hasAttribute("data-pg-all") ? "[data-pg-all]"
                                     : on.classList.contains("pg-canvas") ? ".pg-canvas"
                                     : on.tagName === "SUMMARY" && on.parentElement.getAttribute("data-pg-keep") ? "details[data-pg-keep='" + on.parentElement.getAttribute("data-pg-keep") + "'] > summary"
                                     : null;

@@ -14,7 +14,7 @@ namespace Parley.Headless.Tests;
 /// </para>
 /// <para>
 /// Driven with a real stand-in process that takes three seconds over its turn, and watched to fail against a
-/// <see cref="ResidentAgent.ShutdownWhenIdleAsync(TimeSpan, CancellationToken)"/> that did not take the lock: the turn then comes back died.
+/// <see cref="ResidentAgent.ShutdownWhenIdleAsync(TimeSpan, CancellationToken, Func{bool})"/> that did not take the lock: the turn then comes back died.
 /// </para>
 /// </remarks>
 [Integration]
@@ -63,6 +63,29 @@ public sealed class AStopWaitsForTheTurnTests : IDisposable
         Assert.False(finished.ProcessDied);
 
         Assert.True(await stopped, "the agent did not exit on its own once told");
+        Assert.False(agent.IsAlive);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_turn_past_its_time_is_waited_for_only_for_as_long_as_the_one_who_asked_lets_it(bool freeze)
+    {
+        // A freeze lets it finish. A person's stop is their one way to end an agent that is stuck, so it does not wait.
+        await using var agent = ResidentAgent.Start(
+            AgentName.Create("billing@test"),
+            InvocationCommand.Parse(StubRunner.Answering(_workspace, delaySeconds: 6)),
+            _workspace,
+            TimeProvider.System);
+
+        var turn = await agent.TakeTurnAsync("do the work", TimeSpan.FromMilliseconds(500), Ct);
+
+        Assert.True(turn.TimedOut, turn.Describe());
+        Assert.Equal(0, agent.ResultsGiven);
+
+        _ = await agent.ShutdownWhenIdleAsync(TimeSpan.FromMilliseconds(200), Ct, () => freeze);
+
+        Assert.Equal(freeze ? 1 : 0, agent.ResultsGiven);
         Assert.False(agent.IsAlive);
     }
 

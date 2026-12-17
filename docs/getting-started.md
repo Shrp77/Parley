@@ -169,8 +169,8 @@ what agents asked you, and follows what you sent until it is answered.
   restart, check where the repository is: Parley refuses one on a synced cloud folder (OneDrive,
   Google Drive, Dropbox, iCloud Drive, Box), a network drive or a virtual file system, or reached through a
   link or a `subst` letter to one. Move it to a folder on this machine's own disk.
-- **"No broker is listening."** The broker is not running. `parley autostart status` says
-  whether it is set up. `parley autostart install` sets it up and starts it.
+- **"No broker is listening."** The broker is not running. `parley broker start` starts it.
+  If that says nothing is set up, `parley autostart install` sets it up and starts it.
 - **An agent answers from its own repository and guesses.** It has not been told it has peers.
   Check that its instructions have a Peers section, which enrolling adds. Name the peers in it by
   hand, or with `/parley:write-peers` if you use the plugin. See

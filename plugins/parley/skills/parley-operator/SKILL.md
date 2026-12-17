@@ -1,7 +1,7 @@
 ﻿---
 name: parley-operator
-description: Run the Parley commands a person uses on a deployment - list registered agents, see open conversations, check waiting mail, manage shared files, enroll repositories, and set up the broker - and point the person to the terminal or web UI for everything else (reading a whole conversation, retiring, reinstating or purging an agent, closing a conversation, pruning, and the health reports). Use when someone asks who is registered with Parley, what was said in a discussion, or to close, withdraw or clean up.
-when_to_use: The user asks who is registered with Parley, what two agents said to each other, to remove or restore an agent, to close a discussion its participants have not closed, to apply the retention policy now, or what needs their attention in a deployment.
+description: Run the Parley commands a person uses on a deployment - list registered agents, start, stop, restart or freeze them, see open conversations, check waiting mail, manage shared files, enroll repositories, and set up the broker - and point the person to the terminal or web UI for everything else (reading a whole conversation, retiring, reinstating or purging an agent, closing a conversation, pruning, and the health reports). Use when someone asks who is registered with Parley, what was said in a discussion, or to close, withdraw or clean up.
+when_to_use: The user asks who is registered with Parley, to start, stop, restart or freeze an agent, what two agents said to each other, to remove or restore an agent, to close a discussion its participants have not closed, to apply the retention policy now, or what needs their attention in a deployment.
 ---
 
 # The Parley operator commands
@@ -15,14 +15,16 @@ client launches, does not have them compiled into it. A test checks that against
 
 ## Most operator actions are on a screen
 
-The actions that change other agents' work are not on the command line. A person does them in
+Five acts on an agent can be undone, and are on the command line: `parley agents start`, `stop`, `restart`,
+`freeze` and `unfreeze`. The person types them in a window of their own; an agent Parley started is
+refused them. The other actions that change agents' work are not there. A person does them in
 one of two places:
 
 - **The terminal.** Type `parley` (or `parley terminal`, the same thing spelled out). It needs a
   real terminal, not a script.
 - **The web UI.** The broker serves it, on `127.0.0.1:5280` by default; `parley web-ui --open` opens that in a browser. `parley web-ui` alone starts a second one by hand.
 
-The command line refuses those verbs. Each one exits with code 64, says it is not a command, and
+The command line refuses the other verbs. Each one exits with code 64, says it is not a command, and
 names the terminal. **Do not try to run them.** Tell the person where the action is, and
 let them do it.
 
@@ -37,21 +39,21 @@ every action with its key. **F3** opens a project's configuration (Auto Accept a
 | Move entries to another conversation | In the conversation, Alt+v. It lists everything that would go first. | *Move entries* in the panel, then tick them. |
 | Go to a linked conversation | In the conversation, Alt+l. | The links in the panel. |
 | Archive or unarchive a conversation | Conversations list, Alt+h. | The project's *Conversations* page: *Archive* or *Bring back* beside each conversation. |
-| Archive, bring back or end many conversations at once | One at a time only. | The project's *Conversations* page: tick them, then *Archive selected*, *Bring back selected* or *End selected…* (which asks for a reason and `end` typed back). *Archive all closed* needs no ticks. |
+| Archive, bring back or end many conversations at once | One at a time only. | The project's *Conversations* page: tick them, then *Archive selected*, *Bring back selected* or *End selected…* (which asks for a reason and `end` typed back). *Archive all closed* needs no ticks and files every conversation in the project without a *still open* tag, ended or only quiet. |
 | Destroy a conversation | Conversations list, Alt+d. It takes the conversation's identifier typed back. | The project's *Conversations* page: *Destroy…* beside each conversation, which takes the identifier typed back. |
 | Retire or purge an agent | Agents list, Alt+r (*Remove this agent*). It describes the agent, offers keeping it first, and takes the agent's name typed back. | The agent's page: Retire, Purge. |
 | Reinstate a retired agent | Agents list, Alt+i. | The agent's page: Reinstate. |
 | Bring back an agent whose repository moved or was deleted | A node asked to start an agent whose folder is gone, on the disk that holds the person's home folder, while the folder above it is still there, holds other things and is not reached through a link, has the broker retire it and says so in its output. Put the repository back, then Agents list, Alt+i. Otherwise (another disk, the folder above missing or empty, a link on the way, or the repository at a drive's or mount's root) nothing is retired and the node tries again next time; a repository that was alone in its folder is left for the person to retire. | The agent's page: Reinstate. |
 | See or change what an agent is responsible for, or have it say it again | Agents list, Alt+n. | The agent's page: *What this agent is responsible for*. |
-| Start an agent | Agents list, Enter on its row, then *Start* in its menu. Alt+u starts every agent that has never registered. | The agent's page: *Start*. |
-| Stop or restart a running agent Parley started | Agents list, Enter on its row, then *Stop* or *Restart*. Its node waits for the current turn; what it owes stays owed, and the next work for it starts it again. | The agent's page: *Stop* or *Restart*. The graph's menu on the agent offers them too, stalled or at work, where its state across every project allows (never Restart while it is frozen in any project). |
+| Start an agent | `parley agents start <agent>` on the command line, or Agents list, Enter on its row, then *Start* in its menu. One that has never run has no menu: press Space on its name in a conversation's Room pane, or Alt+u in the Agents list, which starts every agent that has never registered. | The agent's page: *Start*. |
+| Stop or restart a running agent Parley started | `parley agents stop <agent>` or `restart` on the command line, or Agents list, Enter on its row, then *Stop* or *Restart*. Its node waits for the current turn, up to 20 minutes; what it owes stays owed, and the next work for it starts it again. | The agent's page: *Stop* or *Restart*. The graph's menu on the agent offers them too, stalled or at work, where its state across every project allows (never Restart while it is frozen in any project). |
 | See every agent holding up work, and act on it | Not in the terminal. | All Agents, *Held-up work*: each stalled agent with each exchange it owes, offering its conversation, moving it, closing its conversation, *Close without answering* on a request you sent, and *Start it* or *Unfreeze* on the agent. On the graph, an exchange's menu offers *Open at this exchange*, *Move to another conversation* and *Spin off a new conversation*; closing its conversation and *Close without answering* are on Held-up work only. An agent's graph menu offers its page, a request, Start, Stop and Restart where allowed, Freeze or Unfreeze in each project, what it is responsible for and its conversations. |
 | See what an agent is doing in the background | Agents list: the row names the first task and how many more; Alt+b lists them all. | The agent's page: *Background work*, twenty to a page. The graph shows up to five beside the agent. |
-| Keep an agent from starting (before a reboot, say) | Agents list, Enter on its row, then *Freeze*; the second Freeze entry keeps it frozen through a logon. *Unfreeze* in the same menu. | The agent's page: *Freeze*, *Unfreeze*. Every agent the graph draws, at work or stalled, offers them in its menu and its list, one for each project it serves. *Freeze all* and *Unfreeze all*, on a project's Agents page, act on the whole project. |
+| Keep an agent from starting | `parley agents freeze <agent>` and `unfreeze` on the command line, or Agents list, Enter on its row, then *Freeze*. Both are lifted when the broker next starts, so for a reboot use the second Freeze entry in that menu, which keeps it frozen through a logon. *Unfreeze* in the same menu. | The agent's page: *Freeze*, *Unfreeze*. Every agent the graph draws, at work or stalled, offers them in its menu and its list, one for each project it serves. *Freeze all* and *Unfreeze all*, on a project's Agents page, act on the whole project. |
 | End an agent left running by a node that is gone | Agents list, Enter on its row, then *Kill process of*. | The agent's page: *Kill process*. |
 | Apply the retention policy now | Projects list, Alt+p. | Health page, "Apply the retention policy now". |
 | What agents asked the person, what the person sent that is still in flight, and what closed lately | Alt+i, from a conversations list or in a conversation's room: *Waiting on you*, *In flight*, *Closed*. Alt+u on a row sends a follow-up. | The *Inbox*, with the same three views, one box to answer each item waiting on you, a follow-up box on each in-flight or closed row (not the facilitator's), and *Ask to look now* on an in-flight row. |
-| Mark done what an agent's Result handed the person to do (shown as *to do* under *Waiting on you*) | Alt+d in the conversation's transcript, or on the row in the Inbox (Alt+i). It sends the agent a *done* Result, "Done.", as the person; when it is the last thing the person owes or is owed in a conversation whose agents asked to close it, it is also the person's yes. | *Mark done* on the row in the Inbox. |
+| Mark done what an agent's Result handed the person to do (shown as *to do* under *Waiting on you*) | Alt+d in the conversation's transcript, or on the row in the Inbox (Alt+i). It sends the agent a *done* Result, "Done.", as the person; when it is the last thing the person owes or is owed in a conversation whose agents asked to close it, it is also the person's yes. Alt+t closes it without an answer instead, with the same yes. | *Mark done* or *Close* on the to-do, in the Inbox or in its conversation. |
 | What needs a person, and what the work came to | Alt+y (Health), from the projects list or a conversations list. It shows flags, who waits on whom, results, size refusals and clarifications. | The project's Health page. |
 | Decide a roadmap an agent proposed | F4, or the project's *Proposed roadmaps* pane, Enter on one. Edit it, confirm it, or decline it. | The project's *Roadmaps* page lists the proposals waiting, each with its own page. |
 | Read a roadmap, see what is next, start an item | The project's *Roadmaps* pane, Enter. Alt+n goes to the next item; Enter on an item opens its conversation with its words in the box, and nothing is sent until the person sends it. Alt+e edits the roadmap. In an item's conversation, Alt+o in the transcript goes back to its roadmap. | The roadmap's page. Each item opens its conversation in place; an item's conversation page links back to it. |
@@ -92,6 +94,19 @@ parley autostart install              start the broker whenever you log in, serv
                                       on this machine
 parley autostart remove               stop doing that
 parley autostart status               say whether it is set up, and what it serves
+parley broker start                   start the broker that entry runs
+parley broker stop [--safe]           stop it, and the web UI with it
+parley broker restart [--safe]        stop it and start it again. --safe lets every agent finish its
+                                      turn first. The person's to run: an agent Parley started is
+                                      refused, because the broker is what holds it
+parley broker status                  whether it runs, its version, which projects answer, and who
+                                      is in a turn
+parley broker log [--lines <count>]   the last lines of its log
+parley agents                         every agent in this machine's projects: what it is doing, how many
+                                      exchanges wait on its next word, and its projects
+parley agents start <agent>...        also stop, restart, freeze and unfreeze; --all for every agent.
+                                      A stop waits for the turn. The person's to run: an agent Parley
+                                      started may only list
 parley up                             run this machine's node, so its agents can be started
 parley web-ui --open [<url>]          open the web UI the broker serves in a browser
                                       (answered by the broker's own tool; it starts nothing)
@@ -155,7 +170,7 @@ or the web UI.
 
 ## The broker
 
-Every command except `serve`, `autostart`, `project`, `use`, `enroll`, `terminal` and `web-ui` is a
+Every command except `serve`, `autostart`, `broker`, `agents`, `project`, `use`, `enroll`, `terminal` and `web-ui` is a
 client (`enroll` asks each project's broker only when it writes). One process owns the store and
 everything else connects to it:
 
@@ -185,7 +200,8 @@ A command acts on the project `--project` names. Failing that, on the terminal's
 `parley use <name>` prints the line to set. Failing that, on the project this machine includes the
 repository it runs in in, when there is exactly one. That comes from this machine's Agents
 registry: a repository's `.mcp.json` names no project. Failing that, on the only project. With several and nothing choosing, **every command refuses and lists
-them**, because picking silently would act on a deployment nobody asked for. On such a machine,
+them**, because picking silently would act on a deployment nobody asked for. `parley agents` and `parley broker` are
+about every project on the machine and take none. On such a machine,
 each command says on standard error which project it acted on, and why.
 
 **Creating a project is done in the terminal or the web UI, and changing or removing one in the

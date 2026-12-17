@@ -162,10 +162,27 @@ else if (Model.Listing is { } listing)
                             <td class="by">@(file.PlacedBy?.Value ?? "the person")</td>
                             <td class="when">@Parley.Client.Rendering.LocalTime.Write(file.PlacedUtc)</td>
                             <td class="open">
-                                <button type="submit" class="tonal" asp-page-handler="Open"
-                                        asp-route-project="@Model.Project"
-                                        asp-route-file="@file.Name.Value"
-                                        asp-route-inConversation="@file.ConversationId">Open</button>
+                                @* Open shows the file here, in the conversation's viewer, on whatever device this is (feature
+                                   061). Without a script it opens the file's own page or the image in a new tab, so this page
+                                   keeps its place either way. data-open is where the viewer's Open on this computer posts:
+                                   back to this page as it is shown. *@
+                                @{
+                                    var openHere = Url.Page("/Projects/Files", "Open", new { project = Model.Project, conversation = Model.Conversation, pageToken = Model.PageToken, file = file.Name.Value, inConversation = file.ConversationId });
+                                }
+                                @if (Parley.Client.Files.Placements.IsImage(file))
+                                {
+                                    var full = Parley.Web.Pages.Conversations.MediaModel.ImageUrl(Url, Model.Project, file.ConversationId, file, large: !Parley.Client.Files.Placements.ShownInline(file));
+                                    <a class="button tonal" href="@full" target="_blank" rel="noopener" aria-haspopup="dialog"
+                                       data-full="@full" data-name="@file.Name.Value" data-open="@openHere"
+                                       data-caption="@($"{file.Name.Value} · placed by {Parley.Client.Files.Placements.Placer(file)} · {FilesModel.Size(file.SizeBytes)}")">Open</a>
+                                }
+                                else
+                                {
+                                    <a class="button tonal" target="_blank" aria-haspopup="dialog"
+                                       href="@Parley.Web.Pages.Conversations.DocumentModel.Address(Url, Model.Project, file.ConversationId, file)"
+                                       data-body="@Parley.Web.Pages.Conversations.DocumentModel.Address(Url, Model.Project, file.ConversationId, file, "Body")"
+                                       data-open="@openHere">Open</a>
+                                }
                             </td>
                         </tr>
                     }
@@ -228,6 +245,9 @@ else if (Model.Listing is { } listing)
     }
 }
 
+@* The conversation's viewers, which each row's Open shows the file in; outside every form, because they hold forms. *@
+<partial name="/Pages/Conversations/_Viewer.cshtml" />
+
 @section Actions {
     @if (Model.ConfirmingRemoval.Count == 0 && !Model.ConfirmingPrune && Model.Listing is not null)
     {
@@ -263,11 +283,14 @@ else if (Model.Listing is { } listing)
             </details>
         }
         <a class="rail-link" href="/Projects/FileProblems?project=@Uri.EscapeDataString(Model.Project ?? string.Empty)" title="File problems"><span class="icon" aria-hidden="true">warning</span><span class="rail-label">File problems</span></a>
-        <form method="post" asp-page-handler="Folder" class="rail-form">
-            <input type="hidden" name="project" value="@Model.Project" />
-            <input type="hidden" name="conversation" value="@Model.Conversation" />
-            <button type="submit" class="rail-link" title="Open the folder"><span class="icon" aria-hidden="true">description</span><span class="rail-label">Open the folder</span></button>
-        </form>
+        @if (Model.OnThisMachine)
+        {
+            <form method="post" asp-page-handler="Folder" class="rail-form">
+                <input type="hidden" name="project" value="@Model.Project" />
+                <input type="hidden" name="conversation" value="@Model.Conversation" />
+                <button type="submit" class="rail-link" title="Open the folder"><span class="icon" aria-hidden="true">description</span><span class="rail-label">Open the folder</span></button>
+            </form>
+        }
         <form method="post" asp-page-handler="Prune" class="rail-form">
             <input type="hidden" name="project" value="@Model.Project" />
             <button type="submit" class="rail-link danger-link" title="Remove every file…"><span class="icon" aria-hidden="true">close</span><span class="rail-label">Remove every file…</span></button>

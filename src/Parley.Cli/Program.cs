@@ -84,6 +84,32 @@ const string Help = """
       parley autostart status                          say whether it is set up, and what it
                                                        was registered to run
 
+      parley broker start                              start the broker the entry above runs
+      parley broker stop [--safe]                      stop it, and the web UI with it; it still
+                                                       starts when you next log in
+      parley broker restart [--safe]                   stop it and start it again. --safe freezes
+                                                       every agent so no new work starts it, waits
+                                                       for each turn under way to end, then acts; the
+                                                       next start unfreezes them. Ctrl+C while it
+                                                       waits leaves the broker running and unfreezes
+                                                       them at once
+
+      parley broker status                             whether it runs, its version, which projects
+                                                       answer, and who is in a turn
+      parley broker log [--lines <count>]              the last lines of its log, 40 unless you say
+
+      parley agents                                    every agent in this machine's projects, once
+                                                       each: what it is doing, how many exchanges
+                                                       wait on its next word, and its projects
+      parley agents start <agent>...                   start, stop, restart, freeze or unfreeze the
+                    stop <agent>...                    agents named, or with --all in their place,
+                    restart <agent>...                 every one. A name is the role, or role@machine
+                    freeze <agent>...                  where two share it. A stop or a restart waits
+                    unfreeze <agent>...                for the turn under way, up to 20 minutes; a
+                                                       freeze waits however long. A stopped agent
+                                                       starts again when work arrives; a frozen one does not,
+                                                       until you unfreeze it or the broker next starts
+
       parley use [<project>] [--shell <name>]          choose the project this terminal's commands act
                  [--clear]                             on: prints the line that sets PARLEY_PROJECT, or
                                                        with no project says which one is in use and why
@@ -208,7 +234,7 @@ const string Help = """
     list`; --config or PARLEY_CONFIG names a different one, for a test rig or a second account.
     Explicit flags and environment variables still win over a project.
 
-    Every command except `serve`, `autostart`, `project`, `use`, `enroll`, `terminal` and `web-ui` connects to a
+    Every command except `serve`, `autostart`, `broker`, `agents`, `project`, `use`, `enroll`, `terminal` and `web-ui` connects to a
     broker, at --broker or PARLEY_BROKER, and defaults to the local one; `enroll` asks the broker of the project
     it includes a checkout in, and only when it writes. Nothing works until a broker is
     running: `parley autostart install` starts one at every logon, serving every project named.
@@ -293,7 +319,7 @@ if (!forwarding && arguments.Exists(a => a is "--version" or "-v"))
 }
 
 // `files problems --all` is that command's own, so it is left for `parley files` to read, as its other options are.
-var selectAllRepositories = !(arguments.Count > 0 && arguments[0] == "files") && TakeFlag("--all");
+var selectAllRepositories = !(arguments.Count > 0 && arguments[0] == "files") && TakeFlag(AgentsCommand.Everyone);
 var selectNoRepositories = TakeFlag("--none");
 
 // **`enroll --describe` reports what would be configured and changes nothing.** Taken centrally with
@@ -369,6 +395,7 @@ var stray = forwarding
     ? null
     : arguments.Find(a => a.StartsWith('-')
         && !(arguments.Count > 0 && arguments[0] == "files" && FilesCommand.OwnOptions.Contains(a))
+        && !(arguments.Count > 0 && arguments[0] == "broker" && BrokerCommand.OwnOptions.Contains(a))
         && !(arguments.Count > 0 && arguments[0] == "enroll" && EnrollCommand.OwnOptions.Contains(a)));
 
 if (stray is not null)
@@ -421,7 +448,8 @@ if (arguments.Count == 0)
 var verb = arguments[0];
 var rest = arguments.Skip(1).ToArray();
 
-// **The operator operations that are the terminal's.** Held as data rather than
+// **The operator operations that are not a verb here.** Most are the terminal's; the five acts on an agent that can be undone
+// are `parley agents`, which the refusal names. Held as data rather than
 // as a case arm each so that the refusal, the help and the test that holds them read one list --
 // three copies of a set like this agree until one of them is edited.
 //
@@ -597,6 +625,11 @@ if (Moved.Contains(verb, StringComparer.Ordinal))
         $"'{verb}' is not a command here. Reading and changing a deployment happens in the "
         + "terminal, which shows the lists it works on:"
         + $"{Environment.NewLine}{Environment.NewLine}    parley{Environment.NewLine}"
+        + (verb is "start" or "stop" or "restart" or "freeze" or "unfreeze"
+            ? $"{Environment.NewLine}For agents, `parley agents {verb} <agent>` does it from here"
+                + (verb is "freeze" or "unfreeze" ? string.Empty : $", and for the broker, `parley broker {verb}`")
+                + $".{Environment.NewLine}"
+            : string.Empty)
         + $"{Environment.NewLine}The web console does the same, at {WebUiAddress.Loopback} on this machine; "
         + "from another machine, forward its port over SSH.").ConfigureAwait(false);
 
@@ -1227,6 +1260,7 @@ if (verb == "serve" && rest.Length == 0)
             watchProcess: true,
             // The same file the node reads, so an accepted line is written where this machine's adapters look for it.
             registry: Path.GetFullPath(machineCatalogue),
+            running: () => NodeCommand.Hosted(residents),
             cancellationToken: token);
         }).ConfigureAwait(false);
     }
@@ -1362,8 +1396,115 @@ if (verb == "autostart" && rest.Length == 1)
         hidden).ConfigureAwait(false);
 }
 
+// **`broker` starts, stops and restarts the entry `autostart` installed.** It acts on the process, which serves every
+// project, so a project or an address beside it would be accepted and ignored, and is refused.
+if (verb == "broker")
+{
+    // --config too: the entry says which root it serves, so a command aimed at a test rig would have stopped the real one.
+    if (!string.IsNullOrWhiteSpace(projectName) || !string.IsNullOrWhiteSpace(brokerAddress)
+        || !string.IsNullOrWhiteSpace(configPath))
+    {
+        await Console.Error.WriteLineAsync(
+            "`parley broker` acts on the broker this machine's autostart entry runs, and serves what that entry serves. It "
+            + "takes no --project, --broker or --config.")
+            .ConfigureAwait(false);
+
+        return Usage;
+    }
+
+    // Enrolment's, taken above for every verb. Passed over, `broker stop --all` typed for `agents stop --all` ends the broker
+    // as well as the agents, and `--describe` acts where it was asked only to say.
+    if (selectAllRepositories || selectNoRepositories || describeOnly)
+    {
+        await Console.Error.WriteLineAsync(
+            "`parley broker` takes no --all, --none or --describe. `parley agents stop --all` stops every agent and leaves the "
+            + "broker running.").ConfigureAwait(false);
+
+        return Usage;
+    }
+
+    // What the entry serves is read from the entry, never from this shell, which may name another root.
+    var entry = InstalledEntry.Installed();
+    var served = entry?.Manifest is { Length: > 0 } installed ? installed : manifestPath;
+    var plan = AutostartPlan.Describe(served);
+
+    using var givenUp = new CancellationTokenSource();
+
+    // The first Ctrl+C gives up the wait, and the command then unfreezes what it froze; a second ends it as it always does.
+    Console.CancelKeyPress += (_, pressed) =>
+    {
+        pressed.Cancel = !givenUp.IsCancellationRequested;
+        givenUp.Cancel();
+    };
+
+    return await new BrokerCommand(
+            new InstalledBrokerEntry(plan),
+            () => new BrokerDirectory(
+                () => ProjectManifest.TryRead(served, out var projects, out var unread)
+                    ? new ProjectsRead(
+                        entry?.Project is { } only ? [.. projects.Where(p => p.Name.Value == only)] : projects, unread)
+                    : new ProjectsRead([], unread),
+                BrokerDirectory.Connect),
+            plan.LogPath,
+            Console.Out,
+            Console.Error)
+        .RunAsync(
+            rest,
+            !string.IsNullOrEmpty(Environment.GetEnvironmentVariable(LaunchToken.Variable)),
+            givenUp.Token)
+        .ConfigureAwait(false);
+}
+
 var resolvedNodeConfig = ProjectResolution.NodeConfig(
     nodeConfigPath, Environment.GetEnvironmentVariable, manifestPath);
+
+// **`agents` reads and acts across every project**, as a stop and a freeze reach every project an agent is in, so one project
+// beside it would be a promise it does not keep.
+if (verb == "agents")
+{
+    if (!string.IsNullOrWhiteSpace(projectName) || !string.IsNullOrWhiteSpace(brokerAddress))
+    {
+        await Console.Error.WriteLineAsync(
+            "`parley agents` reads every project this machine has, because one process serves every project an agent is in. It "
+            + "takes no --project or --broker.").ConfigureAwait(false);
+
+        return Usage;
+    }
+
+    // Enrolment's, taken above for every verb, and passed over they would act where somebody asked only to be told.
+    if (selectNoRepositories || describeOnly)
+    {
+        await Console.Error.WriteLineAsync(
+            "`parley agents` takes no --none or --describe. `parley agents` by itself lists the agents and changes nothing.")
+            .ConfigureAwait(false);
+
+        return Usage;
+    }
+
+    // Refused rather than passed over: this terminal's other commands reach the broker it names, and an agent of the same
+    // role here would be frozen or stopped in its place.
+    if (Environment.GetEnvironmentVariable(BrokerEndpoint.Variable) is { Length: > 0 })
+    {
+        await Console.Error.WriteLineAsync(
+            $"{BrokerEndpoint.Variable} points this terminal at a broker of its own, and `parley agents` acts on this machine's own projects. "
+            + $"Type it on that broker's machine, or clear {BrokerEndpoint.Variable} to act here.").ConfigureAwait(false);
+
+        return Usage;
+    }
+
+    if (!NodeCatalogue.TryReadFrom(resolvedNodeConfig.Value ?? NodeCatalogue.DefaultFileName, out var startable, out var noRegistry)
+        && noRegistry is { Length: > 0 })
+    {
+        await Console.Error.WriteLineAsync(
+            Inert.Line(noRegistry) + " So an agent that is also in a project on another broker cannot be named here.").ConfigureAwait(false);
+    }
+
+    return await new AgentsCommand(
+            () => BrokerDirectory.FollowingRoot(manifestPath, BrokerDirectory.Connect), startable, Console.Out, Console.Error)
+        .RunAsync(
+            rest, selectAllRepositories, !string.IsNullOrEmpty(Environment.GetEnvironmentVariable(LaunchToken.Variable)))
+        .ConfigureAwait(false);
+}
 
 // **`enroll` needs no project (SPEC.md §4.1.2).** Enrolling puts a checkout in this machine's Agents registry and names
 // no project; `--into` names the one it joins. So it is answered before a project is chosen, and `--project` is refused

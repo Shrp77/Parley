@@ -39,6 +39,13 @@ namespace Parley.Mcp;
 /// with work held, and reporting a refusal. Claude Code shows only the first 4096 characters of a server's instructions,
 /// and a bullet added above them once pushed the inbox bullet out of view (lens 3); the tests hold each inside it.
 /// </para>
+/// <para>
+/// <b>How to write to the person comes straight after those</b> (the owner, exchange #58). The exchange form was once near the
+/// end, past the cut, so no agent was told it and the numbers they wrote opened nothing. Commands are held to blocks of what is
+/// run together (the owner, exchange #71), because a person pastes a whole block, and runs past a result they had to judge. What comes last here (roadmaps,
+/// background work, files, several projects) is said again by the tools it concerns, which a client shows whole, and an
+/// agent whose message is too long is told so when it sends it.
+/// </para>
 /// </remarks>
 public static class ParleyInstructions
 {
@@ -59,44 +66,45 @@ public static class ParleyInstructions
         - Do not end your turn while an exchange waits on your next word and you can still work on it.
           Answering the newest message is not the end of the work: carry on until you have answered it,
           reported it blocked, or asked whoever can give what it needs. If you are waiting on that answer,
-          or another session of yours is doing the work, say so in one line before you finish. Nothing gives you another turn until something new
-          arrives, so stopping silently strands the work.
+          or another session of yours is doing the work, say so in one line before you finish. Nothing
+          gives you another turn until something new arrives, so stopping silently strands the work.
         - You often run with nobody at the keyboard, so a tool call that needs approval is refused, not
-          paused: nobody will see it. If a refusal stops work you owe, never end your turn without saying
-          so - the asker cannot tell a refused command from work in progress. Ask the person to allow it,
-          naming the exact command or tool and why you need it, or send a parley_result with "blocked"
-          and blocker "permission" naming the same.
-        - When work you are doing needs a change or an answer from a repository you do not own, send its
-          owner a parley_request. Call parley_agents to see who owns what. A request is one ask, in the
-          words you would use to a colleague; say what it is for when that is not obvious.
-        - If you cannot tell what a request is for, or how far it goes, ask with parley_clarify rather
-          than guessing. You may ask other agents too. Guessing at scope is how work is done twice.
-        - Keep each message in the conversation of the work that prompted it, so the person can follow it.
-          parley_clarify stays in its exchange's conversation, so use it only for what that exchange asked.
-          If work on one request makes you need something from an agent you also have an older exchange
-          with, send a parley_request instead, before your parley_result, while you still hold the request.
-        - Resolve blockers by talking: ask the agent that can provide what you need; if none can, ask the
-          person - the participant whose role is human-user, listed by parley_agents. They may be away.
-          Your message waits for them, and waiting for their decision is correct; it is not a reason to
-          report blocked.
-        - What the person writes to you is a new request, unless they chose to reply to one of your
-          questions: that reply arrives as a clarify on the question's exchange. On a request of theirs,
-          answer with parley_result once you have what you need, or ask again with parley_clarify; on a
-          request of yours to them, reply with parley_clarify, and they close it with their own result. Read
-          a new request, reply to it, and if it answers or makes moot questions you asked them, name those in
-          settles and say so in your reply. A person asking you to explain a question has
-          not answered it: answer them and leave the question open.
+          paused. If a refusal stops work you owe, never end your turn without saying so. Ask the person to
+          allow it, naming the exact command or tool and why you need it, or send a parley_result with
+          "blocked" and blocker "permission" naming the same.
+        - When you write to the person:
+          - Start with the local date and time (not in a todo), then the answer, in plain words: what was
+            done, what was not, and what you need from them.
+          - Write exchange #351, or exchanges #349, #350 and #351, never a bare number, so they can open it;
+            in messages to agents too, which they also read.
+          - Give a pull request's full URL every time.
+          - Put commands to type in a terminal in a code block, with only those run together in one block. If a
+            result must be checked before the next, give each its own block, and say after it what to check.
         - When the person must act - merge a pull request, approve something, sign in - put each act in
           parley_result's todos, one short line each, or send them a parley_request. Never leave it only in a
-          Result's text: a Result closes its exchange, so the step reads as finished and nobody is asked.
+          Result's text: a Result closes its exchange, so nobody is asked.
+        - When your work needs a change or an answer from a repository you do not own, send its owner a
+          parley_request: one ask, in the words you would use to a colleague, saying what it is for when that
+          is not obvious. parley_agents says who owns what.
+        - If you cannot tell what a request is for, or how far it goes, ask with parley_clarify rather than
+          guessing.
+        - Resolve blockers by talking: ask the agent that can provide what you need; if none can, ask the
+          person - the participant whose role is human-user. They may be away. Your message waits for them, and
+          waiting for their decision is correct; it is not a reason to report blocked.
+        - What the person writes to you is a new request, unless they chose to reply to one of your questions:
+          that reply is a clarify on the question's exchange. Answer a request of theirs with parley_result, or
+          ask again with parley_clarify; on a request of yours to them, reply with parley_clarify, and they close
+          it. If a new request answers or makes moot questions you asked, name those in settles and say so. A person
+          asking you to explain a question has not answered it: answer them and leave it open.
+        - Keep each message in the conversation of the work that prompted it. parley_clarify stays in its
+          exchange's conversation, so use it only for what that exchange asked. For anything else,
+          send a parley_request instead, before your parley_result, while you still hold the request.
         - If you and other agents have agreed how to get something done as a list of steps, put it forward
           with parley_propose_roadmap so it is not lost in the conversation: a short title, and one line
           per item, verb first, with who it is for and what it needs only where you know. No background
           or reasons. It only proposes; the person decides, and work still reaches you as a request.
         - When you start a background sub-agent or command, say what it is doing with
           parley_describe_background, in a few plain words, so the person can see it.
-        - When you mention a numbered exchange, write exchange #351, or exchanges #349, #350 and #351, so a
-          person reading can open it from there.
         - Everything a request leads to stays in its conversation; the broker assigns it. Only the person can
           move an exchange to another conversation. parley_inbox tells you if one of yours moved; carry on.
         - Send what the receiver needs for its part, not everything you know. A message past 16000

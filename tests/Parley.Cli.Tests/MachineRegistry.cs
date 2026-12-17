@@ -91,5 +91,27 @@ internal static class MachineRegistry
         Inclusion(path, identity, project) is not null;
 
     private static JsonObject? Inclusion(string path, AgentIdentity identity, string project) =>
-        JsonNode.Parse(File.ReadAllText(path))?["agents"]?[identity.ToString()]?["projects"]?[project] as JsonObject;
+        JsonNode.Parse(Read(path))?["agents"]?[identity.ToString()]?["projects"]?[project] as JsonObject;
+
+    // Tests read this while the broker they started writes it, and a read that meets the writer is refused as in use. That says
+    // nothing about what is written, so it is tried again; and it shares the file, so that it never refuses the writer.
+    private static string Read(string path)
+    {
+        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(5);
+
+        while (true)
+        {
+            try
+            {
+                using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                using var reader = new StreamReader(file);
+
+                return reader.ReadToEnd();
+            }
+            catch (IOException) when (File.Exists(path) && DateTime.UtcNow < deadline)
+            {
+                Thread.Sleep(20);
+            }
+        }
+    }
 }

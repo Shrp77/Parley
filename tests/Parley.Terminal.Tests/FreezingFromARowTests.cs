@@ -50,11 +50,10 @@ public sealed class FreezingFromARowTests
     [Theory]
     [InlineData("billing@test", false, Standing.Frozen)]
     [InlineData("billing@test", true, Standing.FrozenKept)]
-    [InlineData("orders@test", false, Standing.Freezing)]
-    public async Task A_frozen_agent_is_offered_unfreeze_and_neither_freeze_in_each_of_the_three_ways_it_reads(
+    public async Task A_frozen_agent_is_offered_unfreeze_and_neither_freeze_in_each_way_it_reads_at_rest(
         string agent, bool kept, string standing)
     {
-        // The fixture's first agent has registered, so it reads as still stopping; its second never has, so it reads as stopped.
+        // Nothing is attached, so it reads as stopped; AFrozenRowOffersNeitherStopNorRestartTests has one still finishing its turn.
         await using var seated = await OnAgentsAsync();
 
         Assert.True((await seated.Operators.FreezeAsync(Parley.Core.AgentName.Create(agent), kept, Ct)).Changed);

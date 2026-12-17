@@ -104,7 +104,7 @@ left running is started for it once that process ends, unless you freeze or kill
 ## Stopping, freezing and background work
 
 You can **stop** or **restart** an agent a node started. Its node lets the current turn finish
-first, but not background work: anything the agent started in the background ends with its process,
+first, for up to 20 minutes, but not background work: anything the agent started in the background ends with its process,
 at once if no turn is running. What the agent owes stays owed, so the next work for it starts it again, unless you froze it.
 
 To keep an agent stopped, **freeze** it. Nothing starts a frozen agent until you unfreeze it, or
@@ -124,7 +124,7 @@ An agent has fourteen tools. There is no tool for saying who it is.
 |---|---|
 | `parley_request` | Ask another agent to do work, or for information |
 | `parley_clarify` | Ask the requester a question, or answer one |
-| `parley_result` | Report what the request came to, and close the exchange. Anything the person must do is listed in `todos`, and each waits on them until they mark it done |
+| `parley_result` | Report what the request came to, and close the exchange. Anything the person must do is listed in `todos`, and each waits on them until they mark it done, close it or answer it |
 | `parley_inbox` | Collect what is waiting, work you owe first |
 | `parley_agents` | List the agents, what each owns, and whether it is running |
 | `parley_read_exchange` | Read an exchange of the project by its number, as a record of the past |

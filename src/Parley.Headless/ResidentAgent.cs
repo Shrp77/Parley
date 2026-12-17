@@ -98,8 +98,12 @@ public sealed class ResidentAgent : IAsyncDisposable
     private int _owed;
     private TaskCompletionSource _owedChanged = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private long _results;
-    private long _resultsAtLastPrompt;
+    private long _resultsAtLastPrompt = -1;
+    private long _prompts;
     private long _lines;
+
+    // Whether the runner has said that it began a turn since its last result, under _ownLock.
+    private bool _begunSinceResult;
     private bool _outputEnded;
 
     // What the runner last said on its own account, both read and written only on the pump: the error on the turn's latest
@@ -144,7 +148,78 @@ public sealed class ResidentAgent : IAsyncDisposable
         }
     }
 
-    /// <summary>Waits until the agent gives a result after <paramref name="seen"/>, or its process ends.</summary>
+    private long PromptsGiven
+    {
+        get
+        {
+            lock (_ownLock)
+            {
+                return _prompts;
+            }
+        }
+    }
+
+    /// <summary>How long an agent that gave a result, with a reply still owed, is given to say that it began the next turn.</summary>
+    private static readonly TimeSpan Breath = TimeSpan.FromSeconds(5);
+
+    /// <summary>Waits until the agent has finished with a given turn that ran out of time, or its process ends.</summary>
+    /// <param name="late">How the turn came out: timed out.</param>
+    /// <param name="cancellationToken">Stops waiting.</param>
+    /// <returns>A task that completes when the agent is in no turn, has been given another prompt, or is gone.</returns>
+    /// <remarks>
+    /// <para>
+    /// <b>Asked of the agent, and not counted in results</b>, because the next result need not be this turn's: one queued behind another, or
+    /// given while the agent was in a turn of its own, took that turn's result for its own end, and read as idle while the agent worked on it.
+    /// </para>
+    /// <para>
+    /// A prompt the runner folded into a turn of its own is never answered by itself, and one it queued begins a turn a moment after that
+    /// result. The two look alike until the runner says it began, so a reply still owed is given <see cref="Breath"/>. A later prompt is
+    /// written only once this one is accounted for, so it ends the wait too.
+    /// </para>
+    /// </remarks>
+    public async Task GivenTurnSettledAsync(TurnOutcome late, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(late);
+
+        var rested = false;
+
+        while (true)
+        {
+            Task changed;
+            bool working;
+
+            lock (_ownLock)
+            {
+                working = RunnerInATurn;
+
+                if (_outputEnded || _prompts > late.Prompts || (!working && (_owed == 0 || rested)))
+                {
+                    return;
+                }
+
+                changed = _owedChanged.Task;
+            }
+
+            rested = false;
+
+            if (working)
+            {
+                await changed.WaitAsync(cancellationToken).ConfigureAwait(false);
+                continue;
+            }
+
+            try
+            {
+                await changed.WaitAsync(Breath, cancellationToken).ConfigureAwait(false);
+            }
+            catch (TimeoutException)
+            {
+                rested = true;
+            }
+        }
+    }
+
+    /// <summary>Waits until the agent gives a result after <paramref name="seen"/>, or its process ends: the end of a turn of its own.</summary>
     /// <param name="seen">How many results it had given, from <see cref="ResultsGiven"/>, before the turn began.</param>
     /// <param name="cancellationToken">Stops waiting.</param>
     /// <returns>A task that completes when the agent has finished something since, or is gone.</returns>
@@ -251,6 +326,27 @@ public sealed class ResidentAgent : IAsyncDisposable
     {
         get => _startAskedWhileStopping;
         set => _startAskedWhileStopping = value;
+    }
+
+    /// <summary>Gets whether the agent is in a turn, whoever began it, one that is no longer waited for included.</summary>
+    /// <remarks>
+    /// What ending the process now would cut off. A turn that ran past its time, or whose project this node has left, holds the
+    /// agent no more and is still the agent at work, so the lock alone does not say it.
+    /// </remarks>
+    public bool IsAtWork
+    {
+        get
+        {
+            if (!IsAlive)
+            {
+                return false;
+            }
+
+            lock (_ownLock)
+            {
+                return _turnLock.CurrentCount == 0 || RunnerInATurn;
+            }
+        }
     }
 
     /// <summary>Gets whether the agent's process is still running.</summary>
@@ -441,7 +537,7 @@ public sealed class ResidentAgent : IAsyncDisposable
                     return new TurnOutcome(
                         Completed: false, IsError: false, StopReason: null,
                         _clock.GetElapsedTime(started), CostUsd: 0, ModelTurns: 0,
-                        PermissionDenials: 0, TimedOut: true, ProcessDied: false);
+                        PermissionDenials: 0, TimedOut: true, ProcessDied: false) { Prompts = PromptsGiven };
             }
 
             var message = new JsonObject
@@ -464,6 +560,7 @@ public sealed class ResidentAgent : IAsyncDisposable
             // From here the next reply that is not the agent's own business is this turn's: replies owed to nobody were
             // drained above, before anything was said.
             var reply = new TaskCompletionSource<RunnerEvent?>(TaskCreationOptions.RunContinuationsAsynchronously);
+            long prompt;
 
             lock (_ownLock)
             {
@@ -472,6 +569,7 @@ public sealed class ResidentAgent : IAsyncDisposable
                     return Died(started);
                 }
 
+                prompt = ++_prompts;
                 _reply = reply;
                 _givenAnswered = false;
                 _resultsAtLastPrompt = _results;
@@ -534,7 +632,7 @@ public sealed class ResidentAgent : IAsyncDisposable
                 return new TurnOutcome(
                     Completed: false, IsError: false, StopReason: null,
                     _clock.GetElapsedTime(started), CostUsd: 0, ModelTurns: 0,
-                    PermissionDenials: 0, TimedOut: true, ProcessDied: false);
+                    PermissionDenials: 0, TimedOut: true, ProcessDied: false) { Prompts = prompt };
             }
             catch (OperationCanceledException)
             {
@@ -698,9 +796,14 @@ public sealed class ResidentAgent : IAsyncDisposable
     /// <summary>Waits until no turn is in progress, then tells the agent to quit, whatever that turn showed.</summary>
     /// <param name="grace">How long to allow it to exit once told, before killing it.</param>
     /// <param name="cancellationToken">Cancels the wait for the turn, which leaves the agent running.</param>
+    /// <param name="letFinish">
+    /// Asked about once a second while the agent works on past the time its turn was given: whether to go on waiting. Left out,
+    /// such a turn is not waited for.
+    /// </param>
     /// <returns><see langword="true"/> if it exited on its own.</returns>
-    public Task<bool> ShutdownWhenIdleAsync(TimeSpan grace, CancellationToken cancellationToken = default) =>
-        ShutdownWhenIdleAsync(grace, static () => true, cancellationToken);
+    public Task<bool> ShutdownWhenIdleAsync(
+        TimeSpan grace, CancellationToken cancellationToken = default, Func<bool>? letFinish = null) =>
+        ShutdownWhenIdleAsync(grace, static () => true, cancellationToken, letFinish);
 
     /// <summary>
     /// Waits until no turn is in progress, then tells the agent to quit while still holding the turn, so none can begin
@@ -712,13 +815,21 @@ public sealed class ResidentAgent : IAsyncDisposable
     /// waits for a turn.
     /// </param>
     /// <param name="cancellationToken">Cancels the wait for the turn, which leaves the agent running.</param>
+    /// <param name="letFinish">
+    /// Asked about once a second while the agent works on past the time its turn was given: whether to go on waiting. Left out,
+    /// such a turn is not waited for.
+    /// </param>
     /// <returns><see langword="true"/> if it exited on its own; false if it was killed or left running.</returns>
     /// <remarks>
     /// <para>
     /// <b>The opposite choice to <see cref="ShutdownAsync"/>, and for the opposite reason.</b> That method refuses to
     /// wait on a turn, because stopping a fleet must not be held up by one wedged agent. A person's stop or restart is not
-    /// a fleet stopping: it is one agent, and doing it mid-turn would discard the work in flight. So this waits, for as
-    /// long as the turn takes; an agent that is never idle is never stopped this way, and the person is told it waits.
+    /// a fleet stopping: it is one agent, and doing it mid-turn would discard the work in flight. So this waits for the turn.
+    /// </para>
+    /// <para>
+    /// <b>A turn past its time lets go of the agent while the agent works on</b>, so the lock does not say that it is over. A
+    /// person's stop goes ahead then, because it is their one way to end an agent that is stuck (SPEC.md §11.1). A freeze says
+    /// nothing of the kind and is asked of every agent at once, so it goes on waiting.
     /// </para>
     /// <para>
     /// <b>The turn is held across the stop.</b> Waiting for the lock and then releasing it before stopping would leave a
@@ -728,7 +839,7 @@ public sealed class ResidentAgent : IAsyncDisposable
     /// </para>
     /// </remarks>
     public async Task<bool> ShutdownWhenIdleAsync(
-        TimeSpan grace, Func<bool> stillWanted, CancellationToken cancellationToken = default)
+        TimeSpan grace, Func<bool> stillWanted, CancellationToken cancellationToken = default, Func<bool>? letFinish = null)
     {
         ArgumentNullException.ThrowIfNull(stillWanted);
 
@@ -736,11 +847,41 @@ public sealed class ResidentAgent : IAsyncDisposable
 
         try
         {
+            // A dead one is not waited for, though something it started may hold its output open.
+            while (letFinish?.Invoke() == true && IsAlive && IsRunnerInATurn(out var changed))
+            {
+                _ = await Task.WhenAny(changed, Task.Delay(TimeSpan.FromSeconds(1), cancellationToken)).ConfigureAwait(false);
+                cancellationToken.ThrowIfCancellationRequested();
+            }
+
             return stillWanted() && await ShutdownAsync(grace, CancellationToken.None).ConfigureAwait(false);
         }
         finally
         {
-            _turnLock.Release();
+            lock (_ownLock)
+            {
+                // An init read meanwhile was no given turn's: the next one must not take that turn's result for its reply (Pair).
+                _initWhileHeld = false;
+                _turnLock.Release();
+            }
+        }
+    }
+
+    // Whether the runner is in a turn, by what it was given and what it has said since its last result: a prompt, or word that
+    // it began a turn (its first init announces the runner, not a turn). Never by which turn here waits for it, or stopped
+    // waiting: a turn gives up in several ways, and a prompt folded into the agent's own turn never gets a result of its own
+    // (Pair). Read under _ownLock.
+    private bool RunnerInATurn =>
+        !_outputEnded && (_results == _resultsAtLastPrompt || (_answeredOnce && _begunSinceResult));
+
+    // The same, and what completes when it gives a result or ends.
+    private bool IsRunnerInATurn(out Task changed)
+    {
+        lock (_ownLock)
+        {
+            changed = _owedChanged.Task;
+
+            return RunnerInATurn;
         }
     }
 
@@ -878,6 +1019,11 @@ public sealed class ResidentAgent : IAsyncDisposable
         {
             _runnerError = null;
 
+            lock (_ownLock)
+            {
+                _begunSinceResult = true;
+            }
+
             if (_answeredOnce)
             {
                 BeginOwnTurn();
@@ -966,6 +1112,7 @@ public sealed class ResidentAgent : IAsyncDisposable
         lock (_ownLock)
         {
             _results++;
+            _begunSinceResult = false;
 
             // Whoever waits for the agent to finish a turn that ran out of time is woken by every result (TurnSettledAsync).
             OwedChanged();
@@ -1091,7 +1238,7 @@ public sealed class ResidentAgent : IAsyncDisposable
                 // its result comes or its process ends, never at the patience (TurnSettledAsync's remarks).
                 // Not on this turn's own ending, which nothing completes once the agent is let go and another turn holds it: on
                 // the next result the agent gives, whichever turn it ends, or its process's end.
-                _ = EndWhenSettledAsync(seen, began, outcome);
+                _ = EndWhenSettledAsync(seen, started, began, outcome);
 
                 return;
             }
@@ -1133,14 +1280,17 @@ public sealed class ResidentAgent : IAsyncDisposable
 
     /// <summary>Says a turn of the agent's own that ran past the patience has ended, once the agent has finished.</summary>
     /// <param name="seen">The results it had given when the turn began.</param>
+    /// <param name="started">When it began, on the clock turns are measured against.</param>
     /// <param name="began">When the turn began, which pairs the end with its start.</param>
-    /// <param name="outcome">How it is reported: timed out.</param>
+    /// <param name="outcome">How it is reported: timed out, with how long it really ran and not how long it was waited for.</param>
     /// <returns>A task that completes when the end has been queued.</returns>
-    private async Task EndWhenSettledAsync(long seen, DateTimeOffset began, TurnOutcome outcome)
+    private async Task EndWhenSettledAsync(long seen, long started, DateTimeOffset began, TurnOutcome outcome)
     {
         await TurnSettledAsync(seen).ConfigureAwait(false);
 
-        Notify(w => w.TurnEnded(began, outcome));
+        var ran = outcome with { Elapsed = _clock.GetElapsedTime(started) };
+
+        Notify(w => w.TurnEnded(began, ran));
     }
 
     /// <summary>Queues one call to whoever watches, so calls are made in order and never on the pump.</summary>

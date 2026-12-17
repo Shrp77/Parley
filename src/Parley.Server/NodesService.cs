@@ -123,7 +123,7 @@ public sealed class NodesService : Wire.Nodes.NodesBase
 
             case Wire.TurnReport.PhaseOneofCase.Ended
                 when Timestamp(request.Ended.StartedUtc) is { } began
-                    && request.Ended.ElapsedMs is >= 0 and <= LongestTurnMs:
+                    && request.Ended.ElapsedMs >= 0:
                 var ended = request.Ended;
 
                 _ = await _runtime.TurnEndedAsync(
@@ -131,7 +131,7 @@ public sealed class NodesService : Wire.Nodes.NodesBase
                     agent,
                     new EndedTurn(
                         began,
-                        TimeSpan.FromMilliseconds(ended.ElapsedMs),
+                        TimeSpan.FromMilliseconds(Math.Min(ended.ElapsedMs, MostMs)),
                         ended.Clean,
                         ended.TimedOut,
                         ended.ProcessDied,
@@ -175,14 +175,13 @@ public sealed class NodesService : Wire.Nodes.NodesBase
         return new Wire.Empty();
     }
 
-    /// <summary>The longest turn a report may claim: a day.</summary>
+    /// <summary>The longest length read off a report: ten years.</summary>
     /// <remarks>
-    /// A node gives up on a turn after twenty minutes, so a day is not a limit any real turn meets. What it stops is a
-    /// length that put a turn's end past the calendar, which made every later registry and flags read throw — one report
-    /// breaking both for the whole broker. A report beyond it is ignored like any other that
-    /// does not check out.
+    /// Only so that every number a node can send is a length of time: what is believed is the runtime's to say
+    /// (<see cref="BrokerRuntime.TurnEndedAsync"/>). A length that put a turn's end past the calendar once made every later registry and flags
+    /// read throw, so one report broke both for the whole broker.
     /// </remarks>
-    internal const long LongestTurnMs = 24L * 60 * 60 * 1000;
+    private const long MostMs = 10L * 365 * 24 * 60 * 60 * 1000;
 
     /// <summary>Reads a time from the wire, or null when it is not one.</summary>
     /// <param name="value">RFC 3339, in UTC.</param>
@@ -473,13 +472,14 @@ public sealed class JoinedNode : IAsyncDisposable
     /// <param name="identity">Its identity when the broker knows one, so the node can find the checkout by it.</param>
     /// <param name="restart">Whether to start it again once it has stopped.</param>
     /// <param name="because">Why, for the operator's benefit.</param>
+    /// <param name="freeze">Whether it is for a freeze, which waits for the turn however long it runs.</param>
     /// <returns><see langword="true"/> if the command was queued.</returns>
     /// <remarks>
     /// <b>The node decides when, because only the node knows whether a turn is in progress.</b> The broker has no turn
-    /// state and must not grow one; the node waits for the turn lock before stopping anything, and a turn is bounded by
-    /// the node's patience. Only for a role the node said it can launch: a node cannot stop what it did not start.
+    /// state and must not grow one; the node waits for the turn lock before stopping anything, for no longer than
+    /// its patience with a turn unless it is for a freeze. Only for a role the node said it can launch: a node cannot stop what it did not start.
     /// </remarks>
-    internal bool RequestStop(AgentName agent, AgentIdentity identity, bool restart, string because)
+    internal bool RequestStop(AgentName agent, AgentIdentity identity, bool restart, string because, bool freeze)
     {
         if (!Can(agent, identity))
         {
@@ -490,7 +490,7 @@ public sealed class JoinedNode : IAsyncDisposable
         {
             Stop = new Wire.StopAgent
             {
-                Agent = agent.Value, Because = because, Identity = IdentityText(identity), Restart = restart,
+                Agent = agent.Value, Because = because, Identity = IdentityText(identity), Restart = restart, Freeze = freeze,
             }
         });
     }

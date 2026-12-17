@@ -23,18 +23,27 @@ public sealed class BrokerClient(Wire.Operators.OperatorsClient operators) : IPa
     private readonly Wire.Operators.OperatorsClient _operators = operators
         ?? throw new ArgumentNullException(nameof(operators));
 
+    /// <summary>Gets which run of the broker last answered <see cref="RegistryAsync"/> here, or empty before it has been asked.</summary>
+    public string RegistryRun { get; private set; } = string.Empty;
+
     /// <inheritdoc/>
     public async Task<BrokerIdentity> ImplementsAsync(CancellationToken cancellationToken = default)
     {
         var said = await _operators.ImplementsAsync(new Wire.Empty(), cancellationToken: cancellationToken);
 
-        return new BrokerIdentity(said.ProtocolVersion, said.BrokerVersion, [.. said.StoreProblems]);
+        return new BrokerIdentity(
+            said.ProtocolVersion,
+            said.BrokerVersion,
+            [.. said.StoreProblems],
+            [.. said.Hosted.Select(agent => new HostedAgent(Named(agent.Name), agent.Working, agent.BackgroundTasks))]);
     }
 
     /// <inheritdoc/>
     public async Task<IReadOnlyList<AgentRecord>> RegistryAsync(CancellationToken cancellationToken = default)
     {
         var reply = await _operators.DescribeRegistryAsync(new Wire.Empty(), cancellationToken: cancellationToken);
+
+        RegistryRun = reply.BrokerRun;
 
         return [.. reply.Rows.Select(row => new AgentRecord(
             Named(row.Name),
@@ -150,10 +159,24 @@ public sealed class BrokerClient(Wire.Operators.OperatorsClient operators) : IPa
     }
 
     /// <inheritdoc/>
-    public async Task<bool> StartAsync(AgentName agent, string because, CancellationToken cancellationToken = default)
+    public Task<bool> StartAsync(AgentName agent, string because, CancellationToken cancellationToken = default) =>
+        StartAsync(agent, because, string.Empty, cancellationToken);
+
+    /// <summary>Starts an agent, only if the broker is still the run whose registry said it was not running.</summary>
+    /// <param name="agent">Whom.</param>
+    /// <param name="because">Why, for whoever reads the node's log.</param>
+    /// <param name="readFrom">The <see cref="RegistryRun"/> acted on, or empty to ask whichever run answers.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>Whether a node was asked.</returns>
+    /// <remarks>
+    /// A call can wait out a broker's restart and reach the next one, where an agent that outlived the last has not attached yet
+    /// and would be started a second time (SPEC.md §11.7).
+    /// </remarks>
+    public async Task<bool> StartAsync(
+        AgentName agent, string because, string readFrom, CancellationToken cancellationToken = default)
     {
         var reply = await _operators.StartAsync(
-            new Wire.StartRequest { Agent = agent.Value, Because = because ?? string.Empty },
+            new Wire.StartRequest { Agent = agent.Value, Because = because ?? string.Empty, BrokerRun = readFrom ?? string.Empty },
             cancellationToken: cancellationToken);
 
         return reply.Changed;

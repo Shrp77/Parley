@@ -350,8 +350,12 @@
                                             <text>, in <a href="/Conversations/Detail?project=@Uri.EscapeDataString(projectName)&amp;id=@Uri.EscapeDataString(origin)">its conversation</a></text>
                                         }.</span>
                                     </p>
-                                    <button type="submit"><span class="icon" aria-hidden="true">check</span> Mark done</button>
-                                    <p class="composer-note">Sends “@ResultTodos.DoneWords” to @item.Message.From.Role under your name, and closes it. @ResultTodos.AgreesToClose</p>
+                                    @* Close beside it (exchange #251): one press, no words, through close_request. *@
+                                    <div class="todo-buttons">
+                                        <button type="submit"><span class="icon" aria-hidden="true">check</span> Mark done</button>
+                                        <button type="submit" class="quiet close-todo" asp-page-handler="CloseTodo" asp-all-route-data="Model.FilterRoute"><svg class="svgi" viewBox="0 -960 960 960" width="18" height="18" aria-hidden="true" focusable="false"><path fill="currentColor" d="@Parley.Web.TodoIcons.Closed" /></svg> Close</button>
+                                    </div>
+                                    <p class="composer-note"><b>Mark done</b> sends “@ResultTodos.DoneWords” to @item.Message.From.Role under your name, and closes it. <b>Close</b> closes it without an answer, and @item.Message.From.Role is told it was closed. @ResultTodos.AgreesToClose</p>
                                 </form>
                                 <p class="todo-or">Or answer in words</p>
                             }
@@ -433,7 +437,7 @@
                                         }
                                     </div>
                                     @* Said when a send did not go, in the console's words; the words stay in the box (owner, exchange 139). *@
-                                    <p class="ob-status ob-failed" role="status" data-not-sent hidden><svg class="svgi" viewBox="0 -960 960 960" width="20" height="20" aria-hidden="true" focusable="false"><path fill="currentColor" d="@FileIcons.NotSent" /></svg><span><strong>Not sent:</strong> <span data-why></span> Your words are still here; send again when you are ready.</span></p>
+                                    <p class="ob-status ob-failed" role="status" data-not-sent hidden><svg class="svgi" viewBox="0 -960 960 960" width="20" height="20" aria-hidden="true" focusable="false"><path fill="currentColor" d="@FileIcons.NotSent" /></svg><span><strong data-not-sent-label>Not sent:</strong> <span data-why></span> Your words are still here<span data-again>; send again when you are ready</span>.</span></p>
                                     <ul class="ob-explain">
                                         @if (item.OwesReply)
                                         {
@@ -554,7 +558,8 @@
                 }
             }
 
-            function unlock(why) {
+            // uncertain: it may have gone, so it is neither said not to have nor offered to send again before looking.
+            function unlock(why, uncertain) {
                 busy = false;
                 // Nothing reloads after a send that did not go, so the place kept when it was pressed is not taken back later.
                 if (window.parleyInboxForgetPlace) { window.parleyInboxForgetPlace(); }
@@ -569,6 +574,8 @@
                 if (sending) { sending.hidden = true; }
                 if (explain) { explain.hidden = false; }
                 if (notSent) {
+                    notSent.querySelector("[data-not-sent-label]").textContent = uncertain ? "May not have been sent:" : "Not sent:";
+                    notSent.querySelector("[data-again]").hidden = !!uncertain;
                     notSent.querySelector("[data-why]").textContent = why;
                     notSent.hidden = false;
                 }
@@ -605,10 +612,8 @@
                     if (by.name) { data.append(by.name, by.value); }
                 }
 
-                fetch(by.formAction || form.action, { method: "POST", body: data, credentials: "same-origin", cache: "no-store" })
+                window.parleyPost(by.formAction || form.action, data)
                     .then(function (reply) {
-                        if (!reply.ok) { throw new Error(String(reply.status)); }
-
                         if (reply.headers.get("@InboxModel.SentHeader") === "1") {
                             if (window.parleyDraftSent && box) { window.parleyDraftSent(box.getAttribute("data-draft")); }
                             if (window.parleyInboxKeepPlace) { window.parleyInboxKeepPlace(form); }
@@ -620,7 +625,14 @@
                         try { said = decodeURIComponent(reply.headers.get("@InboxModel.OutcomeHeader") || ""); } catch (x) { }
                         unlock(said || "the console did not say why.");
                     })
-                    .catch(function () { unlock("this page could not reach the console."); });
+                    .catch(function (failure) {
+                        unlock(!failure.status
+                            ? "this page could not reach the console."
+                            : failure.status < 500
+                                ? "the console refused this page (" + failure.status + "). Copy your words, reload the page and send them again."
+                                : "the console failed while it took this (" + failure.status + "), so it may have gone. Reload the page to see before you send again.",
+                            failure.status >= 500);
+                    });
             });
 
             if (!close || !menu || !select) { return; }

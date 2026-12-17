@@ -779,7 +779,7 @@ public sealed class AnAgentsActsAreDecidedAcrossProjectsTests
 
         var fragment = WebUtility.HtmlDecode(await client.GetStringAsync(new Uri("/Graph?agent=orders%40pc", UriKind.Relative), Ct));
 
-        Assert.Contains("Nothing is being worked on right now in what is chosen, and no agent there owes work.", fragment, StringComparison.Ordinal);
+        Assert.Contains("In this filter, nothing is being worked on and no agent owes work.", fragment, StringComparison.Ordinal);
         Assert.Contains("No agent is working in what is chosen, and none owes work there.", fragment, StringComparison.Ordinal);
         Assert.DoesNotContain("No agent is working, and none owes work.", fragment, StringComparison.Ordinal);
     }
@@ -936,7 +936,7 @@ public sealed class AnAgentsActsAreDecidedAcrossProjectsTests
 
         Assert.Contains("Project: warehouse", fragment, StringComparison.Ordinal);
         Assert.DoesNotContain("data-pg-node=\"a:orders@pc\"", fragment, StringComparison.Ordinal);
-        Assert.Contains("In what could be read, nothing is being worked on right now in what is chosen", fragment, StringComparison.Ordinal);
+        Assert.Contains("In this filter, in what could be read, nothing is being worked on", fragment, StringComparison.Ordinal);
         Assert.Contains("could not be listed and was not read.", fragment, StringComparison.Ordinal);
     }
 

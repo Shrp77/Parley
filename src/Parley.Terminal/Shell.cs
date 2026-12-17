@@ -724,6 +724,9 @@ internal sealed partial class Shell : Window
     private SortBy _sort = SortBy.Activity;
     private bool _showArchived;
     private int _archivedOmitted;
+
+    /// <summary>What is known of the work open in the archived conversations not shown; kept, like the count, when a read fails.</summary>
+    private ArchivedWork? _archivedWork = new(0, CountedAll: true);
     private readonly Lock _chain = new();
 
     /// <summary>Guards the view tree, which two threads can reach.</summary>
@@ -4050,7 +4053,14 @@ internal sealed partial class Shell : Window
                 await new BrokerClient(_directory.ClientFor(project)).RegistryAsync(cancellationToken).ConfigureAwait(false))
                 .ConfigureAwait(false);
 
-            if (registry.Value is not { } agents || Current?.Name != project.Name)
+            if (registry.Value is not { } own)
+            {
+                return;
+            }
+
+            var agents = await TurnsElsewhere.AddAsync(_directory, project, own, cancellationToken).ConfigureAwait(false);
+
+            if (Current?.Name != project.Name)
             {
                 return;
             }
@@ -4694,11 +4704,21 @@ internal sealed partial class Shell : Window
         var registry = await BrokerDirectory.ReadAsync(async () =>
             await client.RegistryAsync(cancellationToken).ConfigureAwait(false)).ConfigureAwait(false);
 
+        var listed = registry.Value is { } own
+            ? await TurnsElsewhere.AddAsync(_directory, project, own, cancellationToken).ConfigureAwait(false)
+            : null;
+
         var conversations = await BrokerDirectory.ReadAsync(async () =>
             await client.ConversationsAsync(
                 includeArchived: _showArchived, cancellationToken: cancellationToken)
                 .ConfigureAwait(false))
             .ConfigureAwait(false);
+
+        // Work two agents start in an archived conversation reaches nobody's Inbox but theirs, so the line that counts
+        // the archived ones says how many hold work, counted as the web console counts it.
+        var archivedWork = conversations.Value is { ArchivedOmitted: > 0 } hiding && !_showArchived
+            ? await ArchivedWork.CountAsync(client, null, hiding.ArchivedOmitted, cancellationToken).ConfigureAwait(false)
+            : new ArchivedWork(0, CountedAll: true);
 
         // Who merges this project's roadmap checks, marked on its row (SPEC.md §5.7); unread, nobody is marked.
         var coordinator = await BrokerDirectory.ReadAsync(async () =>
@@ -4761,17 +4781,19 @@ internal sealed partial class Shell : Window
         if (conversations.Value is { } page)
         {
             _archivedOmitted = page.ArchivedOmitted;
+            _archivedWork = archivedWork;
         }
 
         Agents.Coordinator = coordinator.Value;
-        Agents.Show(registry.Value, Catalogue(), registry.Problem, project.Name.Value);
+        Agents.Show(listed, Catalogue(), registry.Problem, project.Name.Value);
         Conversations.Show(
             Ordered(conversations.Value?.Items)?.Where(c => ConversationsOf is not { } only || c.Participants.Contains(only))
                 .ToList(),
             conversations.Problem,
             _archivedOmitted,
             _showArchived,
-            ConversationsOf);
+            ConversationsOf,
+            _archivedWork);
 
         // **A project read never clears a conversation that is open.** Enter and Escape start this read off the work
         // queue, so on a slow broker it can land after the person has opened a conversation; clearing then left the
@@ -5168,7 +5190,7 @@ internal sealed partial class Shell : Window
                 : Inbox.DefaultDays;
 
             var read = await BrokerDirectory.ReadAsync(async () =>
-                await Inbox.ReadAsync(new BrokerClient(_directory.ClientFor(project)), me, days, 0, DateTimeOffset.UtcNow, token)
+                await Inbox.ReadAsync(_directory, project, me, days, 0, DateTimeOffset.UtcNow, token)
                     .ConfigureAwait(false))
                 .ConfigureAwait(false);
 
@@ -5214,6 +5236,7 @@ internal sealed partial class Shell : Window
 
             view.FollowingUp += (_, row) => FollowUp(app, project, row);
             view.MarkingDone += (_, row) => MarkDone(app, project, row, session);
+            view.ClosingTodo += (_, row) => CloseTodo(app, project, row, session);
         });
 
         return Task.CompletedTask;
@@ -5833,8 +5856,11 @@ internal sealed partial class Shell : Window
     /// <summary>Closes a Request waiting on the person, without answering it.</summary>
     /// <returns>When the dialog has been opened.</returns>
     /// <remarks>
-    /// The same list <see cref="Clarify"/> offers, for the same reason: what is waiting on the person is more than what
-    /// this seat collected.
+    /// The list <see cref="Clarify"/> offers, for the same reason (what is waiting on the person is more than what this seat
+    /// collected), less the to-dos: closing the last one is the person's yes to a waiting poll (SPEC.md §5.0), which this
+    /// dialog does not say, and they have their own Close that does (exchange #251). The list leaves out the to-dos it can
+    /// see; what it cannot (mail collected says nothing of it, the room is this conversation's, and one the person asked
+    /// back on waits on nobody's list of theirs) is refused just before the close by a fresh read of the exchange's own group.
     /// </remarks>
     internal Task CloseRequest()
     {
@@ -5855,14 +5881,15 @@ internal sealed partial class Shell : Window
             return Task.CompletedTask;
         }
 
+        var todos = waiting.Items.SelectMany(item => item.Questions).Where(q => q.TodoFrom is not null).Select(q => q.Exchange).ToHashSet();
         var choices = hold.Delivered
-            .Where(one => one.Owes)
+            .Where(one => one.Owes && !todos.Contains(one.Message.ExchangeId))
             .Select(one => (Label: Participation.Label(one), Exchange: one.Message.ExchangeId, Shown: string.Empty))
             .ToList();
 
         foreach (var item in waiting.Items)
         {
-            foreach (var question in item.Questions.Where(q => choices.All(c => c.Exchange != q.Exchange)))
+            foreach (var question in item.Questions.Where(q => q.TodoFrom is null && choices.All(c => c.Exchange != q.Exchange)))
             {
                 choices.Add(RoomLine(item.Peer, question));
             }
@@ -5870,19 +5897,79 @@ internal sealed partial class Shell : Window
 
         if (choices.Count == 0)
         {
-            Said = "Nothing is waiting on you to close.";
+            Said = TodosWaiting.Count > 0
+                ? $"Nothing but to-dos is waiting on you. {_commands.Label(CloseTodoTitle)} closes one."
+                : "Nothing is waiting on you to close.";
 
             return Task.CompletedTask;
         }
 
         var lines = Numbered(choices).Select(one => (one.Label, one.Exchange)).ToList();
 
-        return ClosingARequest.OpenAsync(app, new BrokerClient(_directory.ClientFor(project)), hold, lines, Queue, async said =>
+        return ClosingARequest.OpenAsync(app, new BrokerClient(_directory.ClientFor(project)), hold, lines, Queue,
+            (exchange, token) => RefusalToCloseWithoutAnswerAsync(project, exchange, token), async said =>
         {
             Said = said;
 
             await SelectAsync(project, _reading.Token).ConfigureAwait(false);
         });
+    }
+
+    /// <summary>Why the person's close without answering must not close an exchange, read from the exchange itself.</summary>
+    /// <param name="project">The project it is in.</param>
+    /// <param name="exchange">The exchange chosen.</param>
+    /// <param name="cancellationToken">Cancels the read.</param>
+    /// <returns>The sentence the person is told, or null to close it.</returns>
+    /// <remarks>
+    /// Any to-do, whoever owes its next move (<see cref="TodoLookup"/>): one the person asked back on is not waiting on them,
+    /// and its close still votes. A read that failed closes nothing rather than guessing, as Close and Mark done do.
+    /// </remarks>
+    private async Task<string?> RefusalToCloseWithoutAnswerAsync(ProjectSettings project, long exchange, CancellationToken cancellationToken)
+    {
+        var todo = await BrokerDirectory.ReadAsync(async () =>
+            await TodoLookup.IsTodoAsync(new BrokerClient(_directory.ClientFor(project)), exchange, cancellationToken)
+                .ConfigureAwait(false)).ConfigureAwait(false);
+
+        if (todo.Problem is { } problem)
+        {
+            return $"Nothing was closed. {problem}";
+        }
+
+        return todo.Value switch
+        {
+            null => "Nothing was closed: it moved to another conversation as it was read. Look again and choose.",
+            true => $"That is a to-do, so nothing was closed. Open its conversation or the Inbox and use {_commands.Label(CloseTodoTitle)} "
+                + "there, which says what it does, while it waits on you; if you asked back on it, the agent answers first.",
+            false => null,
+        };
+    }
+
+    /// <summary>Closes one to-do without an answer, after reading again that it is still one waiting on the person.</summary>
+    /// <param name="project">The project it is in.</param>
+    /// <param name="exchange">The to-do's exchange.</param>
+    /// <param name="cancellationToken">Cancels the close.</param>
+    /// <returns>What happened, in a sentence.</returns>
+    /// <remarks>
+    /// Here, beside <see cref="CloseRequest"/>, because only the shell builds an operator client. The broker's <c>close_request</c> would close any open Request the person is party to, so the same fresh check Mark
+    /// done makes comes first: a stale list or a number that means something else by now closes nothing.
+    /// </remarks>
+    private async Task<string> CloseTodoAsync(ProjectSettings project, long exchange, CancellationToken cancellationToken)
+    {
+        if (Seats?.Held(project.Name.Value) is not { } projectHeld)
+        {
+            return "Closing it acts as you, and you are not seated in this project.";
+        }
+
+        var owed = await OwedNowAsync(project, projectHeld.Seat.Name, cancellationToken).ConfigureAwait(false);
+
+        if (RefusalToCloseTodo(owed, exchange) is { } refused)
+        {
+            return refused;
+        }
+
+        return await ClosingARequest
+            .CloseTodoAsync(new BrokerClient(_directory.ClientFor(project)), projectHeld, exchange, cancellationToken)
+            .ConfigureAwait(false);
     }
 
     /// <summary>Reads one conversation and draws it.</summary>
@@ -5991,6 +6078,10 @@ internal sealed partial class Shell : Window
                     .RegistryAsync(cancellationToken).ConfigureAwait(false))
                 .ConfigureAwait(false);
 
+            var unseatedRows = unseatedRegistry.Value is { } unseated
+                ? await TurnsElsewhere.AddAsync(_directory, project, unseated, cancellationToken).ConfigureAwait(false)
+                : null;
+
             var participants = Pairing.Participants(export).OrderBy(a => a.Value, StringComparer.Ordinal).ToList();
 
             Room.Unstarted = UnstartedIn(unseatedRegistry.Value);
@@ -6001,7 +6092,7 @@ internal sealed partial class Shell : Window
                 seated: false,
                 me: null,
                 addressed: null,
-                activity: Activities.Of(export, [], unseatedRegistry.Value),
+                activity: Activities.Of(export, [], unseatedRows),
                 now: null,
                 others: RoomRoster.NotInIt(unseatedRegistry.Value, participants, me: null));
 
@@ -6020,7 +6111,12 @@ internal sealed partial class Shell : Window
                 .RegistryAsync(cancellationToken).ConfigureAwait(false))
             .ConfigureAwait(false);
 
-        var activity = Activities.Of(export, waiting.Value ?? [], registry.Value);
+        // A turn another project asked for is reported there alone, so the others are asked before an agent is drawn idle.
+        var rows = registry.Value is { } rolled
+            ? await TurnsElsewhere.AddAsync(_directory, project, rolled, cancellationToken).ConfigureAwait(false)
+            : null;
+
+        var activity = Activities.Of(export, waiting.Value ?? [], rows);
 
         Room.Unstarted = UnstartedIn(registry.Value);
 

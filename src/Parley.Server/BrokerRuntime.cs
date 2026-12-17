@@ -119,6 +119,51 @@ public sealed class BrokerRuntime : IAsyncDisposable
     /// </remarks>
     private readonly ConcurrentDictionary<string, byte> _askedAgain = new(StringComparer.Ordinal);
 
+    /// <summary>Asks again, once a poll, each participant a conversation now waits on for nothing but a vote (§5.0).</summary>
+    /// <param name="conversationId">The conversation that just moved, or <see langword="null"/> for none.</param>
+    /// <param name="cancellationToken">Cancels the read.</param>
+    /// <returns>A task that completes when each has been woken.</returns>
+    /// <remarks>
+    /// Shared by every operation that can close the last work a poll waited behind: an agent's Result, a vote, and the
+    /// person's Close on their last to-do, which is their yes as Mark done is (exchange #251). The bound and its reasons
+    /// are <see cref="TryAskAgain"/>'s.
+    /// </remarks>
+    public async Task WakeSilentVotersAsync(string? conversationId, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrEmpty(conversationId))
+        {
+            return;
+        }
+
+        var silent = await UseConnectionAsync(
+            async (connection, _, ct) => await new ConversationRepository(connection)
+                .GetSilentVotersAsync(conversationId, ct).ConfigureAwait(false),
+            cancellationToken).ConfigureAwait(false);
+
+        foreach (var (voter, polled) in silent)
+        {
+            if (TryAskAgain(conversationId, voter, polled))
+            {
+                await NudgeAsync(voter, cancellationToken).ConfigureAwait(false);
+                _ = RequestAttentionForMail(voter, "a conversation it is in is waiting only on its vote");
+            }
+        }
+    }
+
+    /// <summary>As <see cref="WakeSilentVotersAsync"/>, for the conversation an exchange is in.</summary>
+    /// <param name="exchangeId">The exchange that just closed.</param>
+    /// <param name="cancellationToken">Cancels the read.</param>
+    /// <returns>A task that completes when each has been woken.</returns>
+    public async Task WakeSilentVotersOfAsync(long exchangeId, CancellationToken cancellationToken = default)
+    {
+        var conversation = await UseConnectionAsync(
+            async (connection, _, ct) => await new ExchangeRepository(connection)
+                .GetConversationOfAsync(exchangeId, ct).ConfigureAwait(false),
+            cancellationToken).ConfigureAwait(false);
+
+        await WakeSilentVotersAsync(conversation, cancellationToken).ConfigureAwait(false);
+    }
+
     /// <summary>Claims the one time a silent participant may be asked again in a poll (§5.0).</summary>
     /// <param name="conversationId">The conversation being polled.</param>
     /// <param name="agent">The participant that has not voted.</param>
@@ -204,7 +249,7 @@ public sealed class BrokerRuntime : IAsyncDisposable
     /// <b>The store keeps the lapse until it is paid.</b> The row stays frozen under the earlier run until that turn has been
     /// asked for, and only then is it cleared (<see cref="AgentRepository.ClearLapseAsync"/>), so a broker that starts again
     /// before the join reads the same lapse and owes the same turn. Nothing here reads it as frozen meanwhile: it is never in
-    /// <see cref="_frozen"/>. A person's freeze or unfreeze of the agent takes it out, because either settles the debt itself.
+    /// <see cref="_frozen"/>, so an unfreeze leaves it alone. A person's freeze of the agent takes it out, and so does its purge.
     /// </para>
     /// </remarks>
     private readonly ConcurrentDictionary<string, bool> _lapsed = new(StringComparer.Ordinal);
@@ -319,6 +364,9 @@ public sealed class BrokerRuntime : IAsyncDisposable
     /// that is not marked to outlast one lapses with it.
     /// </remarks>
     public string RunId { get; } = Guid.NewGuid().ToString("D");
+
+    /// <summary>Gets whether the host has begun stopping, from when its streams close and nothing here says who is running any more.</summary>
+    public bool Closing => Volatile.Read(ref _closing) == 1;
 
     private readonly SqliteConnection _connection;
     private readonly Parley.Broker.Broker _house;
@@ -479,6 +527,11 @@ public sealed class BrokerRuntime : IAsyncDisposable
     /// <summary>Gets how the store this runtime serves differs from the shape this build expects.</summary>
     /// <value>Empty when it matches, and for an in-memory store, which is made by this build.</value>
     public IReadOnlyList<string> StoreProblems { get; init; } = [];
+
+    /// <summary>Gets or sets what reads the agents this broker's process runs, for every project and broker they work for.</summary>
+    /// <value>Nobody, unless the process hosts a node.</value>
+    /// <remarks>Given by the process, because a runtime serves one project and a node is the process's.</remarks>
+    public Func<IReadOnlyList<HostedAgent>> Hosted { get; set; } = () => [];
 
     /// <summary>Gets where the store was copied before this runtime upgraded it.</summary>
     /// <value><see langword="null"/> when no migration was applied, and for a new or in-memory store.</value>
@@ -970,7 +1023,7 @@ public sealed class BrokerRuntime : IAsyncDisposable
             // the turn it came up for is over. Without this it came up and went on working while every surface said frozen.
             if (_frozen.ContainsKey(registration.Name.Value) && attached.StartedByParley)
             {
-                _ = RequestStop(registration.Name, restart: false, "a person froze it while it was starting");
+                _ = RequestStop(registration.Name, restart: false, "a person froze it while it was starting", freeze: true);
             }
 
             return attached;
@@ -1519,7 +1572,10 @@ public sealed class BrokerRuntime : IAsyncDisposable
     /// agent "working" until then, or put a turn's end past the calendar.
     /// </remarks>
     private bool Plausible(DateTimeOffset startedUtc) =>
-        (startedUtc - Clock.GetUtcNow()).Duration() <= TimeSpan.FromDays(1);
+        (startedUtc - Clock.GetUtcNow()).Duration() <= LongestUnheard;
+
+    /// <summary>The longest turn believed of a node when this broker did not hear it begin, and how far its clock may be from this one's.</summary>
+    private static readonly TimeSpan LongestUnheard = TimeSpan.FromDays(1);
 
     /// <summary>Records that a node's turn for one of its agents ended (SPEC.md §11.6).</summary>
     /// <param name="machine">The reporting node's machine.</param>
@@ -1537,13 +1593,24 @@ public sealed class BrokerRuntime : IAsyncDisposable
     /// <b>An end clears a running turn only if that turn is not newer than it.</b> A slow report of one turn's end arriving
     /// after the next turn's start must not make the agent read as idle while it works.
     /// </para>
+    /// <para>
+    /// <b>The end of a turn held as running here is taken however long it ran.</b> Its start was believed when it was reported, so it is not
+    /// judged again: an agent whose machine slept over a weekend mid-turn read as working until something else ended that. Its length is held to
+    /// a day past this broker's clock, as a start is. Any other end must have begun within a day and have run for no more than one.
+    /// </para>
     /// </remarks>
     public async Task<bool> TurnEndedAsync(
         string machine, AgentName agent, EndedTurn ended, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(ended);
 
-        if (!Plausible(ended.StartedUtc))
+        if (_turns.TryGetValue(agent, out var held) && held.Started == ended.StartedUtc)
+        {
+            var most = Clock.GetUtcNow() - held.Started + LongestUnheard;
+
+            ended = ended.Elapsed > most ? ended with { Elapsed = most } : ended;
+        }
+        else if (!Plausible(ended.StartedUtc) || ended.Elapsed > LongestUnheard)
         {
             return false;
         }
@@ -1743,7 +1810,7 @@ public sealed class BrokerRuntime : IAsyncDisposable
                  && _nodes.TryGetValue(machine, out var current)
                  && ReferenceEquals(asked.Node, current)))
         {
-            _ = RequestStop(agent, restart: false, "a person froze it");
+            _ = RequestStop(agent, restart: false, "a person froze it", freeze: true);
         }
 
         TakenBack(agent);
@@ -2484,7 +2551,7 @@ public sealed class BrokerRuntime : IAsyncDisposable
     /// <param name="frozen">Whether it is frozen now.</param>
     /// <remarks>
     /// Either way a lapse still owed is settled: a new freeze puts the debt off again, to be paid by its own unfreeze or lapse,
-    /// and an unfreeze pays it, so the join that was to pay it does not ask a second time.
+    /// and a purge leaves nobody to pay. An unfreeze of a lapse never comes here: no freeze is in force, and the join pays.
     /// </remarks>
     internal void MarkFrozen(AgentName agent, bool frozen)
     {
@@ -2508,6 +2575,7 @@ public sealed class BrokerRuntime : IAsyncDisposable
     /// <param name="agent">The agent.</param>
     /// <param name="restart">Whether to start it again once it has stopped.</param>
     /// <param name="because">Why, for the operator's benefit.</param>
+    /// <param name="freeze">Whether it is for a freeze, which waits for the turn however long it runs.</param>
     /// <returns>What became of the asking.</returns>
     /// <remarks>
     /// <para>
@@ -2518,7 +2586,7 @@ public sealed class BrokerRuntime : IAsyncDisposable
     /// so the next work for the agent is asked for afresh rather than being suppressed by a turn the stop is about to end.
     /// </para>
     /// </remarks>
-    public StopOutcome RequestStop(AgentName agent, bool restart, string because)
+    public StopOutcome RequestStop(AgentName agent, bool restart, string because, bool freeze = false)
     {
         if (PersonSeat.Is(agent)
             || Facilitation.Is(agent)
@@ -2551,7 +2619,7 @@ public sealed class BrokerRuntime : IAsyncDisposable
         }
 
         if (!_nodes.TryGetValue(agent.Machine, out var node)
-            || !node.RequestStop(agent, IdentityOf(agent), restart, because))
+            || !node.RequestStop(agent, IdentityOf(agent), restart, because, freeze))
         {
             return StopOutcome.NoNode;
         }

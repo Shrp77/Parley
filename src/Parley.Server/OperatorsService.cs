@@ -188,6 +188,9 @@ public sealed class OperatorsService : Wire.Operators.OperatorsBase
         {
             await _runtime.NudgeAsync(closed.Requester, context.CancellationToken).ConfigureAwait(false);
             await _runtime.NudgeAsync(closed.Receiver, context.CancellationToken).ConfigureAwait(false);
+
+            // Closing the person's last to-do is their yes, as Mark done is, so a poll may now wait only on silent voters.
+            await _runtime.WakeSilentVotersOfAsync(closed.Id, context.CancellationToken).ConfigureAwait(false);
         }
 
         return new Wire.DidItReply { Changed = closed is not null };
@@ -301,6 +304,18 @@ public sealed class OperatorsService : Wire.Operators.OperatorsBase
                 $"'{agent.Value}' is frozen, so nothing starts it. Unfreeze it first."));
         }
 
+        // Asked by whoever read another run's registry: an agent that outlived that broker may not have attached to this one yet,
+        // so it reads as not running and a second process would start beside it (SPEC.md §11.7).
+        if (request.BrokerRun.Length > 0 && !string.Equals(request.BrokerRun, _runtime.RunId, StringComparison.Ordinal))
+        {
+            throw new RpcException(new Status(
+                StatusCode.FailedPrecondition,
+                "The broker started again meanwhile, so nothing was asked. Look again in a few seconds, and then start it."));
+        }
+
+        // Last, because the sessions read above are dropped as the broker stops.
+        RefuseWhileClosing();
+
         var started = _runtime.RequestAttention(
             agent, string.IsNullOrWhiteSpace(request.Because) ? "the person asked for it" : request.Because);
 
@@ -323,6 +338,14 @@ public sealed class OperatorsService : Wire.Operators.OperatorsBase
     public override Task<Wire.DidItReply> Restart(Wire.StopRequest request, ServerCallContext context) =>
         StopOrRestart(request, context, restart: true);
 
+    private void RefuseWhileClosing()
+    {
+        if (_runtime.Closing)
+        {
+            throw new RpcException(new Status(StatusCode.Unavailable, "This broker is stopping."));
+        }
+    }
+
     private Task<Wire.DidItReply> StopOrRestart(Wire.StopRequest request, ServerCallContext context, bool restart)
     {
         ArgumentNullException.ThrowIfNull(request);
@@ -331,8 +354,8 @@ public sealed class OperatorsService : Wire.Operators.OperatorsBase
         var agent = Acted(request.Agent);
         var because = string.IsNullOrWhiteSpace(request.Because) ? "the person asked for it" : request.Because;
 
-        // SPEC.md §14: nothing starts a frozen agent, and a restart starts it again. One still finishing its turn is already
-        // being stopped by the freeze, so there is nothing a stop would add either.
+        // SPEC.md §14: nothing starts a frozen agent, and a restart starts it again. A stop is let through:
+        // the freeze waits for the turn however long it runs, and a person's stop does not (§11.1).
         if (restart && _runtime.IsFrozen(agent))
         {
             throw new RpcException(new Status(
@@ -429,7 +452,7 @@ public sealed class OperatorsService : Wire.Operators.OperatorsBase
 
         // A process a node that is gone left is not somebody's editor: said apart, so the person is told only Kill ends it
         // (review, lens 3 run 2 on 6fde4ef3).
-        var process = _runtime.RequestStop(agent, restart: false, "a person froze it") switch
+        var process = _runtime.RequestStop(agent, restart: false, "a person froze it", freeze: true) switch
         {
             StopOutcome.Sent => "stopping",
             StopOutcome.OpenOutside when _runtime.Unsupervised(agent) => "left_running",
@@ -456,6 +479,13 @@ public sealed class OperatorsService : Wire.Operators.OperatorsBase
         var changed = await Console(
             async (console, _, ct) =>
             {
+                // A freeze that lapsed as this broker started is no freeze, though it stays stored until the start it owes has been
+                // asked for (SPEC.md §14). Clearing it here would spend that start beside a process that has not attached again yet.
+                if (!_runtime.IsFrozen(agent))
+                {
+                    return false;
+                }
+
                 var lifted = await console.UnfreezeAgentAsync(agent, ct).ConfigureAwait(false);
 
                 _runtime.MarkFrozen(agent, false);
@@ -693,11 +723,17 @@ public sealed class OperatorsService : Wire.Operators.OperatorsBase
                 context.CancellationToken).ConfigureAwait(false))
             .ToDictionary(turn => turn.Agent);
 
-        var reply = new Wire.RegistryReply();
+        var reply = new Wire.RegistryReply { BrokerRun = _runtime.RunId };
         var words = new TaskWordBudget(MostTaskWordBytes);
 
         reply.Rows.AddRange(rows.Select(row => Conversions.Out(row with
         {
+            // **Attached by the sessions open now, not the stored count.** A detach is not counted for a retired agent, nor for
+            // one renamed as it left, so the count can stay raised with nothing attached until the broker's next start, and a
+            // safe stop waited for that agent for ever (review, round 17 lens 1).
+            Connected = _runtime.SessionsFor(row.Name) > 0,
+            Presence = AgentLiveness.Read(
+                row.Name, _runtime.Nodes.Contains(row.Name.Machine), _runtime.SessionsFor(row.Name) > 0),
             Turns = new TurnStanding(
                 _runtime.TurnsReported(row.Name),
                 _runtime.TurnRunningSince(row.Name),
@@ -715,6 +751,9 @@ public sealed class OperatorsService : Wire.Operators.OperatorsBase
             FrozenUtc = _runtime.IsFrozen(row.Name) ? row.FrozenUtc : null,
             KeepFrozen = _runtime.IsFrozen(row.Name) && row.KeepFrozen,
         })));
+
+        // After the rows, whose sessions are dropped as the broker stops: a running agent would be told as at rest.
+        RefuseWhileClosing();
 
         return reply;
     }
@@ -1352,6 +1391,12 @@ public sealed class OperatorsService : Wire.Operators.OperatorsBase
         };
 
         reply.StoreProblems.AddRange(_runtime.StoreProblems);
+        reply.Hosted.AddRange(_runtime.Hosted().Select(agent => new Wire.HostedAgent
+        {
+            Name = agent.Name.Value,
+            Working = agent.Working,
+            BackgroundTasks = agent.BackgroundTasks,
+        }));
 
         return Task.FromResult(reply);
     }

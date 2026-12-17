@@ -255,6 +255,19 @@ internal sealed class Seated : IAsyncDisposable
         Assert.True(said.Stored, $"the clarification was refused: {said.Error}");
     }
 
+    /// <summary>Has an agent say a conversation is finished, straight to the broker, which begins a poll.</summary>
+    /// <param name="from">The agent.</param>
+    /// <param name="conversation">The conversation.</param>
+    /// <param name="cancellationToken">Stops the write.</param>
+    /// <returns>When it is stored.</returns>
+    internal async Task ConcludesAsync(AgentName from, string conversation, CancellationToken cancellationToken)
+    {
+        var speaking = new Broker.Broker(_connection, Parley.Broker.BrokerOptions.Default);
+
+        await speaking.StartAsync(from, DateTimeOffset.UtcNow, cancellationToken).ConfigureAwait(false);
+        await speaking.ConcludeAsync(conversation, from, finished: true, DateTimeOffset.UtcNow, cancellationToken).ConfigureAwait(false);
+    }
+
     /// <summary>Beta's person seat, as beta's broker holds it.</summary>
     /// <param name="cancellationToken">Stops the read.</param>
     /// <returns>The seat's name.</returns>

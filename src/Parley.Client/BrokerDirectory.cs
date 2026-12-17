@@ -439,6 +439,9 @@ public sealed class BrokerDirectory : IDisposable
         }
     }
 
+    /// <summary>What a page adds when one project's broker does not answer, which a command has no page to say it of.</summary>
+    public const string OfThePage = " Nothing else on this page is affected.";
+
     /// <summary>Runs one read against one project, containing a failure to that project.</summary>
     /// <typeparam name="T">What the read returns.</typeparam>
     /// <param name="read">The call to make.</param>
@@ -473,7 +476,11 @@ public sealed class BrokerDirectory : IDisposable
         catch (RpcException failure) when (failure.StatusCode == StatusCode.Unavailable)
         {
             return ProjectRead<T>.Unreachable(
-                "This project's broker is not answering. Nothing else on this page is affected.");
+                "This project's broker is not answering." + OfThePage);
+        }
+        catch (RpcException failure) when (failure.StatusCode == StatusCode.DeadlineExceeded)
+        {
+            return ProjectRead<T>.Unreachable("This project's broker did not answer in time." + OfThePage);
         }
         catch (RpcException failure)
         {
