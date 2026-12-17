@@ -7,9 +7,9 @@ Read this before adding or changing a page, a box or a handler in the web consol
 ## One message view and one text box
 
 - Every message is drawn through `Shared/_MessageBody`
-  (Markdown by `MarkdownText`), and every box a person types in is `Shared/_Composer` (`ComposerBox`) with the
-  terminal's keys, handled once in the layout (unless the browser's choice on Settings is Enter starts a new line,
-  feature 051: then Shift+Enter or Ctrl+Enter sends, still in the one handler). `OneMessageViewAndOneComposerTests` fails on a page with its own.
+  (Markdown by `MarkdownText`), and every box a person types in is `Shared/_Composer` (`ComposerBox`), its keys handled
+  once in the layout as *What Enter does in a message box* below says. `OneMessageViewAndOneComposerTests` fails on a page
+  with its own.
   A box whose words become one of the person's messages (SPEC.md §5.6) is a message box, decided by what it sends and not
   by a list of pages: it is drawn `Attach: true`, its form is multipart, and its handler places files through
   `ComposerFiles`; the paste and drop script lives once in the layout. A box that names or describes something (a
@@ -69,7 +69,9 @@ Read this before adding or changing a page, a box or a handler in the web consol
   (`specs/050-page-commands/`).
 - **What Enter does in a message box** is the browser's choice on Settings (Enter sends by default, or Enter starts a new
   line), kept in `localStorage` (`parley.enter`) and set as `data-enter` on the root before the first paint. The one key
-  handler has two paths into one `send`; both key notes are drawn and CSS shows one; every button that sends the person's
+  handler has three paths into one `send`: a box that holds one line (`OneLine`, `data-one-line="true"`) sends on Enter,
+  with or without Shift or Ctrl, whatever the choice (exchange 216), and each choice has its own path. A one-line box draws its own
+  note; any other box draws both key notes and CSS shows one; every button that sends the person's
   words carries `_SendMark`. The terminal always sends on Enter (`specs/051-enter-key/`).
 - **What counts as held up has one rule**, `WorkNow.Stalled`, for the graph and All Agents' Held-up work. Nothing on the
   graph posts anything new: every entry is a page that already asks (`specs/044-graph-actions/`).

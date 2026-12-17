@@ -13,6 +13,9 @@ Web console only (`src/Parley.Web`). No broker, wire, store or protocol change. 
    saved by the Settings page's existing change handler.
 5. **Send mark**: `Shared/_SendMark.cshtml`, an inline SVG of the mockup's arrow (stroked, `currentColor`), drawn before the
    words of each button FR-007 names. The icon font has no arrow, and cutting it again is not needed for one mark.
+6. **One-line boxes** (FR-009, 0.70.32): a box drawn with `OneLine` carries `data-one-line="true"`; the key handler
+   sends it on Enter with or without Shift or Ctrl, whatever `data-enter` says, and it draws only
+   `ComposerBox.KeysOnOneLine`. Steps 2 and 3 apply to every other box.
 
 Tests: the handler's guards and both paths (read from source, as the composer tests do), the head script, the Settings
 card and its save, the note's two texts, and that every message box's sending button carries the mark.
