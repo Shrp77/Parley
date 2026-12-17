@@ -101,6 +101,27 @@ public sealed class RunnerLinesFollowTheReadTests
         Assert.Single(shell.Agents.Holds);
     }
 
+    [Fact]
+    public async Task A_broker_that_never_answers_in_another_project_holds_the_panes_refresh_no_longer_than_a_glance()
+    {
+        // Must fail against giving each project the web console's five seconds: the read runs on the terminal's one queue,
+        // so one wedged broker anywhere held every key for six seconds of each refresh (lens 1 on 9f844e2b).
+        var alpha = new ScriptedBroker { Registry = Held(signedOut: false) };
+        var gamma = new ScriptedBroker { Hangs = true };
+        using var driving = Driving.Open();
+        using var directory = Directory(("alpha", alpha), ("gamma", gamma));
+        using var shell = new Shell(directory) { MailEvery = null, FollowEvery = null };
+
+        driving.Show(shell);
+        await Walking.GoAsync(shell, Viewing.Project);
+
+        var took = System.Diagnostics.Stopwatch.StartNew();
+        await AgentsOnceAsync(shell);
+        took.Stop();
+
+        Assert.True(took.Elapsed < TimeSpan.FromSeconds(4), $"one refresh took {took.Elapsed}");
+    }
+
     private static BrokerDirectory Directory(params (string Name, ScriptedBroker Broker)[] projects)
     {
         var settings = projects
@@ -163,11 +184,18 @@ public sealed class RunnerLinesFollowTheReadTests
 
         public bool AnswersWaiting { get; set; } = true;
 
+        public bool Hangs { get; set; }
+
         public Wire.WaitingReply Waiting { get; } = new();
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             _ = request.Content is null ? [] : await request.Content.ReadAsByteArrayAsync(cancellationToken);
+
+            if (Hangs)
+            {
+                await Task.Delay(Timeout.Infinite, cancellationToken);
+            }
 
             IMessage? reply = request.RequestUri!.AbsolutePath switch
             {

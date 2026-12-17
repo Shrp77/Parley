@@ -4059,7 +4059,7 @@ internal sealed partial class Shell : Window
             }
 
             var agents = await TurnsElsewhere.AddAsync(_directory, project, own, cancellationToken).ConfigureAwait(false);
-            var holds = await RunnerReading.ReadAsync(_directory, cancellationToken).ConfigureAwait(false);
+            var holds = await RunnerReading.ReadAsync(_directory, cancellationToken, RunnerReading.Glance).ConfigureAwait(false);
 
             if (Current?.Name != project.Name)
             {
@@ -4832,7 +4832,7 @@ internal sealed partial class Shell : Window
             ? await ArchivedWork.CountAsync(client, null, hiding.ArchivedOmitted, cancellationToken).ConfigureAwait(false)
             : new ArchivedWork(0, CountedAll: true);
 
-        var holds = await RunnerReading.ReadAsync(_directory, cancellationToken).ConfigureAwait(false);
+        var holds = await RunnerReading.ReadAsync(_directory, cancellationToken, RunnerReading.Glance).ConfigureAwait(false);
 
         // Who merges this project's roadmap checks, marked on its row (SPEC.md §5.7); unread, nobody is marked.
         var coordinator = await BrokerDirectory.ReadAsync(async () =>

@@ -20,8 +20,15 @@ public sealed record RunnerRead(IReadOnlyList<RunnerHold> Holds, IReadOnlySet<st
 /// </remarks>
 public static class RunnerReading
 {
-    /// <summary>How long one project's broker is given to answer a read, both calls together.</summary>
+    /// <summary>How long one project's broker is given to answer a read, both calls together, where the read is shared and
+    /// kept for a while, as the web console's is.</summary>
     public static readonly TimeSpan ReadFor = TimeSpan.FromSeconds(5);
+
+    /// <summary>How long one project's broker is given where the read holds up whatever the person does next, as the terminal's
+    /// does on its one queue: the patience every other read of other projects there has (<see cref="TurnsElsewhere"/>).</summary>
+    /// <remarks>Given <see cref="ReadFor"/>, one wedged broker held every key in the terminal for six seconds of each five-second
+    /// refresh (lens 1 on 9f844e2b).</remarks>
+    public static readonly TimeSpan Glance = TurnsElsewhere.Patience;
 
     /// <summary>How <see cref="RunnerRead.Working"/> names an agent: its project and its name there.</summary>
     /// <param name="project">The project.</param>
@@ -32,21 +39,22 @@ public static class RunnerReading
     /// <summary>Reads every project at once, each on its own guard.</summary>
     /// <param name="directory">The projects and their brokers.</param>
     /// <param name="cancellationToken">Cancels the read.</param>
+    /// <param name="within">How long each project's broker is given: <see cref="ReadFor"/> when null.</param>
     /// <returns>What was read.</returns>
     /// <remarks>
     /// One broker that is down costs one wait and hides only its own agents. A broker that answers nothing is given
-    /// <see cref="ReadFor"/>, not the client's whole patience, since whatever waits for this read would otherwise wait for
+    /// <paramref name="within"/>, not the client's whole patience, since whatever waits for this read would otherwise wait for
     /// the slowest broker. Not read in time counts as not read.
     /// </remarks>
-    public static async Task<RunnerRead> ReadAsync(BrokerDirectory directory, CancellationToken cancellationToken)
+    public static async Task<RunnerRead> ReadAsync(BrokerDirectory directory, CancellationToken cancellationToken, TimeSpan? within = null)
     {
         ArgumentNullException.ThrowIfNull(directory);
 
         var reads = await Task.WhenAll(directory.Projects.Select(async settings =>
         {
-            using var within = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            within.CancelAfter(ReadFor);
-            var token = within.Token;
+            using var guard = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            guard.CancelAfter(within ?? ReadFor);
+            var token = guard.Token;
 
             var read = await BrokerDirectory.ReadAsync(async () =>
             {

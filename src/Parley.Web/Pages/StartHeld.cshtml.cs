@@ -71,7 +71,8 @@ public sealed class StartHeldModel(BrokerDirectory directory) : PageModel
             var read = await BrokerDirectory.ReadAsync(
                 () => ActModel.StartAsync(new BrokerClient(directory.ClientFor(project)), agent, token)).ConfigureAwait(false);
 
-            done.Add((HistoryText.Neutralised(line.Agent.Name), read.Value ?? read.Problem ?? "Nothing was asked.", read.Value is not null));
+            // A start the broker answered with nothing asked (retired, or no node running) is not a start, whatever it says.
+            done.Add((HistoryText.Neutralised(line.Agent.Name), read.Value.Said ?? read.Problem ?? "Nothing was asked.", read.Value.Asked));
         }
 
         Done = done;
