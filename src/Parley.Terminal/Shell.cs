@@ -4791,11 +4791,20 @@ internal sealed partial class Shell : Window
             : new ArchivedWork(0, CountedAll: true);
 
         // Why Claude cannot take turns for this project's agents, one line a machine and reason (feature 049); the wait-for
-        // graph is read only where there is something to count for.
-        var holds = listed?.Any(record => RunnerHolds.HeldBy(record) is not null) == true
-            ? RunnerHolds.From([(project.Name.Value, listed, (await BrokerDirectory.ReadAsync(async () =>
-                await client.WaitingAsync(cancellationToken).ConfigureAwait(false)).ConfigureAwait(false)).Value)])
-            : [];
+        // graph is read only where there is something to count for. Null when the registry or the graph could not be read:
+        // the lines last shown are kept, as the web console keeps its banners, so no count is said that was not read.
+        IReadOnlyList<RunnerHold>? holds = null;
+
+        if (listed is not null && !listed.Any(record => RunnerHolds.HeldBy(record) is not null))
+        {
+            holds = [];
+        }
+        else if (listed is not null
+            && (await BrokerDirectory.ReadAsync(async () =>
+                await client.WaitingAsync(cancellationToken).ConfigureAwait(false)).ConfigureAwait(false)).Value is { } edges)
+        {
+            holds = RunnerHolds.From([(project.Name.Value, listed, edges)]);
+        }
 
         // Who merges this project's roadmap checks, marked on its row (SPEC.md §5.7); unread, nobody is marked.
         var coordinator = await BrokerDirectory.ReadAsync(async () =>
@@ -4862,7 +4871,8 @@ internal sealed partial class Shell : Window
         }
 
         Agents.Coordinator = coordinator.Value;
-        Agents.Holds = holds;
+        // A read that failed keeps the lines only when they were this project's.
+        Agents.Holds = holds ?? (arriving ? [] : Agents.Holds);
         Agents.Show(listed, Catalogue(), registry.Problem, project.Name.Value);
         Conversations.Show(
             Ordered(conversations.Value?.Items)?.Where(c => ConversationsOf is not { } only || c.Participants.Contains(only))

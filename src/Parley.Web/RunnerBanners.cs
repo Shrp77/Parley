@@ -167,7 +167,7 @@ public sealed class RunnerBanners(BrokerDirectory directory, TimeProvider? clock
         var read = reads.Where(one => one.Read).ToList();
 
         return (
-            RunnerHolds.From(read.Select(one => (one.Project, (IReadOnlyList<AgentRecord>?)one.Agents, (IReadOnlyList<WaitingEdge>?)one.Waiting))),
+            RunnerHolds.From(read.Select(one => (one.Project, one.Agents, one.Waiting))),
             read.SelectMany(one => one.Agents.Where(RunnerHolds.WorksAgain).Select(agent => Working(one.Project, agent.Name.Value)))
                 .ToHashSet(StringComparer.Ordinal),
             reads.All(one => one.Read));

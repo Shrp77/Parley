@@ -101,27 +101,6 @@ public sealed class RunnerHoldsTests
     }
 
     [Fact]
-    public void What_waits_is_not_known_where_a_projects_wait_for_graph_was_not_read_and_no_count_is_said()
-    {
-        var identity = AgentIdentity.TryRead("0f8fad5b-d9cb-469f-a165-70867728950e", out var read) ? read : default;
-
-        var hold = Assert.Single(RunnerHolds.From(
-        [
-            ("alpha", [Agent("billing@devbox", Held(RunnerProblemKind.SignedOut), identity: identity)], [Edge("human-user@alpha", "billing@devbox", 1)]),
-            ("beta", [Agent("billing@devbox", Held(RunnerProblemKind.SignedOut), identity: identity)], null),
-        ]));
-
-        var agent = Assert.Single(hold.Agents);
-
-        Assert.Null(agent.Owes);
-        Assert.Null(hold.Waiting);
-        Assert.Equal("what waits for it is not known", RunnerHolds.Owes(agent));
-        Assert.Equal(
-            "billing can't take a turn. Nothing is lost. Sign in again on devbox, and Parley starts the work again.",
-            RunnerHolds.Body(hold, TimeZoneInfo.Utc));
-    }
-
-    [Fact]
     public void The_person_Parley_and_a_retired_agent_are_never_in_a_banner()
     {
         Assert.Empty(RunnerHolds.From(
