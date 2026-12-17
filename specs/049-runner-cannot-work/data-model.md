@@ -18,7 +18,9 @@ Nothing is stored. No migration; the schema stays 13.
 - A report that the runner answered holds "none" at that number.
 - A report older than the one held changes nothing, so a slow report cannot bring a problem back.
 - Nothing is reported for any other ending (timed out, process died, an error the node does not know).
-- The node leaving removes it. A broker's restart forgets it.
+- The node leaving removes it. A broker's restart forgets it. A person's stop, freeze, retirement or purge removes it
+  (`ForgetProblem`); a restart keeps it until the new process says.
+- A surface counts it only on an agent that is running and not frozen (`RunnerHolds.HeldBy`).
 - It is read only while the agent's turns are reported (`TurnsReported`), so one open outside Parley shows none.
 
 ## Held by the node, per machine (FR-007, FR-008)

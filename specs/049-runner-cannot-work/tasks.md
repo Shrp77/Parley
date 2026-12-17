@@ -29,7 +29,7 @@
   Settle first: an agent retired or purged from another machine is still tried, because only this machine's registry is asked;
   a person's Stop that lands between the two processes is answered "not running", and the retry starts the agent anyway.
 
-## Phase 3: the web console (US1, US3, US4). Waits for the owner's yes to the mockups on #193
+## Phase 3: the web console (US1, US3, US4). The owner approved the mockups on exchange #193
 
 - [x] T013a Settle first: an agent stopped or frozen while held keeps its reason on the broker until it next runs, so a
   banner would stay after the cause has gone
@@ -41,7 +41,7 @@
 - [x] T018 Screens at three widths (round `tools/Parley.Screens/rounds/049-runner-cannot-work`) against the mockups. The icon subset could not gain new glyphs (the full font is not
   in the repository), so the banner and dialog use the glyphs the subset has: warning, info, check, close
 
-## Phase 4: the terminal. Waits for the same yes
+## Phase 4: the terminal, on the same approval
 
 - [x] T019 Banner, row words, Sign in again, Start everything, with declared keys
 

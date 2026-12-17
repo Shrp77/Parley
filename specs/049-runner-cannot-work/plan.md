@@ -24,8 +24,8 @@ works, restarts every agent it holds for that reason. Both screens draw a banner
 - **IV. Terseness.** The one new text is bounded at 200 characters, twice, and never reaches an agent. Pass.
 - **Credentials are references, never values.** Parley reads no sign-in. Pass.
 - **Nothing times out.** A held agent waits without limit; trying again never gives up. Pass.
-- **UI work starts with mockups the owner approves.** Asked on #193 on 2026-12-13, not yet answered. **Phases 3 and 4
-  do not start before the yes.**
+- **UI work starts with mockups the owner approves.** Asked on exchange #193 on 2026-12-13; the owner approved them
+  there as drawn, and phases 3 and 4 were built after that yes.
 
 ## Phases
 
