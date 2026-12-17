@@ -272,6 +272,56 @@ public sealed class RunnerWaitsTests
         Assert.Equal([1, 3, 7, 12, 17, 22], _tries.Where(tried => tried.Identity == paced).Select(tried => tried.Minute));
     }
 
+    // An agent's own reset put it before its reason's pace even while its runner came and went, so one that answered and
+    // failed with a limit resetting a moment later, as a short rate limit does, was restarted once a minute: 60 an hour
+    // against 12 (security pass on 4cfed6fc). One that came and went once and whose later tries fail at once keeps to it too.
+    [Theory]
+    [InlineData(1, false)]
+    [InlineData(10, false)]
+    [InlineData(1, true)]
+    public void A_runner_that_comes_and_goes_with_a_reset_a_moment_away_keeps_to_the_pace(int agents, bool answersOnce)
+    {
+        var answered = new HashSet<AgentIdentity>();
+        var held = Enumerable.Range(0, agents).Select(_ => Agent()).ToList();
+        held.ForEach(agent => Fails(agent, RunnerProblemKind.UsageLimit, _clock.GetUtcNow().AddSeconds(1)));
+        var due = new List<(DateTimeOffset At, AgentIdentity Agent, bool Answer)>();
+        var seen = 0;
+
+        for (var step = 0; step < 3 * 6 * 60; step++)
+        {
+            _clock.Advance(TimeSpan.FromSeconds(10));
+
+            foreach (var (agent, minute) in _tries.Skip(seen))
+            {
+                due.Add((T0.AddMinutes(minute).AddSeconds(20), agent, true));
+            }
+
+            seen = _tries.Count;
+
+            foreach (var word in due.Where(word => word.At <= _clock.GetUtcNow()).OrderBy(word => word.At).ToList())
+            {
+                _ = due.Remove(word);
+
+                if (word.Answer && !(answersOnce && answered.Contains(word.Agent)))
+                {
+                    _ = answered.Add(word.Agent);
+                    Answers(word.Agent);
+                    due.Add((word.At.AddSeconds(40), word.Agent, false));
+                }
+                else
+                {
+                    _ = Fails(word.Agent, RunnerProblemKind.UsageLimit, _clock.GetUtcNow().AddSeconds(1));
+                }
+            }
+        }
+
+        foreach (var hour in new[] { 1, 2 })
+        {
+            var tries = _tries.Count(tried => tried.Minute >= hour * 60 && tried.Minute < (hour + 1) * 60);
+            Assert.True(tries <= 13, $"{tries} tries in hour {hour}");
+        }
+    }
+
     // Moves the clock a minute at a time until something is tried or `limit` passes; with `fail`, the agent tried fails again
     // on its new process.
     private void Next(TimeSpan limit, bool fail = false, RunnerProblemKind kind = RunnerProblemKind.SignedOut)
