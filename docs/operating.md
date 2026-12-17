@@ -155,12 +155,14 @@ phone it is under *More*.
   background work. So is an agent that owes an answer on an open exchange while nothing runs
   for it. Whether an agent is at work is decided across every project it serves, so under a project filter an agent at work in another project is drawn at work, holding nothing in what is chosen. Every other agent is counted as hidden.
 - An agent that owes work and that nothing will move on its own is **stalled**: frozen, not
-  running, idle, stranded because its machine's node is gone, or stopped on a refused
-  permission. It is drawn first, in the error colors, with *OWES 3 · NOT BEING WORKED ON* and
+  running, idle, stranded because its machine's node is gone, stopped on a refused
+  permission, or held because Claude can't take its turns (signed out, out of credit or at its
+  usage limit). It is drawn first, in the error colors, with *OWES 3 · NOT BEING WORKED ON* and
   why. The box at the top counts it as stalled.
 - Some agents owe work but are not stalled. One waiting on somebody else has done what it
   should, unless it is also frozen, stranded or stopped on a refused permission, which only you
-  can clear, or work sent to it is still uncollected: then it is stalled. Where not everything it owes could be read, waiting no longer
+  can clear, or Claude can't take its turns for it, or work sent to it is still uncollected: then
+  it is stalled, and says why. Where not everything it owes could be read, waiting no longer
   counts, so an idle one is stalled; it says it owes N, not all read. For one open outside Parley, left running by a node that is gone, or whose turns
   nobody reports, Parley cannot see whether it is working, so it says so. That holds even when
   you froze it, and then it says frozen too. These are drawn calm, after the agents at work.
