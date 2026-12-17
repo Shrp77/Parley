@@ -46,7 +46,7 @@ public sealed record StartLine(WorkingAgent Agent, StartWill Will)
 /// plan made at the press, so an agent that has started meanwhile is left alone.
 /// </para>
 /// <para>
-/// <b>It sends, closes and moves nothing.</b> A start costs no turn; the agent collects what waits for it.
+/// <b>It sends, closes and moves nothing.</b> Each agent started takes a turn, which uses the person's Claude allowance, to collect what waits for it.
 /// </para>
 /// </remarks>
 public static class StartEverything

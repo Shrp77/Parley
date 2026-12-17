@@ -240,7 +240,7 @@ public static class RunnerHolds
                 ([$"Add credit to the account Claude uses on {hold.Machine}, where you manage that account.", after], null),
             _ =>
                 ([hold.Resets is { } at
-                    ? $"Wait. The limit resets at {At(at, zone)}, and Parley tries again then by itself."
+                    ? $"Wait. The limit resets at {At(at, zone)}, and Parley tries again from then by itself."
                     : "Wait. Parley tries again by itself every few minutes until the limit has reset.",
                   $"Once Claude answers, it restarts {them}{collect}."],
                  null),
@@ -272,7 +272,7 @@ public static class RunnerHolds
         return hold.Kind switch
         {
             RunnerProblemKind.SignedOut =>
-                $"Claude's sign-in on {hold.Machine} ran out, so these agents could not start their turns. Parley never sees your "
+                $"Claude on {hold.Machine} is not signed in, or its sign-in ran out, so these agents could not start their turns. Parley never sees your "
                 + "sign-in. You sign in with Claude itself, and Parley does the rest.",
             RunnerProblemKind.OutOfCredit =>
                 $"The account Claude uses on {hold.Machine} has no credit left, so these agents could not start their turns. "

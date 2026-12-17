@@ -4311,7 +4311,20 @@ internal sealed partial class Shell : Window
                 }
             }
 
-            Said = said.Count == 0 ? "Nothing is held up." : string.Join(" ", said);
+            // Speaks only of what was read, as the web console's confirm page does: a project that could not be read, or one
+            // the list of projects left out, may hold agents nobody started, so an empty plan there is no all-clear (lens 3 on
+            // 322cc4c0).
+            var unread = inputs.Where(input => input.Problem is not null).Select(input => Safe.Text(input.Project)).ToList();
+
+            if (unread.Count > 0 || unlisted)
+            {
+                said.Add((unread.Count > 0 ? RunnerHolds.Names(unread) + " could not be read" : "A project could not be listed")
+                    + ", so an agent there is not started.");
+            }
+
+            Said = said.Count == 0 ? "Nothing is held up."
+                : plan.Count == 0 ? "Nothing is held up in what could be read. " + string.Join(" ", said)
+                : string.Join(" ", said);
 
             if (Current is { } current)
             {

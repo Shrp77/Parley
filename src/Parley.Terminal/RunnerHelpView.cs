@@ -69,7 +69,12 @@ internal sealed class RunnerHelpView : TableDialog<RunnerHelpView>, IKeyTable<Ru
                 lines.Add(string.Empty);
             }
 
-            lines.Add(RunnerHolds.DialogTitle(hold));
+            // With one, the dialog's title already says it.
+            if (holds.Count > 1)
+            {
+                lines.Add(RunnerHolds.DialogTitle(hold));
+            }
+
             lines.Add("  " + RunnerHolds.Why(hold));
             lines.Add("  Waiting:");
             lines.AddRange(hold.Agents.Select(agent => $"    {agent.Role}: {RunnerHolds.Owes(agent)}"));

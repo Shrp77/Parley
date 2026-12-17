@@ -362,7 +362,7 @@ internal class RunnerWaits<TProcess>(
     /// <param name="Tried">When it last was, so each is tried in its turn.</param>
     /// <param name="Resets">When its own limit resets, if its runner said so. One agent's says nothing about another's, which
     /// may be a different limit or a different account.</param>
-    /// <param name="CameAndWent">Whether its runner has failed it within Soon of answering it since it was first held.</param>
+    /// <param name="CameAndWent">Whether this hold began with its runner failing it within Soon of answering it, kept through the hold.</param>
     private sealed record Held(
         TProcess Process, RunnerProblemKind Kind, bool Trying, DateTimeOffset Tried, DateTimeOffset? Resets,
         bool CameAndWent)
