@@ -122,6 +122,24 @@ public sealed class RunnerLinesFollowTheReadTests
         Assert.True(took.Elapsed < TimeSpan.FromSeconds(4), $"one refresh took {took.Elapsed}");
     }
 
+    [Fact]
+    public async Task A_slow_broker_shows_its_own_projects_line_though_other_projects_get_only_a_glance()
+    {
+        // Must fail against giving the project in view a glance too: its rows said Claude could not sign in, and the line
+        // and Alt+l never came (lens 1 on de237d79).
+        var alpha = new ScriptedBroker { Registry = Held(signedOut: true), Slow = TimeSpan.FromMilliseconds(600) };
+        using var driving = Driving.Open();
+        using var directory = Directory(("alpha", alpha));
+        using var shell = new Shell(directory) { MailEvery = null, FollowEvery = null };
+
+        driving.Show(shell);
+        await Walking.GoAsync(shell, Viewing.Project);
+        await AgentsOnceAsync(shell);
+
+        Assert.Single(shell.Agents.Holds);
+        Assert.Contains(Drawn.Rows(shell.Agents.List), row => row.StartsWith("! Claude is signed out on test", StringComparison.Ordinal));
+    }
+
     private static BrokerDirectory Directory(params (string Name, ScriptedBroker Broker)[] projects)
     {
         var settings = projects
@@ -186,6 +204,8 @@ public sealed class RunnerLinesFollowTheReadTests
 
         public bool Hangs { get; set; }
 
+        public TimeSpan Slow { get; set; }
+
         public Wire.WaitingReply Waiting { get; } = new();
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
@@ -196,6 +216,8 @@ public sealed class RunnerLinesFollowTheReadTests
             {
                 await Task.Delay(Timeout.Infinite, cancellationToken);
             }
+
+            await Task.Delay(Slow, cancellationToken);
 
             IMessage? reply = request.RequestUri!.AbsolutePath switch
             {
