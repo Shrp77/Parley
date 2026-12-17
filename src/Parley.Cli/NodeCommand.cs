@@ -1695,13 +1695,23 @@ public static class NodeCommand
         /// <summary>Whether that node may still start a checkout: the registry, read afresh, has it in the project.</summary>
         /// <param name="identity">The checkout.</param>
         /// <returns>False once the person has taken the agent out of that project.</returns>
-        public bool MayStart(AgentIdentity identity)
-        {
-            var now = CatalogueFile is not null && NodeCatalogue.TryReadFrom(CatalogueFile, out var afresh, out _)
-                ? afresh
-                : Catalogue;
+        public bool MayStart(AgentIdentity identity) => MayStartNow(identity) ?? Catalogue.NamesIn(Project).ContainsKey(identity);
 
-            return now.NamesIn(Project).ContainsKey(identity);
+        /// <summary>Whether that node may still start a checkout, by the registry as it is now, and never by an older copy.</summary>
+        /// <param name="identity">The checkout.</param>
+        /// <returns>Null when the registry cannot be read now, so whether the person took the agent out is not known.</returns>
+        /// <remarks>For an act nobody asked for, the node's own retry: the copy taken when the agent was last asked may hold
+        /// an agent the person has since withdrawn (security pass on 3b742d64).</remarks>
+        public bool? MayStartNow(AgentIdentity identity)
+        {
+            if (CatalogueFile is null)
+            {
+                return Catalogue.NamesIn(Project).ContainsKey(identity);
+            }
+
+            return NodeCatalogue.TryReadFrom(CatalogueFile, out var afresh, out _)
+                ? afresh.NamesIn(Project).ContainsKey(identity)
+                : null;
         }
     }
 
@@ -1781,7 +1791,15 @@ public static class NodeCommand
             var live = _askers.TryGetValue(identity, out var askers)
                 ? askers.Where(one => !one.Token.IsCancellationRequested).ToList()
                 : [];
-            var asker = live.LastOrDefault(one => one.MayStart(identity));
+            var may = live.Select(one => (One: one, May: one.MayStartNow(identity))).ToList();
+
+            // A registry that cannot be read now may have had the agent taken out of it: tried later, not by an older copy.
+            if (may.Any(one => one.May is null))
+            {
+                return (null, false);
+            }
+
+            var asker = may.LastOrDefault(one => one.May == true).One;
 
             return (asker, asker is null && live.Count > 0);
         }
@@ -2081,16 +2099,30 @@ public static class NodeCommand
 
             var launch = BackgroundSnapshot.NextSequence();
             var launched = reporter is null ? null : await reporter.LaunchAsync(agent, launch).ConfigureAwait(false);
-            var restarted = Watched(
-                ResidentAgent.Start(
-                    agent,
-                    InvocationCommand.Parse(command),
-                    catalogue.WorkspaceFor(identity) ?? Directory.GetCurrentDirectory(),
-                    TimeProvider.System,
-                    launched),
-                identity,
-                residents,
-                output);
+            ResidentAgent restarted;
+
+            try
+            {
+                restarted = Watched(
+                    ResidentAgent.Start(
+                        agent,
+                        InvocationCommand.Parse(command),
+                        catalogue.WorkspaceFor(identity) ?? Directory.GetCurrentDirectory(),
+                        TimeProvider.System,
+                        launched),
+                    identity,
+                    residents,
+                    output);
+            }
+            catch (Exception exception) when (exception is not OperationCanceledException)
+            {
+                // As a start says it (StartAsync): otherwise the old process is gone and the log says nothing of why no new one runs.
+                await output.WriteLineAsync(
+                    $"  {agent.Value}: stopped for {ending.For}, and could not be started again — {Inert.Line(exception.Message)}")
+                    .ConfigureAwait(false);
+
+                return;
+            }
 
             residents[identity] = restarted;
 

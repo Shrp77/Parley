@@ -1,0 +1,135 @@
+using System.Globalization;
+using Parley.Core;
+
+namespace Parley.Client.Views;
+
+/// <summary>What one press of Start everything does to one held-up agent (feature 049, FR-010).</summary>
+public enum StartWill
+{
+    /// <summary>It is started now, as its own Start it would.</summary>
+    StartsNow,
+
+    /// <summary>It starts once its runner can take turns again, which the node sees to by itself.</summary>
+    WaitsForRunner,
+
+    /// <summary>It stays frozen, because the person froze it.</summary>
+    StaysFrozen,
+
+    /// <summary>It is open outside Parley or left running by a node that is gone, so Parley cannot start it.</summary>
+    Outside,
+
+    /// <summary>Nothing a start can do moves it, or a start is withheld; its card says why.</summary>
+    LeftAlone,
+}
+
+/// <summary>One held-up agent, and what Start everything does to it.</summary>
+/// <param name="Agent">The agent, as the held-up rule drew it.</param>
+/// <param name="Will">What one press does.</param>
+public sealed record StartLine(WorkingAgent Agent, StartWill Will)
+{
+    /// <summary>Gets where it is started, when it is.</summary>
+    public ActIn? StartIn => Will == StartWill.StartsNow ? Agent.Offers.Start : null;
+}
+
+/// <summary>
+/// Start everything that is held up (feature 049, exchange #196): each held-up agent's own Start it, asked for every one that
+/// can start, and nothing else.
+/// </summary>
+/// <remarks>
+/// <para>
+/// <b>Decided by the held-up rule and the one decision about offers</b> (<see cref="WorkNow"/>, <see cref="AgentOffers"/>), so an
+/// agent is started here only where its own card would offer Start it: never a frozen one, one open outside Parley, one
+/// whose freeze elsewhere is not known, or one whose process runs.
+/// </para>
+/// <para>
+/// <b>Decided again when pressed</b> (FR-011): a surface plans from what it read when it drew the list, and starts from a
+/// plan made at the press, so an agent that has started meanwhile is left alone.
+/// </para>
+/// <para>
+/// <b>It sends, closes and moves nothing.</b> A start costs no turn; the agent collects what waits for it.
+/// </para>
+/// </remarks>
+public static class StartEverything
+{
+    /// <summary>What one press does to each held-up agent, those it starts first.</summary>
+    /// <param name="stalled">Every agent the held-up rule draws, alarmed or calm.</param>
+    /// <returns>One line an alarmed agent, in the order the rule drew them within each kind.</returns>
+    public static IReadOnlyList<StartLine> Plan(IEnumerable<WorkingAgent> stalled)
+    {
+        ArgumentNullException.ThrowIfNull(stalled);
+
+        return
+        [
+            .. stalled
+                .Where(agent => agent.Stalled is { Alarm: true })
+                .Select(agent => new StartLine(agent, Will(agent)))
+                .OrderBy(line => line.Will),
+        ];
+    }
+
+    /// <summary>How many one press starts.</summary>
+    /// <param name="plan">The plan.</param>
+    /// <returns>The count.</returns>
+    public static int Starts(IReadOnlyList<StartLine> plan)
+    {
+        ArgumentNullException.ThrowIfNull(plan);
+
+        return plan.Count(line => line.Will == StartWill.StartsNow);
+    }
+
+    /// <summary>The button: <c>Start 1 agent now</c>, <c>Start 3 agents now</c>.</summary>
+    /// <param name="starts">How many it starts.</param>
+    /// <returns>The words.</returns>
+    public static string Button(int starts) =>
+        starts == 1 ? "Start 1 agent now" : $"Start {starts.ToString(CultureInfo.InvariantCulture)} agents now";
+
+    /// <summary>What the card says above the lines.</summary>
+    public const string Lead =
+        "Starts each agent below that owes work and can start, so it collects what is waiting. Nothing is sent, closed or moved.";
+
+    /// <summary>One line of the card, before the press: <c>website starts now (1 waiting).</c></summary>
+    /// <param name="line">The line.</param>
+    /// <returns>The words, the agent's name first.</returns>
+    public static string Says(StartLine line)
+    {
+        ArgumentNullException.ThrowIfNull(line);
+
+        var agent = line.Agent;
+        var stall = agent.Stalled!;
+        var name = HistoryText.Neutralised(agent.Name);
+        var waiting = $"({stall.Owes.ToString(CultureInfo.InvariantCulture)}{(stall.Partial ? "+" : "")} waiting)";
+
+        return line.Will switch
+        {
+            StartWill.StartsNow => $"{name} starts now {waiting}.",
+            StartWill.WaitsForRunner => stall.Runner!.Kind switch
+            {
+                RunnerProblemKind.SignedOut => $"{name} starts once you sign in to Claude on {Machine(agent)} {waiting}.",
+                RunnerProblemKind.OutOfCredit => $"{name} starts once Claude has credit on {Machine(agent)} {waiting}.",
+                _ => $"{name} starts once Claude's usage limit resets {waiting}.",
+            },
+            StartWill.StaysFrozen => $"{name} stays frozen, as you asked. Unfreeze it on its own card.",
+            StartWill.Outside => $"{name} is not started: Parley did not start it, so it cannot start it again.",
+            _ => $"{name} is left alone: {stall.Reason}. Its card says what moves it.",
+        };
+    }
+
+    /// <summary>The machine an agent's name says it runs on.</summary>
+    /// <param name="agent">The agent.</param>
+    /// <returns>The machine, neutralised.</returns>
+    public static string Machine(WorkingAgent agent)
+    {
+        ArgumentNullException.ThrowIfNull(agent);
+
+        return HistoryText.Neutralised(AgentName.TryCreate(agent.Name, out var name) ? name.Machine : agent.Name);
+    }
+
+    private static StartWill Will(WorkingAgent agent) => agent switch
+    {
+        { Offers.Start: not null } => StartWill.StartsNow,
+        { Stalled.Runner: not null } => StartWill.WaitsForRunner,
+        { Offers.Frozen: true } => StartWill.StaysFrozen,
+        { Stalled.Mark: Activities.OutsideMark } => StartWill.Outside,
+        _ => StartWill.LeftAlone,
+    };
+}

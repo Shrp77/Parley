@@ -1723,6 +1723,14 @@ public sealed class BrokerRuntime : IAsyncDisposable
     public RunnerProblem? Problem(AgentName agent) =>
         _problems.TryGetValue(agent, out var held) && TurnsReported(agent) ? held.Problem : null;
 
+    /// <summary>Forgets why an agent's runner could not take turns, once a person has ended, frozen, retired or purged it.</summary>
+    /// <param name="agent">The agent.</param>
+    /// <remarks>
+    /// Its process is gone, so nothing tries its runner again until something starts it, and its next turn says afresh. Kept,
+    /// it would hold a banner after the cause had gone, and a purged name would hand it to a new agent of that name.
+    /// </remarks>
+    public void ForgetProblem(AgentName agent) => _ = _problems.TryRemove(agent, out _);
+
     /// <summary>When the turn running now for an agent began, or null when none is.</summary>
     /// <param name="agent">The agent.</param>
     /// <returns>The start.</returns>
@@ -2588,11 +2596,29 @@ public sealed class BrokerRuntime : IAsyncDisposable
     /// </remarks>
     public StopOutcome RequestStop(AgentName agent, bool restart, string because, bool freeze = false)
     {
-        if (PersonSeat.Is(agent)
-            || Facilitation.Is(agent)
-            || !_attached.TryGetValue(agent.Value, out var sessions)
-            || sessions.IsEmpty)
+        if (PersonSeat.Is(agent) || Facilitation.Is(agent))
         {
+            return StopOutcome.NotRunning;
+        }
+
+        // Only an agent its node holds for its runner is retried by the node, so only such an agent can be between two processes.
+        var retried = !restart && _problems.TryGetValue(agent, out var held) && held.Problem is not null;
+
+        if (!restart)
+        {
+            ForgetProblem(agent);
+        }
+
+        if (!_attached.TryGetValue(agent.Value, out var sessions) || sessions.IsEmpty)
+        {
+            // Between the two processes of its node's own retry nothing is attached, and the node would start the second
+            // after the person said stop. Told anyway, the node's retry gives way to it (security pass on 3b742d64). Still
+            // answered not running: what was running has gone, and the node says in its log what it did.
+            if (retried && _nodes.TryGetValue(agent.Machine, out var between) && between.ReportsTurns)
+            {
+                _ = between.RequestStop(agent, IdentityOf(agent), restart: false, because, freeze);
+            }
+
             return StopOutcome.NotRunning;
         }
 

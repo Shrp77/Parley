@@ -511,6 +511,12 @@ public sealed class OperatorsService : Wire.Operators.OperatorsBase
         var agent = Acted(request.Agent);
         var changed = await Console((console, _, ct) => console.RetireAsync(agent, ct), context).ConfigureAwait(false);
 
+        // A retired agent is started by nothing, so nothing will clear why its runner could not work.
+        if (changed)
+        {
+            _runtime.ForgetProblem(agent);
+        }
+
         return new Wire.DidItReply { Changed = changed };
     }
 
@@ -690,6 +696,9 @@ public sealed class OperatorsService : Wire.Operators.OperatorsBase
         if (remains.All(row => row.Name != agent))
         {
             _runtime.MarkFrozen(agent, false);
+
+            // Nor why its runner could not work, which would otherwise be shown for a new agent of that name.
+            _runtime.ForgetProblem(agent);
         }
 
         // Not cancelled from here: the rows have gone, so their folders go whatever the caller does.

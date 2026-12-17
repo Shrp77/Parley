@@ -22,7 +22,14 @@
             <p class="held-why">@stall.Reason — @stall.OwesWords@(stall.Alarm ? ", not being worked on" : "")</p>
         </div>
         <div class="held-agent-acts">
-            @if (GraphMenus.Start(agent) is { } start)
+            @if (stall.Runner is { } runner)
+            {
+                @* Its runner cannot take turns: what moves it is the banner's one act, opened from here. The node starts it
+                   again by itself once Claude answers, so Start it would do nothing. *@
+                var runnerKey = $"{runner.Kind}@{Parley.Client.Views.StartEverything.Machine(agent)}";
+                <a class="button" href="#runner-@runnerKey" data-runner-open="@runnerKey">@(runner.Kind switch { RunnerProblemKind.SignedOut => "Sign in again", RunnerProblemKind.OutOfCredit => "What to do", _ => "Details" })<span class="visually-hidden">: @agent.Name</span></a>
+            }
+            else if (GraphMenus.Start(agent) is { } start)
             {
                 <a class="button" href="@start.Href"><span class="icon" aria-hidden="true">@start.Icon</span>@start.Label<span class="visually-hidden">: @agent.Name</span></a>
             }

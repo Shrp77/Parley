@@ -8,6 +8,7 @@
 @inject Parley.Client.Seating.SeatBook Seats
 @inject Parley.Client.BrokerDirectory Directory
 @inject Parley.Web.Notifications.NotificationLog Notices
+@inject Parley.Web.RunnerBanners RunnerBanners
 @{
     // **The person's seat in every project, taken here with nothing typed**. The broker provides the seat
     // and never releases it; what this does is attach as it, if nothing holds it now, and mark the person here.
@@ -49,6 +50,13 @@
             person: !Context.Request.Query.ContainsKey(PersonSeats.Reloaded));
 
     var problems = await problemsCounting;
+
+    // **Agents whose runner cannot take turns, on every page** (feature 049): a sign-in is the machine's, so every project
+    // is read whatever page this is, a few seconds' read serving every page. A page that defers takes what was last read
+    // rather than waiting for a broker. Not on an embedded page, whose frame says it already.
+    var (runnerHolds, runnerCleared) = embedded
+        ? ([], [])
+        : await RunnerBanners.NowAsync(wait: !deferred, Context.RequestAborted);
 
     var here = Seats.Seats();
 }
@@ -516,6 +524,106 @@
         @if (!embedded)
         {
             <p class="file-problems-banner" role="status" data-tidying hidden="@(tidying.Count == 0)">@string.Join(" ", tidying.Select(PersonSeats.TidyingSays))</p>
+        }
+
+        @{ var runnerAt = 0; }
+        @foreach (var hold in runnerHolds)
+        {
+            var runnerId = $"runner-{runnerAt++}";
+            var zone = TimeZoneInfo.Local;
+            var (steps, command) = Parley.Client.Views.RunnerHolds.Steps(hold, zone);
+            @* What the runner said is somebody else's text: neutralised and on one line already, and encoded as all text is. *@
+            <section class="runner-banner runner-@hold.Kind.ToString().ToLowerInvariant()" id="runner-@hold.Key" role="alert" aria-labelledby="@runnerId-title" data-runner-banner="@hold.Key">
+                <span class="icon runner-banner-mark" aria-hidden="true">warning</span>
+                <div class="runner-banner-text">
+                    <p class="runner-banner-title" id="@runnerId-title">@Parley.Client.Views.RunnerHolds.Title(hold)</p>
+                    <p class="runner-banner-body">@Parley.Client.Views.RunnerHolds.Body(hold, zone)</p>
+                </div>
+                <details class="runner-help" data-runner-help>
+                    <summary class="button runner-banner-act">@Parley.Client.Views.RunnerHolds.Act(hold)</summary>
+                    <div class="runner-help-body" data-runner-help-body role="document">
+                        <h2 class="runner-help-title"><span class="icon" aria-hidden="true">warning</span>@Parley.Client.Views.RunnerHolds.DialogTitle(hold)</h2>
+                        <p>@Parley.Client.Views.RunnerHolds.Why(hold)</p>
+                        <div class="runner-waiting">
+                            <p class="runner-waiting-head">Waiting</p>
+                            <ul>
+                                @foreach (var held in hold.Agents)
+                                {
+                                    <li><strong>@held.Role</strong>: @Parley.Client.Views.RunnerHolds.Owes(held)</li>
+                                }
+                            </ul>
+                            @if (hold.Since is { } since || hold.Message.Length > 0)
+                            {
+                                <p class="runner-said">@(hold.Since is { } from ? $"Since {Parley.Client.Views.RunnerHolds.At(from, zone)}. " : "")@if (hold.Message.Length > 0)
+                                {<text>Claude said: </text><code>@hold.Message</code>}</p>
+                            }
+                        </div>
+                        <ol class="runner-steps">
+                            @for (var step = 0; step < steps.Count; step++)
+                            {
+                                <li>
+                                    <p>@steps[step]</p>
+                                    @if (step == 0 && command is { } run)
+                                    {
+                                        <div class="runner-command"><code data-runner-command>@run</code><button type="button" class="button text" data-runner-copy>Copy</button></div>
+                                    }
+                                </li>
+                            }
+                        </ol>
+                        <p class="runner-help-acts"><button type="button" class="button text" data-runner-close>Close</button></p>
+                    </div>
+                </details>
+            </section>
+        }
+        @foreach (var line in runnerCleared)
+        {
+            <p class="runner-done" role="status"><span class="icon" aria-hidden="true">check</span>@Parley.Client.Views.RunnerHolds.Done(line)</p>
+        }
+        @if (runnerHolds.Count > 0)
+        {
+            <dialog class="runner-dialog" data-runner-dialog aria-label="What to do"></dialog>
+            <script>
+                (function () {
+                    // Sign in again opens its steps as a dialog; with no script, or no dialog in this browser, they open in place.
+                    var dialog = document.querySelector('dialog[data-runner-dialog]');
+                    if (!dialog || typeof dialog.showModal !== 'function') { return; }
+                    document.body.appendChild(dialog);
+                    Array.prototype.forEach.call(document.querySelectorAll('details[data-runner-help]'), function (details) {
+                        var body = details.querySelector('[data-runner-help-body]');
+                        var summary = details.querySelector('summary');
+                        summary.addEventListener('click', function (e) {
+                            e.preventDefault();
+                            dialog.replaceChildren(body.cloneNode(true));
+                            wire(dialog, summary);
+                            if (!dialog.open) { dialog.showModal(); }
+                        });
+                    });
+                    function wire(within, back) {
+                        within.querySelector('[data-runner-close]').addEventListener('click', function () { within.close(); });
+                        var copy = within.querySelector('[data-runner-copy]');
+                        if (copy) {
+                            copy.addEventListener('click', function () {
+                                var text = within.querySelector('[data-runner-command]').textContent;
+                                if (navigator.clipboard) {
+                                    navigator.clipboard.writeText(text).then(function () { copy.textContent = 'Copied'; }, function () { copy.textContent = 'Select it and copy'; });
+                                }
+                            });
+                        }
+                        within.addEventListener('close', function () { back.focus(); }, { once: true });
+                    }
+                    // A held agent's own Sign in again opens its machine's banner's steps.
+                    document.addEventListener('click', function (e) {
+                        var open = e.target.closest && e.target.closest('[data-runner-open]');
+                        if (!open) { return; }
+                        var banner = document.getElementById('runner-' + open.getAttribute('data-runner-open'));
+                        var summary = banner && banner.querySelector('details[data-runner-help] > summary');
+                        if (summary) { e.preventDefault(); summary.click(); }
+                    });
+                    var downOn = null;
+                    dialog.addEventListener('pointerdown', function (e) { downOn = e.target; });
+                    dialog.addEventListener('click', function (e) { var began = downOn; downOn = null; if (e.target === dialog && began === dialog) { dialog.close(); } });
+                })();
+            </script>
         }
 
         @foreach (var (problemProject, problemCount) in problems)

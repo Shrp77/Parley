@@ -185,9 +185,10 @@ public sealed record AgentOffers(
 /// <param name="Reason">Why nothing is doing them, as the console says it, in the order they are tried: <c>left running by a
 /// node that is gone, Parley cannot tell whether it is working</c> and <c>open outside Parley, Parley cannot tell whether it is
 /// working</c> (each led by <c>frozen, </c> where a row is frozen), <c>frozen</c>, <c>stranded, its machine's node is gone</c>,
+/// a runner that cannot take turns in <see cref="RunnerHolds.State"/>'s words (feature 049),
 /// <c>stopped, N permissions refused</c> (<c>1 permission</c> for one), <c>waiting on R</c> or <c>waiting on you</c> (with
 /// <c> and N more</c> for several), <c>running, whether it is working is not known</c>, <c>idle</c> and <c>not running</c>.
-/// Alarmed: frozen, stranded, stopped, idle and not running.</param>
+/// Alarmed: frozen, stranded, a runner that cannot take turns, stopped, idle and not running.</param>
 /// <param name="Mark">The console's mark for that state.</param>
 /// <param name="Alarm">Whether nothing will move the work on its own, so it is drawn as a stall and first. False for an agent
 /// waiting on somebody else, which is doing what it should, and for one whose turns nobody reports, which is not known.</param>
@@ -195,6 +196,11 @@ public sealed record AgentOffers(
 /// sent to it is not all known.</param>
 public sealed record AgentStall(int Owes, string Reason, string Mark, bool Alarm, bool Partial = false)
 {
+    /// <summary>Gets why its runner cannot take turns, where that is the reason (feature 049); null otherwise.</summary>
+    /// <remarks>Its words are <see cref="Reason"/>; this says which banner it belongs to, and that Sign in again, not Start it,
+    /// is what moves it.</remarks>
+    public RunnerProblem? Runner { get; init; }
+
     /// <summary>How much it owes, in words: <c>owes 3 exchanges</c>, and <c>, not all read</c> where they were not.</summary>
     public string OwesWords =>
         (Owes == 1 ? "owes 1 exchange" : $"owes {Owes.ToString(System.Globalization.CultureInfo.InvariantCulture)} exchanges")
@@ -205,7 +211,13 @@ public sealed record AgentStall(int Owes, string Reason, string Mark, bool Alarm
     /// <remarks>Short enough for the box: the plus says there may be more than was read, and the words, the tooltip and the list
     /// say "not all read".</remarks>
     public string Tag =>
-        $"OWES {Owes.ToString(System.Globalization.CultureInfo.InvariantCulture)}" + (Partial ? "+" : "") + (Alarm ? " · NOT BEING WORKED ON" : "");
+        $"OWES {Owes.ToString(System.Globalization.CultureInfo.InvariantCulture)}" + (Partial ? "+" : "") + (Runner?.Kind switch
+        {
+            RunnerProblemKind.SignedOut => " · CAN'T SIGN IN",
+            RunnerProblemKind.OutOfCredit => " · OUT OF CREDIT",
+            RunnerProblemKind.UsageLimit => " · USAGE LIMIT",
+            _ => Alarm ? " · NOT BEING WORKED ON" : "",
+        });
 
     /// <summary>The whole sentence, for the tooltip and the list.</summary>
     public string Words => $"{Mark} {Reason} — {OwesWords}{(Alarm ? ", not being worked on" : "")}";
@@ -1038,6 +1050,17 @@ public static class WorkNow
         }
 
         var running = rows.Where(r => r.Agent.Presence == AgentPresence.Running).ToList();
+
+        // Its runner cannot take turns (feature 049): ahead of refused permissions, since no turn will run to ask again,
+        // and after a freeze, which is the person's own choice and clears the reason anyway.
+        if (running.Select(r => r.Agent.Turns?.Problem).FirstOrDefault(p => p is not null) is { } problem)
+        {
+            return new AgentStall(owes, RunnerHolds.State(problem, TimeZoneInfo.Local), Activities.StoppedMark, Alarm: true, partial)
+            {
+                Runner = problem,
+            };
+        }
+
         var refused = running.Select(r => r.Agent.Turns?.LastPermissionDenials ?? 0).DefaultIfEmpty(0).Max();
 
         if (refused > 0)

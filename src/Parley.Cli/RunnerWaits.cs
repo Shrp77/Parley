@@ -66,6 +66,7 @@ internal class RunnerWaits<TProcess>(
     private readonly Dictionary<AgentIdentity, Held> _held = [];
     private readonly Dictionary<RunnerProblemKind, Pace> _paces = [];
     private readonly Dictionary<AgentIdentity, long> _heard = [];
+    private readonly Dictionary<RunnerProblemKind, Pace> _answered = [];
     private ITimer? _timer;
     private DateTimeOffset _lastTry = DateTimeOffset.MinValue;
 
@@ -97,20 +98,30 @@ internal class RunnerWaits<TProcess>(
             {
                 newly = !_held.TryGetValue(identity, out var was) || was.Kind != problem.Kind;
                 _held[identity] = new Held(process, problem.Kind, Trying: false, was?.Tried ?? DateTimeOffset.MinValue, problem.Resets);
-                _ = _paces.TryAdd(problem.Kind, new Pace(Least, now + Least));
+
+                // A runner that answered a little while ago and fails again goes on at the wait it had reached, so one that
+                // comes and goes is not restarted once a minute (security pass on 3b742d64).
+                var wait = _answered.TryGetValue(problem.Kind, out var before) && now - before.Due < Most ? before.Wait : Least;
+
+                _ = _paces.TryAdd(problem.Kind, new Pace(wait, now + wait));
             }
             else if (_held.Remove(identity, out var was))
             {
                 // It answered, so the cause has gone for everybody held for it. One already being tried is on its way,
                 // and one tried within the minute waits its turn, so a runner that comes and goes does not restart the rest
                 // each time it answers.
+                // One whose own limit has not reset yet waits for it: its runner said when, and another's answer says
+                // nothing of a limit that may be another's (SPEC.md §11.1).
                 foreach (var (other, held) in _held.Where(entry =>
-                    entry.Value.Kind == was.Kind && !entry.Value.Trying && now - entry.Value.Tried >= Least).ToList())
+                    entry.Value.Kind == was.Kind && !entry.Value.Trying && entry.Value.From <= now
+                    && now - entry.Value.Tried >= Least).ToList())
                 {
                     _held[other] = held with { Trying = true, Tried = now };
                     again.Add((other, held.Process));
                 }
 
+                // Remembered with when it answered, not kept as the pace, which goes with the last agent held for it.
+                _answered[was.Kind] = new Pace(_paces.TryGetValue(was.Kind, out var pace) ? pace.Wait : Least, now);
                 _paces[was.Kind] = new Pace(Least, now + Least);
             }
 

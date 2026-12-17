@@ -4232,12 +4232,17 @@ Four things end a resident agent, and nothing else may:
 4. **Its runner could not take turns and may be able to now** (§11.6). A running process can hold the sign-in it was started
    with, so the node replaces it as a restart does, its turn waited for. It tries one such agent on the machine at a
    time, at most once a minute whatever the number of projects: after one minute, then less often, to every five, for as
-   long as the cause lasts; and an agent whose runner said when its own usage limit resets, not before that time. The agent is
-   given a turn, and once its runner answers, every other agent the node holds for the same reason is restarted too, and
-   collects what waits for it. One that answered in the turn the node waited for is left running, and one the person has
-   taken out of the project is not tried. Nobody is asked, because signing in again is already the person's word that the work should
-   go on. It gives way to a person: an agent they stopped or froze has no process to try, and a stop or restart of theirs
-   that is waiting for the turn to end stands.
+   long as the cause lasts; and an agent whose runner said when its own usage limit resets, not before that time, even when
+   another agent's runner answers first, since that limit may be another account's. A runner that answers and soon fails
+   again goes on at the wait it had reached. The agent is given a turn, and once its runner answers, every other agent the
+   node holds for the same reason is restarted too, and collects what waits for it. One that answered in the turn the node
+   waited for is left running, and one the person has taken out of the project is not tried; while the machine's Agents
+   registry cannot be read, nobody is tried. The node knows only its own machine's registry, so an agent retired or purged
+   on the broker is restarted once more and its new process is refused when it attaches. Nobody is asked, because signing in
+   again is already the person's word that the work should go on. It gives way to a person: an agent they stopped or froze
+   has no process to try, a stop or restart of theirs that is waiting for the turn to end stands, and a stop asked while
+   one process has gone and the next is not yet attached reaches the node and is done instead of the restart. A stop, a
+   freeze, a retirement or a purge also clears the reason the broker holds (§11.6).
 
 One more act is a person's and is not one of these, because it ends no resident agent: **ending a process a node that is
 gone left running** (§10.2 `kill`). A process outlives the node that started it, and a node that is replaced, as an install
@@ -4532,7 +4537,13 @@ most 200 characters by the node and again by the broker.
   when it first heard it. Each report carries when the node read it, as background work does, and one older than what is
   held changes nothing. The node leaving takes it along, and a node that rejoins says again what still stands. It is read
   only where the agent's turns are reported at all. A reason the broker does not know is ignored, and never read as the
-  runner working.
+  runner working. A person's stop or freeze, a retirement and a purge clear it, since no process is left to try and a new
+  agent of a purged name must not inherit it; a person's restart keeps it until the new process says.
+- **Each surface says it where the person looks** (feature 049): one banner a machine and reason on every page, naming
+  the agents and what waits for them, with the one thing only the person can do (sign in, add credit, or nothing while a
+  limit resets); the reason as the agent's held-up state, ahead of the others but after a freeze, which is the person's
+  own; and Start everything that is held up, which is each agent's own Start, asked for every held-up agent that can
+  start then. The runner's message is drawn as somebody else's text, on one line.
 
 The node then gets the work going again without being asked (§11.1).
 
