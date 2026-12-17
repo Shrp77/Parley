@@ -83,8 +83,8 @@ Read this before adding or changing a page, a box or a handler in the web consol
 - **What counts as held up has one rule**, `WorkNow.Stalled`, for the graph and All Agents' Held-up work. Nothing on the
   graph posts anything new: every entry is a page that already asks (`specs/044-graph-actions/`).
 - **When Claude cannot work on a machine, one banner says it**, a machine and a reason, on every page (`RunnerBanners`,
-  `RunnerHolds`, `specs/049-runner-cannot-work/`). The layout reads it from a five-second cache, so a page never waits on
-  every broker. Its help is a `<details>` that a script lifts into a dialog, so it works with no script. A held-up card for
+  `RunnerHolds`, `specs/049-runner-cannot-work/`). Every page shares one read at most every five seconds; a page that waits for
+  brokers waits for that read when it is older, and the home page, which does not, asks for the region once loaded. Its help is a `<details>` that a script lifts into a dialog, so it works with no script. A held-up card for
   such an agent links to the banner instead of offering *Start it*. *Start everything* is a page (`/StartHeld`), because
   the held-up region is refreshed and holds no form; it plans with `StartEverything` and starts with `ActModel.StartAsync`.
 

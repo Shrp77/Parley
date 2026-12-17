@@ -6,14 +6,15 @@
 *@
 @foreach (var hold in Model.Holds)
 {
-    var runnerId = $"runner-{hold.Key}";
+    @* Never "runner-" and a key, which is the banner's own id: a machine named pc-title would share it. *@
+    var runnerId = $"runner-title-{hold.Key}";
     var zone = TimeZoneInfo.Local;
     var (steps, command) = Parley.Client.Views.RunnerHolds.Steps(hold, zone);
     @* What the runner said is somebody else's text: neutralised and on one line already, and encoded as all text is. *@
-    <section class="runner-banner runner-@hold.Kind.ToString().ToLowerInvariant()" id="runner-@hold.Key" role="alert" aria-labelledby="@runnerId-title" data-runner-banner="@hold.Key">
+    <section class="runner-banner runner-@hold.Kind.ToString().ToLowerInvariant()" id="runner-@hold.Key" role="alert" aria-labelledby="@runnerId" data-runner-banner="@hold.Key">
         <span class="icon runner-banner-mark" aria-hidden="true">warning</span>
         <div class="runner-banner-text">
-            <p class="runner-banner-title" id="@runnerId-title">@Parley.Client.Views.RunnerHolds.Title(hold)</p>
+            <p class="runner-banner-title" id="@runnerId">@Parley.Client.Views.RunnerHolds.Title(hold)</p>
             <p class="runner-banner-body">@Parley.Client.Views.RunnerHolds.Body(hold, zone)</p>
         </div>
         <details class="runner-help" data-runner-help>

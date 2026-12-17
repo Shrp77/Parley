@@ -74,8 +74,8 @@ public sealed class RunnerBanners(BrokerDirectory directory, TimeProvider? clock
 
     /// <summary>Takes a read, keeping a line for each banner it no longer has.</summary>
     /// <param name="holds">The banners as read now.</param>
-    /// <param name="working">Each agent, by its name in a project, that is running with nothing holding it: the only ones a
-    /// line may say were restarted.</param>
+    /// <param name="working">Each agent that works again (<see cref="RunnerHolds.WorksAgain"/>), as <see cref="Working"/>
+    /// names it in its project: the only ones a line may say were restarted.</param>
     /// <param name="complete">Whether every project was read. A banner missing from a read that left a project out may only
     /// have been in that project, so it is kept as it was rather than said to have gone.</param>
     public void Take(IReadOnlyList<RunnerHold> holds, IReadOnlySet<string> working, bool complete = true)
@@ -97,7 +97,7 @@ public sealed class RunnerBanners(BrokerDirectory directory, TimeProvider? clock
             var keys = holds.Select(hold => hold.Key).ToHashSet(StringComparer.Ordinal);
             var gone = _shown.Holds
                 .Where(hold => !keys.Contains(hold.Key))
-                .Select(hold => hold with { Agents = [.. hold.Agents.Where(agent => agent.Projects.Any(at => working.Contains(at.Name)))] })
+                .Select(hold => hold with { Agents = [.. hold.Agents.Where(agent => agent.Projects.Any(at => working.Contains(Working(at.Project, at.Name))))] })
                 .Where(hold => hold.Agents.Count > 0)
                 .Select(hold => new RunnerCleared(hold, now));
             var cleared = _shown.Cleared
@@ -108,6 +108,12 @@ public sealed class RunnerBanners(BrokerDirectory directory, TimeProvider? clock
             _shown = new Shown(holds, cleared, now);
         }
     }
+
+    /// <summary>How <see cref="Take"/>'s working set names an agent: its project and its name there.</summary>
+    /// <param name="project">The project.</param>
+    /// <param name="agent">The agent's name in it.</param>
+    /// <returns>The entry.</returns>
+    public static string Working(string project, string agent) => project + "\n" + agent;
 
     private Shown Current
     {
@@ -138,7 +144,7 @@ public sealed class RunnerBanners(BrokerDirectory directory, TimeProvider? clock
                 var agents = await client.RegistryAsync(cancellationToken).ConfigureAwait(false);
 
                 // The wait-for graph is a second call, only made where there is a banner to count for.
-                IReadOnlyList<WaitingEdge>? waiting = agents.Any(agent => agent.Turns?.Problem is not null)
+                IReadOnlyList<WaitingEdge>? waiting = agents.Any(agent => RunnerHolds.HeldBy(agent) is not null)
                     ? await client.WaitingAsync(cancellationToken).ConfigureAwait(false)
                     : [];
 
@@ -152,9 +158,7 @@ public sealed class RunnerBanners(BrokerDirectory directory, TimeProvider? clock
 
         return (
             RunnerHolds.From(read.Select(one => (one.Project, (IReadOnlyList<AgentRecord>?)one.Agents, (IReadOnlyList<WaitingEdge>?)one.Waiting))),
-            read.SelectMany(one => one.Agents)
-                .Where(agent => agent.Presence == AgentPresence.Running && !agent.Frozen && agent.Turns?.Problem is null)
-                .Select(agent => agent.Name.Value)
+            read.SelectMany(one => one.Agents.Where(RunnerHolds.WorksAgain).Select(agent => Working(one.Project, agent.Name.Value)))
                 .ToHashSet(StringComparer.Ordinal),
             reads.All(one => one.Read));
     }

@@ -19,7 +19,7 @@ public sealed class RunnerBannersTests
 
     private static readonly IReadOnlySet<string> None = new HashSet<string>(StringComparer.Ordinal);
 
-    private static IReadOnlySet<string> Working(params string[] agents) => agents.ToHashSet(StringComparer.Ordinal);
+    private static IReadOnlySet<string> Working(params string[] agents) => agents.Select(agent => RunnerBanners.Working("shop", agent)).ToHashSet(StringComparer.Ordinal);
 
     private static (RunnerBanners Banners, Clock Clock) Made()
     {

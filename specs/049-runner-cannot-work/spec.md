@@ -169,7 +169,9 @@ each of the others.
 - **FR-002**: The node MUST decide the reason only from the runner's own error for a failed turn, never from the text
   of a reply, and MUST treat an error it does not recognise as an ordinary failed turn.
 - **FR-003**: The broker MUST hold each agent's reason in memory beside its turn state. It MUST clear it when the
-  agent's runner next answers, when the reporting node leaves, or when the broker restarts. Nothing about a reason is stored.
+  agent's runner next answers, when the reporting node leaves, when the broker restarts, and when the person stops,
+  freezes, retires or purges the agent. Nothing about a reason is stored. A surface shows a reason only for an agent that
+  is running and not frozen (SPEC.md §11.1 item 4).
 - **FR-004**: An agent with a reason MUST read on every surface as held up with that reason's words ("can't sign in to
   Claude", "Claude is out of credit", "Claude's usage limit reached, resets at 14:00"), ahead of other held-up states,
   and MUST count in the "N held up" link.
@@ -183,8 +185,8 @@ each of the others.
   for *usage limit* with a reset time, at that time; otherwise at intervals that start at one minute and grow to at
   most 5 minutes. It tries with one held agent, and never more often than once a minute a machine.
 - **FR-008**: When a try succeeds, the node MUST restart every agent on that machine held for that reason, except
-  frozen ones, and each MUST collect its waiting work. The banner MUST become a confirmation naming who restarted, and
-  go once read or after a short time.
+  frozen ones, and each MUST collect its waiting work. In the web console the banner MUST become a confirmation naming who
+  restarted, only those now working, and go after a short time (two minutes); in the terminal the line goes.
 - **FR-009**: Restart and Start it MUST stay available on every held agent and MUST work as today.
 - **FR-010**: All Agents' Held-up work MUST show a Start everything that is held up card when any agent is held up.
   It lists each held-up agent with what one press does to it: starts now, waits for its reason (with that reason's

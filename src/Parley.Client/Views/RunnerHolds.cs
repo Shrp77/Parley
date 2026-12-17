@@ -73,6 +73,22 @@ public static class RunnerHolds
         return agent.Presence == AgentPresence.Running && !agent.Frozen ? agent.Turns?.Problem : null;
     }
 
+    /// <summary>Whether an agent is working again by its runner: running, not frozen, its turns reported by a node that is
+    /// here, and nothing holding it. Only such an agent may be said to have been restarted once its banner goes.</summary>
+    /// <param name="agent">The agent's row.</param>
+    /// <returns>True when it works.</returns>
+    /// <remarks>
+    /// Not merely <see cref="HeldBy"/> being null: a node that goes takes its reasons with it while the agent may still be
+    /// attached, left running by a node that is gone, and that is not Claude working again.
+    /// </remarks>
+    public static bool WorksAgain(AgentRecord agent)
+    {
+        ArgumentNullException.ThrowIfNull(agent);
+
+        return agent.Presence == AgentPresence.Running && !agent.Frozen && !agent.Unsupervised
+            && agent.Turns is { Reported: true, Problem: null };
+    }
+
     /// <summary>The key that names one banner, a machine and a reason: <c>SignedOut@devbox</c>.</summary>
     /// <param name="kind">The reason.</param>
     /// <param name="machine">The machine, neutralised as a banner holds it.</param>
@@ -170,7 +186,7 @@ public static class RunnerHolds
         return $"{who} can't take a turn.{waiting} Nothing is lost.{act}";
     }
 
-    /// <summary>The banner's one button, or null where the person has nothing to do.</summary>
+    /// <summary>The banner's one button: what the person does, or where they read the details.</summary>
     /// <param name="hold">The banner.</param>
     /// <returns>The label.</returns>
     public static string Act(RunnerHold hold)

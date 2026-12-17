@@ -485,8 +485,9 @@ Each of those agents' rows says why too.
   Parley tries again on its own, a little less often each time, up to every five minutes, and
   when Claude works the agents carry on with what they were asked. A usage limit waits for the
   time it resets.
-- Once Claude works again, the banner gives way to a line saying who was started again and how
-  much they are collecting. It goes after two minutes.
+- In the web console, once Claude works again, the banner gives way to a line saying who was
+  started again and how much they are collecting. It goes after two minutes. In the terminal the
+  line above the agents just goes.
 - *Start everything that is held up*, at the top of *Held-up work*, lists what it would start,
   what waits for Claude, what stays frozen, and what is open outside Parley and is left alone.
   One press starts the ones it can. In the terminal it is `Alt+h` on the agents pane, and

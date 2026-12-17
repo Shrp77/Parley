@@ -4792,7 +4792,7 @@ internal sealed partial class Shell : Window
 
         // Why Claude cannot take turns for this project's agents, one line a machine and reason (feature 049); the wait-for
         // graph is read only where there is something to count for.
-        var holds = listed?.Any(record => record.Turns?.Problem is not null) == true
+        var holds = listed?.Any(record => RunnerHolds.HeldBy(record) is not null) == true
             ? RunnerHolds.From([(project.Name.Value, listed, (await BrokerDirectory.ReadAsync(async () =>
                 await client.WaitingAsync(cancellationToken).ConfigureAwait(false)).ConfigureAwait(false)).Value)])
             : [];

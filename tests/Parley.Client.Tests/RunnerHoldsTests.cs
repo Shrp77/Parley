@@ -209,6 +209,19 @@ public sealed class RunnerHoldsTests
     }
 
     [Fact]
+    public void Only_an_agent_whose_node_reports_it_working_with_nothing_holding_it_works_again()
+    {
+        Assert.True(RunnerHolds.WorksAgain(Agent("billing@devbox", Idle)));
+
+        // Its node went, taking the reason with it: still attached, but nobody reports its turns.
+        Assert.False(RunnerHolds.WorksAgain(Agent("billing@devbox", Idle with { Reported = false })));
+        Assert.False(RunnerHolds.WorksAgain(Agent("billing@devbox", null)));
+        Assert.False(RunnerHolds.WorksAgain(Agent("billing@devbox", Held(RunnerProblemKind.SignedOut))));
+        Assert.False(RunnerHolds.WorksAgain(Agent("billing@devbox", Idle, AgentPresence.Startable)));
+        Assert.False(RunnerHolds.WorksAgain(Agent("billing@devbox", Idle, frozen: Now)));
+    }
+
+    [Fact]
     public void The_line_after_a_banner_goes_names_who_were_restarted()
     {
         var hold = Assert.Single(RunnerHolds.From(
