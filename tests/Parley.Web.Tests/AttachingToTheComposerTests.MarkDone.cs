@@ -43,6 +43,29 @@ public sealed partial class AttachingToTheComposerTests
     }
 
     [Fact]
+    public async Task Mark_as_done_that_went_leaves_the_composer_as_the_person_had_it()
+    {
+        // Exchange #257: the entry shows how it ended, so a composer forced open to say so again covered where they pressed.
+        using var console = Seated();
+        using var client = console.CreateClient();
+
+        var page = await client.GetStringAsync(new Uri(Page, UriKind.Relative), Ct);
+        using var form = new FormUrlEncodedContent(new Dictionary<string, string>
+        {
+            ["__RequestVerificationToken"] = Token().Match(page).Groups[1].Value,
+            ["Finishing"] = "12",
+            ["Pressed"] = "MarkDone",
+        });
+
+        using var response = await client.PostAsync(new Uri(Page + "&handler=MarkDone", UriKind.Relative), form, Ct);
+        var after = await response.Content.ReadAsStringAsync(Ct);
+
+        Assert.Single(console.Broker.Resulted);
+        Assert.Contains("data-keep-open=\"false\"", after, StringComparison.Ordinal);
+        Assert.Contains("class=\"sent-info\"", after, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task A_reply_closed_as_done_may_go_with_an_empty_box()
     {
         using var console = Seated();
