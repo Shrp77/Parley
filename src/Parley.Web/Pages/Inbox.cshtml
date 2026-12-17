@@ -350,8 +350,12 @@
                                             <text>, in <a href="/Conversations/Detail?project=@Uri.EscapeDataString(projectName)&amp;id=@Uri.EscapeDataString(origin)">its conversation</a></text>
                                         }.</span>
                                     </p>
-                                    <button type="submit"><span class="icon" aria-hidden="true">check</span> Mark done</button>
-                                    <p class="composer-note">Sends “@ResultTodos.DoneWords” to @item.Message.From.Role under your name, and closes it. @ResultTodos.AgreesToClose</p>
+                                    @* Close beside it (exchange #251): one press, no words, through close_request. *@
+                                    <div class="todo-buttons">
+                                        <button type="submit"><span class="icon" aria-hidden="true">check</span> Mark done</button>
+                                        <button type="submit" class="quiet close-todo" asp-page-handler="CloseTodo" asp-all-route-data="Model.FilterRoute"><svg class="svgi" viewBox="0 -960 960 960" width="18" height="18" aria-hidden="true" focusable="false"><path fill="currentColor" d="@Parley.Web.TodoIcons.Closed" /></svg> Close</button>
+                                    </div>
+                                    <p class="composer-note"><b>Mark done</b> sends “@ResultTodos.DoneWords” to @item.Message.From.Role under your name, and closes it. <b>Close</b> closes it without an answer, and @item.Message.From.Role is told it was closed. @ResultTodos.AgreesToClose</p>
                                 </form>
                                 <p class="todo-or">Or answer in words</p>
                             }

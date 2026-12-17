@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using System.Text.Json;
 using Parley.Core;
 
@@ -176,7 +176,11 @@ public static class Reading
         var wrote = new Queue<WroteElsewhere>(
             conversation is null ? [] : (export.WroteElsewhere ?? []).OrderBy(w => w.AfterMessage).ThenBy(w => w.Message));
 
-        foreach (var line in Lines(export.Messages, zone))
+        // How a to-do ended shows on the to-do, so a message that says only that is not laid out (SPEC.md §5.3).
+        var endings = TodoEndings.All(export);
+        var shown = export.Messages.Where(m => !TodoEndings.Folds(m, export)).ToList();
+
+        foreach (var line in Lines(shown, zone))
         {
             if (line.Kind == LineKind.Header && line.Message is { } at)
             {
@@ -213,6 +217,11 @@ public static class Reading
             if (RoleRequest(message, export) is { } role)
             {
                 lines.Add(new TranscriptLine(Pad(role), LineKind.Annotation, null, id));
+            }
+
+            if (endings.TryGetValue(message.ExchangeId, out var ending) && TodoEndings.CarriesState(message, export))
+            {
+                lines.Add(new TranscriptLine(Pad(TodoEndings.Line(ending, zone)), LineKind.Annotation, null, id));
             }
 
             if (message.Type == MessageType.Request && readsBy[message.ExchangeId].ToList() is { Count: > 0 } ofExchange && ReadLine(ofExchange, zone) is { } read)
