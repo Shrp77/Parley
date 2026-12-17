@@ -137,10 +137,9 @@ public sealed record NotWorkingHere(
                 continue;
             }
 
-            // As its held-up card does (RunnerHolds.HeldBy): a start would only meet the same refusal, and the banner says
-            // what to do.
-            var held = rows.Select(row => RunnerHolds.HeldBy(row.Agent)).FirstOrDefault(problem => problem is not null);
-            var start = held is null ? rest.Offers.Start ?? rest.Offers.Turn : null;
+            // Its runner's hold, and the turn withheld for it, are WorkNow's, as on its held-up card.
+            var held = rest.Stall.Runner;
+            var start = rest.Offers.Start ?? rest.Offers.Turn;
             var reason = rest.Offers.Frozen ? RestReason.Frozen
                 : held is not null ? RestReason.Runner
                 : rows.All(row => row.Agent.Presence == AgentPresence.Stranded) ? RestReason.Unreachable
@@ -201,8 +200,8 @@ public sealed record NotWorkingHere(
             RestReason.Unsure => $"{Unknown}, so Parley can’t tell whether it is working there. ",
             RestReason.NotKnown => $"{Unknown ?? "A project could not be read, so a freeze there is not known"}. ",
             RestReason.Runner when Runner is { } problem =>
-                $"It is held: {RunnerHolds.State(problem, zone ?? TimeZoneInfo.Local)}. The banner at the top says what to do, "
-                + "and Parley starts it again by itself once Claude works. ",
+                $"Claude can’t take its turns here: {RunnerHolds.State(problem, zone ?? TimeZoneInfo.Local)}. The banner at the "
+                + "top says what to do, and Parley starts it again by itself once Claude works. ",
             _ => string.Empty,
         };
 

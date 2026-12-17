@@ -74,6 +74,13 @@ public sealed class BrokerRuntime : IAsyncDisposable
     /// </remarks>
     private readonly ConcurrentDictionary<string, (string? Launch, JoinedNode Node)> _stopAsked = new(StringComparer.Ordinal);
 
+    /// <summary>The launch whose going takes its runner's reason with it: the process a person's stop or freeze was sent to.</summary>
+    /// <remarks>
+    /// Taken by that process's release, and only while it is still the agent's current launch; dropped by a restart asked
+    /// after it, which keeps the reason until the new process says (SPEC.md §11.6).
+    /// </remarks>
+    private readonly ConcurrentDictionary<string, string> _forgetWhenGone = new(StringComparer.Ordinal);
+
     /// <summary>The identity each agent was last registered with, so a command for a node can name the checkout.</summary>
     /// <remarks>
     /// A copy, filled when an agent attaches, is renamed or is read for a node that joins, because a wake is not
@@ -1726,8 +1733,9 @@ public sealed class BrokerRuntime : IAsyncDisposable
     /// <summary>Forgets why an agent's runner could not take turns, once a person has ended, frozen, retired or purged it.</summary>
     /// <param name="agent">The agent.</param>
     /// <remarks>
-    /// Its process is gone, so nothing tries its runner again until something starts it, and its next turn says afresh. Kept,
-    /// it would hold a banner after the cause had gone, and a purged name would hand it to a new agent of that name.
+    /// Called once a stopped or frozen process has gone, and at once for a retirement or purge: nothing tries its runner again
+    /// until something starts it, and its next turn says afresh. Kept, it would hold a banner after the cause had gone, and a
+    /// purged name would hand it to a new agent of that name.
     /// </remarks>
     public void ForgetProblem(AgentName agent) => _ = _problems.TryRemove(agent, out _);
 
@@ -2669,7 +2677,18 @@ public sealed class BrokerRuntime : IAsyncDisposable
 
         if (!restart)
         {
-            _stopAsked[agent.Value] = (_launches.TryGetValue(agent, out var launch) ? launch.Token : null, node);
+            var stopped = _launches.TryGetValue(agent, out var launch) ? launch.Token : null;
+            _stopAsked[agent.Value] = (stopped, node);
+
+            if (stopped is not null)
+            {
+                _forgetWhenGone[agent.Value] = stopped;
+            }
+        }
+        else
+        {
+            // The node does the latest ending asked, so a stop waiting for the turn is now a restart.
+            _ = _forgetWhenGone.TryRemove(agent.Value, out _);
         }
 
         return StopOutcome.Sent;
@@ -3446,8 +3465,11 @@ public sealed class BrokerRuntime : IAsyncDisposable
         // **A process a person stopped takes its runner's reason with it**, once it has gone and not before: while it is still
         // going its row reads running, and a reason gone then would read as Claude working again (review, lens 1 on
         // d0672fcb). A restart keeps it until the new process says (SPEC.md §11.6).
-        if (_stopAsked.TryGetValue(attached.Name.Value, out var stopped)
-            && string.Equals(stopped.Launch, attached.LaunchToken, StringComparison.Ordinal))
+        // Not when a launch has been reported since: the reason held now is the new process's, or nothing known at its start.
+        if (attached.LaunchToken is { } gone
+            && _forgetWhenGone.TryRemove(new KeyValuePair<string, string>(attached.Name.Value, gone))
+            && _launches.TryGetValue(attached.Name, out var current)
+            && string.Equals(current.Token, gone, StringComparison.Ordinal))
         {
             ForgetProblem(attached.Name);
         }

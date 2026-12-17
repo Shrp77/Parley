@@ -415,6 +415,9 @@ will not help, and *Start it* sets the agent going again in one press.
 - **It can't be started now.** There is no button, and the notice says what to do: check that its machine is on
   and Parley is running there, or unfreeze it, in the project it names. When another project could not be read, the
   agent may be frozen there, so it is not started until that project answers.
+- **Claude can't work on that machine.** It is signed out, out of credit, or at a usage limit. There is no button,
+  because a turn would stop the same way. The banner at the top of the page says what to do, and Parley starts
+  the agent again by itself once Claude works.
 - ***May not be working*** means that a project could not be read, so Parley can't tell whether the agent is
   working for it. Once that project answers again, the notice says which it is.
 - **Nothing is said** when the agent is working for any project, has background work running, or asked

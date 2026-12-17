@@ -79,7 +79,8 @@ filter", names it, and Show it takes the filter off.
   say only that it may not be working, and which project that is.
 - **FR-002** The notice MUST say when the agent read the message, from the delivery to that agent and not from who has read the history.
 - **FR-003** Start it MUST be offered only where one decision across every project that serves the agent allows it. A freeze anywhere,
-  a project that could not be read, or a process no node holds, withholds it.
+  a project that could not be read, or a process no node holds, withholds it. So does Claude being unable to work on the
+  agent's machine (feature 049): its node starts it again once Claude works.
 - **FR-004** That decision MUST be made again when the button is pressed, and a start that is no longer allowed is not asked.
 - **FR-005** Start it MUST act in one press, with no confirmation page, and with no script too.
 - **FR-006** A start asked MUST show as Starting until a turn begins or one minute passes. It is not asked again meanwhile,

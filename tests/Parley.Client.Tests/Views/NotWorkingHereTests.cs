@@ -66,7 +66,7 @@ public sealed class NotWorkingHereTests
         Assert.Equal("billing@server-b is not working, and can’t be started now.", said.Head());
         var why = said.Why(Now, zone: TimeZoneInfo.Utc);
 
-        Assert.StartsWith("It is held: Claude's usage limit reached, resets at ", why, StringComparison.Ordinal);
+        Assert.StartsWith("Claude can’t take its turns here: Claude's usage limit reached, resets at ", why, StringComparison.Ordinal);
         Assert.EndsWith(
             "12:17. The banner at the top says what to do, and Parley starts it again by itself once Claude works. "
             + "It read this at 10:01 and still owes you an answer.",

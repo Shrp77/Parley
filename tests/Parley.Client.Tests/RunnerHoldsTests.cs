@@ -136,6 +136,12 @@ public sealed class RunnerHoldsTests
         Assert.Equal(RunnerProblemKind.SignedOut, held.Stalled.Runner!.Kind);
         Assert.Equal("OWES 1 · CAN'T SIGN IN", held.Stalled.Tag);
 
+        // A turn would fail the same way, and Parley starts it again by itself once Claude works.
+        Assert.Null(held.Offers.Turn);
+        Assert.NotNull(Assert.Single(WorkNow.Build(
+            [new WorkInput("shop", [Agent("billing@devbox", Held(RunnerProblemKind.SignedOut) with { Problem = null })], Read(owed), null, [owed])],
+            Now).Working).Offers.Turn);
+
         var frozen = Assert.Single(WorkNow.Build(
             [new WorkInput("shop", [Agent("billing@devbox", Held(RunnerProblemKind.SignedOut), frozen: Now)], [], null, [owed])],
             Now).Working);

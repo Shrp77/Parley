@@ -883,6 +883,10 @@ public static class WorkNow
         var nodeless = rows.Any(r => r.Agent.OpenOutside || r.Agent.Unsupervised);
         var running = rows.Any(r => r.Agent.Presence == AgentPresence.Running);
 
+        // A turn for an agent its runner holds would meet the same refusal; its node starts it again once Claude works
+        // (feature 049). Restart stays, since a person may restart it once they have signed in.
+        var runnerHeld = rows.Any(r => RunnerHolds.HeldBy(r.Agent) is not null);
+
         ActIn? First(Func<AgentRecord, bool> may) =>
             ordered.FindIndex(r => may(r.Agent)) is var at and >= 0 ? new ActIn(posts[at].Project, posts[at].Name) : null;
 
@@ -892,7 +896,7 @@ public static class WorkNow
         var mayStart = stalled && !frozen && !nodeless && !running ? First(CanAsk) : null;
         var stop = nodeless ? null : First(Held);
         var mayRestart = frozen ? null : stop;
-        var mayTurn = stalled && !frozen && !nodeless ? First(Held) : null;
+        var mayTurn = stalled && !frozen && !nodeless && !runnerHeld ? First(Held) : null;
         var withheld = !known && (mayStart is not null || mayRestart is not null);
 
         return (posts, new AgentOffers(
@@ -1052,7 +1056,7 @@ public static class WorkNow
         var running = rows.Where(r => r.Agent.Presence == AgentPresence.Running).ToList();
 
         // Its runner cannot take turns (feature 049): ahead of refused permissions, since no turn will run to ask again,
-        // and after a freeze, which is the person's own choice and clears the reason anyway.
+        // and after a freeze, which is the person's own choice and says more than the reason does.
         if (running.Select(r => RunnerHolds.HeldBy(r.Agent)).FirstOrDefault(p => p is not null) is { } problem)
         {
             return new AgentStall(owes, RunnerHolds.State(problem, TimeZoneInfo.Local), Activities.StoppedMark, Alarm: true, partial)

@@ -167,6 +167,68 @@ public sealed class RunnerProblemReportingTests
         await GoneAsync(broker);
     }
 
+    [Fact]
+    public async Task A_restart_asked_after_a_stop_keeps_it_when_the_stopped_process_goes()
+    {
+        await using var broker = await LoopbackBroker.StartAsync(Ct);
+        await using var node = await JoinedNodeClient.JoinAsync(broker, Here, ["billing"], Ct, reportsTurns: true);
+        var agent = await LaunchedAsync(broker, node);
+        var operators = broker.ConnectAsOperator();
+
+        await SayAsync(node, 1, SignedOut());
+        _ = await operators.StopAsync(new Wire.StopRequest { Agent = Agent, Because = "enough" }, cancellationToken: Ct);
+        _ = await operators.RestartAsync(new Wire.StopRequest { Agent = Agent, Because = "try" }, cancellationToken: Ct);
+
+        // The node does the latest ending asked: a process follows, so the reason stands until it says.
+        await agent.DisposeAsync();
+        await GoneFromTheBrokerAsync(broker);
+        Assert.NotNull(await ProblemAsync(broker));
+    }
+
+    [Fact]
+    public async Task A_stopped_process_that_goes_after_the_next_one_started_does_not_take_the_new_ones_reason()
+    {
+        await using var broker = await LoopbackBroker.StartAsync(Ct);
+        await using var node = await JoinedNodeClient.JoinAsync(broker, Here, ["billing"], Ct, reportsTurns: true);
+        var agent = await LaunchedAsync(broker, node);
+
+        await SayAsync(node, 1, SignedOut());
+        _ = await broker.ConnectAsOperator().StopAsync(new Wire.StopRequest { Agent = Agent, Because = "enough" }, cancellationToken: Ct);
+
+        // The person starts it again before the broker has heard the stopped process go, and the new one's runner says.
+        _ = await node.Nodes.ReportLaunchAsync(
+            new Wire.LaunchReport { Machine = Here, Agent = Agent, Token = "t-2", Sequence = 2, FreshStart = true },
+            cancellationToken: Ct);
+        await SayAsync(node, 3, SignedOut());
+
+        await agent.DisposeAsync();
+        await GoneFromTheBrokerAsync(broker);
+        Assert.NotNull(await ProblemAsync(broker));
+    }
+
+    // Nothing else is visible to wait on when the reason must stay, so this waits until the registry no longer shows the
+    // stopped process as connected.
+    private static async Task GoneFromTheBrokerAsync(LoopbackBroker broker)
+    {
+        var operators = broker.ConnectAsOperator();
+
+        for (var tries = 0; tries < 100; tries++)
+        {
+            var row = (await operators.DescribeRegistryAsync(new Wire.Empty(), cancellationToken: Ct)).Rows.Single(r => r.Name == Agent);
+
+            if (!row.Connected)
+            {
+                // The session is dropped before the rest of the release runs, so give that a moment to finish.
+                await Task.Delay(500, Ct);
+                return;
+            }
+
+            await Task.Delay(50, Ct);
+        }
+
+        Assert.Fail("The broker never heard the stopped process go.");
+    }
+
     // The broker hears that a process went when its stream ends, a moment after the client lets go of it.
     private static async Task GoneAsync(LoopbackBroker broker)
     {
