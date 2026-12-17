@@ -76,9 +76,10 @@ prioritises, closes or overrides anything.
   bytes. So the console serves an image to be shown only from its Media page, only for an image name,
   and only when the file's first bytes are the format its name claims. It tells the browser not to
   guess the type and not to run anything in the response, and it shows an image over 20 MiB only when
-  you ask. The one other way an image's bytes leave the console is inside the zip a Markdown file is
-  downloaded as (below), checked the same way and saved as a file, never shown.
-- **The web console shows placed `.md` and `.txt` files in their conversation.** This is a recorded
+  you ask. The image viewer's Download saves that same checked response as a file. The one other way an
+  image's bytes leave the console is inside the zip a Markdown file is downloaded as (below), checked the
+  same way and saved as a file, never shown.
+- **The web console shows placed `.md` and `.txt` files in their conversation**, and from its Files page. This is a recorded
   reduction in a control too, made so you can read a file on a phone or tablet. The console reads
   the file through the broker and draws it itself: a Markdown file the way a message is drawn, so
   raw HTML stays words, and a text file as plain numbered lines (as one block past 5,000 lines). The file is never handed to the browser as a page.
@@ -117,7 +118,8 @@ say, or a console bound to an address other than loopback, is left with the host
 
 **Someone else reaching a name you listed.** They act as you, but the folder browser you use to
 add a repository shows them only the folders you allowed in Settings, and they can narrow that
-limit but never widen it. A browser counts as being at the computer only when it opens `localhost`,
+limit but never widen it. They cannot open a file or a folder on the computer either: the console offers that only to a
+browser at the computer, and refuses it from anywhere else. A browser counts as being at the computer only when it opens `localhost`,
 `127.0.0.1` or `[::1]` and nothing passed the request on. See
 [Choose which folders your phone can see](remote-access.md#7-choose-which-folders-your-phone-can-see).
 
