@@ -415,6 +415,7 @@ public sealed class DetailModel(BrokerDirectory directory, SeatBook seats, Parle
         Sent = [("Done", answered.Says)];
         // The flag, not the words: a Result that went says "Sent, and…", which Tell's match on "Sent." reads as refused.
         notices.Add(project.Name.Value, Id, "Done", answered.Says, answered.Closed);
+        EndedOnItsEntry = answered.Closed;
 
         await OnGetAsync().ConfigureAwait(false);
 
@@ -470,6 +471,7 @@ public sealed class DetailModel(BrokerDirectory directory, SeatBook seats, Parle
 
         Sent = [("Closed", says)];
         notices.Add(project.Name.Value, Id, "Closed", says, closed);
+        EndedOnItsEntry = closed;
 
         await OnGetAsync().ConfigureAwait(false);
 
@@ -551,8 +553,16 @@ public sealed class DetailModel(BrokerDirectory directory, SeatBook seats, Parle
     /// <remarks>
     /// Anything else stays in plain view: a refused send, or one whose receiver nothing can start, is something the person
     /// has to act on.
+    /// <para>
+    /// A to-do's Mark done or Close that went counts as asked too (exchange #257): its entry already shows how it ended, so
+    /// opening the composer to say so again covers the place the person pressed it.
+    /// </para>
     /// </remarks>
-    public bool SentAsAsked => Sent.Count > 0 && Sent.All(result => Parley.Client.Seating.SeatVoice.GoesOnUnaided(result.Outcome));
+    public bool SentAsAsked => Sent.Count > 0
+        && (EndedOnItsEntry || Sent.All(result => Parley.Client.Seating.SeatVoice.GoesOnUnaided(result.Outcome)));
+
+    /// <summary>Whether this post was a Mark done or Close that ended its exchange, which the entry itself now shows.</summary>
+    private bool EndedOnItsEntry { get; set; }
 
     /// <summary>Why nothing could be sent, when nothing could.</summary>
     public string? SendProblem { get; private set; }

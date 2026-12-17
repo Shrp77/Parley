@@ -773,7 +773,47 @@ else
             // Opened at the newest message, unless the address names one to go to. Again once everything has loaded,
             // because fonts and the recipients tree change the height after the first look, and a message just sent
             // (this page is the answer to that post) must be the one on screen.
-            if (!window.location.hash) {
+            // Except after Mark done or Close (exchange #257): that press adds nothing below, so the page that answers it puts
+            // the entry pressed back where it was on screen, and does not move otherwise. The press saved which and where.
+            // Per tab, for this page only, and good for a minute: a saved place that is never used is never used later.
+            var holdKey = "parley:held-entry:" + location.pathname;
+
+            window.parleyHeldEntry = {
+                hold: function (button) {
+                    var entry = button.closest("li.turn[id]");
+
+                    if (!entry) { return; }
+
+                    try {
+                        sessionStorage.setItem(holdKey, JSON.stringify({ id: entry.id, top: entry.getBoundingClientRect().top, at: Date.now() }));
+                    } catch (ignored) { /* No storage: the page opens at the newest message, as before. */ }
+                }
+            };
+
+            function take() {
+                try {
+                    var saved = JSON.parse(sessionStorage.getItem(holdKey) || "null");
+
+                    sessionStorage.removeItem(holdKey);
+
+                    return saved && typeof saved.id === "string" && typeof saved.top === "number" && Date.now() - saved.at < 60000 ? saved : null;
+                } catch (ignored) {
+                    return null;
+                }
+            }
+
+            var kept = take();
+
+            function stay() {
+                var again = document.getElementById(kept.id);
+
+                if (again) { jump(window.scrollY + again.getBoundingClientRect().top - kept.top); }
+            }
+
+            if (kept) {
+                stay();
+                window.addEventListener("load", stay);
+            } else if (!window.location.hash) {
                 tail();
                 window.addEventListener("load", tail);
             }
@@ -1313,6 +1353,7 @@ else
                 // Back to the address this page was opened at, so an embedded page stays embedded.
                 marker.action = postTo("MarkDone");
                 document.getElementById("finishing").value = done.getAttribute("data-exchange");
+                if (window.parleyHeldEntry) { window.parleyHeldEntry.hold(done); }
                 done.disabled = true;
                 marker.submit();
             });
@@ -1327,6 +1368,7 @@ else
                 // As Mark done: back to the address this page was opened at, so an embedded page stays embedded.
                 closer.action = postTo("CloseTodo");
                 document.getElementById("closing").value = close.getAttribute("data-exchange");
+                if (window.parleyHeldEntry) { window.parleyHeldEntry.hold(close); }
                 close.disabled = true;
                 closer.submit();
             });

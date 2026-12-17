@@ -133,4 +133,22 @@ public sealed class TodoStateOnTheEntryTests
         Assert.Contains("searchParams.set(\"handler\"", page, StringComparison.Ordinal);
         Assert.Contains("key.toLowerCase() === \"handler\"", page, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void Mark_done_and_close_keep_the_entry_where_it_was_rather_than_open_at_the_end()
+    {
+        // Exchange #257: the page that answers the press opened at the newest message, so the person lost their place.
+        var page = ScriptSource.Page("src/Parley.Web/Pages/Conversations/Detail.cshtml");
+
+        Assert.Equal(2, page.Split("window.parleyHeldEntry.hold(", StringSplitOptions.None).Length - 1);
+        Assert.Contains("if (window.parleyHeldEntry) { window.parleyHeldEntry.hold(done); }", page, StringComparison.Ordinal);
+        Assert.Contains("if (window.parleyHeldEntry) { window.parleyHeldEntry.hold(close); }", page, StringComparison.Ordinal);
+
+        var opening = page.IndexOf("var kept = take();", StringComparison.Ordinal);
+
+        Assert.True(opening > 0, "the opening scroll no longer reads the place a press saved");
+        Assert.True(
+            page.IndexOf("} else if (!window.location.hash) {", opening, StringComparison.Ordinal) > opening,
+            "the page goes to the newest message even after a press");
+    }
 }

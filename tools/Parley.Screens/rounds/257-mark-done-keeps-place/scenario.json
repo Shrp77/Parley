@@ -1,0 +1,19 @@
+// Feature 045: a Result that hands the person things to do. Every name and fact here is invented.
+{
+  "project": "shop",
+  "machine": "devbox",
+  "description": "The online shop: checkout, billing, stock and the storefront.",
+  "agents": [
+    { "role": "orders", "owns": "Order flow and pricing rules for checkout.", "started": "node", "model": "claude-opus-5-5" },
+    { "role": "billing", "owns": "Invoices, tax, refunds and the payment provider integration.", "started": "node", "model": "claude-opus-5-5" }
+  ],
+  "steps": [
+    { "do": "request", "from": "person", "to": "billing", "conversation": "invoice-rounding", "label": "rounding",
+      "text": "Invoices for multi-line orders are a penny out against checkout. Please fix the rounding." },
+    { "do": "result", "from": "billing", "exchange": "rounding", "outcome": "done",
+      "text": "Fixed: invoices now round each line half up, as checkout does. The change is in billing PR #152, which I cannot merge myself.",
+      "todos": [ "Merge billing PR #152", "Approve the billing 4.2 deploy once it is merged" ] },
+    { "do": "request", "from": "billing", "to": "person", "conversation": "invoice-rounding", "label": "question",
+      "text": "Should old invoices be reissued with the new rounding, or only new ones?" }
+  ]
+}
