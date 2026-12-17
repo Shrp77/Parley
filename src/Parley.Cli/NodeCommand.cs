@@ -1692,11 +1692,6 @@ public static class NodeCommand
         CancellationToken Token,
         string? CatalogueFile)
     {
-        /// <summary>Whether that node may still start a checkout: the registry, read afresh, has it in the project.</summary>
-        /// <param name="identity">The checkout.</param>
-        /// <returns>False once the person has taken the agent out of that project.</returns>
-        public bool MayStart(AgentIdentity identity) => MayStartNow(identity) ?? Catalogue.NamesIn(Project).ContainsKey(identity);
-
         /// <summary>Whether that node may still start a checkout, by the registry as it is now, and never by an older copy.</summary>
         /// <param name="identity">The checkout.</param>
         /// <returns>Null when the registry cannot be read now, so whether the person took the agent out is not known.</returns>

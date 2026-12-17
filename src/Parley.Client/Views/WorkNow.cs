@@ -1023,7 +1023,7 @@ public static class WorkNow
         Decided(rows, 0, partial: false) is null && WaitsOn(rows).Count > 0;
 
     /// <summary>The reasons that come before waiting, which nothing read of the agent's owed work can change: left running,
-    /// open outside Parley, frozen, stranded, refused permissions. Null where none holds.</summary>
+    /// open outside Parley, frozen, stranded, a runner that cannot take turns, refused permissions. Null where none holds.</summary>
     private static AgentStall? Decided(
         IReadOnlyList<(AgentRecord Agent, IReadOnlyList<WaitingEdge> Waiting)> rows, int owes, bool partial)
     {
@@ -1053,7 +1053,7 @@ public static class WorkNow
 
         // Its runner cannot take turns (feature 049): ahead of refused permissions, since no turn will run to ask again,
         // and after a freeze, which is the person's own choice and clears the reason anyway.
-        if (running.Select(r => r.Agent.Turns?.Problem).FirstOrDefault(p => p is not null) is { } problem)
+        if (running.Select(r => RunnerHolds.HeldBy(r.Agent)).FirstOrDefault(p => p is not null) is { } problem)
         {
             return new AgentStall(owes, RunnerHolds.State(problem, TimeZoneInfo.Local), Activities.StoppedMark, Alarm: true, partial)
             {

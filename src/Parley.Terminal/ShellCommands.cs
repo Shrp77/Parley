@@ -206,14 +206,9 @@ internal sealed partial class Shell : IKeyTable<Shell>
         new(KeyContext.Agents, AgentsRegion.SignInKey, RunnerHelpView.Heading, s => s.SignInAgain(), s => s.Agents.Holds.Count > 0),
 
         // **Start everything that is held up** (feature 049, exchange #196): each held-up agent's own Start, for every one
-        // that can start when pressed, in every project, and what became of the rest said. Offered while an agent of this
-        // project could be held up: one not running, or one whose runner cannot take turns.
-        new(
-            KeyContext.Agents,
-            HeldKey,
-            StartHeldTitle,
-            s => s.StartEverythingHeld(),
-            s => s.Agents.Registry.Any(record => record.Presence != Parley.Core.AgentPresence.Running || record.Turns?.Problem is not null)),
+        // that can start when pressed, in every project, and what became of the rest said. Always offered on the pane: what
+        // is held up is decided across every project when pressed (WorkNow.Stalled), and this pane sees one.
+        new(KeyContext.Agents, HeldKey, StartHeldTitle, s => s.StartEverythingHeld(), _ => true),
 
         // Never for a seat, whoever holds it: a person leaves a seat, they are not retired (research R7). Withdrawing
         // refuses one reached by any other route as well.

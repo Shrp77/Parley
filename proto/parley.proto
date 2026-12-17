@@ -1372,7 +1372,7 @@ message RegistryRow {
   // gave them, else the runner's. At most 200; `background_tasks` is the count.
   repeated BackgroundTaskRow running_tasks = 23;
 
-  // Why the agent's runner cannot take turns, as its last turn said (section 11.6); absent when nothing is known to stop it.
+  // Why the agent's runner cannot take turns, as its node last said (section 11.6); absent when nothing is known to stop it.
   RunnerProblem runner_problem = 24;
 }
 

@@ -4242,7 +4242,9 @@ Four things end a resident agent, and nothing else may:
    again is already the person's word that the work should go on. It gives way to a person: an agent they stopped or froze
    has no process to try, a stop or restart of theirs that is waiting for the turn to end stands, and a stop asked while
    one process has gone and the next is not yet attached reaches the node and is done instead of the restart. A stop, a
-   freeze, a retirement or a purge also clears the reason the broker holds (§11.6).
+   freeze, a retirement or a purge also clears the reason the broker holds (§11.6). A turn that fails while the stop waits
+   for it may report the reason again, so a surface says a reason only for an agent that is running and not frozen: only
+   such an agent is tried again, and one that is not is offered its Start.
 
 One more act is a person's and is not one of these, because it ends no resident agent: **ending a process a node that is
 gone left running** (§10.2 `kill`). A process outlives the node that started it, and a node that is replaced, as an install

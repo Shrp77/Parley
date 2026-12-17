@@ -314,7 +314,7 @@ public static class Activities
         }
 
         // Its runner cannot take turns (feature 049): first among the stopped, since nothing runs until the cause has gone.
-        if (turns.Problem is { } problem && agent.Presence == AgentPresence.Running)
+        if (RunnerHolds.HeldBy(agent) is { } problem)
         {
             return new AgentNow($"{StoppedMark} {RunnerHolds.State(problem, TimeZoneInfo.Local)}", 1, Mark: StoppedMark);
         }

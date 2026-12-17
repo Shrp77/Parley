@@ -26,8 +26,8 @@
             {
                 @* Its runner cannot take turns: what moves it is the banner's one act, opened from here. The node starts it
                    again by itself once Claude answers, so Start it would do nothing. *@
-                var runnerKey = $"{runner.Kind}@{Parley.Client.Views.StartEverything.Machine(agent)}";
-                <a class="button" href="#runner-@runnerKey" data-runner-open="@runnerKey">@(runner.Kind switch { RunnerProblemKind.SignedOut => "Sign in again", RunnerProblemKind.OutOfCredit => "What to do", _ => "Details" })<span class="visually-hidden">: @agent.Name</span></a>
+                var runnerKey = Parley.Client.Views.RunnerHolds.KeyFor(runner.Kind, Parley.Client.Views.StartEverything.Machine(agent));
+                <a class="button" href="#runner-@runnerKey" data-runner-open="@runnerKey">@Parley.Client.Views.RunnerHolds.Act(runner.Kind)<span class="visually-hidden">: @agent.Name</span></a>
             }
             else if (GraphMenus.Start(agent) is { } start)
             {

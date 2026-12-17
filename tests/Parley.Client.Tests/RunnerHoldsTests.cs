@@ -189,6 +189,26 @@ public sealed class RunnerHoldsTests
     }
 
     [Fact]
+    public void A_reason_held_for_an_agent_that_is_not_running_is_no_banner_and_the_agent_is_offered_its_start()
+    {
+        // The person stopped billing, and the turn that failed while the stop waited reported the reason again; stock was
+        // frozen with its reason still held.
+        var billing = Agent("billing@devbox", Held(RunnerProblemKind.SignedOut), AgentPresence.Startable);
+        var stock = Agent("stock@devbox", Held(RunnerProblemKind.SignedOut), frozen: Now);
+        var owed = new[] { Edge("human-user@shop", "billing@devbox", 1) };
+
+        Assert.Empty(RunnerHolds.From([("shop", [billing, stock], owed)]));
+        Assert.Null(RunnerHolds.HeldBy(billing));
+        Assert.Null(RunnerHolds.HeldBy(stock));
+        Assert.NotNull(RunnerHolds.HeldBy(Agent("orders@devbox", Held(RunnerProblemKind.SignedOut))));
+
+        var line = Assert.Single(StartEverything.Plan(WorkNow.Stalled([new WorkInput("shop", [billing], Read(owed), null, owed)], Now)));
+
+        Assert.Equal(StartWill.StartsNow, line.Will);
+        Assert.Null(line.Agent.Stalled?.Runner);
+    }
+
+    [Fact]
     public void The_line_after_a_banner_goes_names_who_were_restarted()
     {
         var hold = Assert.Single(RunnerHolds.From(

@@ -4196,12 +4196,6 @@ internal sealed partial class Shell : Window
             .OfType<AgentName>(),
     ];
 
-    /// <summary>Starts every agent here that has never registered, and says what happened.</summary>
-    /// <returns>When the run is over.</returns>
-    /// <remarks>
-    /// Queued like every other action, so the surface stays drawn while it runs: this is one
-    /// process launch per agent and a wait on each, which is the slowest thing this screen does.
-    /// </remarks>
     /// <summary>The key for Start everything that is held up (feature 049): <c>h</c>, as in held.</summary>
     internal const char HeldKey = 'h';
 
@@ -4272,6 +4266,12 @@ internal sealed partial class Shell : Window
         return Settled;
     }
 
+    /// <summary>Starts every agent here that has never registered, and says what happened.</summary>
+    /// <returns>When the run is over.</returns>
+    /// <remarks>
+    /// Queued like every other action, so the surface stays drawn while it runs: this is one
+    /// process launch per agent and a wait on each, which is the slowest thing this screen does.
+    /// </remarks>
     internal Task StartEvery()
     {
         if (Current is not { } project)

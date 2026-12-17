@@ -349,6 +349,8 @@
         // Where Claude cannot take turns: the frame drew what was last read, without waiting, so it is asked for now and
         // while the page stays open. Replaced only when it changed, so an open dialog's banner is not drawn again under it.
         var runnerBanners = document.querySelector('[data-runner-banners]');
+        // Compared with the last markup taken, never with innerHTML, which the browser writes back in its own encoding.
+        var runnerLast = null;
         function runnerRefresh() {
             if (!runnerBanners) { return; }
             var q = new URLSearchParams();
@@ -357,7 +359,8 @@
                 .then(function (r) { if (!r.ok) { throw new Error(r.status); } return r.text(); })
                 .then(function (text) {
                     var fresh = text.trim();
-                    if (fresh !== runnerBanners.innerHTML.trim()) { runnerBanners.innerHTML = fresh; }
+                    if (runnerLast === null && fresh === '' && runnerBanners.children.length === 0) { runnerLast = fresh; return; }
+                    if (fresh !== runnerLast) { runnerLast = fresh; runnerBanners.innerHTML = fresh; }
                 }).catch(function () { });
         }
         runnerRefresh();

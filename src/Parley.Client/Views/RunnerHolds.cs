@@ -33,7 +33,7 @@ public sealed record RunnerHold(
     public int Waiting => Agents.Sum(agent => agent.Owes);
 
     /// <summary>Gets what makes it one banner: the machine and the reason.</summary>
-    public string Key => $"{Kind}@{Machine}";
+    public string Key => RunnerHolds.KeyFor(Kind, Machine);
 }
 
 /// <summary>A banner that has gone because its runner works again, said for a short while (feature 049, US2).</summary>
@@ -57,6 +57,28 @@ public static class RunnerHolds
     /// <summary>The command the person runs to sign in again.</summary>
     public const string SignInCommand = "claude /login";
 
+    /// <summary>Why an agent's runner holds it, or null: the one rule every surface uses (feature 049).</summary>
+    /// <param name="agent">The agent's row.</param>
+    /// <returns>The reason, only on a running agent that is not frozen.</returns>
+    /// <remarks>
+    /// <b>A running agent only</b>, because only a running one is retried and restarted once its runner works (SPEC.md §11.1).
+    /// A broker can still hold a reason for an agent that has stopped: a turn that failed while a person's stop waited for it
+    /// reports after the stop cleared the reason. Such an agent is not running, so it is said to be stopped and offered
+    /// <i>Start it</i>, never promised a restart that will not come.
+    /// </remarks>
+    public static RunnerProblem? HeldBy(AgentRecord agent)
+    {
+        ArgumentNullException.ThrowIfNull(agent);
+
+        return agent.Presence == AgentPresence.Running && !agent.Frozen ? agent.Turns?.Problem : null;
+    }
+
+    /// <summary>The key that names one banner, a machine and a reason: <c>SignedOut@devbox</c>.</summary>
+    /// <param name="kind">The reason.</param>
+    /// <param name="machine">The machine, neutralised as a banner holds it.</param>
+    /// <returns>The key, which the page also uses as the banner's anchor.</returns>
+    public static string KeyFor(RunnerProblemKind kind, string machine) => $"{kind}@{machine}";
+
     /// <summary>Groups every held agent the brokers report into one banner a machine and reason.</summary>
     /// <param name="projects">Each project's registry, and its wait-for graph where it was read.</param>
     /// <returns>The banners, by machine and then reason.</returns>
@@ -68,7 +90,7 @@ public static class RunnerHolds
         var rows = projects
             .SelectMany(p => (p.Agents ?? [])
                 .Where(Counts)
-                .Where(agent => agent.Turns?.Problem is not null)
+                .Where(agent => HeldBy(agent) is not null)
                 .Select(agent => (p.Project, Agent: agent, Owes: Owes(p.Waiting, agent.Name))))
             .ToList();
 
@@ -151,11 +173,19 @@ public static class RunnerHolds
     /// <summary>The banner's one button, or null where the person has nothing to do.</summary>
     /// <param name="hold">The banner.</param>
     /// <returns>The label.</returns>
-    public static string? Act(RunnerHold hold)
+    public static string Act(RunnerHold hold)
     {
         ArgumentNullException.ThrowIfNull(hold);
 
-        return hold.Kind switch
+        return Act(hold.Kind);
+    }
+
+    /// <summary>The act's label for a reason, on the banner and on each held agent's card.</summary>
+    /// <param name="kind">The reason.</param>
+    /// <returns>The words.</returns>
+    public static string Act(RunnerProblemKind kind)
+    {
+        return kind switch
         {
             RunnerProblemKind.SignedOut => "Sign in again",
             RunnerProblemKind.OutOfCredit => "What to do",
@@ -222,13 +252,13 @@ public static class RunnerHolds
         return hold.Kind switch
         {
             RunnerProblemKind.SignedOut =>
-                "Claude's sign-in on this computer ran out, so these agents could not start their turns. Parley never sees your "
+                $"Claude's sign-in on {hold.Machine} ran out, so these agents could not start their turns. Parley never sees your "
                 + "sign-in. You sign in with Claude itself, and Parley does the rest.",
             RunnerProblemKind.OutOfCredit =>
-                "The account Claude uses on this computer has no credit left, so these agents could not start their turns. "
+                $"The account Claude uses on {hold.Machine} has no credit left, so these agents could not start their turns. "
                 + "Parley never sees the account. Once it has credit, Parley does the rest.",
             _ =>
-                "The account Claude uses on this computer reached a usage limit, so these agents could not start their turns. "
+                $"The account Claude uses on {hold.Machine} reached a usage limit, so these agents could not start their turns. "
                 + "It clears by itself.",
         };
     }
@@ -281,14 +311,15 @@ public static class RunnerHolds
             _ => $"Claude's usage limit on {hold.Machine} has reset.",
         };
         var them = Names(hold.Agents.Select(agent => agent.Role).ToList());
+        var one = hold.Agents.Count == 1;
         var collect = hold.Waiting switch
         {
             0 => "",
-            1 => " and are collecting the 1 message waiting",
-            var n => $" and are collecting their {n.ToString(CultureInfo.InvariantCulture)} messages",
+            1 => $" and {(one ? "is" : "are")} collecting the 1 message waiting",
+            var n => $" and {(one ? "is" : "are")} collecting {(one ? "its" : "their")} {n.ToString(CultureInfo.InvariantCulture)} messages",
         };
 
-        return $"{opening} {them} {(hold.Agents.Count == 1 ? "was" : "were")} restarted{collect}.";
+        return $"{opening} {them} {(one ? "was" : "were")} restarted{collect}.";
     }
 
     /// <summary>The time a limit resets, in the person's zone: today as <c>14:00</c>, another day with its date.</summary>

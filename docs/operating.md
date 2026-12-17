@@ -480,7 +480,7 @@ says it once for that machine, at the top of every page of the console and above
 the terminal: for example *Claude is signed out on devbox: billing and orders can't take a turn.*
 Each of those agents' rows says why too.
 
-- *Sign in again* (or *What to do*) opens the steps. For a sign-in, open a terminal on that
+- *Sign in again* (*What to do* when out of credit, *Details* at a usage limit) opens the steps. For a sign-in, open a terminal on that
   machine and run the command it shows (*Copy* copies it). You do not need to restart anything:
   Parley tries again on its own, a little less often each time, up to every five minutes, and
   when Claude works the agents carry on with what they were asked. A usage limit waits for the

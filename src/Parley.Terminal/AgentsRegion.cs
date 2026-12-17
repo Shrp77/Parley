@@ -153,7 +153,7 @@ internal sealed class AgentsRegion : FrameView
 
     /// <summary>The line above the rows for one machine and reason.</summary>
     /// <param name="hold">The banner.</param>
-    /// <returns><c>! Claude is signed out on devbox: billing can't take a turn. … Alt+l: Sign in again</c>.</returns>
+    /// <returns><c>! Claude is signed out on devbox: billing can't take a turn. … Sign in again (Alt+l)</c>.</returns>
     private static string BannerLine(RunnerHold hold)
     {
         ArgumentNullException.ThrowIfNull(hold);
@@ -607,14 +607,18 @@ internal sealed class AgentsRegion : FrameView
         }
 
         // How long, on the row, because the heading already says what.
-        var turns = Registry.FirstOrDefault(record => record.Name.Value == row.Name)?.Turns;
+        var record = Registry.FirstOrDefault(record => record.Name.Value == row.Name);
+        var turns = record?.Turns;
+
+        // Its runner cannot take turns (feature 049): the reason, by the one rule every surface uses, after a running turn.
+        if (turns is not { RunningSince: not null } && record is not null && RunnerHolds.HeldBy(record) is { } held)
+        {
+            return "  — " + Safe.Text(RunnerHolds.State(held, TimeZoneInfo.Local));
+        }
 
         return turns switch
         {
             { Reported: true, RunningSince: { } running } => "  — " + Activities.For(running, DateTimeOffset.UtcNow),
-
-            // Its runner cannot take turns (feature 049): the reason, as every surface says it.
-            { Reported: true, Problem: { } problem } => "  — " + Safe.Text(RunnerHolds.State(problem, TimeZoneInfo.Local)),
 
             // Waiting on its background work: the first task by name and how many more, so the row says what, not only
             // how many. Alt+B lists them all. Before a refused stop, as the heading decides it (AgentStanding): the agent

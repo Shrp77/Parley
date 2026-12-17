@@ -17,6 +17,10 @@ public sealed class RunnerBannersTests
     private static RunnerHold Hold(string machine, params string[] agents) =>
         new(machine, RunnerProblemKind.SignedOut, [.. agents.Select(agent => new HeldAgent(agent, 1, [new ActIn("shop", agent)]))], Start, null, "");
 
+    private static readonly IReadOnlySet<string> None = new HashSet<string>(StringComparer.Ordinal);
+
+    private static IReadOnlySet<string> Working(params string[] agents) => agents.ToHashSet(StringComparer.Ordinal);
+
     private static (RunnerBanners Banners, Clock Clock) Made()
     {
         var clock = new Clock(Start);
@@ -41,14 +45,14 @@ public sealed class RunnerBannersTests
     {
         var (banners, clock) = Made();
 
-        banners.Take([Hold("devbox", "billing@devbox", "orders@devbox")]);
+        banners.Take([Hold("devbox", "billing@devbox", "orders@devbox")], None);
 
         var (holds, cleared) = await banners.NowAsync(wait: false, CancellationToken.None);
         Assert.Single(holds);
         Assert.Empty(cleared);
 
         clock.Advance(TimeSpan.FromSeconds(30));
-        banners.Take([]);
+        banners.Take([], Working("billing@devbox", "orders@devbox"));
 
         (holds, cleared) = await banners.NowAsync(wait: false, CancellationToken.None);
         Assert.Empty(holds);
@@ -67,8 +71,8 @@ public sealed class RunnerBannersTests
     {
         var (banners, _) = Made();
 
-        banners.Take([Hold("devbox", "billing@devbox")]);
-        banners.Take([], complete: false);
+        banners.Take([Hold("devbox", "billing@devbox")], None);
+        banners.Take([], Working("billing@devbox"), complete: false);
 
         var (holds, cleared) = await banners.NowAsync(wait: false, CancellationToken.None);
 
@@ -81,13 +85,37 @@ public sealed class RunnerBannersTests
     {
         var (banners, _) = Made();
 
-        banners.Take([Hold("devbox", "billing@devbox")]);
-        banners.Take([]);
-        banners.Take([Hold("devbox", "billing@devbox")]);
+        banners.Take([Hold("devbox", "billing@devbox")], None);
+        banners.Take([], Working("billing@devbox"));
+        banners.Take([Hold("devbox", "billing@devbox")], None);
 
         var (holds, cleared) = await banners.NowAsync(wait: false, CancellationToken.None);
 
         Assert.Single(holds);
         Assert.Empty(cleared);
+    }
+
+    [Fact]
+    public async Task A_banner_that_goes_while_its_agents_are_not_working_is_not_said_to_have_restarted_them()
+    {
+        var (banners, _) = Made();
+
+        // billing was stopped by the person, so it is not working; orders signed in and works again.
+        banners.Take([Hold("devbox", "billing@devbox", "orders@devbox")], None);
+        banners.Take([], Working("orders@devbox"));
+
+        var (_, cleared) = await banners.NowAsync(wait: false, CancellationToken.None);
+
+        Assert.Equal(
+            "Signed in on devbox. orders was restarted and is collecting the 1 message waiting.",
+            RunnerHolds.Done(Assert.Single(cleared)));
+
+        // And with nobody working again (a stop, a node that went, a reason that changed), nothing is said at all.
+        banners.Take([Hold("laptop", "inventory@laptop")], None);
+        banners.Take([], None);
+
+        (_, cleared) = await banners.NowAsync(wait: false, CancellationToken.None);
+
+        Assert.DoesNotContain(cleared, line => line.Was.Machine == "laptop");
     }
 }
