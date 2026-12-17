@@ -122,7 +122,7 @@ public static class Activities
         $"{RunningMark} running",
         $"{WorkingMark} working on a turn",
         $"{BackgroundMark} background work running",
-        $"{StoppedMark} stopped, still owes work",
+        $"{StoppedMark} stopped, or held up",
         $"{NotRunningMark} not running",
         $"{OutsideMark} open outside Parley",
     ];

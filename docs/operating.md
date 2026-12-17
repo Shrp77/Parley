@@ -400,7 +400,7 @@ You must be seated in the project. It is not a key in the inbox itself.
 |---|---|
 | `◆ working 4m` | A turn is running for it right now |
 | `■ stopped 2h48m` | Its last turn ended while it still owes work here. A reason follows, such as `1 permission refused` |
-| `■ can't sign in to Claude` | Claude can't take its turns for that agent: it is signed out, out of credit (`Claude is out of credit`) or at its usage limit (`Claude's usage limit reached, resets at 16:40`). This is said instead of anything but working. The banner at the top of the page says what to do |
+| `■ can't sign in to Claude` | Held up: Claude can't take its turns for that agent: it is signed out, out of credit (`Claude is out of credit`) or at its usage limit (`Claude's usage limit reached, resets at 16:40`). This is said instead of anything but working. The banner at the top of the page says what to do |
 | `● waiting on orders` | It asked somebody and is waiting for the answer. This is not stopped |
 | `◈ waiting on 2 background tasks` | Its turn ended while sub-agents or commands it started run on. It takes up what they found on its own when they finish, and reads as working while it does. In the terminal the row names the first task and how many more, and `Alt+b` lists them all |
 | `◇ open outside Parley` | Somebody opened that agent themselves, so Parley cannot give it turns. A message waits until somebody there takes a turn |

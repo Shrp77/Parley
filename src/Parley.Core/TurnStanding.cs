@@ -18,7 +18,7 @@ namespace Parley.Core;
 /// fewer than <paramref name="BackgroundTasks"/>: the count is what the runner said, the list is bounded.
 /// </param>
 /// <param name="Problem">
-/// Why the agent's runner cannot take turns, as its last turn said, or null when nothing is known to stop it.
+/// Why the agent's runner cannot take turns, as its node last said, or null when nothing is known to stop it.
 /// </param>
 /// <remarks>
 /// <para>

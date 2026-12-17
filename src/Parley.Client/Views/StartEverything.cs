@@ -54,7 +54,7 @@ public static class StartEverything
     /// <summary>What one press does to each held-up agent, those it starts first.</summary>
     /// <param name="stalled">Every agent the held-up rule draws, alarmed or calm.</param>
     /// <returns>
-    /// One line an alarmed agent, and one an agent open outside Parley or left running by a node that is gone, which is calm
+    /// One line for each alarmed agent, and one for each agent open outside Parley or left running by a node that is gone, which is calm
     /// but owes work a press cannot move; in the order the rule drew them within each kind.
     /// </returns>
     public static IReadOnlyList<StartLine> Plan(IEnumerable<WorkingAgent> stalled)
