@@ -4236,11 +4236,13 @@ Four things end a resident agent, and nothing else may:
    another agent's runner answers first, since that limit may be another account's. A runner that answers and soon fails
    again goes on at the wait it had reached. The agent is given a turn, and once its runner answers, every other agent the
    node holds for the same reason is restarted too, and collects what waits for it. One that answered in the turn the node
-   waited for is left running, and one the person has taken out of every project on this node is not tried; while the
-   machine's Agents registry cannot be read, nobody is tried. Once the turn is over and the process has gone, just before
-   starting it, it asks again whether a project still starts it and whether the registry can be read: one taken out of
-   every project in the meantime, or any while the registry cannot be read, is left stopped, and the next work for it starts
-   it as on any other day. One still in another project is started for that project. The node knows only its own machine's registry, so an agent retired or purged
+   waited for is left running. The node asks only the projects that have sent the agent work since the node started, because
+   it knows no other: one the person has taken out of all of those is not tried, and while the machine's Agents registry
+   cannot be read, nobody is tried. Once the turn is over and the process has gone, just before starting it, it asks
+   those projects again whether one still starts it and whether the registry can be read: one taken out of all of them in
+   the meantime, or any while the registry cannot be read, is left stopped, and the next work for it starts it as on any
+   other day. One still in another of them is started for that project, also when the loop of the project that asked has
+   ended. The node knows only its own machine's registry, so an agent retired or purged
    on the broker is restarted once more and its new process is refused when it attaches. Nobody is asked, because signing in
    again is already the person's word that the work should go on. It gives way to a person: an agent they stopped or froze
    has no process to try, a stop or restart of theirs that is waiting for the turn to end stands, and a stop asked while

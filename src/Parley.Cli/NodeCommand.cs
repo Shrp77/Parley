@@ -2029,15 +2029,7 @@ public static class NodeCommand
                 _ = EndingsAsked.Remove(resident);
             }
 
-            var (agent, _, catalogue, output, reporter, cancellationToken, catalogueFile) = asker;
-
-            // **A restart reads the registry entry afresh** (SPEC.md §10.2 `restart`): the person restarts an agent to pick
-            // up a change, and the loop's copy is refreshed only when the names it announces change, so a new command or
-            // folder would otherwise be missed. A file that cannot be read now keeps the loop's copy.
-            if (catalogueFile is not null && NodeCatalogue.TryReadFrom(catalogueFile, out var afresh, out _))
-            {
-                catalogue = afresh;
-            }
+            var (agent, _, catalogue, output, reporter, _, catalogueFile) = asker;
 
             // A start that got here first found the process gone and replaced it, which already reads the launch
             // configuration afresh — so there is nothing left to do, and the corpse is the start's to dispose.
@@ -2079,9 +2071,7 @@ public static class NodeCommand
             {
                 if (stillWanted?.Invoke() == false)
                 {
-                    await output.WriteLineAsync(
-                        $"  {agent.Value}: stopped for {ending.For}, and not restarted — no project here starts it any more, or "
-                        + "this machine's Agents registry could not be read.").ConfigureAwait(false);
+                    await output.WriteLineAsync(RetryLetGo(agent)).ConfigureAwait(false);
 
                     return;
                 }
@@ -2091,13 +2081,16 @@ public static class NodeCommand
                 if (asked is not null && !ReferenceEquals(asked.Asker, asker))
                 {
                     asker = asked.Asker;
-                    (agent, _, catalogue, output, reporter, cancellationToken, catalogueFile) = asker;
-
-                    if (catalogueFile is not null && NodeCatalogue.TryReadFrom(catalogueFile, out var theirs, out _))
-                    {
-                        catalogue = theirs;
-                    }
+                    (agent, _, catalogue, output, reporter, _, catalogueFile) = asker;
                 }
+            }
+
+            // **A restart reads the registry entry afresh** (SPEC.md §10.2 `restart`): the person restarts an agent to pick
+            // up a change, and the loop's copy is refreshed only when the names it announces change, so a new command or
+            // folder would otherwise be missed. A file that cannot be read now keeps the loop's copy.
+            if (catalogueFile is not null && NodeCatalogue.TryReadFrom(catalogueFile, out var afresh, out _))
+            {
+                catalogue = afresh;
             }
 
             if (catalogue.CommandFor(identity) is not { } command)
@@ -2189,6 +2182,10 @@ public static class NodeCommand
     /// its own. A waiter is handed on only while its resident is still the one in the table and the latest asker's loop is
     /// still running; anything else ends it, as a stopping node always did.
     /// </para>
+    /// <para>
+    /// <b>The node's own retry is the exception:</b> nobody asked for it, so it goes on for whichever project still starts
+    /// the agent, by the check made just before a restart, and says so in the log when none does.
+    /// </para>
     /// </remarks>
     private static async Task<bool> HandedOnAsync(
         AgentIdentity identity,
@@ -2198,11 +2195,24 @@ public static class NodeCommand
     {
         Ending? ending = null;
         Asker? next = null;
+        Asker? letGo = null;
 
         await Residency.WaitAsync(CancellationToken.None).ConfigureAwait(false);
 
         try
         {
+            // **The node's own retry asks again who still starts it** (RetryAsync's StillWanted): nobody asked for it, so the
+            // loop it was made in ending is no reason to leave it stopped while another project's still runs. The check
+            // names that project's asker, or gives the retry up, as it would just before the restart.
+            if (stillWanted is not null
+                && EndingsAsked.TryGetValue(resident, out var retry)
+                && retry.Asker.Token.IsCancellationRequested
+                && !stillWanted()
+                && !resident.IsAlive)
+            {
+                letGo = retry.Asker;
+            }
+
             if (EndingsAsked.TryGetValue(resident, out var asked)
                 && !asked.Asker.Token.IsCancellationRequested
                 && residents.TryGetValue(identity, out var current)
@@ -2221,6 +2231,11 @@ public static class NodeCommand
             _ = Residency.Release();
         }
 
+        if (letGo is not null)
+        {
+            await letGo.Output.WriteLineAsync(RetryLetGo(letGo.Agent)).ConfigureAwait(false);
+        }
+
         if (ending is null || next is null)
         {
             return false;
@@ -2230,6 +2245,13 @@ public static class NodeCommand
 
         return true;
     }
+
+    /// <summary>What a node's log says of an agent its own retry stopped and could not start again.</summary>
+    /// <param name="agent">The name the project gave it.</param>
+    /// <returns>The line.</returns>
+    private static string RetryLetGo(AgentName agent) =>
+        $"  {agent.Value}: stopped for {Ending.Retry.For}, and not restarted — no project that sent it work here still starts it, or "
+        + "this machine's Agents registry could not be read.";
 
     /// <summary>Ends one resident and says so.</summary>
     /// <param name="resident">The agent.</param>
