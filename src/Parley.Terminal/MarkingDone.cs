@@ -208,6 +208,115 @@ internal sealed partial class Shell
         });
     }
 
+    /// <summary>The key that closes a to-do without an answer, with Alt, beside Mark done (exchange #251).</summary>
+    /// <remarks>t, because c, w, o, n and d are taken in the transcript (the approved mockup).</remarks>
+    internal const char CloseTodoKey = 't';
+
+    /// <summary>The Close command's name.</summary>
+    internal const string CloseTodoTitle = "Close a to-do without an answer";
+
+    /// <summary>What the list of to-dos says before the person picks one to close.</summary>
+    private static readonly string CloseTodoSays =
+        $"Which one won't you do? It closes it without an answer, and its agent is told it was closed. {ResultTodos.AgreesToClose}";
+
+    /// <summary>Lists the to-dos waiting on the person here, and closes the one picked without an answer.</summary>
+    /// <returns>When the list has been opened.</returns>
+    /// <remarks>Mark done's list and checks (<see cref="MarkTodoDone"/>), ending in <c>close_request</c> instead.</remarks>
+    internal Task CloseTodo()
+    {
+        if (App is not { } app || Current is not { } project)
+        {
+            return Task.CompletedTask;
+        }
+
+        // As Mark done: act only on a list read for the project and conversation open, or the close would land on whatever
+        // has that exchange number in another project.
+        var waiting = Room.Snapshot;
+
+        if (TodosIn(waiting).Count > 0 && !ReadFor(waiting, project))
+        {
+            Said = RoomFromElsewhere;
+
+            return Task.CompletedTask;
+        }
+
+        var todos = TodosIn(waiting)
+            .Select((todo, at) => (
+                Label: Safe.Text(string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"{at + 1}. {todo.Peer.Role}, exchange #{todo.Todo.Exchange}: {Cut(todo.Todo.Asked)}")),
+                todo.Todo.Exchange))
+            .ToList();
+
+        if (todos.Count == 0)
+        {
+            Said = "Nothing here is a to-do waiting on you.";
+
+            return Task.CompletedTask;
+        }
+
+        var conversation = Transcript.Open;
+
+        var choosing = Prompting.Choose(CloseTodoTitle, CloseTodoSays, [.. todos.Select(t => t.Label)]);
+        var token = Prompting.Open(app, choosing);
+
+        choosing.Done += (_, picked) =>
+        {
+            Prompting.Close(app, token);
+
+            if (todos.FirstOrDefault(t => string.Equals(t.Label, picked, StringComparison.Ordinal)) is not { Label: not null } chosen)
+            {
+                return;
+            }
+
+            Queue(async cancellationToken =>
+            {
+                Said = await CloseTodoAsync(project, chosen.Exchange, cancellationToken).ConfigureAwait(false);
+
+                await RedrawAsync(project, conversation, cancellationToken).ConfigureAwait(false);
+            });
+        };
+
+        return Task.CompletedTask;
+    }
+
+    /// <summary>Closes the to-do on an Inbox row without an answer, from the Inbox's own project.</summary>
+    /// <param name="app">The application.</param>
+    /// <param name="project">The Inbox's project, never whatever is in view when the key is pressed.</param>
+    /// <param name="row">The row.</param>
+    /// <param name="session">The Inbox's session, closed once it is sent so its rows are never read stale.</param>
+    /// <remarks>Raised only on a to-do row: the Inbox's command is live on nothing else.</remarks>
+    private void CloseTodo(IApplication app, ProjectSettings project, InboxRow row, SessionToken? session)
+    {
+        Prompting.Close(app, session);
+
+        Queue(async cancellationToken =>
+        {
+            Said = await CloseTodoAsync(project, row.Exchange, cancellationToken).ConfigureAwait(false);
+
+            await RedrawAsync(project, Transcript.Open, cancellationToken).ConfigureAwait(false);
+        });
+    }
+
+    /// <summary>Why a to-do must not be closed, judged from what the person owes as just read.</summary>
+    /// <param name="owed">What waits on the person, read from the project's broker now, or why it could not be read.</param>
+    /// <param name="exchange">The exchange the person chose.</param>
+    /// <returns>The sentence the person is told, or null when it is still a to-do waiting on them.</returns>
+    /// <remarks>The web's words, so both surfaces refuse alike.</remarks>
+    private static string? RefusalToCloseTodo(ProjectRead<IReadOnlyList<Delivered>> owed, long exchange)
+    {
+        ArgumentNullException.ThrowIfNull(owed);
+
+        if (owed.Problem is { } problem)
+        {
+            return $"Nothing was closed. {problem}";
+        }
+
+        return owed.Value?.Any(item => item.Message.ExchangeId == exchange && item.CanMarkDone) == true
+            ? null
+            : "That is not a to-do still waiting on you, so nothing was closed.";
+    }
+
     /// <summary>Why the person's done Result must not be sent on an exchange, judged from what they owe as just read.</summary>
     /// <param name="owed">What waits on the person, read from the project's broker now, or why it could not be read.</param>
     /// <param name="exchange">The exchange the person chose.</param>

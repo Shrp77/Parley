@@ -1,4 +1,5 @@
-﻿using Parley.Client;
+﻿using Microsoft.AspNetCore.DataProtection;
+using Parley.Client;
 using Parley.Configuration;
 
 
@@ -36,6 +37,9 @@ public static class ConsoleHost
     /// a host that did not state its own default would send every reader to find out elsewhere.
     /// </remarks>
     public const string LoopbackAddress = WebUiAddress.Loopback;
+
+    /// <summary>What the console's form tokens are tied to. Changing it refuses every form on a page already open.</summary>
+    internal const string ApplicationName = "Parley.Web";
 
     /// <summary>Builds the console.</summary>
     /// <param name="args">The command line, as a host reads one.</param>
@@ -150,6 +154,11 @@ public static class ConsoleHost
         builder.Services
             .AddRazorPages()
             .AddApplicationPart(typeof(ConsoleHost).Assembly);
+
+        // **A form outlives the console that drew it.** Its token is tied to the application's name, which is otherwise the
+        // folder the console runs from. An installed tool's folder carries its version, so every update refused each form on a
+        // page already open, and a message sent from one could never go (exchange #223).
+        builder.Services.AddDataProtection().SetApplicationName(ApplicationName);
 
         builder.Services.AddSingleton(_ => BrokerDirectory.FromManifest(
             null,

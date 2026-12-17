@@ -336,6 +336,12 @@ else
 @* Submitted by "Mark as done" on a message, which sits in the followed region. *@
 <form method="post" id="mark-done" asp-page-handler="MarkDone" asp-route-project="@Model.Project" asp-route-id="@Model.Id" hidden>
     <input type="hidden" name="Finishing" id="finishing" value="" />
+    <input type="hidden" name="Pressed" value="MarkDone" />
+</form>
+@* Submitted by Close on a to-do, which sits in the followed region too (exchange 251). *@
+<form method="post" id="close-todo" asp-page-handler="CloseTodo" asp-route-project="@Model.Project" asp-route-id="@Model.Id" hidden>
+    <input type="hidden" name="Finishing" id="closing" value="" />
+    <input type="hidden" name="Pressed" value="CloseTodo" />
 </form>
 </div>
 </div>
@@ -634,7 +640,7 @@ else
                 for (var i = 0; i < turns.length; i++) {
                     var box = turns[i].getBoundingClientRect();
 
-                    if (box.bottom > 0) { return { id: turns[i].id, top: box.top }; }
+                    if (box.bottom > 0 && turns[i].id) { return { id: turns[i].id, top: box.top }; }
                 }
 
                 return null;
@@ -672,13 +678,29 @@ else
                 return [].slice.call(from.childNodes).map(function (n) { return document.adoptNode(n); });
             }
 
+            // **A picture already drawn is kept.** The read's own copy is a new element, which has no height until it has loaded:
+            // the transcript closed up, the page scrolled to its end, and then every picture opened again and pushed what was
+            // being read out of view (exchange 223). A placed file never changes, so one address is always one picture. They go
+            // back once the read is in the page: put into the read's own document first, each would be loaded again.
+            function replaceRegion(fresh) {
+                var drawn = [].filter.call(region.querySelectorAll("img[src]"), function (img) { return img.complete && img.naturalWidth > 0; });
+
+                region.replaceChildren.apply(region, moved(fresh));
+
+                region.querySelectorAll("img[src]").forEach(function (img) {
+                    var at = drawn.findIndex(function (old) { return old.getAttribute("src") === img.getAttribute("src"); });
+
+                    if (at >= 0) { img.replaceWith(drawn.splice(at, 1)[0]); }
+                });
+            }
+
             function apply(fresh, freshSide) {
                 var bottom = atBottom();
                 var end = pageEnd();
                 var held = anchor();
                 var kept = window.parleyTree ? window.parleyTree.snapshot() : null;
 
-                region.replaceChildren.apply(region, moved(fresh));
+                replaceRegion(fresh);
 
                 if (side && freshSide) { side.replaceChildren.apply(side, moved(freshSide)); }
 
@@ -687,6 +709,11 @@ else
                 if (kept) { window.parleyTree.restore(kept); }
 
                 if (between) { between.textContent = fresh.getAttribute("data-participants") || ""; }
+
+                // Told before where to scroll is decided. What listens puts back what the page adds to the transcript (a
+                // message not sent, the list above it, what a filter hides), and each changes its height: told after, an
+                // unsent message was pushed out of view at every read (exchange 223).
+                document.dispatchEvent(new CustomEvent("parley:followed"));
 
                 if (bottom && (end || !farther())) {
                     arrived.hidden = true;
@@ -698,8 +725,6 @@ else
 
                     if (again) { jump(window.scrollY + again.getBoundingClientRect().top - held.top); }
                 }
-
-                document.dispatchEvent(new CustomEvent("parley:followed"));
             }
 
             function next() { window.setTimeout(function () { read(true); }, every); }
@@ -1266,6 +1291,18 @@ else
 
             function clear() { field.value = ""; bar.hidden = true; outcome.value = ""; outcome.hidden = true; }
 
+            // This page's address with its handler set, never added: a handler already in the address (a link can carry one,
+            // in any case, since the server reads the key that way) would otherwise come first and run instead, so Close could
+            // send Mark done or Mark done close. The server refuses a mismatch too: each form says which button it is.
+            function postTo(handler) {
+                var url = new URL(location.href);
+                Array.from(url.searchParams.keys())
+                    .filter(function (key) { return key.toLowerCase() === "handler"; })
+                    .forEach(function (key) { url.searchParams.delete(key); });
+                url.searchParams.set("handler", handler);
+                return url.pathname + url.search;
+            }
+
             document.addEventListener("click", function (e) {
                 var done = e.target.closest ? e.target.closest("button.mark-done") : null;
 
@@ -1274,10 +1311,24 @@ else
                 var marker = document.getElementById("mark-done");
 
                 // Back to the address this page was opened at, so an embedded page stays embedded.
-                marker.action = location.pathname + location.search + "&handler=MarkDone";
+                marker.action = postTo("MarkDone");
                 document.getElementById("finishing").value = done.getAttribute("data-exchange");
                 done.disabled = true;
                 marker.submit();
+            });
+
+            document.addEventListener("click", function (e) {
+                var close = e.target.closest ? e.target.closest("button.close-todo") : null;
+
+                if (!close) { return; }
+
+                var closer = document.getElementById("close-todo");
+
+                // As Mark done: back to the address this page was opened at, so an embedded page stays embedded.
+                closer.action = postTo("CloseTodo");
+                document.getElementById("closing").value = close.getAttribute("data-exchange");
+                close.disabled = true;
+                closer.submit();
             });
 
             document.addEventListener("click", function (e) {
@@ -1446,10 +1497,8 @@ else
                 place(p);
                 end();
 
-                fetch(form.action, { method: "POST", body: p.data, credentials: "same-origin", cache: "no-store" })
+                window.parleyPost(form.action, p.data)
                     .then(function (reply) {
-                        if (!reply.ok) { throw new Error(String(reply.status)); }
-
                         var went = reply.headers.get("@Parley.Web.Pages.Conversations.DetailModel.SendHeader");
 
                         if (went === "all") {
@@ -1470,10 +1519,14 @@ else
                             if (went === "some" && window.parleyFollowNow) { window.parleyFollowNow(); }
                         });
                     })
-                    .catch(function () {
+                    .catch(function (failure) {
                         p.state = "failed";
-                        p.label = "Not sent";
-                        p.why = "This page could not reach the console. Nothing was delivered.";
+                        p.label = failure.status >= 500 ? "May not have been sent" : "Not sent";
+                        p.why = !failure.status
+                            ? "This page could not reach the console. Nothing was delivered."
+                            : failure.status < 500
+                                ? "The console refused this page (" + failure.status + "). Nothing was delivered. Press Edit, copy your words, then reload the page and send them again."
+                                : "The console failed while it took this (" + failure.status + "). Look for your message above before you press Retry: it may have gone.";
                         draw(p);
                         end();
                     });

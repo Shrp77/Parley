@@ -125,7 +125,14 @@ public sealed class MediaModel(BrokerDirectory directory) : PageModel
         var headers = Response.Headers;
         headers.ContentSecurityPolicy = ImagePolicy;
         headers.XContentTypeOptions = "nosniff";
-        headers.ContentDisposition = "inline";
+        // Inline, so it is shown, and named, so whatever saves it (the viewer's Download, a browser's Save image) keeps the
+        // placed name rather than the route's: the broker's, because it finds a name whatever its case and the address's
+        // spelling is the asker's. Its names hold only letters, digits, '.', '_' and '-', and the header type encodes
+        // whatever else might come anyway.
+        headers.ContentDisposition = new Microsoft.Net.Http.Headers.ContentDispositionHeaderValue("inline")
+        {
+            FileNameStar = got.File.Name.Value,
+        }.ToString();
 
         // The address names the hash, and a placed file never changes, so what was served under it is what it will
         // always serve. Private: it is the person's, never a shared cache's.

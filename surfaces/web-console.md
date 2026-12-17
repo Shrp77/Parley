@@ -1,0 +1,83 @@
+# The web console
+
+Read this before adding or changing a page, a box or a handler in the web console. The defences it must keep are also in
+[`review/security.md`](../review/security.md). Retiring, purging, closing and every other destructive act have rules of their own: read [architecture.md](architecture.md),
+*Surfaces*, before adding or moving one.
+
+## One message view and one text box
+
+- Every message is drawn through `Shared/_MessageBody`
+  (Markdown by `MarkdownText`), and every box a person types in is `Shared/_Composer` (`ComposerBox`) with the
+  terminal's keys, handled once in the layout (unless the browser's choice on Settings is Enter starts a new line,
+  feature 051: then Shift+Enter or Ctrl+Enter sends, still in the one handler). `OneMessageViewAndOneComposerTests` fails on a page with its own.
+  A box whose words become one of the person's messages (SPEC.md §5.6) is a message box, decided by what it sends and not
+  by a list of pages: it is drawn `Attach: true`, its form is multipart, and its handler places files through
+  `ComposerFiles`; the paste and drop script lives once in the layout. A box that names or describes something (a
+  conversation's name, an ownership line, roadmap text, a close reason) takes no files. The same test fails a page model
+  that sends in the person's voice without all three. A message box also passes `Draft:`, a key naming its project and
+  exchange or conversation, and the layout keeps its unsent words in `localStorage` until the form is sent
+  (`MessageDraftsAreKeptTests`). It passes `Mentions:` too, the project's agents, and the layout's one script offers them when
+  `@` is typed; a mention ticks a `Targets` box only where the form carries one, and never addresses by itself
+  (`MentionsInEveryMessageBoxTests`).
+
+## What it answers, and how forms are bound
+
+- The web UI answers only loopback host names, the host it binds, and whole names the person lists in the deployment's
+  `settings.json` (`webUi.hosts`, never a wildcard or an address) (DNS rebinding defence).
+- No page can be framed, except the conversation page the console's own roadmap page frames (`embed` and
+  `Sec-Fetch-Dest: iframe`, same origin only; `ConsoleHost.Embedded`). Embedding hides the project's name, so no
+  other page embeds.
+- A POST-only `[BindProperty]` is `[FromForm]`, and an `OnPost` parameter names its source (`[FromQuery]` only on
+  purpose, as Files' Open). Forms post back to their own page and an agent's message renders as live links, so a
+  field a form left out would otherwise come from the link. `FormBindingTests` holds it. Two forms post elsewhere:
+  - All Agents' Close without answering submits the Inbox's own Close form (`asp-page="/Inbox"`), so the act and its
+    words are the Inbox's. It is safe because the Inbox's `For` and `Exchange` are `[FromForm]`, so a link cannot fill them.
+  - Open on this computer, in the file viewer (`_OpenHere.cshtml`, drawn by `_Document.cshtml`) and in the image
+    viewer (a hidden form in `_Viewer.cshtml`, shown and aimed by its script), submits Files' own Open (`asp-page="/Projects/Files"`),
+    so opening a file has one implementation. Its `file` and `inConversation` are `[FromQuery]` by design, filled by the
+    page that draws the form; a link cannot submit it, because the POST needs the antiforgery token, and Open only reads
+    a placed file of an allowed kind on this machine. Opened from a Files row, the viewer's script points the form at
+    that row's `data-open`, the same handler with the page's own filter and page token, so Files keeps its place. Open and
+    Folder serve only a browser on this machine (`FolderLimit.FromThisMachine`), and are not drawn anywhere else.
+- A page's own script posts through `window.parleyPost` (`_Layout.cshtml`), never `fetch` with a form: a page stays open
+  across an update of the console, and that call renews a refused form token once before it says the send failed.
+- Another device browses only what Settings allows (exchange 119): the console's folder dialog, a folder searched for
+  repositories and one typed repository are held to `webUi.folderBrowsing` in `settings.json` (anywhere, only inside listed
+  folders, or not at all) for any request that is not a loopback name from a loopback address with no forwarder's header
+  (`FolderLimit`). This machine is never limited, and from another device the limit only narrows.
+
+## Placed files
+
+- A placed image is served to a browser to be shown only by the console's Media
+  page (the viewer's Download saves that same response), and as a download inside a placed Markdown file's zip
+  (`/Conversations/Document`), each after its leading
+  bytes are checked (SPEC.md §9.5); `read_shared_file` reads a file as the person and records nothing.
+- A placed `.md` or `.txt` opens where it is placed, in the console's viewer (the owner, exchanges #117, #118, #121):
+  drawn as a message is, never served as a document, up to 1 MiB; a `.md`'s bare-name references to images placed in
+  the same conversation are shown and nothing else is fetched (SPEC.md §9.5, the third recorded reduction).
+
+## Pages, commands and the graph
+
+- **The look** is Material 3: `specs/035-material-3-web-ui/audit.md` covers every page and control, and
+  `specs/042-theme-and-layout-refresh/` the themes and the phone, tablet and desktop layouts. The person's inspiration images
+  are in the git-ignored `artifacts/inspiration/`.
+- **The Agents grid is one line an agent**, Register is a two-tab dialog (tick agents on this machine, or a new repository),
+  and Browse opens a Choose a folder dialog. UI work starts with high-fidelity mockups the owner approves.
+- **A page's commands are drawn once by the server, in the side menu.** The frame's script moves that one section into the
+  page by the browser's choice on Settings (Main + More by default, Toolbar, Pinned bar, With the filters, Side menu), kept
+  in `localStorage` (`parley.commands`). With no script, or if placing fails, they stay in the side menu
+  (`specs/050-page-commands/`).
+- **What Enter does in a message box** is the browser's choice on Settings (Enter sends by default, or Enter starts a new
+  line), kept in `localStorage` (`parley.enter`) and set as `data-enter` on the root before the first paint. The one key
+  handler has three paths into one `send`: a box that holds one line (`OneLine`, `data-one-line="true"`) sends on Enter,
+  with or without Shift or Ctrl, whatever the choice (exchange 216), and each choice has its own path. Both key notes are
+  drawn and CSS shows one; every button that sends the person's
+  words carries `_SendMark`. The terminal always sends on Enter (`specs/051-enter-key/`).
+- **What counts as held up has one rule**, `WorkNow.Stalled`, for the graph and All Agents' Held-up work. Nothing on the
+  graph posts anything new: every entry is a page that already asks (`specs/044-graph-actions/`).
+
+## Somebody else's text
+
+- **Anything drawing somebody else's text** (a payload, a broker detail, a path, a log line)
+  neutralises control characters one for one and keeps every header at column zero with
+  nothing else there.

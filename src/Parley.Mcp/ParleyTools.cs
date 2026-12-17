@@ -400,9 +400,9 @@ public sealed class ParleyTools
 
         When the person must do something before the work is finished - merge a pull request, approve a
         deployment, sign in somewhere - put each act in todos, one short line each, verb first: "Merge
-        billing PR #152". Each waits on the person until they mark it done or answer it, and you are told
-        when they do. Never leave such a step only in text: a Result closes its exchange, so a step written
-        only there reads as finished. For anything you need answered first, send the person a parley_request.
+        https://example.com/billing/pull/152". Each waits on the person until they mark it done, close it or answer it,
+        and you are told when they do. Never leave such a step only in text: a Result closes its exchange, so
+        it reads as finished. For anything you need answered first, send the person a parley_request.
         """)]
     public async Task<JsonNode> ResultAsync(
         [Description("The exchange id, from your inbox.")] long exchange_id,
@@ -420,8 +420,9 @@ public sealed class ParleyTools
         long[]? settles = null,
         [Description(
             "Optional. Things the person (human-user) must do themselves, one short line each, verb first, for example " +
-            "\"Merge billing PR #152\". Each opens its own exchange waiting on the person, in this conversation, until they " +
-            "mark it done or answer it. At most 10, each one line of at most 300 characters. One that cannot be opened is " +
+            "\"Merge https://example.com/billing/pull/152\". Each opens its own exchange waiting on the person, in this conversation, until they " +
+            "mark it done, close it or answer it. At most 10, each one line of at most 300 characters. A command to type goes in a " +
+            "code block in text, and its todo says where to find it: a todo is one line and holds no block. One that cannot be opened is " +
             "named in the reply with not_opened and why; your Result is sent either way.")]
         string[]? todos = null,
         [Description(ProjectArgument)] string? project = null,

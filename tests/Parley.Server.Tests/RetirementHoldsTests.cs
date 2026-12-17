@@ -32,6 +32,40 @@ namespace Parley.Server.Tests;
 [Integration]
 public sealed class RetirementHoldsTests
 {
+    // Review, round 17 lens 1: the detach of a retired agent is not counted, so once it was reinstated the registry said that it
+    // was attached until the broker's next start, and a safe stop waited for it for ever.
+    [Fact]
+    public async Task An_agent_that_left_while_retired_does_not_read_as_attached_once_reinstated()
+    {
+        var token = TestContext.Current.CancellationToken;
+
+        await using var broker = await LoopbackBroker.StartAsync(token);
+
+        var operators = broker.ConnectAsOperator();
+        var agent = new Wire.AgentRequest { Agent = "infra@alpha" };
+
+        async Task<Wire.RegistryRow> RowAsync() =>
+            (await operators.DescribeRegistryAsync(new Wire.Empty(), cancellationToken: token)).Rows.Single(r => r.Name == agent.Agent);
+
+        await using (await AttachedClient.AttachAsync(broker, agent.Agent, "C:/b", token))
+        {
+            Assert.True((await RowAsync()).Connected);
+            Assert.True((await operators.RetireAsync(agent, cancellationToken: token)).Changed);
+        }
+
+        for (var looks = 0; looks < 50 && (await RowAsync()).Connected; looks++)
+        {
+            await Task.Delay(100, token);
+        }
+
+        Assert.True((await operators.ReinstateAsync(agent, cancellationToken: token)).Changed);
+
+        var row = await RowAsync();
+
+        Assert.False(row.Connected);
+        Assert.Equal(Wire.AgentPresence.Stranded, row.Presence);
+    }
+
     [Fact]
     public async Task A_retired_agent_is_neither_routed_to_nor_listed_even_while_it_is_still_attached()
     {

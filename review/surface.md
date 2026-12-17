@@ -9,7 +9,7 @@ Part of [the review gate](README.md).
 - An instruction, a tool description or a refusal sentence that would lead an agent or a person to do the wrong thing.
 - Documentation that contradicts the code: SPEC, README, `docs/`, plugin commands and skills, install script output,
   `.specify/memory/constitution.md`. A doc promising a screen, a report or a guarantee nothing provides is medium.
-- A rule in CLAUDE.md that the code breaks.
+- A rule in CLAUDE.md or `surfaces/` that the code breaks.
 
 Low: a wrong word that misleads nobody, a stale citation, a comment out of place, and a missing test: a guard that no
 test catches when removed, where the code itself is right.

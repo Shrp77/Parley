@@ -51,6 +51,13 @@
     <div class="fv-body">
         <p class="problem" role="alert">@(Model.Problem ?? "That file could not be read.")</p>
     </div>
+    @if (Model.OnThisMachine && file is not null)
+    {
+        <div class="fv-foot">
+            <span class="fv-gap"></span>
+            <partial name="_OpenHere" model="Model" />
+        </div>
+    }
 }
 else if (Model.TooLarge)
 {
@@ -62,6 +69,7 @@ else if (Model.TooLarge)
     </div>
     <div class="fv-foot">
         <span class="fv-gap"></span>
+        <partial name="_OpenHere" model="Model" />
         <a class="button fv-download" href="@download" download="@name"><svg class="svgi" viewBox="0 -960 960 960" width="20" height="20" aria-hidden="true" focusable="false"><path fill="currentColor" d="@FileIcons.Download" /></svg>Download</a>
     </div>
 }
@@ -104,15 +112,7 @@ else
         }
         <button type="button" class="tonal fv-copy" aria-label="Copy text" hidden><svg class="svgi" viewBox="0 -960 960 960" width="20" height="20" aria-hidden="true" focusable="false"><path fill="currentColor" d="@FileIcons.Copy" /></svg><span class="fv-copy-words">Copy text</span></button>
         <span class="fv-gap"></span>
-        @if (Model.OnThisMachine)
-        {
-            @* The Files page's own Open, which launches the file on this machine. Offered only when the broker says the file is
-               here, so a person at another machine's browser is never offered what would open on a screen they are not at. *@
-            <form method="post" asp-page="/Projects/Files" asp-page-handler="Open" asp-route-project="@Model.Project"
-                  asp-route-file="@name" asp-route-inConversation="@conversation" target="_top" class="fv-open-form">
-                <button type="submit" class="quiet fv-open"><svg class="svgi" viewBox="0 -960 960 960" width="20" height="20" aria-hidden="true" focusable="false"><path fill="currentColor" d="@FileIcons.Open" /></svg>Open on this computer</button>
-            </form>
-        }
+        <partial name="_OpenHere" model="Model" />
         @if (zipped > 0)
         {
             <a class="button quiet fv-download" href="@download" download="@name"><svg class="svgi" viewBox="0 -960 960 960" width="20" height="20" aria-hidden="true" focusable="false"><path fill="currentColor" d="@FileIcons.Download" /></svg><span class="fv-zip-long">Download .md</span><span class="fv-zip-short">.md</span></a>

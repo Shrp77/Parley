@@ -68,6 +68,49 @@ public sealed class ARenamedBackgroundTaskIsDrawnTests
         Prompting.Close(driving.App, shell.BackgroundSession);
     }
 
+    [Fact]
+    public async Task An_agent_at_work_for_another_project_is_listed_working_here()
+    {
+        // The person, exchange #225: a turn is reported to the project that asked for it alone, and the other's list said idle.
+        var here = new ScriptedRegistry { Reply = Idle(workingSince: null) };
+        var elsewhere = new ScriptedRegistry { Reply = Idle(workingSince: null) };
+        using var driving = Driving.Open();
+        using var directory = new BrokerDirectory(
+            [
+                new ProjectSettings(ProjectName.Create("alpha"), string.Empty, "http://127.0.0.1:1", null),
+                new ProjectSettings(ProjectName.Create("beta"), string.Empty, "http://127.0.0.1:2", null),
+            ],
+            address => GrpcChannel.ForAddress(
+                address,
+                new GrpcChannelOptions { HttpHandler = address.EndsWith('1') ? here : elsewhere, DisposeHttpClient = false }));
+        using var shell = new Shell(directory) { MailEvery = null, FollowEvery = null };
+
+        driving.Show(shell);
+        await Walking.GoAsync(shell, Viewing.Project);
+        await AgentsOnceAsync(shell);
+        Assert.DoesNotContain(Drawn.Rows(shell.Agents.List), row => row.Contains("— 3m", StringComparison.Ordinal));
+
+        elsewhere.Reply = Idle(workingSince: DateTimeOffset.UtcNow.AddMinutes(-3));
+        await AgentsOnceAsync(shell);
+
+        var rows = Drawn.Rows(shell.Agents.List).ToList();
+        Assert.True(
+            rows.Any(row => row.Contains("billing@test", StringComparison.Ordinal) && row.Contains("— 3m", StringComparison.Ordinal)),
+            "the list says: " + string.Join(" | ", rows));
+    }
+
+    private static Wire.RegistryReply Idle(DateTimeOffset? workingSince)
+    {
+        var reply = Rows("Count to three", said: false);
+        var row = reply.Rows.Single();
+
+        row.RunningTasks.Clear();
+        row.BackgroundTasks = 0;
+        row.TurnRunningSinceUtc = workingSince?.UtcDateTime.ToString("O", CultureInfo.InvariantCulture) ?? string.Empty;
+
+        return reply;
+    }
+
     private static async Task AgentsOnceAsync(Shell shell)
     {
         var once = typeof(Shell).GetMethod("AgentsOnceAsync", BindingFlags.Instance | BindingFlags.NonPublic)

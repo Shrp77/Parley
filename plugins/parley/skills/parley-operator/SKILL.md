@@ -37,7 +37,7 @@ every action with its key. **F3** opens a project's configuration (Auto Accept a
 | Move entries to another conversation | In the conversation, Alt+v. It lists everything that would go first. | *Move entries* in the panel, then tick them. |
 | Go to a linked conversation | In the conversation, Alt+l. | The links in the panel. |
 | Archive or unarchive a conversation | Conversations list, Alt+h. | The project's *Conversations* page: *Archive* or *Bring back* beside each conversation. |
-| Archive, bring back or end many conversations at once | One at a time only. | The project's *Conversations* page: tick them, then *Archive selected*, *Bring back selected* or *End selected…* (which asks for a reason and `end` typed back). *Archive all closed* needs no ticks. |
+| Archive, bring back or end many conversations at once | One at a time only. | The project's *Conversations* page: tick them, then *Archive selected*, *Bring back selected* or *End selected…* (which asks for a reason and `end` typed back). *Archive all closed* needs no ticks and files every conversation in the project without a *still open* tag, ended or only quiet. |
 | Destroy a conversation | Conversations list, Alt+d. It takes the conversation's identifier typed back. | The project's *Conversations* page: *Destroy…* beside each conversation, which takes the identifier typed back. |
 | Retire or purge an agent | Agents list, Alt+r (*Remove this agent*). It describes the agent, offers keeping it first, and takes the agent's name typed back. | The agent's page: Retire, Purge. |
 | Reinstate a retired agent | Agents list, Alt+i. | The agent's page: Reinstate. |
@@ -51,7 +51,7 @@ every action with its key. **F3** opens a project's configuration (Auto Accept a
 | End an agent left running by a node that is gone | Agents list, Enter on its row, then *Kill process of*. | The agent's page: *Kill process*. |
 | Apply the retention policy now | Projects list, Alt+p. | Health page, "Apply the retention policy now". |
 | What agents asked the person, what the person sent that is still in flight, and what closed lately | Alt+i, from a conversations list or in a conversation's room: *Waiting on you*, *In flight*, *Closed*. Alt+u on a row sends a follow-up. | The *Inbox*, with the same three views, one box to answer each item waiting on you, a follow-up box on each in-flight or closed row (not the facilitator's), and *Ask to look now* on an in-flight row. |
-| Mark done what an agent's Result handed the person to do (shown as *to do* under *Waiting on you*) | Alt+d in the conversation's transcript, or on the row in the Inbox (Alt+i). It sends the agent a *done* Result, "Done.", as the person; when it is the last thing the person owes or is owed in a conversation whose agents asked to close it, it is also the person's yes. | *Mark done* on the row in the Inbox. |
+| Mark done what an agent's Result handed the person to do (shown as *to do* under *Waiting on you*) | Alt+d in the conversation's transcript, or on the row in the Inbox (Alt+i). It sends the agent a *done* Result, "Done.", as the person; when it is the last thing the person owes or is owed in a conversation whose agents asked to close it, it is also the person's yes. Alt+t closes it without an answer instead, with the same yes. | *Mark done* or *Close* on the to-do, in the Inbox or in its conversation. |
 | What needs a person, and what the work came to | Alt+y (Health), from the projects list or a conversations list. It shows flags, who waits on whom, results, size refusals and clarifications. | The project's Health page. |
 | Decide a roadmap an agent proposed | F4, or the project's *Proposed roadmaps* pane, Enter on one. Edit it, confirm it, or decline it. | The project's *Roadmaps* page lists the proposals waiting, each with its own page. |
 | Read a roadmap, see what is next, start an item | The project's *Roadmaps* pane, Enter. Alt+n goes to the next item; Enter on an item opens its conversation with its words in the box, and nothing is sent until the person sends it. Alt+e edits the roadmap. In an item's conversation, Alt+o in the transcript goes back to its roadmap. | The roadmap's page. Each item opens its conversation in place; an item's conversation page links back to it. |
@@ -92,6 +92,11 @@ parley autostart install              start the broker whenever you log in, serv
                                       on this machine
 parley autostart remove               stop doing that
 parley autostart status               say whether it is set up, and what it serves
+parley broker start                   start the broker that entry runs
+parley broker stop [--safe]           stop it, and the web UI with it
+parley broker restart [--safe]        stop it and start it again. --safe lets every agent finish its
+                                      turn first. The person's to run: an agent Parley started is
+                                      refused, because the broker is what holds it
 parley up                             run this machine's node, so its agents can be started
 parley web-ui --open [<url>]          open the web UI the broker serves in a browser
                                       (answered by the broker's own tool; it starts nothing)
@@ -155,7 +160,7 @@ or the web UI.
 
 ## The broker
 
-Every command except `serve`, `autostart`, `project`, `use`, `enroll`, `terminal` and `web-ui` is a
+Every command except `serve`, `autostart`, `broker`, `project`, `use`, `enroll`, `terminal` and `web-ui` is a
 client (`enroll` asks each project's broker only when it writes). One process owns the store and
 everything else connects to it:
 

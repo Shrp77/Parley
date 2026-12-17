@@ -163,7 +163,21 @@ public sealed class ServerInstructionsTests : IDisposable
         // Owner, 2026-11-06: a reference opens the exchange where it is mentioned only in this form, so agents are told it.
         var said = string.Join(' ', ParleyInstructions.Text.Split((char[])[' ', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries));
 
-        Assert.Contains("write exchange #351, or exchanges #349, #350 and #351", said, StringComparison.Ordinal);
+        Assert.Contains("Write exchange #351, or exchanges #349, #350 and #351, never a bare number", said, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void The_instructions_say_how_to_write_to_the_person()
+    {
+        // Owner, 2026-12-13, exchange #58: held here rather than in each repository's CLAUDE.md, so every agent is told it.
+        var said = string.Join(' ', ParleyInstructions.Text.Split((char[])[' ', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries));
+
+        Assert.Contains("Start with the local date and time (not in a todo), then the answer, in plain words", said, StringComparison.Ordinal);
+        Assert.Contains("Give a pull request's full URL every time", said, StringComparison.Ordinal);
+
+        // Owner, 2026-12-14, exchange #71.
+        Assert.Contains("Put commands to type in a terminal in a code block, with only those run together in one block.", said, StringComparison.Ordinal);
+        Assert.Contains("give each its own block, and say after it what to check.", said, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -229,6 +243,9 @@ public sealed class ServerInstructionsTests : IDisposable
         "Every message is answered",
         "Do not end your turn while an exchange waits on your next word",
         "You often run with nobody at the keyboard",
+        "When you write to the person",
+        "When the person must act",
+        "What the person writes to you is a new request",
     };
 
     [Theory]

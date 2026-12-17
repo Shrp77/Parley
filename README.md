@@ -187,6 +187,8 @@ parley up [--keep-trying]                        run this machine's agents for e
                                                  (--keep-trying waits for a broker or a readable registry)
 parley up --project <name> --broker <address>    run them for one project another machine's broker serves
 parley autostart install --agent-only            on a machine with no broker: start its agents at logon
+parley broker start | stop | restart             the broker on this machine; add --safe to stop or restart
+                                                 and every agent finishes its turn first
 parley waiting                                   run in a repository: how much is waiting for its agent
 ```
 
@@ -252,8 +254,8 @@ Parley is early. The specification is settling down, and the code is still movin
 - The Inbox keeps track of what you answered: what is still in flight, and what closed. You can
   answer an item in place, and send a follow-up on anything in flight or closed.
 - When an agent finishes and needs you to do something, such as merge its pull request, that step
-  waits for you in the Inbox as a *to do* until you mark it done. It is never lost in a closed result.
-  If the agents have asked to close that conversation, marking done the last thing you owe or are owed there says yes for you.
+  waits for you in the Inbox as a *to do* until you mark it done, close it or answer it. It is never lost in a closed result.
+  If the agents have asked to close that conversation, marking done or closing the last thing you owe or are owed there says yes for you.
 - You can stop or restart an agent, and freeze one so nothing starts it. A freeze lasts until
   you lift it or the broker next starts. You can ask for it to last through a broker restart too.
 - A graph, on every page of the web console, shows what is being worked on now: each working

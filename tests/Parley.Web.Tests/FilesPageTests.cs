@@ -243,6 +243,68 @@ public sealed class FilesPageTests : IDisposable
         }
     }
 
+    [Fact]
+    public async Task Each_files_Open_shows_it_in_the_viewer_and_opening_it_here_comes_back_to_this_page_as_shown()
+    {
+        // Feature 061 (exchange #221): Open shows the file in the browser, on whatever device that is, and the viewer's
+        // Open on this computer posts back to the page as shown, so Files keeps its place.
+        _console.Broker.Files.Add(View("pricing", "flow.png", 16, new string('c', 64), "billing@alpha"));
+        using var client = _console.CreateClient();
+
+        var body = await client.GetStringAsync(new Uri(Page + "&conversation=pricing&pageToken=p2", UriKind.Relative), Ct);
+        string Row(string name) => Regex.Match(
+            body, $"<tr>(?:(?!</tr>).)*?title=\"{Regex.Escape(name)}, sha256(?:(?!</tr>).)*</tr>", RegexOptions.Singleline, TimeSpan.FromSeconds(2)).Value;
+
+        var notes = WebUtility.HtmlDecode(Row("notes.md"));
+        Assert.Matches(new Regex("<a class=\"button tonal\" target=\"_blank\"[^>]*href=\"/Conversations/Document\\?", RegexOptions.None, TimeSpan.FromSeconds(1)), notes);
+        Assert.Matches(new Regex("data-body=\"/Conversations/Document\\?[^\"]*handler=Body", RegexOptions.None, TimeSpan.FromSeconds(1)), notes);
+        Assert.DoesNotContain("<button", notes, StringComparison.Ordinal);
+
+        var open = Regex.Match(notes, "data-open=\"([^\"]*)\"", RegexOptions.None, TimeSpan.FromSeconds(1)).Groups[1].Value;
+        Assert.StartsWith("/Projects/Files?", open, StringComparison.Ordinal);
+        foreach (var part in new[] { "handler=Open", $"project={FilesConsole.Project}", "conversation=pricing", "pageToken=p2", "file=notes.md", "inConversation=pricing" })
+        {
+            Assert.Contains(part, open, StringComparison.Ordinal);
+        }
+
+        var image = WebUtility.HtmlDecode(Row("flow.png"));
+        Assert.Matches(new Regex("data-full=\"/Conversations/Media\\?[^\"]*handler=Image", RegexOptions.None, TimeSpan.FromSeconds(1)), image);
+        Assert.Contains("data-name=\"flow.png\"", image, StringComparison.Ordinal);
+        Assert.Contains("data-open=\"/Projects/Files?", image, StringComparison.Ordinal);
+
+        // The viewers are on the page, outside every form, and this browser is on this machine, so its Open is drawn.
+        Assert.Contains("<dialog id=\"file-viewer\"", body, StringComparison.Ordinal);
+        Assert.Contains("id=\"viewer-open\"", body, StringComparison.Ordinal);
+        Assert.Contains("id=\"viewer-download\"", body, StringComparison.Ordinal);
+        Assert.Contains("Open the folder", body, StringComparison.Ordinal);
+        Assert.Empty(_console.Launched);
+    }
+
+    [Theory]
+    [InlineData("Open&file=notes.md&inConversation=pricing")]
+    [InlineData("Folder")]
+    public async Task A_browser_on_another_device_is_offered_no_opening_and_a_post_from_it_opens_nothing(string handler)
+    {
+        // Opening shows the file on the console's computer, a screen a person at a phone or another computer is not at.
+        _console.Broker.Where = _ => new Wire.FileLocationReply { Ok = true, Machine = MachineName.Current, Path = Path.GetTempPath() };
+
+        using var client = _console.CreateClient();
+        client.DefaultRequestHeaders.Add("X-Forwarded-For", "100.64.0.7");
+
+        var body = await client.GetStringAsync(new Uri(Page, UriKind.Relative), Ct);
+
+        Assert.DoesNotContain("Open the folder", body, StringComparison.Ordinal);
+        Assert.DoesNotContain("id=\"viewer-open\"", body, StringComparison.Ordinal);
+        Assert.Contains("id=\"viewer-download\"", body, StringComparison.Ordinal);
+
+        var (status, answer) = await PostAsync(client, handler, [("conversation", "pricing")]);
+
+        Assert.Equal(HttpStatusCode.OK, status);
+        Assert.Empty(_console.Launched);
+        Assert.Empty(_console.Broker.Described);
+        Assert.Equal(Pages.Projects.FilesModel.OpensOnlyHere, Status(answer));
+    }
+
     [Theory]
     [InlineData("Remove")]
     [InlineData("Prune")]

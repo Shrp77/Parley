@@ -131,9 +131,15 @@ comma between the parts.
 Write the name out in full, as you found it in step 3. Parley leaves out anything else: no
 `https://` in front, no port, no `*` wildcard and no IP address.
 
-**Then restart Parley's broker, so the console reads the file.** The easiest way is to log out of
-the computer and back in. On Windows you can instead open Task Scheduler, find the task called
-**parley-broker**, choose **End**, then **Run**.
+**Then restart Parley's broker, so the console reads the file.** On the computer that runs Parley,
+open a terminal window, type this, and press Enter:
+
+```
+parley broker restart --safe
+```
+
+It lets every agent finish what it is doing first, so it may take a while. It tells you who it is
+waiting for, and says when the broker is running again.
 
 When the broker starts, its log, `parley-broker.log` in the same folder as `settings.json`, says
 which names the console now answers to:
@@ -179,7 +185,8 @@ Press **Save**.
 From your phone you can only **narrow** this: pick a smaller choice, or remove a folder with its
 **×**. To allow more, or to add a folder, sit at the Parley computer and change it there. That
 way, someone else on your tailnet who reaches the console cannot widen what the folder dialog shows.
-They can still do anything else you can do in the console (see *Keep it private* below).
+They can still do almost anything else you can do in the console (see *Keep it private* below); like your own
+phone, they cannot open a file or a folder on the Parley computer, only see and download files.
 
 Your choice is kept in `settings.json`, beside your names, under `"folderBrowsing"`. Change it in
 Settings rather than by hand. If Parley can't read the `"folderBrowsing"` part, your phone is
@@ -187,8 +194,8 @@ shown no folders at all, and can add no repository, until you save the setting a
 valid JSON, for example), Settings can't save it either: open `settings.json` in a text editor and
 fix it, or ask for help.
 
-An SSH tunnel counts as being at the computer when your browser opens it as `localhost` or
-`127.0.0.1`, because then it arrives the same way. Anything you open by your Tailscale name counts
+An SSH tunnel counts as being at the computer when your browser opens it as `localhost`,
+`127.0.0.1` or `[::1]`, because then it arrives the same way. Anything you open by your Tailscale name counts
 as another device, however it is passed on.
 
 ## If it doesn't work
@@ -206,7 +213,7 @@ as another device, however it is passed on.
 
 ## Keep it private
 
-- **Anyone who can open your name can do anything you can do in the console.** The console has no
+- **Anyone who can open your name can do almost anything you can do in the console.** Opening a file or a folder on the Parley computer, and widening what the folder dialog shows, are kept to the computer itself. The console has no
   password of its own. Who can reach it is up to your tailnet. If you share your tailnet with
   other people, use Tailscale's access controls so only your own devices can reach the Parley
   computer.

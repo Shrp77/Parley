@@ -825,6 +825,47 @@
         })();
     </script>
     <script>
+        // A page's own script sends a form through this. A console that was updated or restarted may refuse the form's token,
+        // because an earlier one wrote it, and the same post again is refused for ever (exchange #223). The token is judged
+        // before anything reads the form, so a refused post did nothing: a new token is asked for and the post is sent once
+        // more. The answer is handed back when it went well; otherwise this fails with the status it got, or none when nothing
+        // answered.
+        window.parleyPost = function (address, data) {
+            function post() {
+                return fetch(address, { method: "POST", body: data, credentials: "same-origin", cache: "no-store" });
+            }
+
+            function renewed() {
+                return fetch('/?handler=FormToken', { cache: 'no-store', credentials: 'same-origin' })
+                    .then(function (r) { return r.ok ? r.json() : null; })
+                    .catch(function () { return null; });
+            }
+
+            return post()
+                .then(function (reply) {
+                    if (reply.status !== 400) { return reply; }
+
+                    return renewed().then(function (token) {
+                        if (!token) { return reply; }
+
+                        data.set(token.name, token.value);
+                        document.getElementsByName(token.name).forEach(function (field) { field.value = token.value; });
+
+                        return post();
+                    });
+                })
+                .then(function (reply) {
+                    if (!reply.ok) {
+                        var refused = new Error(String(reply.status));
+                        refused.status = reply.status;
+                        throw refused;
+                    }
+
+                    return reply;
+                });
+        };
+    </script>
+    <script>
         // Whether a project's broker is rewriting its store, asked of the seats and never of a broker, so the answer comes
         // while a rewrite holds everything else up (SPEC.md §9.1). Every two seconds while the page is open.
         (function () {
