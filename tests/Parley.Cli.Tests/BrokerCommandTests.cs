@@ -1,6 +1,3 @@
-using System.Net;
-using System.Net.Http.Headers;
-using Google.Protobuf;
 using Grpc.Net.Client;
 using Parley.Client;
 using Parley.Core;
@@ -28,7 +25,7 @@ public sealed class BrokerCommandTests : IDisposable
 
     private ScriptedBroker Serve(string project)
     {
-        var broker = new ScriptedBroker { Entry = _entry };
+        var broker = new ScriptedBroker { Answering = () => _entry.Running };
         _brokers.Add(project, broker);
 
         return broker;
@@ -524,9 +521,35 @@ public sealed class BrokerCommandTests : IDisposable
         Assert.Contains("autostart install", _error.ToString(), StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task Status_says_who_is_in_a_turn_and_which_project_is_silent()
+    {
+        var row = Serve("alpha").Add("orders@pc", running: true);
+        row.TurnsReported = true;
+        row.TurnRunningSinceUtc = "2026-12-13T09:00:00.0000000Z";
+        Serve("beta").Down = true;
+
+        Assert.Equal(69, await RunAsync("status"));
+
+        Assert.Empty(_entry.Acts);
+        Assert.Contains("in a turn: orders@pc", _output.ToString(), StringComparison.Ordinal);
+        Assert.Contains("beta, not answering", _output.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Status_names_one_only_the_brokers_own_process_knows_is_working()
+    {
+        Serve("alpha").Hosted.Add(new Wire.HostedAgent { Name = "billing@pc", Working = true });
+
+        Assert.Equal(0, await RunAsync("status"));
+        Assert.Contains("in a turn: billing@pc", _output.ToString(), StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData]
     [InlineData("pause")]
+    [InlineData("log", "--lines", "0")]
+    [InlineData("log", "--lines")]
     [InlineData("start", "--safe")]
     [InlineData("stop", "now")]
     public async Task Anything_else_is_a_usage_error_and_does_nothing(params string[] arguments)
@@ -578,114 +601,6 @@ public sealed class BrokerCommandTests : IDisposable
             Running = Refuses is not null;
 
             return Task.FromResult(Refuses);
-        }
-    }
-
-    /// <summary>One project's broker, answering while its entry runs.</summary>
-    private sealed class ScriptedBroker : HttpMessageHandler
-    {
-        public required ScriptedEntry Entry { get; init; }
-
-        public List<Wire.RegistryRow> Rows { get; } = [];
-
-        public List<Wire.HostedAgent> Hosted { get; } = [];
-
-        public List<string> Frozen { get; } = [];
-
-        public List<string> Unfrozen { get; } = [];
-
-        public bool KeptFrozen { get; private set; }
-
-        public bool Down { get; set; }
-
-        /// <summary>Whether it goes down on a freeze, having made it and said nothing.</summary>
-        public bool LosesTheFreeze { get; set; }
-
-        public bool ByHand { get; set; }
-
-        public string Process { get; set; } = "stopping";
-
-        public Wire.RegistryRow Add(string agent, bool running, bool frozen = false)
-        {
-            var row = new Wire.RegistryRow
-            {
-                Name = agent,
-                Adapter = "claude-code",
-                Tier = Wire.AgentTier.Full,
-                Status = Wire.AgentStatus.Active,
-                Connected = running,
-                FrozenUtc = frozen ? "2026-12-13T09:00:00.0000000Z" : string.Empty,
-            };
-
-            Rows.Add(row);
-
-            return row;
-        }
-
-        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
-        {
-            if (Down || !(Entry.Running || ByHand))
-            {
-                throw new HttpRequestException("Nothing is listening.", new System.Net.Sockets.SocketException(10061));
-            }
-
-            var body = await request.Content!.ReadAsByteArrayAsync(cancellationToken);
-            var payload = body[5..];
-
-            IMessage reply = request.RequestUri!.AbsolutePath.Split('/')[^1] switch
-            {
-                "Implements" => new Wire.ImplementsReply { ProtocolVersion = "0.26", BrokerVersion = "0.0.0", Hosted = { Hosted } },
-                "DescribeRegistry" => new Wire.RegistryReply { Rows = { Rows } },
-                "Freeze" => Freeze(Wire.FreezeRequest.Parser.ParseFrom(payload)),
-                "Unfreeze" => Unfreeze(Wire.AgentRequest.Parser.ParseFrom(payload)),
-                var other => throw new InvalidOperationException($"{other} is not something this command asks."),
-            };
-
-            var message = reply.ToByteArray();
-            var content = new ByteArrayContent(
-                [0, .. BitConverter.GetBytes(IPAddress.HostToNetworkOrder(message.Length)), .. message]);
-            content.Headers.ContentType = new MediaTypeHeaderValue("application/grpc");
-
-            var response = new HttpResponseMessage(HttpStatusCode.OK)
-            {
-                Version = HttpVersion.Version20,
-                RequestMessage = request,
-                Content = content,
-            };
-            response.TrailingHeaders.Add("grpc-status", "0");
-
-            return response;
-        }
-
-        private Wire.FreezeReply Freeze(Wire.FreezeRequest asked)
-        {
-            var row = Rows.Single(r => r.Name == asked.Agent);
-            var changed = row.FrozenUtc.Length == 0;
-            row.FrozenUtc = "2026-12-13T09:00:00.0000000Z";
-            Frozen.Add(asked.Agent);
-            KeptFrozen |= asked.KeepFrozen;
-
-            if (LosesTheFreeze)
-            {
-                Down = true;
-
-                throw new HttpRequestException("The answer was lost.");
-            }
-
-            return new Wire.FreezeReply { Changed = changed, Process = Process };
-        }
-
-        private Wire.DidItReply Unfreeze(Wire.AgentRequest asked)
-        {
-            var row = Rows.SingleOrDefault(r => r.Name == asked.Agent && r.FrozenUtc.Length > 0);
-
-            if (row is not null)
-            {
-                row.FrozenUtc = string.Empty;
-                Unfrozen.Add(asked.Agent);
-            }
-
-            return new Wire.DidItReply { Changed = row is not null };
         }
     }
 }

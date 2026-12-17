@@ -165,7 +165,7 @@ public sealed class StoreLock : IDisposable
     /// <remarks>
     /// Best effort. The lock is the claim and this is only its label: a broker that could not write the
     /// label still owns the store, and one that refused to serve over it would be trading a deployment
-    /// for a better error message.
+    /// for a better error message. <see cref="StoreFiles.Owner"/> says who else reads when it was written.
     /// </remarks>
     private void Record()
     {

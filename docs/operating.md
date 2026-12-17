@@ -502,6 +502,8 @@ choose **Stop** or **Restart**.
   each can add up to 20 minutes more.
 - Then it ends the agent's process. For a restart, it starts it again, so the agent starts afresh,
   under the name this machine's Agents registry gives it now.
+- Work the agent left running in the background is not waited for. It ends with the agent, at once if
+  no turn is running.
 - What the agent owes stays owed, and its conversations are untouched. Only what the running
   session had learned is lost.
 
@@ -518,14 +520,14 @@ Freeze an agent when you want it to stay stopped: for example, while you work in
 yourself. To keep it stopped through a logon or a reboot, see the last point in the list below.
 
 - **Where:** Enter on its row in the terminal, the *Freeze* button on its page in the web console,
-  or *Freeze* on it in the graph's list. *Freeze all* on a project's *Agents* page freezes a whole
-  project.
+  or *Freeze* on it in the graph's list, or `parley agents freeze <agent>`. *Freeze all* on a project's
+  *Agents* page freezes a whole project.
 - **What happens:** the agent stops once its current turn ends, however long that takes. Then nothing
   starts it: not new work, not a Start, not a Restart. What it owes stays open and waits. Anybody who sends it a
   message is told it is frozen. It reads as frozen in the agents lists.
-- **If it is stuck:** an agent stuck in a turn never ends it, so it goes on running. Unfreeze it and
-  press *Stop*, and it is ended as described above. If it owes work, it is then started again. Freeze
-  it again if you want it kept stopped.
+- **If it is stuck:** an agent stuck in a turn never ends it, so it goes on running. Run
+  `parley agents stop <agent>`, which ends it as described above and leaves it frozen. On the screens, unfreeze
+  it and press *Stop*. If it owes work, it is then started again. Freeze it again if you want it kept stopped.
 - **How it ends:** *Unfreeze* ends it by hand. The next start of the broker also ends it, and a
   logon or a reboot starts the broker. Either way, the agent is then started if it owes work, or if
   a message or a closing vote reached it while it was frozen.
@@ -840,6 +842,8 @@ parley up                           run this machine's node, so its agents can b
 parley autostart install|status|remove
 parley broker start|stop|restart    the broker this machine starts at logon (below)
                                     (--safe lets every agent finish its turn first)
+parley broker status|log            whether it runs and who is in a turn; the end of its log
+parley agents ...                   list, start, stop, restart, freeze or unfreeze agents (below)
 parley use [<project>]              the project this terminal's commands act on
 parley project list                 the projects this machine names, and who is answering
 parley enroll ...                   enrol repositories and add them to projects (below)
@@ -865,11 +869,14 @@ projects, rather than guess.
 parley broker start                 start the broker
 parley broker stop [--safe]         stop it, and the web console with it
 parley broker restart [--safe]      stop it and start it again
+parley broker status                whether it runs, its version, which projects answer,
+                                    and who is in a turn
+parley broker log [--lines <count>] the last lines of its log, 40 unless you say
 ```
 
 From a copy of the Parley repository, `./parley-broker.ps1 -Restart -Safe` on Windows, or
-`./parley-broker.sh --restart --safe` elsewhere, does the same. `-Start`, `-Stop` and `-Restart`
-match the three commands.
+`./parley-broker.sh --restart --safe` elsewhere, does the same. `-Start`, `-Stop`, `-Restart`,
+`-Status` and `-Log` match the five commands.
 
 Use `--safe` when agents may be working. For example, you want to restart the broker after changing
 a setting, and one agent is halfway through a task. With `--safe`:
@@ -910,6 +917,73 @@ the main broker, that project is named and goes on running. `--project`, `--brok
 are refused here, because the entry says what its broker serves. `start` on a broker that is already
 running checks that every project answers, and says which does not. A stopped broker starts again when you
 next log in. An agent that Parley started is refused `stop` and `restart`.
+
+`parley broker status` exits with 0 when the broker that starts at logon is running and every project
+answers, and with 69 otherwise, so a script can check it.
+
+### Listing, starting and stopping agents
+
+```
+parley agents                       every agent in this machine's projects: what it is doing,
+                                    how many exchanges wait on its next word, and its projects
+parley agents start <agent>...      start the agents named
+parley agents stop <agent>...       stop each one once its current turn is over
+parley agents restart <agent>...    stop each one once its turn is over, and start it again
+parley agents freeze <agent>...     stop each one, and let nothing start it again
+parley agents unfreeze <agent>...   let it start again
+```
+
+Name one agent or several, with spaces or commas between them: `parley agents restart orders billing`.
+Use `--all` in place of names for every agent. A name is the agent's role, such as `orders`. If two
+machines have an agent of that role, give the whole name, such as `orders@laptop`.
+
+For example, you have changed the permissions of two agents and want them to pick the change up.
+`parley agents restart orders billing` restarts those two, and nobody else is disturbed.
+
+- **One agent, all its projects.** An agent runs once however many projects it is in, so it is listed
+  once, and anything you do reaches it in all of this machine's projects.
+- **Projects on another machine's broker are named, not listed.** An agent here may also be in one
+  (added with `parley enroll <folder> --into <project> --broker <address>`). A freeze does not reach it
+  there, and the command says so, because work from there can still start the agent.
+- **A stop or a restart lets the current turn finish**, for up to 20 minutes, as *Stopping and
+  restarting an agent* above describes. A freeze waits however long the turn runs. The command
+  returns as soon as it has asked. What the agent owes stays owed.
+- **Just after the broker starts, all of these but `freeze` wait a few seconds**, about 15, and say so. An agent that was
+  already open needs that long to connect again, and starting it before then would open a second copy.
+  If the broker starts again while one of them is working, the command stops there and names the agent it
+  had reached. `parley agents` then shows which ones still need it. `freeze` carries on instead.
+- **Stopped one too soon?** Type `parley agents start <agent>`. If it is still finishing its turn, it
+  normally starts again once it has stopped. If another turn was already waiting for it, it may not, so look
+  with `parley agents` afterwards. On an agent that is simply running, `start` gives it a turn.
+  `start --all` leaves the running ones as they are.
+- **One that has never run is not listed.** To start one for the first time, open a conversation in its
+  project in the terminal, go to the Room pane and press Space on its name. To start every agent in a
+  project that has never run, open the project's Agents list and press Alt+u.
+- **A stopped agent starts again when work arrives.** To keep it stopped, freeze it. The next start of
+  the broker lifts the freeze. To keep one frozen through that, use *Do not unfreeze on logon* in the
+  web console, or the second Freeze entry in the terminal's menu for the agent. `unfreeze` lifts that kind too.
+- **A mistyped name does nothing to anybody**, including the other agents you named.
+- An agent open in your own editor is not stopped, and the command says so. Ending an agent in the
+  middle of its turn, and retiring or purging one, stay in the terminal and the web console.
+
+In the list, a number under *OWES* followed by `+?` means there may be more than it says, because a
+project could not be read in full. A project that could not be read at all is named in the message under the list,
+and nothing it holds is in these numbers. Every one of these commands exits with 0 when it did all it was asked
+and with 69 when it did not, such as when a project did not answer, and it says which and why. A command or
+setting it does not understand exits with 64, and nothing is done.
+
+From a copy of the Parley repository, `./parley-broker.ps1 -Restart orders, billing` or
+`./parley-broker.sh --restart orders billing` does the same, and so do `-List`, `-Start`, `-Stop`,
+`-Freeze`, `-Unfreeze` and `-All`. With no agent named, `-Start`, `-Stop` and `-Restart` are about the
+broker.
+
+`--project` and `--broker` are refused here, and a project chosen with `parley use` makes no difference. If `PARLEY_BROKER`
+points your terminal at another machine's broker, the command refuses, rather than act on an agent of
+the same name on this machine. Type it on that machine instead.
+
+An agent that Parley started may list agents and is refused the rest: no agent has authority over
+another. That guards against a mistake. It does not lock the commands: anything that can run programs as you
+can run them, such as an agent you opened in your own editor.
 
 ### Enrolling repositories
 
@@ -986,7 +1060,7 @@ the Claude Code plugin's hook, which reads only the counts' output, can say they
 which brokers to ask. It exits 78 when the folder is not an agent enrolled on this machine, and 69
 when no project's broker answered. This is what the Claude Code plugin's hook runs.
 
-Most of these are clients. They connect to the broker at `--broker`, or `PARLEY_BROKER`, which
+Most of these are clients. Apart from `parley agents`, they connect to the broker at `--broker`, or `PARLEY_BROKER`, which
 defaults to the local one. **None of them opens a store, and none can be pointed at one.** There
 is no option that names a database file, so a client cannot be aimed at the wrong one.
 `parley serve` and `parley up` run things instead. Pruning, in the terminal and the web console,
@@ -994,7 +1068,7 @@ applies the policy the broker started with, which is the only policy in the depl
 
 ### The broker's log
 
-`parley serve --log <path>` writes everything the broker says to that file, and the autostart
+`parley broker log` shows the end of it. `parley serve --log <path>` writes everything the broker says to that file, and the autostart
 entry always passes one (`parley autostart install` prints where). The broker's own diagnostic lines start
 with the time, in UTC; the banner and what the web console writes are kept as they were written. Besides the broker's own messages, the log says:
 
