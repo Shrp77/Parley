@@ -773,7 +773,38 @@ else
             // Opened at the newest message, unless the address names one to go to. Again once everything has loaded,
             // because fonts and the recipients tree change the height after the first look, and a message just sent
             // (this page is the answer to that post) must be the one on screen.
-            if (!window.location.hash) {
+            //
+            // **Except after Mark done or Close** (exchange #257). Each posts the whole page, which comes back here, and
+            // neither adds anything below: the to-do's own entry changes where it stands. So the reader is put back with that
+            // entry where it was on screen, not carried to the newest message. The place is read once and removed, and only
+            // a fresh one for this same page counts, so a later visit still opens at the newest message.
+            var place = null;
+
+            try {
+                place = JSON.parse(sessionStorage.getItem("parley.todo-place") || "null");
+                sessionStorage.removeItem("parley.todo-place");
+            } catch (e) { place = null; }
+
+            if (place && (place.path !== location.pathname || !(Date.now() - place.at < 60000))) { place = null; }
+
+            if (place) {
+                var settled = false;
+                var back = function () {
+                    if (settled) { return; }
+
+                    var held = place.id ? document.getElementById(place.id) : null;
+
+                    if (held) { jump(window.scrollY + held.getBoundingClientRect().top - place.top); } else { jump(place.y); }
+                };
+
+                // Once the reader moves, the page is theirs: the second look, after fonts load, does not pull them back.
+                ["wheel", "keydown", "pointerdown", "touchstart"].forEach(function (name) {
+                    window.addEventListener(name, function () { settled = true; }, { once: true, passive: true, capture: true });
+                });
+
+                back();
+                window.addEventListener("load", back);
+            } else if (!window.location.hash) {
                 tail();
                 window.addEventListener("load", tail);
             }
@@ -1303,6 +1334,22 @@ else
                 return url.pathname + url.search;
             }
 
+            // Where the reader is, written just before Mark done or Close posts the page: the to-do's own entry and how far
+            // down the window it stood. The page that comes back puts the reader there again (exchange #257).
+            function keepPlace(button) {
+                try {
+                    var turn = button.closest("li.turn[id]");
+
+                    sessionStorage.setItem("parley.todo-place", JSON.stringify({
+                        path: location.pathname,
+                        at: Date.now(),
+                        y: window.scrollY,
+                        id: turn ? turn.id : "",
+                        top: turn ? turn.getBoundingClientRect().top : 0
+                    }));
+                } catch (e) { }
+            }
+
             document.addEventListener("click", function (e) {
                 var done = e.target.closest ? e.target.closest("button.mark-done") : null;
 
@@ -1314,6 +1361,7 @@ else
                 marker.action = postTo("MarkDone");
                 document.getElementById("finishing").value = done.getAttribute("data-exchange");
                 done.disabled = true;
+                keepPlace(done);
                 marker.submit();
             });
 
@@ -1328,6 +1376,7 @@ else
                 closer.action = postTo("CloseTodo");
                 document.getElementById("closing").value = close.getAttribute("data-exchange");
                 close.disabled = true;
+                keepPlace(close);
                 closer.submit();
             });
 
