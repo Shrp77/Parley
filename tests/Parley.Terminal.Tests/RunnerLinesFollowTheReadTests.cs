@@ -54,6 +54,27 @@ public sealed class RunnerLinesFollowTheReadTests
     }
 
     [Fact]
+    public async Task A_message_arriving_for_a_held_agent_is_counted_on_the_line_though_its_row_says_the_same()
+    {
+        // Must fail against redrawing only when the rows' words change: the row of a held agent says the same whatever
+        // waits for it, so the line kept its old count.
+        var broker = new ScriptedBroker { Registry = Held(signedOut: true) };
+        using var driving = Driving.Open(width: 200);
+        using var directory = Directory(("alpha", broker));
+        using var shell = new Shell(directory) { MailEvery = null, FollowEvery = null };
+
+        driving.Show(shell);
+        await Walking.GoAsync(shell, Viewing.Project);
+        await AgentsOnceAsync(shell);
+        Assert.DoesNotContain(Drawn.Rows(shell.Agents.List), row => row.Contains("message is waiting", StringComparison.Ordinal));
+
+        broker.Waiting.Edges.Add(new Wire.WaitingEdge { Waiter = "orders@test", WaitedOn = "billing@test", ExchangeId = 7 });
+        await AgentsOnceAsync(shell);
+
+        Assert.Contains(Drawn.Rows(shell.Agents.List), row => row.Contains("1 message is waiting for it", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public async Task Alphas_line_is_not_kept_in_betas_view_when_betas_read_fails()
     {
         // Must fail against keeping the line by the roadmap panes' project, which the mail watch sets for whatever project is
@@ -142,6 +163,8 @@ public sealed class RunnerLinesFollowTheReadTests
 
         public bool AnswersWaiting { get; set; } = true;
 
+        public Wire.WaitingReply Waiting { get; } = new();
+
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             _ = request.Content is null ? [] : await request.Content.ReadAsByteArrayAsync(cancellationToken);
@@ -149,7 +172,7 @@ public sealed class RunnerLinesFollowTheReadTests
             IMessage? reply = request.RequestUri!.AbsolutePath switch
             {
                 "/parley.v1.Operators/DescribeRegistry" when AnswersRegistry => Registry,
-                "/parley.v1.Operators/DescribeWaiting" when AnswersWaiting => new Wire.WaitingReply(),
+                "/parley.v1.Operators/DescribeWaiting" when AnswersWaiting => Waiting,
                 _ => null,
             };
             var bytes = reply?.ToByteArray() ?? [];
