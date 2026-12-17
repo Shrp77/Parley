@@ -283,15 +283,17 @@ message arrives, it follows. If you are reading earlier and a long message arriv
 where you are and offers a **New message** button.
 
 An image placed in the conversation shows where it was placed, as a thumbnail. Click it to see it
-full size. An image over 20 MiB shows as a tile with its size until you ask for it.
+full size, with Download under it. An image over 20 MiB shows as a tile with its size until you ask for it.
 
 A `.md` or `.txt` file shows as a card with its name, its size and its first line. Tap it to read it
 right there, on any device, without leaving the conversation. A Markdown file is formatted like a
 message, and shows the images it names that were placed in the same conversation. A text file shows
 with line numbers. Each has **Copy text** (where the browser keeps the clipboard from a page opened
 by its plain `http` address, it selects the words for you to copy) and **Download**; a Markdown file with images also offers
-**Download with images (.zip)**. When the console runs on the broker's machine, **Open on this
-computer** opens the file in its own app. A file over 1 MiB is not shown: its card says so and
+**Download with images (.zip)**. In a browser on the computer that runs the console, opened at `localhost`,
+`127.0.0.1` or `[::1]`, **Open on this computer** opens the file in its own app there; from a phone, a tablet or another computer,
+or by the computer's Tailscale name, it is not offered (see
+[Choose which folders your phone can see](remote-access.md#7-choose-which-folders-your-phone-can-see)). A file over 1 MiB is not shown: its card says so and
 offers the download. A Markdown file over 64,000 characters, one with very many lines holding `|` (they could make
 a very large table), one that repeats the same long link or image very many times, or one whose page would come to
 more than 1,048,576 characters (about 1 MiB of plain text), is shown as written, with no formatting and no images, and says which; it still offers the download.
@@ -808,7 +810,13 @@ on disk. `parley files problems` lists them, `--all` includes the dismissed ones
 
 The terminal and the console both list the files, with who placed how much. You can place a file,
 open a file to read it, open its folder, remove files, or remove every file. Removing every file asks you to
-type the project's name. Only `.md`, `.txt` and image files are ever opened. On the broker's own
+type the project's name. In the web console, Open shows the file in your browser, on whatever device you are using,
+with Download to save it there (an image the console will not show, too large or not the image its name says, offers no
+Download and says so). From a browser on the computer that runs the console, opened at `localhost`, `127.0.0.1` or
+`[::1]`, it also offers Open on this
+computer, which opens the file in its usual app there, and the page offers Open the folder; from a phone, a tablet
+or another computer, or by the computer's Tailscale name, neither is offered, because they would open on a screen you
+are not at (a browser reaching the console through an SSH tunnel counts as that computer, and opens there). Only `.md`, `.txt` and image files are ever opened. On the broker's own
 machine the terminal, the web console and `parley files open` open the placed file itself. When the broker is on another machine, they read
 the file through the broker, check it against its hash, and open a copy kept in your own application-data folder (never the shared temp folder), replacing anything there that is not that file;
 since a placed file never changes, the copy is the same file. An image is opened only when its

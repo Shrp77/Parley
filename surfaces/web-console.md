@@ -32,10 +32,13 @@ Read this before adding or changing a page, a box or a handler in the web consol
   field a form left out would otherwise come from the link. `FormBindingTests` holds it. Two forms post elsewhere:
   - All Agents' Close without answering submits the Inbox's own Close form (`asp-page="/Inbox"`), so the act and its
     words are the Inbox's. It is safe because the Inbox's `For` and `Exchange` are `[FromForm]`, so a link cannot fill them.
-  - The file viewer's Open on this computer (`_Document.cshtml`) submits Files' own Open (`asp-page="/Projects/Files"`),
+  - Open on this computer, in the file viewer (`_OpenHere.cshtml`, drawn by `_Document.cshtml`) and in the image
+    viewer (a hidden form in `_Viewer.cshtml`, shown and aimed by its script), submits Files' own Open (`asp-page="/Projects/Files"`),
     so opening a file has one implementation. Its `file` and `inConversation` are `[FromQuery]` by design, filled by the
     page that draws the form; a link cannot submit it, because the POST needs the antiforgery token, and Open only reads
-    a placed file of an allowed kind on this machine.
+    a placed file of an allowed kind on this machine. Opened from a Files row, the viewer's script points the form at
+    that row's `data-open`, the same handler with the page's own filter and page token, so Files keeps its place. Open and
+    Folder serve only a browser on this machine (`FolderLimit.FromThisMachine`), and are not drawn anywhere else.
 - A page's own script posts through `window.parleyPost` (`_Layout.cshtml`), never `fetch` with a form: a page stays open
   across an update of the console, and that call renews a refused form token once before it says the send failed.
 - Another device browses only what Settings allows (exchange 119): the console's folder dialog, a folder searched for
@@ -46,7 +49,8 @@ Read this before adding or changing a page, a box or a handler in the web consol
 ## Placed files
 
 - A placed image is served to a browser to be shown only by the console's Media
-  page, and as a download only inside a placed Markdown file's zip (`/Conversations/Document`), each after its leading
+  page (the viewer's Download saves that same response), and as a download inside a placed Markdown file's zip
+  (`/Conversations/Document`), each after its leading
   bytes are checked (SPEC.md §9.5); `read_shared_file` reads a file as the person and records nothing.
 - A placed `.md` or `.txt` opens where it is placed, in the console's viewer (the owner, exchanges #117, #118, #121):
   drawn as a message is, never served as a document, up to 1 MiB; a `.md`'s bare-name references to images placed in

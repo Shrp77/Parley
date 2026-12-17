@@ -26,8 +26,9 @@ namespace Parley.Web.Pages.Conversations;
 /// </para>
 /// <para>
 /// <b>Reading records nothing</b>, as for an image: <c>read_shared_file</c> records no fetch, so every handler here is a
-/// GET that changes nothing. Opening on this computer is the Files page's own POST, offered only when the broker says the
-/// file is on the machine this console runs on.
+/// GET that changes nothing. Opening on this computer is the Files page's own POST, offered only to a browser on the
+/// machine this console runs on (<see cref="FolderLimit.FromThisMachine"/>), because that is where it opens: the file in
+/// place when the broker is here, a checked copy when it is not.
 /// </para>
 /// </remarks>
 /// <param name="directory">The projects and their brokers.</param>
@@ -67,7 +68,7 @@ public sealed class DocumentModel(BrokerDirectory directory) : PageModel
     /// <summary>A Markdown file as drawn, whose images are <see cref="Images"/>; null for a text file or one not read.</summary>
     public FileDrawing? Drawn { get; private set; }
 
-    /// <summary>Whether the broker's machine is the one this console runs on, so the file can be opened here.</summary>
+    /// <summary>Whether the browser is on the machine this console runs on, so Open on this computer opens where it is.</summary>
     public bool OnThisMachine { get; private set; }
 
     /// <summary>Why it could not be read, or <see langword="null"/>.</summary>
@@ -293,6 +294,7 @@ public sealed class DocumentModel(BrokerDirectory directory) : PageModel
         }
 
         var token = HttpContext.RequestAborted;
+        OnThisMachine = FolderLimit.FromThisMachine(HttpContext);
         var listed = await BrokerDirectory.ReadAsync(() => Placements.EveryAsync(target.Broker, Id!, token)).ConfigureAwait(false);
 
         if (!listed.Reachable)
@@ -340,13 +342,6 @@ public sealed class DocumentModel(BrokerDirectory directory) : PageModel
             }
         }
 
-        // Contained: a location that cannot be described costs the Open button, never the file.
-        var located = await BrokerDirectory.ReadAsync(
-            () => target.Broker.DescribeFileLocationAsync(Id, Placement.Name.Value, token))
-            .ConfigureAwait(false);
-
-        OnThisMachine = located.Value?.Location is { } location && Launcher.IsOnThisMachine(location);
-
         return true;
     }
 
@@ -360,8 +355,4 @@ public sealed class DocumentModel(BrokerDirectory directory) : PageModel
         // FileDownloadName makes the disposition an attachment, with the name both plainly and encoded.
         return File(bytes, type, name);
     }
-
-    /// <summary>The launcher: the one the host registered, which a test replaces, or the real one.</summary>
-    private LocalLauncher Launcher =>
-        HttpContext.RequestServices.GetService(typeof(LocalLauncher)) as LocalLauncher ?? LocalLauncher.ForThisMachine;
 }

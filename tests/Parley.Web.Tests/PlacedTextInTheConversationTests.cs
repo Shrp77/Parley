@@ -138,7 +138,7 @@ public sealed class PlacedTextInTheConversationTests : IDisposable
     }
 
     [Fact]
-    public async Task A_file_over_the_limit_is_not_read_to_be_shown_and_offers_only_its_download()
+    public async Task A_file_over_the_limit_is_not_read_to_be_shown_and_offers_its_download_and_at_the_computer_opening_it()
     {
         var big = "a line\n"u8.ToArray();
         Add("trace.txt", big, "2026-09-14T12:00:00Z", size: Parley.Web.PlacedText.ShownLimitBytes + 1);
@@ -152,6 +152,13 @@ public sealed class PlacedTextInTheConversationTests : IDisposable
         Assert.DoesNotContain("fv-copy", body, StringComparison.Ordinal);
         Assert.Contains("handler=Download", body, StringComparison.Ordinal);
         Assert.DoesNotContain(_console.Broker.Read, r => r.Name == "trace.txt");
+
+        // At the computer, opening it in its own app is the way out, as Files' Open was before it showed files (feature 061).
+        Assert.Contains("Open on this computer", body, StringComparison.Ordinal);
+
+        using var away = _console.CreateClient();
+        away.DefaultRequestHeaders.Add("X-Forwarded-For", "100.64.0.7");
+        Assert.DoesNotContain("Open on this computer", await away.GetStringAsync(Document("trace.txt", big, "Body"), Ct), StringComparison.Ordinal);
 
         // The tile says so too, and the transcript did not read it for a preview.
         var media = await client.GetStringAsync(new Uri($"/Conversations/Media?project={FilesConsole.Project}&id={Conversation}", UriKind.Relative), Ct);
@@ -294,15 +301,18 @@ public sealed class PlacedTextInTheConversationTests : IDisposable
     }
 
     [Fact]
-    public async Task Open_on_this_computer_is_offered_only_when_the_file_is_on_this_machine()
+    public async Task Open_on_this_computer_is_offered_only_to_a_browser_on_this_machine()
     {
+        // Feature 061: it opens on the console's machine, so it is offered where the browser is there, wherever the broker is.
+        using var away = _console.CreateClient();
+        away.DefaultRequestHeaders.Add("X-Forwarded-For", "100.64.0.7");
+
+        var there = await away.GetStringAsync(Document("notes.md", Notes, "Body"), Ct);
+
+        Assert.DoesNotContain("Open on this computer", there, StringComparison.Ordinal);
+        Assert.Contains("Download", there, StringComparison.Ordinal);
+
         using var client = _console.CreateClient();
-
-        var away = await client.GetStringAsync(Document("notes.md", Notes, "Body"), Ct);
-
-        Assert.DoesNotContain("Open on this computer", away, StringComparison.Ordinal);
-
-        _console.Broker.Where = _ => new Wire.FileLocationReply { Ok = true, Machine = MachineName.Current, Path = Path.GetTempPath() };
 
         var here = await client.GetStringAsync(Document("notes.md", Notes, "Body"), Ct);
 
