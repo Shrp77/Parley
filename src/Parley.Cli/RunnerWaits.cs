@@ -70,6 +70,7 @@ internal class RunnerWaits<TProcess>(
     private readonly Dictionary<RunnerProblemKind, Pace> _paces = [];
     private readonly Dictionary<AgentIdentity, long> _heard = [];
     private readonly Dictionary<RunnerProblemKind, Pace> _answered = [];
+    private readonly Dictionary<AgentIdentity, DateTimeOffset> _triedBefore = [];
     private ITimer? _timer;
     private DateTimeOffset _lastTry = DateTimeOffset.MinValue;
 
@@ -100,7 +101,10 @@ internal class RunnerWaits<TProcess>(
             if (standing.Problem is { } problem)
             {
                 newly = !_held.TryGetValue(identity, out var was) || was.Kind != problem.Kind;
-                _held[identity] = new Held(process, problem.Kind, Trying: false, was?.Tried ?? DateTimeOffset.MinValue, problem.Resets);
+                // One that answered and fails again keeps when it was last tried, so its failing does not make it the first
+                // to restart (security pass on a22d85d7).
+                var tried = was?.Tried ?? (_triedBefore.Remove(identity, out var before0) ? before0 : DateTimeOffset.MinValue);
+                _held[identity] = new Held(process, problem.Kind, Trying: false, tried, problem.Resets);
 
                 // A runner that answered a little while ago and fails again goes on at the wait it had reached, so one that
                 // comes and goes is not restarted once a minute (security pass on 3b742d64).
@@ -110,12 +114,19 @@ internal class RunnerWaits<TProcess>(
             }
             else if (_held.Remove(identity, out var was))
             {
+                _triedBefore[identity] = was.Tried;
+
+                // A runner that answered for this reason a little while ago and has failed since comes and goes: its answer
+                // is not taken as the cause gone, so it neither restarts the rest nor sets the pace back to a minute. They
+                // go on at the wait reached, or two agents restart each other at the speed of a process start (security
+                // pass on a22d85d7; SPEC.md §11.1).
+                var comesAndGoes = _answered.TryGetValue(was.Kind, out var lastAnswer) && now - lastAnswer.Due < Most;
+
                 // It answered, so the cause has gone for everybody held for it. One already being tried is on its way,
-                // and one tried within the minute waits its turn, so a runner that comes and goes does not restart the rest
-                // each time it answers.
+                // and one tried within the minute waits its turn.
                 // One whose own limit has not reset yet waits for it: its runner said when, and another's answer says
                 // nothing of a limit that may be another's (SPEC.md §11.1).
-                foreach (var (other, held) in _held.Where(entry =>
+                foreach (var (other, held) in comesAndGoes ? [] : _held.Where(entry =>
                     entry.Value.Kind == was.Kind && !entry.Value.Trying && entry.Value.From <= now
                     && now - entry.Value.Tried >= Least).ToList())
                 {
@@ -124,8 +135,13 @@ internal class RunnerWaits<TProcess>(
                 }
 
                 // Remembered with when it answered, not kept as the pace, which goes with the last agent held for it.
-                _answered[was.Kind] = new Pace(_paces.TryGetValue(was.Kind, out var pace) ? pace.Wait : Least, now);
-                _paces[was.Kind] = new Pace(Least, now + Least);
+                var reached = _paces.TryGetValue(was.Kind, out var pace) ? pace.Wait : comesAndGoes ? lastAnswer!.Wait : Least;
+                _answered[was.Kind] = new Pace(reached, now);
+
+                if (!comesAndGoes)
+                {
+                    _paces[was.Kind] = new Pace(Least, now + Least);
+                }
             }
 
             Arrange(now);
@@ -166,6 +182,7 @@ internal class RunnerWaits<TProcess>(
                 if (process is null)
                 {
                     _ = _held.Remove(identity);
+                    _ = _triedBefore.Remove(identity);
                 }
                 else if (held.Trying)
                 {

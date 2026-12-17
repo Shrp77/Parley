@@ -319,6 +319,57 @@ public sealed class RunnerWaitsTests
         Assert.Empty(_tries);
     }
 
+    // A runner that comes and goes: each restarted process answers once and fails soon after, as a limit hit mid-turn does.
+    // Each answer restarted the others at once, and each failing agent came back as never tried, so two agents restarted
+    // each other every twenty seconds and ten made hundreds of tries a minute, each one spending the person's usage
+    // (security pass on a22d85d7). SPEC.md §11.1: at most once a minute, backing off to every five, and a runner that
+    // answers and soon fails again goes on at the wait it had reached.
+    [Theory]
+    [InlineData(2)]
+    [InlineData(10)]
+    public void Agents_whose_runner_comes_and_goes_do_not_restart_each_other_faster_than_the_pace(int agents)
+    {
+        var held = Enumerable.Range(0, agents).Select(_ => Agent()).ToList();
+        held.ForEach(agent => Fails(agent));
+        var seen = 0;
+        var due = new List<(DateTimeOffset At, AgentIdentity Agent, bool Answer)>();
+
+        for (var step = 0; step < 6 * 60; step++)
+        {
+            _clock.Advance(TimeSpan.FromSeconds(10));
+
+            foreach (var (agent, minute) in _tries.Skip(seen))
+            {
+                var at = T0.AddMinutes(minute);
+                due.Add((at.AddSeconds(20), agent, true));
+                due.Add((at.AddSeconds(30), agent, false));
+            }
+
+            seen = _tries.Count;
+
+            foreach (var word in due.Where(word => word.At <= _clock.GetUtcNow()).OrderBy(word => word.At).ToList())
+            {
+                _ = due.Remove(word);
+
+                if (word.Answer)
+                {
+                    Answers(word.Agent);
+                }
+                else
+                {
+                    _ = Fails(word.Agent);
+                }
+            }
+        }
+
+        // One agent alone is tried 13 times in its first hour at this pace; each answer may restart the rest once, so a
+        // handful a reason's pace is the most, never a try every few seconds.
+        Assert.True(_tries.Count <= 13 * agents, $"{_tries.Count} tries in an hour for {agents} agents");
+        Assert.True(
+            _tries.GroupBy(tried => (int)tried.Minute).Max(minute => minute.Count()) <= agents,
+            "no more tries in one minute than there are agents");
+    }
+
     /// <summary>A clock moved by hand, whose timers fire in order as it passes them.</summary>
     private sealed class ManualClock(DateTimeOffset now) : TimeProvider
     {
