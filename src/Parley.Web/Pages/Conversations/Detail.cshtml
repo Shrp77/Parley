@@ -333,8 +333,9 @@ else
     </template>
 }
 
-@* Submitted by "Mark as done" on a message, which sits in the followed region. *@
-<form method="post" id="mark-done" asp-page-handler="MarkDone" asp-route-project="@Model.Project" asp-route-id="@Model.Id" hidden>
+@* Submitted by "Mark as done" on a message, which sits in the followed region. data-conversation names this conversation
+   for the reader's place kept across the press (exchange 257): every conversation shares one path, so the path cannot. *@
+<form method="post" id="mark-done" asp-page-handler="MarkDone" asp-route-project="@Model.Project" asp-route-id="@Model.Id" data-conversation="@($"{Model.Project}/{Model.Id}")" hidden>
     <input type="hidden" name="Finishing" id="finishing" value="" />
     <input type="hidden" name="Pressed" value="MarkDone" />
 </form>
@@ -774,18 +775,23 @@ else
             // because fonts and the recipients tree change the height after the first look, and a message just sent
             // (this page is the answer to that post) must be the one on screen.
             //
-            // **Except after Mark done or Close** (exchange #257). Each posts the whole page, which comes back here, and
-            // neither adds anything below: the to-do's own entry changes where it stands. So the reader is put back with that
-            // entry where it was on screen, not carried to the newest message. The place is read once and removed, and only
-            // a fresh one for this same page counts, so a later visit still opens at the newest message.
+            // **Except after a press of Mark done, Mark as done or Close** (owner, exchange #257: the page does not scroll at
+            // all). Each posts the whole page, which comes back here. The reader is put back with the entry they pressed on
+            // where it stood on screen, not carried to the newest message, even when the press added a Result below (Mark as
+            // done on a Request that is not a to-do): the owner chose that the page stays put. The place is read once and
+            // removed, and counts only for this same conversation (every conversation shares one path, so the form names it),
+            // only within a minute, and never over an address that names a message to go to.
             var place = null;
+            var pressedOn = document.getElementById("mark-done");
+            var conversation = pressedOn ? pressedOn.getAttribute("data-conversation") : null;
 
             try {
-                place = JSON.parse(sessionStorage.getItem("parley.todo-place") || "null");
-                sessionStorage.removeItem("parley.todo-place");
+                var stored = sessionStorage.getItem("parley.pressed-place");
+                sessionStorage.removeItem("parley.pressed-place");
+                place = JSON.parse(stored || "null");
             } catch (e) { place = null; }
 
-            if (place && (place.path !== location.pathname || !(Date.now() - place.at < 60000))) { place = null; }
+            if (!place || !conversation || place.conversation !== conversation || !(Date.now() - place.at >= 0 && Date.now() - place.at < 60000) || window.location.hash) { place = null; }
 
             if (place) {
                 var settled = false;
@@ -1334,14 +1340,15 @@ else
                 return url.pathname + url.search;
             }
 
-            // Where the reader is, written just before Mark done or Close posts the page: the to-do's own entry and how far
-            // down the window it stood. The page that comes back puts the reader there again (exchange #257).
+            // Where the reader is, written just before Mark done, Mark as done or Close posts the page: the entry pressed on and
+            // how far down the window it stood, for this conversation. The page that comes back puts the reader there again
+            // (exchange #257).
             function keepPlace(button) {
                 try {
                     var turn = button.closest("li.turn[id]");
 
-                    sessionStorage.setItem("parley.todo-place", JSON.stringify({
-                        path: location.pathname,
+                    sessionStorage.setItem("parley.pressed-place", JSON.stringify({
+                        conversation: document.getElementById("mark-done").getAttribute("data-conversation"),
                         at: Date.now(),
                         y: window.scrollY,
                         id: turn ? turn.id : "",
