@@ -4237,7 +4237,9 @@ Four things end a resident agent, and nothing else may:
    again goes on at the wait it had reached. The agent is given a turn, and once its runner answers, every other agent the
    node holds for the same reason is restarted too, and collects what waits for it. One that answered in the turn the node
    waited for is left running, and one the person has taken out of the project is not tried; while the machine's Agents
-   registry cannot be read, nobody is tried. The node knows only its own machine's registry, so an agent retired or purged
+   registry cannot be read, nobody is tried. It asks both again once the turn is over and the process has gone, just
+   before starting it: one taken out of every project in the meantime, or any while the registry cannot be read, is left
+   stopped, and the next work for it starts it as on any other day. The node knows only its own machine's registry, so an agent retired or purged
    on the broker is restarted once more and its new process is refused when it attaches. Nobody is asked, because signing in
    again is already the person's word that the work should go on. It gives way to a person: an agent they stopped or froze
    has no process to try, a stop or restart of theirs that is waiting for the turn to end stands, and a stop asked while
@@ -4544,7 +4546,7 @@ most 200 characters by the node and again by the broker.
   agent of a purged name must not inherit it; a person's restart keeps it until the new process says.
 - **Each surface says it where the person looks** (feature 049): one banner a machine and reason on every page, naming
   the agents and what waits for them, with the one thing only the person can do (sign in, add credit, or nothing while a
-  limit resets); the reason as the agent's held-up state, ahead of the others but after a freeze, which is the person's
+  limit resets); the reason as the agent's held-up state, ahead of the others but after *working* and a freeze, which is the person's
   own; and Start everything that is held up, which is each agent's own Start, asked for every held-up agent that can
   start then. The runner's message is drawn as somebody else's text, on one line.
 

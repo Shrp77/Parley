@@ -180,7 +180,7 @@ public sealed class WorkStartsAgainOnceTheRunnerWorksTests : IDisposable
 
             await UntilAsync(
                 () => Text().Contains("orders@m1: stopped for", StringComparison.Ordinal)
-                    && Text().Contains("not restarted — it is no longer in that project", StringComparison.Ordinal),
+                    && Text().Contains("not restarted — no project here starts it any more", StringComparison.Ordinal),
                 "orders not restarted");
             await Task.Delay(TimeSpan.FromSeconds(1), Ct);
 

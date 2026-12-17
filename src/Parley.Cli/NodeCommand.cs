@@ -1864,7 +1864,8 @@ public static class NodeCommand
 
         return outcome;
 
-        // Run with the turn held, so it takes the ending's own lock and never the gate.
+        // Run with the turn held, so it takes the ending's own lock and never the gate; and again once the process has gone,
+        // just before the restart, where only who still starts it counts, since a process that has gone answers nothing.
         bool StillWanted()
         {
             lock (asked)
@@ -1877,7 +1878,7 @@ public static class NodeCommand
 
                 var (still, withdrawn) = revival.LastFor(identity);
 
-                if (still is not null && resident.Standing is not { Problem: null })
+                if (still is not null && (!resident.IsAlive || resident.Standing is not { Problem: null }))
                 {
                     asked.Asker = still;
 
@@ -2070,14 +2071,14 @@ public static class NodeCommand
                 return;
             }
 
-            // **The node's own retry asks the registry again, now** (SPEC.md §11.1 item 4): nobody asked for it, and the stop
-            // before it can take seconds, in which the person can take the agent out. Unreadable, or out of the project, it
-            // is not started; never by the copy taken when the agent was last asked.
-            if (ReferenceEquals(ending, Ending.Retry) && asker.MayStartNow(identity) != true)
+            // **The node's own retry asks again, now, by the same rule as before the stop** (RetryAsync's StillWanted, SPEC.md
+            // §11.1 item 4): nobody asked for it, and the stop can take seconds, in which the person can take the agent out of
+            // every project, or the registry can stop being readable. Then it is not started, and the try says why.
+            if (ReferenceEquals(ending, Ending.Retry) && stillWanted?.Invoke() == false)
             {
                 await output.WriteLineAsync(
-                    $"  {agent.Value}: stopped for {ending.For}, and not restarted — it is no longer in that project, or this "
-                    + "machine's Agents registry could not be read.").ConfigureAwait(false);
+                    $"  {agent.Value}: stopped for {ending.For}, and not restarted — no project here starts it any more, or "
+                    + "this machine's Agents registry could not be read.").ConfigureAwait(false);
 
                 return;
             }
