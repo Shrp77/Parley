@@ -242,8 +242,8 @@ internal class RunnerWaits<TProcess>(
     private static bool Within(DateTimeOffset now, DateTimeOffset at) => now >= at && now - at < Soon;
 
     // When an agent may next be tried. One whose own limit resets after it was last tried is due then, whatever its reason's
-    // pace, so it starts within a minute of that time (SC-002); any other when its reason's pace comes round. One whose runner
-    // came and went while it has been held keeps to the pace even so, never before its reset: a runner that answers and fails
+    // pace, so it starts within a minute of that time (SC-002); any other when its reason's pace comes round. One held because its
+    // runner came and went keeps to the pace even so, never before its reset: a runner that answers and fails
     // with a limit that resets a moment later, as a short rate limit does, was otherwise restarted once a minute, and with ten
     // agents still near that once each had gone ten minutes without (security pass on 4cfed6fc).
     private DateTimeOffset Due(Held held)

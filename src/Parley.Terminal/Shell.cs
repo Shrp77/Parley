@@ -4311,20 +4311,23 @@ internal sealed partial class Shell : Window
                 }
             }
 
-            // Speaks only of what was read, as the web console's confirm page does: a project that could not be read, or one
-            // the list of projects left out, may hold agents nobody started, so an empty plan there is no all-clear (lens 3 on
-            // 322cc4c0).
+            // Speaks only of what was read, in the words the web console's confirm page uses: a project that could not be
+            // read, or one the list of projects left out, may hold agents nobody started, so an empty plan there is no
+            // all-clear (lens 3 on 322cc4c0 and a6e1d26f).
             var unread = inputs.Where(input => input.Problem is not null).Select(input => Safe.Text(input.Project)).ToList();
+            var notRead = StartEverything.Unread(unread, unlisted);
 
-            if (unread.Count > 0 || unlisted)
+            if (plan.Count == 0)
             {
-                said.Add((unread.Count > 0 ? RunnerHolds.Names(unread) + " could not be read" : "A project could not be listed")
-                    + ", so an agent there is not started.");
+                said.Insert(0, StartEverything.NothingHeld(notRead is not null));
             }
 
-            Said = said.Count == 0 ? "Nothing is held up."
-                : plan.Count == 0 ? "Nothing is held up in what could be read. " + string.Join(" ", said)
-                : string.Join(" ", said);
+            if (notRead is not null)
+            {
+                said.Add(notRead);
+            }
+
+            Said = string.Join(" ", said);
 
             if (Current is { } current)
             {

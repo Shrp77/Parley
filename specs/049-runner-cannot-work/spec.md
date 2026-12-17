@@ -184,8 +184,8 @@ each of the others.
   (`claude /login`, with a Copy button) and the runner's message. Parley MUST NOT ask for, receive, read or keep the
   person's sign-in or any credential.
 - **FR-007**: While agents on a machine are held for a reason, that machine's node MUST try again without the person:
-  for *usage limit* with a reset time, at that time, or at the next paced try after it for an agent whose Claude came and
-  went while held; otherwise at intervals that start at one minute and grow to at
+  for *usage limit* with a reset time, at that time, or at the next paced try after it for an agent held because its Claude came and
+  went; otherwise at intervals that start at one minute and grow to at
   most 5 minutes. It tries with one held agent, and never more often than once a minute a machine.
 - **FR-008**: When a try succeeds, the node MUST restart every agent on that machine held for that reason, except
   frozen ones and one whose own usage limit has not reset, and each MUST collect its waiting work. Where the runner came
@@ -224,7 +224,7 @@ each of the others.
   in the terminal within one refresh of the page, with no action by the person.
 - **SC-002**: Once the cause is gone (sign-in renewed or credit added), held agents are working again within
   5 minutes with no action in Parley. For a usage limit with a reset time, within a minute of that time (a minute more for each other agent
-  whose limit resets in the same minute, since the machine tries one a minute; at the next try after it where that agent's Claude came and went while held). Where Claude
+  whose limit resets in the same minute, since the machine tries one a minute; at the next try after it where that agent is held because its Claude came and went). Where Claude
   came and went (an agent's runner answered, then failed that agent again within ten minutes) in the ten minutes before, within 15 minutes: until
   then an answer is no proof, and restarting every agent on each one spends the person's usage over and over.
 - **SC-003**: Getting from "Claude signed out" to every waiting message collected takes the person one act outside

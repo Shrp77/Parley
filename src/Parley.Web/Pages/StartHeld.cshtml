@@ -37,14 +37,14 @@
     </section>
 }
 
-@if (Model.Unlisted || Model.Unread.Count > 0)
+@if (StartEverything.Unread(Model.Unread, Model.Unlisted) is { } unread)
 {
-    <p class="held-problem" role="alert">@(Model.Unread.Count > 0 ? RunnerHolds.Names(Model.Unread) + " could not be read" : "A project could not be listed"), so an agent there is not started: a freeze there is not known.</p>
+    <p class="held-problem" role="alert">@unread</p>
 }
 
 @if (Model.Plan.Count == 0)
 {
-    <p class="held-none" role="status">Nothing is held up.</p>
+    <p class="held-none" role="status">@StartEverything.NothingHeld(Model.Unlisted || Model.Unread.Count > 0)</p>
 }
 else
 {

@@ -504,7 +504,9 @@ Each of those agents' rows says why too.
   open outside Parley, or left running by a node that has gone. The card shows those only while
   the calm cases are shown; the page its button opens lists them all. One press starts the ones it
   can. In the terminal, `Alt+h` on the agents pane starts them at
-  once and then says what became of each, and `Alt+l` there opens the sign-in steps.
+  once and then says what became of each, and `Alt+l` there opens the sign-in steps. Neither
+  starts anything in a project it could not read: both name that project, and say nothing is held
+  up only of what they could read.
 
 The terminal uses colour, but no fact rests on it. A project is green because the line says
 `answering`, and an agent is pink because the line says `retired`. Remove every colour and

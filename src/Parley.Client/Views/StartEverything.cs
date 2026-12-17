@@ -90,6 +90,32 @@ public static class StartEverything
     public const string Lead =
         "Starts each agent below that owes work and can start, so it collects what is waiting. Nothing is sent, closed or moved.";
 
+    /// <summary>What is said of the projects that could not be read or listed, whose agents nobody starts.</summary>
+    /// <param name="unread">The projects that could not be read, each already neutralised.</param>
+    /// <param name="unlisted">Whether the list of projects could not be read whole.</param>
+    /// <returns>The sentence, or null when everything was read.</returns>
+    /// <remarks>One sentence for the web console and the terminal, so both say the same of what they could not see.</remarks>
+    public static string? Unread(IReadOnlyList<string> unread, bool unlisted)
+    {
+        ArgumentNullException.ThrowIfNull(unread);
+
+        var what = (unread.Count > 0, unlisted) switch
+        {
+            (true, true) => RunnerHolds.Names(unread) + " could not be read, and a project could not be listed",
+            (true, false) => RunnerHolds.Names(unread) + " could not be read",
+            (false, true) => "A project could not be listed",
+            _ => null,
+        };
+
+        return what is null ? null : what + ", so an agent there is not started: a freeze there is not known.";
+    }
+
+    /// <summary>What is said when nothing is held up, of what could be read.</summary>
+    /// <param name="somethingUnread">Whether a project could not be read or listed.</param>
+    /// <returns>The sentence: never an all-clear about what was not seen.</returns>
+    public static string NothingHeld(bool somethingUnread) =>
+        somethingUnread ? "Nothing is held up in what could be read." : "Nothing is held up.";
+
     /// <summary>One line of the card, before the press: <c>website starts now (1 waiting).</c></summary>
     /// <param name="line">The line.</param>
     /// <returns>The words, the agent's name first.</returns>

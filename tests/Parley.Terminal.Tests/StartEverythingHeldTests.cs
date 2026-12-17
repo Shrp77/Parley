@@ -33,6 +33,6 @@ public sealed class StartEverythingHeldTests
 
         Assert.DoesNotContain("Nothing is held up.", said, StringComparison.Ordinal);
         Assert.Contains("Nothing is held up in what could be read.", said, StringComparison.Ordinal);
-        Assert.Contains("alpha could not be read, so an agent there is not started.", said, StringComparison.Ordinal);
+        Assert.Contains("alpha could not be read, so an agent there is not started: a freeze there is not known.", said, StringComparison.Ordinal);
     }
 }
