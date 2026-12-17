@@ -109,7 +109,7 @@ public sealed record ActIn(string Project, string Name);
 /// <param name="Restart">Where Restart after its turn is offered, or null: where Stop is, and only when no row is frozen and
 /// every project's registry was read.</param>
 /// <param name="Turn">Where a person's Start gives it a turn rather than a process, or null: its process is attached under a
-/// node with nothing to do, and the guards <paramref name="Start"/> has hold.</param>
+/// node with nothing to do, the guards <paramref name="Start"/> has hold, and its runner can take turns (feature 049).</param>
 /// <param name="Frozen">Whether a person froze it in any project it serves.</param>
 /// <param name="Projects">How many projects serve it, so a link names its project where there is more than one.</param>
 /// <param name="Unread">Every project the console serves whose registry could not be read, in order: a freeze on the agent
@@ -785,7 +785,8 @@ public static class WorkNow
     internal static string Key(AgentRecord agent) =>
         agent.Identity.Known ? $"{agent.Identity}@{agent.Name.Machine}" : agent.Name.Value;
 
-    private static bool Counts(AgentRecord agent) =>
+    /// <summary>Whether a surface counts the agent: the person, Parley and a retired agent are never held up.</summary>
+    internal static bool Counts(AgentRecord agent) =>
         !agent.Facilitator && !PersonSeat.Is(agent.Name) && agent.Status != AgentStatus.Retired;
 
     private static bool AtWork(AgentNow now) =>
@@ -793,7 +794,7 @@ public static class WorkNow
 
     /// <summary>How many open exchanges wait on the agent in one project's wait-for graph, which holds one edge for each, on
     /// whoever holds the next word (SPEC.md §7.2).</summary>
-    private static int Owes(IReadOnlyList<WaitingEdge>? waiting, AgentName agent) =>
+    internal static int Owes(IReadOnlyList<WaitingEdge>? waiting, AgentName agent) =>
         waiting is null ? 0 : waiting.Where(e => e.WaitedOn == agent).Select(e => e.ExchangeId).Distinct().Count();
 
     /// <summary>Where an agent sorts: a stall, then work under way, then background work, then work owed by an agent
@@ -955,7 +956,8 @@ public static class WorkNow
     /// whose node is gone: no process is connected, so nothing is working, and nothing can start one.
     /// </para>
     /// <para>
-    /// A last turn that ended on refused permissions comes next, ahead of waiting, as a freeze and a stranded machine do: only
+    /// A runner that cannot take turns comes next (feature 049): Claude is signed out, out of credit or at a limit on its
+    /// machine, so no turn will run to ask again. A last turn that ended on refused permissions follows, ahead of waiting, as a freeze and a stranded machine do: only
     /// the person can move it, whatever else it waits on (the owner's decision, lens 1 on PR 120).
     /// </para>
     /// <para>

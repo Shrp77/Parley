@@ -484,7 +484,7 @@ the terminal: for example *Claude is signed out on devbox: billing and orders ca
 Each of those agents' rows says why too.
 
 - *Sign in again* (*What to do* when out of credit, *Details* at a usage limit) opens the steps. For a sign-in, open a terminal on that
-  machine and run the command it shows (*Copy* copies it). You do not need to restart anything:
+  machine and run the command it shows (in the web console *Copy* copies it). You do not need to restart anything:
   Parley tries again on its own, a little less often each time, up to every five minutes, and
   when Claude works the agents carry on with what they were asked. A usage limit waits for the
   time it resets.

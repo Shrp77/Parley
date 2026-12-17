@@ -106,9 +106,9 @@ public static class RunnerHolds
 
         var rows = projects
             .SelectMany(p => (p.Agents ?? [])
-                .Where(Counts)
+                .Where(WorkNow.Counts)
                 .Where(agent => HeldBy(agent) is not null)
-                .Select(agent => (p.Project, Agent: agent, Owes: Owes(p.Waiting, agent.Name))))
+                .Select(agent => (p.Project, Agent: agent, Owes: WorkNow.Owes(p.Waiting, agent.Name))))
             .ToList();
 
         return
@@ -118,7 +118,7 @@ public static class RunnerHolds
                 .Select(group =>
                 {
                     var agents = group
-                        .GroupBy(r => r.Agent.Identity == default ? r.Agent.Name.Value : r.Agent.Identity + "@" + r.Agent.Name.Machine, StringComparer.Ordinal)
+                        .GroupBy(r => WorkNow.Key(r.Agent), StringComparer.Ordinal)
                         .Select(one =>
                         {
                             var ordered = one.OrderBy(r => r.Project, StringComparer.Ordinal).ToList();
@@ -369,12 +369,4 @@ public static class RunnerHolds
             _ => string.Join(", ", names.Take(names.Count - 1)) + " and " + names[^1],
         };
     }
-
-    // As every surface counts agents: the person, Parley and a retired agent are not held up.
-    private static bool Counts(AgentRecord agent) =>
-        !agent.Facilitator && !PersonSeat.Is(agent.Name) && agent.Status != AgentStatus.Retired;
-
-    // How many open exchanges wait on the agent in one project's wait-for graph, one edge on each (SPEC.md §7.2).
-    private static int Owes(IReadOnlyList<WaitingEdge>? waiting, AgentName agent) =>
-        waiting is null ? 0 : waiting.Where(e => e.WaitedOn == agent).Select(e => e.ExchangeId).Distinct().Count();
 }
