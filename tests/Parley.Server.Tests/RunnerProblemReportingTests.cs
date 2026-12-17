@@ -164,6 +164,33 @@ public sealed class RunnerProblemReportingTests
     }
 
     [Fact]
+    public async Task The_last_turn_of_a_process_a_person_stopped_does_not_hand_its_reason_to_the_next_one()
+    {
+        await using var broker = await LoopbackBroker.StartAsync(Ct);
+        await using var node = await JoinedNodeClient.JoinAsync(broker, Here, ["billing"], Ct, reportsTurns: true);
+        var agent = await LaunchedAsync(broker, node);
+
+        await SayAsync(node, 1, SignedOut());
+        _ = await broker.ConnectAsOperator().StopAsync(new Wire.StopRequest { Agent = Agent, Because = "enough" }, cancellationToken: Ct);
+        Assert.Null(await ProblemAsync(broker));
+
+        // The turn the stop waited for fails, and says so after the stop.
+        await SayAsync(node, 2, SignedOut());
+        Assert.Null(await ProblemAsync(broker));
+        await agent.DisposeAsync();
+
+        // The person signs in and starts it again.
+        _ = await node.Nodes.ReportLaunchAsync(
+            new Wire.LaunchReport { Machine = Here, Agent = Agent, Token = "t-2", Sequence = 3 }, cancellationToken: Ct);
+        await using var again = await AttachedClient.AttachAsync(broker, Agent, cancellationToken: Ct, launchToken: "t-2");
+        Assert.Null(await ProblemAsync(broker));
+
+        // What the new process's runner says is heard.
+        await SayAsync(node, 4, SignedOut());
+        Assert.NotNull(await ProblemAsync(broker));
+    }
+
+    [Fact]
     public async Task A_stop_asked_between_the_two_processes_of_its_nodes_retry_still_reaches_the_node()
     {
         await using var broker = await LoopbackBroker.StartAsync(Ct);

@@ -54,8 +54,9 @@ else
 {
     @* Start everything that is held up (feature 049): what one press does to each agent listed, and a link to the page that
        says it again and does it, since this region is refreshed and holds no form. Under a filter, the press still covers
-       every project, so the card says only that and links there. *@
-    var plan = Parley.Client.Views.StartEverything.Plan(alarmed.Select(held => held.Agent));
+       every project, so the card says only that and links there. An agent open outside Parley is listed as left alone
+       when the view holds it, with the calm cases shown; the page the button opens reads every one. *@
+    var plan = Parley.Client.Views.StartEverything.Plan(Model.Agents.Select(held => held.Agent));
     var starts = Parley.Client.Views.StartEverything.Starts(plan);
     <section class="view-card start-everything" aria-labelledby="start-everything-head" data-start-everything>
         <h3 id="start-everything-head">Start everything that is held up</h3>

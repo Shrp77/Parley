@@ -53,7 +53,10 @@ public static class StartEverything
 {
     /// <summary>What one press does to each held-up agent, those it starts first.</summary>
     /// <param name="stalled">Every agent the held-up rule draws, alarmed or calm.</param>
-    /// <returns>One line an alarmed agent, in the order the rule drew them within each kind.</returns>
+    /// <returns>
+    /// One line an alarmed agent, and one an agent open outside Parley or left running by a node that is gone, which is calm
+    /// but owes work a press cannot move; in the order the rule drew them within each kind.
+    /// </returns>
     public static IReadOnlyList<StartLine> Plan(IEnumerable<WorkingAgent> stalled)
     {
         ArgumentNullException.ThrowIfNull(stalled);
@@ -61,7 +64,7 @@ public static class StartEverything
         return
         [
             .. stalled
-                .Where(agent => agent.Stalled is { Alarm: true })
+                .Where(agent => agent.Stalled is { Alarm: true } or { Mark: Activities.OutsideMark })
                 .Select(agent => new StartLine(agent, Will(agent)))
                 .OrderBy(line => line.Will),
         ];
@@ -109,7 +112,7 @@ public static class StartEverything
                 _ => $"{name} starts once Claude's usage limit resets {waiting}.",
             },
             StartWill.StaysFrozen => $"{name} stays frozen, as you asked. Unfreeze it on its own card.",
-            StartWill.Outside => $"{name} is not started: Parley did not start it, so it cannot start it again.",
+            StartWill.Outside => $"{name} is left alone: it runs where Parley cannot start or stop it {waiting}.",
             _ => $"{name} is left alone: {stall.Reason}. Its card says what moves it.",
         };
     }

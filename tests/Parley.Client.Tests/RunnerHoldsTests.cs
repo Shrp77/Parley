@@ -189,6 +189,38 @@ public sealed class RunnerHoldsTests
     }
 
     [Fact]
+    public void Start_everything_lists_an_agent_running_outside_Parley_as_left_alone_and_starts_nothing_of_it()
+    {
+        var owed = new[]
+        {
+            Edge("human-user@shop", "website@devbox", 1),
+            Edge("human-user@shop", "inventory@devbox", 2),
+            Edge("human-user@shop", "orders@devbox", 3),
+        };
+        var stalled = WorkNow.Stalled(
+            [new WorkInput(
+                "shop",
+                [Agent("website@devbox", Idle, AgentPresence.Startable),
+                 Agent("inventory@devbox", Idle) with { OpenOutside = true },
+                 Agent("orders@devbox", Idle) with { Unsupervised = true }],
+                Read(owed),
+                null,
+                owed)],
+            Now);
+
+        var plan = StartEverything.Plan(stalled);
+
+        Assert.Equal(
+            [("website@devbox", StartWill.StartsNow), ("inventory@devbox", StartWill.Outside), ("orders@devbox", StartWill.Outside)],
+            plan.Select(line => (line.Agent.Name, line.Will)));
+        Assert.Equal(1, StartEverything.Starts(plan));
+        Assert.Equal(
+            "inventory@devbox is left alone: it runs where Parley cannot start or stop it (1 waiting).",
+            StartEverything.Says(plan[1]));
+        Assert.Null(plan[1].StartIn);
+    }
+
+    [Fact]
     public void A_reason_held_for_an_agent_that_is_not_running_is_no_banner_and_the_agent_is_offered_its_start()
     {
         // The person stopped billing, and the turn that failed while the stop waited reported the reason again; stock was
