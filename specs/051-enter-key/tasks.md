@@ -8,3 +8,4 @@
 - [x] T006 Tests.
 - [x] T007 Docs (`docs/operating.md`), version 0.70.13.
 - [ ] T008 Screens checked against the mockup; review gate; site agent asked.
+- [x] T009 FR-009: one-line boxes send on Enter whatever the choice, with their own note; tests and docs, 0.70.32.
