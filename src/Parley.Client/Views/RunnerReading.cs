@@ -20,12 +20,13 @@ public sealed record RunnerRead(IReadOnlyList<RunnerHold> Holds, IReadOnlySet<st
 /// </remarks>
 public static class RunnerReading
 {
-    /// <summary>How long one project's broker is given to answer a read, both calls together, where the read is shared and
-    /// kept for a while, as the web console's is.</summary>
+    /// <summary>How long one project's broker is given to answer a read, both calls together: every project's, where the
+    /// read is shared and kept for a while, as the web console's is, and the project in view's in the terminal.</summary>
     public static readonly TimeSpan ReadFor = TimeSpan.FromSeconds(5);
 
-    /// <summary>How long the broker of a project other than the one in view is given where the read holds up whatever the
-    /// person does next, as the terminal's does on its one queue: the patience its other reads of other projects have
+    /// <summary>How long the broker of a project other than the one in view is given where the person waits on the read, as
+    /// in the terminal, whose pane refresh and project opening both wait for it: the patience its other reads of other
+    /// projects have
     /// (<see cref="TurnsElsewhere"/>). The project in view keeps <see cref="ReadFor"/>, so a slow broker still shows its own
     /// banner.</summary>
     public static readonly TimeSpan Glance = TurnsElsewhere.Patience;
