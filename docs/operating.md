@@ -1011,9 +1011,9 @@ For example, you have changed the permissions of two agents and want them to pic
   had reached. `parley agents` then shows which ones still need it. `freeze` carries on instead.
 - **Stopped one too soon?** Type `parley agents start <agent>`. If it is still finishing its turn, it
   normally starts again once it has stopped. If another turn was already waiting for it, it may not, so look
-  with `parley agents` afterwards. On an agent that is simply running, `start` gives it a turn, unless
-  Claude cannot take turns on its machine: then it says so and asks nothing, since the turn would stop
-  the same way.
+  with `parley agents` afterwards. On an agent that is simply running, `start` gives it a turn. If
+  Claude cannot take turns on its machine, it still asks, since a stop may be waiting for it, and says
+  that until Claude works a turn stops the same way.
   `start --all` leaves the running ones as they are.
 - **One that has never run is not listed.** To start one for the first time, open a conversation in its
   project in the terminal, go to the Room pane and press Space on its name. To start every agent in a
