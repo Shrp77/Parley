@@ -167,6 +167,65 @@ public static class StartEverything
         };
     }
 
+    /// <summary>Said of an agent whose node was asked to start it. A start reports that a node was asked, never that the agent
+    /// runs: whether it attaches and registers is a different question.</summary>
+    public const string NodeAsked = "Its node was asked to start it.";
+
+    /// <summary>Said of an agent whose broker asked nothing of a node.</summary>
+    public const string NothingAsked =
+        "Nothing was asked: it is retired, so reinstate it first, or no node on its machine is running.";
+
+    /// <summary>Said of an agent whose project left the list of projects between the plan and the press.</summary>
+    public const string ProjectGone = "Nothing was asked: its project is no longer in this machine's list of projects.";
+
+    /// <summary>A person's Start of one agent, and what it came to: the one implementation, for Start it and for each agent
+    /// Start everything starts (FR-011).</summary>
+    /// <param name="broker">The agent's project's broker.</param>
+    /// <param name="agent">The agent, by its name there.</param>
+    /// <param name="because">Why, as the surface says it.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>Whether its node was asked, and what happened, in a sentence.</returns>
+    public static async Task<(bool Asked, string Said)> StartAsync(
+        BrokerClient broker, AgentName agent, string because, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(broker);
+
+        return await broker.StartAsync(agent, because, cancellationToken).ConfigureAwait(false)
+            ? (true, NodeAsked)
+            : (false, NothingAsked);
+    }
+
+    /// <summary>What one press does to one line of a plan made at the press: the one press, for every surface (FR-011).</summary>
+    /// <param name="directory">The projects and their brokers.</param>
+    /// <param name="line">The line.</param>
+    /// <param name="because">Why, as the surface says it.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>Whether its node was asked and what happened, or null for a line the press does not start, whose words
+    /// stay <see cref="Says"/>.</returns>
+    /// <remarks>A project gone from the list since the plan was made is said, never passed over or reported as started; a
+    /// broker that refuses or does not answer says why.</remarks>
+    public static async Task<(bool Asked, string Said)?> PressAsync(
+        BrokerDirectory directory, StartLine line, string because, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(directory);
+        ArgumentNullException.ThrowIfNull(line);
+
+        if (line.StartIn is not { } at || !AgentName.TryCreate(at.Name, out var agent))
+        {
+            return null;
+        }
+
+        if (directory.Find(at.Project) is not { } project)
+        {
+            return (false, ProjectGone);
+        }
+
+        var read = await BrokerDirectory.ReadAsync(() =>
+            StartAsync(new BrokerClient(directory.ClientFor(project)), agent, because, cancellationToken)).ConfigureAwait(false);
+
+        return read.Problem is { } problem ? (false, problem) : read.Value;
+    }
+
     /// <summary>The machine an agent's name says it runs on.</summary>
     /// <param name="agent">The agent.</param>
     /// <returns>The machine, neutralised.</returns>

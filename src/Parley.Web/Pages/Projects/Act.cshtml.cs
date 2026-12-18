@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc.RazorPages;
 using Parley.Core;
 using Parley.Client;
 using Parley.Client.Seating;
+using Parley.Client.Views;
 using Parley.Setup;
 
 namespace Parley.Web.Pages.Projects;
@@ -434,22 +435,13 @@ public sealed class ActModel(BrokerDirectory directory) : PageModel
     private static async Task<string> Started(Task<(bool Asked, string Said)> start) =>
         (await start.ConfigureAwait(false)).Said;
 
-    // What a start reports is that a node was asked, never that the agent is running: whether it attaches and registers is
-    // a different question, so a screen must not predict a registration.
-    /// <summary>A person's Start of one agent, and what it came to: the one implementation, for Start it and for each agent
-    /// Start everything starts (feature 049, FR-011).</summary>
+    /// <summary>A person's Start of one agent from the web console (<see cref="StartEverything.StartAsync"/>).</summary>
     /// <param name="broker">The project's broker.</param>
     /// <param name="agent">The agent, by its name there.</param>
     /// <param name="token">Cancels the call.</param>
     /// <returns>Whether its node was asked, and what happened, in a sentence.</returns>
-    internal static async Task<(bool Asked, string Said)> StartAsync(BrokerClient broker, AgentName agent, CancellationToken token)
-    {
-        ArgumentNullException.ThrowIfNull(broker);
-
-        return await broker.StartAsync(agent, "a person asked from the web UI", token).ConfigureAwait(false)
-            ? (true, "Its node was asked to start it.")
-            : (false, "Nothing was asked: it is retired, so reinstate it first, or no node on its machine is running.");
-    }
+    internal static Task<(bool Asked, string Said)> StartAsync(BrokerClient broker, AgentName agent, CancellationToken token) =>
+        StartEverything.StartAsync(broker, agent, "a person asked from the web UI", token);
 
     private string FreezeReach() => Reaches ?? string.Empty;
 

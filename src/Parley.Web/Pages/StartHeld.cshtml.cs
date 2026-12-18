@@ -3,7 +3,6 @@ using Microsoft.AspNetCore.Mvc.RazorPages;
 using Parley.Client;
 using Parley.Client.Views;
 using Parley.Core;
-using Parley.Web.Pages.Projects;
 
 namespace Parley.Web.Pages;
 
@@ -55,24 +54,11 @@ public sealed class StartHeldModel(BrokerDirectory directory) : PageModel
 
         foreach (var line in Plan)
         {
-            if (line.StartIn is not { } at || !AgentName.TryCreate(at.Name, out var agent))
+            if (await StartEverything.PressAsync(directory, line, "a person started everything that was held up, from the web UI", token)
+                    .ConfigureAwait(false) is { } pressed)
             {
-                continue;
+                done.Add((HistoryText.Neutralised(line.Agent.Name), pressed.Said, pressed.Asked));
             }
-
-            // A project gone from the console's list since the plan was made is said, not passed over in silence.
-            if (directory.Find(at.Project) is not { } project)
-            {
-                done.Add((HistoryText.Neutralised(line.Agent.Name), "Not started: its project is no longer in this console's list.", false));
-
-                continue;
-            }
-
-            var read = await BrokerDirectory.ReadAsync(
-                () => ActModel.StartAsync(new BrokerClient(directory.ClientFor(project)), agent, token)).ConfigureAwait(false);
-
-            // A start the broker answered with nothing asked (retired, or no node running) is not a start, whatever it says.
-            done.Add((HistoryText.Neutralised(line.Agent.Name), read.Value.Said ?? read.Problem ?? "Nothing was asked.", read.Value.Asked));
         }
 
         Done = done;

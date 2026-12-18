@@ -4268,16 +4268,11 @@ internal sealed partial class Shell : Window
 
             foreach (var line in plan)
             {
-                if (line.StartIn is { } at && _directory.Find(at.Project) is { } project && AgentName.TryCreate(at.Name, out var agent))
+                if (await StartEverything.PressAsync(
+                        _directory, line, "a person started everything that was held up, from the terminal", cancellationToken)
+                        .ConfigureAwait(false) is { } pressed)
                 {
-                    var started = await BrokerDirectory.ReadAsync(async () =>
-                        await new BrokerClient(_directory.ClientFor(project))
-                            .StartAsync(agent, "a person started everything that was held up, from the terminal", cancellationToken)
-                            .ConfigureAwait(false)).ConfigureAwait(false);
-
-                    said.Add(started.Value
-                        ? $"{Safe.Text(line.Agent.Name)}: its node was asked to start it."
-                        : $"{Safe.Text(line.Agent.Name)}: not started. {Safe.Text(started.Problem ?? "It is retired, or no node on its machine is running.")}");
+                    said.Add($"{Safe.Text(line.Agent.Name)}: {Safe.Text(pressed.Said)}");
                 }
                 else
                 {

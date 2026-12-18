@@ -196,6 +196,31 @@ public sealed class RunnerHoldsTests
     }
 
     [Fact]
+    public async Task A_press_whose_project_has_left_the_list_says_nothing_was_asked_and_a_line_it_does_not_start_is_left_to_its_words()
+    {
+        // Must fail against the terminal's press, which folded a project it could not find into the line's own words and
+        // said "website@devbox starts now" of an agent nothing was asked to start (lens 3 on 221e785f).
+        var owed = new[] { Edge("human-user@shop", "website@devbox", 1), Edge("human-user@shop", "billing@devbox", 2) };
+        var plan = StartEverything.Plan(WorkNow.Stalled(
+            [new WorkInput(
+                "shop",
+                [Agent("website@devbox", Idle, AgentPresence.Startable), Agent("billing@devbox", Held(RunnerProblemKind.SignedOut))],
+                Read(owed),
+                null,
+                owed)],
+            Now));
+        using var directory = new BrokerDirectory(
+            [new ProjectSettings(ProjectName.Create("warehouse"), string.Empty, "http://127.0.0.1:1", null)],
+            _ => throw new InvalidOperationException("No broker is reached for a project that has left the list."));
+
+        var gone = await StartEverything.PressAsync(directory, plan[0], "a test", TestContext.Current.CancellationToken);
+        var held = await StartEverything.PressAsync(directory, plan[1], "a test", TestContext.Current.CancellationToken);
+
+        Assert.Equal((false, StartEverything.ProjectGone), gone);
+        Assert.Null(held);
+    }
+
+    [Fact]
     public void Start_everything_lists_an_agent_running_outside_Parley_as_left_alone_and_starts_nothing_of_it()
     {
         var owed = new[]
