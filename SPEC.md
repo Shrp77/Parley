@@ -4535,7 +4535,8 @@ the time the turn ran, before the work that turn picked up.
 like any other failed one, so an agent whose runner had nobody signed in read as idle with work waiting on it, for as
 long as nobody looked. Three reasons are told apart, because each stops every turn until something outside Parley
 changes: the runner is *signed out*, its account is *out of credit*, or it reached a *usage limit*, with when the
-limit resets where the runner said so; a time already past, or more than 31 days off, is dropped. The runner's own message travels with it, held to one neutralised line of at
+limit resets where the runner said so. The node sends no reset time already past, and whoever reads one drops a time more
+than 31 days either side of its own clock. The runner's own message travels with it, held to one neutralised line of at
 most 200 characters by the node and again by the broker.
 
 - **The reason is read from the runner's own error, never from words.** Claude Code puts an `error` on the line it writes
