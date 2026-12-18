@@ -28,6 +28,10 @@ namespace Parley.Core;
 /// Whether the checkout's last commit still holds a <c>.mcp.json</c> from before the Agents registry, so a checkout can undo
 /// its setup. It works meanwhile.
 /// </param>
+/// <param name="SetupRight">
+/// Whether its node has read the checkout since it joined and found it set up. False while nothing has been read, which is not
+/// the same as nothing being wrong.
+/// </param>
 /// <remarks>
 /// <para>
 /// <b>Why it exists</b>: an agent that tried a command nobody was there to approve ends its turn without a
@@ -49,7 +53,8 @@ public sealed record TurnStanding(
     IReadOnlyList<BackgroundTask>? Tasks = null,
     RunnerProblem? Problem = null,
     SetupProblem? Setup = null,
-    bool UncommittedMove = false)
+    bool UncommittedMove = false,
+    bool SetupRight = false)
 {
     /// <summary>Each running task by name; empty when none is listed.</summary>
     public IReadOnlyList<BackgroundTask> Named => Tasks ?? [];

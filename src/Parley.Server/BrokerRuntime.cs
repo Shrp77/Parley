@@ -1811,7 +1811,7 @@ public sealed class BrokerRuntime : IAsyncDisposable
         }
 
         SetupProblem? before = null;
-        var said = new HeldSetup(machine, sequence, problem is null ? null : problem with { Since = Clock.GetUtcNow() }, uncommittedMove);
+        var said = new HeldSetup(reporter, sequence, problem is null ? null : problem with { Since = Clock.GetUtcNow() }, uncommittedMove);
         var held = _setups.AddOrUpdate(
             agent,
             _ =>
@@ -1879,6 +1879,12 @@ public sealed class BrokerRuntime : IAsyncDisposable
         _ = _setups.TryRemove(agent, out _);
         _ = _setupLeft.TryRemove(agent, out _);
     }
+
+    /// <summary>Whether an agent's node, joined now, has read its checkout and found it set up (SPEC.md §11.6).</summary>
+    /// <param name="agent">The agent.</param>
+    /// <returns>False while nothing has been read, which is not the same as nothing being wrong.</returns>
+    public bool SetupRight(AgentName agent) =>
+        _setups.TryGetValue(agent, out var held) && held.Problem is null && TurnsReported(agent);
 
     /// <summary>Whether a checkout can undo an agent's setup, as its node last said (SPEC.md §11.6).</summary>
     /// <param name="agent">The agent.</param>
@@ -2650,11 +2656,11 @@ public sealed class BrokerRuntime : IAsyncDisposable
     private sealed record HeldProblem(string Machine, long Sequence, RunnerProblem? Problem);
 
     /// <summary>What a node read of an agent's checkout.</summary>
-    /// <param name="Machine">The node that said so, whose leaving ends the claim.</param>
+    /// <param name="Node">The connection that said so, whose leaving ends the claim, and not one's that joined meanwhile.</param>
     /// <param name="Sequence">When the node read it; a later reading from the same node is higher.</param>
     /// <param name="Problem">Why its tools would have no name, or null when they would.</param>
     /// <param name="UncommittedMove">Whether a checkout can undo its setup.</param>
-    private sealed record HeldSetup(string Machine, long Sequence, SetupProblem? Problem, bool UncommittedMove);
+    private sealed record HeldSetup(JoinedNode Node, long Sequence, SetupProblem? Problem, bool UncommittedMove);
 
     /// <summary>Releases a node when its stream has ended.</summary>
     /// <param name="joined">The join.</param>
@@ -2667,6 +2673,12 @@ public sealed class BrokerRuntime : IAsyncDisposable
         // Its tokens go before it leaves the list as well as after, so nobody who sees the machine without it still reads a
         // process it started as one it supervises; the pass after catches a launch it reported in between.
         ForgetLaunchesOf(joined);
+
+        // Before it leaves the list: a node that joins the moment the machine is free looks here for whom to start.
+        foreach (var setup in _setups.Where(entry => ReferenceEquals(entry.Value.Node, joined) && entry.Value.Problem is not null))
+        {
+            _setupLeft[setup.Key] = true;
+        }
 
         _ = _nodes.TryRemove(new KeyValuePair<string, JoinedNode>(joined.Machine, joined));
 
@@ -2687,12 +2699,9 @@ public sealed class BrokerRuntime : IAsyncDisposable
             _ = _problems.TryRemove(problem);
         }
 
-        foreach (var setup in _setups.Where(entry => entry.Value.Machine == joined.Machine).ToList())
+        foreach (var setup in _setups.Where(entry => ReferenceEquals(entry.Value.Node, joined)).ToList())
         {
-            if (_setups.TryRemove(setup) && setup.Value.Problem is not null)
-            {
-                _setupLeft[setup.Key] = true;
-            }
+            _ = _setups.TryRemove(setup);
         }
 
         ForgetLaunchesOf(joined);

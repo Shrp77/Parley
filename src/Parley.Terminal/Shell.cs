@@ -2817,10 +2817,13 @@ internal sealed partial class Shell : Window
                 var asked = await BrokerDirectory.ReadAsync(async () =>
                     restart
                         ? await client.RestartAsync(agent, "a person restarted it from its row", token).ConfigureAwait(false)
-                        : await client.StopAsync(agent, "a person stopped it from its row", token).ConfigureAwait(false))
+                        : new StartAnswer(await client.StopAsync(agent, "a person stopped it from its row", token).ConfigureAwait(false)))
                     .ConfigureAwait(false);
 
-                Said = asked.Problem ?? StoppingWords.Outcome(agent.Value, restart, asked.Value);
+                Said = asked.Problem
+                    ?? (asked.Value?.Setup is { } setup
+                        ? SetupHolds.NotRestarted(agent, setup)
+                        : StoppingWords.Outcome(agent.Value, restart, asked.Value?.Asked ?? false));
 
                 await SelectAsync(project, token).ConfigureAwait(false);
             });

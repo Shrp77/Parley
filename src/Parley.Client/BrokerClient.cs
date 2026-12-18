@@ -68,7 +68,8 @@ public sealed class BrokerClient(Wire.Operators.OperatorsClient operators) : IPa
                 [.. row.RunningTasks.Select(Task)],
                 Problem(row.RunnerProblem),
                 Setup(row.SetupProblem),
-                row.UncommittedMove),
+                row.UncommittedMove,
+                row.SetupRight),
             row.OpenOutside,
             AgentIdentity.TryRead(row.Identity, out var identity) ? identity : default,
             row.Unsupervised,
@@ -195,13 +196,13 @@ public sealed class BrokerClient(Wire.Operators.OperatorsClient operators) : IPa
     }
 
     /// <inheritdoc/>
-    public async Task<bool> RestartAsync(AgentName agent, string because, CancellationToken cancellationToken = default)
+    public async Task<StartAnswer> RestartAsync(AgentName agent, string because, CancellationToken cancellationToken = default)
     {
         var reply = await _operators.RestartAsync(
             new Wire.StopRequest { Agent = agent.Value, Because = because ?? string.Empty },
             cancellationToken: cancellationToken);
 
-        return reply.Changed;
+        return new StartAnswer(reply.Changed, Setup(reply.SetupProblem));
     }
 
     /// <inheritdoc/>

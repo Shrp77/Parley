@@ -120,6 +120,7 @@ public sealed class AgentsCommandTests : IDisposable
         Assert.Equal(69, await RunAsync("start", "billing"));
 
         var said = _output.ToString() + _error;
+        Assert.Contains("The folder C:/src/billing is not there", said, StringComparison.Ordinal);
         Assert.Contains("open a terminal on devbox, in the folder where it is now, and run this.", said, StringComparison.Ordinal);
         Assert.Contains(Environment.NewLine + "    parley enroll ." + Environment.NewLine, said, StringComparison.Ordinal);
     }

@@ -334,15 +334,15 @@ public sealed class OperatorsService : Wire.Operators.OperatorsBase
     /// The node waits for the current turn to end, so this says only that it was asked (SPEC.md §11.1). The agent is
     /// started again by the next work for it, as any agent is: a freeze or retirement, not this, keeps one out.
     /// </remarks>
-    public override Task<Wire.DidItReply> Stop(Wire.StopRequest request, ServerCallContext context) =>
-        StopOrRestart(request, context, restart: false);
+    public override async Task<Wire.DidItReply> Stop(Wire.StopRequest request, ServerCallContext context) =>
+        new() { Changed = (await StopOrRestart(request, context, restart: false).ConfigureAwait(false)).Changed };
 
     /// <inheritdoc/>
     /// <remarks>
     /// The same as <see cref="Stop"/>, then started again with its launch configuration read afresh. An agent that is
     /// not running is not started by this: that is <see cref="Start"/>.
     /// </remarks>
-    public override Task<Wire.DidItReply> Restart(Wire.StopRequest request, ServerCallContext context) =>
+    public override Task<Wire.StartReply> Restart(Wire.StopRequest request, ServerCallContext context) =>
         StopOrRestart(request, context, restart: true);
 
     private void RefuseWhileClosing()
@@ -353,7 +353,7 @@ public sealed class OperatorsService : Wire.Operators.OperatorsBase
         }
     }
 
-    private async Task<Wire.DidItReply> StopOrRestart(Wire.StopRequest request, ServerCallContext context, bool restart)
+    private async Task<Wire.StartReply> StopOrRestart(Wire.StopRequest request, ServerCallContext context, bool restart)
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
@@ -377,16 +377,13 @@ public sealed class OperatorsService : Wire.Operators.OperatorsBase
         // Said, not silently left undone (SPEC.md §11.6).
         if (setup is not null)
         {
-            throw new RpcException(new Status(
-                StatusCode.FailedPrecondition,
-                $"'{agent.Value}' was not restarted, and goes on working. Its setup on {agent.Machine} is no longer right, so it could not "
-                + $"have started again. Run `parley repair {agent.Role}` there, and then restart it."));
+            return new Wire.StartReply { Changed = false, SetupProblem = Conversions.Out(setup) };
         }
 
         return asked switch
         {
-            StopOutcome.Sent => new Wire.DidItReply { Changed = true },
-            StopOutcome.NotRunning => new Wire.DidItReply { Changed = false },
+            StopOutcome.Sent => new Wire.StartReply { Changed = true },
+            StopOutcome.NotRunning => new Wire.StartReply { Changed = false },
             StopOutcome.OpenOutside => throw new RpcException(new Status(
                 StatusCode.FailedPrecondition,
                 // SPEC.md §11.7: a process a node started and a node that is gone still owns is not somebody's editor, and
@@ -774,7 +771,8 @@ public sealed class OperatorsService : Wire.Operators.OperatorsBase
                 words.Spend(_runtime.RunningTasks(row.Name)),
                 _runtime.Problem(row.Name),
                 _runtime.Setup(row.Name),
-                _runtime.UncommittedMove(row.Name)),
+                _runtime.UncommittedMove(row.Name),
+                _runtime.SetupRight(row.Name)),
             OpenOutside = _runtime.OpenOutside(row.Name),
             Unsupervised = _runtime.Unsupervised(row.Name),
 

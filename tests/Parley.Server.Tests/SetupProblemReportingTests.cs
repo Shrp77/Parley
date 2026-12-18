@@ -1,4 +1,3 @@
-using Grpc.Core;
 using Xunit;
 using Wire = Parley.Transport;
 
@@ -51,7 +50,11 @@ public sealed class SetupProblemReportingTests
         await RegisteredAsync(broker);
         await using var node = await JoinedNodeClient.JoinAsync(broker, Here, ["billing"], Ct, reportsTurns: true);
 
+        // Nothing read yet, so nothing is said to be right either.
+        Assert.False((await RowAsync(broker)).SetupRight);
+
         await SayAsync(node, 2, Old("C:/src/\u202Ebilling\n/.mcp.json"));
+        Assert.False((await RowAsync(broker)).SetupRight);
         var said = (await RowAsync(broker)).SetupProblem;
 
         Assert.Equal(Wire.SetupProblemKind.OldFormat, said?.Kind);
@@ -68,6 +71,7 @@ public sealed class SetupProblemReportingTests
         var right = await RowAsync(broker);
         Assert.Null(right.SetupProblem);
         Assert.True(right.UncommittedMove);
+        Assert.True(right.SetupRight);
 
         await SayAsync(node, 3, Old());
         Assert.Null((await RowAsync(broker)).SetupProblem);
@@ -111,7 +115,7 @@ public sealed class SetupProblemReportingTests
     }
 
     [Fact]
-    public async Task A_restart_the_node_will_not_make_is_refused_with_why()
+    public async Task A_restart_the_node_will_not_make_is_answered_with_why()
     {
         await using var broker = await LoopbackBroker.StartAsync(Ct);
         await using var node = await JoinedNodeClient.JoinAsync(broker, Here, ["billing"], Ct, reportsTurns: true);
@@ -123,10 +127,9 @@ public sealed class SetupProblemReportingTests
         Assert.Equal(1, await node.CountCommandsAsync(1, TimeSpan.Zero, TimeSpan.FromSeconds(10)));
         await SayAsync(node, 1, Old());
 
-        var refused = await Assert.ThrowsAsync<RpcException>(() => asking);
-        Assert.Equal(StatusCode.FailedPrecondition, refused.StatusCode);
-        Assert.Contains("was not restarted, and goes on working", refused.Status.Detail, StringComparison.Ordinal);
-        Assert.Contains("parley repair billing", refused.Status.Detail, StringComparison.Ordinal);
+        var answer = await asking;
+        Assert.False(answer.Changed);
+        Assert.Equal(Path, answer.SetupProblem?.Path);
     }
 
     [Fact]

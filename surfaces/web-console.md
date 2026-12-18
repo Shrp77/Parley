@@ -93,7 +93,7 @@ Read this before adding or changing a page, a box or a handler in the web consol
   brokers waits for that read when it is older, and the home page, which does not, asks for the region once loaded and every 30 seconds after. One project's read is
   given five seconds (`RunnerReading.ReadFor`), so a hung broker cannot hold every page. Its help is a `<details>` that a script lifts into a dialog, so it works with no script. A held-up card for
   such an agent links to the banner instead of offering *Start it*. No act the console offers gives a turn to a running agent
-  whose runner cannot take turns (`AgentState.CannotWork`, from `RunnerHolds.HeldBy`), since the turn would stop the same
+  whose runner cannot take turns (`AgentState.CannotWork`, from `RunnerHolds.HeldBy`, and from `SetupHolds` for a setup that is wrong), since the turn would stop the same
   way (FR-009): the card's *Start it* and the Inbox's *Ask to look now* are withheld; *Restart* stays. *Start everything* is a page (`/StartHeld`), because
   the held-up region is refreshed and holds no form; it plans with `StartEverything` and starts with `StartEverything.PressAsync`, the press the terminal's Alt+h uses too.
 

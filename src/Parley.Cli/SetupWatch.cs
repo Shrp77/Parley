@@ -12,7 +12,7 @@ namespace Parley.Cli;
 internal sealed record SetupStanding(SetupProblem? Problem, long Sequence, bool Starting, bool UncommittedMove);
 
 /// <summary>
-/// The checkouts of one node whose setup is wrong, read again until each is right (feature 065, SPEC.md §11.1).
+/// The checkouts of one node whose setup is wrong, read again until each is right (feature 065, SPEC.md §11.6).
 /// </summary>
 /// <param name="clock">What time it is, and what wakes it.</param>
 /// <param name="tell">Tells every project that starts a checkout what was read of it.</param>
@@ -73,6 +73,12 @@ internal sealed class SetupWatch(
 
         lock (_lock)
         {
+            // A look at its commits said the old reason meanwhile, at a higher number: said after that, this is the later word.
+            if (_held.TryGetValue(identity, out var said) && said.Sequence > sequence)
+            {
+                sequence = BackgroundSnapshot.NextSequence();
+            }
+
             if (problem is null)
             {
                 _ = _held.Remove(identity);

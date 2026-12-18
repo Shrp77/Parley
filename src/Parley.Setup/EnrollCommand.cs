@@ -213,7 +213,7 @@ public static class EnrollCommand
                     .ConfigureAwait(false);
         }
 
-        if (folder is null)
+        if (string.IsNullOrWhiteSpace(folder))
         {
             return await UsageAsync(error).ConfigureAwait(false);
         }

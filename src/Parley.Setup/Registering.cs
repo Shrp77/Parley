@@ -231,6 +231,11 @@ internal static class Registering
 
                 notSetUp = asked.SetupProblem is not null;
             }
+            catch (RpcException late) when (late.StatusCode == StatusCode.DeadlineExceeded)
+            {
+                // No answer in time is not a refusal: the node may have been asked, so this looks for the agent as ever.
+                break;
+            }
             catch (RpcException failure)
             {
                 return new Registration(false, $"written, but the broker refused the start: {failure.Status.Detail}");

@@ -483,22 +483,40 @@ internal sealed class AgentsCommand(Func<BrokerDirectory> open, NodeCatalogue ca
 
         var restart = action == "restart";
 
+        string? unmade = null;
+
         // Until one broker has asked: each asks the same node about the same process.
-        return await AskAsync(
+        var ended = await AskAsync(
             directory,
             held,
-            (broker, at) => restart
-                ? broker.RestartAsync(at.Row.Name, "a person restarted it from the command line", cancellationToken)
-                : broker.StopAsync(at.Row.Name, "a person stopped it from the command line", cancellationToken),
+            async (broker, at) =>
+            {
+                if (!restart)
+                {
+                    return await broker.StopAsync(at.Row.Name, "a person stopped it from the command line", cancellationToken)
+                        .ConfigureAwait(false);
+                }
+
+                var answer = await broker.RestartAsync(at.Row.Name, "a person restarted it from the command line", cancellationToken)
+                    .ConfigureAwait(false);
+
+                // As for a start: one folder serves every project, so no other broker is asked.
+                unmade = answer.Setup is { } setup ? SetupHolds.NotRestarted(at.Row.Name, setup) : null;
+
+                return answer.Asked || unmade is not null;
+            },
             $"its node was asked to {action} it once its current turn is over.",
             "nothing was asked: it stopped running meanwhile.").ConfigureAwait(false);
+
+        return unmade is null ? ended : (false, unmade);
     }
 
-    // What a person runs, on a line of its own so it can be copied, after the whole first step where the command alone is not it.
+    // What a person runs, on a line of its own so it can be copied, after what is wrong, the file named, and the
+    // whole first step where the command alone is not it.
     private static string HowTo(SetupHold hold)
     {
         var (steps, command) = SetupHolds.Steps(hold);
-        var first = SetupHolds.Mends(hold.Kind) ? $"On {hold.Machine}, run:" : steps[0];
+        var first = SetupHolds.Mends(hold.Kind) ? $"On {hold.Machine}, run:" : $"{hold.Why} {steps[0]}";
 
         return command is null ? first : $"{first}{Environment.NewLine}    {command}";
     }

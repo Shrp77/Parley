@@ -402,7 +402,7 @@ You must be seated in the project. It is not a key in the inbox itself.
 | `◆ working 4m` | A turn is running for it right now |
 | `■ stopped 2h48m` | Its last turn ended while it still owes work here. A reason follows, such as `1 permission refused` |
 | `■ can't sign in to Claude` | Held up: Claude can't take its turns for that agent: it is signed out, out of credit (`Claude is out of credit`) or at its usage limit (`Claude's usage limit reached, resets at 16:40`). This is said instead of anything but working. The banner at the top of the page says what to do |
-| `■ its setup is out of date` | Held up: the file that tells Parley who this agent is is wrong, so Parley can't start it. Other reasons read the same way, such as `its .mcp.json is missing`. The banner says what to do |
+| `■ its setup is out of date` | Held up: the file that tells Parley who this agent is is wrong, so Parley can't start it. Other reasons read the same way, such as `its setup file is missing`. The banner says what to do |
 | `● waiting on orders` | It asked somebody and is waiting for the answer. This is not stopped |
 | `◈ waiting on 2 background tasks` | Its turn ended while sub-agents or commands it started run on. It takes up what they found on its own when they finish, and reads as working while it does. In the terminal the row names the first task and how many more, and `Alt+b` lists them all |
 | `◇ open outside Parley` | Somebody opened that agent themselves, so Parley cannot give it turns. A message waits until somebody there takes a turn |
@@ -521,7 +521,7 @@ Each of those agents' rows says why too.
   started again and how much they are collecting. It goes after two minutes. In the terminal the
   line above the agents just goes.
 - *Start everything that is held up*, at the top of *Held-up work*, lists what it would start,
-  what waits for Claude, what stays frozen, and what is left alone because no node here runs it:
+  what waits for Claude, what waits for its setup to be put right, what stays frozen, and what is left alone because no node here runs it:
   open outside Parley, or left running by a node that has gone. The card shows those only while
   the calm cases are shown; the page its button opens lists them all. One press starts the ones it
   can. In the terminal, `Alt+h` on the agents pane starts them at

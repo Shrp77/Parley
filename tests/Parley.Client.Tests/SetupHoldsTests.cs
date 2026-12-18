@@ -26,9 +26,10 @@ public sealed class SetupHoldsTests
         AgentPresence presence = AgentPresence.Startable,
         DateTimeOffset? frozen = null,
         AgentStatus status = AgentStatus.Active,
-        AgentIdentity identity = default) =>
+        AgentIdentity identity = default,
+        bool read = true) =>
         new(AgentName.Create(name), "mcp", AgentTier.Full, null, null, null, presence == AgentPresence.Running, status,
-            Presence: presence, Turns: new TurnStanding(true, null, Now.AddHours(-1), true, 0, Setup: setup), FrozenUtc: frozen, Identity: identity);
+            Presence: presence, Turns: new TurnStanding(true, null, Now.AddHours(-1), true, 0, Setup: setup, SetupRight: read && setup is null), FrozenUtc: frozen, Identity: identity);
 
     private static WaitingEdge Edge(string waitedOn, long exchange, string waiter = "human-user@shop") =>
         new(AgentName.Create(waiter), AgentName.Create(waitedOn), exchange);
@@ -210,9 +211,25 @@ public sealed class SetupHoldsTests
 
         Assert.True(SetupHolds.IsRight(Agent("billing@devbox", null)));
         Assert.False(SetupHolds.IsRight(Agent("billing@devbox", Wrong())));
+
+        // A node that has only just joined has read nothing, which is not the same as nothing being wrong.
+        Assert.False(SetupHolds.IsRight(Agent("billing@devbox", null, read: false)));
         Assert.False(SetupHolds.IsRight(Agent("billing@devbox", null, frozen: Now)));
         Assert.True(hold.PastIt(billing, new HashSet<string>([RunnerReading.SetUp("shop", "billing@devbox")], StringComparer.Ordinal)));
         Assert.False(hold.PastIt(billing, new HashSet<string>([RunnerReading.Working("shop", "billing@devbox")], StringComparer.Ordinal)));
+    }
+
+    [Theory]
+    [InlineData(SetupProblemKind.OldFormat, "On devbox, run `parley repair billing`.")]
+    [InlineData(SetupProblemKind.FileUnreadable, "On devbox, fix the file C:/src/billing/.mcp.json, or delete it, and then run `parley repair billing`.")]
+    [InlineData(SetupProblemKind.RegistryUnreadable, "On devbox, fix the file C:/src/billing/.mcp.json, or put back a copy that works.")]
+    [InlineData(SetupProblemKind.FolderMissing, "or run `parley enroll .` in the folder where it is now.")]
+    public void A_restart_that_was_not_made_names_what_to_do_for_that_reason(SetupProblemKind kind, string act)
+    {
+        var said = SetupHolds.NotRestarted(AgentName.Create("billing@devbox"), Wrong(kind));
+
+        Assert.StartsWith($"billing was not restarted: {SetupHolds.Reason(kind)}, so it could not have worked again.", said, StringComparison.Ordinal);
+        Assert.Contains(act, said, StringComparison.Ordinal);
     }
 
     [Fact]

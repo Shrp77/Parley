@@ -98,13 +98,13 @@ public static class SetupHolds
 
     /// <summary>Whether an agent's setup is known to be right, so a banner that has gone may say it was fixed.</summary>
     /// <param name="agent">The agent's row.</param>
-    /// <returns>True when a node that is here reports it and says nothing is wrong.</returns>
+    /// <returns>True when a node that is here has read it and found it right, never when it has only not said.</returns>
     public static bool IsRight(AgentRecord agent)
     {
         ArgumentNullException.ThrowIfNull(agent);
 
         return !agent.Frozen && !agent.Unsupervised && agent.Status != AgentStatus.Retired
-            && agent.Turns is { Reported: true, Setup: null };
+            && agent.Turns is { Reported: true, Setup: null, SetupRight: true };
     }
 
     /// <summary>The key that names one banner: <c>OldFormat@devbox</c>.</summary>
@@ -212,7 +212,7 @@ public static class SetupHolds
         };
         var act = Mends(hold.Kind) ? $"Run one command on {hold.Machine}, and Parley starts the work again."
             : hold.Kind is SetupProblemKind.RegistryUnreadable or SetupProblemKind.FileUnreadable
-                ? $"Put one file right on {hold.Machine}, and Parley starts the work again."
+                ? $"Put {(One(hold) || hold.Kind == SetupProblemKind.RegistryUnreadable ? "one" : "each")} file right on {hold.Machine}, and Parley starts the work again."
                 : $"What to do says how to put it right on {hold.Machine}. Parley starts the work again after that.";
 
         return $"{Who(hold)} can’t work until this is fixed.{waiting} Nothing is lost. {act}";
@@ -297,9 +297,9 @@ public static class SetupHolds
                 + $"Change that, and Parley starts {who}.",
             SetupProblemKind.FolderMissing =>
                 "If the folder is on a drive that is not connected, connect the drive, and that is all. If the folder has moved, "
-                + $"open a terminal on {hold.Machine}, in the folder where it is now, and run this.",
+                + $"open a terminal on {hold.Machine}, in the folder where {(one ? "it is" : "each one is")} now, and run this.",
             SetupProblemKind.RegistryUnreadable => $"On {hold.Machine}, fix that file, or put back a copy that works.",
-            _ => $"On {hold.Machine}, open a terminal and run this. It puts the file right, then starts {who}.",
+            _ => $"On {hold.Machine}, open a terminal and run this. It puts {(one ? "the" : "each")} file right, then starts {who}.",
         };
         var after = hold.Waiting switch
         {
@@ -386,6 +386,28 @@ public static class SetupHolds
         ArgumentNullException.ThrowIfNull(problem);
 
         return $"{HistoryText.Neutralised(agent.Role)} was not started: {Reason(problem.Kind)}.";
+    }
+
+    /// <summary>What a surface says when a restart was not made, whole: why, the file, and what to do.</summary>
+    /// <param name="agent">Its name.</param>
+    /// <param name="problem">What is wrong.</param>
+    /// <returns>The words, which say nothing of whether it is running: a stop asked before may still end it.</returns>
+    public static string NotRestarted(AgentName agent, SetupProblem problem)
+    {
+        var hold = Of(agent, problem, owes: 0);
+        var act = hold.Kind switch
+        {
+            SetupProblemKind.FileUnreadable => $"fix the file {problem.Path}, or delete it, and then run `{Command(hold)}`",
+            SetupProblemKind.NotEnrolled or SetupProblemKind.OtherFolder =>
+                $"run `{Command(hold)}`, which says what the file {problem.Path} should hold, and change that",
+            SetupProblemKind.FolderMissing =>
+                $"connect the drive that holds {problem.Path}, or run `{Command(hold)}` in the folder where it is now",
+            SetupProblemKind.RegistryUnreadable => $"fix the file {problem.Path}, or put back a copy that works",
+            _ => $"run `{Command(hold)}`",
+        };
+
+        return $"{Who(hold)} was not restarted: {Reason(problem.Kind)}, so it could not have worked again. On {hold.Machine}, {act}. "
+            + "Then restart it, or leave it if it has stopped: it starts by itself for what is waiting.";
     }
 
     /// <summary>What the answer to a start says next: that the setup was read again, and that nothing was used or lost.</summary>

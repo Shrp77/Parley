@@ -1675,10 +1675,13 @@ public static class NodeCommand
         ResidentAgent? resident = null;
         var asker = new Asker(agent, project, catalogue, output, reporter, cancellationToken, catalogueFile);
 
-        // Read before the process is asked to end (SPEC.md §11.6): it works, and the one that would replace it could not.
+        // Read before the process is asked to end (SPEC.md §11.6): it works, and the one that would replace it could not. Not
+        // where an ending is waiting already: that one ends the process whatever this says, so this takes its place as ever, and
+        // the setup is read once the process has gone (EndWhenIdleAsync).
         if (ending.Restarts
             && residents.TryGetValue(identity, out var working)
             && working.IsAlive
+            && !EndingsAsked.TryGetValue(working, out _)
             && await WrongAsync(identity, asker.Afresh(), residents, mayRetire: false, running: true).ConfigureAwait(false) is { } wrong)
         {
             await output.WriteLineAsync(

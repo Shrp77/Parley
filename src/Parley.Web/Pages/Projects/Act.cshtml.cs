@@ -394,10 +394,10 @@ public sealed class ActModel(BrokerDirectory directory, RunnerBanners banners) :
 
                 "uncoordinate" => Said(CoordinatorActs.ClearAsync(broker, agent, token)),
 
-                "stop" => DescribeStop(agent, restart: false, broker.StopAsync(agent, "a person stopped it from the web UI", token)),
+                "stop" => DescribeStop(agent, broker.StopAsync(agent, "a person stopped it from the web UI", token)),
 
-                "restart" => DescribeStop(
-                    agent, restart: true, broker.RestartAsync(agent, "a person restarted it from the web UI", token)),
+                "restart" => DescribeRestart(
+                    agent, broker.RestartAsync(agent, "a person restarted it from the web UI", token)),
 
                 "kill" => DescribeKill(agent, broker.KillAsync(agent, "a person ended it from the web UI", token)),
 
@@ -524,8 +524,17 @@ public sealed class ActModel(BrokerDirectory directory, RunnerBanners banners) :
         }
     }
 
-    private static async Task<string> DescribeStop(AgentName agent, bool restart, Task<bool> asked) =>
-        Parley.Client.Rendering.StoppingWords.Outcome(agent.Value, restart, await asked.ConfigureAwait(false));
+    private static async Task<string> DescribeStop(AgentName agent, Task<bool> asked) =>
+        Parley.Client.Rendering.StoppingWords.Outcome(agent.Value, restart: false, await asked.ConfigureAwait(false));
+
+    private static async Task<string> DescribeRestart(AgentName agent, Task<StartAnswer> asked)
+    {
+        var answer = await asked.ConfigureAwait(false);
+
+        return answer.Setup is { } setup
+            ? SetupHolds.NotRestarted(agent, setup)
+            : Parley.Client.Rendering.StoppingWords.Outcome(agent.Value, restart: true, answer.Asked);
+    }
 
     /// <summary>Writes the line where it takes effect, then records that a person accepted it.</summary>
     /// <param name="project">The project open on this page, whose inclusion in this machine's registry holds the line.</param>

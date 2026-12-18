@@ -367,6 +367,38 @@ public sealed class AnAgentThatIsNotSetUpIsNotStartedTests : IDisposable
     }
 
     [Fact]
+    public async Task A_restart_asked_while_a_stop_waits_takes_its_place_and_is_not_said_to_leave_it_running()
+    {
+        Enrol();
+        await File.WriteAllTextAsync(File_, Right, Ct);
+        var catalogue = NodeCatalogue.ReadFrom(Registry);
+        var residents = Nobody();
+        _ = await StartAsync(residents, catalogue, null);
+        var said = new StringWriter();
+        Task EndAsync(bool restart) => NodeCommand.StopAsync(
+            new Wire.StopAgent { Agent = Billing.Value, Identity = _identity.ToString(), Restart = restart, Because = "asked" },
+            catalogue, "alpha", residents, said, Ct, null, Registry);
+
+        try
+        {
+            // Its turn is still running, so the stop waits for it.
+            await EndAsync(restart: false);
+            await File.WriteAllTextAsync(File_, Old, Ct);
+            await EndAsync(restart: true);
+
+            Assert.DoesNotContain("left running", said.ToString(), StringComparison.Ordinal);
+            Assert.Contains("a restart is what is done", said.ToString(), StringComparison.Ordinal);
+        }
+        finally
+        {
+            foreach (var resident in residents.Values)
+            {
+                await resident.DisposeAsync();
+            }
+        }
+    }
+
+    [Fact]
     public async Task A_file_caught_part_way_through_being_written_is_no_reason()
     {
         Break(SetupProblemKind.FileUnreadable);
@@ -408,6 +440,26 @@ public sealed class AnAgentThatIsNotSetUpIsNotStartedTests : IDisposable
     }
 
     [Fact]
+    public async Task A_repository_git_would_find_for_itself_is_not_read()
+    {
+        // The folder is a bare repository whose commit holds the old file, beside an empty .git that git passes over.
+        Break(SetupProblemKind.OldFormat);
+        Assert.True(await GitAsync("init", "-q"));
+        Assert.True(await GitAsync("add", LaunchConfiguration.FileName));
+        Assert.True(await GitAsync("commit", "-q", "-m", "old"));
+
+        foreach (var entry in new DirectoryInfo(Path.Combine(Checkout, ".git")).EnumerateFileSystemInfos().ToList())
+        {
+            var to = Path.Combine(Checkout, entry.Name);
+            (entry is DirectoryInfo folder ? () => folder.MoveTo(to) : (Action)(() => ((FileInfo)entry).MoveTo(to)))();
+        }
+
+        await File.WriteAllTextAsync(File_, Right, Ct);
+
+        Assert.False(await UncommittedMove.InAsync(Checkout, Ct));
+    }
+
+    [Fact]
     public async Task A_move_nobody_committed_is_noticed_and_a_committed_one_is_not()
     {
         Break(SetupProblemKind.OldFormat);
@@ -427,15 +479,20 @@ public sealed class AnAgentThatIsNotSetUpIsNotStartedTests : IDisposable
         await File.WriteAllTextAsync(File_, Right, Ct);
         Assert.True(await UncommittedMove.InAsync(Checkout, Ct));
 
-        // The agent writes this folder, and git would follow each of these out of it.
+        // Packed, and named by no loose file, it is still read.
+        Assert.True(await GitAsync("gc", "-q"));
+        Assert.True(await GitAsync("pack-refs", "--all"));
+        Assert.True(await UncommittedMove.InAsync(Checkout, Ct));
+
+        // The agent writes this folder, and nothing in it but its objects reaches git: one that read this configuration would stop.
         var git = Path.Combine(Checkout, ".git");
         var configuration = await File.ReadAllTextAsync(Path.Combine(git, "config"), Ct);
-        var borrowed = Path.Combine(git, "objects", "info", "alternates");
-
-        await File.WriteAllTextAsync(Path.Combine(git, "config"), configuration + "[Include]\n\tpath = elsewhere\n", Ct);
-        Assert.False(await UncommittedMove.InAsync(Checkout, Ct));
+        await File.WriteAllTextAsync(Path.Combine(git, "config"), "[this is not a configuration", Ct);
+        Assert.True(await UncommittedMove.InAsync(Checkout, Ct));
         await File.WriteAllTextAsync(Path.Combine(git, "config"), configuration, Ct);
 
+        // Borrowed objects are the one way its objects lead elsewhere that is a plain file.
+        var borrowed = Path.Combine(git, "objects", "info", "alternates");
         _ = Directory.CreateDirectory(Path.GetDirectoryName(borrowed)!);
         await File.WriteAllTextAsync(borrowed, Path.Combine(_root, "other") + "\n", Ct);
         Assert.False(await UncommittedMove.InAsync(Checkout, Ct));

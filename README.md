@@ -202,8 +202,8 @@ explains each one.
 ## Upgrading from an older build
 
 Older builds wrote the project and the agent's name into each repository's `.mcp.json`, under
-entries called `parley-<project>`. This build reads none of that. Until a repository is moved, its
-agent starts with no name and says what to run.
+entries called `parley-<project>`. This build reads none of that. Until a repository is moved, Parley
+does not start its agent, and says why and what to run; a session you open there yourself has no name.
 
 The install can do the move for you:
 

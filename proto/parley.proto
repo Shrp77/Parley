@@ -1116,9 +1116,10 @@ service Operators {
   // A person's stop or restart of an agent its node started (section 11.1). The node waits for the agent's current turn to
   // end, for no longer than its patience with a turn. Refused for an agent open outside Parley and for one whose machine has no node; changed is false when it is not
   // running. A stopped agent is started again by the next work for it, as any agent is: only a freeze or retirement keeps
-  // one from being started. Restart is refused for a frozen agent.
+  // one from being started. Restart is refused for a frozen agent, and waits a few seconds for the node to say whether the
+  // agent's checkout is set up: when it is not, changed is false and setup_problem says why it was not restarted.
   rpc Stop(StopRequest) returns (DidItReply);
-  rpc Restart(StopRequest) returns (DidItReply);
+  rpc Restart(StopRequest) returns (StartReply);
 
   // End a process left running by a node that is gone (section 11.1). Only for an agent whose process presented a launch
   // token no node now holds; never for one open in somebody's editor, which has no token, and never for a supervised one.
@@ -1344,7 +1345,7 @@ message StartRequest {
 
 message StartReply {
   bool changed = 1;                // a node was asked, and did not answer that the setup is wrong
-  SetupProblem setup_problem = 2;  // why it was not started, read again just now; absent otherwise
+  SetupProblem setup_problem = 2;  // why it was not started, or restarted, read again just now; absent otherwise
 }
 
 message StopRequest {
@@ -1426,6 +1427,10 @@ message RegistryRow {
 
   // Its last commit still holds a .mcp.json from before the Agents registry, so a checkout can undo its setup.
   bool uncommitted_move = 26;
+
+  // Its node has read the checkout since it joined and found it set up. False says only that nothing has been read yet, or that
+  // setup_problem says why not: a surface says a setup was put right on this alone.
+  bool setup_right = 27;
 }
 
 message BackgroundTaskRow {

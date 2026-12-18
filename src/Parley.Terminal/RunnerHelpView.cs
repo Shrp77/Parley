@@ -7,7 +7,7 @@ using Terminal.Gui.ViewBase;
 namespace Parley.Terminal;
 
 /// <summary>
-/// What to do when Claude cannot take turns on a machine, read-only (feature 049): the terminal's Sign in again.
+/// What to do when Claude cannot take turns on a machine, or an agent is not set up there, read-only (features 049 and 065).
 /// </summary>
 /// <remarks>
 /// <para>
