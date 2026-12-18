@@ -88,7 +88,7 @@ Read this before adding or changing a page, a box or a handler in the web consol
   brokers waits for that read when it is older, and the home page, which does not, asks for the region once loaded and every 30 seconds after. One project's read is
   given five seconds (`RunnerReading.ReadFor`), so a hung broker cannot hold every page. Its help is a `<details>` that a script lifts into a dialog, so it works with no script. A held-up card for
   such an agent links to the banner instead of offering *Start it*. *Start everything* is a page (`/StartHeld`), because
-  the held-up region is refreshed and holds no form; it plans with `StartEverything` and starts with `ActModel.StartAsync`.
+  the held-up region is refreshed and holds no form; it plans with `StartEverything` and starts with `StartEverything.PressAsync`, the press the terminal's Alt+h uses too.
 
 ## Somebody else's text
 

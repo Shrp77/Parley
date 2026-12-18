@@ -178,8 +178,8 @@ public static class StartEverything
     /// <summary>Said of an agent whose project left the list of projects between the plan and the press.</summary>
     public const string ProjectGone = "Nothing was asked: its project is no longer in this machine's list of projects.";
 
-    /// <summary>A person's Start of one agent, and what it came to: the one implementation, for Start it and for each agent
-    /// Start everything starts (FR-011).</summary>
+    /// <summary>A person's Start of one agent, and what it came to: for each agent Start everything starts (FR-011), and for
+    /// the web console's Start it on an agent's card.</summary>
     /// <param name="broker">The agent's project's broker.</param>
     /// <param name="agent">The agent, by its name there.</param>
     /// <param name="because">Why, as the surface says it.</param>
