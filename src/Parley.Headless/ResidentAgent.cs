@@ -107,7 +107,8 @@ public sealed class ResidentAgent : IAsyncDisposable
     private bool _outputEnded;
 
     // What the runner last said on its own account, both read and written only on the pump: the error on the turn's latest
-    // top-level assistant line, null once it goes on after one; and when the usage limit it was last refused under resets.
+    // top-level assistant line, null once it goes on after one; and when the usage limit it was last refused under resets, until
+    // a model answers.
     private string? _runnerError;
     private DateTimeOffset? _limitResets;
 

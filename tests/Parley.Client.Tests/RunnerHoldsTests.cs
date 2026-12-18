@@ -198,8 +198,9 @@ public sealed class RunnerHoldsTests
     [Fact]
     public async Task A_press_whose_project_has_left_the_list_says_nothing_was_asked_and_a_line_it_does_not_start_is_left_to_its_words()
     {
-        // Must fail against the terminal's press, which folded a project it could not find into the line's own words and
-        // said "website@devbox starts now" of an agent nothing was asked to start (lens 3 on 221e785f).
+        // Must fail against the press passing over a project it cannot find (PressAsync returning null there): the terminal
+        // then said the line's own words, "website@devbox starts now", of an agent nothing was asked to start (lens 3 on
+        // 221e785f).
         var owed = new[] { Edge("human-user@shop", "website@devbox", 1), Edge("human-user@shop", "billing@devbox", 2) };
         var plan = StartEverything.Plan(WorkNow.Stalled(
             [new WorkInput(

@@ -188,7 +188,7 @@ public sealed class RunnerProblemTests : IDisposable
     public async Task A_model_answering_ends_a_limits_reset_so_a_later_limit_without_one_is_not_held_to_it()
     {
         // Must fail against keeping the reset until the runner says the limit is no longer refused: a limit after the model
-        // had answered carried a reset twenty days old, and the agent was held to it (lens 2 on d38490c0).
+        // had answered carried the earlier limit's reset, twenty days off, and the agent was held to it (lens 2 on d38490c0).
         var resets = DateTimeOffset.FromUnixTimeSeconds(DateTimeOffset.UtcNow.AddDays(20).ToUnixTimeSeconds());
 
         var outcomes = await TakeAsync(
