@@ -194,8 +194,9 @@ each of the others.
   restarted, only those now working, and go after a short time (two minutes); in the terminal the line goes.
 - **FR-009**: Restart MUST stay available on every held agent and MUST work as today. Start it, which gives a running
   agent a turn, MUST NOT be offered to an agent whose own turn failed for a reason Claude cannot work, since the turn would stop the
-  same way: the
-  conversation's notice says why, and the held-up card offers the banner's act in its place.
+  same way: the conversation's notice says why, and the held-up card offers the banner's act in its place. The same holds for
+  every other act that gives a running agent a turn: the Inbox's *Ask to look now* is not drawn on its row, and
+  `parley agents start` names it, says why, and asks nothing.
 - **FR-010**: All Agents' Held-up work MUST show a Start everything that is held up card when any agent is held up.
   It lists each held-up agent with what one press does to it: starts now, waits for its reason (with that reason's
   act), stays frozen, or is left alone because no node here runs it (open outside Parley, or left running by a node that
