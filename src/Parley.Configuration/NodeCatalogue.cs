@@ -513,6 +513,22 @@ public sealed class NodeCatalogue
     public string? NameOf(AgentIdentity identity) =>
         _agents.TryGetValue(identity, out var entry) ? entry.Name : null;
 
+    /// <summary>What this machine calls the agent it holds at a folder, whose file may have lost its identity.</summary>
+    /// <param name="identity">The identity the folder's file gives, or the default when it gives none.</param>
+    /// <param name="folder">The folder.</param>
+    /// <returns>The name <c>parley repair</c> takes, or null when this machine holds no one agent there.</returns>
+    public string? NameAt(AgentIdentity identity, string folder)
+    {
+        var there = _agents
+            .Where(agent => (!identity.Known || agent.Key == identity)
+                && agent.Value.Problem is null
+                && LocalFolder.Same(agent.Value.Workspace, folder))
+            .Take(2)
+            .ToList();
+
+        return there is [var only] ? only.Value.Name : null;
+    }
+
     /// <summary>The projects one agent is in on this machine.</summary>
     /// <param name="identity">Which agent.</param>
     /// <returns>Each project and what this machine holds for the agent there. Empty when it is in none.</returns>

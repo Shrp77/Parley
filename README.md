@@ -183,6 +183,7 @@ parley enroll --forget <folder>                  remove it from the registry (on
 parley enroll <dir> [--into <project>]           find the repositories in a folder and pick some
        [--all | --none] [--describe]             (--describe shows what would change, and changes nothing)
 parley enroll --move [--apply]                   bring repositories set up by an older build up to date
+parley repair [<agent>...]                       put an agent's setup right when Parley refuses it; no name lists them
 parley up [--keep-trying]                        run this machine's agents for every project they are in
                                                  (--keep-trying waits for a broker or a readable registry)
 parley up --project <name> --broker <address>    run them for one project another machine's broker serves

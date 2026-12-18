@@ -816,7 +816,21 @@ public static class NodeCommand
                     // one checkout stays one process when a second project asks for it under another name; that
                     // project already knows its token, told at the launch (TellJoinedAsync) or on joining since
                     // (ReannounceAsync).
-                    DispatchTurn(existing, identity, residents, asker);
+                    if (EndingsAsked.TryGetValue(existing, out _)
+                        || !LaunchedWithoutParley.TryGetValue(existing, out _)
+                        || !StartsAdapter(catalogue.WorkspaceFor(identity)))
+                    {
+                        DispatchTurn(existing, identity, residents, asker);
+
+                        return;
+                    }
+
+                    // **Its client started no adapter, and its setup has been put right since** (feature 065). The client reads
+                    // the file once, so a turn would have no Parley tools however often it is given. Replaced once idle, and
+                    // the new process is given the turn. Never in place of an ending already asked, which is the person's.
+                    EndingsAsked.Add(existing, new EndingAsked(Ending.SetUp, asker));
+                    _ = Observed(EndWhenIdleAsync(identity, existing, Ending.SetUp, asker, residents));
+
                     return;
                 }
 
@@ -881,8 +895,11 @@ public static class NodeCommand
                 var launched = reporter is null
                     ? null
                     : await reporter.LaunchAsync(agent, launch, freshStart: true).ConfigureAwait(false);
+                var adapter = StartsAdapter(workspace);
                 var resident = Watched(
                     ResidentAgent.Start(agent, invocation, workspace, TimeProvider.System, launched), identity, residents, output);
+
+                NoteLaunch(resident, adapter);
                 residents[identity] = resident;
 
                 // Every project joined here that starts this checkout knows it as Parley's too (this one again, with
@@ -1744,6 +1761,14 @@ public static class NodeCommand
             "restarted, to see whether its runner can take turns again.",
             "a retry of its runner");
 
+        /// <summary>The node's replacement of an agent started without Parley, whose setup has been put right since.</summary>
+        public static readonly Ending SetUp = new(
+            "not restarted — this node is not running it.",
+            Restarts: true,
+            string.Empty,
+            "restarted, because it was started without Parley and its setup has been put right since.",
+            "its repaired setup");
+
         /// <summary>A freeze, which is nobody's word that the agent is stuck, so it waits for the turn however long it runs.</summary>
         public static readonly Ending Freeze = new(
             "not stopped for the freeze — this node is not running it.",
@@ -1810,6 +1835,20 @@ public static class NodeCommand
 
     private static readonly ConditionalWeakTable<
         ConcurrentDictionary<AgentIdentity, ResidentAgent>, Revival> Revivals = new();
+
+    /// <summary>The processes whose client read a setup that starts no adapter, so they have no Parley tools while they run.</summary>
+    private static readonly ConditionalWeakTable<ResidentAgent, object> LaunchedWithoutParley = new();
+
+    private static bool StartsAdapter(string? workspace) =>
+        LaunchConfiguration.TryRead(workspace, out var setup, out _) && setup.StartsAdapter;
+
+    private static void NoteLaunch(ResidentAgent resident, bool adapter)
+    {
+        if (!adapter)
+        {
+            LaunchedWithoutParley.Add(resident, resident.Name);
+        }
+    }
 
     private static Revival RevivalFor(ConcurrentDictionary<AgentIdentity, ResidentAgent> residents) =>
         Revivals.GetValue(residents, static table => new Revival(table));
@@ -2131,6 +2170,7 @@ public static class NodeCommand
                 ? null
                 : await reporter.LaunchAsync(agent, launch, freshStart: !ending.Restarts).ConfigureAwait(false);
             ResidentAgent restarted;
+            var adapter = StartsAdapter(catalogue.WorkspaceFor(identity));
 
             try
             {
@@ -2155,6 +2195,7 @@ public static class NodeCommand
                 return;
             }
 
+            NoteLaunch(restarted, adapter);
             residents[identity] = restarted;
 
             // As at a start, and after it is in the table, as there (lens 1 run 109): every project joined here that starts

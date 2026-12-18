@@ -142,7 +142,7 @@ tells you it skipped one that is not.
 
 **Silent damage to your files.** Project files are written atomically, preserve what they do not
 understand, and refuse to write when anything was left out of a read. This machine's Agents registry, and
-the `.mcp.json` and instructions files an enrolment or the move writes, are written whole beside the old file
+the `.mcp.json` and instructions files an enrolment, the move or a repair writes, are written whole beside the old file
 and renamed into place, while the writer holds a lock file beside the registry (`node.json.lock`) that is never
 renamed, so two writers at once never lose each other's change and a reader never sees half a file. Nothing is kept on a synced cloud
 folder, a network drive or a virtual file system (a FUSE mount such as rclone or sshfs on Linux and macOS; on Windows, any drive that is not a

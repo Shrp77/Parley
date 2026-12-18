@@ -512,7 +512,7 @@ public static class EnrollmentPlan
     /// is not left as it is: calling it correct left an agent that starts with no name (<see cref="RefusedSettings"/>).
     /// </para>
     /// </remarks>
-    private static bool RunsOnlyTheAdapter(JsonNode? entry) =>
+    internal static bool RunsOnlyTheAdapter(JsonNode? entry) =>
         StartsTheAdapter(entry, out var env)
         && (env is null
             || env.All(variable => LaunchConfiguration.IsResponder(variable.Key)

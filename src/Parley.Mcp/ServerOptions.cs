@@ -74,19 +74,6 @@ public sealed record ServerOptions(
     /// </remarks>
     public const string DefaultResponder = "unknown-model";
 
-    /// <summary>
-    /// The variables that choose which registry is read or which machine this is, refused when the checkout's own entry
-    /// sets them.
-    /// </summary>
-    /// <remarks>
-    /// Each is a legitimate setting for a test rig or a second account, which is why the adapter reads them from its
-    /// environment. Set by an entry in a checked-in file, each would let a commit choose the registry that names this
-    /// agent, or the machine half of its name, which SPEC.md §4.1.2 forbids. Only the file says what the entry set
-    /// (<see cref="LaunchConfiguration.EntrySets"/>), so that is where they are refused.
-    /// </remarks>
-    private static readonly string[] ChosenByTheMachine =
-        [NodeCatalogue.PathVariable, ProjectManifest.PathVariable, MachineName.Variable];
-
     /// <summary>Said after every reason a session has no name, so nobody restarts one to no purpose.</summary>
     private const string PicksItUp =
         "This session takes its name within a minute of the registry giving it one, with no restart.";
@@ -175,12 +162,17 @@ public sealed record ServerOptions(
                 Again = again,
             };
 
+        string? Held(AgentIdentity identity, string at) =>
+            NodeCatalogue.TryReadFrom(registry, out var held, out _) ? held.NameAt(identity, at) : null;
+
         if (LaunchConfiguration.Find(startFolder) is not { } folder)
         {
             return Unnamed(
                 null, default,
-                $"No {LaunchConfiguration.FileName} was found for {startFolder}, so this is not a checkout enrolled with " +
-                "Parley. A person enrols it with 'parley enroll <folder>'.");
+                $"No {LaunchConfiguration.FileName} was found for {startFolder}, so " +
+                (Held(default, startFolder) is { } lost
+                    ? $"Parley cannot tell which agent this is. A person runs 'parley repair {lost}', which writes it again."
+                    : "this is not a checkout enrolled with Parley. A person enrols it with 'parley enroll <folder>'."));
         }
 
         var file = Path.Combine(folder, LaunchConfiguration.FileName);
@@ -197,18 +189,25 @@ public sealed record ServerOptions(
         {
             // Before the entry's variables are looked at: a file from before the registry set them in its entries, and it
             // needs the move whatever they were.
+            // An agent this machine already holds needs only its file put right, by a name the person knows (feature 065).
+            var known = Held(configuration.Identity, folder);
+
             return Unnamed(
                 folder, configuration.Identity,
                 $"This repository's {LaunchConfiguration.FileName} is from before the Agents registry: its entries name " +
-                "projects, which this version does not obey. Run 'parley enroll --move'. It moves them into this " +
-                $"machine's registry and leaves the file holding one '{LaunchConfiguration.EntryKey}' entry and this " +
-                "checkout's identity.");
+                "projects, which this version does not obey. " +
+                (known is not null
+                    ? $"This machine still has the agent enrolled, so a person runs 'parley repair {known}', which puts the " +
+                      "file right and starts it."
+                    : "Run 'parley enroll --move'. It moves them into this " +
+                      $"machine's registry and leaves the file holding one '{LaunchConfiguration.EntryKey}' entry and this " +
+                      "checkout's identity."));
         }
 
         // Kept as a refusal to start (the owner, 2026-12-01): the entry is a checked-in file, and what it set is already in
         // this process's environment, so nothing read from here on could be trusted to be this machine's.
         // In any case: Windows reads `parley_node_config` as PARLEY_NODE_CONFIG (LaunchConfiguration.IsParleyVariable).
-        if (configuration.EntrySets.FirstOrDefault(set => ChosenByTheMachine.Contains(set, StringComparer.OrdinalIgnoreCase)) is { } chosen)
+        if (configuration.EntrySets.FirstOrDefault(set => LaunchConfiguration.ChosenByTheMachine.Contains(set, StringComparer.OrdinalIgnoreCase)) is { } chosen)
         {
             throw new InvalidOperationException(
                 $"Parley cannot start: the '{LaunchConfiguration.EntryKey}' entry in {file} sets {chosen}, which " +
@@ -231,7 +230,11 @@ public sealed record ServerOptions(
                 folder, configuration.Identity,
                 $"The '{LaunchConfiguration.EntryKey}' entry in {file} sets {set}, and Parley obeys no setting in that " +
                 $"entry but {LaunchConfiguration.ResponderVariable}: this agent's name, projects and brokers are this " +
-                $"machine's, in its Agents registry. A person removes {set} from the entry. A project reached through a " +
+                $"machine's, in its Agents registry. " +
+                (Held(configuration.Identity, folder) is { } refused
+                    ? $"A person runs 'parley repair {refused}', which takes it out. "
+                    : $"A person removes {set} from the entry. ") +
+                $"A project reached through a " +
                 $"tunnel is added by address with 'parley enroll {folder} --into <project> --broker <address>'.");
         }
 
@@ -239,8 +242,10 @@ public sealed record ServerOptions(
         {
             return Unnamed(
                 folder, default,
-                $"{file} holds no {LaunchConfiguration.IdentityMember}, so this checkout is not enrolled. A person enrols " +
-                $"it with 'parley enroll {folder}'.");
+                $"{file} holds no {LaunchConfiguration.IdentityMember}, so " +
+                (Held(default, folder) is { } lost
+                    ? $"Parley cannot tell which agent this is. A person runs 'parley repair {lost}', which puts it back."
+                    : $"this checkout is not enrolled. A person enrols it with 'parley enroll {folder}'."));
         }
 
         var identity = configuration.Identity;

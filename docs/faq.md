@@ -137,6 +137,15 @@ projects it is in is kept on the machine, in its Agents registry. Either project
 unattended, and two asking at once still start one process, so there are never two models editing
 one checkout. Its tools take a `project` to say which one an action is for.
 
+## An agent starts but never answers. What do I do?
+
+Run `parley repair`. It lists the agents on this machine and marks any whose setup Parley refuses.
+Type its number, and Parley puts the setup right and starts the agent. If you know the name, type
+`parley repair billing`. If the agent's project keeps `.mcp.json` in git, commit that file
+afterwards, or the old one can come back.
+
+If the list says `ok` beside it, its setup is not the reason. Run `parley agents` to see what it is doing.
+
 ## I upgraded and my agents are not enrolled any more. What do I do?
 
 Older builds kept the projects in each repository's `.mcp.json`, in entries such as `parley-acme`.

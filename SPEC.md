@@ -507,7 +507,9 @@ put only where nothing is, so two writers creating one never both succeed.
 
 **The registry is the only source of inclusions.** Nothing in a repository, and no environment variable set by
 a server entry, can add one, remove one or change where one connects. A `.mcp.json` whose entries name a project
-is not obeyed: the adapter attaches nothing and its tools say what a person runs. An unreadable registry is one
+is not obeyed: the adapter attaches nothing and its tools say what a person runs. Where this machine already holds that
+identity at that folder, a person puts the file right by the agent's name (`parley repair`): the registry is the truth and
+is not written, a project only the file names is left out, and the entry comes back holding only what enrolment writes. An unreadable registry is one
 rule for every node. A node a person starts without `--keep-trying` stops at the start, saying which file and why.
 One that keeps trying, or runs with nobody watching (a broker's hosted node, each project's loop in the machine's
 node, the logon entry), never ends for it: it says once which file and why, offers nothing while the file is

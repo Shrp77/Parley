@@ -189,7 +189,8 @@ public sealed class ProbeTwoTests
         // words, which every writer in Parley.Setup says too, so a writer never reads as empty what the reader refuses (PR
         // #122, review round 9). `OnlyAt` is the registry as a node joining a project at one address sees it, only the
         // inclusions there that record that address, and `ElsewhereIn` names the agents it leaves out because theirs records
-        // another (`parley up --project --broker`; PR #122, review round 3).
+        // another (`parley up --project --broker`; PR #122, review round 3). `NameAt` is who is enrolled at a folder whose file
+        // may have lost its identity, so a refusal names the agent `parley repair` takes (feature 065).
         Assert.Equal(
             [
                 "AgentsNotAnObject",
@@ -202,6 +203,7 @@ public sealed class ProbeTwoTests
                 "Included",
                 "Machine",
                 "MisspelledAgents",
+                "NameAt",
                 "NameOf",
                 "NamesIn",
                 "OnlyAt",

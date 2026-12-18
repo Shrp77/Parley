@@ -110,12 +110,29 @@ public sealed record LaunchConfiguration
         }
     }
 
-    private LaunchConfiguration(AgentIdentity identity, bool isOld, IReadOnlyList<string> entrySets)
+    /// <summary>The variables that choose a machine's registry, root and name, refused when the checkout's own entry sets them.</summary>
+    /// <remarks>
+    /// Each is a legitimate setting for a test rig or a second account, which is why the adapter reads them from its
+    /// environment. Set by an entry in a checked-in file, each would let a commit choose the registry that names this
+    /// agent, or the machine half of its name, which SPEC.md §4.1.2 forbids. So the adapter will not start from one.
+    /// </remarks>
+    public static IReadOnlyList<string> ChosenByTheMachine { get; } =
+        [NodeCatalogue.PathVariable, ProjectManifest.PathVariable, MachineName.Variable];
+
+    private LaunchConfiguration(AgentIdentity identity, bool isOld, IReadOnlyList<string> entrySets, bool hasEntry)
     {
+        StartsAdapter = isOld || (hasEntry && !entrySets.Any(set => ChosenByTheMachine.Contains(set, StringComparer.OrdinalIgnoreCase)));
         Identity = identity;
         IsOld = isOld;
         EntrySets = entrySets;
     }
+
+    /// <summary>Whether a client that reads this file is left with a Parley adapter running, with or without a name.</summary>
+    /// <remarks>
+    /// An adapter running with no name reads its setup again and takes its name. A client that started none never will, since
+    /// it reads this file once, so only a new process helps.
+    /// </remarks>
+    public bool StartsAdapter { get; }
 
     /// <summary>Which agent this repository is, or the default when it says nothing.</summary>
     public AgentIdentity Identity { get; }
@@ -194,7 +211,7 @@ public sealed record LaunchConfiguration
     private const string VariablePrefix = "PARLEY_";
 
     /// <summary>Nothing: a folder with no launch configuration, which is most folders.</summary>
-    public static LaunchConfiguration None { get; } = new(default, false, []);
+    public static LaunchConfiguration None { get; } = new(default, false, [], hasEntry: false);
 
     /// <summary>Reads what a workspace declares.</summary>
     /// <param name="workspace">The repository's directory.</param>
@@ -262,7 +279,14 @@ public sealed record LaunchConfiguration
                     ? read
                     : default;
 
-            configuration = new LaunchConfiguration(identity, Old(root), EntryVariables(root));
+            configuration = new LaunchConfiguration(
+                identity,
+                Old(root),
+                EntryVariables(root),
+                root.TryGetProperty("mcpServers", out var servers)
+                    && servers.ValueKind == JsonValueKind.Object
+                    && servers.TryGetProperty(EntryKey, out var entry)
+                    && entry.ValueKind == JsonValueKind.Object);
 
             return true;
         }
