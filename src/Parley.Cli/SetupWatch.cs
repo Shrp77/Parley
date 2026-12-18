@@ -135,6 +135,18 @@ internal sealed class SetupWatch(
                 }
 
                 var undoes = await uncommitted(folder, CancellationToken.None).ConfigureAwait(false);
+
+                // The note is for a setup that works, and telling it, or that it has gone, says the setup was read: so it is,
+                // by the whole rule, and twice before it is called wrong.
+                var wrong = undoes || Notes(identity) ? Read(identity, registry, folder) : null;
+
+                if (wrong is not null)
+                {
+                    await Task.Delay(ReadAgain, clock).ConfigureAwait(false);
+                    wrong = Read(identity, registry, folder);
+                }
+
+                undoes &= wrong is null;
                 SetupStanding changed;
 
                 lock (_lock)
@@ -157,12 +169,13 @@ internal sealed class SetupWatch(
                         _ = _noted.Remove(identity);
                     }
 
-                    // Nothing was read of the setup itself here, so what is held of it is said as it was, at this number.
-                    var problem = _held.TryGetValue(identity, out var held) ? held.Problem : null;
+                    // What is held is said as it was, at this number, and looked at again on its own time (LookAgainAsync).
+                    var problem = _held.TryGetValue(identity, out var held) ? held.Problem : wrong;
 
-                    if (held is not null)
+                    if (problem is not null)
                     {
-                        _held[identity] = held with { Sequence = sequence };
+                        _held[identity] = new Held(registry, folder, problem, sequence);
+                        Run();
                     }
 
                     changed = new SetupStanding(problem, sequence, Starting: false, undoes);
@@ -264,6 +277,14 @@ internal sealed class SetupWatch(
         lock (_lock)
         {
             return _held.TryGetValue(identity, out var held) && held.Problem.Kind == kind;
+        }
+    }
+
+    private bool Notes(AgentIdentity identity)
+    {
+        lock (_lock)
+        {
+            return _noted.ContainsKey(identity);
         }
     }
 

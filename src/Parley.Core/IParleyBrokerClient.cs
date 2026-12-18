@@ -354,8 +354,8 @@ public interface IParleyBrokerClient
     /// <param name="agent">The agent.</param>
     /// <param name="because">Why, for whoever reads the node's log.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
-    /// <returns>Whether its node was asked, not when nothing is running under the name, which is a start's to fix; or why its
-    /// setup stopped it.</returns>
+    /// <returns>Whether its node was asked, which it is not when nothing runs under the name (a start's to fix), and why its
+    /// setup stopped it, when that did.</returns>
     /// <remarks>
     /// The new process reads its launch configuration afresh. Refused where <see cref="StopAsync"/> is.
     /// </remarks>

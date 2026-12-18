@@ -2709,7 +2709,7 @@ internal sealed partial class Shell : Window
         Queue(async token =>
         {
             Said = await Adding.StartAsync(
-                (asked, agent, t) => AskToStartAsync(asked, agent, "a person started it from the room", t),
+                (asked, agent, t) => StartAnswerAsync(asked, agent, "a person started it from the room", t),
                 RegisteredIn,
                 role,
                 project,
@@ -2746,9 +2746,12 @@ internal sealed partial class Shell : Window
 
         Queue(async token =>
         {
-            var started = await AskToStartAsync(project, agent, "a person started it from its row", token).ConfigureAwait(false);
+            var started = await StartAnswerAsync(project, agent, "a person started it from its row", token).ConfigureAwait(false);
 
-            Said = started.Problem ?? $"Asked {agent.Value}'s machine to start it.";
+            // Its row is in the list, where the steps open; nowhere else is that sure.
+            Said = started.Value?.Setup is { } setup
+                ? $"{SetupHolds.NotStarted(agent, setup)} No turn was used. {SetupHolds.Act} (Alt+{AgentsRegion.SignInKey}), in the Agents list."
+                : started.Problem ?? $"Asked {agent.Value}'s machine to start it.";
 
             await SelectAsync(project, token).ConfigureAwait(false);
         });
@@ -2756,7 +2759,7 @@ internal sealed partial class Shell : Window
         return Settled;
     }
 
-    /// <summary>Asks a project's broker to start an agent, for every place the terminal does.</summary>
+    /// <summary>Asks a project's broker to start an agent, for a place that needs only whether it was asked.</summary>
     /// <param name="project">The project asked.</param>
     /// <param name="agent">The agent, by its name there.</param>
     /// <param name="because">Who asked, for the record.</param>
@@ -2766,16 +2769,15 @@ internal sealed partial class Shell : Window
     private async Task<ProjectRead<bool>> AskToStartAsync(
         ProjectSettings project, AgentName agent, string because, CancellationToken cancellationToken)
     {
-        var answer = await BrokerDirectory.ReadAsync(async () =>
-            await new BrokerClient(_directory.ClientFor(project)).StartAsync(agent, because, cancellationToken).ConfigureAwait(false))
-            .ConfigureAwait(false);
+        var answer = await StartAnswerAsync(project, agent, because, cancellationToken).ConfigureAwait(false);
 
-        return answer.Value is not { } said ? ProjectRead<bool>.Unreachable(answer.Problem ?? string.Empty)
-            : said.Setup is { } setup
-                ? ProjectRead<bool>.Unreachable(
-                    $"{SetupHolds.NotStarted(agent, setup)} No turn was used. {SetupHolds.Act} (Alt+{AgentsRegion.SignInKey}), in the Agents list.")
-            : ProjectRead<bool>.Read(said.Asked);
+        return Starting.Read(agent, answer);
     }
+
+    private Task<ProjectRead<StartAnswer>> StartAnswerAsync(
+        ProjectSettings project, AgentName agent, string because, CancellationToken cancellationToken) =>
+        BrokerDirectory.ReadAsync(() =>
+            new BrokerClient(_directory.ClientFor(project)).StartAsync(agent, because, cancellationToken));
 
     /// <summary>Asks this agent's node to stop it, or restart it, from its row, once the person has read what it costs.</summary>
     /// <param name="restart">Whether to start it again.</param>
@@ -3666,7 +3668,7 @@ internal sealed partial class Shell : Window
                 // **The project is a parameter rather than the one on screen**, because the start
                 // does not always go to it: a repository another project already starts unattended
                 // is started through that one, which is the only node that names it.
-                (asked, agent, token) => AskToStartAsync(asked, agent, "it was just added", token),
+                (asked, agent, token) => StartAnswerAsync(asked, agent, "it was just added", token),
                 RegisteredIn,
                 Queue,
                 async said =>

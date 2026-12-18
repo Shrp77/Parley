@@ -218,7 +218,7 @@ internal static class Adding
         IApplication app,
         ProjectSettings project,
         Catalogue catalogue,
-        Func<ProjectSettings, AgentName, CancellationToken, Task<ProjectRead<bool>>>? start,
+        Func<ProjectSettings, AgentName, CancellationToken, Task<ProjectRead<StartAnswer>>>? start,
         Func<ProjectSettings, AgentName, CancellationToken, Task<ProjectRead<bool>>>? registered,
         Action<Func<CancellationToken, Task>> queue,
         Func<string, Task> done,
@@ -435,7 +435,7 @@ internal static class Adding
         IApplication app,
         ProjectSettings project,
         Catalogue catalogue,
-        Func<ProjectSettings, AgentName, CancellationToken, Task<ProjectRead<bool>>>? start,
+        Func<ProjectSettings, AgentName, CancellationToken, Task<ProjectRead<StartAnswer>>>? start,
         Func<ProjectSettings, AgentName, CancellationToken, Task<ProjectRead<bool>>>? registered,
         Action<Func<CancellationToken, Task>> queue,
         Func<string, Task> done,
@@ -468,7 +468,7 @@ internal static class Adding
         ProjectSettings project,
         Catalogue catalogue,
         string workspace,
-        Func<ProjectSettings, AgentName, CancellationToken, Task<ProjectRead<bool>>>? start,
+        Func<ProjectSettings, AgentName, CancellationToken, Task<ProjectRead<StartAnswer>>>? start,
         Func<ProjectSettings, AgentName, CancellationToken, Task<ProjectRead<bool>>>? registered,
         Action<Func<CancellationToken, Task>> queue,
         Func<string, Task> done,
@@ -515,7 +515,7 @@ internal static class Adding
         ProjectSettings project,
         Catalogue catalogue,
         IReadOnlyList<string> values,
-        Func<ProjectSettings, AgentName, CancellationToken, Task<ProjectRead<bool>>>? start,
+        Func<ProjectSettings, AgentName, CancellationToken, Task<ProjectRead<StartAnswer>>>? start,
         Func<ProjectSettings, AgentName, CancellationToken, Task<ProjectRead<bool>>>? registered,
         Action<Func<CancellationToken, Task>> queue,
         Func<string, Task> done,
@@ -576,7 +576,7 @@ internal static class Adding
     /// </para>
     /// </remarks>
     internal static async Task<string> StartAsync(
-        Func<ProjectSettings, AgentName, CancellationToken, Task<ProjectRead<bool>>>? start,
+        Func<ProjectSettings, AgentName, CancellationToken, Task<ProjectRead<StartAnswer>>>? start,
         Func<ProjectSettings, AgentName, CancellationToken, Task<ProjectRead<bool>>>? registered,
         string role,
         ProjectSettings project,
@@ -590,9 +590,16 @@ internal static class Adding
         // **Asked, and then looked at.** A node reports that it launched something; whether the adapter
         // attached and registered is a question only the registry answers, so the screen claims the
         // agent can be addressed only once the registry holds it, under the project and role it was added as.
+        var notSetUp = false;
         var was = await Starting.OnceAsync(
             agent,
-            (who, token) => start(project, who, token),
+            async (who, token) =>
+            {
+                var answer = await start(project, who, token).ConfigureAwait(false);
+                notSetUp = answer.Value?.Setup is not null;
+
+                return Starting.Read(who, answer);
+            },
             registered is null
                 ? (_, _) => Task.FromResult(ProjectRead<bool>.Unreachable(Unchecked))
                 : (_, token) => registered(project, agent, token),
@@ -607,6 +614,8 @@ internal static class Adding
         // agent can be addressed; started and not seen, which says exactly that and no more.
         return was switch
         {
+            // Neither opening its repository nor starting it again helps until that is put right.
+            { Launched: false } when notSetUp => $"{Safe.Text(was.Says)} {Later}",
             { Launched: false } => $"{Safe.Text(was.Says)} {NotStarted}",
             { Registered: true } =>
                 $"Started {through} and it registered. It can be asked and told now.",
@@ -656,7 +665,7 @@ internal static class Adding
         string workspace,
         string role,
         string owns,
-        Func<ProjectSettings, AgentName, CancellationToken, Task<ProjectRead<bool>>>? start,
+        Func<ProjectSettings, AgentName, CancellationToken, Task<ProjectRead<StartAnswer>>>? start,
         Func<ProjectSettings, AgentName, CancellationToken, Task<ProjectRead<bool>>>? registered,
         CancellationToken cancellationToken,
         Func<string, Task> done,

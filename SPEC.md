@@ -4593,9 +4593,9 @@ agent it reads the agent's folder as the adapter would, by the same rule:
   surface says a setup was put right on that alone: a node that has only just joined has read nothing. A purge clears it, and a kind the broker does not know is ignored.
 - **The node also says when the checkout's last commit still holds an old `.mcp.json`** while the file on disk is right, since a checkout would bring
   the old one back. It is a note on the agent's page, never a banner: nothing is wrong yet. It is looked at apart from any turn, at most
-  once a minute. A folder with no commit or no `git` has no note, and neither does a linked worktree, or a repository with a
-  link or borrowed objects among its objects. The agent writes that folder, so the node reads which commit it is on itself, and git is given
-  that repository's objects and nothing else of it.
+  once a minute. A folder with no commit has no note, and neither does a linked worktree, or a repository that keeps that commit
+  anywhere but in its own loose objects and packs. The agent writes that folder, and git, run there, follows whatever it finds, so the node
+  reads the commit itself and never runs git on it.
 - **Each surface says the reason where the person looks**, in the words and places a runner's is said: a banner a machine and
   reason, the held-up state after a freeze, the agents list, the graph and the conversation. With it goes the one thing to do,
   a command where one helps (`parley repair`, §4.1.2), in place of *Start it*, which can't help. *Start* on the agent's own page, its

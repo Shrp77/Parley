@@ -30,8 +30,9 @@
   conversation there, and `Alt+h` starts everything held up on the agents pane.
 - A missing `parley` entry in `.mcp.json` is no reason: the adapter may be configured for the person, and takes its name.
 - Enrolment waits longer for a start than the broker waits for the node's reading, or it would call a start it made refused.
-- A person's Restart of a working agent whose file has gone wrong is refused with the reason, and the agent goes on working.
+- A person's Restart of a working agent whose file has gone wrong is not made, and is answered with the reason. The agent goes on
+  working, unless a stop was already waiting for its turn to end.
 - An agent held when its node loses its broker is asked to start again at the next join, since nobody heard the file put right.
-- Git is given a repository's objects and nothing else of it for the uncommitted-move note, since the agent writes that folder and
-  git follows what it finds there. A linked worktree has no note.
+- The node reads the last commit's `.mcp.json` itself for the uncommitted-move note and never runs git: the agent writes that
+  folder, and git follows what it finds there. A linked worktree has no note.
 - `parley enroll .` is what a person whose folder moved is told to run, so `enroll` takes a folder relative to the current one.

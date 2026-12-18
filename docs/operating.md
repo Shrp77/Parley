@@ -501,8 +501,9 @@ out of date on devbox.*
 - *Start* on such an agent reads the file again at once, and tells you the reason if it is still wrong.
 - If the agent's page says its new `.mcp.json` **is not committed**, the agent works now, but git still holds the old
   file. Commit the new one when you can, or a checkout can bring the old one back.
-- An agent that is already running is not held up by this. It read the file when it started. *Restart* leaves it running and
-  tells you why, because the new session couldn't work. Put the file right, then restart it.
+- An agent that is already running is not held up by this. It read the file when it started. *Restart* tells you
+  why it was not restarted, because the new session couldn't work. It goes on working, unless you had already asked it to
+  stop. Put the file right, then restart it.
 
 **When Claude cannot work on a machine, every page says so.** Claude Code may be signed out on a
 machine, out of credit, or at its usage limit. Then no agent there can take a turn, and Parley

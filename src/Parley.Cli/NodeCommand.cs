@@ -806,8 +806,9 @@ public static class NodeCommand
             var replacing = false;
             _ = residents.TryGetValue(identity, out var existing);
 
-            // **Read before anything is spent on it** (feature 065). One being stopped is read when it is started again.
-            var wrong = existing is { IsAlive: true, IsStopping: true }
+            // **Read before anything is spent on it** (feature 065). One being stopped is read when it is started again, and one
+            // that works took its name before the file changed, so it is given its turn whatever the file says now.
+            var wrong = existing is { IsAlive: true } && (existing.IsStopping || !LaunchedWithoutParley.TryGetValue(existing, out _))
                 ? null
                 : await WrongAsync(identity, asker, residents, mayRetire: existing?.IsAlive != true).ConfigureAwait(false);
 
@@ -972,7 +973,7 @@ public static class NodeCommand
     /// <param name="workspace">Its catalogued workspace, which does not exist.</param>
     /// <param name="output">Where to report.</param>
     /// <param name="reporter">The broker's ear, or null when there is none.</param>
-    /// <returns>A task that completes when it is said.</returns>
+    /// <returns>Whether the broker was asked to retire it; false when nothing was concluded.</returns>
     private static async Task<bool> WorkspaceGoneAsync(AgentName agent, string workspace, TextWriter output, TurnReporter? reporter)
     {
         string full;

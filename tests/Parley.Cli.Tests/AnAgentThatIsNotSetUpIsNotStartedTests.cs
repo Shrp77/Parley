@@ -411,6 +411,46 @@ public sealed class AnAgentThatIsNotSetUpIsNotStartedTests : IDisposable
     }
 
     [Fact]
+    public async Task A_commit_that_can_undo_a_setup_says_nothing_of_one_that_is_wrong_already()
+    {
+        Break(SetupProblemKind.RefusedSetting);
+        var told = new List<SetupStanding>();
+        var watch = new SetupWatch(
+            TimeProvider.System, (_, standing) => { told.Add(standing); return Task.CompletedTask; }, () => false, (_, _) => Task.FromResult(true));
+
+        // Read wrong, so neither the note nor that the setup is right is said of it.
+        await watch.LookAtCommitsAsync(Registry, [(_identity, Checkout)]);
+        Assert.Empty(told);
+        Assert.Null(watch.Standing(_identity));
+    }
+
+    [Fact]
+    public async Task One_that_works_is_given_its_turn_whatever_its_file_says_now()
+    {
+        Enrol();
+        await File.WriteAllTextAsync(File_, Right, Ct);
+        var catalogue = NodeCatalogue.ReadFrom(Registry);
+        var residents = Nobody();
+        _ = await StartAsync(residents, catalogue, null);
+        var working = Assert.Single(residents).Value;
+
+        try
+        {
+            // Asked for by a project it is not attached in, which is how a live process is asked to start.
+            await File.WriteAllTextAsync(File_, Old, Ct);
+            var said = await StartAsync(residents, catalogue, null);
+
+            Assert.DoesNotContain("out of date", said, StringComparison.Ordinal);
+            Assert.Same(working, Assert.Single(residents).Value);
+            Assert.True(working.IsAlive);
+        }
+        finally
+        {
+            await working.DisposeAsync();
+        }
+    }
+
+    [Fact]
     public async Task Two_agents_in_one_folder_are_told_apart()
     {
         Break(SetupProblemKind.NotEnrolled);
@@ -437,6 +477,35 @@ public sealed class AnAgentThatIsNotSetUpIsNotStartedTests : IDisposable
         await git.WaitForExitAsync(Ct);
 
         return git.ExitCode == 0;
+    }
+
+    [Fact]
+    public async Task A_committed_file_is_read_as_git_would_print_it_loose_and_packed_as_deltas()
+    {
+        Assert.True(await GitAsync("init", "-q"));
+        var file = Path.Combine(Checkout, "long.txt");
+        var lines = Enumerable.Range(0, 3000).Select(n => $"line {n} of a file long enough to be kept as a change from another").ToList();
+
+        for (var version = 0; version < 6; version++)
+        {
+            lines[version * 400] = $"changed in {version}";
+            await File.WriteAllTextAsync(file, string.Join('\n', lines), Ct);
+            Assert.True(await GitAsync("add", "long.txt"));
+            Assert.True(await GitAsync("commit", "-q", "-m", $"v{version}"));
+        }
+
+        var git = Path.Combine(Checkout, ".git");
+        var head = await File.ReadAllTextAsync(Path.Combine(git, (await File.ReadAllTextAsync(Path.Combine(git, "HEAD"), Ct))[5..].Trim()), Ct);
+        Assert.Equal(string.Join('\n', lines), CommittedFile.Read(Checkout, "long.txt", Ct));
+
+        // Both ways a delta names what it is of: by its place in the pack, and by its name.
+        foreach (var by in new[] { "true", "false" })
+        {
+            Assert.True(await GitAsync("-c", $"repack.useDeltaBaseOffset={by}", "repack", "-a", "-d", "-f", "-q"));
+            Assert.Empty(Directory.GetDirectories(Path.Combine(git, "objects"), "??"));
+            Assert.Equal(string.Join('\n', lines), CommittedFile.Read(Checkout, "long.txt", Ct));
+            Assert.Null(CommittedFile.ReadAt(git, head.Trim(), "nothere.txt", Ct));
+        }
     }
 
     [Fact]
@@ -484,19 +553,22 @@ public sealed class AnAgentThatIsNotSetUpIsNotStartedTests : IDisposable
         Assert.True(await GitAsync("pack-refs", "--all"));
         Assert.True(await UncommittedMove.InAsync(Checkout, Ct));
 
-        // The agent writes this folder, and nothing in it but its objects reaches git: one that read this configuration would stop.
+        // The agent writes this folder, and git is never run in it: one that read this configuration would stop.
         var git = Path.Combine(Checkout, ".git");
         var configuration = await File.ReadAllTextAsync(Path.Combine(git, "config"), Ct);
         await File.WriteAllTextAsync(Path.Combine(git, "config"), "[this is not a configuration", Ct);
         Assert.True(await UncommittedMove.InAsync(Checkout, Ct));
         await File.WriteAllTextAsync(Path.Combine(git, "config"), configuration, Ct);
 
-        // Borrowed objects are the one way its objects lead elsewhere that is a plain file.
-        var borrowed = Path.Combine(git, "objects", "info", "alternates");
-        _ = Directory.CreateDirectory(Path.GetDirectoryName(borrowed)!);
-        await File.WriteAllTextAsync(borrowed, Path.Combine(_root, "other") + "\n", Ct);
+        // Objects this repository only borrows are not looked for where it says they are.
+        var objects = Path.Combine(git, "objects");
+        var elsewhere = Path.Combine(_root, "elsewhere");
+        Directory.Move(objects, elsewhere);
+        _ = Directory.CreateDirectory(Path.Combine(objects, "info"));
+        await File.WriteAllTextAsync(Path.Combine(objects, "info", "alternates"), elsewhere.Replace('\\', '/') + "\n", Ct);
         Assert.False(await UncommittedMove.InAsync(Checkout, Ct));
-        File.Delete(borrowed);
+        Directory.Delete(objects, recursive: true);
+        Directory.Move(elsewhere, objects);
         Assert.True(await UncommittedMove.InAsync(Checkout, Ct));
 
         Assert.True(await GitAsync("commit", "-q", "-a", "-m", "moved"));

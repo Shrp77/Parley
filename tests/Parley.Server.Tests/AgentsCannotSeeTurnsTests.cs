@@ -31,7 +31,7 @@ public sealed class AgentsCannotSeeTurnsTests
     // "setup_problem" and "uncommitted" since 065 said what is wrong with its checkout.
     private static readonly string[] Forbidden =
         ["turn", "permission_denial", "permission_refus", "background", "working", "busy", "running_task", "task_kind", "runner_problem",
-            "setup_problem", "uncommitted"];
+            "setup_problem", "setup_right", "uncommitted"];
 
     [Fact]
     public void No_reply_the_Agents_service_gives_mentions_a_turn()

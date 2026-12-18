@@ -32,6 +32,23 @@ public sealed class LocalOpenWalkGuardsTests : IDisposable
     }
 
     [Fact]
+    public void A_folders_names_are_all_given_however_many_and_none_where_there_is_no_folder()
+    {
+        // More than one answer from Windows holds.
+        var names = Enumerable.Range(0, 1500).Select(n => $"a-name-long-enough-to-fill-what-one-answer-holds-{n:0000}.txt").ToList();
+
+        foreach (var name in names)
+        {
+            File.WriteAllText(Path.Combine(_root, name), string.Empty);
+        }
+
+        Assert.Equal(names, LocalOpen.Names(_root).Order(StringComparer.Ordinal));
+        Assert.Empty(LocalOpen.Names(Path.Combine(_root, "nothere")));
+        Assert.Empty(LocalOpen.Names(Path.Combine(_root, names[0])));
+        Assert.Empty(LocalOpen.Names(Directory.CreateDirectory(Path.Combine(_root, "empty")).FullName));
+    }
+
+    [Fact]
     public void A_file_is_no_folder_and_a_name_under_a_file_is_not_there()
     {
         Assert.SkipUnless(OperatingSystem.IsWindows(), "the walk on handles is Windows'");

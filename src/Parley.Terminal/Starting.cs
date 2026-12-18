@@ -1,4 +1,5 @@
 using Parley.Client;
+using Parley.Client.Views;
 using Parley.Core;
 
 namespace Parley.Terminal;
@@ -67,6 +68,19 @@ internal static class Starting
     /// than "it failed": nothing here knows that.
     /// </remarks>
     internal const string NotSeen = "started, but had not registered before this stopped looking";
+
+    /// <summary>A start's answer as whether its node was asked. One its checkout stopped (feature 065) is a problem, as a broker
+    /// that did not answer is: nothing started, and the words say why and what to do, since an agent nothing has registered
+    /// has no row to open the steps from.</summary>
+    /// <param name="agent">The agent.</param>
+    /// <param name="answer">What came back.</param>
+    /// <returns>The answer.</returns>
+    internal static ProjectRead<bool> Read(AgentName agent, ProjectRead<StartAnswer> answer) =>
+        answer.Value is not { } said ? ProjectRead<bool>.Unreachable(answer.Problem ?? NotStarted)
+            : said.Setup is { } setup
+                ? ProjectRead<bool>.Unreachable(
+                    $"{SetupHolds.NotStarted(agent, setup)} No turn was used. {SetupHolds.InOneLine(agent, setup)}")
+            : ProjectRead<bool>.Read(said.Asked);
 
     /// <summary>What is said when the node would not start it.</summary>
     internal const string NotStarted = "this machine's node did not start it";

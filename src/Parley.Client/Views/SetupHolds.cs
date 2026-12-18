@@ -394,6 +394,18 @@ public static class SetupHolds
     /// <returns>The words, which say nothing of whether it is running: a stop asked before may still end it.</returns>
     public static string NotRestarted(AgentName agent, SetupProblem problem)
     {
+        ArgumentNullException.ThrowIfNull(problem);
+
+        return $"{HistoryText.Neutralised(agent.Role)} was not restarted: {Reason(problem.Kind)}, so it could not have worked again. "
+            + $"{InOneLine(agent, problem)} Then restart it, or leave it if it has stopped: it starts by itself for what is waiting.";
+    }
+
+    /// <summary>What to do about a reason, where a surface has one line for it and no steps to open.</summary>
+    /// <param name="agent">The agent.</param>
+    /// <param name="problem">What is wrong.</param>
+    /// <returns>For example <c>On devbox, run `parley repair billing`.</c></returns>
+    public static string InOneLine(AgentName agent, SetupProblem problem)
+    {
         var hold = Of(agent, problem, owes: 0);
         var act = hold.Kind switch
         {
@@ -406,8 +418,7 @@ public static class SetupHolds
             _ => $"run `{Command(hold)}`",
         };
 
-        return $"{Who(hold)} was not restarted: {Reason(problem.Kind)}, so it could not have worked again. On {hold.Machine}, {act}. "
-            + "Then restart it, or leave it if it has stopped: it starts by itself for what is waiting.";
+        return $"On {hold.Machine}, {act}.";
     }
 
     /// <summary>What the answer to a start says next: that the setup was read again, and that nothing was used or lost.</summary>
