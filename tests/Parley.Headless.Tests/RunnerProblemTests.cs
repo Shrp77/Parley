@@ -184,6 +184,24 @@ public sealed class RunnerProblemTests : IDisposable
             outcomes.Select(standing => standing?.Problem?.Resets));
     }
 
+    [Fact]
+    public async Task A_model_answering_ends_a_limits_reset_so_a_later_limit_without_one_is_not_held_to_it()
+    {
+        // Must fail against keeping the reset until the runner says the limit is no longer refused: a limit after the model
+        // had answered carried a reset twenty days old, and the agent was held to it (lens 2 on d38490c0).
+        var resets = DateTimeOffset.FromUnixTimeSeconds(DateTimeOffset.UtcNow.AddDays(20).ToUnixTimeSeconds());
+
+        var outcomes = await TakeAsync(
+            [Limit("rejected", resets), Error("rate_limit"), Failed],
+            [Answer, Worked],
+            [Error("rate_limit"), Failed]);
+
+        Assert.Equal(resets, outcomes[0]?.Problem?.Resets);
+        Assert.Null(outcomes[1]?.Problem);
+        Assert.Equal(RunnerProblemKind.UsageLimit, outcomes[2]?.Problem?.Kind);
+        Assert.Null(outcomes[2]?.Problem?.Resets);
+    }
+
     [Theory]
     [InlineData("{\"type\":\"authentication_failed\"}")]
     [InlineData("7")]

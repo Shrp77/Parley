@@ -566,9 +566,18 @@
                         }
                         if (summary) { e.preventDefault(); show(summary); }
                     });
-                    var downOn = null;
-                    dialog.addEventListener('pointerdown', function (e) { downOn = e.target; });
-                    dialog.addEventListener('click', function (e) { var began = downOn; downOn = null; if (e.target === dialog && began === dialog) { dialog.close(); } });
+                    // The dialog's own padding is the dialog element too, so only a press and a release outside its box are on
+                    // the backdrop, as the file viewer decides it: a tap near an edge must not take the steps away.
+                    function outsideTheBox(e) {
+                        var box = dialog.getBoundingClientRect();
+                        return e.clientX < box.left || e.clientX > box.right || e.clientY < box.top || e.clientY > box.bottom;
+                    }
+                    var pressedOutside = false;
+                    dialog.addEventListener('pointerdown', function (e) { pressedOutside = e.target === dialog && outsideTheBox(e); });
+                    dialog.addEventListener('click', function (e) {
+                        if (pressedOutside && e.target === dialog && outsideTheBox(e)) { dialog.close(); }
+                        pressedOutside = false;
+                    });
                 })();
             </script>
         }

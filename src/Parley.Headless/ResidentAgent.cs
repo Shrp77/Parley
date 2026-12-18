@@ -992,7 +992,8 @@ public sealed class ResidentAgent : IAsyncDisposable
             return;
         }
 
-        // The runner says a limit's standing when it changes, not every turn, so it is kept from one turn to the next.
+        // The runner says a limit's standing when it changes, not every turn, so it is kept from one turn to the next, until
+        // the runner says otherwise or a model answers.
         if (evt is { Type: "rate_limit_event", Limit: { } limit })
         {
             _limitResets = limit.Rejected ? limit.Resets : null;
@@ -1004,6 +1005,13 @@ public sealed class ResidentAgent : IAsyncDisposable
         if (evt is { Type: "assistant", OfSubAgent: false })
         {
             _runnerError = evt.Error;
+
+            // A model answering is the limit lifted, whether or not the runner said so: a later limit with no word of when it
+            // resets must not be held to an earlier one's reset, which may be weeks off.
+            if (evt.Error is null)
+            {
+                _limitResets = null;
+            }
 
             // A model's own line is the proof that the runner works, and it comes long before the turn's end. Told once, and
             // again only after a problem. A line carrying any error is not one, whatever the error.
