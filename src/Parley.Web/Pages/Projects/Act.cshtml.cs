@@ -22,7 +22,8 @@ namespace Parley.Web.Pages.Projects;
 /// <param name="directory">
 /// The projects and their brokers. No seat is needed: Parley asks an agent what it owns, not the person.
 /// </param>
-public sealed class ActModel(BrokerDirectory directory) : PageModel
+/// <param name="banners">What the banners say, so the answer to a start its setup stopped gives the same count.</param>
+public sealed class ActModel(BrokerDirectory directory, RunnerBanners banners) : PageModel
 {
     /// <summary>Which project.</summary>
     [BindProperty(SupportsGet = true)]
@@ -111,6 +112,9 @@ public sealed class ActModel(BrokerDirectory directory) : PageModel
 
     /// <summary>What happened, once it has.</summary>
     public string? Outcome { get; private set; }
+
+    /// <summary>What stopped a start, when its checkout did (feature 065): why, what waits, and the steps that fix it.</summary>
+    public SetupHold? Setup { get; private set; }
 
     /// <summary>The projects a freeze or an unfreeze of the agent reaches, said before the person agrees.</summary>
     public string? Reaches { get; private set; }
@@ -380,7 +384,7 @@ public sealed class ActModel(BrokerDirectory directory) : PageModel
 
                 "retire" or "reinstate" or "purge" => Withdraw(project, broker, agent, token),
 
-                "start" => Started(StartAsync(broker, agent, token)),
+                "start" => StartedAsync(project, broker, agent, token),
 
                 "freeze" => FreezeOne(project, agent, freeze: true, token),
 
@@ -432,15 +436,32 @@ public sealed class ActModel(BrokerDirectory directory) : PageModel
     private static async Task<string> Said(Task<(string Said, bool Refused)> act) =>
         (await act.ConfigureAwait(false)).Said;
 
-    private static async Task<string> Started(Task<(bool Asked, string Said)> start) =>
-        (await start.ConfigureAwait(false)).Said;
+    private async Task<string> StartedAsync(ProjectSettings project, BrokerClient broker, AgentName agent, CancellationToken token)
+    {
+        var start = await StartAsync(broker, agent, token).ConfigureAwait(false);
+
+        if (start.Setup is not { } setup)
+        {
+            return start.Said;
+        }
+
+        // The count its banner says, over every project; this project's alone where no banner was read yet.
+        await banners.NowAsync(wait: true, token).ConfigureAwait(false);
+
+        var owes = banners.Unready(project.Name.Value, agent.Value)?.Owes
+            ?? (await broker.WaitingAsync(token).ConfigureAwait(false)).Where(edge => edge.WaitedOn == agent).Select(edge => edge.ExchangeId).Distinct().Count();
+
+        Setup = SetupHolds.Of(agent, setup, owes);
+
+        return SetupHolds.NotStarted(agent, setup);
+    }
 
     /// <summary>A person's Start of one agent from the web console (<see cref="StartEverything.StartAsync"/>).</summary>
     /// <param name="broker">The project's broker.</param>
     /// <param name="agent">The agent, by its name there.</param>
     /// <param name="token">Cancels the call.</param>
-    /// <returns>Whether its node was asked, and what happened, in a sentence.</returns>
-    internal static Task<(bool Asked, string Said)> StartAsync(BrokerClient broker, AgentName agent, CancellationToken token) =>
+    /// <returns>Whether its node was asked, what happened, in a sentence, and what is wrong when its setup stopped it.</returns>
+    internal static Task<StartSaid> StartAsync(BrokerClient broker, AgentName agent, CancellationToken token) =>
         StartEverything.StartAsync(broker, agent, "a person asked from the web UI", token);
 
     private string FreezeReach() => Reaches ?? string.Empty;

@@ -670,7 +670,8 @@ public sealed class HeldUpWorkTests
         Assert.Contains("id=\"runner-SignedOut@pc\"", region, StringComparison.Ordinal);
         Assert.Contains("Claude is signed out on pc", region, StringComparison.Ordinal);
         Assert.Contains("orders can't take a turn", region, StringComparison.Ordinal);
-        Assert.Contains("claude /login", region, StringComparison.Ordinal);
+        // Each word of the command keeps together, so what is copied is the text without the markup.
+        Assert.Contains("claude /login", System.Text.RegularExpressions.Regex.Replace(region, "<[^>]+>", string.Empty), StringComparison.Ordinal);
 
         // And the page itself has the place it goes, and the script that asks for it.
         var page = await client.GetStringAsync(new Uri("/", UriKind.Relative), Ct);

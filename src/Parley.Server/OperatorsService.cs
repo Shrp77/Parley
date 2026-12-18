@@ -269,7 +269,7 @@ public sealed class OperatorsService : Wire.Operators.OperatorsBase
     /// nothing about it has been retired.
     /// </para>
     /// </remarks>
-    public override async Task<Wire.DidItReply> Start(Wire.StartRequest request, ServerCallContext context)
+    public override async Task<Wire.StartReply> Start(Wire.StartRequest request, ServerCallContext context)
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
@@ -293,7 +293,7 @@ public sealed class OperatorsService : Wire.Operators.OperatorsBase
 
         if (registry.FirstOrDefault(row => row.Name == agent) is { Status: AgentStatus.Retired })
         {
-            return new Wire.DidItReply { Changed = false };
+            return new Wire.StartReply { Changed = false };
         }
 
         // SPEC.md §14: nothing starts a frozen agent, a person's Start included. Said, not silently declined.
@@ -316,10 +316,17 @@ public sealed class OperatorsService : Wire.Operators.OperatorsBase
         // Last, because the sessions read above are dropped as the broker stops.
         RefuseWhileClosing();
 
-        var started = _runtime.RequestAttention(
-            agent, string.IsNullOrWhiteSpace(request.Because) ? "the person asked for it" : request.Because);
+        var (started, setup) = await _runtime.StartForPersonAsync(
+                agent,
+                string.IsNullOrWhiteSpace(request.Because) ? "the person asked for it" : request.Because,
+                context.CancellationToken)
+            .ConfigureAwait(false);
 
-        return new Wire.DidItReply { Changed = started };
+        return new Wire.StartReply
+        {
+            Changed = started && setup is null,
+            SetupProblem = setup is null ? null : Conversions.Out(setup),
+        };
     }
 
     /// <inheritdoc/>
@@ -346,7 +353,7 @@ public sealed class OperatorsService : Wire.Operators.OperatorsBase
         }
     }
 
-    private Task<Wire.DidItReply> StopOrRestart(Wire.StopRequest request, ServerCallContext context, bool restart)
+    private async Task<Wire.DidItReply> StopOrRestart(Wire.StopRequest request, ServerCallContext context, bool restart)
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
@@ -363,10 +370,23 @@ public sealed class OperatorsService : Wire.Operators.OperatorsBase
                 $"'{agent.Value}' is frozen, so nothing starts it again. Unfreeze it first."));
         }
 
-        return _runtime.RequestStop(agent, restart, because) switch
+        var (asked, setup) = restart
+            ? await _runtime.RestartForPersonAsync(agent, because, context.CancellationToken).ConfigureAwait(false)
+            : (_runtime.RequestStop(agent, restart: false, because), null);
+
+        // Said, not silently left undone (SPEC.md §11.6).
+        if (setup is not null)
         {
-            StopOutcome.Sent => Task.FromResult(new Wire.DidItReply { Changed = true }),
-            StopOutcome.NotRunning => Task.FromResult(new Wire.DidItReply { Changed = false }),
+            throw new RpcException(new Status(
+                StatusCode.FailedPrecondition,
+                $"'{agent.Value}' was not restarted, and goes on working. Its setup on {agent.Machine} is no longer right, so it could not "
+                + $"have started again. Run `parley repair {agent.Role}` there, and then restart it."));
+        }
+
+        return asked switch
+        {
+            StopOutcome.Sent => new Wire.DidItReply { Changed = true },
+            StopOutcome.NotRunning => new Wire.DidItReply { Changed = false },
             StopOutcome.OpenOutside => throw new RpcException(new Status(
                 StatusCode.FailedPrecondition,
                 // SPEC.md §11.7: a process a node started and a node that is gone still owns is not somebody's editor, and
@@ -697,8 +717,9 @@ public sealed class OperatorsService : Wire.Operators.OperatorsBase
         {
             _runtime.MarkFrozen(agent, false);
 
-            // Nor why its runner could not work, which would otherwise be shown for a new agent of that name.
+            // Nor why it could not work, which would otherwise be shown for a new agent of that name.
             _runtime.ForgetProblem(agent);
+            _runtime.ForgetSetup(agent);
         }
 
         // Not cancelled from here: the rows have gone, so their folders go whatever the caller does.
@@ -751,7 +772,9 @@ public sealed class OperatorsService : Wire.Operators.OperatorsBase
                 last?.PermissionDenials ?? 0,
                 _runtime.BackgroundTasks(row.Name),
                 words.Spend(_runtime.RunningTasks(row.Name)),
-                _runtime.Problem(row.Name)),
+                _runtime.Problem(row.Name),
+                _runtime.Setup(row.Name),
+                _runtime.UncommittedMove(row.Name)),
             OpenOutside = _runtime.OpenOutside(row.Name),
             Unsupervised = _runtime.Unsupervised(row.Name),
 

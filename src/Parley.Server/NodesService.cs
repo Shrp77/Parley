@@ -170,6 +170,21 @@ public sealed class NodesService : Wire.Nodes.NodesBase
                     request.Runner.Sequence,
                     context.CancellationToken).ConfigureAwait(false);
                 break;
+
+            // As for a runner: a reason this broker does not know is not taken as the setup being right.
+            case Wire.TurnReport.PhaseOneofCase.Setup
+                when request.Setup.SetupProblem is not { } wrong || Conversions.In(wrong.Kind) is not null:
+                var setup = request.Setup.SetupProblem;
+
+                _ = await _runtime.SetupReportedAsync(
+                    machine,
+                    agent,
+                    setup is null ? null : SetupProblem.Create(Conversions.In(setup.Kind)!.Value, setup.Path, setup.Detail),
+                    request.Setup.UncommittedMove,
+                    request.Setup.Starting,
+                    request.Setup.Sequence,
+                    context.CancellationToken).ConfigureAwait(false);
+                break;
         }
 
         return new Wire.Empty();

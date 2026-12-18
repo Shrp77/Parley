@@ -26,11 +26,16 @@ public enum RestReason
 
     /// <summary>Its runner cannot take turns (feature 049), so a start would do nothing; Parley starts it again by itself.</summary>
     Runner,
+
+    /// <summary>Its checkout is not set up (feature 065), so a start can't help until a person puts that right.</summary>
+    Setup,
 }
 
-/// <summary>An agent that read the person's message in this conversation, owes the answer, and is not working on anything.</summary>
+/// <summary>An agent that owes the person an answer in this conversation and is not working on anything: one that read the message,
+/// or one whose checkout is not set up, which never can.</summary>
 /// <param name="Agent">The agent, as this conversation names it.</param>
-/// <param name="Read">When it collected the latest message it owes an answer to here.</param>
+/// <param name="Read">When it collected the latest message it owes an answer to here; when the person sent the first it has not
+/// collected, for one whose setup stops it collecting any.</param>
 /// <param name="Reason">Why, as far as it decides what can be done.</param>
 /// <param name="Refused">How many tool calls its last turn had refused.</param>
 /// <param name="Start">Where a start is asked, or null where none is offered.</param>
@@ -39,6 +44,8 @@ public enum RestReason
 /// <param name="Key">What makes it one agent in every project, so a start asked from one conversation is known in another.</param>
 /// <param name="FrozenIn">The other project it is frozen in, when <see cref="RestReason.Frozen"/> and it is not frozen in this one.</param>
 /// <param name="Runner">Why its runner cannot take turns, when <see cref="RestReason.Runner"/>.</param>
+/// <param name="Setup">What is wrong with its checkout, when <see cref="RestReason.Setup"/>.</param>
+/// <param name="Uncollected">How many messages to it here it has not collected, when <see cref="RestReason.Setup"/>.</param>
 /// <remarks>
 /// Not the same as work held up (<see cref="WorkNow.Stalled"/>): an agent that waits on somebody in another conversation is calm there,
 /// and is still not working on what it read here.
@@ -53,7 +60,9 @@ public sealed record NotWorkingHere(
     DateTimeOffset? LastTurn,
     string Key,
     string? FrozenIn = null,
-    RunnerProblem? Runner = null)
+    RunnerProblem? Runner = null,
+    SetupProblem? Setup = null,
+    int Uncollected = 0)
 {
     /// <summary>How long an agent is given between two turns, or between collecting a message and its turn being reported, before it
     /// is said not to be working.</summary>
@@ -61,7 +70,7 @@ public sealed record NotWorkingHere(
     /// between two of them would otherwise be said to have stopped for one draw.</remarks>
     public static readonly TimeSpan Settled = TimeSpan.FromSeconds(10);
 
-    /// <summary>Each agent that read the person's message here, owes the answer, and is known not to be working.</summary>
+    /// <summary>Each agent that owes the person an answer here and is known not to be working.</summary>
     /// <param name="export">The conversation.</param>
     /// <param name="waiting">The project's wait-for graph.</param>
     /// <param name="me">The person's seat in this project.</param>
@@ -97,8 +106,24 @@ public sealed record NotWorkingHere(
             .Order(StringComparer.Ordinal).ToList();
         var found = new List<NotWorkingHere>();
 
-        foreach (var (agent, collected) in Owing(export, waiting, me))
+        foreach (var owing in Owing(export, waiting, me))
         {
+            var agent = owing.Agent;
+
+            // **Whether or not it read the message** (feature 065): an agent whose checkout is not set up reads none.
+            if (read.Rows.FirstOrDefault(row => row.Name == agent) is { } unready && Unready(unready) is { } setup)
+            {
+                found.Add(new NotWorkingHere(
+                    agent, owing.Collected ?? owing.Sent, RestReason.Setup, 0, null, null, unready.Turns?.LastEnded, WorkNow.Key(unready),
+                    Setup: setup, Uncollected: owing.Uncollected));
+                continue;
+            }
+
+            if (owing.Collected is not { } collected)
+            {
+                continue;
+            }
+
             // Its row here already carries a turn found in another project, on whatever row that project keeps, so the notice and the
             // working tile never show together.
             if (now - collected < Settled
@@ -154,15 +179,25 @@ public sealed record NotWorkingHere(
         }
 
         return [.. found.OrderBy(entry => entry.Read).ThenBy(entry => entry.Agent.Value, StringComparer.Ordinal)];
+
+        SetupProblem? Unready(AgentRecord own) => own.Status == AgentStatus.Retired ? null : SetupHolds.HeldAcross(
+            read.Projects.SelectMany(project => project.Agents ?? []).Where(row => WorkNow.Key(row) == WorkNow.Key(own)));
     }
 
     /// <summary>Whether any agent could have an entry, so a page reads the other projects only then.</summary>
     /// <param name="export">The conversation.</param>
     /// <param name="waiting">The project's wait-for graph.</param>
     /// <param name="me">The person's seat in this project.</param>
-    /// <returns>True when an agent here has read the person's message and owes the answer.</returns>
-    public static bool Possible(ConversationExport export, IReadOnlyList<WaitingEdge> waiting, AgentName me) =>
-        Owing(export, waiting, me).Count > 0;
+    /// <param name="roster">This project's agents.</param>
+    /// <returns>True when an agent here owes the person an answer, and has read the message or is not set up to.</returns>
+    public static bool Possible(
+        ConversationExport export, IReadOnlyList<WaitingEdge> waiting, AgentName me, IReadOnlyList<AgentRecord> roster)
+    {
+        ArgumentNullException.ThrowIfNull(roster);
+
+        return Owing(export, waiting, me).Any(owing =>
+            owing.Collected is not null || roster.Any(row => row.Name == owing.Agent && SetupHolds.HeldBy(row) is not null));
+    }
 
     /// <summary>The notice's first line.</summary>
     /// <param name="asked">When a person asked for a start that has not yet begun a turn, or null.</param>
@@ -173,6 +208,7 @@ public sealed record NotWorkingHere(
         (_, RestReason.Refused) => $"{Agent.Value} is not working: "
             + (Refused == 1 ? "1 permission was refused." : $"{Refused.ToString(CultureInfo.InvariantCulture)} permissions were refused."),
         (_, RestReason.Stopped) => $"{Agent.Value} is not working.",
+        (_, RestReason.Setup) when Setup is { } setup => $"{Agent.Value} is not working: {SetupHolds.Reason(setup.Kind)}.",
         (_, RestReason.Unsure) => $"{Agent.Value} may not be working.",
         _ => $"{Agent.Value} is not working, and can’t be started now.",
     };
@@ -188,6 +224,18 @@ public sealed record NotWorkingHere(
         if (asked is { } at)
         {
             return $"You asked for it to start {When(at, now, zone)}. It shows as working here once it begins.";
+        }
+
+        if (Reason == RestReason.Setup && Setup is { } setup)
+        {
+            return "Starting it can’t help until that is fixed. "
+                + (SetupHolds.Mends(setup.Kind) ? $"One command on {Agent.Machine} fixes it and starts {Agent.Role}. " : string.Empty)
+                + Uncollected switch
+                {
+                    0 => $"It read this {When(Read, now, zone)} and still owes you an answer.",
+                    1 => "It has not collected your message yet. It is kept.",
+                    var n => $"It has not collected your {n.ToString(CultureInfo.InvariantCulture)} messages yet. They are kept.",
+                };
         }
 
         var did = Reason switch
@@ -209,8 +257,15 @@ public sealed record NotWorkingHere(
             + did + $"It read this {When(Read, now, zone)} and still owes you an answer.";
     }
 
-    /// <summary>Each agent the person waits on here that collected the latest message, with when, unless it waits on somebody here.</summary>
-    private static List<(AgentName Agent, DateTimeOffset Collected)> Owing(
+    /// <summary>One agent the person waits on here.</summary>
+    /// <param name="Agent">The agent.</param>
+    /// <param name="Collected">When it collected the latest message it owes an answer to, or null when it collected none.</param>
+    /// <param name="Uncollected">How many messages to it on those exchanges it has not collected.</param>
+    /// <param name="Sent">When the latest of them was sent.</param>
+    private sealed record Owed(AgentName Agent, DateTimeOffset? Collected, int Uncollected, DateTimeOffset Sent);
+
+    /// <summary>Each agent the person waits on here, and what it has collected, unless it waits on somebody here.</summary>
+    private static List<Owed> Owing(
         ConversationExport export, IReadOnlyList<WaitingEdge> waiting, AgentName me)
     {
         ArgumentNullException.ThrowIfNull(export);
@@ -226,12 +281,17 @@ public sealed record NotWorkingHere(
         [
             .. here
                 .Where(edge => edge.Waiter == me && edge.WaitedOn != me && !asking.Contains(edge.WaitedOn))
-                .Select(edge => (edge.WaitedOn, Collected: export.Messages
+                .Select(edge => (edge.WaitedOn, To: export.Messages
                     .Where(message => message.ExchangeId == edge.ExchangeId && message.To == edge.WaitedOn)
-                    .MaxBy(message => message.Id)?.DeliveredUtc))
-                .Where(entry => entry.Collected is not null)
+                    .OrderBy(message => message.Id)
+                    .ToList()))
+                .Where(entry => entry.To.Count > 0)
                 .GroupBy(entry => entry.WaitedOn)
-                .Select(agent => (agent.Key, agent.Max(entry => entry.Collected!.Value))),
+                .Select(agent => new Owed(
+                    agent.Key,
+                    agent.Max(entry => entry.To[^1].DeliveredUtc),
+                    agent.Sum(entry => entry.To.Count(message => message.DeliveredUtc is null)),
+                    agent.Max(entry => entry.To[^1].CreatedUtc))),
         ];
     }
 

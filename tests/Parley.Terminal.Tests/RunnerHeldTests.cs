@@ -46,6 +46,34 @@ public sealed class RunnerHeldTests
     }
 
     [Fact]
+    public void An_agent_that_is_not_set_up_is_said_the_same_way_with_the_command_on_its_own_line()
+    {
+        var region = new AgentsRegion();
+        var agent = Agent("billing@devbox", new TurnStanding(
+            true, null, DateTimeOffset.UtcNow.AddMinutes(-1), true, 0,
+            Setup: SetupProblem.Create(SetupProblemKind.OldFormat, "C:/src/billing/.mcp.json"))) with
+        {
+            Presence = AgentPresence.Startable,
+        };
+        var edge = new WaitingEdge(AgentName.Create("human-user@alpha"), agent.Name, 1);
+
+        region.Holds = SetupHolds.From([("alpha", [agent], [edge])]);
+        region.Show([agent], NodeCatalogue.Empty, null);
+
+        var rows = Drawn.Rows(region.List).Select(row => row.TrimEnd()).ToList();
+
+        Assert.StartsWith("! billing’s setup is out of date on devbox: billing can’t work until this is fixed.", rows[0], StringComparison.Ordinal);
+        Assert.EndsWith("What to do (Alt+l)", rows[0], StringComparison.Ordinal);
+        Assert.Contains("its setup is out of date", rows);
+        Assert.Contains("  billing@devbox  — its setup is out of date · owes 1", rows);
+        Assert.Contains("       parley repair billing", RunnerHelpView.Lines(region.Holds, TimeZoneInfo.Utc));
+        Assert.Equal("parley repair billing", RunnerHelpView.OnlyCommand(region.Holds));
+
+        // Two commands are for two machines or two reasons, so neither is copied as if it were the one.
+        Assert.Null(RunnerHelpView.OnlyCommand([.. region.Holds, .. Holds(Agent("orders@laptop", SignedOut("expired")))]));
+    }
+
+    [Fact]
     public async Task Alt_l_opens_what_to_do_and_is_offered_only_while_a_machine_is_held()
     {
         using var driving = Driving.Open();
@@ -91,7 +119,7 @@ public sealed class RunnerHeldTests
     public void With_nothing_held_the_dialog_says_Claude_can_work()
     {
         Assert.Equal(
-            ["Claude can take turns on every machine this project's agents run on."],
+            ["Nothing to do: Claude can take turns, and every agent that is read is set up."],
             RunnerHelpView.Lines([], TimeZoneInfo.Utc));
     }
 }

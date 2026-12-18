@@ -582,13 +582,13 @@ public sealed class RoadmapBroker : HttpMessageHandler
         return new Wire.DidItReply { Changed = !AlreadyClosed.Contains(asked.ConversationId) };
     }
 
-    private Wire.DidItReply AskedToStart(Wire.StartRequest asked)
+    private Wire.StartReply AskedToStart(Wire.StartRequest asked)
     {
         Started.Add(asked);
 
         return StartAnswerLost
             ? throw new Grpc.Core.RpcException(new Grpc.Core.Status(Grpc.Core.StatusCode.DeadlineExceeded, string.Empty))
-            : new Wire.DidItReply { Changed = StartAccepted };
+            : new Wire.StartReply { Changed = StartAccepted };
     }
 
     private Wire.FreezeReply AskedToFreeze(Wire.FreezeRequest asked)

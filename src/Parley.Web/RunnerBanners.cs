@@ -46,7 +46,7 @@ public sealed class RunnerBanners(BrokerDirectory directory, TimeProvider? clock
     /// <param name="wait">Whether the page may wait for brokers; false takes what was last read.</param>
     /// <param name="cancellationToken">Cancels the wait.</param>
     /// <returns>The banners, and the lines for banners that went.</returns>
-    public async Task<(IReadOnlyList<RunnerHold> Holds, IReadOnlyList<RunnerCleared> Cleared)> NowAsync(
+    public async Task<(IReadOnlyList<WorkHold> Holds, IReadOnlyList<RunnerCleared> Cleared)> NowAsync(
         bool wait, CancellationToken cancellationToken)
     {
         if (!wait || _clock.GetUtcNow() - Current.At < Fresh)
@@ -80,7 +80,7 @@ public sealed class RunnerBanners(BrokerDirectory directory, TimeProvider? clock
     /// names it in its project: the only ones a line may say were restarted.</param>
     /// <param name="complete">Whether every project was read. A banner missing from a read that left a project out may only
     /// have been in that project, so it is kept as it was rather than said to have gone.</param>
-    public void Take(IReadOnlyList<RunnerHold> holds, IReadOnlySet<string> working, bool complete = true)
+    public void Take(IReadOnlyList<WorkHold> holds, IReadOnlySet<string> working, bool complete = true)
     {
         ArgumentNullException.ThrowIfNull(holds);
         ArgumentNullException.ThrowIfNull(working);
@@ -94,7 +94,7 @@ public sealed class RunnerBanners(BrokerDirectory directory, TimeProvider? clock
             var keys = holds.Select(hold => hold.Key).ToHashSet(StringComparer.Ordinal);
             var gone = _shown.Holds
                 .Where(hold => !keys.Contains(hold.Key))
-                .Select(hold => hold with { Agents = [.. hold.Agents.Where(agent => agent.Projects.Any(at => working.Contains(Working(at.Project, at.Name))))] })
+                .Select(hold => hold with { Agents = [.. hold.Agents.Where(agent => hold.PastIt(agent, working))] })
                 .Where(hold => hold.Agents.Count > 0)
                 .Select(hold => new RunnerCleared(hold, now));
             var cleared = _shown.Cleared
@@ -112,6 +112,15 @@ public sealed class RunnerBanners(BrokerDirectory directory, TimeProvider? clock
     /// <returns>The entry.</returns>
     public static string Working(string project, string agent) => RunnerReading.Working(project, agent);
 
+    /// <summary>What the last read said of one agent whose setup holds it, so a page says the count its banner says.</summary>
+    /// <param name="project">A project it is in.</param>
+    /// <param name="agent">Its name there.</param>
+    /// <returns>The agent as its banner names it, or null when the last read had none.</returns>
+    public HeldAgent? Unready(string project, string agent) =>
+        Current.Holds.OfType<SetupHold>()
+            .SelectMany(hold => hold.Agents)
+            .FirstOrDefault(held => held.Projects.Contains(new ActIn(project, agent)));
+
     private Shown Current
     {
         get
@@ -123,12 +132,12 @@ public sealed class RunnerBanners(BrokerDirectory directory, TimeProvider? clock
         }
     }
 
-    private (IReadOnlyList<RunnerHold>, IReadOnlyList<RunnerCleared>) Said(Shown shown)
+    private (IReadOnlyList<WorkHold>, IReadOnlyList<RunnerCleared>) Said(Shown shown)
     {
         var now = _clock.GetUtcNow();
 
         return (shown.Holds, [.. shown.Cleared.Where(line => now - line.Cleared < SaidFor)]);
     }
 
-    private sealed record Shown(IReadOnlyList<RunnerHold> Holds, IReadOnlyList<RunnerCleared> Cleared, DateTimeOffset At);
+    private sealed record Shown(IReadOnlyList<WorkHold> Holds, IReadOnlyList<RunnerCleared> Cleared, DateTimeOffset At);
 }

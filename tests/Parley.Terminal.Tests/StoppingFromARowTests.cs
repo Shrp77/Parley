@@ -164,7 +164,7 @@ public sealed class StoppingFromARowTests
     /// <summary>Holds that the node has been sent nothing, by asking it for something else and reading that first.</summary>
     private static async Task AssertNothingWasAskedAsync(Seated seated, JoinedNode node)
     {
-        Assert.True(await seated.Operators.StartAsync(Seated.Billing, "to see what the node was sent before this", Ct));
+        Assert.True((await seated.Operators.StartAsync(Seated.Billing, "to see what the node was sent before this", Ct)).Asked);
 
         var first = await node.NextAsync(Patience, Ct);
 

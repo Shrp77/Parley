@@ -12,6 +12,9 @@ public enum StartWill
     /// <summary>It starts once its runner can take turns again, which the node sees to by itself.</summary>
     WaitsForRunner,
 
+    /// <summary>Its checkout is not set up (feature 065). Its node is asked all the same, and reads the setup again first.</summary>
+    WaitsForSetup,
+
     /// <summary>It stays frozen, because the person froze it.</summary>
     StaysFrozen,
 
@@ -27,9 +30,15 @@ public enum StartWill
 /// <param name="Will">What one press does.</param>
 public sealed record StartLine(WorkingAgent Agent, StartWill Will)
 {
-    /// <summary>Gets where it is started, when it is.</summary>
-    public ActIn? StartIn => Will == StartWill.StartsNow ? Agent.Offers.Start : null;
+    /// <summary>Gets where it is started, when it is asked for: one whose setup was wrong may have been put right since.</summary>
+    public ActIn? StartIn => Will is StartWill.StartsNow or StartWill.WaitsForSetup ? Agent.Offers.Start : null;
 }
+
+/// <summary>What came of one start, as a surface says it.</summary>
+/// <param name="Asked">Whether its node was asked, and did not answer that it cannot.</param>
+/// <param name="Said">What happened, in a sentence.</param>
+/// <param name="Setup">Why its checkout stopped it, when that did (feature 065).</param>
+public sealed record StartSaid(bool Asked, string Said, SetupProblem? Setup = null);
 
 /// <summary>
 /// Start everything that is held up (feature 049, exchange #196): each held-up agent's own Start it, asked for every one that
@@ -39,7 +48,8 @@ public sealed record StartLine(WorkingAgent Agent, StartWill Will)
 /// <para>
 /// <b>Decided by the held-up rule and the one decision about offers</b> (<see cref="WorkNow"/>, <see cref="AgentOffers"/>), so an
 /// agent is started here only where its own card would offer Start it: never a frozen one, one open outside Parley, one
-/// whose freeze elsewhere is not known, or one whose process runs.
+/// whose freeze elsewhere is not known, or one whose process runs. One whose setup is wrong is asked too, so its node reads
+/// the setup again and says what it found.
 /// </para>
 /// <para>
 /// <b>Decided again when pressed</b> (FR-011): a surface plans from what it read when it drew the list, and starts from a
@@ -158,6 +168,7 @@ public static class StartEverything
                 RunnerProblemKind.OutOfCredit => $"{name} starts once Claude has credit on {Machine(agent)} {waiting}.",
                 _ => $"{name} starts once Claude's usage limit resets {waiting}.",
             },
+            StartWill.WaitsForSetup => $"{name} starts once its setup is fixed {waiting}.",
             StartWill.StaysFrozen => $"{name} stays frozen, as you asked. Unfreeze it on its own card.",
             StartWill.Outside => $"{name} is left alone: no node here runs its process {waiting}.",
             // Its start withheld for a project that could not be read says that, not what its row would otherwise say.
@@ -184,15 +195,17 @@ public static class StartEverything
     /// <param name="agent">The agent, by its name there.</param>
     /// <param name="because">Why, as the surface says it.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
-    /// <returns>Whether its node was asked, and what happened, in a sentence.</returns>
-    public static async Task<(bool Asked, string Said)> StartAsync(
+    /// <returns>Whether its node was asked, what happened, in a sentence, and what is wrong when its setup stopped it.</returns>
+    public static async Task<StartSaid> StartAsync(
         BrokerClient broker, AgentName agent, string because, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(broker);
 
-        return await broker.StartAsync(agent, because, cancellationToken).ConfigureAwait(false)
-            ? (true, NodeAsked)
-            : (false, NothingAsked);
+        var answer = await broker.StartAsync(agent, because, cancellationToken).ConfigureAwait(false);
+
+        return answer.Setup is { } setup ? new StartSaid(false, $"It was not started: {SetupHolds.Reason(setup.Kind)}.", setup)
+            : answer.Asked ? new StartSaid(true, NodeAsked)
+            : new StartSaid(false, NothingAsked);
     }
 
     /// <summary>What one press does to one line of a plan made at the press: the one press, for every surface (FR-011).</summary>
@@ -204,7 +217,7 @@ public static class StartEverything
     /// stay <see cref="Says"/>.</returns>
     /// <remarks>A project gone from the list since the plan was made is said, never passed over or reported as started; a
     /// broker that refuses or does not answer says why.</remarks>
-    public static async Task<(bool Asked, string Said)?> PressAsync(
+    public static async Task<StartSaid?> PressAsync(
         BrokerDirectory directory, StartLine line, string because, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(directory);
@@ -217,13 +230,13 @@ public static class StartEverything
 
         if (directory.Find(at.Project) is not { } project)
         {
-            return (false, ProjectGone);
+            return new StartSaid(false, ProjectGone);
         }
 
         var read = await BrokerDirectory.ReadAsync(() =>
             StartAsync(new BrokerClient(directory.ClientFor(project)), agent, because, cancellationToken)).ConfigureAwait(false);
 
-        return read.Problem is { } problem ? (false, problem) : read.Value;
+        return read.Problem is { } problem ? new StartSaid(false, problem) : read.Value;
     }
 
     /// <summary>The machine an agent's name says it runs on.</summary>
@@ -238,6 +251,7 @@ public static class StartEverything
 
     private static StartWill Will(WorkingAgent agent) => agent switch
     {
+        { Stalled.Setup: not null, Offers.Start: not null } => StartWill.WaitsForSetup,
         { Offers.Start: not null } => StartWill.StartsNow,
         { Stalled.Runner: not null } => StartWill.WaitsForRunner,
         { Offers.Frozen: true } => StartWill.StaysFrozen,

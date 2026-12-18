@@ -75,6 +75,28 @@ public sealed class NotWorkingHereTests
     }
 
     [Fact]
+    public void One_that_is_not_set_up_is_said_before_it_reads_anything_and_no_start_is_offered()
+    {
+        var row = Row(Ended with { Setup = SetupProblem.Create(SetupProblemKind.OldFormat, "C:/src/billing/.mcp.json") }, AgentPresence.Startable);
+        var unread = Conversation(null);
+        var said = Assert.Single(Said(Alone(row), unread));
+
+        Assert.Equal(RestReason.Setup, said.Reason);
+        Assert.Null(said.Start);
+        Assert.Equal("billing@server-b is not working: its setup is out of date.", said.Head());
+        Assert.Equal(
+            "Starting it can’t help until that is fixed. One command on server-b fixes it and starts billing. "
+            + "It has not collected your message yet. It is kept.",
+            said.Why(Now, zone: TimeZoneInfo.Utc));
+        Assert.True(NotWorkingHere.Possible(unread, [Owed], Me, [row]));
+        Assert.False(NotWorkingHere.Possible(unread, [Owed], Me, [Row(Ended)]));
+
+        // One that had read it says when, and one attached somewhere works.
+        Assert.Contains("It read this at 10:01 and still owes you an answer.", Assert.Single(Said(Alone(row))).Why(Now, zone: TimeZoneInfo.Utc), StringComparison.Ordinal);
+        Assert.Empty(Said(new RowsEverywhere([row], [new ProjectRows("alpha", [row]), new ProjectRows("beta", [Row(Ended)])], false), unread));
+    }
+
+    [Fact]
     public void One_that_nothing_runs_is_said_too()
     {
         var said = Assert.Single(Said(Alone(Row(null, AgentPresence.Startable))));
@@ -152,7 +174,7 @@ public sealed class NotWorkingHereTests
             [Sent(1, 1, Orders, Billing, Read)], [new ExchangeSnapshot(1, ExchangeState.Open, Read, null)], null);
 
         Assert.Empty(NotWorkingHere.Of(export, [new WaitingEdge(Orders, Billing, 1)], Me, "alpha", Alone(Row(Ended)), Now));
-        Assert.False(NotWorkingHere.Possible(export, [new WaitingEdge(Orders, Billing, 1)], Me));
+        Assert.False(NotWorkingHere.Possible(export, [new WaitingEdge(Orders, Billing, 1)], Me, [Row(Ended)]));
     }
 
     [Fact]

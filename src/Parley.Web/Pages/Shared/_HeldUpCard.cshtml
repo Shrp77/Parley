@@ -27,7 +27,12 @@
                 @* Its runner cannot take turns: what moves it is the banner's one act, opened from here. The node starts it
                    again by itself once Claude answers, so Start it would do nothing. *@
                 var runnerKey = Parley.Client.Views.RunnerHolds.KeyFor(runner.Kind, Parley.Client.Views.StartEverything.Machine(agent));
-                <a class="button" href="#runner-@runnerKey" data-runner-open="@runnerKey">@Parley.Client.Views.RunnerHolds.Act(runner.Kind)<span class="visually-hidden">: @agent.Name</span></a>
+                <partial name="_HoldAct" model="new HoldAct(runnerKey, Parley.Client.Views.RunnerHolds.Act(runner.Kind), agent.Name)" />
+            }
+            else if (stall.Setup is { } setup)
+            {
+                @* Its checkout is not set up: Start it can't help until that is fixed (feature 065). *@
+                <partial name="_HoldAct" model="new HoldAct(SetupHolds.KeyFor(setup.Kind, StartEverything.Machine(agent)), SetupHolds.Act, agent.Name)" />
             }
             else if (GraphMenus.Start(agent) is { } start)
             {

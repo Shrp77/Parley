@@ -1,0 +1,40 @@
+@model Parley.Client.Views.WorkHold
+@using Parley.Web.Pages.Shared
+@* Why, what waits and the steps: one drawing for the banner's dialog and for the answer to a start (feature 065). Every path
+   and word the runner said is somebody else's text: neutralised and on one line already, and encoded as all text is. *@
+@{
+    var zone = TimeZoneInfo.Local;
+    var (steps, command) = Model.Steps(zone);
+    var standing = Model.Standing(zone);
+}
+<p><partial name="_HoldText" model="HoldText.Split(Model.Why, Model.Paths)" /></p>
+<div class="runner-waiting">
+    <p class="runner-waiting-head">Waiting</p>
+    <ul>
+        @foreach (var held in Model.Agents)
+        {
+            <li><strong>@held.Role</strong>: @Parley.Client.Views.RunnerHolds.Owes(held)</li>
+        }
+    </ul>
+    @if (standing.Length > 0 || Model.Quoted.Length > 0)
+    {
+        <p class="runner-said">@(standing.Length > 0 ? standing + " " : "")@if (Model.Quoted.Length > 0)
+        {<text>Claude said: </text><code>@Model.Quoted</code>}</p>
+    }
+</div>
+<ol class="runner-steps">
+    @for (var step = 0; step < steps.Count; step++)
+    {
+        <li>
+            <p>@steps[step]</p>
+            @if (step == 0 && command is { } run)
+            {
+                <partial name="_HoldCommand" model="run" />
+            }
+        </li>
+    }
+</ol>
+@if (Model.Keep is { } keep)
+{
+    <p class="setup-keep"><span class="icon" aria-hidden="true">info</span><span><partial name="_HoldText" model='HoldText.Split(keep, ".mcp.json")' /></span></p>
+}

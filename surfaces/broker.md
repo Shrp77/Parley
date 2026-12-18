@@ -94,6 +94,9 @@ The broker provides two participants in every project, neither with a machine:
 
 ## Moving a repository to the Agents registry
 
+What makes a checkout set up has one rule, `CheckoutSetup.Read`, which the adapter and the node both use, so the node can say why
+an agent it did not start would have had no name (SPEC.md §11.6). A missing `parley` entry is not a reason: the adapter may be
+configured for the person.
 Where this machine's registry already holds the agent and only its file is wrong, `parley repair <agent>` puts the file right;
 the move would put it back in projects the person has taken it out of. An agent whose client started with no adapter is
 replaced at its next start once the file is right (`NodeCommand.StartAsync`).

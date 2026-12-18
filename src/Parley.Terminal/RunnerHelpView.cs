@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using Parley.Client.Views;
 using Terminal.Gui.App;
+using Terminal.Gui.Input;
 using Terminal.Gui.ViewBase;
 
 namespace Parley.Terminal;
@@ -15,7 +16,7 @@ namespace Parley.Terminal;
 /// (<see cref="RunnerHolds"/>), so both surfaces say the same.
 /// </para>
 /// <para>
-/// <b>Nothing to press.</b> The node starts the work again by itself once Claude answers; Parley never sees the sign-in.
+/// <b>Nothing to press but the copy.</b> The node starts the work again by itself once Claude answers; Parley never sees the sign-in.
 /// Every line is passed through <see cref="Safe.Text"/>, as all text from elsewhere is: the runner's message is somebody
 /// else's words.
 /// </para>
@@ -23,16 +24,24 @@ namespace Parley.Terminal;
 internal sealed class RunnerHelpView : TableDialog<RunnerHelpView>, IKeyTable<RunnerHelpView>
 {
     /// <summary>What the command that opens it is called.</summary>
-    internal const string Heading = "Sign in again";
+    internal const string Heading = "What to do";
+
+    private const string CopyName = "Copy the command";
+    private const string CloseName = "Close";
 
     private readonly ObservableCollection<string> _lines = [];
 
-    internal RunnerHelpView(string title, IReadOnlyList<string> lines)
+    /// <summary>Creates the dialog.</summary>
+    /// <param name="title">What it is called.</param>
+    /// <param name="lines">What it says.</param>
+    /// <param name="command">The one command to copy, or null when there is none or there are several.</param>
+    internal RunnerHelpView(string title, IReadOnlyList<string> lines, string? command = null)
     {
         ArgumentNullException.ThrowIfNull(lines);
 
         HotKeySpecifier = Plain.NoHotKey;
         Title = Safe.Text(title);
+        Command = command;
         Width = Dim.Percent(90);
         Height = Dim.Percent(80);
 
@@ -41,11 +50,56 @@ internal sealed class RunnerHelpView : TableDialog<RunnerHelpView>, IKeyTable<Ru
             _lines.Add(Safe.Text(line));
         }
 
+        var copy = Choice(CopyName, () => Copying?.Invoke(this, EventArgs.Empty));
+        var close = Choice(CloseName, () => Closing?.Invoke(this, EventArgs.Empty));
+        var buttons = command is null ? new ButtonRows(this, close) : new ButtonRows(this, copy, close);
         var list = Lists.Filling();
 
+        list.Height = Dim.Fill(Dim.Func(_ => buttons.Height + 1));
         list.SetSource(_lines);
 
         Add(list);
+
+        if (command is not null)
+        {
+            Add(copy);
+        }
+
+        Add(close);
+    }
+
+    /// <summary>Raised when the person asks for the command on the clipboard.</summary>
+    internal event EventHandler? Copying;
+
+    /// <summary>Raised when the person is done reading.</summary>
+    internal event EventHandler? Closing;
+
+    /// <summary>The command the button copies, or null when there is none.</summary>
+    internal string? Command { get; }
+
+    /// <summary>The command every banner gives, or null when they give none or not the same one.</summary>
+    /// <param name="holds">The banners.</param>
+    /// <returns>The command.</returns>
+    /// <remarks>Two are not joined: each may be for another machine.</remarks>
+    internal static string? OnlyCommand(IReadOnlyList<WorkHold> holds)
+    {
+        var commands = holds.Select(hold => hold.Steps(TimeZoneInfo.Local).Command).OfType<string>().Distinct(StringComparer.Ordinal).ToList();
+
+        return commands.Count == 1 ? commands[0] : null;
+    }
+
+    private static PlainButton Choice(string name, Action pressed)
+    {
+        // No default: Enter on the lines is not a press.
+        var button = new PlainButton { Title = CommandTables.Of<RunnerHelpView>().Label(name), IsDefault = false };
+
+        button.Accepting += (_, args) =>
+        {
+            args.Handled = true;
+            pressed();
+        };
+
+        return button;
     }
 
     /// <summary>Every line this dialog shows.</summary>
@@ -55,7 +109,7 @@ internal sealed class RunnerHelpView : TableDialog<RunnerHelpView>, IKeyTable<Ru
     /// <param name="holds">The banners.</param>
     /// <param name="zone">Where a time is said.</param>
     /// <returns>The lines.</returns>
-    internal static IReadOnlyList<string> Lines(IReadOnlyList<RunnerHold> holds, TimeZoneInfo zone)
+    internal static IReadOnlyList<string> Lines(IReadOnlyList<WorkHold> holds, TimeZoneInfo zone)
     {
         ArgumentNullException.ThrowIfNull(holds);
         ArgumentNullException.ThrowIfNull(zone);
@@ -72,24 +126,24 @@ internal sealed class RunnerHelpView : TableDialog<RunnerHelpView>, IKeyTable<Ru
             // With one, the dialog's title already says it.
             if (holds.Count > 1)
             {
-                lines.Add(RunnerHolds.DialogTitle(hold));
+                lines.Add(hold.DialogTitle);
             }
 
-            lines.Add("  " + RunnerHolds.Why(hold));
+            lines.Add("  " + hold.Why);
             lines.Add("  Waiting:");
             lines.AddRange(hold.Agents.Select(agent => $"    {agent.Role}: {RunnerHolds.Owes(agent)}"));
 
-            if (hold.Since is { } since)
+            if (hold.Standing(zone) is { Length: > 0 } standing)
             {
-                lines.Add($"  Since {RunnerHolds.At(since, zone)}.");
+                lines.Add("  " + standing);
             }
 
-            if (hold.Message.Length > 0)
+            if (hold.Quoted.Length > 0)
             {
-                lines.Add("  Claude said: " + hold.Message);
+                lines.Add("  Claude said: " + hold.Quoted);
             }
 
-            var (steps, command) = RunnerHolds.Steps(hold, zone);
+            var (steps, command) = hold.Steps(zone);
 
             for (var i = 0; i < steps.Count; i++)
             {
@@ -100,22 +154,31 @@ internal sealed class RunnerHelpView : TableDialog<RunnerHelpView>, IKeyTable<Ru
                     lines.Add("       " + run);
                 }
             }
+
+            if (hold.Keep is { } keep)
+            {
+                lines.Add("  " + keep);
+            }
         }
 
         if (lines.Count == 0)
         {
-            lines.Add("Claude can take turns on every machine this project's agents run on.");
+            lines.Add("Nothing to do: Claude can take turns, and every agent that is read is set up.");
         }
 
         return lines;
     }
 
     /// <inheritdoc/>
-    /// <remarks>No command of its own: read-only. Escape leaves through the toolkit; the lines take their own keys first.</remarks>
+    /// <remarks>Read-only: one command copies and one closes; the lines take their own keys first.</remarks>
     static CommandManager<RunnerHelpView> IKeyTable<RunnerHelpView>.BuildTable() => new(
         [new(KeyContext.RunnerHelpDialog, [])],
-        [],
         [
+            new(KeyContext.RunnerHelpDialog, 'c', CopyName, KeyCommand.Doing<RunnerHelpView>(view => view.Copying?.Invoke(view, EventArgs.Empty)), view => view.Command is not null),
+            new(KeyContext.RunnerHelpDialog, default, CloseName, KeyCommand.Doing<RunnerHelpView>(view => view.Closing?.Invoke(view, EventArgs.Empty)), KeyCommand.Always, Chord: Key.Esc),
+        ],
+        [
+            .. ReservedKey.Pressing(KeyContext.RunnerHelpDialog),
             .. ReservedKey.Moving(KeyContext.RunnerHelpDialog),
             .. ReservedKey.TakenBy(KeyContext.RunnerHelpDialog, () => Lists.Filling(), "the lines"),
         ]);
@@ -123,16 +186,22 @@ internal sealed class RunnerHelpView : TableDialog<RunnerHelpView>, IKeyTable<Ru
     /// <summary>Shows what to do.</summary>
     /// <param name="app">The application.</param>
     /// <param name="holds">The banners.</param>
+    /// <param name="copy">Puts a command on the clipboard, and says whether it did.</param>
     /// <returns>The dialog and its session.</returns>
-    internal static (RunnerHelpView View, SessionToken? Token) Open(IApplication app, IReadOnlyList<RunnerHold> holds)
+    internal static (RunnerHelpView View, SessionToken? Token) Open(IApplication app, IReadOnlyList<WorkHold> holds, Action<string> copy)
     {
         ArgumentNullException.ThrowIfNull(app);
         ArgumentNullException.ThrowIfNull(holds);
 
         var view = new RunnerHelpView(
-            holds.Count == 1 ? RunnerHolds.DialogTitle(holds[0]) : "What to do so Claude can work",
-            Lines(holds, TimeZoneInfo.Local));
+            holds.Count == 1 ? holds[0].DialogTitle : "What to do so work can go on",
+            Lines(holds, TimeZoneInfo.Local),
+            OnlyCommand(holds));
+        var session = Prompting.Open(app, view);
 
-        return (view, Prompting.Open(app, view));
+        view.Copying += (_, _) => copy(view.Command!);
+        view.Closing += (_, _) => Prompting.Close(app, session);
+
+        return (view, session);
     }
 }

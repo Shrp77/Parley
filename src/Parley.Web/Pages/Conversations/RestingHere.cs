@@ -16,6 +16,7 @@ public sealed record RestingHere(NotWorkingHere Who, DateTimeOffset? Starting, D
 
     /// <summary>The path of the notice's icon, which repeats its words.</summary>
     public string Icon => Starting is null && Who.Reason == RestReason.Refused ? "lock"
+        : Who.Reason == RestReason.Setup ? "warning"
         : Starting is null && Who.Start is null && Who.Reason != RestReason.Runner ? "off"
         : "stop";
 }

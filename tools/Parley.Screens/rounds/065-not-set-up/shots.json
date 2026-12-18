@@ -1,0 +1,23 @@
+// Feature 065 against its approved mockups (artifacts/mockups/065), named as they are.
+{
+  "theme": "light",
+  "scale": 1,
+  "maximumBytes": 0,
+  "shots": [
+    { "file": "1a-graph-desktop-light.png", "width": 1440, "height": 900, "graph": true, "path": "/Projects/Agents?project={project}", "shows": "billing is red, and its box says why and that there is something to do.", "actions": [ { "pause": 1500 } ] },
+    { "file": "1a-graph-tablet-dark.png", "width": 800, "height": 1280, "theme": "dark", "graph": true, "path": "/Projects/Agents?project={project}", "shows": "The same on a dark tablet.", "actions": [ { "pause": 1500 }, { "click": "#pg-tab" }, { "pause": 1200 } ] },
+    { "file": "1b-graph-pressed-desktop-light.png", "width": 1440, "height": 900, "graph": true, "path": "/Projects/Agents?project={project}", "shows": "billing's menu, the fix first.", "actions": [ { "pause": 1500 }, { "click": "[data-pg-node='a:billing@devbox']" }, { "pause": 400 } ] },
+    { "file": "2a-held-up-desktop-light.png", "width": 1440, "height": 900, "path": "/?tab=agents&by=held", "shows": "Held-up work, with What to do in place of Start it.", "actions": [ { "pause": 1500 } ] },
+    { "file": "2b-agents-list-desktop-light.png", "width": 1440, "height": 900, "path": "/?tab=agents&by=name", "shows": "billing's row says why in words.", "actions": [ { "pause": 1500 } ] },
+    { "file": "2c-agents-list-tablet-light.png", "width": 800, "height": 1280, "path": "/?tab=agents&by=name", "shows": "The same on a tablet.", "actions": [ { "pause": 1500 } ] },
+    { "file": "3-steps-desktop-light.png", "width": 1440, "height": 900, "path": "/?tab=agents&by=held", "shows": "What to do, opened.", "actions": [ { "pause": 1500 }, { "click": "[data-runner-banner] summary" }, { "pause": 500 } ] },
+    { "file": "3-steps-tablet-dark.png", "width": 800, "height": 1280, "theme": "dark", "path": "/?tab=agents&by=held", "shows": "The same on a dark tablet.", "actions": [ { "pause": 1500 }, { "click": "[data-runner-banner] summary" }, { "pause": 500 } ] },
+    { "file": "3-steps-phone-light.png", "width": 412, "height": 915, "path": "/?tab=agents&by=held", "shows": "The same on a phone.", "actions": [ { "pause": 1500 }, { "click": "[data-runner-banner] summary" }, { "pause": 500 } ] },
+    { "file": "4-conversation-desktop-light.png", "width": 1440, "height": 900, "path": "/Conversations/Detail?project={project}&id=invoice-rounding", "shows": "The end of a conversation, with What to do.", "actions": [ { "pause": 1500 } ] },
+    { "file": "4-conversation-phone-light.png", "width": 412, "height": 915, "path": "/Conversations/Detail?project={project}&id=invoice-rounding", "shows": "The same on a phone.", "actions": [ { "pause": 1500 } ] },
+    { "file": "5a-after-start-desktop-light.png", "width": 1440, "height": 900, "path": "/Projects/Act?project={project}&action=start&subject={agent:billing}", "shows": "After pressing Start while its setup is still wrong.", "actions": [ { "click": "button:has-text(\"Confirm\")" }, { "wait": "[data-setup-answer]" }, { "pause": 500 } ] },
+    { "file": "5b-after-start-everything-desktop-light.png", "width": 1440, "height": 900, "path": "/StartHeld", "shows": "Start everything: orders could start, billing could not.", "actions": [ { "pause": 800 }, { "click": "button.button:has-text(\"Start\")" }, { "pause": 5000 }, { "pause": 3000 } ] },
+    { "file": "6a-agent-page-note-desktop-light.png", "width": 1440, "height": 900, "path": "/Projects/Agent?project={project}&agent={agent:inventory}", "shows": "inventory works, but its new .mcp.json is not committed.", "actions": [ { "pause": 1000 } ] },
+    { "file": "6b-agent-page-held-desktop-light.png", "width": 1440, "height": 900, "path": "/Projects/Agent?project={project}&agent={agent:billing}", "shows": "billing's page: the State row says why.", "actions": [ { "pause": 1000 } ] }
+  ]
+}

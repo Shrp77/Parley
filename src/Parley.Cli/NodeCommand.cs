@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Runtime.CompilerServices;
 using Grpc.Core;
 using Grpc.Net.Client;
+using Parley.Client.Views;
 using Parley.Configuration;
 using Parley.Core;
 using Parley.Headless;
@@ -309,6 +310,9 @@ public static class NodeCommand
                                         .Where(pair => named.ContainsKey(pair.Key))
                                         .Select(pair => (pair.Key, pair.Value, named[pair.Key]))
                                         .ToList())
+                                    .ConfigureAwait(false);
+
+                                await AnnounceSetupsAsync(residents, catalogue, named, request.Machine, joined, catalogueFile)
                                     .ConfigureAwait(false);
                                 break;
 
@@ -766,6 +770,14 @@ public static class NodeCommand
             return;
         }
 
+        // **The registry as it is now, for all of this start**, as a restart reads it (EndWhenIdleAsync). The loop's copy is
+        // refreshed only when the names it announces change, so an agent whose folder was just put right was still looked for,
+        // or started, in the old one.
+        if (catalogueFile is not null && NodeCatalogue.TryReadFrom(catalogueFile, out var afresh, out _))
+        {
+            catalogue = afresh;
+        }
+
         var asker = new Asker(agent, project, catalogue, output, reporter, cancellationToken, catalogueFile);
 
         // **Looking and starting are one act.** `TryGetValue` followed later by an assignment is a
@@ -792,8 +804,19 @@ public static class NodeCommand
             }
 
             var replacing = false;
+            _ = residents.TryGetValue(identity, out var existing);
 
-            if (residents.TryGetValue(identity, out var existing))
+            // **Read before anything is spent on it** (feature 065). One being stopped is read when it is started again.
+            var wrong = existing is { IsAlive: true, IsStopping: true }
+                ? null
+                : await WrongAsync(identity, asker, residents, mayRetire: existing?.IsAlive != true).ConfigureAwait(false);
+
+            if (wrong is { Kind: not SetupProblemKind.FolderMissing } || (wrong is not null && existing?.IsAlive == true))
+            {
+                return;
+            }
+
+            if (existing is not null)
             {
                 if (existing.IsAlive && existing.IsStopping)
                 {
@@ -864,7 +887,11 @@ public static class NodeCommand
                 && !string.IsNullOrWhiteSpace(catalogued)
                 && !Directory.Exists(catalogued))
             {
-                await WorkspaceGoneAsync(agent, catalogued, output, reporter).ConfigureAwait(false);
+                // Told after, so an agent retired for it is not also said to need setting up.
+                if (!await WorkspaceGoneAsync(agent, catalogued, output, reporter).ConfigureAwait(false) && wrong is not null)
+                {
+                    await TellSetupAsync(residents, identity, asker, SetupsOf(residents).Standing(identity)).ConfigureAwait(false);
+                }
 
                 return;
             }
@@ -879,6 +906,11 @@ public static class NodeCommand
                 await output.WriteLineAsync(
                     $"  {agent.Value}: not started — its workspace {Inert.Line(elsewhere)} leads to another machine or could not be checked.")
                     .ConfigureAwait(false);
+
+                if (wrong is not null)
+                {
+                    await TellSetupAsync(residents, identity, asker, SetupsOf(residents).Standing(identity)).ConfigureAwait(false);
+                }
 
                 return;
             }
@@ -916,6 +948,12 @@ public static class NodeCommand
                         : $"  {agent.Value}: started ({Inert.Line(start.Because)}).").ConfigureAwait(false);
 
                 DispatchTurn(resident, identity, residents, asker);
+
+                // Apart from the turn, which it must not delay (FR-014).
+                if (catalogueFile is not null)
+                {
+                    _ = Observed(SetupsOf(residents).LookAtCommitsAsync(catalogueFile, [(identity, workspace)]));
+                }
             }
             catch (Exception exception) when (exception is not OperationCanceledException)
             {
@@ -935,7 +973,7 @@ public static class NodeCommand
     /// <param name="output">Where to report.</param>
     /// <param name="reporter">The broker's ear, or null when there is none.</param>
     /// <returns>A task that completes when it is said.</returns>
-    private static async Task WorkspaceGoneAsync(AgentName agent, string workspace, TextWriter output, TurnReporter? reporter)
+    private static async Task<bool> WorkspaceGoneAsync(AgentName agent, string workspace, TextWriter output, TurnReporter? reporter)
     {
         string full;
 
@@ -949,7 +987,7 @@ public static class NodeCommand
                 $"  {agent.Value}: not started — its workspace '{Inert.Line(workspace)}' is not a path this machine can read, so "
                 + "nothing is concluded.").ConfigureAwait(false);
 
-            return;
+            return false;
         }
 
         var parent = Path.GetDirectoryName(full);
@@ -961,7 +999,7 @@ public static class NodeCommand
                 + "so nothing is concluded (a drive may be unmounted); it is tried again when next asked for.")
                 .ConfigureAwait(false);
 
-            return;
+            return false;
         }
 
         if (ThroughALink(full))
@@ -971,7 +1009,7 @@ public static class NodeCommand
                 + "whose far side may be a drive not mounted, so nothing is concluded; it is tried again when next asked for.")
                 .ConfigureAwait(false);
 
-            return;
+            return false;
         }
 
         // **Only on the disk that holds the person's home folder, and never at the root of a volume** (the owner's calls,
@@ -988,7 +1026,7 @@ public static class NodeCommand
                 + "tried again when next asked for.")
                 .ConfigureAwait(false);
 
-            return;
+            return false;
         }
 
         // **The folder above must be one somebody is using, not one a volume left behind.** An unmounted Linux volume leaves
@@ -1002,7 +1040,7 @@ public static class NodeCommand
                 + "asked for.")
                 .ConfigureAwait(false);
 
-            return;
+            return false;
         }
 
         // Looked at once more: a volume that came back while the checks ran shows its workspace again (lens 1 run 88).
@@ -1012,7 +1050,7 @@ public static class NodeCommand
                 $"  {agent.Value}: not started — its workspace {Inert.Line(workspace)} came back while it was being looked at; it is "
                 + "started when next asked for.").ConfigureAwait(false);
 
-            return;
+            return false;
         }
 
         var retired = reporter is null ? null : await reporter.WorkspaceGoneAsync(agent).ConfigureAwait(false);
@@ -1023,6 +1061,8 @@ public static class NodeCommand
                   + "it in the terminal once the repository is back."
                 : $"  {agent.Value}: not started — its workspace {Inert.Line(workspace)} is gone.")
             .ConfigureAwait(false);
+
+        return retired == true;
     }
 
     /// <summary>Whether a missing workspace directly in this folder may retire its agent, as far as disks go.</summary>
@@ -1635,6 +1675,18 @@ public static class NodeCommand
         ResidentAgent? resident = null;
         var asker = new Asker(agent, project, catalogue, output, reporter, cancellationToken, catalogueFile);
 
+        // Read before the process is asked to end (SPEC.md §11.6): it works, and the one that would replace it could not.
+        if (ending.Restarts
+            && residents.TryGetValue(identity, out var working)
+            && working.IsAlive
+            && await WrongAsync(identity, asker.Afresh(), residents, mayRetire: false, running: true).ConfigureAwait(false) is { } wrong)
+        {
+            await output.WriteLineAsync(
+                $"  {agent.Value}: not restarted, and left running: {Inert.Line(SetupHolds.Reason(wrong.Kind))}.").ConfigureAwait(false);
+
+            return;
+        }
+
         await Residency.WaitAsync(cancellationToken).ConfigureAwait(false);
 
         try
@@ -1711,6 +1763,11 @@ public static class NodeCommand
         CancellationToken Token,
         string? CatalogueFile)
     {
+        /// <summary>The same, with the registry read again where it can be.</summary>
+        /// <returns>The asker.</returns>
+        public Asker Afresh() =>
+            CatalogueFile is not null && NodeCatalogue.TryReadFrom(CatalogueFile, out var afresh, out _) ? this with { Catalogue = afresh } : this;
+
         /// <summary>Whether that node may still start a checkout, by the registry as it is now, and never by an older copy.</summary>
         /// <param name="identity">The checkout.</param>
         /// <returns>Null when the registry cannot be read now, so whether the person took the agent out is not known.</returns>
@@ -1853,6 +1910,116 @@ public static class NodeCommand
     private static Revival RevivalFor(ConcurrentDictionary<AgentIdentity, ResidentAgent> residents) =>
         Revivals.GetValue(residents, static table => new Revival(table));
 
+    private static readonly ConditionalWeakTable<
+        ConcurrentDictionary<AgentIdentity, ResidentAgent>, SetupWatch> Setups = new();
+
+    /// <summary>The one watch over the checkouts a table's nodes start, whichever project asked (feature 065).</summary>
+    private static SetupWatch SetupsOf(ConcurrentDictionary<AgentIdentity, ResidentAgent> residents) =>
+        Setups.GetValue(residents, static table => new SetupWatch(
+            TimeProvider.System,
+            (identity, standing) => TellSetupAsync(table, identity, null, standing),
+            () => Shut.TryGetValue(table, out _),
+            UncommittedMove.InAsync));
+
+    /// <summary>Reads a checkout's setup before anything is spent on it, and says what it found.</summary>
+    /// <param name="identity">The checkout.</param>
+    /// <param name="asker">Who asked for the start.</param>
+    /// <param name="residents">The agents running here.</param>
+    /// <param name="mayRetire">Whether the caller looks at a missing folder itself, and may retire the agent for it: that reason
+    /// is then left to it to tell.</param>
+    /// <param name="running">Whether its process is running and stays so, where the caller says what came of the restart.</param>
+    /// <returns>Why its tools would have no name, or null when it may start.</returns>
+    /// <remarks>
+    /// Nothing is read where no registry file is: the rule is about what the agent's tools will find in it.
+    /// </remarks>
+    private static async Task<SetupProblem?> WrongAsync(
+        AgentIdentity identity,
+        Asker asker,
+        ConcurrentDictionary<AgentIdentity, ResidentAgent> residents,
+        bool mayRetire,
+        bool running = false)
+    {
+        if (asker.CatalogueFile is not { } registry || asker.Catalogue.WorkspaceFor(identity) is not { Length: > 0 } folder)
+        {
+            return null;
+        }
+
+        var (standing, newly) = await SetupsOf(residents).LookAsync(identity, registry, folder, asker.Token).ConfigureAwait(false);
+
+        if (standing.Problem is { Kind: SetupProblemKind.FolderMissing } && mayRetire)
+        {
+            return standing.Problem;
+        }
+
+        if (newly && !running)
+        {
+            // Told once, not at every message: the reason stands on every screen until it is put right.
+            await asker.Output.WriteLineAsync(
+                $"  {asker.Agent.Value}: not started: {Inert.Line(SetupHolds.Reason(standing.Problem!.Kind))}. It is read again "
+                + $"every {SetupWatch.LookEvery.TotalSeconds:0} seconds, and starts by itself for what is waiting once that is put right.").ConfigureAwait(false);
+        }
+
+        await TellSetupAsync(residents, identity, asker, standing).ConfigureAwait(false);
+
+        return standing.Problem;
+    }
+
+    /// <summary>Tells every project that starts a checkout what was read of it, the one that asked first.</summary>
+    private static async Task TellSetupAsync(
+        ConcurrentDictionary<AgentIdentity, ResidentAgent> residents, AgentIdentity identity, Asker? asker, SetupStanding? standing)
+    {
+        if (standing is null)
+        {
+            return;
+        }
+
+        if (asker?.Reporter is { } first)
+        {
+            await first.SetupAsync(asker.Agent, standing).ConfigureAwait(false);
+        }
+
+        foreach (var (reporter, role) in Boards.GetOrCreateValue(residents).Starting(identity))
+        {
+            if (AgentName.TryJoin(role, reporter.Machine, out var named))
+            {
+                await reporter.SetupAsync(named, standing).ConfigureAwait(false);
+            }
+        }
+    }
+
+    /// <summary>Tells a project that has just joined what is held of the checkouts it starts, and has their commits looked at.</summary>
+    private static async Task AnnounceSetupsAsync(
+        ConcurrentDictionary<AgentIdentity, ResidentAgent> residents,
+        NodeCatalogue catalogue,
+        IReadOnlyDictionary<AgentIdentity, string> named,
+        string machine,
+        TurnReporter joined,
+        string? registry)
+    {
+        var setups = SetupsOf(residents);
+
+        foreach (var (identity, role) in named)
+        {
+            if (setups.Standing(identity) is { } standing && AgentName.TryJoin(role, machine, out var agent))
+            {
+                await joined.SetupAsync(agent, standing).ConfigureAwait(false);
+            }
+        }
+
+        if (registry is null)
+        {
+            return;
+        }
+
+        _ = Observed(setups.LookAtCommitsAsync(
+            registry,
+            [
+                .. named.Keys
+                    .Select(identity => (Identity: identity, Folder: catalogue.WorkspaceFor(identity) ?? string.Empty))
+                    .Where(one => one.Folder.Length > 0),
+            ]));
+    }
+
     /// <summary>Restarts an agent whose runner could not take turns, unless a person has asked something else of it.</summary>
     /// <param name="identity">The agent.</param>
     /// <param name="resident">The process to replace.</param>
@@ -1882,6 +2049,12 @@ public static class NodeCommand
         if (asker is null)
         {
             return gone ? TryOutcome.Never : TryOutcome.Later;
+        }
+
+        // As a person's restart (ReplaceWhenIdleAsync): tried again in its turn, once its setup is right.
+        if (await WrongAsync(identity, asker.Afresh(), residents, mayRetire: false, running: true).ConfigureAwait(false) is not null)
+        {
+            return TryOutcome.Later;
         }
 
         var asked = new EndingAsked(Ending.Retry, asker);
@@ -2139,6 +2312,13 @@ public static class NodeCommand
             if (catalogueFile is not null && NodeCatalogue.TryReadFrom(catalogueFile, out var afresh, out _))
             {
                 catalogue = afresh;
+            }
+
+            // As at a start (feature 065): the new process would have no name, where the one that has gone had.
+            if (await WrongAsync(identity, asker with { Catalogue = catalogue }, residents, mayRetire: false).ConfigureAwait(false)
+                is not null)
+            {
+                return;
             }
 
             if (catalogue.CommandFor(identity) is not { } command)

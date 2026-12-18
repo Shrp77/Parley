@@ -68,6 +68,19 @@ public sealed class ScriptedExport : HttpMessageHandler
     /// <summary>The registry rows every <c>DescribeRegistry</c> returns; empty unless a test needs the project's agents.</summary>
     public List<Wire.RegistryRow> Registry { get; } = [];
 
+    /// <summary>The starts asked for.</summary>
+    public List<Wire.StartRequest> Started { get; } = [];
+
+    /// <summary>What an agent's node says is wrong with its checkout when a start is asked, or null when it is set up.</summary>
+    public Wire.SetupProblem? NotSetUp { get; set; }
+
+    private Wire.StartReply Asked(Wire.StartRequest start)
+    {
+        Started.Add(start);
+
+        return new Wire.StartReply { Changed = NotSetUp is null, SetupProblem = NotSetUp };
+    }
+
     /// <summary>Spin-offs asked for.</summary>
     public List<Wire.SpinOffRequest> SpinOffs { get; } = [];
 
@@ -250,6 +263,7 @@ public sealed class ScriptedExport : HttpMessageHandler
                     IdleSeconds = (long)TimeSpan.FromDays(3).TotalSeconds,
                     MaxAgeSeconds = (long)TimeSpan.FromDays(30).TotalSeconds
                 },
+                "/parley.v1.Operators/Start" => Asked(Wire.StartRequest.Parser.ParseFrom(sent.AsSpan(5))),
                 _ => null
             };
         }

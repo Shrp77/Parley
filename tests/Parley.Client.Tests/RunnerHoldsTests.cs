@@ -217,7 +217,7 @@ public sealed class RunnerHoldsTests
         var gone = await StartEverything.PressAsync(directory, plan[0], "a test", TestContext.Current.CancellationToken);
         var held = await StartEverything.PressAsync(directory, plan[1], "a test", TestContext.Current.CancellationToken);
 
-        Assert.Equal((false, StartEverything.ProjectGone), gone);
+        Assert.Equal(new StartSaid(false, StartEverything.ProjectGone), gone);
         Assert.Null(held);
     }
 
@@ -298,7 +298,7 @@ public sealed class RunnerHoldsTests
 
         Assert.Equal(
             "Signed in on devbox. billing and orders were restarted and are collecting their 3 messages.",
-            RunnerHolds.Done(new RunnerCleared(hold, Now)));
+            RunnerHolds.Done(hold));
     }
 
     // SPEC.md §11.6: a running agent whose runner cannot take turns says that reason instead of anything but working. The

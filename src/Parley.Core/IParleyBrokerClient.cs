@@ -328,7 +328,7 @@ public interface IParleyBrokerClient
     /// that directory by hand.
     /// </para>
     /// </remarks>
-    Task<bool> StartAsync(
+    Task<StartAnswer> StartAsync(
         AgentName agent, string because, CancellationToken cancellationToken = default);
 
     /// <summary>Ask the node that started an agent to stop it once its current turn is over (SPEC.md §11.1).</summary>

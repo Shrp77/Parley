@@ -357,6 +357,7 @@
                 var sub = box.Kind switch
                 {
                     WorkBoxKind.Root => rootWords,
+                    WorkBoxKind.Agent when agent!.Stalled is { Setup: not null } unready => $"{unready.Mark} {unready.Reason} — {unready.OwesWords}, not being worked on",
                     WorkBoxKind.Agent => agent!.Now.Words,
                     WorkBoxKind.Task => $"Background work of {agent!.Name}",
                     _ => $"{(box.Kind == WorkBoxKind.Queued ? "Queued for" : "Held by")} {agent!.Name}, in {item!.Project}",
@@ -377,6 +378,20 @@
                         </button>
                     </div>
                     <p class="pg-menu-sub">@sub</p>
+                    @if (box.Kind == WorkBoxKind.Agent && agent!.Stalled is { Setup: { } setup } stuck
+                        && Parley.Core.AgentName.TryCreate(agent.Name, out var unset))
+                    {
+                        @* The fix comes before the ordinary entries, and Start it is not among them (feature 065). *@
+                        var fix = SetupHolds.Of(unset, setup, stuck.Owes);
+                        <div class="setup-fix">
+                            @if (SetupHolds.Brief(fix) is { } brief && SetupHolds.Command(fix) is { } run)
+                            {
+                                <p>@brief</p>
+                                <partial name="_HoldCommand" model="run" />
+                            }
+                            <partial name="_HoldAct" model='new Parley.Web.Pages.Shared.HoldAct(fix.Key, "See all the steps", agent.Name, "tonal")' />
+                        </div>
+                    }
                     <ul class="pg-menu-list">
                         @if (box.Kind == WorkBoxKind.Agent)
                         {

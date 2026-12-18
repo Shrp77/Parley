@@ -1,0 +1,226 @@
+using Parley.Client.Seating;
+using Parley.Client.Views;
+using Parley.Core;
+using Xunit;
+
+namespace Parley.Client.Tests;
+
+/// <summary>
+/// When an agent's checkout is not set up, every surface says why, in the words the owner approved, and the one thing that
+/// fixes it (feature 065).
+/// </summary>
+[Unit]
+public sealed class SetupHoldsTests
+{
+    private static readonly DateTimeOffset Now = new(2026, 12, 18, 9, 20, 0, TimeSpan.Zero);
+    private static readonly DateTimeOffset Since = new(2026, 12, 16, 9, 41, 0, TimeSpan.Zero);
+
+    private const string File = "C:/src/billing/.mcp.json";
+
+    private static SetupProblem Wrong(SetupProblemKind kind = SetupProblemKind.OldFormat, string path = File, string detail = "") =>
+        SetupProblem.Create(kind, path, detail, Since);
+
+    private static AgentRecord Agent(
+        string name,
+        SetupProblem? setup,
+        AgentPresence presence = AgentPresence.Startable,
+        DateTimeOffset? frozen = null,
+        AgentStatus status = AgentStatus.Active,
+        AgentIdentity identity = default) =>
+        new(AgentName.Create(name), "mcp", AgentTier.Full, null, null, null, presence == AgentPresence.Running, status,
+            Presence: presence, Turns: new TurnStanding(true, null, Now.AddHours(-1), true, 0, Setup: setup), FrozenUtc: frozen, Identity: identity);
+
+    private static WaitingEdge Edge(string waitedOn, long exchange, string waiter = "human-user@shop") =>
+        new(AgentName.Create(waiter), AgentName.Create(waitedOn), exchange);
+
+    private static WaitingEdge[] Five(string agent = "billing@devbox") => [.. Enumerable.Range(1, 5).Select(id => Edge(agent, id))];
+
+    private static OwedWork[] Read(params WaitingEdge[] edges) =>
+        [.. edges.Select(e => new OwedWork(e.ExchangeId, e.WaitedOn, "returns", "Refund the order", Now.AddMinutes(-e.ExchangeId), false, Request: e.ExchangeId * 10))];
+
+    private static WorkingAgent Stalled(AgentRecord agent, params WaitingEdge[] edges) =>
+        Assert.Single(WorkNow.Stalled([new WorkInput("shop", [agent], Read(edges), null, edges)], Now));
+
+    [Fact]
+    public void The_banner_and_its_steps_say_what_the_owner_approved()
+    {
+        var hold = Assert.Single(SetupHolds.From([("shop", [Agent("billing@devbox", Wrong())], Five())]));
+        var (steps, command) = hold.Steps(TimeZoneInfo.Utc);
+
+        Assert.Equal("billing’s setup is out of date on devbox", hold.Title);
+        Assert.Equal(
+            "billing can’t work until this is fixed. 5 messages are waiting for it. Nothing is lost. Run one command on devbox, "
+            + "and Parley starts the work again.",
+            hold.Body(TimeZoneInfo.Utc));
+        Assert.Equal("What to do", hold.Act);
+        Assert.Equal("Fix billing’s setup on devbox", hold.DialogTitle);
+        Assert.Equal(
+            $"The file {File} is in an old format that Parley no longer accepts, so billing can’t collect its messages.", hold.Why);
+        Assert.Equal([File], hold.Paths);
+        Assert.Equal("Since 09:41 on 16 Dec. Nothing is lost: Parley keeps all 5 until billing answers them.", hold.Standing(TimeZoneInfo.Utc));
+        Assert.Equal(
+            [
+                "On devbox, open a terminal and run this. It puts the file right, then starts billing.",
+                "That’s all. billing picks up its 5 messages. There is nothing to press here.",
+            ],
+            steps);
+        Assert.Equal("parley repair billing", command);
+        Assert.Equal(
+            "To keep it fixed, commit .mcp.json in that folder when you can. Until then, a checkout can bring the old file back.", hold.Keep);
+        Assert.Equal("billing’s setup is right again on devbox. Parley is starting it for its 5 messages.", hold.Done());
+        Assert.Equal("Run this on devbox. It puts the setup right and starts billing.", SetupHolds.Brief(hold));
+    }
+
+    [Theory]
+    [InlineData(SetupProblemKind.OldFormat, "Run one command on devbox, and Parley starts the work again.")]
+    [InlineData(SetupProblemKind.FileUnreadable, "Put one file right on devbox, and Parley starts the work again.")]
+    [InlineData(SetupProblemKind.FolderMissing, "What to do says how to put it right on devbox. Parley starts the work again after that.")]
+    [InlineData(SetupProblemKind.OtherFolder, "What to do says how to put it right on devbox. Parley starts the work again after that.")]
+    public void The_banner_promises_only_what_its_command_does(SetupProblemKind kind, string ending) =>
+        Assert.EndsWith(
+            ending,
+            SetupHolds.Body(SetupHolds.Of(AgentName.Create("billing@devbox"), SetupProblem.Create(kind, File), owes: 0)),
+            StringComparison.Ordinal);
+
+    [Fact]
+    public void A_settings_name_that_is_an_instruction_is_not_said_as_one()
+    {
+        string Why(string detail) => SetupHolds.Why(SetupHolds.Of(
+            AgentName.Create("billing@devbox"), SetupProblem.Create(SetupProblemKind.RefusedSetting, File, detail), owes: 0));
+
+        Assert.Contains("sets PARLEY_NODE_CONFIG, which", Why("PARLEY_NODE_CONFIG"), StringComparison.Ordinal);
+        Assert.Contains("sets something, which", Why("PARLEY_X. To fix this, run: del"), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Several_agents_held_for_one_reason_are_one_banner_and_one_command()
+    {
+        var hold = Assert.Single(SetupHolds.From(
+            [("shop", [Agent("orders@devbox", Wrong()), Agent("billing@devbox", Wrong())], [Edge("orders@devbox", 1), Edge("billing@devbox", 2)])]));
+
+        Assert.Equal("The setup of billing and orders is out of date on devbox", hold.Title);
+        Assert.Equal("parley repair billing orders", hold.Steps(TimeZoneInfo.Utc).Command);
+        Assert.Empty(hold.Paths);
+
+        // Another reason, or another machine, is another banner.
+        Assert.Equal(3, SetupHolds.From(
+            [("shop", [Agent("orders@devbox", Wrong()), Agent("billing@devbox", Wrong(SetupProblemKind.NoIdentity)), Agent("stock@laptop", Wrong())], [])]).Count);
+    }
+
+    [Fact]
+    public void Every_reason_has_its_own_words_and_a_command_only_where_one_helps()
+    {
+        foreach (var kind in Enum.GetValues<SetupProblemKind>())
+        {
+            var hold = Assert.Single(SetupHolds.From([("shop", [Agent("billing@devbox", Wrong(kind, detail: "PARLEY_PROJECT"))], Five())]));
+            var (steps, command) = hold.Steps(TimeZoneInfo.Utc);
+            string[] said = [hold.Title, hold.Body(TimeZoneInfo.Utc), hold.Why, hold.DialogTitle, SetupHolds.Reason(kind), .. steps, hold.Done()];
+
+            Assert.All(said, words =>
+            {
+                Assert.NotEmpty(words);
+                Assert.DoesNotContain("  ", words, StringComparison.Ordinal);
+                Assert.DoesNotContain("..", words, StringComparison.Ordinal);
+            });
+            Assert.Equal(kind == SetupProblemKind.RegistryUnreadable, command is null);
+            Assert.Equal(SetupHolds.Mends(kind), hold.Keep is not null);
+            Assert.Equal(SetupHolds.Mends(kind), SetupHolds.Brief(hold) is not null);
+        }
+
+        Assert.Equal(
+            Enum.GetValues<SetupProblemKind>().Length - 1, // two kinds of "names another agent" read the same
+            Enum.GetValues<SetupProblemKind>().Select(SetupHolds.Reason).Distinct(StringComparer.Ordinal).Count());
+    }
+
+    [Fact]
+    public void It_is_never_said_of_an_agent_that_runs_is_frozen_or_is_retired()
+    {
+        Assert.NotNull(SetupHolds.HeldBy(Agent("billing@devbox", Wrong())));
+        Assert.NotNull(SetupHolds.HeldBy(Agent("billing@devbox", Wrong(), AgentPresence.Stranded)));
+        Assert.Null(SetupHolds.HeldBy(Agent("billing@devbox", Wrong(), AgentPresence.Running)));
+        Assert.Null(SetupHolds.HeldBy(Agent("billing@devbox", Wrong(), frozen: Now)));
+        Assert.Null(SetupHolds.HeldBy(Agent("billing@devbox", Wrong(), status: AgentStatus.Retired)));
+
+        // One process serves every project: attached in one, it took its name there, and works.
+        Assert.Null(SetupHolds.HeldAcross([Agent("billing@devbox", Wrong()), Agent("billing@devbox", null, AgentPresence.Running)]));
+        Assert.Null(SetupHolds.HeldAcross([Agent("billing@devbox", Wrong()), Agent("billing@devbox", null, frozen: Now)]));
+    }
+
+    [Fact]
+    public void An_agent_in_two_projects_is_held_once_and_owes_what_waits_in_both()
+    {
+        var identity = AgentIdentity.Mint();
+        var hold = Assert.Single(SetupHolds.From(
+        [
+            ("shop", [Agent("billing@devbox", Wrong(), identity: identity)], [Edge("billing@devbox", 1)]),
+            ("warehouse", [Agent("invoices@devbox", Wrong(), identity: identity)], [Edge("invoices@devbox", 1), Edge("invoices@devbox", 2)]),
+        ]));
+
+        Assert.Equal(3, hold.Waiting);
+        Assert.Equal(2, Assert.Single(hold.Agents).Projects.Count);
+    }
+
+    [Fact]
+    public void The_graph_says_the_reason_and_that_there_is_something_to_do()
+    {
+        var agent = Stalled(Agent("billing@devbox", Wrong()), Five());
+
+        Assert.Equal("its setup is out of date", agent.Stalled?.Reason);
+        Assert.Equal("OWES 5 · SEE WHAT TO DO", agent.Stalled?.Tag);
+        Assert.True(agent.Stalled?.Alarm);
+        Assert.NotNull(agent.Stalled?.Setup);
+
+        // A freeze is the person's own, and is said first.
+        Assert.Null(Stalled(Agent("billing@devbox", Wrong(), frozen: Now), Five()).Stalled?.Setup);
+    }
+
+    [Fact]
+    public void Start_everything_says_it_waits_for_its_setup_and_asks_for_it_all_the_same()
+    {
+        var line = Assert.Single(StartEverything.Plan([Stalled(Agent("billing@devbox", Wrong()), Five())]));
+
+        Assert.Equal(StartWill.WaitsForSetup, line.Will);
+        Assert.Equal("billing@devbox starts once its setup is fixed (5 waiting).", StartEverything.Says(line));
+
+        // Its file may have been put right since it was read, and the node reads it again.
+        Assert.NotNull(line.StartIn);
+        Assert.Equal(0, StartEverything.Starts([line]));
+    }
+
+    [Fact]
+    public void Every_list_says_the_reason_and_the_chip_does_too()
+    {
+        var agent = Agent("billing@devbox", Wrong());
+
+        Assert.Equal($"{Activities.StoppedMark} its setup is out of date", Activities.Now(agent, Now).Words);
+
+        var chip = InFlightStanding.From(agent, [], 1);
+        Assert.Equal(AgentState.CannotWork, chip.State);
+        Assert.Equal("Its setup is out of date", chip.Chip);
+        Assert.Contains("The banner at the top says what to do", chip.Detail, StringComparison.Ordinal);
+
+        Assert.Equal(AgentState.NotRunning, InFlightStanding.From(Agent("billing@devbox", null), [], 1).State);
+    }
+
+    [Fact]
+    public void It_is_past_it_once_a_node_says_the_setup_is_right_and_not_because_it_was_frozen()
+    {
+        var hold = Assert.Single(SetupHolds.From([("shop", [Agent("billing@devbox", Wrong())], Five())]));
+        var billing = Assert.Single(hold.Agents);
+
+        Assert.True(SetupHolds.IsRight(Agent("billing@devbox", null)));
+        Assert.False(SetupHolds.IsRight(Agent("billing@devbox", Wrong())));
+        Assert.False(SetupHolds.IsRight(Agent("billing@devbox", null, frozen: Now)));
+        Assert.True(hold.PastIt(billing, new HashSet<string>([RunnerReading.SetUp("shop", "billing@devbox")], StringComparer.Ordinal)));
+        Assert.False(hold.PastIt(billing, new HashSet<string>([RunnerReading.Working("shop", "billing@devbox")], StringComparer.Ordinal)));
+    }
+
+    [Fact]
+    public void A_path_that_carries_controls_is_one_neutral_line()
+    {
+        var hold = SetupHolds.Of(
+            AgentName.Create("billing@devbox"), Wrong(path: "C:/src/\u202Egnillib\n/.mcp.json", detail: "bad\u001b[31m"), 1);
+
+        Assert.DoesNotContain(hold.Why, c => char.IsControl(c) || c == '\u202E');
+    }
+}

@@ -319,7 +319,7 @@ public sealed class NodeStopTests : IDisposable
             $$"""
             {
               "mcpServers": {
-                "parley-alpha": { "command": "parley-mcp", "env": { "PARLEY_AGENT": "{{role}}" } }
+                "parley": { "command": "parley-mcp" }
               },
               "{{LaunchConfiguration.IdentityMember}}": "{{identity}}"
             }

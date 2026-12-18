@@ -218,6 +218,9 @@ public static class EnrollCommand
             return await UsageAsync(error).ConfigureAwait(false);
         }
 
+        // A folder as it is typed, `.` among them, means the one it names from here; what is recorded is always whole.
+        folder = Path.GetFullPath(folder);
+
         ProjectSettings? project = null;
 
         if (broker is not null)

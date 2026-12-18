@@ -1,4 +1,5 @@
 ﻿using Parley.Client.Rendering;
+using Parley.Client.Views;
 using Parley.Core;
 using Terminal.Gui.Drawing;
 using Terminal.Gui.ViewBase;
@@ -63,6 +64,10 @@ internal sealed class TranscriptRegion : FrameView
 
     private string _written = Nothing;
     private IReadOnlyList<TranscriptLine> _marked = [];
+
+    // This surface's own words under the last message: which agents cannot answer, and why. Apart from the conversation,
+    // so a copy of it holds only what was said in it.
+    private IReadOnlyList<(string Text, Color? Colour)> _under = [];
     private List<Color?> _tints = [];
 
     // Which message each drawn row belongs to, in step with the rows themselves. Swapped with them under the
@@ -150,6 +155,11 @@ internal sealed class TranscriptRegion : FrameView
         // reader who scrolled up where they are, by the rule `Follow` keeps.
         var arriving = !string.Equals(Open, conversationId, StringComparison.Ordinal)
             || !string.Equals(OpenIn, project, StringComparison.Ordinal);
+
+        if (arriving || problem is not null)
+        {
+            _under = [];
+        }
 
         Open = problem is null ? conversationId : null;
         OpenIn = problem is null ? project : null;
@@ -261,6 +271,34 @@ internal sealed class TranscriptRegion : FrameView
         Mark(lines);
 
         return true;
+    }
+
+    /// <summary>Says under the last message which agents are not set up, or takes it back (feature 065).</summary>
+    /// <param name="held">The agents, none to take it back.</param>
+    /// <param name="act">What to press, as the key is written.</param>
+    /// <param name="now">Now.</param>
+    internal void SayUnder(IReadOnlyList<NotWorkingHere> held, string act, DateTimeOffset now)
+    {
+        ArgumentNullException.ThrowIfNull(held);
+
+        var indent = new string(' ', Reading.Indent);
+        List<(string Text, Color? Colour)> under = [];
+
+        foreach (var agent in held)
+        {
+            under.Add((string.Empty, null));
+            under.Add(($"{Activities.StoppedMark} {Safe.Text(agent.Head())}", Colours.Bad));
+            under.Add((indent + Safe.Text(agent.Why(now)), null));
+            under.Add((indent + act, Colours.Transcript));
+        }
+
+        if (under.SequenceEqual(_under))
+        {
+            return;
+        }
+
+        _under = under;
+        Redraw();
     }
 
     /// <summary>Whether the reader is carried to the end, for a test to read.</summary>
@@ -687,6 +725,7 @@ internal sealed class TranscriptRegion : FrameView
         Open = null;
         OpenIn = null;
         Item = null;
+        _under = [];
         Retitle();
         Say(Nothing, LineKind.Annotation);
     }
@@ -816,6 +855,18 @@ internal sealed class TranscriptRegion : FrameView
                     tints.Add(tint);
                     owners.Add(line.Message);
                 }
+            }
+        }
+
+        foreach (var (text, colour) in _under)
+        {
+            var pieces = Wrap(text, room);
+
+            for (var piece = 0; piece < pieces.Count; piece++)
+            {
+                wrapped.Add(piece == 0 ? pieces[piece] : new string(' ', Reading.Indent) + pieces[piece]);
+                tints.Add(colour);
+                owners.Add(null);
             }
         }
 

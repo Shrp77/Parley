@@ -80,6 +80,11 @@ Read this before adding or changing a page, a box or a handler in the web consol
   (`RestReason.Runner`) nothing is offered: the notice says why, and the banner says what to do. The button names a form outside
   the followed region, because a token inside it would change the region's digest at every read. `StartsAsked` keeps the start asked, in
   memory, so one press is one start whichever window made it.
+- **An agent that is not set up is a second kind of hold on the same banner** (`WorkHold`, with `RunnerHold` and `SetupHold`;
+  `specs/065-says-why-not-set-up/`). Its words are `SetupHolds`', for every surface, and none is written in a page. It is said of
+  an agent that is not attached, where a runner's hold is said of one that is (`SetupHolds.HeldAcross`: attached in any project, it
+  took its name there and works). Every place that would offer *Start it* (never *Start* on the agent's own page, which reads the setup again) offers *What to do*, which opens the banner's steps
+  (`_HoldAct`). A start that is pressed all the same is asked, since the file may be right by now, and answered with the node's reading of it.
 - **The graph says what its filter leaves out at work** (`WorkPicture.Outside`), so an empty picture is never taken for nothing happening.
 - **What counts as held up has one rule**, `WorkNow.Stalled`, for the graph and All Agents' Held-up work. Nothing on the
   graph posts anything new: every entry is a page that already asks (`specs/044-graph-actions/`).

@@ -511,8 +511,12 @@ public sealed class InboxModel(
     {
         try
         {
-            return await broker.StartAsync(agent, "a person asked it, from the Inbox, to look at what is waiting for it", HttpContext.RequestAborted)
-                    .ConfigureAwait(false)
+            var answer = await broker.StartAsync(agent, "a person asked it, from the Inbox, to look at what is waiting for it", HttpContext.RequestAborted)
+                .ConfigureAwait(false);
+
+            return answer.Setup is { } setup
+                ? $"{SetupHolds.NotStarted(agent, setup)} The banner at the top says what to do."
+                : answer.Asked
                 ? $"'{agent.Value}' was asked to look at its messages now. Its node starts it, or gives it a turn if it is already running."
                 : $"Nothing was asked of '{agent.Value}': it is retired, or no node on its machine is running.";
         }

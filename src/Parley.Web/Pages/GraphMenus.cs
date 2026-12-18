@@ -184,7 +184,8 @@ public static class GraphMenus
     {
         ArgumentNullException.ThrowIfNull(agent);
 
-        return agent.Stalled is { Alarm: true } && agent.Offers.Start is { } post
+        // Not one whose checkout is not set up: its menu and card say what fixes it instead (feature 065).
+        return agent.Stalled is { Alarm: true, Setup: null } && agent.Offers.Start is { } post
             ? new GraphEntry("Start it" + agent.Offers.In(post), Act(post, "start"), "chevron_right")
             : null;
     }

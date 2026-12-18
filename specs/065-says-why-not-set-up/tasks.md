@@ -12,12 +12,25 @@
 
 ## Phase 2: the node
 
-- [ ] T006 The node reads the checkout by the adapter's rule before a turn, and spends none while it is wrong
-- [ ] T007 Report it to every project that starts the agent; the broker holds it and gives it on the registry row
-- [ ] T008 Start the agent once the setup is right and work waits
-- [ ] T009 The uncommitted-move note
+- [x] T006 The node reads the checkout by the adapter's rule before a turn, and spends none while it is wrong
+- [x] T007 Report it to every project that starts the agent; the broker holds it and gives it on the registry row
+- [x] T008 Start the agent once the setup is right and work waits
+- [x] T009 The uncommitted-move note
 
 ## Phase 3: the screens, after the owner approves mockups
 
-- [ ] T010 The web console
-- [ ] T011 The terminal and `parley agents`
+- [x] T010 The web console
+- [x] T011 The terminal and `parley agents`
+
+### What the screens settled that the mockups did not
+
+- One banner for each machine and reason, naming every agent it holds, with one command for all of them.
+- The conversation's notice is said before the agent collects the message, since an agent with no name collects none.
+- At the end of a conversation in the terminal the steps open with `Alt+y`: the mockup's `Alt+l` already goes to a linked
+  conversation there, and `Alt+h` starts everything held up on the agents pane.
+- A missing `parley` entry in `.mcp.json` is no reason: the adapter may be configured for the person, and takes its name.
+- Enrolment waits longer for a start than the broker waits for the node's reading, or it would call a start it made refused.
+- A person's Restart of a working agent whose file has gone wrong is refused with the reason, and the agent goes on working.
+- An agent held when its node loses its broker is asked to start again at the next join, since nobody heard the file put right.
+- A linked worktree has no uncommitted-move note: git would be led out of a folder the agent writes.
+- `parley enroll .` is what a person whose folder moved is told to run, so `enroll` takes a folder relative to the current one.

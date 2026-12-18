@@ -374,6 +374,9 @@ internal sealed partial class Shell : IKeyTable<Shell>
         new(KeyContext.Transcript, 'v', Moving.Title, s => s.MoveEntries(), s => s.Transcript.Open is not null),
         new(KeyContext.Transcript, 'l', Shell.RelatedTitle, s => s.GoToRelated(), s => s.Transcript.Open is not null),
 
+        // **An agent here that is not set up** (feature 065): what to do, offered while the transcript's end says so.
+        new(KeyContext.Transcript, WhatToDoKey, RunnerHelpView.Heading, s => s.ShowWhatToDo(s.HeldHere), s => s.Transcript.Open is not null && s.HeldHere.Count > 0),
+
         // Reading only, so it needs no seat: the images and files placed in what is open (SPEC.md §9.5).
         new(KeyContext.Transcript, 'e', Media.Title, s => s.ShowOpenMedia(), s => s.Transcript.Open is not null),
         new(KeyContext.Transcript, 'k', Participation.RequestTitle, s => s.SendRequest(), s => s.Held is not null, Owing.Requesting),

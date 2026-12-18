@@ -32,6 +32,9 @@ internal sealed class ScriptedBroker : HttpMessageHandler
     /// <summary>Why it refuses to start anything, or null when it does not.</summary>
     public string? RefusesAStart { get; set; }
 
+    /// <summary>What the agent's node says is wrong with its checkout when a start is asked, or null when it is set up.</summary>
+    public Wire.SetupProblem? NotSetUp { get; set; }
+
     /// <summary>Which run of the broker the registry says answered.</summary>
     public string Run { get; set; } = "first";
 
@@ -122,11 +125,13 @@ internal sealed class ScriptedBroker : HttpMessageHandler
         return response;
     }
 
-    private Wire.DidItReply Start(Wire.StartRequest asked)
+    private Wire.StartReply Start(Wire.StartRequest asked)
     {
         StartedFrom.Add(asked.BrokerRun);
 
-        return Ask("start", asked.Agent);
+        var changed = Ask("start", asked.Agent).Changed;
+
+        return new Wire.StartReply { Changed = changed && NotSetUp is null, SetupProblem = NotSetUp };
     }
 
     private Wire.DidItReply Ask(string act, string agent)

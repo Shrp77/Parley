@@ -147,19 +147,19 @@ internal sealed class AgentsRegion : FrameView
     /// sign-in is a machine's, so each project's view shows the same lines.</summary>
     /// <remarks>Set by the surface from its read of every project (<see cref="RunnerReading"/>), before <see cref="Show"/>
     /// draws it: one line each above the rows, as the console's banner, saying the key that opens what to do.</remarks>
-    internal IReadOnlyList<RunnerHold> Holds { get; set; } = [];
+    internal IReadOnlyList<WorkHold> Holds { get; set; } = [];
 
     /// <summary>The key for what to do when Claude cannot take turns, which the line names: <c>l</c>, as in log in.</summary>
     internal const char SignInKey = 'l';
 
     /// <summary>The line above the rows for one machine and reason.</summary>
     /// <param name="hold">The banner.</param>
-    /// <returns><c>! Claude is signed out on devbox: billing can't take a turn. … Sign in again (Alt+l)</c>.</returns>
-    private static string BannerLine(RunnerHold hold)
+    /// <returns><c>! Claude is signed out on devbox: billing can't take a turn. … What to do (Alt+l)</c>.</returns>
+    private static string BannerLine(WorkHold hold)
     {
         ArgumentNullException.ThrowIfNull(hold);
 
-        return Safe.Text($"! {RunnerHolds.Title(hold)}: {RunnerHolds.Body(hold, TimeZoneInfo.Local)} {RunnerHolds.Act(hold)} (Alt+{SignInKey})");
+        return Safe.Text($"! {hold.Title}: {hold.Body(TimeZoneInfo.Local)} {hold.Act} (Alt+{SignInKey})");
     }
 
     /// <summary>Whichever row the person is on, or null when they are on a heading.</summary>
@@ -561,8 +561,12 @@ internal sealed class AgentsRegion : FrameView
         Standing.NoMachine => 7,
         Standing.NeverRunStuck => 8,
         Standing.Retired => 10,
+        _ when SetupReasons.Contains(heading) => 1,
         _ => 5,
     };
+
+    private static readonly HashSet<string> SetupReasons =
+        new(Enum.GetValues<SetupProblemKind>().Select(SetupHolds.Reason), StringComparer.Ordinal);
 
     /// <summary>How one row reads.</summary>
     /// <param name="row">The row.</param>
@@ -617,6 +621,15 @@ internal sealed class AgentsRegion : FrameView
         if (turns is not { RunningSince: not null } && record is not null && RunnerHolds.HeldBy(record) is { } held)
         {
             return "  — " + Safe.Text(RunnerHolds.State(held, TimeZoneInfo.Local));
+        }
+
+        // Its checkout is not set up (feature 065): the reason, and what waits, as its banner counts it.
+        if (record is not null && SetupHolds.HeldBy(record) is { } setup)
+        {
+            var owes = Holds.SelectMany(hold => hold.Agents).FirstOrDefault(agent => agent.Name == row.Name)?.Owes ?? 0;
+
+            return "  — " + Safe.Text(SetupHolds.Reason(setup.Kind)
+                + (owes > 0 ? $" · owes {owes.ToString(System.Globalization.CultureInfo.InvariantCulture)}" : string.Empty));
         }
 
         return turns switch

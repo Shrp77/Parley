@@ -201,6 +201,9 @@ public sealed record AgentStall(int Owes, string Reason, string Mark, bool Alarm
     /// is what moves it.</remarks>
     public RunnerProblem? Runner { get; init; }
 
+    /// <summary>Gets what is wrong with its checkout, where that is the reason (feature 065); null otherwise.</summary>
+    public SetupProblem? Setup { get; init; }
+
     /// <summary>How much it owes, in words: <c>owes 3 exchanges</c>, and <c>, not all read</c> where they were not.</summary>
     public string OwesWords =>
         (Owes == 1 ? "owes 1 exchange" : $"owes {Owes.ToString(System.Globalization.CultureInfo.InvariantCulture)} exchanges")
@@ -208,7 +211,8 @@ public sealed record AgentStall(int Owes, string Reason, string Mark, bool Alarm
 
     /// <summary>The line a stalled agent's box draws under its state: <c>OWES 3 · NOT BEING WORKED ON</c>, or
     /// <c>OWES 3+ · NOT BEING WORKED ON</c> where not all it owes was read; where Claude cannot take its turns, that reason
-    /// instead: <c>OWES 3 · CAN'T SIGN IN</c>, <c>· OUT OF CREDIT</c> or <c>· USAGE LIMIT</c> (feature 049).</summary>
+    /// instead: <c>OWES 3 · CAN'T SIGN IN</c>, <c>· OUT OF CREDIT</c> or <c>· USAGE LIMIT</c> (feature 049); where its checkout is not set up,
+    /// <c>OWES 3 · SEE WHAT TO DO</c>, since the line above it says the reason (feature 065).</summary>
     /// <remarks>Short enough for the box: the plus says there may be more than was read, and the words, the tooltip and the list
     /// say "not all read".</remarks>
     public string Tag =>
@@ -217,6 +221,7 @@ public sealed record AgentStall(int Owes, string Reason, string Mark, bool Alarm
             RunnerProblemKind.SignedOut => " · CAN'T SIGN IN",
             RunnerProblemKind.OutOfCredit => " · OUT OF CREDIT",
             RunnerProblemKind.UsageLimit => " · USAGE LIMIT",
+            _ when Setup is not null => " · SEE WHAT TO DO",
             _ => Alarm ? " · NOT BEING WORKED ON" : "",
         });
 
@@ -1030,7 +1035,7 @@ public static class WorkNow
         Decided(rows, 0, partial: false) is null && WaitsOn(rows).Count > 0;
 
     /// <summary>The reasons that come before waiting, which nothing read of the agent's owed work can change: left running,
-    /// open outside Parley, frozen, stranded, a runner that cannot take turns, refused permissions. Null where none holds.</summary>
+    /// open outside Parley, frozen, stranded, a checkout that is not set up, a runner that cannot take turns, refused permissions. Null where none holds.</summary>
     private static AgentStall? Decided(
         IReadOnlyList<(AgentRecord Agent, IReadOnlyList<WaitingEdge> Waiting)> rows, int owes, bool partial)
     {
@@ -1054,6 +1059,12 @@ public static class WorkNow
         if (rows.All(r => r.Agent.Presence == AgentPresence.Stranded))
         {
             return new AgentStall(owes, "stranded, its machine's node is gone", Activities.StoppedMark, Alarm: true, partial);
+        }
+
+        // Its checkout is not set up (feature 065): nothing runs it, and nothing can until a person puts that right.
+        if (SetupHolds.HeldAcross(rows.Select(r => r.Agent)) is { } setup)
+        {
+            return new AgentStall(owes, SetupHolds.Reason(setup.Kind), Activities.StoppedMark, Alarm: true, partial) { Setup = setup };
         }
 
         var running = rows.Where(r => r.Agent.Presence == AgentPresence.Running).ToList();

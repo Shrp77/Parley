@@ -4032,6 +4032,36 @@ html[data-commands] .page-commands.pc-main-more.page-commands .panel-strip { fle
 .runner-command code { flex: 1; font-size: 1.05rem; }
 .runner-help-acts { text-align: right; margin: 0.5rem 0 0; }
 .runner-done { display: flex; align-items: center; gap: 0.5rem; margin: 0 0 1rem; padding: 0.5rem 1rem; border-radius: var(--md-sys-shape-corner-medium); background: var(--md-sys-color-tertiary-container); color: var(--md-sys-color-on-tertiary-container); }
+/* An agent whose checkout is not set up (feature 065). */
+/* The command breaks only between its words, and fits one line in the dialog on a tablet. */
+.runner-command .tok { white-space: nowrap; }
+.runner-command code { overflow-wrap: anywhere; font-size: 0.95rem; }
+.runner-command .button { flex: none; }
+.setup-keep { display: flex; gap: 0.5rem; margin: 0.25rem 0 0; padding-top: 0.75rem; border-top: 1px solid var(--md-sys-color-outline-variant); color: var(--md-sys-color-on-surface-variant); font: var(--md-sys-typescale-body-medium); }
+.setup-keep .icon { font-size: 1.25rem; }
+.setup-mark { color: var(--md-sys-color-error); }
+/* The graph's menu: the fix comes first, above the ordinary entries. */
+.setup-fix { margin: 0.25rem 0.75rem 0.5rem; padding: 0.75rem; border-radius: var(--md-sys-shape-corner-medium); background: var(--md-sys-color-surface-container-highest); display: grid; gap: 0.5rem; }
+.setup-fix p { margin: 0; font: var(--md-sys-typescale-body-medium); }
+.setup-fix .runner-command code { font-size: 0.85rem; }
+.setup-fix > .button { justify-self: start; }
+/* The agents list: a held-up row says why, in words, at every width. */
+.dgrid[data-load="agents"] .dgrid-line > .setup-line { grid-column: 2 / -1; grid-row: auto; justify-self: start; display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.75rem; }
+.setup-why { color: var(--md-sys-color-error); font-weight: 600; }
+/* The answer to Start. */
+.setup-answer { border-color: var(--md-sys-color-error); box-shadow: inset 4px 0 0 var(--md-sys-color-error), var(--md-sys-elevation-1); max-width: 48rem; padding: 1.1rem 1.25rem; }
+.setup-answer-head { display: flex; align-items: center; gap: 0.5rem; margin-top: 0; font: var(--md-sys-typescale-title-medium); }
+.setup-answer-head .icon { color: var(--md-sys-color-error); }
+.setup-answer .runner-help-body { margin: 0; padding: 0; background: none; }
+/* The quiet note on an agent that works. */
+.setup-note { display: flex; gap: 0.75rem; max-width: 48rem; margin: 0 0 1.25rem; padding: 0.85rem 1rem; border: 1px solid var(--md-sys-color-outline-variant); border-radius: var(--md-sys-shape-corner-medium); background: var(--md-sys-color-surface-container-low); }
+.setup-note p { margin: 0; }
+.setup-note p + p { margin-top: 0.15rem; color: var(--md-sys-color-on-surface-variant); }
+.setup-note .icon { color: var(--md-sys-color-on-surface-variant); }
+.setup-state { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; }
 .start-everything { border-left: 4px solid var(--md-sys-color-primary); }
 .start-everything ul { list-style: none; padding: 0; margin: 0.5rem 0 0.75rem; }
 .start-everything li { display: flex; gap: 0.5rem; align-items: baseline; margin: 0 0 0.35rem; }
+.start-everything { padding: 1.1rem 1.25rem 0.6rem; }
+.start-everything h2, .start-everything h3 { margin-top: 0; }
+.start-everything ul > li { padding: 0; background: none; border: 0; box-shadow: none; align-items: center; }

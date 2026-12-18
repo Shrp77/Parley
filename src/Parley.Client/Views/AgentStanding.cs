@@ -221,9 +221,8 @@ public static class Standing
                     + Roster.PendingMark(agent),
                 agent.Workspace ?? "—",
                 seat,
-                // Held when the phrase chosen above is its runner's reason, so the flag cannot disagree with the words.
-                Held: !seat && RunnerHolds.HeldBy(agent) is { } held
-                    && string.Equals(standing, RunnerHolds.Reason(held.Kind), StringComparison.Ordinal)));
+                // Held when the phrase chosen above is its runner's or its setup's reason, so the flag cannot disagree with the words.
+                Held: !seat && HeldReason(agent) is { } held && string.Equals(standing, held, StringComparison.Ordinal)));
         }
 
         // Roles registered *here*, because a role registered on another machine is not this
@@ -252,6 +251,12 @@ public static class Standing
         return [.. rows.OrderBy(row => row.Name, StringComparer.Ordinal)];
     }
 
+    /// <summary>Why nothing can run for an agent until a person acts: its runner's reason, or its setup's; null when neither holds.</summary>
+    private static string? HeldReason(AgentRecord agent) =>
+        RunnerHolds.HeldBy(agent) is { } runner ? RunnerHolds.Reason(runner.Kind)
+        : SetupHolds.HeldBy(agent) is { } setup ? SetupHolds.Reason(setup.Kind)
+        : null;
+
     /// <summary>What its turns say about an agent, when anybody reports them.</summary>
     /// <param name="agent">The agent.</param>
     /// <param name="running">Whether it is attached.</param>
@@ -272,9 +277,9 @@ public static class Standing
 
         // Its runner cannot take turns: that reason, instead of anything but working (SPEC.md §11.6). Without the time a
         // usage limit resets, so one reason is one heading; the terminal's row and the board say when.
-        if (RunnerHolds.HeldBy(agent) is { } held)
+        if (HeldReason(agent) is { } held)
         {
-            return RunnerHolds.Reason(held.Kind);
+            return held;
         }
 
         // Not idle: its turn ended while work it started runs on, and it takes that up itself (SPEC.md §11.6).

@@ -72,6 +72,58 @@ public sealed class AgentsCommandTests : IDisposable
         Assert.Contains("alpha, beta as shop@pc", line, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task One_that_is_not_set_up_says_why_in_the_list_and_gives_the_command_on_its_own_line()
+    {
+        var row = Alpha.Add("billing@devbox", running: false, identity: One);
+        row.TurnsReported = true;
+        row.SetupProblem = new Wire.SetupProblem { Kind = Wire.SetupProblemKind.OldFormat, Path = "C:/src/billing/.mcp.json" };
+        Alpha.Owed = 5;
+
+        Assert.Equal(0, await RunAsync());
+
+        var lines = _output.ToString().Split(Environment.NewLine);
+
+        Assert.Contains(lines, l => l.StartsWith("billing@devbox  its setup is out of date  5 ", StringComparison.Ordinal));
+        Assert.Contains("billing@devbox: its setup is out of date, so it can’t collect its messages. On devbox, run:", lines);
+        Assert.Contains("    parley repair billing", lines);
+    }
+
+    [Fact]
+    public async Task Starting_one_that_is_not_set_up_fails_and_says_what_to_run()
+    {
+        _ = Alpha.Add("billing@devbox", running: false, identity: One);
+        _ = Beta.Add("billing@devbox", running: false, identity: One);
+        Alpha.NotSetUp = new Wire.SetupProblem { Kind = Wire.SetupProblemKind.OldFormat, Path = "C:/src/billing/.mcp.json" };
+        Beta.NotSetUp = Alpha.NotSetUp;
+
+        Assert.Equal(69, await RunAsync("start", "billing"));
+
+        // One folder serves both projects, so the second broker is not asked to have the same file read again.
+        Assert.Single(Alpha.Asked);
+        Assert.Empty(Beta.Asked);
+        Assert.Equal(
+            string.Join(
+                Environment.NewLine,
+                "billing@devbox: it was not started: its setup is out of date. No turn was used. On devbox, run:",
+                "    parley repair billing",
+                "That puts it right and starts it. Nothing it owes is lost."),
+            (_output.ToString() + _error).Trim());
+    }
+
+    [Fact]
+    public async Task One_whose_folder_is_gone_is_told_where_to_run_the_command()
+    {
+        _ = Alpha.Add("billing@devbox", running: false, identity: One);
+        Alpha.NotSetUp = new Wire.SetupProblem { Kind = Wire.SetupProblemKind.FolderMissing, Path = "C:/src/billing" };
+
+        Assert.Equal(69, await RunAsync("start", "billing"));
+
+        var said = _output.ToString() + _error;
+        Assert.Contains("open a terminal on devbox, in the folder where it is now, and run this.", said, StringComparison.Ordinal);
+        Assert.Contains(Environment.NewLine + "    parley enroll ." + Environment.NewLine, said, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData("stop")]
     [InlineData("restart")]

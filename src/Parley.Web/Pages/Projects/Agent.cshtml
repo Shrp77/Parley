@@ -1,6 +1,7 @@
 @page
 @model Parley.Web.Pages.Projects.AgentModel
 @using Parley.Core
+@inject Parley.Web.RunnerBanners Banners
 @{
     ViewData["Refresh"] = "30";
     ViewData["Title"] = Model.Agent;
@@ -37,14 +38,44 @@ else
         }
     </p>
 
+    @if (agent.Turns is { UncommittedMove: true, Setup: null } && agent.Status != AgentStatus.Retired)
+    {
+        @* Said before it bites (feature 065): the node compared the file on disk with the one git holds. Never a banner, since
+           nothing is wrong yet, and Parley commits nothing itself. *@
+        <aside class="setup-note" role="note" data-uncommitted-move>
+            <span class="icon" aria-hidden="true">info</span>
+            <div>
+                <p><strong>@agent.Name.Role’s new .mcp.json is not committed.</strong></p>
+                <p>@agent.Name.Role works now. But git still holds the old file. A checkout can bring it back, and @agent.Name.Role would stop. To keep the new one, commit <code>.mcp.json</code>@if (agent.Workspace is { Length: > 0 } folder){<text> in </text><code>@folder</code>}.</p>
+            </div>
+        </aside>
+    }
+
     @* Each fact names itself, and an (i) beside it says what it means and what else it could be (the person's feedback on
        feature 042). A fold-out, so it opens with no script. *@
     <table class="registry">
         <caption class="registry-caption">Registry entry</caption>
         <tbody>
             <tr>
-                <th scope="row" abbr="State">State <details class="info-tip"><summary aria-label="What State means" title="What State means"><span class="icon" aria-hidden="true">info</span></summary><div class="info-text">What it is doing now. <b>Working</b>: a turn is running. <b>Background work running</b>: its turn ended while work it started still runs. <b>Stopped</b>: its last turn ended with work still owed. <b>Can't sign in to Claude</b>, <b>Claude is out of credit</b> or <b>Claude's usage limit reached</b>: Claude can't take its turns on its machine, and the banner at the top of the page says what to do. <b>Running</b> or <b>idle</b>: attached, with no turn running. <b>Startable</b>: nobody has it open, and its machine can start it. <b>Stranded</b>: its machine cannot be reached, so nothing can start it. <b>Open outside Parley</b>: somebody opened it themselves, so Parley cannot give it turns.</div></details></th>
-                <td>@Parley.Client.Views.Activities.Now(agent, DateTimeOffset.UtcNow).Words</td>
+                <th scope="row" abbr="State">State <details class="info-tip"><summary aria-label="What State means" title="What State means"><span class="icon" aria-hidden="true">info</span></summary><div class="info-text">What it is doing now. <b>Working</b>: a turn is running. <b>Background work running</b>: its turn ended while work it started still runs. <b>Stopped</b>: its last turn ended with work still owed. <b>Can't sign in to Claude</b>, <b>Claude is out of credit</b> or <b>Claude's usage limit reached</b>: Claude can't take its turns on its machine, and the banner at the top of the page says what to do. <b>Its setup is out of date</b>, or another line about its setup: Parley can't start it until that is fixed, and the banner says how. <b>Running</b> or <b>idle</b>: attached, with no turn running. <b>Startable</b>: nobody has it open, and its machine can start it. <b>Stranded</b>: its machine cannot be reached, so nothing can start it. <b>Open outside Parley</b>: somebody opened it themselves, so Parley cannot give it turns.</div></details></th>
+                @if (Parley.Client.Views.SetupHolds.HeldBy(agent) is { } setup)
+                {
+                    // This page is drawn before the layout reads its banners, and the two must say one count.
+                    _ = await Banners.NowAsync(wait: true, HttpContext.RequestAborted);
+                    var banner = Banners.Unready(Model.Project ?? string.Empty, agent.Name.Value);
+                    var owes = banner?.Owes ?? 0;
+                    <td><span class="setup-state"><span class="state-mark state-stopped" aria-hidden="true">@Parley.Client.Views.Activities.StoppedMark</span> <span class="setup-why">@Parley.Client.Views.SetupHolds.Reason(setup.Kind)@(owes > 0 ? $" · owes {owes}" : "")</span>
+                        @* Only beside its banner, whose steps it opens: one frozen in another project has none. *@
+                        @if (banner is not null)
+                        {
+                            <partial name="_HoldAct" model='new Parley.Web.Pages.Shared.HoldAct(Parley.Client.Views.SetupHolds.KeyFor(setup.Kind, agent.Name.Machine), Parley.Client.Views.SetupHolds.Act, agent.Name.Value, "tonal")' />
+                        }
+                    </span></td>
+                }
+                else
+                {
+                    <td>@Parley.Client.Views.Activities.Now(agent, DateTimeOffset.UtcNow).Words</td>
+                }
             </tr>
             <tr>
                 <th scope="row" abbr="Tier">Tier <details class="info-tip"><summary aria-label="What Tier means" title="What Tier means"><span class="icon" aria-hidden="true">info</span></summary><div class="info-text">How messages reach it. <b>Full</b>: a message can reach it in the middle of a turn. <b>Pull</b>: it sees messages only when it next collects them, so it is never interrupted. <b>Headless</b>: no session of its own; Parley asks it one question at a time and takes its reply.</div></details></th>

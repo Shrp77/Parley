@@ -93,6 +93,13 @@ internal static class Registering
     /// </remarks>
     private static readonly TimeSpan Reach = TimeSpan.FromSeconds(5);
 
+    /// <summary>How long asking for a start may take.</summary>
+    /// <remarks>
+    /// Longer than <see cref="Reach"/>: the broker holds the answer for up to five seconds while the node reads whether the
+    /// checkout is set up (SPEC.md §10.2), and giving up at that same moment calls a start that was made refused.
+    /// </remarks>
+    private static readonly TimeSpan StartReach = TimeSpan.FromSeconds(15);
+
     /// <summary>What is said when the wait ran out.</summary>
     /// <remarks>
     /// <b>"I do not know", never "it did not happen".</b> A run that reported failure for an agent
@@ -206,6 +213,7 @@ internal static class Registering
         // Asked again until the node has had time to read the catalogue this run just wrote -- see
         // `CatchUp` for why the first answer cannot be trusted.
         var giveUp = clock.GetUtcNow() + CatchUp;
+        var notSetUp = false;
 
         while (true)
         {
@@ -213,17 +221,25 @@ internal static class Registering
             {
                 var asked = await operators.StartAsync(
                     new Wire.StartRequest { Agent = agent.Value, Because = "it was just enrolled" },
-                    deadline: DateTime.UtcNow.Add(Reach),
+                    deadline: DateTime.UtcNow.Add(StartReach),
                     cancellationToken: cancellationToken);
 
                 if (asked.Changed)
                 {
                     break;
                 }
+
+                notSetUp = asked.SetupProblem is not null;
             }
             catch (RpcException failure)
             {
                 return new Registration(false, $"written, but the broker refused the start: {failure.Status.Detail}");
+            }
+
+            if (clock.GetUtcNow() >= giveUp && notSetUp)
+            {
+                return new Registration(
+                    false, "written, but this machine's node reads its setup as not right and did not start it. `parley agents` says why.");
             }
 
             if (clock.GetUtcNow() >= giveUp)
