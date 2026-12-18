@@ -143,9 +143,10 @@ internal sealed class AgentsRegion : FrameView
     /// <summary>What is said above the rows while an agent is being added, or null when none is.</summary>
     internal string? Enrolling { get; set; }
 
-    /// <summary>Every machine and reason Claude cannot take turns for, among this project's agents (feature 049).</summary>
-    /// <remarks>Set by the surface with each read of the project, before <see cref="Show"/> draws it: one line each above
-    /// the rows, as the console's banner, saying the key that opens what to do.</remarks>
+    /// <summary>Every machine and reason Claude cannot take turns for, among the agents of every project (feature 049): a
+    /// sign-in is a machine's, so each project's view shows the same lines.</summary>
+    /// <remarks>Set by the surface from its read of every project (<see cref="RunnerReading"/>), before <see cref="Show"/>
+    /// draws it: one line each above the rows, as the console's banner, saying the key that opens what to do.</remarks>
     internal IReadOnlyList<RunnerHold> Holds { get; set; } = [];
 
     /// <summary>The key for what to do when Claude cannot take turns, which the line names: <c>l</c>, as in log in.</summary>
