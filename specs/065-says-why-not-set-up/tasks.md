@@ -15,7 +15,6 @@
 - [x] T006 The node reads the checkout by the adapter's rule before a turn, and spends none while it is wrong
 - [x] T007 Report it to every project that starts the agent; the broker holds it and gives it on the registry row
 - [x] T008 Start the agent once the setup is right and work waits
-- [x] T009 The uncommitted-move note
 
 ## Phase 3: the screens, after the owner approves mockups
 
@@ -33,6 +32,4 @@
 - A person's Restart of a working agent whose file has gone wrong is not made, and is answered with the reason. The agent goes on
   working, unless a stop was already waiting for its turn to end.
 - An agent held when its node loses its broker is asked to start again at the next join, since nobody heard the file put right.
-- The node reads the last commit's `.mcp.json` itself for the uncommitted-move note and never runs git: the agent writes that
-  folder, and git follows what it finds there. A linked worktree has no note.
 - `parley enroll .` is what a person whose folder moved is told to run, so `enroll` takes a folder relative to the current one.

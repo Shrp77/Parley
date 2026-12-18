@@ -70,8 +70,8 @@ internal static class Starting
     internal const string NotSeen = "started, but had not registered before this stopped looking";
 
     /// <summary>A start's answer as whether its node was asked. One its checkout stopped (feature 065) is a problem, as a broker
-    /// that did not answer is: nothing started, and the words say why and what to do, since an agent nothing has registered
-    /// has no row to open the steps from.</summary>
+    /// that did not answer is: nothing started, and the words say why and what to do, since the steps open
+    /// only from a banner, and an agent nothing has registered, or one frozen elsewhere, has none.</summary>
     /// <param name="agent">The agent.</param>
     /// <param name="answer">What came back.</param>
     /// <returns>The answer.</returns>

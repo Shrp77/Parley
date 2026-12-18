@@ -28,10 +28,10 @@ public sealed class AgentsCannotSeeTurnsTests
     // turn information however its field is named.
     // "running_task" and "task_kind" since 043 named each background task on the registry row (RegistryRow.running_tasks).
     // "runner_problem" since 049 said why an agent's runner cannot take turns (RegistryRow.runner_problem), and
-    // "setup_problem" and "uncommitted" since 065 said what is wrong with its checkout.
+    // "setup_problem" and "setup_right" since 065 said what is wrong with its checkout.
     private static readonly string[] Forbidden =
         ["turn", "permission_denial", "permission_refus", "background", "working", "busy", "running_task", "task_kind", "runner_problem",
-            "setup_problem", "setup_right", "uncommitted"];
+            "setup_problem", "setup_right"];
 
     [Fact]
     public void No_reply_the_Agents_service_gives_mentions_a_turn()

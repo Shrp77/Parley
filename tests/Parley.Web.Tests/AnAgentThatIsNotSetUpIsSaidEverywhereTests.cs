@@ -172,22 +172,6 @@ public sealed partial class AnAgentThatIsNotSetUpIsSaidEverywhereTests
         Assert.DoesNotContain("aria-label=\"Start it: billing@devbox\"", said, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public async Task A_move_nobody_committed_is_a_note_on_its_page_and_no_banner()
-    {
-        using var console = new OneConsole();
-        var row = Billing(null);
-        row.UncommittedMove = true;
-        row.Workspace = "C:/src/billing";
-        console.Shop.Registry.Add(row);
-        using var client = console.CreateClient();
-
-        var said = await GetAsync(client, "/Projects/Agent?project=shop&agent=billing@devbox");
-
-        Assert.Contains("billing’s new .mcp.json is not committed.", said, StringComparison.Ordinal);
-        Assert.DoesNotContain("data-runner-banner=", said, StringComparison.Ordinal);
-    }
-
     private static async Task<string> TokenAsync(HttpClient client, string page) =>
         Token().Match(await client.GetStringAsync(new Uri(page, UriKind.Relative), Ct)).Groups[1].Value;
 

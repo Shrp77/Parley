@@ -2748,10 +2748,7 @@ internal sealed partial class Shell : Window
         {
             var started = await StartAnswerAsync(project, agent, "a person started it from its row", token).ConfigureAwait(false);
 
-            // Its row is in the list, where the steps open; nowhere else is that sure.
-            Said = started.Value?.Setup is { } setup
-                ? $"{SetupHolds.NotStarted(agent, setup)} No turn was used. {SetupHolds.Act} (Alt+{AgentsRegion.SignInKey}), in the Agents list."
-                : started.Problem ?? $"Asked {agent.Value}'s machine to start it.";
+            Said = Starting.Read(agent, started).Problem ?? $"Asked {agent.Value}'s machine to start it.";
 
             await SelectAsync(project, token).ConfigureAwait(false);
         });

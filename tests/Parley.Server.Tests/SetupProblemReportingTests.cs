@@ -17,13 +17,13 @@ public sealed class SetupProblemReportingTests
     private static Wire.SetupProblem Old(string path = Path) => new() { Kind = Wire.SetupProblemKind.OldFormat, Path = path };
 
     private static async Task SayAsync(
-        JoinedNodeClient node, long sequence, Wire.SetupProblem? problem, bool starting = false, bool uncommitted = false, string machine = Here) =>
+        JoinedNodeClient node, long sequence, Wire.SetupProblem? problem, bool starting = false, string machine = Here) =>
         _ = await node.Nodes.ReportTurnAsync(
             new Wire.TurnReport
             {
                 Machine = machine,
                 Agent = Agent,
-                Setup = new Wire.SetupStanding { SetupProblem = problem, Sequence = sequence, Starting = starting, UncommittedMove = uncommitted },
+                Setup = new Wire.SetupStanding { SetupProblem = problem, Sequence = sequence, Starting = starting },
             },
             cancellationToken: Ct);
 
@@ -67,10 +67,9 @@ public sealed class SetupProblemReportingTests
         await SayAsync(node, 4, new Wire.SetupProblem { Kind = (Wire.SetupProblemKind)99, Path = Path });
         Assert.Equal(Wire.SetupProblemKind.OldFormat, (await RowAsync(broker)).SetupProblem?.Kind);
 
-        await SayAsync(node, 5, problem: null, uncommitted: true);
+        await SayAsync(node, 5, problem: null);
         var right = await RowAsync(broker);
         Assert.Null(right.SetupProblem);
-        Assert.True(right.UncommittedMove);
         Assert.True(right.SetupRight);
 
         await SayAsync(node, 3, Old());

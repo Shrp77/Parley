@@ -499,8 +499,6 @@ out of date on devbox.*
 - You don't need to press anything after that. Parley reads the file again every ten seconds, starts the agent once
   the file is right, and the agent picks up everything it owes. Nothing is lost while it waits.
 - *Start* on such an agent reads the file again at once, and tells you the reason if it is still wrong.
-- If the agent's page says its new `.mcp.json` **is not committed**, the agent works now, but git still holds the old
-  file. Commit the new one when you can, or a checkout can bring the old one back.
 - An agent that is already running is not held up by this. It read the file when it started. *Restart* tells you
   why it was not restarted, because the new session couldn't work. It goes on working, unless you had already asked it to
   stop. Put the file right, then restart it.

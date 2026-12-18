@@ -8,8 +8,7 @@ namespace Parley.Cli;
 /// <param name="Problem">Why the agent's tools would have no name, or null when they would.</param>
 /// <param name="Sequence">When it was read, in the order every reading of this node is numbered.</param>
 /// <param name="Starting">Whether the agent is being started now.</param>
-/// <param name="UncommittedMove">Whether the checkout's last commit still holds a file from before the Agents registry.</param>
-internal sealed record SetupStanding(SetupProblem? Problem, long Sequence, bool Starting, bool UncommittedMove);
+internal sealed record SetupStanding(SetupProblem? Problem, long Sequence, bool Starting);
 
 /// <summary>
 /// The checkouts of one node whose setup is wrong, read again until each is right (feature 065, SPEC.md §11.6).
@@ -17,7 +16,6 @@ internal sealed record SetupStanding(SetupProblem? Problem, long Sequence, bool 
 /// <param name="clock">What time it is, and what wakes it.</param>
 /// <param name="tell">Tells every project that starts a checkout what was read of it.</param>
 /// <param name="ended">Whether the node has stopped, and looks at nothing more.</param>
-/// <param name="uncommitted">Whether a folder's last commit can undo its setup.</param>
 /// <remarks>
 /// <para>
 /// <b>The node spends no turn on a checkout whose own tools would refuse it</b>, by the rule those tools use
@@ -32,8 +30,7 @@ internal sealed record SetupStanding(SetupProblem? Problem, long Sequence, bool 
 internal sealed class SetupWatch(
     TimeProvider clock,
     Func<AgentIdentity, SetupStanding, Task> tell,
-    Func<bool> ended,
-    Func<string, CancellationToken, Task<bool>> uncommitted)
+    Func<bool> ended)
 {
     /// <summary>How often a wrong setup is read again.</summary>
     internal static readonly TimeSpan LookEvery = TimeSpan.FromSeconds(10);
@@ -41,14 +38,12 @@ internal sealed class SetupWatch(
     /// <summary>How long a file caught part-way through being written is given before it is read once more.</summary>
     internal static readonly TimeSpan ReadAgain = TimeSpan.FromMilliseconds(400);
 
-    /// <summary>How often a commit that can undo a setup is looked at again, and the least time between two looks at any.</summary>
-    internal static readonly TimeSpan CommitEvery = TimeSpan.FromMinutes(1);
+    /// <summary>How long one checkout's files are waited for.</summary>
+    internal static readonly TimeSpan Patience = TimeSpan.FromSeconds(5);
 
     private readonly Lock _lock = new();
     private readonly Dictionary<AgentIdentity, Held> _held = [];
-    private readonly Dictionary<AgentIdentity, Noted> _noted = [];
-    private readonly Dictionary<AgentIdentity, DateTimeOffset> _looked = [];
-    private readonly SemaphoreSlim _oneAtATime = new(1, 1);
+    private readonly Dictionary<AgentIdentity, Task> _stuck = [];
     private bool _running;
 
     /// <summary>Reads a checkout the node is about to start, and holds it when it is wrong.</summary>
@@ -62,18 +57,18 @@ internal sealed class SetupWatch(
         AgentIdentity identity, string registry, string folder, CancellationToken cancellationToken)
     {
         var sequence = BackgroundSnapshot.NextSequence();
-        var problem = Read(identity, registry, folder);
+        var problem = await ReadAsync(identity, registry, folder).ConfigureAwait(false);
 
         if (problem is not null && !Holds(identity, problem.Kind))
         {
             await Task.Delay(ReadAgain, clock, cancellationToken).ConfigureAwait(false);
             sequence = BackgroundSnapshot.NextSequence();
-            problem = Read(identity, registry, folder);
+            problem = await ReadAsync(identity, registry, folder).ConfigureAwait(false);
         }
 
         lock (_lock)
         {
-            // A look at its commits said the old reason meanwhile, at a higher number: said after that, this is the later word.
+            // The loop read it meanwhile, at a higher number: said after that, this is the later word.
             if (_held.TryGetValue(identity, out var said) && said.Sequence > sequence)
             {
                 sequence = BackgroundSnapshot.NextSequence();
@@ -83,14 +78,14 @@ internal sealed class SetupWatch(
             {
                 _ = _held.Remove(identity);
 
-                return (new SetupStanding(null, sequence, Starting: true, _noted.ContainsKey(identity)), false);
+                return (new SetupStanding(null, sequence, Starting: true), false);
             }
 
             var newly = !_held.TryGetValue(identity, out var was) || was.Problem.Kind != problem.Kind;
             _held[identity] = new Held(registry, folder, problem, sequence);
             Run();
 
-            return (new SetupStanding(problem, sequence, Starting: false, _noted.ContainsKey(identity)), newly);
+            return (new SetupStanding(problem, sequence, Starting: false), newly);
         }
     }
 
@@ -101,92 +96,7 @@ internal sealed class SetupWatch(
     {
         lock (_lock)
         {
-            var note = _noted.TryGetValue(identity, out var noted);
-
-            return _held.TryGetValue(identity, out var held)
-                ? new SetupStanding(held.Problem, held.Sequence, Starting: false, note)
-                : note ? new SetupStanding(null, noted!.Sequence, Starting: false, UncommittedMove: true) : null;
-        }
-    }
-
-    /// <summary>Looks, apart from any turn, at whether commits can undo these checkouts' setups.</summary>
-    /// <param name="registry">Where this machine's Agents registry is.</param>
-    /// <param name="folders">Each checkout and its folder.</param>
-    /// <returns>A task that completes when each has been looked at.</returns>
-    /// <remarks>One at a time, and not one looked at in the last minute: a node joins once for each of its projects.</remarks>
-    public async Task LookAtCommitsAsync(string registry, IReadOnlyList<(AgentIdentity Identity, string Folder)> folders)
-    {
-        foreach (var (identity, folder) in folders)
-        {
-            await _oneAtATime.WaitAsync().ConfigureAwait(false);
-
-            try
-            {
-                var now = clock.GetUtcNow();
-
-                lock (_lock)
-                {
-                    if (_looked.TryGetValue(identity, out var last) && now - last < CommitEvery)
-                    {
-                        continue;
-                    }
-
-                    _looked[identity] = now;
-                }
-
-                var undoes = await uncommitted(folder, CancellationToken.None).ConfigureAwait(false);
-
-                // The note is for a setup that works, and telling it, or that it has gone, says the setup was read: so it is,
-                // by the whole rule, and twice before it is called wrong.
-                var wrong = undoes || Notes(identity) ? Read(identity, registry, folder) : null;
-
-                if (wrong is not null)
-                {
-                    await Task.Delay(ReadAgain, clock).ConfigureAwait(false);
-                    wrong = Read(identity, registry, folder);
-                }
-
-                undoes &= wrong is null;
-                SetupStanding changed;
-
-                lock (_lock)
-                {
-                    // Numbered once git has answered, so a start read meanwhile does not make this the older word.
-                    var sequence = BackgroundSnapshot.NextSequence();
-
-                    if (undoes == _noted.ContainsKey(identity))
-                    {
-                        continue;
-                    }
-
-                    if (undoes)
-                    {
-                        _noted[identity] = new Noted(registry, folder, sequence);
-                        Run();
-                    }
-                    else
-                    {
-                        _ = _noted.Remove(identity);
-                    }
-
-                    // What is held is said as it was, at this number, and looked at again on its own time (LookAgainAsync).
-                    var problem = _held.TryGetValue(identity, out var held) ? held.Problem : wrong;
-
-                    if (problem is not null)
-                    {
-                        _held[identity] = new Held(registry, folder, problem, sequence);
-                        Run();
-                    }
-
-                    changed = new SetupStanding(problem, sequence, Starting: false, undoes);
-                }
-
-                await tell(identity, changed).ConfigureAwait(false);
-            }
-            finally
-            {
-                _ = _oneAtATime.Release();
-            }
+            return _held.TryGetValue(identity, out var held) ? new SetupStanding(held.Problem, held.Sequence, Starting: false) : null;
         }
     }
 
@@ -195,30 +105,26 @@ internal sealed class SetupWatch(
     internal async Task LookAgainAsync()
     {
         List<(AgentIdentity Identity, Held Held)> held;
-        List<IGrouping<string, (AgentIdentity Identity, Noted Note)>> notes;
 
         lock (_lock)
         {
             // Kept while no project is joined: a broker out of reach comes back, and is told then (AnnounceSetupsAsync). Let go
             // only once the registry, read now, has the agent in no project.
-            foreach (var (gone, registry) in _held.Select(entry => (entry.Key, entry.Value.Registry))
-                         .Concat(_noted.Select(entry => (entry.Key, entry.Value.Registry))).ToList())
+            foreach (var (gone, registry) in _held.Select(entry => (entry.Key, entry.Value.Registry)).ToList())
             {
                 if (ended() || (NodeCatalogue.TryReadFrom(registry, out var catalogue, out _) && catalogue.ProjectsOf(gone).Count == 0))
                 {
                     _ = _held.Remove(gone);
-                    _ = _noted.Remove(gone);
                 }
             }
 
             held = [.. _held.Select(entry => (entry.Key, entry.Value))];
-            notes = [.. _noted.Select(entry => (Identity: entry.Key, Note: entry.Value)).GroupBy(entry => entry.Note.Registry)];
         }
 
         foreach (var (identity, was) in held)
         {
             var sequence = BackgroundSnapshot.NextSequence();
-            var problem = Read(identity, was.Registry, was.Folder);
+            var problem = await ReadAsync(identity, was.Registry, was.Folder).ConfigureAwait(false);
             SetupStanding changed;
 
             lock (_lock)
@@ -238,15 +144,48 @@ internal sealed class SetupWatch(
                     _held[identity] = was with { Problem = problem, Sequence = sequence };
                 }
 
-                changed = new SetupStanding(problem, sequence, Starting: false, _noted.ContainsKey(identity));
+                changed = new SetupStanding(problem, sequence, Starting: false);
             }
 
             await tell(identity, changed).ConfigureAwait(false);
         }
+    }
 
-        foreach (var of in notes)
+    /// <summary>Reads a checkout, for no longer than <see cref="Patience"/>.</summary>
+    /// <remarks>A program that holds a file open can make the next open of it wait until it lets go, and an agent can do that with
+    /// its own. Waited for here, it would keep every other agent's setup from being read.</remarks>
+    private async Task<SetupProblem?> ReadAsync(AgentIdentity identity, string registry, string folder)
+    {
+        var held = SetupProblem.Create(
+            SetupProblemKind.FileUnreadable, Path.Combine(folder, LaunchConfiguration.FileName), "another program is holding it");
+
+        lock (_lock)
         {
-            await LookAtCommitsAsync(of.Key, [.. of.Select(entry => (entry.Identity, entry.Note.Folder))]).ConfigureAwait(false);
+            if (_stuck.TryGetValue(identity, out var before))
+            {
+                if (!before.IsCompleted)
+                {
+                    return held;
+                }
+
+                _ = _stuck.Remove(identity);
+            }
+        }
+
+        var reading = Task.Run(() => Read(identity, registry, folder));
+
+        try
+        {
+            return await reading.WaitAsync(Patience).ConfigureAwait(false);
+        }
+        catch (TimeoutException)
+        {
+            lock (_lock)
+            {
+                _stuck[identity] = reading;
+            }
+
+            return held;
         }
     }
 
@@ -280,14 +219,6 @@ internal sealed class SetupWatch(
         }
     }
 
-    private bool Notes(AgentIdentity identity)
-    {
-        lock (_lock)
-        {
-            return _noted.ContainsKey(identity);
-        }
-    }
-
     // Called with the lock held.
     private void Run()
     {
@@ -317,7 +248,7 @@ internal sealed class SetupWatch(
 
             lock (_lock)
             {
-                if (_held.Count == 0 && _noted.Count == 0)
+                if (_held.Count == 0)
                 {
                     _running = false;
 
@@ -328,6 +259,4 @@ internal sealed class SetupWatch(
     }
 
     private sealed record Held(string Registry, string Folder, SetupProblem Problem, long Sequence);
-
-    private sealed record Noted(string Registry, string Folder, long Sequence);
 }

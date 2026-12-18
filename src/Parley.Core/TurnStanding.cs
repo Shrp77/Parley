@@ -24,10 +24,6 @@ namespace Parley.Core;
 /// Why the agent's checkout gives its tools no name, as its node last read it, or null when nothing is known to stop it.
 /// Never while a session of it is attached: that one took its name before the file changed, and works.
 /// </param>
-/// <param name="UncommittedMove">
-/// Whether the checkout's last commit still holds a <c>.mcp.json</c> from before the Agents registry, so a checkout can undo
-/// its setup. It works meanwhile.
-/// </param>
 /// <param name="SetupRight">
 /// Whether its node has read the checkout since it joined and found it set up. False while nothing has been read, which is not
 /// the same as nothing being wrong.
@@ -53,7 +49,6 @@ public sealed record TurnStanding(
     IReadOnlyList<BackgroundTask>? Tasks = null,
     RunnerProblem? Problem = null,
     SetupProblem? Setup = null,
-    bool UncommittedMove = false,
     bool SetupRight = false)
 {
     /// <summary>Each running task by name; empty when none is listed.</summary>

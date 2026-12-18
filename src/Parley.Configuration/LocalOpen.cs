@@ -77,9 +77,6 @@ public static class LocalOpen
     private const uint ReparseAttribute = 0x400;
     private const uint DirectoryAttribute = 0x10;
     private const int AttributeTagInfo = 9;
-    private const uint ListDirectory = 0x1;
-    private const int FullDirectoryInfo = 14;
-    private const int NoMoreFiles = 18;
 
     private const uint NameNotFound = 0xC0000034;
     private const uint NameCollision = 0xC0000035;
@@ -256,56 +253,6 @@ public static class LocalOpen
         handle?.Dispose();
 
         return status;
-    }
-
-    /// <summary>The names in a folder that must be on this machine, following no link to anywhere else.</summary>
-    /// <param name="path">The folder.</param>
-    /// <returns>The names, or none when it is not a folder here.</returns>
-    /// <exception cref="IOException">It is there and could not be listed.</exception>
-    /// <remarks>On Windows listed through the handle <see cref="Folder"/> finds it by: listed by its path, a folder swapped for a
-    /// link to a share after it was looked at would be followed there.</remarks>
-    public static IReadOnlyList<string> Names(string path)
-    {
-        ArgumentNullException.ThrowIfNull(path);
-
-        if (!OperatingSystem.IsWindows())
-        {
-            // Elsewhere a share is a mount, and listing one offers no sign-in.
-            return !OffMachineLinks.LeadsOffThisMachine(path, out var reached) && Directory.Exists(reached)
-                ? [.. Directory.EnumerateFileSystemEntries(reached).Select(entry => Path.GetFileName(entry))]
-                : [];
-        }
-
-        var (status, handle, _) = Resolve(
-            OffMachineLinks.Typed(path), 0, directory: true, followLast: true, FolderAccess | ListDirectory, ShareAll);
-
-        using (handle)
-        {
-            if (status != LocalOpenStatus.Opened)
-            {
-                return [];
-            }
-
-            var names = new List<string>();
-            var buffer = new byte[64 * 1024];
-
-            while (GetFileInformationByHandleEx(handle!, FullDirectoryInfo, buffer, (uint)buffer.Length))
-            {
-                // FILE_FULL_DIR_INFO: where the next begins, then at 60 how many bytes of name follow at 68.
-                for (int at = 0, next = -1; next != 0; at += next)
-                {
-                    next = BitConverter.ToInt32(buffer, at);
-                    var name = System.Text.Encoding.Unicode.GetString(buffer, at + 68, BitConverter.ToInt32(buffer, at + 60));
-
-                    if (name is not ("." or ".."))
-                    {
-                        names.Add(name);
-                    }
-                }
-            }
-
-            return Marshal.GetLastPInvokeError() is NoMoreFiles ? names : throw new IOException($"{path} could not be listed.");
-        }
     }
 
     /// <summary>Reads a file that must be on this machine whole, as <see cref="File"/> opens it, following a link to a file

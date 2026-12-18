@@ -51,12 +51,6 @@ public sealed class AnAgentThatIsNotSetUpIsNotStartedTests : IDisposable
     {
         try
         {
-            foreach (var file in Directory.EnumerateFiles(_root, "*", SearchOption.AllDirectories))
-            {
-                // Git marks its objects read-only, and Windows does not delete those.
-                File.SetAttributes(file, FileAttributes.Normal);
-            }
-
             Directory.Delete(_root, recursive: true);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -237,8 +231,7 @@ public sealed class AnAgentThatIsNotSetUpIsNotStartedTests : IDisposable
 
                 return Task.CompletedTask;
             },
-            () => false,
-            (_, _) => Task.FromResult(false));
+            () => false);
 
         var (first, newly) = await watch.LookAsync(_identity, Registry, Checkout, Ct);
         Assert.Equal(SetupProblemKind.OldFormat, first.Problem?.Kind);
@@ -281,8 +274,7 @@ public sealed class AnAgentThatIsNotSetUpIsNotStartedTests : IDisposable
 
                 return Task.CompletedTask;
             },
-            () => false,
-            (_, _) => Task.FromResult(false));
+            () => false);
 
         _ = await watch.LookAsync(_identity, Registry, Checkout, Ct);
         await Task.Delay(300, Ct);
@@ -297,7 +289,7 @@ public sealed class AnAgentThatIsNotSetUpIsNotStartedTests : IDisposable
     public async Task One_the_person_took_out_of_every_project_is_let_go()
     {
         Break(SetupProblemKind.OldFormat);
-        var watch = new SetupWatch(TimeProvider.System, (_, _) => Task.CompletedTask, () => false, (_, _) => Task.FromResult(false));
+        var watch = new SetupWatch(TimeProvider.System, (_, _) => Task.CompletedTask, () => false);
         _ = await watch.LookAsync(_identity, Registry, Checkout, Ct);
 
         await File.WriteAllTextAsync(Registry, (await File.ReadAllTextAsync(Registry, Ct)).Replace("\"alpha\": {}", "", StringComparison.Ordinal), Ct);
@@ -402,26 +394,12 @@ public sealed class AnAgentThatIsNotSetUpIsNotStartedTests : IDisposable
     public async Task A_file_caught_part_way_through_being_written_is_no_reason()
     {
         Break(SetupProblemKind.FileUnreadable);
-        var watch = new SetupWatch(TimeProvider.System, (_, _) => Task.CompletedTask, () => false, (_, _) => Task.FromResult(false));
+        var watch = new SetupWatch(TimeProvider.System, (_, _) => Task.CompletedTask, () => false);
 
         var looking = watch.LookAsync(_identity, Registry, Checkout, Ct);
         await File.WriteAllTextAsync(File_, Right, Ct);
 
         Assert.Null((await looking).Standing.Problem);
-    }
-
-    [Fact]
-    public async Task A_commit_that_can_undo_a_setup_says_nothing_of_one_that_is_wrong_already()
-    {
-        Break(SetupProblemKind.RefusedSetting);
-        var told = new List<SetupStanding>();
-        var watch = new SetupWatch(
-            TimeProvider.System, (_, standing) => { told.Add(standing); return Task.CompletedTask; }, () => false, (_, _) => Task.FromResult(true));
-
-        // Read wrong, so neither the note nor that the setup is right is said of it.
-        await watch.LookAtCommitsAsync(Registry, [(_identity, Checkout)]);
-        Assert.Empty(told);
-        Assert.Null(watch.Standing(_identity));
     }
 
     [Fact]
@@ -455,7 +433,7 @@ public sealed class AnAgentThatIsNotSetUpIsNotStartedTests : IDisposable
     {
         Break(SetupProblemKind.NotEnrolled);
         Enrol();
-        var watch = new SetupWatch(TimeProvider.System, (_, _) => Task.CompletedTask, () => false, (_, _) => Task.FromResult(false));
+        var watch = new SetupWatch(TimeProvider.System, (_, _) => Task.CompletedTask, () => false);
 
         // The checkout works, as billing: another agent asked for there would be answered by billing's tools.
         Assert.Equal(SetupProblemKind.OtherFolder, (await watch.LookAsync(AgentIdentity.Mint(), Registry, Checkout, Ct)).Standing.Problem?.Kind);
@@ -480,98 +458,51 @@ public sealed class AnAgentThatIsNotSetUpIsNotStartedTests : IDisposable
     }
 
     [Fact]
-    public async Task A_committed_file_is_read_as_git_would_print_it_loose_and_packed_as_deltas()
+    public async Task A_file_one_agent_holds_does_not_keep_another_from_being_read()
     {
-        Assert.True(await GitAsync("init", "-q"));
-        var file = Path.Combine(Checkout, "long.txt");
-        var lines = Enumerable.Range(0, 3000).Select(n => $"line {n} of a file long enough to be kept as a change from another").ToList();
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "an open that waits for another program's lock is Windows'");
+        Enrol();
+        await File.WriteAllTextAsync(File_, Right, Ct);
+        var watch = new SetupWatch(TimeProvider.System, (_, _) => Task.CompletedTask, () => false);
 
-        for (var version = 0; version < 6; version++)
+        using (Holding(File_))
         {
-            lines[version * 400] = $"changed in {version}";
-            await File.WriteAllTextAsync(file, string.Join('\n', lines), Ct);
-            Assert.True(await GitAsync("add", "long.txt"));
-            Assert.True(await GitAsync("commit", "-q", "-m", $"v{version}"));
+            var held = await watch.LookAsync(_identity, Registry, Checkout, Ct).WaitAsync(TimeSpan.FromSeconds(12), Ct);
+            Assert.Equal(SetupProblemKind.FileUnreadable, held.Standing.Problem?.Kind);
+            Assert.Equal("another program is holding it", held.Standing.Problem?.Detail);
         }
 
-        var git = Path.Combine(Checkout, ".git");
-        var head = await File.ReadAllTextAsync(Path.Combine(git, (await File.ReadAllTextAsync(Path.Combine(git, "HEAD"), Ct))[5..].Trim()), Ct);
-        Assert.Equal(string.Join('\n', lines), CommittedFile.Read(Checkout, "long.txt", Ct));
-
-        // Both ways a delta names what it is of: by its place in the pack, and by its name.
-        foreach (var by in new[] { "true", "false" })
+        // Let go, it is read again.
+        for (var tries = 0; tries < 50 && (await watch.LookAsync(_identity, Registry, Checkout, Ct)).Standing.Problem is not null; tries++)
         {
-            Assert.True(await GitAsync("-c", $"repack.useDeltaBaseOffset={by}", "repack", "-a", "-d", "-f", "-q"));
-            Assert.Empty(Directory.GetDirectories(Path.Combine(git, "objects"), "??"));
-            Assert.Equal(string.Join('\n', lines), CommittedFile.Read(Checkout, "long.txt", Ct));
-            Assert.Null(CommittedFile.ReadAt(git, head.Trim(), "nothere.txt", Ct));
-        }
-    }
-
-    [Fact]
-    public async Task A_repository_git_would_find_for_itself_is_not_read()
-    {
-        // The folder is a bare repository whose commit holds the old file, beside an empty .git that git passes over.
-        Break(SetupProblemKind.OldFormat);
-        Assert.True(await GitAsync("init", "-q"));
-        Assert.True(await GitAsync("add", LaunchConfiguration.FileName));
-        Assert.True(await GitAsync("commit", "-q", "-m", "old"));
-
-        foreach (var entry in new DirectoryInfo(Path.Combine(Checkout, ".git")).EnumerateFileSystemInfos().ToList())
-        {
-            var to = Path.Combine(Checkout, entry.Name);
-            (entry is DirectoryInfo folder ? () => folder.MoveTo(to) : (Action)(() => ((FileInfo)entry).MoveTo(to)))();
+            await Task.Delay(50, Ct);
         }
 
-        await File.WriteAllTextAsync(File_, Right, Ct);
-
-        Assert.False(await UncommittedMove.InAsync(Checkout, Ct));
+        Assert.Null((await watch.LookAsync(_identity, Registry, Checkout, Ct)).Standing.Problem);
     }
 
-    [Fact]
-    public async Task A_move_nobody_committed_is_noticed_and_a_committed_one_is_not()
+    /// <summary>Takes a batch lock on a file, so the next open of it waits until this is disposed.</summary>
+    private static Microsoft.Win32.SafeHandles.SafeFileHandle Holding(string path)
     {
-        Break(SetupProblemKind.OldFormat);
+        var handle = File.OpenHandle(
+            path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, FileOptions.Asynchronous);
 
-        // No repository at all: nothing is known, so nothing is said.
-        await File.WriteAllTextAsync(File_, Right, Ct);
-        Assert.False(await UncommittedMove.InAsync(Checkout, Ct));
+        // Left allocated: Windows writes to it when the lock is broken or the handle closes.
+        var overlapped = System.Runtime.InteropServices.Marshal.AllocHGlobal(64);
+        System.Runtime.InteropServices.Marshal.Copy(new byte[64], 0, overlapped, 64);
 
-        await File.WriteAllTextAsync(File_, Old, Ct);
-        Assert.True(await GitAsync("init", "-q"));
-        Assert.True(await GitAsync("add", LaunchConfiguration.FileName));
-        Assert.True(await GitAsync("commit", "-q", "-m", "old"));
+        const uint RequestBatchLock = 0x00090008;
+        const int Pending = 997;
+        Assert.False(DeviceIoControl(handle, RequestBatchLock, IntPtr.Zero, 0, IntPtr.Zero, 0, IntPtr.Zero, overlapped));
+        Assert.Equal(Pending, System.Runtime.InteropServices.Marshal.GetLastPInvokeError());
 
-        // Still the old file: that is the setup being wrong, not a note.
-        Assert.False(await UncommittedMove.InAsync(Checkout, Ct));
-
-        await File.WriteAllTextAsync(File_, Right, Ct);
-        Assert.True(await UncommittedMove.InAsync(Checkout, Ct));
-
-        // Packed, and named by no loose file, it is still read.
-        Assert.True(await GitAsync("gc", "-q"));
-        Assert.True(await GitAsync("pack-refs", "--all"));
-        Assert.True(await UncommittedMove.InAsync(Checkout, Ct));
-
-        // The agent writes this folder, and git is never run in it: one that read this configuration would stop.
-        var git = Path.Combine(Checkout, ".git");
-        var configuration = await File.ReadAllTextAsync(Path.Combine(git, "config"), Ct);
-        await File.WriteAllTextAsync(Path.Combine(git, "config"), "[this is not a configuration", Ct);
-        Assert.True(await UncommittedMove.InAsync(Checkout, Ct));
-        await File.WriteAllTextAsync(Path.Combine(git, "config"), configuration, Ct);
-
-        // Objects this repository only borrows are not looked for where it says they are.
-        var objects = Path.Combine(git, "objects");
-        var elsewhere = Path.Combine(_root, "elsewhere");
-        Directory.Move(objects, elsewhere);
-        _ = Directory.CreateDirectory(Path.Combine(objects, "info"));
-        await File.WriteAllTextAsync(Path.Combine(objects, "info", "alternates"), elsewhere.Replace('\\', '/') + "\n", Ct);
-        Assert.False(await UncommittedMove.InAsync(Checkout, Ct));
-        Directory.Delete(objects, recursive: true);
-        Directory.Move(elsewhere, objects);
-        Assert.True(await UncommittedMove.InAsync(Checkout, Ct));
-
-        Assert.True(await GitAsync("commit", "-q", "-a", "-m", "moved"));
-        Assert.False(await UncommittedMove.InAsync(Checkout, Ct));
+        return handle;
     }
+
+    [System.Runtime.InteropServices.DefaultDllImportSearchPaths(System.Runtime.InteropServices.DllImportSearchPath.System32)]
+    [System.Runtime.InteropServices.DllImport("kernel32.dll", SetLastError = true)]
+    [return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)]
+    private static extern bool DeviceIoControl(
+        Microsoft.Win32.SafeHandles.SafeFileHandle device, uint code, IntPtr input, uint inputSize, IntPtr output, uint outputSize,
+        IntPtr returned, IntPtr overlapped);
 }

@@ -38,19 +38,6 @@ else
         }
     </p>
 
-    @if (agent.Turns is { UncommittedMove: true, Setup: null } && agent.Status != AgentStatus.Retired)
-    {
-        @* Said before it bites (feature 065): the node compared the file on disk with the one git holds. Never a banner, since
-           nothing is wrong yet, and Parley commits nothing itself. *@
-        <aside class="setup-note" role="note" data-uncommitted-move>
-            <span class="icon" aria-hidden="true">info</span>
-            <div>
-                <p><strong>@agent.Name.Role’s new .mcp.json is not committed.</strong></p>
-                <p>@agent.Name.Role works now. But git still holds the old file. A checkout can bring it back, and @agent.Name.Role would stop. To keep the new one, commit <code>.mcp.json</code>@if (agent.Workspace is { Length: > 0 } folder){<text> in </text><code>@folder</code>}.</p>
-            </div>
-        </aside>
-    }
-
     @* Each fact names itself, and an (i) beside it says what it means and what else it could be (the person's feedback on
        feature 042). A fold-out, so it opens with no script. *@
     <table class="registry">

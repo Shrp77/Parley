@@ -104,44 +104,6 @@ public sealed class LinkRaceTests : IDisposable
     }
 
     [Fact]
-    public async Task A_repository_whose_objects_flip_to_a_link_to_a_share_never_has_its_last_commit_read_there()
-    {
-        // Git, run on the folder once it had been looked at, followed the link ten times in ten (review, lens 2 run 2, PR #155).
-        Assert.SkipUnless(OperatingSystem.IsWindows(), "links to shares are a Windows sign-in");
-
-        var objects = Path.Combine(_root, ".git", "objects");
-        var aside = Path.Combine(_root, "objects-aside");
-        var pack = Directory.CreateDirectory(Path.Combine(objects, "pack")).FullName;
-
-        await File.WriteAllTextAsync(Path.Combine(_root, ".git", "HEAD"), new string('a', 40), TestContext.Current.CancellationToken);
-        await File.WriteAllTextAsync(Path.Combine(pack, "pack-1.idx"), "not an index", TestContext.Current.CancellationToken);
-
-        SkipUnlessLinksCanBeMade();
-
-        await RaceAsync(
-            () =>
-            {
-                Directory.Move(objects, aside);
-                Directory.CreateSymbolicLink(objects, _share);
-                Directory.Delete(objects);
-                Directory.Move(aside, objects);
-            },
-            () =>
-            {
-                _ = CommittedFile.Read(_root, ".mcp.json", TestContext.Current.CancellationToken);
-
-                try
-                {
-                    _ = LocalOpen.Names(pack);
-                }
-                catch (IOException)
-                {
-                    // Moved while it was being listed.
-                }
-            });
-    }
-
-    [Fact]
     public async Task A_scan_of_a_folder_whose_repository_flips_to_a_link_to_a_share_never_follows_it()
     {
         // The enrolment scan (the console's Enrol page in folder mode, `parley enroll scan`) checked each child and then

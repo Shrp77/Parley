@@ -4,6 +4,7 @@ using Parley.Client.Views;
 using Parley.Configuration;
 using Parley.Core;
 using Terminal.Gui.Input;
+using Terminal.Gui.Views;
 using Xunit;
 
 namespace Parley.Terminal.Tests;
@@ -113,6 +114,29 @@ public sealed class RunnerHeldTests
         Assert.DoesNotContain('‮', said);
 
         Prompting.Close(driving.App, shell.RunnerHelpSession);
+    }
+
+    [Theory]
+    [InlineData(80)]
+    [InlineData(120)]
+    public void Every_word_of_a_step_is_drawn_however_narrow_the_terminal(int columns)
+    {
+        using var driving = Driving.Open(columns, 40);
+        var hold = SetupHolds.Of(
+            AgentName.Create("billing@devbox"), SetupProblem.Create(SetupProblemKind.FolderMissing, "C:/src/" + new string('b', 90)), 2);
+        driving.Show(new Window());
+        var (view, token) = RunnerHelpView.Open(driving.App, [hold], _ => { });
+
+        driving.App.LayoutAndDraw();
+
+        var drawn = string.Join(' ', driving.Text().Split('\n').Select(row => row.Trim().Trim('│', '║', '┃', ' ')));
+        Assert.Contains(
+            "in the folder where it is now, and run this.",
+            string.Join(' ', drawn.Split(' ', StringSplitOptions.RemoveEmptyEntries)),
+            StringComparison.Ordinal);
+        Assert.Contains("       parley enroll .", view.Shown);
+
+        Prompting.Close(driving.App, token);
     }
 
     [Fact]

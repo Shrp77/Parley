@@ -180,7 +180,6 @@ public sealed class NodesService : Wire.Nodes.NodesBase
                     machine,
                     agent,
                     setup is null ? null : SetupProblem.Create(Conversions.In(setup.Kind)!.Value, setup.Path, setup.Detail),
-                    request.Setup.UncommittedMove,
                     request.Setup.Starting,
                     request.Setup.Sequence,
                     context.CancellationToken).ConfigureAwait(false);

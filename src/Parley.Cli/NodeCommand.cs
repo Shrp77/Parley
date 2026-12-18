@@ -312,7 +312,7 @@ public static class NodeCommand
                                         .ToList())
                                     .ConfigureAwait(false);
 
-                                await AnnounceSetupsAsync(residents, catalogue, named, request.Machine, joined, catalogueFile)
+                                await AnnounceSetupsAsync(residents, named, request.Machine, joined)
                                     .ConfigureAwait(false);
                                 break;
 
@@ -949,12 +949,6 @@ public static class NodeCommand
                         : $"  {agent.Value}: started ({Inert.Line(start.Because)}).").ConfigureAwait(false);
 
                 DispatchTurn(resident, identity, residents, asker);
-
-                // Apart from the turn, which it must not delay (FR-014).
-                if (catalogueFile is not null)
-                {
-                    _ = Observed(SetupsOf(residents).LookAtCommitsAsync(catalogueFile, [(identity, workspace)]));
-                }
             }
             catch (Exception exception) when (exception is not OperationCanceledException)
             {
@@ -1922,8 +1916,7 @@ public static class NodeCommand
         Setups.GetValue(residents, static table => new SetupWatch(
             TimeProvider.System,
             (identity, standing) => TellSetupAsync(table, identity, null, standing),
-            () => Shut.TryGetValue(table, out _),
-            UncommittedMove.InAsync));
+            () => Shut.TryGetValue(table, out _)));
 
     /// <summary>Reads a checkout's setup before anything is spent on it, and says what it found.</summary>
     /// <param name="identity">The checkout.</param>
@@ -1991,14 +1984,12 @@ public static class NodeCommand
         }
     }
 
-    /// <summary>Tells a project that has just joined what is held of the checkouts it starts, and has their commits looked at.</summary>
+    /// <summary>Tells a project that has just joined what is held of the checkouts it starts.</summary>
     private static async Task AnnounceSetupsAsync(
         ConcurrentDictionary<AgentIdentity, ResidentAgent> residents,
-        NodeCatalogue catalogue,
         IReadOnlyDictionary<AgentIdentity, string> named,
         string machine,
-        TurnReporter joined,
-        string? registry)
+        TurnReporter joined)
     {
         var setups = SetupsOf(residents);
 
@@ -2009,19 +2000,6 @@ public static class NodeCommand
                 await joined.SetupAsync(agent, standing).ConfigureAwait(false);
             }
         }
-
-        if (registry is null)
-        {
-            return;
-        }
-
-        _ = Observed(setups.LookAtCommitsAsync(
-            registry,
-            [
-                .. named.Keys
-                    .Select(identity => (Identity: identity, Folder: catalogue.WorkspaceFor(identity) ?? string.Empty))
-                    .Where(one => one.Folder.Length > 0),
-            ]));
     }
 
     /// <summary>Restarts an agent whose runner could not take turns, unless a person has asked something else of it.</summary>

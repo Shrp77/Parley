@@ -1782,7 +1782,6 @@ public sealed class BrokerRuntime : IAsyncDisposable
     /// <param name="machine">The reporting node's machine.</param>
     /// <param name="agent">The agent.</param>
     /// <param name="problem">Why its tools would have no name, or null when they would.</param>
-    /// <param name="uncommittedMove">Whether a checkout can undo its setup.</param>
     /// <param name="starting">Whether the node is starting it now.</param>
     /// <param name="sequence">When the node read it, against its other readings.</param>
     /// <param name="cancellationToken">Cancels the reads.</param>
@@ -1795,7 +1794,6 @@ public sealed class BrokerRuntime : IAsyncDisposable
         string machine,
         AgentName agent,
         SetupProblem? problem,
-        bool uncommittedMove,
         bool starting,
         long sequence,
         CancellationToken cancellationToken = default)
@@ -1811,7 +1809,7 @@ public sealed class BrokerRuntime : IAsyncDisposable
         }
 
         SetupProblem? before = null;
-        var said = new HeldSetup(reporter, sequence, problem is null ? null : problem with { Since = Clock.GetUtcNow() }, uncommittedMove);
+        var said = new HeldSetup(reporter, sequence, problem is null ? null : problem with { Since = Clock.GetUtcNow() });
         var held = _setups.AddOrUpdate(
             agent,
             _ =>
@@ -1885,11 +1883,6 @@ public sealed class BrokerRuntime : IAsyncDisposable
     /// <returns>False while nothing has been read, which is not the same as nothing being wrong.</returns>
     public bool SetupRight(AgentName agent) =>
         _setups.TryGetValue(agent, out var held) && held.Problem is null && TurnsReported(agent);
-
-    /// <summary>Whether a checkout can undo an agent's setup, as its node last said (SPEC.md §11.6).</summary>
-    /// <param name="agent">The agent.</param>
-    /// <returns>True while its last commit holds a file from before the Agents registry and its own does not.</returns>
-    public bool UncommittedMove(AgentName agent) => _setups.TryGetValue(agent, out var held) && held.UncommittedMove;
 
     /// <summary>A person's start: asks the agent's node, and waits a moment for it to say whether the checkout is set up.</summary>
     /// <param name="agent">The agent.</param>
@@ -2659,8 +2652,7 @@ public sealed class BrokerRuntime : IAsyncDisposable
     /// <param name="Node">The connection that said so, whose leaving ends the claim, and not one's that joined meanwhile.</param>
     /// <param name="Sequence">When the node read it; a later reading from the same node is higher.</param>
     /// <param name="Problem">Why its tools would have no name, or null when they would.</param>
-    /// <param name="UncommittedMove">Whether a checkout can undo its setup.</param>
-    private sealed record HeldSetup(JoinedNode Node, long Sequence, SetupProblem? Problem, bool UncommittedMove);
+    private sealed record HeldSetup(JoinedNode Node, long Sequence, SetupProblem? Problem);
 
     /// <summary>Releases a node when its stream has ended.</summary>
     /// <param name="joined">The join.</param>

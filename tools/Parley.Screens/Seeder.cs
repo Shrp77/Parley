@@ -406,14 +406,10 @@ internal sealed class Seeder : IAsyncDisposable
                 break;
 
             case "not-set-up":
-            case "not-committed":
-                // What the node read of the checkout: its file is in the old format, or git still holds the old one.
+                // What the node read of the checkout: its file is in the old format.
                 report.Setup = new Wire.SetupStanding
                 {
-                    SetupProblem = step.Phase == "not-set-up"
-                        ? new Wire.SetupProblem { Kind = Wire.SetupProblemKind.OldFormat, Path = step.Name ?? string.Empty }
-                        : null,
-                    UncommittedMove = step.Phase == "not-committed",
+                    SetupProblem = new Wire.SetupProblem { Kind = Wire.SetupProblemKind.OldFormat, Path = step.Name ?? string.Empty },
                     Sequence = Interlocked.Increment(ref _runnerSequence),
                 };
 

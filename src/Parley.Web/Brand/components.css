@@ -4054,10 +4054,6 @@ html[data-commands] .page-commands.pc-main-more.page-commands .panel-strip { fle
 .setup-answer-head .icon { color: var(--md-sys-color-error); }
 .setup-answer .runner-help-body { margin: 0; padding: 0; background: none; }
 /* The quiet note on an agent that works. */
-.setup-note { display: flex; gap: 0.75rem; max-width: 48rem; margin: 0 0 1.25rem; padding: 0.85rem 1rem; border: 1px solid var(--md-sys-color-outline-variant); border-radius: var(--md-sys-shape-corner-medium); background: var(--md-sys-color-surface-container-low); }
-.setup-note p { margin: 0; }
-.setup-note p + p { margin-top: 0.15rem; color: var(--md-sys-color-on-surface-variant); }
-.setup-note .icon { color: var(--md-sys-color-on-surface-variant); }
 .setup-state { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; }
 .start-everything { border-left: 4px solid var(--md-sys-color-primary); }
 .start-everything ul { list-style: none; padding: 0; margin: 0.5rem 0 0.75rem; }

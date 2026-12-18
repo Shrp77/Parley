@@ -515,7 +515,7 @@ public sealed class InboxModel(
                 .ConfigureAwait(false);
 
             return answer.Setup is { } setup
-                ? $"{SetupHolds.NotStarted(agent, setup)} The banner at the top says what to do."
+                ? $"{SetupHolds.NotStarted(agent, setup)} {SetupHolds.InOneLine(agent, setup)}"
                 : answer.Asked
                 ? $"'{agent.Value}' was asked to look at its messages now. Its node starts it, or gives it a turn if it is already running."
                 : $"Nothing was asked of '{agent.Value}': it is retired, or no node on its machine is running.";
@@ -636,7 +636,7 @@ public sealed class InboxModel(
                         // The reason and when a usage limit resets, which the chip's sentence says: a retry that finds the
                         // limit still standing reports the same reason with a later time (lens 1 on 0b0e3e32).
                         .Select(row => InFlightStanding.From(row, [], 0) is var said
-                            ? $"{row.Name.Value}={said.State}{said.Problem?.Kind}{said.Problem?.Resets?.ToUnixTimeSeconds()}"
+                            ? $"{row.Name.Value}={said.State}{said.Setup?.Kind}{said.Problem?.Kind}{said.Problem?.Resets?.ToUnixTimeSeconds()}"
                             : string.Empty)
                         .Order(StringComparer.Ordinal))
                     : "|?";

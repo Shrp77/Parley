@@ -838,8 +838,6 @@ message SetupStanding {
   int64 sequence = 2;
   // The node is starting it now, so the broker asks for nothing when this clears a problem.
   bool starting = 3;
-  // The checkout works, and its last commit still holds a file from before the Agents registry, so a checkout can undo it.
-  bool uncommitted_move = 4;
 }
 
 message SetupProblem {
@@ -1425,12 +1423,9 @@ message RegistryRow {
   // stop it, and while any session of it is attached, since that one took its name before the file changed.
   SetupProblem setup_problem = 25;
 
-  // Its last commit still holds a .mcp.json from before the Agents registry, so a checkout can undo its setup.
-  bool uncommitted_move = 26;
-
   // Its node has read the checkout since it joined and found it set up. False says only that nothing has been read yet, or that
   // setup_problem says why not: a surface says a setup was put right on this alone.
-  bool setup_right = 27;
+  bool setup_right = 26;
 }
 
 message BackgroundTaskRow {

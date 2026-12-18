@@ -30,6 +30,8 @@ internal sealed class RunnerHelpView : TableDialog<RunnerHelpView>, IKeyTable<Ru
     private const string CloseName = "Close";
 
     private readonly ObservableCollection<string> _lines = [];
+    private readonly IReadOnlyList<string> _whole;
+    private int _wrappedTo;
 
     /// <summary>Creates the dialog.</summary>
     /// <param name="title">What it is called.</param>
@@ -45,10 +47,8 @@ internal sealed class RunnerHelpView : TableDialog<RunnerHelpView>, IKeyTable<Ru
         Width = Dim.Percent(90);
         Height = Dim.Percent(80);
 
-        foreach (var line in lines)
-        {
-            _lines.Add(Safe.Text(line));
-        }
+        _whole = [.. lines.Select(line => Safe.Text(line))];
+        Wrap(0);
 
         var copy = Choice(CopyName, () => Copying?.Invoke(this, EventArgs.Empty));
         var close = Choice(CloseName, () => Closing?.Invoke(this, EventArgs.Empty));
@@ -57,6 +57,7 @@ internal sealed class RunnerHelpView : TableDialog<RunnerHelpView>, IKeyTable<Ru
 
         list.Height = Dim.Fill(Dim.Func(_ => buttons.Height + 1));
         list.SetSource(_lines);
+        list.ViewportChanged += (_, _) => Wrap(list.Viewport.Width);
 
         Add(list);
 
@@ -86,6 +87,33 @@ internal sealed class RunnerHelpView : TableDialog<RunnerHelpView>, IKeyTable<Ru
         var commands = holds.Select(hold => hold.Steps(TimeZoneInfo.Local).Command).OfType<string>().Distinct(StringComparer.Ordinal).ToList();
 
         return commands.Count == 1 ? commands[0] : null;
+    }
+
+    /// <summary>Breaks every line to a width: a list draws a row as far as its edge, and what a step says past it was lost.</summary>
+    private void Wrap(int width)
+    {
+        if (width == _wrappedTo && _lines.Count > 0)
+        {
+            return;
+        }
+
+        _wrappedTo = width;
+        _lines.Clear();
+
+        foreach (var line in _whole)
+        {
+            var said = line.TrimStart(' ');
+            var lead = line.Length - said.Length;
+
+            // What follows a step's number stands under its words.
+            var under = lead + (said is [>= '1' and <= '9', '.', ' ', ..] ? 3 : 0);
+            var pieces = width - under > 0 ? TranscriptRegion.Wrap(said, width - under) : [said];
+
+            for (var i = 0; i < pieces.Count; i++)
+            {
+                _lines.Add(new string(' ', i == 0 ? lead : under) + pieces[i]);
+            }
+        }
     }
 
     private static PlainButton Choice(string name, Action pressed)

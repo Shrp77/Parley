@@ -237,7 +237,6 @@ internal sealed class TurnReporter(Wire.Nodes.NodesClient nodes, string machine,
                 SetupProblem = standing.Problem is { } problem ? Said(problem) : null,
                 Sequence = standing.Sequence,
                 Starting = standing.Starting,
-                UncommittedMove = standing.UncommittedMove,
             },
         });
     }

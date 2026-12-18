@@ -771,7 +771,6 @@ public sealed class OperatorsService : Wire.Operators.OperatorsBase
                 words.Spend(_runtime.RunningTasks(row.Name)),
                 _runtime.Problem(row.Name),
                 _runtime.Setup(row.Name),
-                _runtime.UncommittedMove(row.Name),
                 _runtime.SetupRight(row.Name)),
             OpenOutside = _runtime.OpenOutside(row.Name),
             Unsupervised = _runtime.Unsupervised(row.Name),

@@ -30,7 +30,6 @@
     { "do": "turn", "agent": "orders", "phase": "ended" },
     { "do": "leave", "agent": "orders" },
     { "do": "turn", "agent": "inventory", "phase": "working" },
-    { "do": "turn", "agent": "billing", "phase": "not-set-up", "name": "C:/src/billing/.mcp.json" },
-    { "do": "turn", "agent": "inventory", "phase": "not-committed" }
+    { "do": "turn", "agent": "billing", "phase": "not-set-up", "name": "C:/src/billing/.mcp.json" }
   ]
 }

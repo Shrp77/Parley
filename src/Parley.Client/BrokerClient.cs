@@ -68,7 +68,6 @@ public sealed class BrokerClient(Wire.Operators.OperatorsClient operators) : IPa
                 [.. row.RunningTasks.Select(Task)],
                 Problem(row.RunnerProblem),
                 Setup(row.SetupProblem),
-                row.UncommittedMove,
                 row.SetupRight),
             row.OpenOutside,
             AgentIdentity.TryRead(row.Identity, out var identity) ? identity : default,

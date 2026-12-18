@@ -668,7 +668,6 @@ internal static class Conversions
             RunningTasks = { (record.Turns?.Named ?? []).Select(Out) },
             RunnerProblem = record.Turns?.Problem is { } problem ? Out(problem) : null,
             SetupProblem = record.Turns?.Setup is { } setup ? Out(setup) : null,
-            UncommittedMove = record.Turns?.UncommittedMove ?? false,
             SetupRight = record.Turns?.SetupRight ?? false,
             OpenOutside = record.OpenOutside,
             Unsupervised = record.Unsupervised,
