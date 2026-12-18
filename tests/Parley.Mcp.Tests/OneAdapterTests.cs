@@ -145,7 +145,7 @@ public sealed class OneAdapterTests : IDisposable
     [Theory]
     [InlineData("""{ "parley-acme": { "command": "parley-mcp", "env": { "PARLEY_AGENT": "infra" } } }""")]
     [InlineData("""{ "parley": { "command": "parley-mcp", "env": { "PARLEY_AGENT": "infra", "PARLEY_PROJECT": "acme" } } }""")]
-    public async Task An_old_launch_configuration_starts_with_no_name_and_every_tool_names_the_move(string entries)
+    public async Task An_old_launch_configuration_starts_with_no_name_and_every_tool_names_the_repair(string entries)
     {
         await using var acme = await LoopbackBroker.StartAsync();
         var (folder, identity) = _rig.Checkout("infra", entries);
@@ -158,8 +158,52 @@ public sealed class OneAdapterTests : IDisposable
         Assert.Equal(default, options.Agent);
         Assert.Contains("from before the Agents registry", options.NotEnrolled, StringComparison.Ordinal);
 
-        await AssertEveryToolSaysAsync(options, "Run 'parley enroll --move'");
+        // By the name this machine holds it under: the person is asked for no folder (feature 065).
+        await AssertEveryToolSaysAsync(options, "a person runs 'parley repair infra'");
         Assert.Equal(0, acme.Runtime.SessionsFor(Infra));
+    }
+
+    [Theory]
+    [InlineData("""{ "mcpServers": { "parley-acme": { "command": "parley-mcp", "env": { "PARLEY_AGENT": "infra" } } } }""")]
+    [InlineData("""{ "mcpServers": { "parley": { "command": "parley-mcp" } } }""")]
+    [InlineData("""{ "mcpServers": { "parley": { "command": "parley-mcp", "env": { "PARLEY_BROKER": "http://127.0.0.1:1" } } } }""")]
+    [InlineData(null)]
+    public void A_file_that_lost_something_names_the_repair_where_this_machine_holds_the_folder(string? text)
+    {
+        var (folder, identity) = _rig.Checkout("infra");
+        var file = Path.Combine(folder, LaunchConfiguration.FileName);
+
+        _rig.Enrol(identity, "infra", folder);
+
+        if (text is null)
+        {
+            File.Delete(file);
+        }
+        else
+        {
+            File.WriteAllText(file, text);
+        }
+
+        Assert.Contains("'parley repair infra'", ServerOptions.Read(_rig.Variables, folder).NotEnrolled, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void An_old_launch_configuration_this_machine_does_not_hold_there_names_the_move(bool heldElsewhere)
+    {
+        var (folder, identity) = _rig.Checkout(
+            "infra", """{ "parley-acme": { "command": "parley-mcp", "env": { "PARLEY_AGENT": "infra" } } }""");
+
+        if (heldElsewhere)
+        {
+            _rig.Enrol(identity, "infra", _rig.Checkout("other").Folder);
+        }
+
+        var said = ServerOptions.Read(_rig.Variables, folder).NotEnrolled;
+
+        Assert.Contains("Run 'parley enroll --move'", said, StringComparison.Ordinal);
+        Assert.DoesNotContain("parley repair", said, StringComparison.Ordinal);
     }
 
     [Fact]

@@ -49,6 +49,9 @@ So until a repository is moved, its agent is not enrolled. Its Parley tools star
 to nothing and say that the repository needs the move. Nothing in your conversations is lost:
 the move only changes where the machine keeps the name and the projects.
 
+If this machine already has the agent, and only its `.mcp.json` went back to the old format (a
+checkout can do that when the moved file was never committed), run `parley repair <agent>` instead.
+
 There are four steps. The first two do the move. The last two put back the approvals Claude Code
 had for the old entries.
 
@@ -230,6 +233,7 @@ parley enroll <dir> [--into <project>] [--all | --none] [--describe]
 parley enroll <folder> --into <project> --broker <address>
                                                  include it in a project this machine reaches by address
 parley enroll --move [--apply]                   move repositories from an older build (below)
+parley repair [<agent>...]                       put right the file of an agent already enrolled here
 ```
 
 Enrolling starts nothing by itself. This machine's node starts the agents it holds: `parley up`, with

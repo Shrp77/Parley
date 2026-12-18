@@ -117,6 +117,9 @@ public sealed class SetupSurfaceTests
                 // console's pickers include it through the command line's own enrolment (feature 034).
                 "RegisteredAgent",
 
+                // `parley repair`, beside EnrollCommand: the command line names an agent, and the file's rules stay in here.
+                "RepairCommand",
+
                 // The agent the repository a command runs in is, and the projects it is in, read as the adapter reads
                 // them: `parley waiting` with no agent asks it for the plugin's hook, which never reads the registry.
                 "RepositoryAgent",

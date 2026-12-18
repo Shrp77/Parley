@@ -75,10 +75,6 @@ internal static partial class Move
     /// </remarks>
     private const string OldWorkspaceVariable = "PARLEY_WORKSPACE";
 
-    /// <summary>Variables an entry may not set at all, because the adapter refuses to start from one that does.</summary>
-    private static readonly string[] RefusedInTheEntry =
-        [NodeCatalogue.PathVariable, ProjectManifest.PathVariable, MachineName.Variable];
-
     /// <summary>Plans the move for this machine, or for one checkout, and does it when asked.</summary>
     /// <param name="folder">One checkout to move, or null for every one this machine's registry lists.</param>
     /// <param name="name">The name to keep for <paramref name="folder"/>, or null to take the one its entries agree on.</param>
@@ -624,7 +620,7 @@ internal static partial class Move
             if (stripped["env"] is JsonObject env)
             {
                 // In any case: Windows reads `parley_node_config` as PARLEY_NODE_CONFIG (LaunchConfiguration.IsParleyVariable).
-                if (env.Select(pair => pair.Key).FirstOrDefault(set => RefusedInTheEntry.Contains(set, StringComparer.OrdinalIgnoreCase))
+                if (env.Select(pair => pair.Key).FirstOrDefault(set => LaunchConfiguration.ChosenByTheMachine.Contains(set, StringComparer.OrdinalIgnoreCase))
                     is { } refused)
                 {
                     return Stop(

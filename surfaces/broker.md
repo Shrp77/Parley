@@ -53,9 +53,10 @@ The broker provides two participants in every project, neither with a machine:
   `settings.json`, through `ProjectFolder.Commit`; `node.json` is written by
   `Enrolment.OverwriteRegistryAsync` and by the move's atomic replace, both keeping unknown keys, the byte-order
   mark and the line endings, and both refusing a result over 1 MiB (`Enrolment.RefuseTooLarge`) before anything is
-  written. `.mcp.json` has two writers, both keeping unknown keys: enrolment writes in place, only when its plan
+  written. `.mcp.json` has three writers, all keeping unknown keys: enrolment writes in place, only when its plan
   changes something, with the platform's line ending and no byte-order mark; the move replaces the file whole,
-  keeping its line endings, byte-order mark and mode. `ports.json` keeps unknown keys and writes the platform's
+  keeping its line endings, byte-order mark and mode;
+  `parley repair` writes as the move does, from the registry, and its entry holds only the command and the responder. `ports.json` keeps unknown keys and writes the platform's
   line ending. A fix that relaxes a
   reader must be checked against every writer that reads through it.
 
@@ -92,6 +93,10 @@ The broker provides two participants in every project, neither with a machine:
   typed (compared by the broker too), keeps every conversation, and never reuses its number (SPEC.md §5.7).
 
 ## Moving a repository to the Agents registry
+
+Where this machine's registry already holds the agent and only its file is wrong, `parley repair <agent>` puts the file right;
+the move would put it back in projects the person has taken it out of. An agent whose client started with no adapter is
+replaced at its next start once the file is right (`NodeCommand.StartAsync`).
 
 A repository from before membership left `.mcp.json` is moved with `parley enroll --move`, then `--apply`, or by
 `install.ps1 -Migrate -Yes`. The plugin's hook finds the agent through `parley waiting` with no agent.

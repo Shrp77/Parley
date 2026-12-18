@@ -109,6 +109,9 @@ const string Help = """
                                                        freeze waits however long. A stopped agent
                                                        starts again when work arrives; a frozen one does not,
                                                        until you unfreeze it or the broker next starts
+      parley repair [<agent>...]                       put an agent's setup right when Parley refuses
+                                                       it, by its name, and start it. With no name,
+                                                       lists this machine's agents to choose from
 
       parley use [<project>] [--shell <name>]          choose the project this terminal's commands act
                  [--clear]                             on: prints the line that sets PARLEY_PROJECT, or
@@ -1503,6 +1506,73 @@ if (verb == "agents")
             () => BrokerDirectory.FollowingRoot(manifestPath, BrokerDirectory.Connect), startable, Console.Out, Console.Error)
         .RunAsync(
             rest, selectAllRepositories, !string.IsNullOrEmpty(Environment.GetEnvironmentVariable(LaunchToken.Variable)))
+        .ConfigureAwait(false);
+}
+
+// **`repair` takes an agent's name, never a folder**: this machine's registry knows where each agent is, so a person whose
+// agent is refused has nothing to look up (the owner, 2026-12-18).
+if (verb == "repair")
+{
+    if (!string.IsNullOrWhiteSpace(projectName) || !string.IsNullOrWhiteSpace(brokerAddress)
+        || selectAllRepositories || selectNoRepositories || describeOnly)
+    {
+        await Console.Error.WriteLineAsync(
+            $"`parley repair` takes only agents' names: {RepairCommand.Grammar}").ConfigureAwait(false);
+
+        return Usage;
+    }
+
+    if (resolvedNodeConfig.Value is not { } repairedFrom)
+    {
+        await Console.Error.WriteLineAsync(ProjectResolution.NoRegistry).ConfigureAwait(false);
+
+        return Config;
+    }
+
+    if (!NodeCatalogue.TryReadFrom(repairedFrom, out var enrolled, out var unusable))
+    {
+        await Console.Error.WriteLineAsync(Inert.Line(unusable ?? "This machine's Agents registry could not be read."))
+            .ConfigureAwait(false);
+
+        return Config;
+    }
+
+    return await new RepairCommand(
+            enrolled,
+            repairedFrom,
+            manifestPath,
+            ClientSettings(),
+            ClientState(),
+            async (names, token) =>
+            {
+                // A session already running reads its setup again every few seconds, and a turn given before it does is
+                // refused as the last one was.
+                await Console.Out.WriteLineAsync("Waiting a few seconds for the new setup to be read, then starting.")
+                    .ConfigureAwait(false);
+                await Task.Delay(AgentsCommand.Settling, token).ConfigureAwait(false);
+
+                var notStarted = new List<string>();
+
+                // One at a time: the command does nothing for anyone when one name is not at a broker.
+                foreach (var name in names)
+                {
+                    if (await new AgentsCommand(
+                                () => BrokerDirectory.FollowingRoot(manifestPath, BrokerDirectory.Connect), enrolled, Console.Out, Console.Error)
+                            .RunAsync(["start", $"{name}@{NodeCatalogue.Machine}"], everyone: false, launchedByParley: false, token)
+                            .ConfigureAwait(false) != 0)
+                    {
+                        notStarted.Add(name);
+                    }
+                }
+
+                return notStarted;
+            },
+            Console.Out,
+            Console.Error)
+        .RunAsync(
+            rest,
+            ConsolePicker.Available ? Console.In : null,
+            !string.IsNullOrEmpty(Environment.GetEnvironmentVariable(LaunchToken.Variable)))
         .ConfigureAwait(false);
 }
 

@@ -178,7 +178,7 @@ held. `PARLEY_BROKER` set in your own terminal is not the entry's, and works as 
 and writes this file owes the others, and how to move a repository from an older build: `parley
 enroll --move` shows the plan and changes nothing, and `parley enroll --move --apply` does it. An
 install can do it for you: `install.ps1 -Migrate -Yes` on Windows, or `install.sh --migrate --yes`
-on Linux and macOS.
+on Linux and macOS. For an agent this machine already has, `parley repair <agent>` puts the file right.
 
 ## The Agents registry
 

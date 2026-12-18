@@ -139,6 +139,62 @@ public sealed class NodeStopTests : IDisposable
     }
 
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task One_started_without_Parley_is_replaced_once_its_setup_is_put_right_and_not_before(bool repaired)
+    {
+        // Its client read the file once and started no adapter, so a turn has no Parley tools however often it is given:
+        // `parley repair` wrote the file and the agent still did nothing (feature 065).
+        var (catalogue, identity, _) = Catalogued("docs");
+        var file = Path.Combine(_workspace, LaunchConfiguration.FileName);
+        var right = await File.ReadAllTextAsync(file, Ct);
+        var residents = new ConcurrentDictionary<AgentIdentity, ResidentAgent>();
+        var said = new Said();
+        var start = new Wire.StartAgent { Agent = "docs@" + NodeCatalogue.Machine, Identity = identity.ToString(), Because = "asked" };
+
+        File.Delete(file);
+
+        try
+        {
+            await NodeCommand.StartAsync(start, catalogue, "alpha", residents, said.Writer, Ct);
+            var old = residents[identity];
+
+            if (repaired)
+            {
+                await File.WriteAllTextAsync(file, right, Ct);
+            }
+
+            await NodeCommand.StartAsync(start, catalogue, "alpha", residents, said.Writer, Ct);
+
+            if (!repaired)
+            {
+                await Task.Delay(500, Ct);
+                Assert.Same(old, residents[identity]);
+                Assert.True(old.IsAlive);
+
+                return;
+            }
+
+            await said.UntilAsync("its setup has been put right since");
+            Assert.NotSame(old, residents[identity]);
+            Assert.True(residents[identity].IsAlive);
+
+            // And only once: the new process has its tools.
+            var now = residents[identity];
+            await NodeCommand.StartAsync(start, catalogue, "alpha", residents, said.Writer, Ct);
+            await Task.Delay(500, Ct);
+            Assert.Same(now, residents[identity]);
+        }
+        finally
+        {
+            foreach (var resident in residents.Values)
+            {
+                await resident.DisposeAsync();
+            }
+        }
+    }
+
+    [Theory]
     [InlineData(1500)]
     [InlineData(0)]
     public async Task A_start_asked_for_while_the_process_is_still_going_is_made_once_it_has_gone(int lingers)

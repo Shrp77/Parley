@@ -61,10 +61,15 @@ public sealed record RepositoryAgent(AgentName Agent, IReadOnlyList<RepositoryIn
             return null;
         }
 
+        string? Held(AgentIdentity identity) =>
+            !string.IsNullOrWhiteSpace(registryPath) && NodeCatalogue.TryReadFrom(registryPath, out var held, out _)
+                ? held.NameAt(identity, folder)
+                : null;
+
         if (declared.IsOld)
         {
             why = $"{Path.Combine(folder, LaunchConfiguration.FileName)} is from before the Agents registry. " +
-                "Run 'parley enroll --move'.";
+                (Held(declared.Identity) is { } old ? $"Run 'parley repair {old}'." : "Run 'parley enroll --move'.");
 
             return null;
         }
@@ -74,7 +79,10 @@ public sealed record RepositoryAgent(AgentName Agent, IReadOnlyList<RepositoryIn
         if (declared.Refused is { } set)
         {
             why = $"The '{LaunchConfiguration.EntryKey}' entry in {Path.Combine(folder, LaunchConfiguration.FileName)} " +
-                $"sets {set}, which Parley refuses. A person removes it from the entry.";
+                $"sets {set}, which Parley refuses. " +
+                (Held(declared.Identity) is { } refused
+                    ? $"A person runs 'parley repair {refused}'."
+                    : "A person removes it from the entry.");
 
             return null;
         }

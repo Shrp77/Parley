@@ -76,7 +76,7 @@ does to a deployment is the terminal's, and the web console also creates a proje
 reinstates and purges agents; a project is removed or renamed only in the terminal. Renaming is two steps, removing it and naming the new one, which
 leave the conversations in the old store and every machine's Agents registry naming the old project until each withdraws it.
 The command line keeps `serve`, `up`, `autostart`, `broker`, `agents`,
-`use`, `project list`, `enroll`, `registry`, `open`, `waiting`, `files`, `web-ui` and `terminal`
+`use`, `project list`, `enroll`, `repair`, `registry`, `open`, `waiting`, `files`, `web-ui` and `terminal`
 (the last two start their own tools); every other operator verb exits 64 and names the terminal.
 
 `parley broker start|stop|restart [--safe]` (all-agents exchange #56) acts on the autostart entry's broker alone; `--safe`
@@ -85,6 +85,10 @@ freezes every agent, waits for their turns and stops it (SPEC.md §14). `parley-
 `parley agents [list|start|stop|restart|freeze|unfreeze] <agent>...|--all` (all-agents exchange #57) acts on an agent in every
 project of this machine's it is in, and only where the act can be undone (SPEC.md §10.2). A project on another broker is named, not
 acted on, and with `PARLEY_BROKER` set it refuses. `parley broker status` and `log` read.
+
+`parley repair [<agent>...]` (the owner, 2026-12-18) puts an enrolled agent's `.mcp.json` right by the agent's name, then starts
+it; with no name it lists this machine's agents to choose from. The registry is the truth and is never written; a project only
+an old file names is left out, and a file that says it is another agent is left for the person. An agent Parley started is refused it.
 
 - Destructive acts need a description plus a deliberate act, usually a typed name. Retiring,
   reinstating and purging an agent are one implementation, `AgentWithdrawal` in Parley.Setup (the words, the

@@ -1068,7 +1068,19 @@ parley enroll --move [--apply]                   bring this machine's repositori
                                                  the Agents registry up to date (see Upgrading)
 parley enroll <folder> --move [--name <role>]    the same for one checkout. --name keeps that
               [--apply]                          name when its old entries named it differently
+parley repair [<agent>...]                       put an agent's setup right and start it. With no
+                                                 name, choose from a list
 ```
+
+**An agent that starts and does nothing may have a setup Parley refuses.** Its repository's
+`.mcp.json` went back to the old format, or is missing. `parley repair` lists this machine's agents
+and marks the ones that need it; type a number or a name. Parley already knows the folder and the
+projects, so you type neither. It puts that file right, keeps the agent's projects as they are, and
+starts the agent. Anything it takes out of the file is named. If Claude Code had approved the old
+entries, the approval is carried to the new one, in `.claude/settings.local.json` and your
+`~/.claude.json` ([what that means for open sessions](launch-configuration.md#upgrading-from-an-older-build)).
+"needs you" in the list means it cannot be put right for you, and says what to do. If the repository keeps `.mcp.json` in git, commit it afterwards: until then a
+checkout can bring the old file back.
 
 **Enrolling is the consent to start it.** An enrolled checkout can be started by a peer's request
 in a project it is in, with nobody watching, so the command says so and names how many before it
