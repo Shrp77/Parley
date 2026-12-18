@@ -325,7 +325,7 @@ public sealed class AnAgentsActsAreDecidedAcrossProjectsTests
         using var gaveUp = CancellationTokenSource.CreateLinkedTokenSource(Ct);
         gaveUp.CancelAfter(TimeSpan.FromMilliseconds(300));
 
-        var reading = Parley.Web.Pages.WorkReading.ReadAsync(directory, DateTimeOffset.UtcNow, gaveUp.Token);
+        var reading = Parley.Client.Views.WorkReading.ReadAsync(directory, DateTimeOffset.UtcNow, gaveUp.Token);
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => reading.WaitAsync(TimeSpan.FromSeconds(20), Ct));
         Assert.Equal(0, asked);
@@ -410,7 +410,7 @@ public sealed class AnAgentsActsAreDecidedAcrossProjectsTests
             [new ProjectSettings(ProjectName.Create("shop"), "shop.db", "http://127.0.0.1:5405", null)],
             address => GrpcChannel.ForAddress(address, new GrpcChannelOptions { HttpHandler = handler, DisposeHttpClient = false }));
 
-        var reading = Parley.Web.Pages.WorkReading.ReadAsync(directory, now, gaveUp.Token);
+        var reading = Parley.Client.Views.WorkReading.ReadAsync(directory, now, gaveUp.Token);
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => reading.WaitAsync(TimeSpan.FromSeconds(20), Ct));
         Assert.True(handler.Cancelled, $"The scenario never reached {cancelledDuring}.");
@@ -979,7 +979,7 @@ public sealed class AnAgentsActsAreDecidedAcrossProjectsTests
             [new ProjectSettings(ProjectName.Create("shop"), "shop.db", "http://127.0.0.1:5405", null)],
             address => GrpcChannel.ForAddress(address, new GrpcChannelOptions { HttpHandler = broker, DisposeHttpClient = false }));
 
-        return (await Parley.Web.Pages.WorkReading.ReadAsync(directory, now, Ct)).Inputs;
+        return (await Parley.Client.Views.WorkReading.ReadAsync(directory, now, Ct)).Inputs;
     }
 
     /// <summary>Answers every call, and cancels the read the first time one call to <paramref name="path"/> is answered.</summary>

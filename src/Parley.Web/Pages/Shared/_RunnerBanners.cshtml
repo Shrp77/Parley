@@ -1,0 +1,59 @@
+@model (IReadOnlyList<Parley.Client.Views.RunnerHold> Holds, IReadOnlyList<Parley.Client.Views.RunnerCleared> Cleared)
+@*
+    One banner a machine and reason where Claude cannot take turns, and a line for each that has just cleared (feature 049).
+    Drawn by the frame on every page, and asked for again by a page that does not wait for brokers (the home page), which
+    draws this region from its own handler so a sign-out shows there too.
+*@
+@foreach (var hold in Model.Holds)
+{
+    @* Never "runner-" and a key, which is the banner's own id: a machine named pc-title would share it. *@
+    var runnerId = $"runner-title-{hold.Key}";
+    var zone = TimeZoneInfo.Local;
+    var (steps, command) = Parley.Client.Views.RunnerHolds.Steps(hold, zone);
+    @* What the runner said is somebody else's text: neutralised and on one line already, and encoded as all text is. *@
+    <section class="runner-banner runner-@hold.Kind.ToString().ToLowerInvariant()" id="runner-@hold.Key" role="alert" aria-labelledby="@runnerId" data-runner-banner="@hold.Key">
+        <span class="icon runner-banner-mark" aria-hidden="true">warning</span>
+        <div class="runner-banner-text">
+            <p class="runner-banner-title" id="@runnerId">@Parley.Client.Views.RunnerHolds.Title(hold)</p>
+            <p class="runner-banner-body">@Parley.Client.Views.RunnerHolds.Body(hold, zone)</p>
+        </div>
+        <details class="runner-help" data-runner-help>
+            <summary class="button runner-banner-act">@Parley.Client.Views.RunnerHolds.Act(hold)</summary>
+            <div class="runner-help-body" data-runner-help-body role="document">
+                <h2 class="runner-help-title"><span class="icon" aria-hidden="true">warning</span>@Parley.Client.Views.RunnerHolds.DialogTitle(hold)</h2>
+                <p>@Parley.Client.Views.RunnerHolds.Why(hold)</p>
+                <div class="runner-waiting">
+                    <p class="runner-waiting-head">Waiting</p>
+                    <ul>
+                        @foreach (var held in hold.Agents)
+                        {
+                            <li><strong>@held.Role</strong>: @Parley.Client.Views.RunnerHolds.Owes(held)</li>
+                        }
+                    </ul>
+                    @if (hold.Since is { } since || hold.Message.Length > 0)
+                    {
+                        <p class="runner-said">@(hold.Since is { } from ? $"Since {Parley.Client.Views.RunnerHolds.At(from, zone)}. " : "")@if (hold.Message.Length > 0)
+                        {<text>Claude said: </text><code>@hold.Message</code>}</p>
+                    }
+                </div>
+                <ol class="runner-steps">
+                    @for (var step = 0; step < steps.Count; step++)
+                    {
+                        <li>
+                            <p>@steps[step]</p>
+                            @if (step == 0 && command is { } run)
+                            {
+                                <div class="runner-command"><code data-runner-command>@run</code><button type="button" class="button text" data-runner-copy>Copy</button></div>
+                            }
+                        </li>
+                    }
+                </ol>
+                <p class="runner-help-acts"><button type="button" class="button text" data-runner-close>Close</button></p>
+            </div>
+        </details>
+    </section>
+}
+@foreach (var line in Model.Cleared)
+{
+    <p class="runner-done" role="status"><span class="icon" aria-hidden="true">check</span>@Parley.Client.Views.RunnerHolds.Done(line)</p>
+}

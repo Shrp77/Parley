@@ -1889,7 +1889,7 @@ static string? OwnAddress(ProjectSettings? described)
 // this is wired up here instead of inside NodeCommand. The default handling would end this
 // process and leave every agent it started orphaned -- resident, holding sessions, answering
 // nobody. Cancelling instead gives the node the chance to tell each of them to quit, which is
-// one of the three ways SPEC.md §11.1 says a resident agent ends.
+// one of the ways SPEC.md §11.1 says a resident agent ends.
 //
 // The catalogue is handed over rather than left to the node to find: `--node-config` is taken
 // centrally like every other option, and a node that resolved it again would read

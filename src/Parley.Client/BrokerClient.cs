@@ -65,7 +65,8 @@ public sealed class BrokerClient(Wire.Operators.OperatorsClient operators) : IPa
                 row.LastTurnClean,
                 row.LastTurnPermissionDenials,
                 Math.Clamp(row.BackgroundTasks, 0, MostBackgroundTasks),
-                [.. row.RunningTasks.Select(Task)]),
+                [.. row.RunningTasks.Select(Task)],
+                Problem(row.RunnerProblem)),
             row.OpenOutside,
             AgentIdentity.TryRead(row.Identity, out var identity) ? identity : default,
             row.Unsupervised,
@@ -913,6 +914,22 @@ public sealed class BrokerClient(Wire.Operators.OperatorsClient operators) : IPa
         BackgroundTaskText.Description(row.Description).Text,
         BackgroundTaskText.Link(row.Link),
         row.Said);
+
+    // Held to the rules again, as a task is. A reason this build does not know is none it can draw.
+    private static RunnerProblem? Problem(Wire.RunnerProblem? row)
+    {
+        RunnerProblemKind? kind = row?.Kind switch
+        {
+            Wire.RunnerProblemKind.SignedOut => RunnerProblemKind.SignedOut,
+            Wire.RunnerProblemKind.OutOfCredit => RunnerProblemKind.OutOfCredit,
+            Wire.RunnerProblemKind.UsageLimit => RunnerProblemKind.UsageLimit,
+            _ => null,
+        };
+
+        return kind is { } known
+            ? RunnerProblem.Create(known, row!.Message, Read(row.ResetsUtc), DateTimeOffset.UtcNow, Read(row.SinceUtc))
+            : null;
+    }
 
     private static string Render(DateTimeOffset? instant) =>
         instant?.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture) ?? string.Empty;

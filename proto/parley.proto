@@ -753,7 +753,8 @@ service Nodes {
   // What the node observed about itself. Detected, never configured (section 4.1.1).
   rpc Describe(DescribeNodeRequest) returns (DescribeNodeReply);
 
-  // A turn this node gave an agent began or ended (section 11.6). Ignored unless the agent is on this
+  // A turn this node gave an agent began or ended, or what the node read of the agent besides: what it runs in the
+  // background, and whether its runner can take turns (section 11.6). Ignored unless the agent is on this
   // node's machine and the node is joined. A failure here never fails the turn.
   rpc ReportTurn(TurnReport) returns (Empty);
 
@@ -790,6 +791,10 @@ message LaunchReport {
   // launch changes nothing, and the new process's are higher, so one that landed first is kept. On a rejoin's
   // announcement, a number taken then. 0 from a sender that gives none: the broker then holds nothing running at the number it held.
   int64 sequence = 6;
+  // True when the agent was not running and work or a person started it: what was said of the last process's runner is let
+  // go, and a late report of that process, numbered lower, cannot bring it back. False for a restart, a person's or the
+  // node's own retry, and for a process announced again: its reason stands until the new process says (SPEC.md §11.6).
+  bool fresh_start = 7;
 }
 
 message JoinRequest {
@@ -817,7 +822,17 @@ message TurnReport {
     // How many background tasks the agent has running, said whenever it changes (section 11.6). A turn the agent begins on
     // its own when one finishes is reported as started and ended like any other.
     BackgroundWork background = 5;
+    // Whether the agent's runner can take turns, said to every project that starts the agent: each time a turn fails
+    // because it cannot, and once when it first answers or answers again (section 11.6).
+    RunnerStanding runner = 6;
   }
+}
+
+message RunnerStanding {
+  // Why it cannot, read from the runner's own error and never from a reply; absent when it answered.
+  RunnerProblem runner_problem = 1;
+  // When the node read it, as BackgroundWork.sequence: the broker keeps the highest from that node.
+  int64 sequence = 2;
 }
 
 message BackgroundWork {
@@ -856,6 +871,20 @@ message TurnEnded {
   int32 permission_denials = 6;    // tool calls refused for want of permission
   double cost_usd = 7;
   int32 model_turns = 8;
+}
+
+message RunnerProblem {
+  RunnerProblemKind kind = 1;
+  string message = 2;              // the runner's own words, one line, at most 200 characters; held to that again by the broker
+  string resets_utc = 3;           // when a usage limit resets; empty when not known, more than 31 days off, or for any other kind
+  string since_utc = 4;            // when the broker first heard of it; set only on a registry row
+}
+
+enum RunnerProblemKind {
+  RUNNER_PROBLEM_KIND_UNSPECIFIED = 0;   // in a report, the whole report is ignored; on a registry row, drawn as no problem
+  RUNNER_PROBLEM_KIND_SIGNED_OUT = 1;    // the runner's sign-in on the machine is missing or has run out
+  RUNNER_PROBLEM_KIND_OUT_OF_CREDIT = 2; // the account has no credit left
+  RUNNER_PROBLEM_KIND_USAGE_LIMIT = 3;   // a usage limit was reached, which clears by itself
 }
 
 message NodeFacts {
@@ -1346,6 +1375,9 @@ message RegistryRow {
   // Each background task running, by name, as far as the node listed them (section 11.6): the agent's own words where it
   // gave them, else the runner's. At most 200; `background_tasks` is the count.
   repeated BackgroundTaskRow running_tasks = 23;
+
+  // Why the agent's runner cannot take turns, as its node last said (section 11.6); absent when nothing is known to stop it.
+  RunnerProblem runner_problem = 24;
 }
 
 message BackgroundTaskRow {

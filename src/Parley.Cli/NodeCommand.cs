@@ -314,14 +314,14 @@ public static class NodeCommand
 
                             case Wire.NodeCommand.CommandOneofCase.Start:
                                 await StartAsync(command.Start, catalogue, project, residents, output,
-                                    cancellationToken, new TurnReporter(nodes, request.Machine, output))
+                                    cancellationToken, new TurnReporter(nodes, request.Machine, output), catalogueFile)
                                     .ConfigureAwait(false);
                                 break;
 
                             case Wire.NodeCommand.CommandOneofCase.Turn:
                                 await TurnAsync(
                                         command.Turn, catalogue, project, residents, output, cancellationToken,
-                                        new TurnReporter(nodes, request.Machine, output))
+                                        new TurnReporter(nodes, request.Machine, output), catalogueFile)
                                     .ConfigureAwait(false);
                                 break;
 
@@ -720,6 +720,7 @@ public static class NodeCommand
     /// <param name="output">Where to report.</param>
     /// <param name="cancellationToken">Stops the turn.</param>
     /// <param name="reporter">Tells the broker when the turn begins and ends (SPEC.md §11.6), or null to report nothing.</param>
+    /// <param name="catalogueFile">The registry this node reads, read again if its runner has to be tried again (<see cref="RunnerWaits"/>), or null.</param>
     /// <returns>A task that completes when the turn has been taken.</returns>
     /// <remarks>
     /// <para>
@@ -742,7 +743,8 @@ public static class NodeCommand
         ConcurrentDictionary<AgentIdentity, ResidentAgent> residents,
         TextWriter output,
         CancellationToken cancellationToken,
-        TurnReporter? reporter = null)
+        TurnReporter? reporter = null,
+        string? catalogueFile = null)
     {
         if (!AgentName.TryCreate(start.Agent, out var agent))
         {
@@ -763,6 +765,8 @@ public static class NodeCommand
 
             return;
         }
+
+        var asker = new Asker(agent, project, catalogue, output, reporter, cancellationToken, catalogueFile);
 
         // **Looking and starting are one act.** `TryGetValue` followed later by an assignment is a
         // check-then-act, and this table is shared across every project one process hosts — so two
@@ -812,7 +816,7 @@ public static class NodeCommand
                     // one checkout stays one process when a second project asks for it under another name; that
                     // project already knows its token, told at the launch (TellJoinedAsync) or on joining since
                     // (ReannounceAsync).
-                    DispatchTurn(existing, agent, output, cancellationToken, reporter);
+                    DispatchTurn(existing, identity, residents, asker);
                     return;
                 }
 
@@ -874,14 +878,16 @@ public static class NodeCommand
                 // it starts, and every project is told that number, so a reading the process makes before another project
                 // hears of it is newer than the launch there and is kept (lens 3 run 4 on #115).
                 var launch = BackgroundSnapshot.NextSequence();
-                var launched = reporter is null ? null : await reporter.LaunchAsync(agent, launch).ConfigureAwait(false);
+                var launched = reporter is null
+                    ? null
+                    : await reporter.LaunchAsync(agent, launch, freshStart: true).ConfigureAwait(false);
                 var resident = Watched(
                     ResidentAgent.Start(agent, invocation, workspace, TimeProvider.System, launched), identity, residents, output);
                 residents[identity] = resident;
 
                 // Every project joined here that starts this checkout knows it as Parley's too (this one again, with
                 // the same token).
-                await TellJoinedAsync(residents, identity, resident, launch).ConfigureAwait(false);
+                await TellJoinedAsync(residents, identity, resident, launch, freshStart: true).ConfigureAwait(false);
 
                 // **A replacement says so, and that is not decoration.** Starting an agent because nothing
                 // was running is an ordinary event; starting one because the process behind an attached
@@ -892,7 +898,7 @@ public static class NodeCommand
                         ? $"  {agent.Value}: restarted ({Inert.Line(start.Because)}) — the previous process had gone."
                         : $"  {agent.Value}: started ({Inert.Line(start.Because)}).").ConfigureAwait(false);
 
-                DispatchTurn(resident, agent, output, cancellationToken, reporter);
+                DispatchTurn(resident, identity, residents, asker);
             }
             catch (Exception exception) when (exception is not OperationCanceledException)
             {
@@ -1233,6 +1239,7 @@ public static class NodeCommand
     /// <param name="project">The project this node serves, or null to accept every claim.</param>
     /// <param name="cancellationToken">Stops the turn.</param>
     /// <param name="reporter">Tells the broker when the turn begins and ends (SPEC.md §11.6), or null to report nothing.</param>
+    /// <param name="catalogueFile">The registry this node reads, read again if its runner has to be tried again (<see cref="RunnerWaits"/>), or null.</param>
     /// <returns>A task that completes when the turn has been taken.</returns>
     /// <remarks>
     /// <para>
@@ -1260,7 +1267,8 @@ public static class NodeCommand
         ConcurrentDictionary<AgentIdentity, ResidentAgent> residents,
         TextWriter output,
         CancellationToken cancellationToken,
-        TurnReporter? reporter = null)
+        TurnReporter? reporter = null,
+        string? catalogueFile = null)
     {
         if (!AgentName.TryCreate(turn.Agent, out var agent))
         {
@@ -1303,18 +1311,19 @@ public static class NodeCommand
 
         // Reported like any other turn once it is actually given. Only the "not mine" case is
         // silent; a turn that fails is a turn the operator needs to hear about.
-        DispatchTurn(resident, agent, output, cancellationToken, reporter);
+        DispatchTurn(
+            resident, identity, residents, new Asker(agent, project, catalogue, output, reporter, cancellationToken, catalogueFile));
     }
 
     /// <summary>Starts a turn without holding up the command stream.</summary>
     /// <param name="resident">The agent to give a turn.</param>
-    /// <param name="asked">
-    /// The name the asking project gave it, which the turn is reported under: one checkout is one process however many
-    /// projects ask for it, under a name in each (lens 2 run 108).
+    /// <param name="identity">Its checkout.</param>
+    /// <param name="residents">The agents running here.</param>
+    /// <param name="asker">
+    /// Who asked. Its name for the agent is what the turn is reported under: one checkout is one process however many
+    /// projects ask for it, under a name in each (lens 2 run 108). Kept, so that a restart nobody asked for
+    /// (<see cref="RunnerWaits"/>) is made in the name of the last who did.
     /// </param>
-    /// <param name="output">Where to report.</param>
-    /// <param name="cancellationToken">Stops the turn.</param>
-    /// <param name="reporter">Tells the broker when the turn begins and ends (SPEC.md §11.6), or null to report nothing.</param>
     /// <remarks>
     /// <para>
     /// A turn is a model taking a turn and can run for minutes. Awaiting one inside the command
@@ -1338,12 +1347,13 @@ public static class NodeCommand
     /// </remarks>
     private static void DispatchTurn(
         ResidentAgent resident,
-        AgentName asked,
-        TextWriter output,
-        CancellationToken cancellationToken,
-        TurnReporter? reporter = null)
+        AgentIdentity identity,
+        ConcurrentDictionary<AgentIdentity, ResidentAgent> residents,
+        Asker asker)
     {
-        _ = Observe(GiveTurnAsync(resident, asked, output, cancellationToken, reporter));
+        RevivalFor(residents).Asked(identity, asker);
+
+        _ = Observe(GiveTurnAsync(resident, asker.Agent, asker.Output, asker.Token, asker.Reporter));
 
 #pragma warning disable CA1031 // Do not catch general exception types
         static async Task Observe(Task turn)
@@ -1606,15 +1616,17 @@ public static class NodeCommand
         // so the two cannot miss each other, and a process that has already exited but not yet been taken still counts.
         string? said = null;
         ResidentAgent? resident = null;
-        var asker = new Asker(agent, catalogue, output, reporter, cancellationToken, catalogueFile);
+        var asker = new Asker(agent, project, catalogue, output, reporter, cancellationToken, catalogueFile);
 
         await Residency.WaitAsync(cancellationToken).ConfigureAwait(false);
 
         try
         {
-            if (residents.TryGetValue(identity, out var held) && EndingsAsked.TryGetValue(held, out var asked))
+            if (residents.TryGetValue(identity, out var held)
+                && EndingsAsked.TryGetValue(held, out var asked)
+                && Supersede(asked, ending, asker) is { } superseded)
             {
-                said = Supersede(asked, ending, asker);
+                said = superseded;
             }
             else if (held is null || !held.IsAlive)
             {
@@ -1661,6 +1673,7 @@ public static class NodeCommand
 
     /// <summary>Who asked for an ending: the node loop it is done for, and what that loop reports and starts with.</summary>
     /// <param name="Agent">The agent's name, as that node resolved it.</param>
+    /// <param name="Project">The project that node serves, or null when it accepts every claim.</param>
     /// <param name="Catalogue">What that node's machine can start.</param>
     /// <param name="Output">Where that node reports.</param>
     /// <param name="Reporter">Reports a restarted agent's first turn to that node's broker, when there is one to tell.</param>
@@ -1674,11 +1687,30 @@ public static class NodeCommand
     /// </remarks>
     private sealed record Asker(
         AgentName Agent,
+        string? Project,
         NodeCatalogue Catalogue,
         TextWriter Output,
         TurnReporter? Reporter,
         CancellationToken Token,
-        string? CatalogueFile);
+        string? CatalogueFile)
+    {
+        /// <summary>Whether that node may still start a checkout, by the registry as it is now, and never by an older copy.</summary>
+        /// <param name="identity">The checkout.</param>
+        /// <returns>Null when the registry cannot be read now, so whether the person took the agent out is not known.</returns>
+        /// <remarks>For an act nobody asked for, the node's own retry: the copy taken when the agent was last asked may hold
+        /// an agent the person has since withdrawn (security pass on 3b742d64).</remarks>
+        public bool? MayStartNow(AgentIdentity identity)
+        {
+            if (CatalogueFile is null)
+            {
+                return Catalogue.NamesIn(Project).ContainsKey(identity);
+            }
+
+            return NodeCatalogue.TryReadFrom(CatalogueFile, out var afresh, out _)
+                ? afresh.NamesIn(Project).ContainsKey(identity)
+                : null;
+        }
+    }
 
     /// <summary>What ending a resident is for, and how each step of it is said.</summary>
     /// <param name="NotRunning">Said when this node holds no live process for it.</param>
@@ -1704,6 +1736,14 @@ public static class NodeCommand
             string.Empty,
             "a stop");
 
+        /// <summary>The node's own restart of an agent whose runner could not take turns.</summary>
+        public static readonly Ending Retry = new(
+            "not restarted — this node is not running it.",
+            Restarts: true,
+            string.Empty,
+            "restarted, to see whether its runner can take turns again.",
+            "a retry of its runner");
+
         /// <summary>A freeze, which is nobody's word that the agent is stuck, so it waits for the turn however long it runs.</summary>
         public static readonly Ending Freeze = new(
             "not stopped for the freeze — this node is not running it.",
@@ -1713,12 +1753,179 @@ public static class NodeCommand
             "a freeze");
     }
 
+    /// <summary>What gets a node's agents working again once their runner can take turns (SPEC.md §11.1).</summary>
+    /// <remarks>One for each table of processes, and it goes when the table does.</remarks>
+    private sealed class Revival
+    {
+        private readonly ConcurrentDictionary<AgentIdentity, IReadOnlyList<Asker>> _askers = new();
+
+        /// <summary>Makes one for a table.</summary>
+        /// <param name="residents">The agents running here.</param>
+        public Revival(ConcurrentDictionary<AgentIdentity, ResidentAgent> residents) =>
+            Waits = new RunnerWaits(
+                TimeProvider.System,
+                identity => residents.TryGetValue(identity, out var now) && now.IsAlive ? now : null,
+                (identity, resident) => RetryAsync(identity, resident, residents, this));
+
+        /// <summary>Gets the agents whose runner cannot take turns.</summary>
+        public RunnerWaits Waits { get; }
+
+        /// <summary>Notes who last asked something of a checkout.</summary>
+        /// <param name="identity">The checkout.</param>
+        /// <param name="asker">Who asked.</param>
+        public void Asked(AgentIdentity identity, Asker asker) =>
+            _askers.AddOrUpdate(
+                identity,
+                [asker],
+                (_, was) => [.. was.Where(one => one.Token != asker.Token && !one.Token.IsCancellationRequested), asker]);
+
+        /// <summary>The last who asked something of a checkout, whose node loop still runs and may still start it.</summary>
+        /// <param name="identity">The checkout.</param>
+        /// <returns>Who, or null; and whether that is because the person took it out of every project that asked.</returns>
+        /// <remarks>Nobody asks for this restart, so nothing but this stands between it and an agent the person withdrew.</remarks>
+        public (Asker? Asker, bool Withdrawn) LastFor(AgentIdentity identity)
+        {
+            var live = _askers.TryGetValue(identity, out var askers)
+                ? askers.Where(one => !one.Token.IsCancellationRequested).ToList()
+                : [];
+            var may = live.Select(one => (One: one, May: one.MayStartNow(identity))).ToList();
+
+            // A registry that cannot be read now may have had the agent taken out of it: tried later, not by an older copy.
+            if (may.Any(one => one.May is null))
+            {
+                return (null, false);
+            }
+
+            var asker = may.LastOrDefault(one => one.May == true).One;
+
+            return (asker, asker is null && live.Count > 0);
+        }
+
+        /// <summary>Whether the node loop of anyone who asked something of a checkout still runs.</summary>
+        /// <param name="identity">The checkout.</param>
+        /// <returns>True when one does.</returns>
+        public bool AnyLoopRuns(AgentIdentity identity) =>
+            _askers.TryGetValue(identity, out var askers) && askers.Any(one => !one.Token.IsCancellationRequested);
+    }
+
+    private static readonly ConditionalWeakTable<
+        ConcurrentDictionary<AgentIdentity, ResidentAgent>, Revival> Revivals = new();
+
+    private static Revival RevivalFor(ConcurrentDictionary<AgentIdentity, ResidentAgent> residents) =>
+        Revivals.GetValue(residents, static table => new Revival(table));
+
+    /// <summary>Restarts an agent whose runner could not take turns, unless a person has asked something else of it.</summary>
+    /// <param name="identity">The agent.</param>
+    /// <param name="resident">The process to replace.</param>
+    /// <param name="residents">The agents running here.</param>
+    /// <param name="revival">Who last asked something of it.</param>
+    /// <returns>What came of it.</returns>
+    /// <remarks>
+    /// <para>
+    /// <b>It gives way, where a person's ending replaces</b> (<see cref="Supersede"/>). A stop or a freeze waiting for the
+    /// turn to end is the person's word, and a restart put in its place would start an agent they had stopped. One asked
+    /// after this waits behind it in the ordinary way, and replaces it.
+    /// </para>
+    /// <para>
+    /// <b>Why it was wanted is looked at again once the turn is over</b>, which may be many minutes later. An agent whose
+    /// runner answered in that very turn needs no restart, and one would end the background work it has started since; and
+    /// the person may have withdrawn it meanwhile.
+    /// </para>
+    /// </remarks>
+    private static async Task<TryOutcome> RetryAsync(
+        AgentIdentity identity,
+        ResidentAgent resident,
+        ConcurrentDictionary<AgentIdentity, ResidentAgent> residents,
+        Revival revival)
+    {
+        var (asker, gone) = revival.LastFor(identity);
+
+        if (asker is null)
+        {
+            return gone ? TryOutcome.Never : TryOutcome.Later;
+        }
+
+        var asked = new EndingAsked(Ending.Retry, asker);
+        var outcome = TryOutcome.InHand;
+
+        await Residency.WaitAsync(asker.Token).ConfigureAwait(false);
+
+        try
+        {
+            if (!residents.TryGetValue(identity, out var held)
+                || !ReferenceEquals(held, resident)
+                || !held.IsAlive
+                || held.IsStopping
+                || EndingsAsked.TryGetValue(held, out _))
+            {
+                return TryOutcome.InHand;
+            }
+
+            EndingsAsked.Add(held, asked);
+        }
+        finally
+        {
+            _ = Residency.Release();
+        }
+
+        await EndWhenIdleAsync(identity, resident, Ending.Retry, asker, residents, StillWanted).ConfigureAwait(false);
+
+        return outcome;
+
+        // Asked while the turn is held, so it takes only the ending's own lock and never waits for the gate; again once the
+        // process has gone, just before the restart, where only who still starts it counts, since a process that has gone
+        // answers nothing; and when the loop it was made in ends (HandedOnAsync, which holds the gate already). The project
+        // it finds is the one the restart is made for (EndWhenIdleAsync reads asked.Asker after it).
+        bool StillWanted()
+        {
+            lock (asked)
+            {
+                // A person's ending took its place, and is done whatever the runner shows.
+                if (!ReferenceEquals(asked.Latest, Ending.Retry))
+                {
+                    return true;
+                }
+
+                var (still, withdrawn) = revival.LastFor(identity);
+
+                if (still is not null && (!resident.IsAlive || resident.Standing is not { Problem: null }))
+                {
+                    asked.Asker = still;
+
+                    return true;
+                }
+
+                outcome = withdrawn ? TryOutcome.Never : still is null ? TryOutcome.Later : TryOutcome.InHand;
+                asked.GivenUp = true;
+                _ = EndingsAsked.Remove(resident);
+
+                return false;
+            }
+        }
+    }
+
+    /// <summary>Says in a node's log why an agent's runner cannot take turns.</summary>
+    /// <param name="kind">Why.</param>
+    /// <returns>The words, never the runner's own, which stay off a log that is kept for good.</returns>
+    private static string Why(RunnerProblemKind kind) => kind switch
+    {
+        RunnerProblemKind.SignedOut => "nobody is signed in to it on this machine",
+        RunnerProblemKind.OutOfCredit => "its account is out of credit",
+        _ => "its account has reached a usage limit",
+    };
+
     /// <summary>The ending a resident's one waiter will do once its turn is over: the latest asked.</summary>
     /// <param name="latest">The ending asked first.</param>
     /// <param name="asker">Who asked it.</param>
-    /// <remarks>Read and written only under <see cref="Residency"/>.</remarks>
+    /// <remarks>
+    /// Read and written under <see cref="Residency"/>. A retry of the node's own is given up with the turn held, where that
+    /// gate cannot be waited for, so replacing one and giving one up are also done under a lock on this.
+    /// </remarks>
     private sealed class EndingAsked(Ending latest, Asker asker)
     {
+        /// <summary>Gets or sets whether its waiter gave it up, so an ending asked now needs a waiter of its own.</summary>
+        public bool GivenUp { get; set; }
+
         /// <summary>Gets or sets the ending the waiter does.</summary>
         public Ending Latest { get; set; } = latest;
 
@@ -1734,7 +1941,7 @@ public static class NodeCommand
     /// <param name="asked">What the waiter will do.</param>
     /// <param name="ending">The ending asked now.</param>
     /// <param name="asker">Who asked it.</param>
-    /// <returns>The line to report.</returns>
+    /// <returns>The line to report, or null when the waiter gave up and this ending needs one of its own.</returns>
     /// <remarks>
     /// <b>The latest wins.</b> A person's later word replaces their earlier one, and its asker becomes the one it is done
     /// for: that node's catalogue starts a restart, and that node's loop keeps the waiter going if the first asker's stops.
@@ -1743,22 +1950,34 @@ public static class NodeCommand
     /// stopped, so the stop is done and the freeze keeps it so; of a restart, only the starting again is dropped.
     /// </para>
     /// </remarks>
-    private static string Supersede(EndingAsked asked, Ending ending, Asker asker)
+    private static string? Supersede(EndingAsked asked, Ending ending, Asker asker)
     {
-        var earlier = asked.Latest;
-        var keepsTheStop = ReferenceEquals(ending, Ending.Freeze) && !ReferenceEquals(earlier, Ending.Freeze);
-
-        asked.Latest = keepsTheStop ? Ending.Stop : ending;
-        asked.Asker = asker;
-
-        if (keepsTheStop)
+        lock (asked)
         {
-            return $"{ending.For} was asked while {earlier.For} waited for its turn to end, so it is stopped as that asked, and not started again.";
-        }
+            if (asked.GivenUp)
+            {
+                return null;
+            }
 
-        return ReferenceEquals(earlier, ending)
-            ? $"{ending.For} was asked again; it is still waiting for its turn to end."
-            : $"{ending.For} was asked while {earlier.For} waited for its turn to end, so {ending.For} is what is done.";
+            var earlier = asked.Latest;
+
+            // Only a person's stop or restart puts an end on the wait that a freeze keeps; the node's own retry is replaced.
+            var keepsTheStop = ReferenceEquals(ending, Ending.Freeze)
+                && !ReferenceEquals(earlier, Ending.Freeze)
+                && !ReferenceEquals(earlier, Ending.Retry);
+
+            asked.Latest = keepsTheStop ? Ending.Stop : ending;
+            asked.Asker = asker;
+
+            if (keepsTheStop)
+            {
+                return $"{ending.For} was asked while {earlier.For} waited for its turn to end, so it is stopped as that asked, and not started again.";
+            }
+
+            return ReferenceEquals(earlier, ending)
+                ? $"{ending.For} was asked again; it is still waiting for its turn to end."
+                : $"{ending.For} was asked while {earlier.For} waited for its turn to end, so {ending.For} is what is done.";
+        }
     }
 
     /// <summary>Waits for an agent's turn to end, stops it, and starts it again unless it was only stopped.</summary>
@@ -1768,23 +1987,32 @@ public static class NodeCommand
         ResidentAgent resident,
         Ending ending,
         Asker asker,
-        ConcurrentDictionary<AgentIdentity, ResidentAgent> residents)
+        ConcurrentDictionary<AgentIdentity, ResidentAgent> residents,
+        Func<bool>? stillWanted = null)
     {
+        var givenUp = false;
+
         try
         {
             // A person's stop or restart asked while a freeze waits takes its place (Supersede), and waits no further.
             _ = await resident.ShutdownWhenIdleAsync(
                 ShutdownGrace,
+                () => !(givenUp = stillWanted?.Invoke() == false),
                 asker.Token,
                 () => ReferenceEquals(EndingsAsked.TryGetValue(resident, out var latest) ? latest.Latest : ending, Ending.Freeze))
                 .ConfigureAwait(false);
+
+            if (givenUp)
+            {
+                return;
+            }
 
             await Residency.WaitAsync(asker.Token).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (asker.Token.IsCancellationRequested)
         {
             // The node loop this waiter ran on has stopped. A later asker's may not have, and the waiter goes on in its name.
-            if (await HandedOnAsync(identity, resident, residents).ConfigureAwait(false))
+            if (await HandedOnAsync(identity, resident, residents, stillWanted).ConfigureAwait(false))
             {
                 return;
             }
@@ -1810,15 +2038,7 @@ public static class NodeCommand
                 _ = EndingsAsked.Remove(resident);
             }
 
-            var (agent, catalogue, output, reporter, cancellationToken, catalogueFile) = asker;
-
-            // **A restart reads the registry entry afresh** (SPEC.md §10.2 `restart`): the person restarts an agent to pick
-            // up a change, and the loop's copy is refreshed only when the names it announces change, so a new command or
-            // folder would otherwise be missed. A file that cannot be read now keeps the loop's copy.
-            if (catalogueFile is not null && NodeCatalogue.TryReadFrom(catalogueFile, out var afresh, out _))
-            {
-                catalogue = afresh;
-            }
+            var (agent, _, catalogue, output, reporter, _, catalogueFile) = asker;
 
             // A start that got here first found the process gone and replaced it, which already reads the launch
             // configuration afresh — so there is nothing left to do, and the corpse is the start's to dispose.
@@ -1853,6 +2073,35 @@ public static class NodeCommand
                 return;
             }
 
+            // **The node's own retry asks again, now, by the same rule as before the stop** (RetryAsync's StillWanted, SPEC.md
+            // §11.1 item 4): nobody asked for it, and the stop can take seconds, in which the person can take the agent out of
+            // every project, or the registry can stop being readable. Then it is not started, and the try says why.
+            if (ReferenceEquals(ending, Ending.Retry))
+            {
+                if (stillWanted?.Invoke() == false)
+                {
+                    await output.WriteLineAsync(RetryLetGo(agent)).ConfigureAwait(false);
+
+                    return;
+                }
+
+                // The project that asked can be one of those that let it go, and the check names one that still starts
+                // it: the restart, its log line, its launch report and its first turn are made in that project's name.
+                if (asked is not null && !ReferenceEquals(asked.Asker, asker))
+                {
+                    asker = asked.Asker;
+                    (agent, _, catalogue, output, reporter, _, catalogueFile) = asker;
+                }
+            }
+
+            // **A restart reads the registry entry afresh** (SPEC.md §10.2 `restart`): the person restarts an agent to pick
+            // up a change, and the loop's copy is refreshed only when the names it announces change, so a new command or
+            // folder would otherwise be missed. A file that cannot be read now keeps the loop's copy.
+            if (catalogueFile is not null && NodeCatalogue.TryReadFrom(catalogueFile, out var afresh, out _))
+            {
+                catalogue = afresh;
+            }
+
             if (catalogue.CommandFor(identity) is not { } command)
             {
                 await output.WriteLineAsync(
@@ -1875,24 +2124,42 @@ public static class NodeCommand
                 return;
             }
 
+            // A restart, the person's or this node's own retry, keeps what the broker heard of the runner until the new
+            // process says; a start asked while the process was going is a start (SPEC.md §11.6).
             var launch = BackgroundSnapshot.NextSequence();
-            var launched = reporter is null ? null : await reporter.LaunchAsync(agent, launch).ConfigureAwait(false);
-            var restarted = Watched(
-                ResidentAgent.Start(
-                    agent,
-                    InvocationCommand.Parse(command),
-                    catalogue.WorkspaceFor(identity) ?? Directory.GetCurrentDirectory(),
-                    TimeProvider.System,
-                    launched),
-                identity,
-                residents,
-                output);
+            var launched = reporter is null
+                ? null
+                : await reporter.LaunchAsync(agent, launch, freshStart: !ending.Restarts).ConfigureAwait(false);
+            ResidentAgent restarted;
+
+            try
+            {
+                restarted = Watched(
+                    ResidentAgent.Start(
+                        agent,
+                        InvocationCommand.Parse(command),
+                        catalogue.WorkspaceFor(identity) ?? Directory.GetCurrentDirectory(),
+                        TimeProvider.System,
+                        launched),
+                    identity,
+                    residents,
+                    output);
+            }
+            catch (Exception exception) when (exception is not OperationCanceledException)
+            {
+                // As a start says it (StartAsync): otherwise the old process is gone and the log says nothing of why no new one runs.
+                await output.WriteLineAsync(
+                    $"  {agent.Value}: stopped for {ending.For}, and could not be started again — {Inert.Line(exception.Message)}")
+                    .ConfigureAwait(false);
+
+                return;
+            }
 
             residents[identity] = restarted;
 
             // As at a start, and after it is in the table, as there (lens 1 run 109): every project joined here that starts
             // this checkout learns its new token, and one joining meanwhile finds it in the table.
-            await TellJoinedAsync(residents, identity, restarted, launch).ConfigureAwait(false);
+            await TellJoinedAsync(residents, identity, restarted, launch, freshStart: !ending.Restarts).ConfigureAwait(false);
 
             await output.WriteLineAsync(
                 $"  {agent.Value}: {(wanted ? "started again, for the start that was asked for while it was stopping." : ending.Restarted)}")
@@ -1901,7 +2168,7 @@ public static class NodeCommand
             // **And given a turn, as a fresh start is** (StartAsync). A turn asked for while the old process was stopping
             // queued on it and came back died, and the broker's wake stays claimed until a drain — so without this the
             // restarted agent would sit on mail nothing asks it to read.
-            DispatchTurn(restarted, agent, output, cancellationToken, reporter);
+            DispatchTurn(restarted, identity, residents, asker);
         }
         finally
         {
@@ -1913,7 +2180,11 @@ public static class NodeCommand
     /// <param name="identity">The agent.</param>
     /// <param name="resident">The process the waiter was waiting to end.</param>
     /// <param name="residents">The agents running here.</param>
-    /// <returns>True when a new waiter goes on in the latest asker's name; false when there is no waiter now.</returns>
+    /// <param name="stillWanted">As the waiter was given it.</param>
+    /// <returns>
+    /// True when a new waiter goes on in the latest asker's name, or for the node's own retry in that of a project that still
+    /// starts the agent; false when there is no waiter now.
+    /// </returns>
     /// <remarks>
     /// <para>
     /// <b>The last ending asked during one turn is done</b> (SPEC.md §11.1), and the loop that started the waiter is not
@@ -1927,19 +2198,45 @@ public static class NodeCommand
     /// its own. A waiter is handed on only while its resident is still the one in the table and the latest asker's loop is
     /// still running; anything else ends it, as a stopping node always did.
     /// </para>
+    /// <para>
+    /// <b>The node's own retry is the exception:</b> nobody asked for it, so it goes on for whichever project still starts
+    /// the agent, by the check made just before a restart, and says so in the log when none does.
+    /// </para>
     /// </remarks>
     private static async Task<bool> HandedOnAsync(
         AgentIdentity identity,
         ResidentAgent resident,
-        ConcurrentDictionary<AgentIdentity, ResidentAgent> residents)
+        ConcurrentDictionary<AgentIdentity, ResidentAgent> residents,
+        Func<bool>? stillWanted)
     {
         Ending? ending = null;
         Asker? next = null;
+        Asker? letGo = null;
+        var loopsEnded = false;
 
         await Residency.WaitAsync(CancellationToken.None).ConfigureAwait(false);
 
         try
         {
+            // **The node's own retry asks again who still starts it** (RetryAsync's StillWanted): nobody asked for it, so the
+            // loop it was made in ending is no reason to leave it stopped while another project's still runs. The check
+            // names that project's asker, or gives the retry up, as it would just before the restart.
+            if (stillWanted is not null
+                && EndingsAsked.TryGetValue(resident, out var retry)
+                && retry.Asker.Token.IsCancellationRequested)
+            {
+                // Read before the check, so one that dies after its runner answered is not said to have been let go.
+                var gone = !resident.IsAlive;
+
+                if (!stillWanted() && gone)
+                {
+                    letGo = retry.Asker;
+
+                    // A stopping node ends every loop before it sweeps: then no project was asked, and the line says so.
+                    loopsEnded = !RevivalFor(residents).AnyLoopRuns(identity);
+                }
+            }
+
             if (EndingsAsked.TryGetValue(resident, out var asked)
                 && !asked.Asker.Token.IsCancellationRequested
                 && residents.TryGetValue(identity, out var current)
@@ -1958,15 +2255,31 @@ public static class NodeCommand
             _ = Residency.Release();
         }
 
+        if (letGo is not null)
+        {
+            await letGo.Output.WriteLineAsync(
+                loopsEnded
+                    ? $"  {letGo.Agent.Value}: stopped for {Ending.Retry.For}, and not restarted — every project that sent it "
+                        + "work here has stopped its node."
+                    : RetryLetGo(letGo.Agent)).ConfigureAwait(false);
+        }
+
         if (ending is null || next is null)
         {
             return false;
         }
 
-        _ = Observed(EndWhenIdleAsync(identity, resident, ending, next, residents));
+        _ = Observed(EndWhenIdleAsync(identity, resident, ending, next, residents, stillWanted));
 
         return true;
     }
+
+    /// <summary>What a node's log says of an agent its own retry stopped and could not start again.</summary>
+    /// <param name="agent">The name the project gave it.</param>
+    /// <returns>The line.</returns>
+    private static string RetryLetGo(AgentName agent) =>
+        $"  {agent.Value}: stopped for {Ending.Retry.For}, and not restarted — no project that sent it work here still starts it, or "
+        + "this machine's Agents registry could not be read.";
 
     /// <summary>Ends one resident and says so.</summary>
     /// <param name="resident">The agent.</param>
@@ -2069,9 +2382,14 @@ public static class NodeCommand
     /// <param name="identity">The checkout.</param>
     /// <param name="resident">Its process.</param>
     /// <param name="launch">The node's reading number for the launch, taken before the process started.</param>
+    /// <param name="freshStart">Whether the agent was not running and was started, rather than restarted.</param>
     /// <returns>A task that completes when each has been told, or could not be.</returns>
     private static async Task TellJoinedAsync(
-        ConcurrentDictionary<AgentIdentity, ResidentAgent> residents, AgentIdentity identity, ResidentAgent resident, long launch)
+        ConcurrentDictionary<AgentIdentity, ResidentAgent> residents,
+        AgentIdentity identity,
+        ResidentAgent resident,
+        long launch,
+        bool freshStart)
     {
         if (resident.IssuedToken is not { Length: > 0 } token)
         {
@@ -2081,7 +2399,7 @@ public static class NodeCommand
         foreach (var (reporter, role) in Boards.GetOrCreateValue(residents).Starting(identity))
         {
             await reporter.ReportRunningAsync(
-                    identity, role, token, resident.Workspace, () => TurnReporter.Current(resident, token), launch)
+                    identity, role, token, resident.Workspace, () => TurnReporter.Current(resident, token), launch, freshStart)
                 .ConfigureAwait(false);
         }
     }
@@ -2159,6 +2477,21 @@ public static class NodeCommand
                 foreach (var (reporter, named) in Projects())
                 {
                     await reporter.BackgroundAsync(named, work).ConfigureAwait(false);
+                }
+            },
+            async standing =>
+            {
+                // Before the reports: a broker slow to take one must not hold up getting the work going again.
+                if (RevivalFor(residents).Waits.Stood(identity, resident, standing) && standing.Problem is { } problem)
+                {
+                    await output.WriteLineAsync(
+                        $"  {resident.Name.Value}: its runner cannot take turns: {Why(problem.Kind)}. "
+                        + "It is tried again until it can.").ConfigureAwait(false);
+                }
+
+                foreach (var (reporter, named) in Projects())
+                {
+                    await reporter.RunnerAsync(named, standing).ConfigureAwait(false);
                 }
             }));
 

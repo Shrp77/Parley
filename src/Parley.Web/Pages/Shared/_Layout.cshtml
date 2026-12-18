@@ -8,6 +8,7 @@
 @inject Parley.Client.Seating.SeatBook Seats
 @inject Parley.Client.BrokerDirectory Directory
 @inject Parley.Web.Notifications.NotificationLog Notices
+@inject Parley.Web.RunnerBanners RunnerBanners
 @{
     // **The person's seat in every project, taken here with nothing typed**. The broker provides the seat
     // and never releases it; what this does is attach as it, if nothing holds it now, and mark the person here.
@@ -49,6 +50,13 @@
             person: !Context.Request.Query.ContainsKey(PersonSeats.Reloaded));
 
     var problems = await problemsCounting;
+
+    // **Agents whose runner cannot take turns, on every page** (feature 049): a sign-in is the machine's, so every project
+    // is read whatever page this is, a few seconds' read serving every page. A page that defers draws what was last read
+    // rather than waiting for a broker, then asks for the region again once it has loaded (the home page's RunnerBanners). Not on an embedded page, whose frame says it already.
+    var (runnerHolds, runnerCleared) = embedded
+        ? ([], [])
+        : await RunnerBanners.NowAsync(wait: !deferred, Context.RequestAborted);
 
     var here = Seats.Seats();
 }
@@ -516,6 +524,62 @@
         @if (!embedded)
         {
             <p class="file-problems-banner" role="status" data-tidying hidden="@(tidying.Count == 0)">@string.Join(" ", tidying.Select(PersonSeats.TidyingSays))</p>
+        }
+
+        @if (!embedded)
+        {
+            <div class="runner-banners" data-runner-banners>
+                <partial name="_RunnerBanners" model="(runnerHolds, runnerCleared)" />
+            </div>
+            <dialog class="runner-dialog" data-runner-dialog aria-label="What to do"></dialog>
+            <script>
+                (function () {
+                    // Sign in again opens its steps as a dialog; with no script, or no dialog in this browser, they open in
+                    // place. Listened for on the document, so a banner the home page draws again later opens the same way.
+                    var dialog = document.querySelector('dialog[data-runner-dialog]');
+                    if (!dialog || typeof dialog.showModal !== 'function') { return; }
+                    document.body.appendChild(dialog);
+                    function show(summary) {
+                        var body = summary.parentNode.querySelector('[data-runner-help-body]');
+                        dialog.replaceChildren(body.cloneNode(true));
+                        dialog.querySelector('[data-runner-close]').addEventListener('click', function () { dialog.close(); });
+                        var copy = dialog.querySelector('[data-runner-copy]');
+                        if (copy) {
+                            copy.addEventListener('click', function () {
+                                var text = dialog.querySelector('[data-runner-command]').textContent;
+                                if (navigator.clipboard) {
+                                    navigator.clipboard.writeText(text).then(function () { copy.textContent = 'Copied'; }, function () { copy.textContent = 'Select it and copy'; });
+                                }
+                            });
+                        }
+                        dialog.addEventListener('close', function () { if (summary.isConnected) { summary.focus(); } }, { once: true });
+                        if (!dialog.open) { dialog.showModal(); }
+                    }
+                    document.addEventListener('click', function (e) {
+                        if (!e.target.closest) { return; }
+                        var summary = e.target.closest('details[data-runner-help] > summary');
+                        // A held agent's own Sign in again opens its machine's banner's steps.
+                        var open = summary ? null : e.target.closest('[data-runner-open]');
+                        if (open) {
+                            var banner = document.getElementById('runner-' + open.getAttribute('data-runner-open'));
+                            summary = banner && banner.querySelector('details[data-runner-help] > summary');
+                        }
+                        if (summary) { e.preventDefault(); show(summary); }
+                    });
+                    // The dialog's own padding is the dialog element too, so only a press and a release outside its box are on
+                    // the backdrop, as the file viewer decides it: a tap near an edge must not take the steps away.
+                    function outsideTheBox(e) {
+                        var box = dialog.getBoundingClientRect();
+                        return e.clientX < box.left || e.clientX > box.right || e.clientY < box.top || e.clientY > box.bottom;
+                    }
+                    var pressedOutside = false;
+                    dialog.addEventListener('pointerdown', function (e) { pressedOutside = e.target === dialog && outsideTheBox(e); });
+                    dialog.addEventListener('click', function (e) {
+                        if (pressedOutside && e.target === dialog && outsideTheBox(e)) { dialog.close(); }
+                        pressedOutside = false;
+                    });
+                })();
+            </script>
         }
 
         @foreach (var (problemProject, problemCount) in problems)

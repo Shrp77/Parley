@@ -143,6 +143,25 @@ internal sealed class AgentsRegion : FrameView
     /// <summary>What is said above the rows while an agent is being added, or null when none is.</summary>
     internal string? Enrolling { get; set; }
 
+    /// <summary>Every machine and reason Claude cannot take turns for, among the agents of every project (feature 049): a
+    /// sign-in is a machine's, so each project's view shows the same lines.</summary>
+    /// <remarks>Set by the surface from its read of every project (<see cref="RunnerReading"/>), before <see cref="Show"/>
+    /// draws it: one line each above the rows, as the console's banner, saying the key that opens what to do.</remarks>
+    internal IReadOnlyList<RunnerHold> Holds { get; set; } = [];
+
+    /// <summary>The key for what to do when Claude cannot take turns, which the line names: <c>l</c>, as in log in.</summary>
+    internal const char SignInKey = 'l';
+
+    /// <summary>The line above the rows for one machine and reason.</summary>
+    /// <param name="hold">The banner.</param>
+    /// <returns><c>! Claude is signed out on devbox: billing can't take a turn. … Sign in again (Alt+l)</c>.</returns>
+    private static string BannerLine(RunnerHold hold)
+    {
+        ArgumentNullException.ThrowIfNull(hold);
+
+        return Safe.Text($"! {RunnerHolds.Title(hold)}: {RunnerHolds.Body(hold, TimeZoneInfo.Local)} {RunnerHolds.Act(hold)} (Alt+{SignInKey})");
+    }
+
     /// <summary>Whichever row the person is on, or null when they are on a heading.</summary>
     /// <remarks>
     /// Read through <see cref="_at"/> rather than by arithmetic. Headings and a broker's complaint
@@ -370,6 +389,15 @@ internal sealed class AgentsRegion : FrameView
             tone.Add(Colours.Bad);
         }
 
+        // **Claude cannot take turns on a machine** (feature 049): said above everything, in the colour of bad news, until
+        // the agents can work. A line, not a row: nothing is done to a machine from here but what its key opens.
+        foreach (var hold in Holds)
+        {
+            lines.Add(BannerLine(hold));
+            map.Add(null);
+            tone.Add(Colours.Bad);
+        }
+
         // **An agent being added is on this pane while it is added.** A line above the rows, not a row: it has no
         // name the broker knows yet, so nothing can be done to it, and it is gone as soon as the add is over.
         if (Enrolling is { } enrolling)
@@ -504,6 +532,7 @@ internal sealed class AgentsRegion : FrameView
         return standing is null ? null
             : standing.Seat ? Colours.Seated
             : standing.Retired ? Colours.Bad
+            : standing.Held ? Colours.Warn
             : standing.Running ? Colours.Good
             : standing.StartableHere ? Colours.Warn
             : Colours.Quiet;
@@ -523,6 +552,7 @@ internal sealed class AgentsRegion : FrameView
         Seats => 0,
         Standing.Working => 1,
         Standing.StoppedRefused => 1,
+        RunnerHolds.SignedOutReason or RunnerHolds.OutOfCreditReason or RunnerHolds.UsageLimitReason => 1,
         Standing.Ready => 2,
         Standing.Running => 2,
         Standing.NeverRun => 3,
@@ -580,7 +610,14 @@ internal sealed class AgentsRegion : FrameView
         }
 
         // How long, on the row, because the heading already says what.
-        var turns = Registry.FirstOrDefault(record => record.Name.Value == row.Name)?.Turns;
+        var record = Registry.FirstOrDefault(record => record.Name.Value == row.Name);
+        var turns = record?.Turns;
+
+        // Its runner cannot take turns (feature 049): the reason, by the one rule every surface uses, after a running turn.
+        if (turns is not { RunningSince: not null } && record is not null && RunnerHolds.HeldBy(record) is { } held)
+        {
+            return "  — " + Safe.Text(RunnerHolds.State(held, TimeZoneInfo.Local));
+        }
 
         return turns switch
         {

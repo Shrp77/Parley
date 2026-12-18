@@ -70,7 +70,7 @@ public sealed class NodesService : Wire.Nodes.NodesBase
 
             if (named is { } filed)
             {
-                _ = _runtime.LaunchReported(machine, filed, request.Token, request.Sequence);
+                _ = _runtime.LaunchReported(machine, filed, request.Token, request.Sequence, request.FreshStart);
             }
         }
 
@@ -148,6 +148,26 @@ public sealed class NodesService : Wire.Nodes.NodesBase
                     request.Background.Tasks,
                     request.Background.Running.Select(task => new BackgroundTask(task.Id, Conversions.In(task.Kind), task.Label)),
                     request.Background.Sequence,
+                    context.CancellationToken).ConfigureAwait(false);
+                break;
+
+            // A reason this broker does not know is not taken as the runner working: it is ignored, like any report that
+            // does not check out.
+            case Wire.TurnReport.PhaseOneofCase.Runner
+                when request.Runner.RunnerProblem is not { } said || Conversions.In(said.Kind) is not null:
+                var problem = request.Runner.RunnerProblem;
+
+                _ = await _runtime.RunnerReportedAsync(
+                    machine,
+                    agent,
+                    problem is null
+                        ? null
+                        : RunnerProblem.Create(
+                            Conversions.In(problem.Kind)!.Value,
+                            problem.Message,
+                            Timestamp(problem.ResetsUtc),
+                            _runtime.Clock.GetUtcNow()),
+                    request.Runner.Sequence,
                     context.CancellationToken).ConfigureAwait(false);
                 break;
         }

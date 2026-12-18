@@ -53,6 +53,28 @@ public sealed class NotWorkingHereTests
     }
 
     [Fact]
+    public void One_its_runner_holds_is_not_offered_a_start_and_is_told_what_moves_it()
+    {
+        var limited = Ended with
+        {
+            Problem = RunnerProblem.Create(RunnerProblemKind.UsageLimit, "limit", Now.AddHours(2), Now, Now.AddMinutes(-9)),
+        };
+        var said = Assert.Single(Said(Alone(Row(limited))));
+
+        Assert.Equal(RestReason.Runner, said.Reason);
+        Assert.Null(said.Start);
+        Assert.Equal("billing@server-b is not working, and can’t be started now.", said.Head());
+        var why = said.Why(Now, zone: TimeZoneInfo.Utc);
+
+        Assert.StartsWith("Claude can’t take its turns here: Claude's usage limit reached, resets at ", why, StringComparison.Ordinal);
+        Assert.EndsWith(
+            "12:17. The banner at the top says what to do, and Parley starts it again by itself once Claude works. "
+            + "It read this at 10:01 and still owes you an answer.",
+            why,
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void One_that_nothing_runs_is_said_too()
     {
         var said = Assert.Single(Said(Alone(Row(null, AgentPresence.Startable))));

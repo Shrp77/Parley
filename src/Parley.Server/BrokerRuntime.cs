@@ -74,6 +74,13 @@ public sealed class BrokerRuntime : IAsyncDisposable
     /// </remarks>
     private readonly ConcurrentDictionary<string, (string? Launch, JoinedNode Node)> _stopAsked = new(StringComparer.Ordinal);
 
+    /// <summary>The launch whose going takes its runner's reason with it: the process a person's stop or freeze was sent to.</summary>
+    /// <remarks>
+    /// Taken by that process's release, and only while it is still the agent's current launch; dropped by a restart asked
+    /// after it, which keeps the reason until the new process says (SPEC.md §11.6).
+    /// </remarks>
+    private readonly ConcurrentDictionary<string, string> _forgetWhenGone = new(StringComparer.Ordinal);
+
     /// <summary>The identity each agent was last registered with, so a command for a node can name the checkout.</summary>
     /// <remarks>
     /// A copy, filled when an agent attaches, is renamed or is read for a node that joins, because a wake is not
@@ -98,6 +105,9 @@ public sealed class BrokerRuntime : IAsyncDisposable
 
     // What each agent's node last said it has running in the background (SPEC.md §11.6), in memory like a running turn.
     private readonly ConcurrentDictionary<AgentName, BackgroundWork> _background = new();
+
+    // Whether each agent's runner can take turns, and why not, as its node said (SPEC.md §11.6), in memory like a running turn.
+    private readonly ConcurrentDictionary<AgentName, HeldProblem> _problems = new();
 
     // What each agent has said about its own background tasks (feature 043), in memory, keyed by the caller.
     private readonly ConcurrentDictionary<AgentName, DescribedTasks> _described = new();
@@ -1664,6 +1674,71 @@ public sealed class BrokerRuntime : IAsyncDisposable
         return true;
     }
 
+    /// <summary>Records what a node says about whether an agent's runner can take turns (SPEC.md §11.6).</summary>
+    /// <param name="machine">The reporting node's machine.</param>
+    /// <param name="agent">The agent.</param>
+    /// <param name="problem">Why it cannot, or null when it answered.</param>
+    /// <param name="sequence">When the node read it, against its other readings.</param>
+    /// <param name="cancellationToken">Cancels the read.</param>
+    /// <returns>Whether the report was accepted.</returns>
+    /// <remarks>
+    /// The same checks background work meets, for the same reasons (<see cref="BackgroundReportedAsync"/>). That it answered
+    /// is held too, as no problem, so a slower report of an earlier failure finds something newer to lose to and does not
+    /// bring the problem back.
+    /// </remarks>
+    public async Task<bool> RunnerReportedAsync(
+        string machine, AgentName agent, RunnerProblem? problem, long sequence, CancellationToken cancellationToken = default)
+    {
+        if (!_nodes.TryGetValue(machine, out var reporter)
+            || await AcceptedTurnAsync(machine, agent, cancellationToken).ConfigureAwait(false) is null)
+        {
+            return false;
+        }
+
+        // As for background work: a report from a connection that has left never overwrites what the one that joined since said.
+        if (!_nodes.TryGetValue(machine, out var current) || !ReferenceEquals(current, reporter))
+        {
+            return false;
+        }
+
+        var said = new HeldProblem(machine, sequence, problem is null ? null : problem with { Since = Clock.GetUtcNow() });
+
+        var held = _problems.AddOrUpdate(
+            agent,
+            said,
+            (_, was) => was.Sequence > sequence
+                ? was
+                : said.Problem is { } now && was.Problem is { } before && before.Kind == now.Kind
+                    ? said with { Problem = now with { Since = before.Since } }
+                    : said);
+
+        // The node may have left meanwhile, and its release swept the table before this landed (TurnStartedAsync).
+        if (!_nodes.TryGetValue(machine, out var still) || !ReferenceEquals(still, reporter))
+        {
+            _ = _problems.TryRemove(new KeyValuePair<AgentName, HeldProblem>(agent, held));
+
+            return false;
+        }
+
+        return held.Sequence == sequence;
+    }
+
+    /// <summary>Why an agent's runner cannot take turns, or null when nothing is known to stop it (SPEC.md §11.6).</summary>
+    /// <param name="agent">The agent.</param>
+    /// <returns>The problem, only while somebody reports the agent's turns: one opened outside Parley has none that Parley
+    /// knows of.</returns>
+    public RunnerProblem? Problem(AgentName agent) =>
+        _problems.TryGetValue(agent, out var held) && TurnsReported(agent) ? held.Problem : null;
+
+    /// <summary>Forgets why an agent's runner could not take turns, once a person has ended, frozen, retired or purged it.</summary>
+    /// <param name="agent">The agent.</param>
+    /// <remarks>
+    /// Called once a stopped or frozen process has gone, and at once for a retirement or purge: nothing tries its runner again
+    /// until something starts it, and its next turn says afresh. Kept, it would hold a banner after the cause had gone, and a
+    /// purged name would hand it to a new agent of that name.
+    /// </remarks>
+    public void ForgetProblem(AgentName agent) => _ = _problems.TryRemove(agent, out _);
+
     /// <summary>When the turn running now for an agent began, or null when none is.</summary>
     /// <param name="agent">The agent.</param>
     /// <returns>The start.</returns>
@@ -1708,12 +1783,13 @@ public sealed class BrokerRuntime : IAsyncDisposable
     /// <param name="token">The token it chose for this launch.</param>
     /// <param name="sequence">The node's reading number when it launched, so the last process's readings, lower, change
     /// nothing once this lands; 0 when it gave none.</param>
+    /// <param name="freshStart">Whether the agent was not running and was started, rather than restarted or announced again.</param>
     /// <returns>Whether the report was accepted.</returns>
     /// <remarks>
     /// Only from the node joined for the agent's machine, and never for the person or Parley, whom no node starts — the
     /// same checks a turn report meets. A newer launch's token replaces an older one's, which is what a restart is.
     /// </remarks>
-    public bool LaunchReported(string machine, AgentName agent, string token, long sequence = 0)
+    public bool LaunchReported(string machine, AgentName agent, string token, long sequence = 0, bool freshStart = false)
     {
         if (PersonSeat.Is(agent)
             || Facilitation.Is(agent)
@@ -1737,6 +1813,21 @@ public sealed class BrokerRuntime : IAsyncDisposable
         if (fresh)
         {
             ForgetBackground(machine, agent, token, sequence);
+
+            // **A start lets go of what the last process's runner said; a restart keeps it until the new process says**
+            // (SPEC.md §11.6). Held as nothing known at this launch's reading, as background work is, so a late report of
+            // the last process, numbered lower, cannot bring the reason back to a process that has said nothing yet (review,
+            // lens 2 on 2a1648a0). Told by the node to every project it is in, so none holds it on past the person's start.
+            if (freshStart)
+            {
+                var unknown = new HeldProblem(machine, sequence, null);
+                _ = _problems.AddOrUpdate(
+                    agent,
+                    unknown,
+                    (_, was) => sequence > 0 && was.Sequence > sequence
+                        ? was
+                        : unknown with { Sequence = Math.Max(was.Sequence, sequence) });
+            }
         }
 
         // A freeze made while its node was away asked nobody, and the node's return announces the process again: it is asked
@@ -2347,6 +2438,12 @@ public sealed class BrokerRuntime : IAsyncDisposable
     /// <param name="WaitingBefore">What the agent had waiting when it began.</param>
     private sealed record RunningTurn(DateTimeOffset Started, string Machine, long WaitingBefore);
 
+    /// <summary>What a node said about whether an agent's runner can take turns.</summary>
+    /// <param name="Machine">The node that said so, whose leaving ends the claim.</param>
+    /// <param name="Sequence">When the node read it; a later reading from the same node is higher.</param>
+    /// <param name="Problem">Why it cannot, or null when it answered.</param>
+    private sealed record HeldProblem(string Machine, long Sequence, RunnerProblem? Problem);
+
     /// <summary>Releases a node when its stream has ended.</summary>
     /// <param name="joined">The join.</param>
     /// <param name="cancellationToken">Cancels the write.</param>
@@ -2371,6 +2468,11 @@ public sealed class BrokerRuntime : IAsyncDisposable
         foreach (var work in _background.Where(entry => entry.Value.Machine == joined.Machine).ToList())
         {
             _ = _background.TryRemove(work);
+        }
+
+        foreach (var problem in _problems.Where(entry => entry.Value.Machine == joined.Machine).ToList())
+        {
+            _ = _problems.TryRemove(problem);
         }
 
         ForgetLaunchesOf(joined);
@@ -2518,11 +2620,30 @@ public sealed class BrokerRuntime : IAsyncDisposable
     /// </remarks>
     public StopOutcome RequestStop(AgentName agent, bool restart, string because, bool freeze = false)
     {
-        if (PersonSeat.Is(agent)
-            || Facilitation.Is(agent)
-            || !_attached.TryGetValue(agent.Value, out var sessions)
-            || sessions.IsEmpty)
+        if (PersonSeat.Is(agent) || Facilitation.Is(agent))
         {
+            return StopOutcome.NotRunning;
+        }
+
+        // Only an agent its node holds for its runner is retried by the node, so only such an agent can be between two processes.
+        var retried = !restart && _problems.TryGetValue(agent, out var held) && held.Problem is not null;
+
+        if (!_attached.TryGetValue(agent.Value, out var sessions) || sessions.IsEmpty)
+        {
+            // Nothing runs it, so nothing is left to try: the reason goes now.
+            if (!restart)
+            {
+                ForgetProblem(agent);
+            }
+
+            // Between the two processes of its node's own retry nothing is attached, and the node would start the second
+            // after the person said stop. Told anyway, the node's retry gives way to it (security pass on 3b742d64). Still
+            // answered not running: what was running has gone, and the node says in its log what it did.
+            if (retried && _nodes.TryGetValue(agent.Machine, out var between) && between.ReportsTurns)
+            {
+                _ = between.RequestStop(agent, IdentityOf(agent), restart: false, because, freeze);
+            }
+
             return StopOutcome.NotRunning;
         }
 
@@ -2556,7 +2677,18 @@ public sealed class BrokerRuntime : IAsyncDisposable
 
         if (!restart)
         {
-            _stopAsked[agent.Value] = (_launches.TryGetValue(agent, out var launch) ? launch.Token : null, node);
+            var stopped = _launches.TryGetValue(agent, out var launch) ? launch.Token : null;
+            _stopAsked[agent.Value] = (stopped, node);
+
+            if (stopped is not null)
+            {
+                _forgetWhenGone[agent.Value] = stopped;
+            }
+        }
+        else
+        {
+            // The node does the latest ending asked, so a stop waiting for the turn is now a restart.
+            _ = _forgetWhenGone.TryRemove(agent.Value, out _);
         }
 
         return StopOutcome.Sent;
@@ -3328,6 +3460,18 @@ public sealed class BrokerRuntime : IAsyncDisposable
             }
 
             return;
+        }
+
+        // **A process a person stopped takes its runner's reason with it**, once it has gone and not before: while it is still
+        // going its row reads running, and a reason gone then would read as Claude working again (review, lens 1 on
+        // d0672fcb). A restart keeps it until the new process says (SPEC.md §11.6).
+        // Not when a launch has been reported since: the reason held now is the new process's, or nothing known at its start.
+        if (attached.LaunchToken is { } gone
+            && _forgetWhenGone.TryRemove(new KeyValuePair<string, string>(attached.Name.Value, gone))
+            && _launches.TryGetValue(attached.Name, out var current)
+            && string.Equals(current.Token, gone, StringComparison.Ordinal))
+        {
+            ForgetProblem(attached.Name);
         }
 
         // The process has gone. Each note is taken whatever the others say, so none is left behind for a later process.

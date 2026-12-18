@@ -4058,12 +4058,20 @@ internal sealed partial class Shell : Window
                 return;
             }
 
-            var agents = await TurnsElsewhere.AddAsync(_directory, project, own, cancellationToken).ConfigureAwait(false);
+            // Both read the other projects, each with a glance of patience, so they run together: one down costs one glance.
+            var adding = TurnsElsewhere.AddAsync(_directory, project, own, cancellationToken);
+            var reading = RunnerReading.ReadAsync(_directory, cancellationToken, project.Name);
+            await Task.WhenAll(adding, reading).ConfigureAwait(false);
+            var agents = await adding.ConfigureAwait(false);
+            var holds = await reading.ConfigureAwait(false);
 
             if (Current?.Name != project.Name)
             {
                 return;
             }
+
+            // Claude working again takes its line away here too, as the web console's banners go on their next read.
+            var linesChanged = ShowHolds(holds);
 
             // The words a row draws and the tasks Alt+B lists: an agent naming its task, or one task giving way to another at
             // the same count, changes no activity's words but changes the row (lens 1 run 3 on #115).
@@ -4072,7 +4080,7 @@ internal sealed partial class Shell : Window
                 agents.Select(agent => agent.Name.Value + " " + Activities.Now(agent, DateTimeOffset.UtcNow).Words
                     + " " + string.Join('\u001f', agent.Turns?.Named.Select(task => task.ToString()) ?? [])));
 
-            if (!string.Equals(says, _agentsSaid, StringComparison.Ordinal))
+            if (linesChanged || !string.Equals(says, _agentsSaid, StringComparison.Ordinal))
             {
                 _agentsSaid = says;
                 Agents.Show(agents, Catalogue(), null, project.Name.Value);
@@ -4082,6 +4090,28 @@ internal sealed partial class Shell : Window
         {
             Volatile.Write(ref _agentsQueued, 0);
         }
+    }
+
+    /// <summary>Sets the lines above the agents from a read of every project.</summary>
+    /// <param name="read">The read.</param>
+    /// <returns>Whether what the lines say changed.</returns>
+    /// <remarks>A sign-in is the machine's, so the lines are the same in every project's view, as the web console's banners
+    /// are on every page (FR-005; lens 1 on fedfa432). A line a read could only have missed, its project not read, is kept.
+    /// </remarks>
+    private bool ShowHolds(RunnerRead read)
+    {
+        var next = RunnerReading.Kept(read, Agents.Holds);
+        var changed = !string.Equals(Said(Agents.Holds), Said(next), StringComparison.Ordinal);
+
+        Agents.Holds = next;
+
+        return changed;
+
+        // What the lines and Alt+l say, since each read builds new lines.
+        static string Said(IReadOnlyList<RunnerHold> lines) => string.Join(
+            '\n',
+            lines.Select(hold => RunnerHolds.Title(hold) + " " + RunnerHolds.Body(hold, TimeZoneInfo.Local) + " " + hold.Message
+                + " " + string.Join(',', hold.Agents.Select(agent => agent.Name + ":" + agent.Owes.ToString(System.Globalization.CultureInfo.InvariantCulture)))));
     }
 
     /// <summary>Asks once what is waiting for the seat.</summary>
@@ -4195,6 +4225,87 @@ internal sealed partial class Shell : Window
             .Select(row => Resolve(row.Name, out var peer) ? (AgentName?)peer : null)
             .OfType<AgentName>(),
     ];
+
+    /// <summary>The key for Start everything that is held up (feature 049): <c>h</c>, as in held.</summary>
+    internal const char HeldKey = 'h';
+
+    /// <summary>What Start everything that is held up is called.</summary>
+    internal const string StartHeldTitle = "Start everything that is held up";
+
+    /// <summary>The dialog of what to do when Claude cannot take turns, while it is open.</summary>
+    internal RunnerHelpView? RunnerHelpShown { get; private set; }
+
+    /// <summary>The dialog's session, while it is open.</summary>
+    internal SessionToken? RunnerHelpSession { get; private set; }
+
+    /// <summary>Opens what to do when Claude cannot take turns on a machine, from what the pane last read.</summary>
+    /// <returns>A completed task.</returns>
+    private Task SignInAgain()
+    {
+        if (App is { } app && Agents.Holds.Count > 0)
+        {
+            (RunnerHelpShown, RunnerHelpSession) = RunnerHelpView.Open(app, Agents.Holds);
+        }
+
+        return Task.CompletedTask;
+    }
+
+    /// <summary>Starts every held-up agent that can start now, in every project, and says what became of each.</summary>
+    /// <returns>When the work has been queued.</returns>
+    /// <remarks>
+    /// <b>The console's Start everything</b>: the plan is made from a fresh read when pressed (<see cref="StartEverything"/>),
+    /// and each agent it starts is started as Start it starts one, in the project its offers chose. Nothing is sent, closed or
+    /// moved; the message line says what was done to each agent.
+    /// </remarks>
+    internal Task StartEverythingHeld()
+    {
+        Queue(async cancellationToken =>
+        {
+            var now = DateTimeOffset.UtcNow;
+            var (inputs, unlisted) = await WorkReading.ReadAsync(_directory, now, cancellationToken).ConfigureAwait(false);
+            var plan = StartEverything.Plan(WorkNow.Stalled(inputs, now, null, unlisted));
+            var said = new List<string>();
+
+            foreach (var line in plan)
+            {
+                if (await StartEverything.PressAsync(
+                        _directory, line, "a person started everything that was held up, from the terminal", cancellationToken)
+                        .ConfigureAwait(false) is { } pressed)
+                {
+                    said.Add($"{Safe.Text(line.Agent.Name)}: {Safe.Text(pressed.Said)}");
+                }
+                else
+                {
+                    said.Add(Safe.Text(StartEverything.Says(line)));
+                }
+            }
+
+            // Speaks only of what was read, in the words the web console's confirm page uses: a project that could not be
+            // read, or one the list of projects left out, may hold agents nobody started, so an empty plan there is no
+            // all-clear (lens 3 on 322cc4c0 and a6e1d26f).
+            var unread = StartEverything.UnreadProjects(inputs).Select(Safe.Text).ToList();
+            var notRead = StartEverything.Unread(unread, unlisted);
+
+            if (plan.Count == 0)
+            {
+                said.Insert(0, StartEverything.NothingHeld(unread, unlisted));
+            }
+
+            if (notRead is not null)
+            {
+                said.Add(notRead);
+            }
+
+            Said = string.Join(" ", said);
+
+            if (Current is { } current)
+            {
+                await SelectAsync(current, cancellationToken).ConfigureAwait(false);
+            }
+        });
+
+        return Settled;
+    }
 
     /// <summary>Starts every agent here that has never registered, and says what happened.</summary>
     /// <returns>When the run is over.</returns>
@@ -4720,6 +4831,8 @@ internal sealed partial class Shell : Window
             ? await ArchivedWork.CountAsync(client, null, hiding.ArchivedOmitted, cancellationToken).ConfigureAwait(false)
             : new ArchivedWork(0, CountedAll: true);
 
+        var holds = await RunnerReading.ReadAsync(_directory, cancellationToken, project.Name).ConfigureAwait(false);
+
         // Who merges this project's roadmap checks, marked on its row (SPEC.md §5.7); unread, nobody is marked.
         var coordinator = await BrokerDirectory.ReadAsync(async () =>
             await client.CoordinatorAsync(cancellationToken).ConfigureAwait(false)).ConfigureAwait(false);
@@ -4785,6 +4898,7 @@ internal sealed partial class Shell : Window
         }
 
         Agents.Coordinator = coordinator.Value;
+        _ = ShowHolds(holds);
         Agents.Show(listed, Catalogue(), registry.Problem, project.Name.Value);
         Conversations.Show(
             Ordered(conversations.Value?.Items)?.Where(c => ConversationsOf is not { } only || c.Participants.Contains(only))

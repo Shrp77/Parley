@@ -1,0 +1,104 @@
+using Parley.Core;
+
+namespace Parley.Client.Views;
+
+/// <summary>What one read of every project says of runners that cannot take turns.</summary>
+/// <param name="Holds">The banners, one for each machine and reason, from the projects that were read.</param>
+/// <param name="Working">Each agent that works again (<see cref="RunnerHolds.WorksAgain"/>), named by
+/// <see cref="RunnerReading.Working"/>.</param>
+/// <param name="Complete">Whether every project was read: a banner missing from a read that left one out may only have been
+/// in that project.</param>
+public sealed record RunnerRead(IReadOnlyList<RunnerHold> Holds, IReadOnlySet<string> Working, bool Complete);
+
+/// <summary>
+/// Reads every project for the banners saying Claude cannot take turns (feature 049, FR-005), for the web console and the
+/// terminal alike.
+/// </summary>
+/// <remarks>
+/// <b>Every project</b>: a sign-in is a machine's, not a project's, so a view inside one project still says the machine is
+/// signed out for the agents of another, whose next turn there fails the same way.
+/// </remarks>
+public static class RunnerReading
+{
+    /// <summary>How long one project's broker is given to answer a read, both calls together: every project's, where the
+    /// read is shared and kept for a while, as the web console's is, and the project in view's in the terminal.</summary>
+    public static readonly TimeSpan ReadFor = TimeSpan.FromSeconds(5);
+
+    /// <summary>How long the broker of a project other than the one in view is given where the person waits on the read, as
+    /// in the terminal, whose pane refresh and project opening both wait for it: the patience its other reads of other
+    /// projects have
+    /// (<see cref="TurnsElsewhere"/>). The project in view keeps <see cref="ReadFor"/>, so a slow broker still shows its own
+    /// banner.</summary>
+    public static readonly TimeSpan Glance = TurnsElsewhere.Patience;
+
+    /// <summary>How <see cref="RunnerRead.Working"/> names an agent: its project and its name there.</summary>
+    /// <param name="project">The project.</param>
+    /// <param name="agent">The agent's name in it.</param>
+    /// <returns>The entry.</returns>
+    public static string Working(string project, string agent) => project + "\n" + agent;
+
+    /// <summary>Reads every project at once, each on its own guard.</summary>
+    /// <param name="directory">The projects and their brokers.</param>
+    /// <param name="cancellationToken">Cancels the read.</param>
+    /// <param name="inView">The project the person is looking at, given <see cref="ReadFor"/> while every other is given
+    /// <see cref="Glance"/>; when null, every project is given <see cref="ReadFor"/>.</param>
+    /// <returns>What was read.</returns>
+    /// <remarks>
+    /// One broker that is down costs one wait and hides only its own agents. A broker that answers nothing is given
+    /// <see cref="ReadFor"/> or <see cref="Glance"/>, not the client's whole patience, since whatever waits for this read would otherwise wait for
+    /// the slowest broker. Not read in time counts as not read.
+    /// </remarks>
+    public static async Task<RunnerRead> ReadAsync(BrokerDirectory directory, CancellationToken cancellationToken, ProjectName? inView = null)
+    {
+        ArgumentNullException.ThrowIfNull(directory);
+
+        var reads = await Task.WhenAll(directory.Projects.Select(async settings =>
+        {
+            using var guard = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            guard.CancelAfter(inView is not { } here || settings.Name.Equals(here) ? ReadFor : Glance);
+            var token = guard.Token;
+
+            var read = await BrokerDirectory.ReadAsync(async () =>
+            {
+                var client = new BrokerClient(directory.ClientFor(settings));
+                var agents = await client.RegistryAsync(token).ConfigureAwait(false);
+
+                // The wait-for graph is a second call, only made where there is a banner to count for.
+                IReadOnlyList<WaitingEdge> waiting = agents.Any(agent => RunnerHolds.HeldBy(agent) is not null)
+                    ? await client.WaitingAsync(token).ConfigureAwait(false)
+                    : [];
+
+                return (Agents: agents, Waiting: waiting);
+            }).ConfigureAwait(false);
+
+            return (Project: settings.Name.Value, read.Value.Agents, read.Value.Waiting, Read: read.Problem is null);
+        })).ConfigureAwait(false);
+
+        var read = reads.Where(one => one.Read).ToList();
+
+        return new RunnerRead(
+            RunnerHolds.From(read.Select(one => (one.Project, one.Agents, one.Waiting))),
+            read.SelectMany(one => one.Agents.Where(RunnerHolds.WorksAgain).Select(agent => Working(one.Project, agent.Name.Value)))
+                .ToHashSet(StringComparer.Ordinal),
+            reads.All(one => one.Read));
+    }
+
+    /// <summary>A read's banners, with those a read that left a project out may only have missed kept as they were.</summary>
+    /// <param name="read">The read.</param>
+    /// <param name="shown">The banners last shown.</param>
+    /// <returns>The banners to show.</returns>
+    public static IReadOnlyList<RunnerHold> Kept(RunnerRead read, IReadOnlyList<RunnerHold> shown)
+    {
+        ArgumentNullException.ThrowIfNull(read);
+        ArgumentNullException.ThrowIfNull(shown);
+
+        if (read.Complete)
+        {
+            return read.Holds;
+        }
+
+        var keys = read.Holds.Select(hold => hold.Key).ToHashSet(StringComparer.Ordinal);
+
+        return [.. read.Holds, .. shown.Where(hold => !keys.Contains(hold.Key))];
+    }
+}

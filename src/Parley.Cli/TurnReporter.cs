@@ -195,6 +195,40 @@ internal sealed class TurnReporter(Wire.Nodes.NodesClient nodes, string machine,
             stillTrue);
     }
 
+    /// <summary>Reports whether an agent's runner can take turns (SPEC.md §11.6).</summary>
+    /// <param name="agent">The agent, as this project names it.</param>
+    /// <param name="standing">How the runner stands.</param>
+    /// <returns>A task that completes when it has been reported, or could not be.</returns>
+    /// <remarks>Retried whatever has been said since: the broker drops one older than it holds.</remarks>
+    internal Task RunnerAsync(Parley.Core.AgentName agent, Parley.Headless.RunnerStanding standing)
+    {
+        ArgumentNullException.ThrowIfNull(standing);
+
+        return SendAsync(new Wire.TurnReport
+        {
+            Machine = machine,
+            Agent = agent.Value,
+            Runner = new Wire.RunnerStanding
+            {
+                RunnerProblem = standing.Problem is { } problem ? Said(problem) : null,
+                Sequence = standing.Sequence,
+            },
+        });
+    }
+
+    private static Wire.RunnerProblem Said(Parley.Core.RunnerProblem problem) => new()
+    {
+        Kind = problem.Kind switch
+        {
+            Parley.Core.RunnerProblemKind.SignedOut => Wire.RunnerProblemKind.SignedOut,
+            Parley.Core.RunnerProblemKind.OutOfCredit => Wire.RunnerProblemKind.OutOfCredit,
+            Parley.Core.RunnerProblemKind.UsageLimit => Wire.RunnerProblemKind.UsageLimit,
+            _ => Wire.RunnerProblemKind.Unspecified,
+        },
+        Message = problem.Message,
+        ResetsUtc = problem.Resets is { } resets ? Stamp(resets) : string.Empty,
+    };
+
     private Task ReportEndAsync(Parley.Core.AgentName agent, DateTimeOffset started, TurnOutcome? outcome) =>
         SendAsync(new Wire.TurnReport
         {
@@ -218,6 +252,7 @@ internal sealed class TurnReporter(Wire.Nodes.NodesClient nodes, string machine,
     /// <param name="agent">The agent about to be started.</param>
     /// <param name="sequence">The node's reading number for this launch, taken before the process starts and given to every
     /// project told of it (<see cref="ReportRunningAsync"/>); 0 to take the next.</param>
+    /// <param name="freshStart">Whether the agent was not running and is started, rather than restarted (SPEC.md §11.6).</param>
     /// <returns>The environment to add to the process: its launch token.</returns>
     /// <remarks>
     /// <b>Reported before the process starts</b>, so the broker knows the token when the adapter presents it; and, like a
@@ -225,7 +260,8 @@ internal sealed class TurnReporter(Wire.Nodes.NodesClient nodes, string machine,
     /// Parley, which is honest about what it knows. A fresh token each launch, so a process left from an earlier launch of
     /// the agent cannot pass for the new one.
     /// </remarks>
-    internal async Task<IReadOnlyDictionary<string, string>> LaunchAsync(Parley.Core.AgentName agent, long sequence = 0)
+    internal async Task<IReadOnlyDictionary<string, string>> LaunchAsync(
+        Parley.Core.AgentName agent, long sequence = 0, bool freshStart = false)
     {
         var token = Guid.NewGuid().ToString("N");
 
@@ -245,6 +281,7 @@ internal sealed class TurnReporter(Wire.Nodes.NodesClient nodes, string machine,
                         Agent = agent.Value,
                         Token = token,
                         Sequence = sequence,
+                        FreshStart = freshStart,
                     },
                     deadline: deadline))
                 .ConfigureAwait(false);
@@ -288,7 +325,18 @@ internal sealed class TurnReporter(Wire.Nodes.NodesClient nodes, string machine,
 
                 // A rejoin clears the broker's count of background work; work still running would read as idle until it
                 // ended, which has no bound (review, lens 1 run 2 on ae1d0e0f).
-                if (resident.Background is { Count: > 0 } work && Parley.Core.AgentName.TryJoin(role, machine, out var named))
+                if (!Parley.Core.AgentName.TryJoin(role, machine, out var named))
+                {
+                    continue;
+                }
+
+                // The broker forgot it when the node left. Only a problem: nothing is what it holds already.
+                if (resident.Standing is { Problem: not null } standing)
+                {
+                    await RunnerAsync(named, standing).ConfigureAwait(false);
+                }
+
+                if (resident.Background is { Count: > 0 } work)
                 {
                     // **Sent at the launch's number when it was read before it.** The broker that lost the node takes the
                     // announcement as a new launch and holds nothing running at that number, and a reading numbered earlier
@@ -311,6 +359,7 @@ internal sealed class TurnReporter(Wire.Nodes.NodesClient nodes, string machine,
     /// <param name="workspace">The checkout's folder, which the broker holds the name to (lens 2 run 111).</param>
     /// <param name="stillRunning">Whether the process started with <paramref name="token"/> is still the one running.</param>
     /// <param name="sequence">The node's reading number to announce it at; 0 to take the next.</param>
+    /// <param name="freshStart">Whether the process was just started for an agent that was not running (SPEC.md §11.6).</param>
     /// <returns>A task that completes when it has been reported, or could not be.</returns>
     /// <remarks>
     /// <para>
@@ -328,7 +377,13 @@ internal sealed class TurnReporter(Wire.Nodes.NodesClient nodes, string machine,
     /// </para>
     /// </remarks>
     internal async Task ReportRunningAsync(
-        Parley.Core.AgentIdentity identity, string role, string token, string workspace, Func<bool> stillRunning, long sequence = 0)
+        Parley.Core.AgentIdentity identity,
+        string role,
+        string token,
+        string workspace,
+        Func<bool> stillRunning,
+        long sequence = 0,
+        bool freshStart = false)
     {
         if (!Parley.Core.AgentName.TryJoin(role, machine, out var named))
         {
@@ -355,6 +410,7 @@ internal sealed class TurnReporter(Wire.Nodes.NodesClient nodes, string machine,
                         // process's late reading must lose to it there too (lens 1 run 3 on #115). For a process the
                         // broker already knows it changes nothing.
                         Sequence = sequence,
+                        FreshStart = freshStart,
                     },
                     deadline: deadline),
                     stillRunning)

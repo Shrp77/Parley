@@ -1,6 +1,6 @@
 ﻿# Parley Protocol Specification
 
-**Version:** 0.26
+**Version:** 0.27
 **Status:** Unstable. Breaking changes expected before 1.0.
 **License:** Apache-2.0
 
@@ -4011,7 +4011,7 @@ other could.
 
 | Operation | Description |
 |---|---|
-| `registry()` | The whole registry, including the workspace directory each agent works in, and — beside the line each agent states — the line a person has accepted for it, when one has been accepted and differs. Both halves travel because "accepted but not yet read by peers" is those two differing rather than a flag anybody maintains (see `record_ownership` below): an agent's own line is refreshed from its machine's Agents registry on every attach (§12.3), so the two agree again when it next attaches with nothing to clear. A surface showing the line therefore has what it needs to say which is which. Each row's adapter says **whether it is the facilitator** (principle 2.11) — `parley-facilitator`, which storage ties to the reserved role in both directions, so no second field states it — and a surface shows that row as Parley rather than among agents or seats. Each row also says **how the accepted line was arrived at** (`record_ownership`'s source), so a surface can show a line accepted automatically apart from one a person decided. And each row carries the agent's **turn standing** (§11.6): whether its turns are reported at all, whether a turn is running and since when, and how its last turn ended — when, whether cleanly, and how many tool calls were refused for want of permission — so a surface can say *working* only while a turn runs and *stopped* when one ended with work still owed, and says neither for an agent whose turns nobody reports. Each row also says whether a running agent is **open outside Parley** (§11.7), so a surface can say that Parley cannot give it turns, and whether it was **left running** by a node that is gone (§11.1), so a surface does not say somebody opened it. Deliberately not named `agents`: §10.1 has an `agents()` an agent may call, and that one withholds the workspace. Two operations differing only in what they disclose, sharing a name across this boundary, is the mistake this section opens by warning about — so the name differs, as `force_conclude` differs from `conclude`. Each row also says whether a person has frozen the agent in this project and when, and whether that freeze was asked to outlast a start of the broker (§14), so a surface can say frozen and offer unfreeze; how many background tasks its node last reported, and each by name as far as the node listed them, with the agent's own description and link where it gave them (§11.6); and the repository's identifier (§4.1.1), never shown, by which a surface tells a catalogued checkout from an agent already registered under another name. The answer says which run of the broker gave it, for `start` below. |
+| `registry()` | The whole registry, including the workspace directory each agent works in, and — beside the line each agent states — the line a person has accepted for it, when one has been accepted and differs. Both halves travel because "accepted but not yet read by peers" is those two differing rather than a flag anybody maintains (see `record_ownership` below): an agent's own line is refreshed from its machine's Agents registry on every attach (§12.3), so the two agree again when it next attaches with nothing to clear. A surface showing the line therefore has what it needs to say which is which. Each row's adapter says **whether it is the facilitator** (principle 2.11) — `parley-facilitator`, which storage ties to the reserved role in both directions, so no second field states it — and a surface shows that row as Parley rather than among agents or seats. Each row also says **how the accepted line was arrived at** (`record_ownership`'s source), so a surface can show a line accepted automatically apart from one a person decided. And each row carries the agent's **turn standing** (§11.6): whether its turns are reported at all, whether a turn is running and since when, and how its last turn ended — when, whether cleanly, and how many tool calls were refused for want of permission — so a surface can say *working* only while a turn runs and *stopped* when one ended with work still owed, and says neither for an agent whose turns nobody reports. Each row also says whether a running agent is **open outside Parley** (§11.7), so a surface can say that Parley cannot give it turns, and whether it was **left running** by a node that is gone (§11.1), so a surface does not say somebody opened it. Deliberately not named `agents`: §10.1 has an `agents()` an agent may call, and that one withholds the workspace. Two operations differing only in what they disclose, sharing a name across this boundary, is the mistake this section opens by warning about — so the name differs, as `force_conclude` differs from `conclude`. Each row also says whether a person has frozen the agent in this project and when, and whether that freeze was asked to outlast a start of the broker (§14), so a surface can say frozen and offer unfreeze; how many background tasks its node last reported, and each by name as far as the node listed them, with the agent's own description and link where it gave them (§11.6); why its runner cannot take turns, when it cannot, since when, and when a usage limit resets (§11.6); and the repository's identifier (§4.1.1), never shown, by which a surface tells a catalogued checkout from an agent already registered under another name. The answer says which run of the broker gave it, for `start` below. |
 | `implements()` | Which protocol version this broker speaks. First, and asked before anything else: without it a client cannot tell a broker of the wrong version from one that is switched off, and those two want different words in front of a person. It also says **which build is serving** and **how the store it serves differs from the shape that build expects**, because two things the protocol number cannot say are whether the programs on a machine are from one release and whether a store made by an earlier build has what has been added since. Both may be empty, and empty means *not said* and never *fine*. And it names **the agents its own process runs**, whatever project or broker each works for, and whether each is in a turn: they end when it does (§14). None named means that it runs none or that its build does not say, which a surface cannot tell apart; a surface warns about a build whose major and minor differ from its own, and about any difference in the store's shape. |
 | `export(conversation_id)` | Emit every message in a conversation, the state of every exchange those messages belong to and who opened each, its parent and children, every move in or out of it, any settled pair split across it and another, and where a participant wrote elsewhere straight after this conversation (§5.0). The one query that reads across agents, which is why it is here and not in §10.1. The states travel with the messages rather than in a second call, because a reader wants both at one instant and two calls can disagree. **For a conversation that was destroyed, it returns the record §14 left instead of nothing** — an empty answer cannot be told from a store that lost something, and that is the whole reason the record exists. **It also names the roadmap item the conversation belongs to**, by the broker's reservation and by nothing in any message (§5.7), so a surface holding only a conversation can offer its roadmap. **`latest_only` asks for a summary**: the newest message each sender wrote in each exchange and the newest Result of each, with the same exchange states and nothing else (who opened an exchange is among them, because once both sides have asked back the opening Request is nobody's newest message), for a surface that summarises many conversations at once (the Inbox reads every active conversation on each render, and a whole export of each held the broker for every agent and sent the history of all of them). |
 | `conversations(participant?, since?, until?, archived?, page)` | Which conversations this broker holds, most recent activity first: the identifier, the participants derived from their exchanges, how many messages each carries, when it was first and last active, when an exchange in it last closed (which can be later than its last message: an exchange settled by a Request elsewhere closes with no message of its own), whether anything in it is still open, whether it has closed, its parent (§5.0), whether it is archived, and the roadmap item it belongs to when it is a reserved item conversation (§5.7), marked as having belonged to one once the item was removed. Archived ones are omitted unless `archived` asks for them, and the count of those omitted is returned either way — an archived conversation may go on receiving messages, so a caller that could not tell it was there would be hiding traffic rather than filing it. Paged, and the broker bounds the page whatever is asked for. |
@@ -4213,11 +4213,12 @@ read the Result it was waiting for.
 most recent turn left as much waiting as it found is not given another until the count rises.
 Without that guard, one message an agent will not act on would buy a real model session every pass
 for as long as the supervisor ran, and the deployment paying for it is the receiver's rather than
-the sender's. The bound is one wasted turn per new message, the evidence is the invocation record
+the sender's. (An agent whose runner could not take the turn at all is tried again as item 4 below says: such a turn
+reached no model.) The bound is one wasted turn per new message, the evidence is the invocation record
 §10.2 already keeps, and an agent that keeps leaving work untouched is flagged to the person running
 the deployment (§6) rather than retried for ever.
 
-Three things end a resident agent, and nothing else may:
+Four things end a resident agent, and nothing else may:
 
 1. **The node stops**, and tells every agent it started to quit.
 2. **The agent's own process ends**, which the node observes directly and does not fight.
@@ -4228,8 +4229,36 @@ Three things end a resident agent, and nothing else may:
    (§11.7) is held by no node, and is ended by whoever opened it, or with `kill` when a node that is gone left it running.
    When more than one ending is asked of an agent while it waits for one turn (a stop, a restart), the node does the last one asked. A freeze (§14)
    asked after a person's stop or restart drops only the starting again: the agent is still stopped no later than that stop would.
+4. **Its runner could not take turns and may be able to now** (§11.6). A running process can hold the sign-in it was started
+   with, so the node replaces it as a restart does, its turn waited for. It tries one such agent on the machine at a
+   time, at most once a minute whatever the number of projects: after one minute, then less often, to every five, for as
+   long as the cause lasts; and an agent whose runner said when its own usage limit resets, not before that time, even when
+   another agent's runner answers first, since that limit may be another account's, and then within a minute, whatever the
+   wait for the others: a minute more for each agent before it whose limit reset at the same time. The agent is given a turn, and once its
+   runner answers, every other agent the node holds for the same reason is restarted too, and collects what waits for it.
+   An agent whose runner answers and then fails it again within ten minutes comes and goes: only that agent's own answer
+   counts, not another agent's, nor a failure from a process that never answered. It goes on at the wait reached when it
+   answered, and for ten minutes after it last came and went no answer for that reason restarts anybody else, since each restart is a turn that
+   spends the person's usage. The first answer after those ten minutes restarts the rest. A failure more than ten
+   minutes after an answer is the cause going on, not coming and going. An agent held because its runner came and went
+   keeps to its reason's pace for as long as it is held, even once its own limit resets, never trying before the reset: a limit said to reset
+   a moment after each failure would otherwise restart it every minute. One that answered in the turn the node
+   waited for is left running. The node asks only the projects that have sent the agent work and whose node is still running here, because
+   it knows no other: one the person has taken out of all of those is not tried, and while the machine's Agents registry
+   cannot be read, nobody is tried. Once the turn is over and the process has gone, just before starting it, it asks
+   those projects again whether one still starts it and whether the registry can be read: one taken out of all of them in
+   the meantime, or any while the registry cannot be read, is left stopped, and the next work for it starts it as on any
+   other day. One still in another of them is started for that project, also when the loop of the project that asked has
+   ended; one whose every such project has stopped its node is left stopped, and the log says so. The node knows only its own machine's registry, so an agent retired or purged
+   on the broker is restarted once more and its new process is refused when it attaches. Nobody is asked, because signing in
+   again is already the person's word that the work should go on. It gives way to a person: an agent they stopped or froze
+   has no process to try, a stop or restart of theirs that is waiting for the turn to end stands, and a stop asked while
+   one process has gone and the next is not yet attached reaches the node and is done instead of the restart. A stop, a
+   freeze, a retirement or a purge also clears the reason the broker holds (§11.6). A turn that fails while the stop waits
+   for it may report the reason again, so a surface says a reason only for an agent that is running and not frozen: only
+   such an agent is tried again, and one that is not is offered its Start.
 
-A fourth act is a person's and is not one of these, because it ends no resident agent: **ending a process a node that is
+One more act is a person's and is not one of these, because it ends no resident agent: **ending a process a node that is
 gone left running** (§10.2 `kill`). A process outlives the node that started it, and a node that is replaced, as an install
 does, knows none of the processes its predecessor started; the broker, which forgets every launch it was told of when it
 restarts, then saw them as open outside Parley and blamed somebody who had not opened them. An attachment that presents a
@@ -4249,7 +4278,7 @@ a person is told before doing it. What the agent owes stays owed, and the next w
 **An ownership line never ends an agent.** The process holds what the agent has learned, and a changed line
 reaches peers without it: the adapter reattaches that one connection (§4.1.2).
 
-The fourth is the person's, and the trade is theirs to make, because they can see what the broker cannot:
+A person's stop or restart is theirs to decide, and so is the trade, because they can see what the broker cannot:
 that an agent is stuck, is running a session they no longer trust, or should read a launch configuration
 they just changed. It ends a process and nothing else. What the agent owes stays owed and its
 conversations are untouched, so it is not a way to end work (§6) and is never a timeout: the broker
@@ -4464,7 +4493,8 @@ project's.
 **A list of agents says who is working.** Where turns are reported, an agent is *working* for as long as a
 turn has run, *stopped* when its last turn had a tool call refused for want of permission, *waiting on its
 background work* when no turn runs and background tasks it started do, and *idle* when attached with no turn
-and no background work running. Where they are not, it reads by its presence alone. A turn report does not say
+and no background work running. A running agent whose runner cannot take turns says that reason instead of any of these
+but *working* (below). Where they are not, it reads by its presence alone. A turn report does not say
 which conversation the turn is for, so a list says who and for how long, and not on what.
 
 **A turn a project asked for is reported to that project alone**, while one process serves the agent in every project
@@ -4501,8 +4531,44 @@ A turn is reported as beginning when the agent takes it, not when it is asked fo
 another is running waits for it, and a start reported at the asking would put the end, which is the start plus
 the time the turn ran, before the work that turn picked up.
 
-**Nothing here reaches an agent.** How another agent's turns went, what they cost and what they were
-refused is the operator's view (§10.2's `registry()` and `flags()`), never `agents()` (§10.1). And a
+**A runner that cannot take turns at all says why, and the node reports it.** Such a turn ends
+like any other failed one, so an agent whose runner had nobody signed in read as idle with work waiting on it, for as
+long as nobody looked. Three reasons are told apart, because each stops every turn until something outside Parley
+changes: the runner is *signed out*, its account is *out of credit*, or it reached a *usage limit*, with when the
+limit resets where the runner said so. The node sends no reset time already past, and whoever reads one drops a time more
+than 31 days either side of its own clock. The runner's own message travels with it, held to one neutralised line of at
+most 200 characters by the node and again by the broker.
+
+- **The reason is read from the runner's own error, never from words.** Claude Code puts an `error` on the line it writes
+  in place of a model's (`authentication_failed`, `billing_error`, `rate_limit`), which nothing a model writes can set. It
+  counts only when it was the last thing said for the turn and the turn's result is an error: one the runner got past, a
+  sub-agent's, or one the node does not know leaves an ordinary failed turn. An agent's reply that talks about signing in
+  is a reply (§13).
+- **The runner answering is the proof that it works, and the only one.** The node reports that too, once, as soon as a
+  model's own line arrives rather than at the turn's end, which may be twenty minutes later. A turn that fails some other
+  way says nothing about the cause.
+- **Every project whose node starts the agent's checkout is told**, as of its background work: the sign-in is the machine's
+  and the process is every project's, so a project told only of its own turns could hear of the failure and never of the fix.
+- **The broker holds it in memory with the node that said it**, like a running turn, and gives it on the registry row with
+  when it first heard it. Each report carries when the node read it, as background work does, and one older than what is
+  held changes nothing. The node leaving takes it along, and a node that rejoins says again what still stands. It is read
+  only where the agent's turns are reported at all. A reason the broker does not know is ignored, and never read as the
+  runner working. A person's stop or freeze clears it once the process has gone, and not before, since its row reads
+  running until then; a retirement and a purge clear it at once, since a retired agent is not tried and a new agent of a
+  purged name must not inherit it; a person's restart, and the node's own retry, keep it until the new process
+  says. The node tells every project it is in when a launch is a start of an agent that was not running, and a start lets
+  it go there, so a report of the last process landing late, older than the launch, cannot hand it to the new one.
+- **Each surface says it where the person looks** (feature 049): one banner a machine and reason on every page, naming
+  the agents and what waits for them, with the one thing only the person can do (sign in, add credit, or nothing while a
+  limit resets); the reason as the agent's held-up state, ahead of the others but after *working* and a freeze, which is the person's
+  own; and Start everything that is held up, which is each agent's own Start, asked for every held-up agent that can
+  start then. The runner's message is drawn as somebody else's text, on one line.
+
+The node then gets the work going again without being asked (§11.1).
+
+**Nothing here reaches an agent.** How another agent's turns went, what they cost, what they were
+refused is the operator's view (§10.2's `registry()` and `flags()`), and so is why its runner cannot take them
+(`registry()`), never `agents()` (§10.1). And a
 failed report never fails the turn it describes: the node notes it and carries on.
 
 ### 11.7 A node says which processes it started
@@ -5666,7 +5732,7 @@ decided is removed and its number is not reused, so the list has gaps.
 
 ## 18. Protocol version
 
-The protocol version is **0.26** and the storage schema version is **13**.
+The protocol version is **0.27** and the storage schema version is **13**.
 
 The version is `major.minor` and has no patch level, because a protocol change is either visible
 across the boundary or is not a protocol change at all. **While the major is zero, the minor

@@ -413,14 +413,22 @@ internal sealed class AgentsCommand(Func<BrokerDirectory> open, NodeCatalogue ca
             // agent that is named is asked, as the screens ask it. The broker makes that start once the process has gone,
             // unless another turn began first, which answers it (SPEC.md §11.1), so it is not promised. For everyone it would
             // buy a turn from each agent that is simply running, so it is said instead.
+            //
+            // One whose runner cannot take turns is asked too, since a stop may be waiting for it and nothing here shows one,
+            // but the person is told what a turn comes to until Claude works (FR-009), rather than promised one.
+            var why = held.Select(i => RunnerHolds.HeldBy(i.Row)).FirstOrDefault(problem => problem is not null);
+
             return everyone
                 ? (true, "it is already running. If you have just stopped it, start it by name.")
                 : await AskAsync(
                     directory,
                     held,
                     start,
-                    "it is still running, so its node was asked to give it a turn. If you have just stopped it, look again with "
-                    + "`parley agents` once its turn is over, and start it again if it has stopped.",
+                    why is null
+                        ? "it is still running, so its node was asked to give it a turn. If you have just stopped it, look again "
+                          + "with `parley agents` once its turn is over, and start it again if it has stopped."
+                        : $"it is running but cannot take turns ({RunnerHolds.Reason(why.Kind)}). Its node was asked, which "
+                          + "starts it again if you have just stopped it; until Claude works, a turn stops the same way.",
                     NoNode,
                     refusalStands: true).ConfigureAwait(false);
         }

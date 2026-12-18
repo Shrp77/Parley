@@ -50,7 +50,8 @@ somebody opens that repository, and Parley flags it to you as not collected.
 
 Nothing times out, so nothing is quietly dropped. Work that stops moving is flagged to you, and
 you can start the agent, ask it, or close the conversation with a reason. If you sent it something
-and it has not looked, **Ask to look now** in the web console's Inbox gives it a turn.
+and it has not looked, **Ask to look now** in the web console's Inbox gives it a turn, unless Claude
+cannot take turns on its machine: then the row says so, and it takes the work up once Claude works.
 
 ## How do I stop an agent, or keep it from starting?
 

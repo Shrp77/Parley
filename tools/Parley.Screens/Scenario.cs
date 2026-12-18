@@ -299,7 +299,8 @@ internal sealed record ScenarioAgent(string Role, string Owns, string Started, s
 /// <param name="Title">A roadmap's title.</param>
 /// <param name="Items">A roadmap's items, one line each.</param>
 /// <param name="Keep">Whether a freeze outlasts the broker's next start.</param>
-/// <param name="Phase">A turn's phase: <c>working</c>, <c>ended</c> or <c>background</c>.</param>
+/// <param name="Phase">A turn's phase: <c>working</c>, <c>ended</c>, <c>background</c>, or <c>signed-out</c> for a turn
+/// that failed because Claude is signed out on the machine, with <see cref="Text"/> as the runner's words.</param>
 /// <param name="Tasks">How many background tasks, for the background phase.</param>
 /// <param name="Labels">The runner's label for each background task, for the background phase; the tasks are given the ids
 /// <c>t1</c>, <c>t2</c> and on, which a describe step names.</param>
@@ -358,7 +359,7 @@ internal sealed record ScenarioStep(
             StepKind.Propose => [Need(By, "by"), Need(Title, "title"), Items is { Count: > 0 } ? null : "needs items", Need(Label, "label")],
             StepKind.Confirm => [Need(Proposal, "proposal")],
             StepKind.Freeze or StepKind.Collect or StepKind.Leave => [Need(Agent, "agent")],
-            StepKind.Turn => [Need(Agent, "agent"), Phase is "working" or "ended" or "background" ? null : "phase must be working, ended or background",
+            StepKind.Turn => [Need(Agent, "agent"), Phase is "working" or "ended" or "background" or "signed-out" ? null : "phase must be working, ended, background or signed-out",
                               Labels is { Count: > 0 } && Labels.Count > Tasks ? "labels cannot outnumber tasks" : null],
             StepKind.Describe => [Need(Agent, "agent"), Need(Task, "task"), Need(Name, "name")],
             StepKind.Coordinate => [Need(Agent, "agent")],

@@ -31,7 +31,10 @@ public sealed record RowsEverywhere(IReadOnlyList<AgentRecord> Rows, IReadOnlyLi
 /// </remarks>
 public static class TurnsElsewhere
 {
-    /// <summary>How long the other projects are waited for, all together, so one that is down costs a page a second at most.</summary>
+    /// <summary>How long the other projects are waited for, all together, so one that is down costs this read a second at
+    /// most. The terminal's read of the other projects for Claude's banners (<see cref="RunnerReading.Glance"/>) is given the
+    /// same: on the agents pane's refresh the two run together, so a project that is down costs a second; on opening a
+    /// project they run one after the other, so it costs two.</summary>
     internal static readonly TimeSpan Patience = TimeSpan.FromSeconds(1);
 
     /// <summary>A project's rows, with each running turn the other projects report of the same agents.</summary>

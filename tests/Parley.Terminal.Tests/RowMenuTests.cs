@@ -64,7 +64,7 @@ public sealed class RowMenuTests
     [InlineData(false)]
     public async Task A_running_agent_offers_stop_and_restart_only_when_Parley_started_it(bool startedByParley)
     {
-        // SPEC.md §11.1's fourth way an agent ends. One open outside Parley belongs to whoever opened it: no node holds
+        // SPEC.md §11.1's third way an agent ends. One open outside Parley belongs to whoever opened it: no node holds
         // its process, so the menu leaves both out rather than offering what the broker would refuse.
         await using var seated = await OnAgentsAsync();
         using var channel = Grpc.Net.Client.GrpcChannel.ForAddress(seated.Address);

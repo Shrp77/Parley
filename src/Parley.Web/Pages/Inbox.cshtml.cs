@@ -629,7 +629,11 @@ public sealed class InboxModel(
 
                 standing = registry.Value is { } rows
                     ? "|" + string.Join(',', rows
-                        .Select(row => $"{row.Name.Value}={InFlightStanding.From(row, [], 0).State}")
+                        // The reason and when a usage limit resets, which the chip's sentence says: a retry that finds the
+                        // limit still standing reports the same reason with a later time (lens 1 on 0b0e3e32).
+                        .Select(row => InFlightStanding.From(row, [], 0) is var said
+                            ? $"{row.Name.Value}={said.State}{said.Problem?.Kind}{said.Problem?.Resets?.ToUnixTimeSeconds()}"
+                            : string.Empty)
                         .Order(StringComparer.Ordinal))
                     : "|?";
             }

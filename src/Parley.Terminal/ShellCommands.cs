@@ -202,6 +202,14 @@ internal sealed partial class Shell : IKeyTable<Shell>
             s => s.NeverRegistered().Count > 0,
             Says: s => StartEveryTitle(s.NeverRegistered().Count)),
 
+        // **Claude cannot take turns on a machine** (feature 049): what to do, read-only, offered while the pane says so.
+        new(KeyContext.Agents, AgentsRegion.SignInKey, RunnerHelpView.Heading, s => s.SignInAgain(), s => s.Agents.Holds.Count > 0),
+
+        // **Start everything that is held up** (feature 049, exchange #196): each held-up agent's own Start, for every one
+        // that can start when pressed, in every project, and what became of the rest said. Always offered on the pane: what
+        // is held up is decided across every project when pressed (WorkNow.Stalled), and this pane sees one.
+        new(KeyContext.Agents, HeldKey, StartHeldTitle, s => s.StartEverythingHeld(), _ => true),
+
         // Never for a seat, whoever holds it: a person leaves a seat, they are not retired (research R7). Withdrawing
         // refuses one reached by any other route as well.
         new(

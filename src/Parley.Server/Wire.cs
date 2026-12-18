@@ -103,6 +103,40 @@ internal static class Conversions
         _ => TaskKind.Other,
     };
 
+    /// <summary>Reads why a runner could not take a turn off the wire.</summary>
+    /// <param name="kind">The wire value.</param>
+    /// <returns>The reason, or null for one this broker does not know, which is no problem it can name.</returns>
+    public static RunnerProblemKind? In(Wire.RunnerProblemKind kind) => kind switch
+    {
+        Wire.RunnerProblemKind.SignedOut => RunnerProblemKind.SignedOut,
+        Wire.RunnerProblemKind.OutOfCredit => RunnerProblemKind.OutOfCredit,
+        Wire.RunnerProblemKind.UsageLimit => RunnerProblemKind.UsageLimit,
+        _ => null,
+    };
+
+    /// <summary>Converts why a runner cannot take turns for the registry row.</summary>
+    /// <param name="problem">The problem, already held to its rules.</param>
+    /// <returns>The wire message.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">The reason is not a defined member.</exception>
+    public static Wire.RunnerProblem Out(RunnerProblem problem)
+    {
+        ArgumentNullException.ThrowIfNull(problem);
+
+        return new Wire.RunnerProblem
+        {
+            Kind = problem.Kind switch
+            {
+                RunnerProblemKind.SignedOut => Wire.RunnerProblemKind.SignedOut,
+                RunnerProblemKind.OutOfCredit => Wire.RunnerProblemKind.OutOfCredit,
+                RunnerProblemKind.UsageLimit => Wire.RunnerProblemKind.UsageLimit,
+                _ => throw new ArgumentOutOfRangeException(nameof(problem), problem.Kind, "Not a defined reason."),
+            },
+            Message = problem.Message,
+            ResetsUtc = problem.Resets is { } resets ? Stamp(resets) : string.Empty,
+            SinceUtc = problem.Since is { } since ? Stamp(since) : string.Empty,
+        };
+    }
+
     /// <summary>Converts a running background task for the registry row.</summary>
     /// <param name="task">The task, its words already held to their bounds.</param>
     /// <returns>The wire row; its link in its one spelling.</returns>
@@ -584,6 +618,7 @@ internal static class Conversions
             LastTurnPermissionDenials = record.Turns?.LastPermissionDenials ?? 0,
             BackgroundTasks = record.Turns?.BackgroundTasks ?? 0,
             RunningTasks = { (record.Turns?.Named ?? []).Select(Out) },
+            RunnerProblem = record.Turns?.Problem is { } problem ? Out(problem) : null,
             OpenOutside = record.OpenOutside,
             Unsupervised = record.Unsupervised,
             FrozenUtc = record.FrozenUtc is { } frozenUtc ? Stamp(frozenUtc) : string.Empty,

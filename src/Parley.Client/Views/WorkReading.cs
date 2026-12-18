@@ -1,16 +1,14 @@
-using Parley.Client;
 using Parley.Client.Rendering;
-using Parley.Client.Views;
 using Parley.Core;
 
-namespace Parley.Web.Pages;
+namespace Parley.Client.Views;
 
-/// <summary>Reads what the picture of work under way, and All Agents' Held-up work, are drawn from: each project's registry,
-/// its wait-for graph, and what the agents drawn owe (feature 044).</summary>
+/// <summary>Reads what the picture of work under way, All Agents' Held-up work and Start everything (the console's and the
+/// terminal's) are drawn from: each project's registry, its wait-for graph, and what the agents drawn owe (feature 044).</summary>
 /// <remarks>
 /// <para>
-/// <b>One reading for both pages</b>, so the graph and Held-up work are drawn from the same facts and <see cref="WorkNow"/>'s
-/// one rule decides who is stalled on both.
+/// <b>One reading for every surface that draws held-up work</b>: the web console's graph and Held-up work, and the terminal's
+/// Start everything, are drawn from the same facts, and <see cref="WorkNow"/>'s one rule decides who is stalled on each.
 /// </para>
 /// <para>
 /// <b>Reading changes nothing</b>: registries, wait-for graphs, locating an exchange and a whole export are operator reads
@@ -31,7 +29,7 @@ public static class WorkReading
     /// <summary>The most exchanges one project's drawn agents are read for.</summary>
     public const int MostExchanges = 100;
 
-    /// <summary>Reads every project the console serves.</summary>
+    /// <summary>Reads every project the directory serves.</summary>
     /// <param name="directory">The projects and their brokers.</param>
     /// <param name="now">Now.</param>
     /// <param name="token">Cancels the reads.</param>

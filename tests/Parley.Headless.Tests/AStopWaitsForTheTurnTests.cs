@@ -14,7 +14,7 @@ namespace Parley.Headless.Tests;
 /// </para>
 /// <para>
 /// Driven with a real stand-in process that takes three seconds over its turn, and watched to fail against a
-/// <see cref="ResidentAgent.ShutdownWhenIdleAsync"/> that did not take the lock: the turn then comes back died.
+/// <see cref="ResidentAgent.ShutdownWhenIdleAsync(TimeSpan, CancellationToken, Func{bool})"/> that did not take the lock: the turn then comes back died.
 /// </para>
 /// </remarks>
 [Integration]

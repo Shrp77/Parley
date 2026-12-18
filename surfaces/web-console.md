@@ -76,12 +76,21 @@ Read this before adding or changing a page, a box or a handler in the web consol
 - **An agent that read the person's message and stopped is said at the end of the conversation**, with *Start it*
   (`NotWorkingHere`, `specs/059-says-not-working/`). It says *not working*, never *held up*: it does not ask whom the agent waits on in
   other conversations. An attached agent needs a turn known to have ended since it read the message, and while a project cannot be read it *may
-  not be working*, with no button. Its reasons and its offer come from `WorkNow`, and the press decides again. The button names a form outside
+  not be working*, with no button. Its reasons and its offer come from `WorkNow`, and the press decides again. While Claude cannot work on the agent's machine
+  (`RestReason.Runner`) nothing is offered: the notice says why, and the banner says what to do. The button names a form outside
   the followed region, because a token inside it would change the region's digest at every read. `StartsAsked` keeps the start asked, in
   memory, so one press is one start whichever window made it.
 - **The graph says what its filter leaves out at work** (`WorkPicture.Outside`), so an empty picture is never taken for nothing happening.
 - **What counts as held up has one rule**, `WorkNow.Stalled`, for the graph and All Agents' Held-up work. Nothing on the
   graph posts anything new: every entry is a page that already asks (`specs/044-graph-actions/`).
+- **When Claude cannot work on a machine, one banner says it**, a machine and a reason, on every page (`RunnerBanners`,
+  `RunnerHolds`, `specs/049-runner-cannot-work/`). Every page shares one read at most every five seconds; a page that waits for
+  brokers waits for that read when it is older, and the home page, which does not, asks for the region once loaded and every 30 seconds after. One project's read is
+  given five seconds (`RunnerReading.ReadFor`), so a hung broker cannot hold every page. Its help is a `<details>` that a script lifts into a dialog, so it works with no script. A held-up card for
+  such an agent links to the banner instead of offering *Start it*. No act the console offers gives a turn to a running agent
+  whose runner cannot take turns (`AgentState.CannotWork`, from `RunnerHolds.HeldBy`), since the turn would stop the same
+  way (FR-009): the card's *Start it* and the Inbox's *Ask to look now* are withheld; *Restart* stays. *Start everything* is a page (`/StartHeld`), because
+  the held-up region is refreshed and holds no form; it plans with `StartEverything` and starts with `StartEverything.PressAsync`, the press the terminal's Alt+h uses too.
 
 ## Somebody else's text
 

@@ -89,7 +89,10 @@
                     @if (view == InboxView.InFlight)
                     {
                         <span role="cell">
-                            @if (!Parley.Core.Facilitation.Is(row.Agent) && !Parley.Core.PersonSeat.Is(row.Agent))
+                            @* Not for an agent whose runner cannot take turns: the turn would stop the same way (FR-009), and its chip
+                               already says it takes this up once Claude works again. *@
+                            @if (!Parley.Core.Facilitation.Is(row.Agent) && !Parley.Core.PersonSeat.Is(row.Agent)
+                                && row.Standing?.State != Parley.Client.Seating.AgentState.CannotWork)
                             {
                                 @* Starts the agent, or gives it a turn if it is running, so it collects what is waiting. One click: it costs the
                                    agent a turn and changes nothing it owes. The view and filters go with the post, so the page comes back as it was. *@

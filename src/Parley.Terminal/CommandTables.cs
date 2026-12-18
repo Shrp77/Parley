@@ -37,6 +37,7 @@ internal static class CommandTables
         Listed<InboxWindow>(),
         Listed<ExchangeView>(),
         Listed<BackgroundWorkView>(),
+        Listed<RunnerHelpView>(),
     ];
 
     /// <summary>Every type with a table, in the order they are built.</summary>

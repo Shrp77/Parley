@@ -23,6 +23,9 @@ public enum RestReason
 
     /// <summary>It is attached, and a project that could not be read may have given it a turn, so it is not known to be at rest.</summary>
     Unsure,
+
+    /// <summary>Its runner cannot take turns (feature 049), so a start would do nothing; Parley starts it again by itself.</summary>
+    Runner,
 }
 
 /// <summary>An agent that read the person's message in this conversation, owes the answer, and is not working on anything.</summary>
@@ -35,6 +38,7 @@ public enum RestReason
 /// <param name="LastTurn">When its last turn ended in any project, or null when no node said.</param>
 /// <param name="Key">What makes it one agent in every project, so a start asked from one conversation is known in another.</param>
 /// <param name="FrozenIn">The other project it is frozen in, when <see cref="RestReason.Frozen"/> and it is not frozen in this one.</param>
+/// <param name="Runner">Why its runner cannot take turns, when <see cref="RestReason.Runner"/>.</param>
 /// <remarks>
 /// Not the same as work held up (<see cref="WorkNow.Stalled"/>): an agent that waits on somebody in another conversation is calm there,
 /// and is still not working on what it read here.
@@ -48,7 +52,8 @@ public sealed record NotWorkingHere(
     string? Unknown,
     DateTimeOffset? LastTurn,
     string Key,
-    string? FrozenIn = null)
+    string? FrozenIn = null,
+    RunnerProblem? Runner = null)
 {
     /// <summary>How long an agent is given between two turns, or between collecting a message and its turn being reported, before it
     /// is said not to be working.</summary>
@@ -132,8 +137,11 @@ public sealed record NotWorkingHere(
                 continue;
             }
 
+            // Its runner's hold, and the turn withheld for it, are WorkNow's, as on its held-up card.
+            var held = rest.Stall.Runner;
             var start = rest.Offers.Start ?? rest.Offers.Turn;
             var reason = rest.Offers.Frozen ? RestReason.Frozen
+                : held is not null ? RestReason.Runner
                 : rows.All(row => row.Agent.Presence == AgentPresence.Stranded) ? RestReason.Unreachable
                 : start is null ? RestReason.NotKnown
                 : last is { LastPermissionDenials: > 0 } ? RestReason.Refused
@@ -141,7 +149,8 @@ public sealed record NotWorkingHere(
 
             found.Add(new NotWorkingHere(
                 agent, collected, reason, last?.LastPermissionDenials ?? 0, start, rest.Offers.Unknown, last?.LastEnded, key,
-                own.Frozen ? null : rows.FirstOrDefault(row => row.Agent.Frozen).Project));
+                own.Frozen ? null : rows.FirstOrDefault(row => row.Agent.Frozen).Project,
+                reason == RestReason.Runner ? held : null));
         }
 
         return [.. found.OrderBy(entry => entry.Read).ThenBy(entry => entry.Agent.Value, StringComparer.Ordinal)];
@@ -190,6 +199,9 @@ public sealed record NotWorkingHere(
                 + "running there, then start it here. ",
             RestReason.Unsure => $"{Unknown}, so Parley can’t tell whether it is working there. ",
             RestReason.NotKnown => $"{Unknown ?? "A project could not be read, so a freeze there is not known"}. ",
+            RestReason.Runner when Runner is { } problem =>
+                $"Claude can’t take its turns here: {RunnerHolds.State(problem, zone ?? TimeZoneInfo.Local)}. The banner at the "
+                + "top says what to do, and Parley starts it again by itself once Claude works. ",
             _ => string.Empty,
         };
 

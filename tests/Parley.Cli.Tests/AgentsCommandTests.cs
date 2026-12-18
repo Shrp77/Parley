@@ -147,6 +147,24 @@ public sealed class AgentsCommandTests : IDisposable
     }
 
     [Fact]
+    public async Task A_named_start_of_a_running_agent_whose_runner_cannot_take_turns_is_asked_and_says_what_a_turn_comes_to()
+    {
+        // Must fail against refusing it: a stop may be waiting for it, which only the start ends, and refusing left it stopped
+        // with its work owed (lens 1 on ac3767c1). And against saying a turn was given as if it would work (lens 3 on
+        // ba3d0fc4).
+        var row = Alpha.Add("orders@pc", running: true);
+        row.TurnsReported = true;
+        row.LastTurnClean = false;
+        row.RunnerProblem = new Wire.RunnerProblem { Kind = Wire.RunnerProblemKind.SignedOut, Message = "Not logged in" };
+
+        Assert.Equal(0, await RunAsync("start", "orders"));
+
+        Assert.Equal(["start orders@pc"], Alpha.Asked);
+        Assert.Contains("cannot take turns (can't sign in to Claude)", _output.ToString(), StringComparison.Ordinal);
+        Assert.Contains("a turn stops the same way", _output.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task One_a_dead_node_left_running_is_not_called_fine()
     {
         var row = Alpha.Add("orders@pc", running: true);

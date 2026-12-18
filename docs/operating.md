@@ -155,12 +155,15 @@ phone it is under *More*.
   background work. So is an agent that owes an answer on an open exchange while nothing runs
   for it. Whether an agent is at work is decided across every project it serves, so under a project filter an agent at work in another project is drawn at work, holding nothing in what is chosen. Every other agent is counted as hidden.
 - An agent that owes work and that nothing will move on its own is **stalled**: frozen, not
-  running, idle, stranded because its machine's node is gone, or stopped on a refused
-  permission. It is drawn first, in the error colors, with *OWES 3 · NOT BEING WORKED ON* and
-  why. The box at the top counts it as stalled.
+  running, idle, stranded because its machine's node is gone, stopped on a refused
+  permission, or held because Claude can't take its turns (signed out, out of credit or at its
+  usage limit). It is drawn first, in the error colors, with *OWES 3 · NOT BEING WORKED ON* and
+  why. When Claude can't take its turns the tag names that instead: *OWES 3 · CAN'T SIGN IN*,
+  *· OUT OF CREDIT* or *· USAGE LIMIT*. The box at the top counts it as stalled.
 - Some agents owe work but are not stalled. One waiting on somebody else has done what it
   should, unless it is also frozen, stranded or stopped on a refused permission, which only you
-  can clear, or work sent to it is still uncollected: then it is stalled. Where not everything it owes could be read, waiting no longer
+  can clear, or Claude can't take its turns for it, or work sent to it is still uncollected: then
+  it is stalled, and says why. Where not everything it owes could be read, waiting no longer
   counts, so an idle one is stalled; it says it owes N, not all read. For one open outside Parley, left running by a node that is gone, or whose turns
   nobody reports, Parley cannot see whether it is working, so it says so. That holds even when
   you froze it, and then it says frozen too. These are drawn calm, after the agents at work.
@@ -253,7 +256,9 @@ The Inbox has three views. Every row opens in place, and each has a link to its 
   without you closing it.
 - **In flight** is what you answered, or asked an agent, that it has not replied to yet. A chip
   says where the agent stands: working, background work, idle, running (its turns are not
-  reported), not running, cannot be started now, open outside Parley, left running, or unknown.
+  reported), not running, cannot be started now, open outside Parley, left running, or unknown. When
+  Claude can't work for that agent, the chip says why instead: can't sign in to Claude, Claude is out of
+  credit, or Claude's usage limit reached.
   Beside it is a warning when one applies: stalled, not collected yet, stopped on a refused
   permission, or retired.
 - **Closed** is what ended in the last 7 days, with how it ended. The number of days is a setting.
@@ -266,7 +271,8 @@ A row in *In flight* also has **Ask to look now**. It starts that agent, or give
 is already running, so that it collects what is waiting for it. Use it when an agent has not
 picked something up. It writes no message and changes nothing the agent owes. It costs the agent
 a turn. If the agent is frozen, open in an editor Parley did not start, or left running by a node
-that is gone, the page says so instead.
+that is gone, the page says so instead. It is not offered while Claude cannot take turns on the
+agent's machine: the row says why, and the agent takes the work up once Claude works again.
 
 **Ask which are still open** sends each agent that has questions waiting on you one request per
 conversation, listing them. The agent can then say which ones a later message already answered.
@@ -395,6 +401,7 @@ You must be seated in the project. It is not a key in the inbox itself.
 |---|---|
 | `◆ working 4m` | A turn is running for it right now |
 | `■ stopped 2h48m` | Its last turn ended while it still owes work here. A reason follows, such as `1 permission refused` |
+| `■ can't sign in to Claude` | Held up: Claude can't take its turns for that agent: it is signed out, out of credit (`Claude is out of credit`) or at its usage limit (`Claude's usage limit reached, resets at 16:40`). This is said instead of anything but working. The banner at the top of the page says what to do |
 | `● waiting on orders` | It asked somebody and is waiting for the answer. This is not stopped |
 | `◈ waiting on 2 background tasks` | Its turn ended while sub-agents or commands it started run on. It takes up what they found on its own when they finish, and reads as working while it does. In the terminal the row names the first task and how many more, and `Alt+b` lists them all |
 | `◇ open outside Parley` | Somebody opened that agent themselves, so Parley cannot give it turns. A message waits until somebody there takes a turn |
@@ -415,6 +422,9 @@ will not help, and *Start it* sets the agent going again in one press.
 - **It can't be started now.** There is no button, and the notice says what to do: check that its machine is on
   and Parley is running there, or unfreeze it, in the project it names. When another project could not be read, the
   agent may be frozen there, so it is not started until that project answers.
+- **Claude couldn't take its turn.** It is signed out, out of credit, or at a usage limit. There is no button,
+  because a turn would stop the same way. The banner at the top of the page says what to do, and Parley starts
+  the agent again by itself once Claude works.
 - ***May not be working*** means that a project could not be read, so Parley can't tell whether the agent is
   working for it. Once that project answers again, the notice says which it is.
 - **Nothing is said** when the agent is working for any project, has background work running, or asked
@@ -473,6 +483,31 @@ Parley does not record which conversation a turn is for.
 console's health page, instead of after the usual four hours. Only a person can get the agent past
 it, by allowing the command in that repository's Claude Code permission settings and starting the
 agent again.
+
+**When Claude cannot work on a machine, every page says so.** Claude Code may be signed out on a
+machine, out of credit, or at its usage limit. Then no agent there can take a turn, and Parley
+says it once for that machine, at the top of every page of the console and above the agents in
+the terminal: for example *Claude is signed out on devbox: billing and orders can't take a turn.*
+Each of those agents' rows says why too.
+
+- *Sign in again* (*What to do* when out of credit, *Details* at a usage limit) opens the steps. For a sign-in, open a terminal on that
+  machine and run the command it shows (in the web console *Copy* copies it). You do not need to restart anything:
+  Parley tries again on its own, a little less often each time, up to every five minutes, and
+  when Claude works the agents carry on with what they were asked. A usage limit waits for the
+  time it resets. If Claude works for a moment and then fails again within ten minutes, Parley
+  stays at that pace, even past a usage limit's reset, and starts the rest only once ten minutes
+  pass without that happening, because each start is a turn that uses your Claude allowance.
+- In the web console, once Claude works again, the banner gives way to a line saying who was
+  started again and how much they are collecting. It goes after two minutes. In the terminal the
+  line above the agents just goes.
+- *Start everything that is held up*, at the top of *Held-up work*, lists what it would start,
+  what waits for Claude, what stays frozen, and what is left alone because no node here runs it:
+  open outside Parley, or left running by a node that has gone. The card shows those only while
+  the calm cases are shown; the page its button opens lists them all. One press starts the ones it
+  can. In the terminal, `Alt+h` on the agents pane starts them at
+  once and then says what became of each, and `Alt+l` there opens the sign-in steps. While a
+  project cannot be read, neither starts any agent, since a freeze there may be on any of them: both
+  name that project, and say nothing is held up only of what they could read.
 
 The terminal uses colour, but no fact rests on it. A project is green because the line says
 `answering`, and an agent is pink because the line says `retired`. Remove every colour and
@@ -976,7 +1011,9 @@ For example, you have changed the permissions of two agents and want them to pic
   had reached. `parley agents` then shows which ones still need it. `freeze` carries on instead.
 - **Stopped one too soon?** Type `parley agents start <agent>`. If it is still finishing its turn, it
   normally starts again once it has stopped. If another turn was already waiting for it, it may not, so look
-  with `parley agents` afterwards. On an agent that is simply running, `start` gives it a turn.
+  with `parley agents` afterwards. On an agent that is simply running, `start` gives it a turn. If
+  Claude cannot take turns on its machine, it still asks its node, since a stop may be waiting for it,
+  and says that until Claude works a turn stops the same way.
   `start --all` leaves the running ones as they are.
 - **One that has never run is not listed.** To start one for the first time, open a conversation in its
   project in the terminal, go to the Room pane and press Space on its name. To start every agent in a
