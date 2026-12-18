@@ -271,7 +271,8 @@ A row in *In flight* also has **Ask to look now**. It starts that agent, or give
 is already running, so that it collects what is waiting for it. Use it when an agent has not
 picked something up. It writes no message and changes nothing the agent owes. It costs the agent
 a turn. If the agent is frozen, open in an editor Parley did not start, or left running by a node
-that is gone, the page says so instead.
+that is gone, the page says so instead. It is not offered while Claude cannot take turns on the
+agent's machine: the row says why, and the agent takes the work up once Claude works again.
 
 **Ask which are still open** sends each agent that has questions waiting on you one request per
 conversation, listing them. The agent can then say which ones a later message already answered.
@@ -1010,7 +1011,9 @@ For example, you have changed the permissions of two agents and want them to pic
   had reached. `parley agents` then shows which ones still need it. `freeze` carries on instead.
 - **Stopped one too soon?** Type `parley agents start <agent>`. If it is still finishing its turn, it
   normally starts again once it has stopped. If another turn was already waiting for it, it may not, so look
-  with `parley agents` afterwards. On an agent that is simply running, `start` gives it a turn.
+  with `parley agents` afterwards. On an agent that is simply running, `start` gives it a turn, unless
+  Claude cannot take turns on its machine: then it says so and asks nothing, since the turn would stop
+  the same way.
   `start --all` leaves the running ones as they are.
 - **One that has never run is not listed.** To start one for the first time, open a conversation in its
   project in the terminal, go to the Room pane and press Space on its name. To start every agent in a

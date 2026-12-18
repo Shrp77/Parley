@@ -409,6 +409,14 @@ internal sealed class AgentsCommand(Func<BrokerDirectory> open, NodeCatalogue ca
                     : (true, "it is already running, open outside Parley, so whoever opened it gives it its turns.");
             }
 
+            // A turn given to one whose runner cannot take turns would stop the same way, so none is asked (FR-009): its node
+            // tries it again by itself.
+            if (!everyone && held.Select(i => RunnerHolds.HeldBy(i.Row)).FirstOrDefault(problem => problem is not null) is { } why)
+            {
+                return (true, $"it is running but cannot take turns ({RunnerHolds.Reason(why.Kind)}), so nothing was asked: a turn "
+                    + "would stop the same way. Its node tries it again by itself, and it takes up its work once Claude works.");
+            }
+
             // One still finishing the turn a stop waits for reads as running, and nothing here tells it apart, so a running
             // agent that is named is asked, as the screens ask it. The broker makes that start once the process has gone,
             // unless another turn began first, which answers it (SPEC.md §11.1), so it is not promised. For everyone it would

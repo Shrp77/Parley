@@ -456,6 +456,46 @@ public sealed partial class InboxFollowsExchangesTests
         Assert.DoesNotContain("Ask to look now", closed, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task A_row_whose_agent_cannot_take_turns_says_why_and_offers_no_turn()
+    {
+        // Must fail against offering Ask to look now beside "can't sign in to Claude": the turn it gives would stop the same
+        // way (FR-009), and the chip has just said the agent takes this up once Claude works (lens 3 on ba3d0fc4).
+        using var console = Console();
+
+        WaitingOn(console, Orders, 40);
+        console.Broker.Registry.Add(new Wire.RegistryRow
+        {
+            Name = Orders,
+            Adapter = "claude-code",
+            Tier = Wire.AgentTier.Headless,
+            Status = Wire.AgentStatus.Active,
+            Presence = Wire.AgentPresence.Running,
+            Connected = true,
+            TurnsReported = true,
+            LastTurnClean = false,
+            LastTurnEndedUtc = DateTimeOffset.UtcNow.AddMinutes(-1).ToString("O", CultureInfo.InvariantCulture),
+            RunnerProblem = new Wire.RunnerProblem
+            {
+                Kind = Wire.RunnerProblemKind.SignedOut,
+                Message = "Not logged in",
+                SinceUtc = DateTimeOffset.UtcNow.AddMinutes(-2).ToString("O", CultureInfo.InvariantCulture),
+            },
+        });
+
+        var held = await GetAsync(console, "/Inbox?view=flight");
+
+        Assert.Contains("sign in to Claude", held, StringComparison.Ordinal);
+        Assert.DoesNotContain("Ask to look now", held, StringComparison.Ordinal);
+
+        // An agent beside it that can take turns keeps its button, so the page read is one that draws it at all.
+        WaitingOn(console, Billing, 41);
+
+        var both = await GetAsync(console, "/Inbox?view=flight");
+
+        Assert.Equal(1, Regex.Count(both, "Ask to look now", RegexOptions.None, TimeSpan.FromSeconds(2)));
+    }
+
     [Theory]
     [InlineData(Facilitator)]
     [InlineData("human-user@elsewhere")]
