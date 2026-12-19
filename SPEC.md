@@ -541,12 +541,12 @@ registry comes to have in another folder, leaves every project within a minute, 
 moved; it attaches again if the registry names its folder again.
 
 **A process a node started keeps its session after a move, until its node replaces it.** It may be at work, and a session that
-let go in the middle of a turn could not send the Result it is working on. The node sees within seconds that the registry names
-another folder. Once the process is idle, with no background work left (§11.6), and the new folder is set up right, the node replaces
-it with one there, which is given a turn and so takes up what the agent still owes (§11.1). While background work runs it is
+let go in the middle of a turn could not send the Result it is working on. Twenty seconds after the registry came to name
+another folder, time enough for a session somebody opened in the old one to let go, so that it does not keep the new process out,
+and once the process is idle, with no background work left (§11.6), and the new folder is set up right, the node replaces
+it with one there, which is given a turn and so takes up what the agent still owes (§11.1). Until then it is
 given turns as ever, and work that never ends, such as a server it keeps running, holds the replacement until a person stops or restarts the agent. Until then a session in the new folder is refused, as §4.1.1 says, and
-tries again by itself. So is the new process while a session somebody opened in the old folder has not let go yet: the turn it was
-given collected nothing, so the broker asks for another once it is let in, if the agent owes work or has mail. A person's stop or freeze asked before then is done instead, and leaves nothing running that a node
+tries again by itself. A person's stop or freeze asked before then is done instead, and leaves nothing running that a node
 started.
 
 **A bad setup starts the adapter anyway.** An old `.mcp.json`, one that cannot be read, a `parley` entry that sets any
@@ -4282,7 +4282,7 @@ Five things end a resident agent, and nothing else may:
    such an agent is tried again, and one that is not is offered its Start.
 5. **It was started in the wrong folder or without Parley's tools, and a new process would not be**: its repository was moved and enrolled from the new folder
    (§4.1.2), or it was started without Parley's tools and its setup has been put right since (§11.6). The node waits for its
-   turn. It replaces a moved one as soon as it sees the move, whether or not anything is waiting for it, because its session
+   turn. It replaces a moved one by itself (§4.1.2), whether or not anything is waiting for it, because its session
    keeps one in the new folder out, and one started without Parley's tools at the next start or turn asked for. A moved agent still at work is waited for as long as a freeze
    waits, past the node's patience too, because nobody asked for it to end, and so is its background work, with the few
    seconds in which it begins the turn that takes that work up. One started without Parley's tools is waited for no

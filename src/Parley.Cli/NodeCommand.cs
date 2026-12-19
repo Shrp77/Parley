@@ -1526,9 +1526,13 @@ public static class NodeCommand
     /// <param name="identity">Which agent.</param>
     /// <param name="registry">The registry's file, or null when this node reads none.</param>
     /// <param name="residents">The agents running here.</param>
-    /// <returns>True when it was moved and has no background work; false when the registry names no folder for it, or cannot
-    /// be read now.</returns>
+    /// <returns>True when it was moved, long enough ago, and has no background work; false when the registry names no folder for
+    /// it, or cannot be read now.</returns>
     /// <remarks>
+    /// <para>
+    /// <b>Not at once</b> (<see cref="OthersLetGoWithin"/>). Replaced while a session somebody opened still holds the old folder,
+    /// the new process would be refused, and the one turn it is given would find nothing to collect from.
+    /// </para>
     /// One with background work goes on as it was, turns included, until that work is done: ending it would throw away work
     /// nobody asked to end (SPEC.md §11.1).
     /// By the file as it is now and never by the loop's copy, which can still name the folder an agent was moved from and
@@ -1543,7 +1547,20 @@ public static class NodeCommand
         && !resident.HasBackgroundWork
         && await SetupsOf(residents).RegistryAsync(registry).ConfigureAwait(false) is { } now
         && now.WorkspaceFor(identity) is { Length: > 0 } folder
-        && !LocalFolder.Same(folder, resident.Workspace);
+        && !LocalFolder.Same(folder, resident.Workspace)
+        && !WrittenLately(registry);
+
+    /// <summary>How long after the registry changed a moved agent goes on as it was: twice what an adapter takes to look again
+    /// and let go.</summary>
+    internal static readonly TimeSpan OthersLetGoWithin = TimeSpan.FromSeconds(20);
+
+    // By the file's own time, so every loop and every process agrees. Any other write to it only puts the replacement off.
+    private static bool WrittenLately(string registry)
+    {
+        var since = DateTime.UtcNow - File.GetLastWriteTimeUtc(registry);
+
+        return since >= TimeSpan.Zero && since < OthersLetGoWithin;
+    }
 
     /// <summary>Starts a turn without holding up the command stream.</summary>
     /// <param name="resident">The agent to give a turn.</param>
@@ -2436,7 +2453,8 @@ public static class NodeCommand
     }
 
     /// <summary>Waits for an agent's turn to end, stops it, and starts it again unless it was only stopped.</summary>
-    /// <returns>A task that completes when the new process is running, or it was stopped and left.</returns>
+    /// <returns>A task that completes when the new process is running, it was stopped and left, or the wait was given up and the
+    /// process left running: for a moved agent whose turn left background work.</returns>
     private static async Task EndWhenIdleAsync(
         AgentIdentity identity,
         ResidentAgent resident,

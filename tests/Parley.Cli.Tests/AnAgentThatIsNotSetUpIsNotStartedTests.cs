@@ -358,6 +358,7 @@ public sealed class AnAgentThatIsNotSetUpIsNotStartedTests : IDisposable
         var moved = Directory.CreateDirectory(Path.Combine(_root, "moved")).FullName;
         await File.WriteAllTextAsync(Path.Combine(moved, LaunchConfiguration.FileName), Right, Ct);
         Enrol(moved);
+        File.SetLastWriteTimeUtc(Registry, DateTime.UtcNow - NodeCommand.OthersLetGoWithin);
 
         try
         {

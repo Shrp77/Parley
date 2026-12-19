@@ -512,6 +512,47 @@ public sealed class TheLastEndingAskedIsTheOneDoneTests : IDisposable
             NodeCatalogue.ReadFrom(registry), "alpha", residents, said.Writer, Ct, reporter: null, registry);
     }
 
+    private static void LetTimePass(string registry) =>
+        File.SetLastWriteTimeUtc(registry, DateTime.UtcNow - NodeCommand.OthersLetGoWithin);
+
+    // A session somebody opened in the old folder has not let go yet, and would keep the new process out of its one turn.
+    [Fact]
+    public async Task A_moved_agent_goes_on_as_it_was_until_others_have_let_go_of_the_old_folder()
+    {
+        var (catalogue, identity, residents, old, turn, said) = await HoldingATurnAsync();
+        var registry = await MoveAsync(identity, lately: true);
+
+        try
+        {
+            await LookAsync();
+            await NodeCommand.StartAsync(
+                new Wire.StartAgent { Agent = Agent, Identity = identity.ToString(), Because = "asked" },
+                catalogue, "alpha", residents, said.Writer, Ct, catalogueFile: registry);
+
+            _ = await turn;
+            await UntilAsync(() => old.ResultsGiven == 2);
+            await LookAsync();
+            await Task.Delay(500, Ct);
+
+            Assert.Equal(2, old.ResultsGiven);
+            Assert.False(old.IsStopping, said.Text);
+
+            LetTimePass(registry);
+            await LookAsync();
+            await UntilAsync(() => residents.TryGetValue(identity, out var now) && !ReferenceEquals(now, old));
+
+            Assert.True(residents.TryGetValue(identity, out var replacement), said.Text);
+            Assert.Equal(Path.Combine(_workspace, "moved"), replacement.Workspace);
+        }
+        finally
+        {
+            await DisposeAllAsync(residents);
+        }
+
+        Task LookAsync() => NodeCommand.ReplaceMovedAsync(
+            NodeCatalogue.ReadFrom(registry), "alpha", residents, said.Writer, Ct, reporter: null, registry);
+    }
+
     // A turn often ends with work handed to the background, and the agent begins a turn of its own once that is done.
     [Theory]
     [InlineData(false)]
@@ -753,7 +794,8 @@ public sealed class TheLastEndingAskedIsTheOneDoneTests : IDisposable
     }
 
     // Has the registry name another folder for the agent, set up as enrolment leaves one, and returns the registry's path.
-    private async Task<string> MoveAsync(AgentIdentity identity)
+    // Long enough ago that the node acts on it, unless told otherwise.
+    private async Task<string> MoveAsync(AgentIdentity identity, bool lately = false)
     {
         var registry = Path.Combine(_workspace, "node.json");
         var moved = Directory.CreateDirectory(Path.Combine(_workspace, "moved")).FullName;
@@ -766,6 +808,11 @@ public sealed class TheLastEndingAskedIsTheOneDoneTests : IDisposable
         var entry = System.Text.Json.Nodes.JsonNode.Parse(await File.ReadAllTextAsync(registry, Ct))!;
         entry["agents"]![identity.ToString()]!["workspace"] = moved;
         await File.WriteAllTextAsync(registry, entry.ToJsonString(), Ct);
+
+        if (!lately)
+        {
+            LetTimePass(registry);
+        }
 
         return registry;
     }

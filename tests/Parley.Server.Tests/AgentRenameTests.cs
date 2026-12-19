@@ -115,59 +115,6 @@ public sealed class AgentRenameTests
         Assert.Equal("/elsewhere/billing", await FolderAsync(broker, "billing@m1"));
     }
 
-    // The turn its node gave it at its start found no project to collect from, and nothing else would give it one.
-    [Theory]
-    [InlineData(true, false)]
-    [InlineData(true, true)]
-    [InlineData(false, false)]
-    public async Task A_moved_agent_refused_while_a_session_held_the_old_folder_is_given_a_turn_once_it_is_let_in(
-        bool owesWork, bool collected)
-    {
-        var patience = TimeSpan.FromSeconds(10);
-        await using var broker = await LoopbackBroker.StartAsync(Ct);
-        await using var node = await JoinedNodeClient.JoinAsync(broker, "m1", ["billing"], Ct, reportsTurns: true);
-        await using var docs = await AttachedClient.AttachAsync(broker, "docs@m1", cancellationToken: Ct);
-        var opened = await AttachedClient.AttachAsync(
-            broker, "billing@m1", workspace: "/work/billing", cancellationToken: Ct, identity: Id);
-
-        if (owesWork)
-        {
-            _ = await docs.Client.RequestAsync(Requests.Open("docs@m1", "billing@m1", "what do you own?", "c1"), cancellationToken: Ct);
-        }
-
-        if (collected)
-        {
-            _ = await opened.Client.DrainInboxAsync(new Wire.DrainInboxRequest { Agent = "billing@m1" }, cancellationToken: Ct);
-        }
-
-        _ = await node.Nodes.ReportLaunchAsync(
-            new Wire.LaunchReport { Machine = "m1", Agent = "billing@m1", Token = "t-1" }, cancellationToken: Ct);
-
-        _ = await Assert.ThrowsAsync<RpcException>(async () => await AttachedClient.AttachAsync(
-            broker, "billing@m1", workspace: "/elsewhere/billing", cancellationToken: Ct, identity: Id, launchToken: "t-1"));
-        await Detached(broker, opened);
-
-        if (collected)
-        {
-            // Asked for while the process still waits to be let in, so the turn its node gives it for this collects nothing too.
-            _ = await docs.Client.RequestAsync(Requests.Open("docs@m1", "billing@m1", "and this?", "c2"), cancellationToken: Ct);
-            Assert.Equal(Wire.NodeCommand.CommandOneofCase.Start, (await node.WaitForCommandAsync(patience)).CommandCase);
-        }
-
-        await using var moved = await AttachedClient.AttachAsync(
-            broker, "billing@m1", workspace: "/elsewhere/billing", cancellationToken: Ct, identity: Id, launchToken: "t-1");
-
-        if (owesWork)
-        {
-            var command = await node.WaitForCommandAsync(patience);
-
-            Assert.Equal(Wire.NodeCommand.CommandOneofCase.Turn, command.CommandCase);
-            Assert.Equal("billing@m1", command.Turn.Agent);
-        }
-
-        await Assert.ThrowsAsync<TimeoutException>(() => node.WaitForCommandAsync(TimeSpan.FromMilliseconds(600)));
-    }
-
     [Theory]
     [InlineData(Other)]
     [InlineData("")]
