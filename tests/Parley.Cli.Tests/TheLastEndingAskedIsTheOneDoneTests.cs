@@ -676,6 +676,75 @@ public sealed class TheLastEndingAskedIsTheOneDoneTests : IDisposable
         }
     }
 
+    // Its adapter is configured for the person and not in the file, so the file starts none and it has its tools all the same.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_moved_agent_whose_tools_are_configured_elsewhere_is_given_its_turns_too(bool newFolderStartsAnAdapter)
+    {
+        var (_, identity, _) = Catalogued("docs", seconds: 1);
+        await File.WriteAllTextAsync(
+            Path.Combine(_workspace, LaunchConfiguration.FileName), $$"""{ "{{LaunchConfiguration.IdentityMember}}": "{{identity}}" }""", Ct);
+        var registry = Path.Combine(_workspace, "node.json");
+        var residents = new ConcurrentDictionary<AgentIdentity, ResidentAgent>();
+        var said = new Said();
+
+        using var store = Parley.Store.ParleyDatabase.OpenInMemory();
+        await new Parley.Store.AgentRepository(store).UpsertAsync(
+            new AgentRecord(AgentName.Create(Agent), "mcp", AgentTier.Pull, null, null, null, false, AgentStatus.Active), Ct);
+        await using var broker = LoopbackOperator.Start(store);
+        using var channel = GrpcChannel.ForAddress(broker.Address);
+        var nodes = new Wire.Nodes.NodesClient(channel);
+        using var join = nodes.Join(
+            new Wire.JoinRequest
+            {
+                ProtocolVersion = ProtocolVersion.Current, Machine = AgentName.Create(Agent).Machine,
+                StartableRoles = { AgentName.Create(Agent).Role }, ReportsTurns = true,
+            },
+            cancellationToken: Ct);
+        Assert.True(await join.ResponseStream.MoveNext(Ct), "the node was not acknowledged");
+        var reporter = new TurnReporter(nodes, AgentName.Create(Agent).Machine, TextWriter.Null);
+
+        try
+        {
+            await NodeCommand.StartAsync(
+                new Wire.StartAgent { Agent = Agent, Identity = identity.ToString(), Because = "asked" },
+                NodeCatalogue.ReadFrom(registry), "alpha", residents, said.Writer, Ct, reporter, registry);
+            Assert.True(residents.TryGetValue(identity, out var old), said.Text);
+            await UntilAsync(() => old.ResultsGiven == 1);
+
+            _ = await MoveAsync(identity);
+            var file = Path.Combine(_workspace, "moved", LaunchConfiguration.FileName);
+
+            if (newFolderStartsAnAdapter)
+            {
+                await File.WriteAllTextAsync(
+                    file, (await File.ReadAllTextAsync(file, Ct)).Replace(identity.ToString(), AgentIdentity.Mint().ToString(), StringComparison.Ordinal), Ct);
+            }
+            else
+            {
+                File.Delete(file);
+            }
+
+            await NodeCommand.TurnAsync(
+                new Wire.GiveTurn { Agent = Agent, Identity = identity.ToString() },
+                NodeCatalogue.ReadFrom(registry), "alpha", residents, said.Writer, Ct, reporter, registry);
+            await UntilAsync(() => old.ResultsGiven == 2);
+
+            Assert.Equal(2, old.ResultsGiven);
+            Assert.True(old.IsAlive, said.Text);
+            Assert.Same(old, residents[identity]);
+            Assert.Contains("goes on as it is", said.Text, StringComparison.Ordinal);
+
+            // Told that the setup is wrong, the broker would take no turn as coming and ask again at every message.
+            Assert.Null(Assert.Single(await new Parley.Client.BrokerClient(broker.Operators).RegistryAsync(Ct), agent => agent.Name.Value == Agent).Turns?.Setup);
+        }
+        finally
+        {
+            await DisposeAllAsync(residents);
+        }
+    }
+
     [Fact]
     public async Task A_moved_agent_nobody_asks_for_is_replaced_by_the_nodes_own_look_at_the_registry()
     {

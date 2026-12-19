@@ -736,6 +736,7 @@ public static class NodeCommand
     /// <param name="cancellationToken">Stops the turn.</param>
     /// <param name="reporter">Tells the broker when the turn begins and ends (SPEC.md §11.6), or null to report nothing.</param>
     /// <param name="catalogueFile">The registry this node reads, read again if its runner has to be tried again (<see cref="RunnerWaits"/>), or null.</param>
+    /// <param name="asATurn">Whether the broker asked for a turn, so a session of the process is attached and it has its tools.</param>
     /// <returns>A task that completes when the turn has been taken.</returns>
     /// <remarks>
     /// <para>
@@ -759,7 +760,8 @@ public static class NodeCommand
         TextWriter output,
         CancellationToken cancellationToken,
         TurnReporter? reporter = null,
-        string? catalogueFile = null)
+        string? catalogueFile = null,
+        bool asATurn = false)
     {
         if (!AgentName.TryCreate(start.Agent, out var agent))
         {
@@ -819,15 +821,20 @@ public static class NodeCommand
             // repository was moved is replaced, and it is the new folder's setup that counts (SPEC.md §4.1.2).
             var moved = existing is { IsAlive: true }
                 && await MovedFromAsync(existing, identity, catalogueFile, residents).ConfigureAwait(false);
-            var wrong = existing is { IsAlive: true } && (existing.IsStopping || (!moved && !LaunchedWithoutParley.TryGetValue(existing, out _)))
+
+            // A file with no `parley` entry starts no adapter, but one configured elsewhere attaches all the same (SPEC.md §11.6).
+            var hasTools = existing is not null && (asATurn || !LaunchedWithoutParley.TryGetValue(existing, out _));
+            var wrong = existing is { IsAlive: true } && (existing.IsStopping || (!moved && hasTools))
                 ? null
                 : await WrongAsync(
                     identity, asker, residents, mayRetire: existing?.IsAlive != true,
-                    goesOn: moved && !LaunchedWithoutParley.TryGetValue(existing!, out _)).ConfigureAwait(false);
+                    goesOn: moved && hasTools).ConfigureAwait(false);
 
             // Its new folder is not set up right, so it is not replaced yet and works on where it is: this is a turn for it, as
             // before the move. Dropped, it waited with nothing said, since a running agent shows no such reason.
-            if (wrong is not null && moved && existing is { IsAlive: true, IsStopping: false } && !LaunchedWithoutParley.TryGetValue(existing, out _))
+            var goesOn = wrong is not null && moved && hasTools && existing is { IsAlive: true, IsStopping: false };
+
+            if (goesOn)
             {
                 (moved, wrong) = (false, null);
             }
@@ -919,6 +926,7 @@ public static class NodeCommand
                     var waits = EndingsAsked.TryGetValue(existing, out var restarting);
 
                     if (waits
+                        || goesOn
                         || !LaunchedWithoutParley.TryGetValue(existing, out _)
                         || !StartsAdapter(catalogue.WorkspaceFor(identity)))
                     {
@@ -1449,7 +1457,7 @@ public static class NodeCommand
         {
             await StartAsync(
                 new Wire.StartAgent { Agent = turn.Agent, Identity = turn.Identity, Because = "its repository was moved" },
-                catalogue, project, residents, output, cancellationToken, reporter, catalogueFile).ConfigureAwait(false);
+                catalogue, project, residents, output, cancellationToken, reporter, catalogueFile, asATurn: true).ConfigureAwait(false);
 
             return;
         }
@@ -2188,7 +2196,11 @@ public static class NodeCommand
     /// <param name="goesOn">Whether it was moved, and its process goes on in the old folder until this is put right.</param>
     /// <returns>Why its tools would have no name, or null when it may start.</returns>
     /// <remarks>
-    /// Nothing is read where no registry file is: the rule is about what the agent's tools will find in it.
+    /// <para>Nothing is read where no registry file is: the rule is about what the agent's tools will find in it.</para>
+    /// <para>
+    /// <b>No broker is told of one that goes on.</b> To a broker a wrong setup means that no turn is coming, and this process is
+    /// given its turn: told at each, it would ask for another at every message. A start made once the process has gone tells it.
+    /// </para>
     /// </remarks>
     private static async Task<SetupProblem?> WrongAsync(
         AgentIdentity identity,
@@ -2221,7 +2233,10 @@ public static class NodeCommand
                 + " once that is put right.").ConfigureAwait(false);
         }
 
-        await TellSetupAsync(residents, identity, asker, standing).ConfigureAwait(false);
+        if (!goesOn || standing.Problem is null)
+        {
+            await TellSetupAsync(residents, identity, asker, standing).ConfigureAwait(false);
+        }
 
         return standing.Problem;
     }
