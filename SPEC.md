@@ -388,11 +388,12 @@ asked is lost. A new name that already belongs to another agent is refused and n
 
 An attach that presents the identifier its agent already holds, on the same machine, from a different workspace
 (compared as below), is that agent in a folder it was **moved** to: the broker records the new workspace. It is
-refused while a session of that agent is still attached, because two folders would be answering as one agent, and it
-changes nothing for a retired one, which is refused as any attach of a retired agent is. A rename and a move may come
+refused while a session of that agent is still attached, because two folders would be answering as one agent, and no
+new workspace is recorded for a retired one, which is refused as any attach of a retired agent is. A rename and a move may come
 in one attach. The broker cannot see whether the old folder is still there, so it cannot tell a moved repository from
 a copy that carries the same identifier. The machine can: its Agents registry names one folder for each identifier, and
-an adapter whose checkout is in any other MUST attach nothing.
+an adapter whose checkout is in any other MUST attach nothing, and one already attached when the registry comes to name
+another folder MUST let go (§4.1.2).
 
 The same identifier on a different machine is a different agent, because the machine is part of the name. An
 attach that presents none registers by name alone.
@@ -535,7 +536,9 @@ started in, reads the identifier and looks it up. The entry's workspace must be 
 no name and says why, so a commit that changes the identifier cannot take another agent's name. **The name is taken
 once and kept for the session.** It is read before the agent's first turn, and a rename takes effect at the next
 start. A session that started with no name, because its checkout was not enrolled yet or its setup was wrong, takes
-the first name the registry gives it, within a minute and with no restart.
+the first name the registry gives it, within a minute and with no restart. A session whose agent the registry comes to
+have in another folder leaves every project within a minute, and its tools say that the agent was moved; it attaches
+again if the registry names its folder again.
 
 **A bad setup starts the adapter anyway.** An old `.mcp.json`, one that cannot be read, a `parley` entry that sets any
 `PARLEY_` setting but `PARLEY_RESPONDER` (which says only which model answers, §11.3), a registry that cannot be read,

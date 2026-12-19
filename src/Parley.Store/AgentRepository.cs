@@ -152,9 +152,9 @@ public sealed class AgentRepository(SqliteConnection connection)
     /// <returns>Its workspace, or <see langword="null"/>.</returns>
     /// <remarks>
     /// Read at launch so a second repository claiming a name already held can be refused rather
-    /// than quietly sharing an identity with the first (SPEC.md §4.1.1). The workspace is the
-    /// only thing that distinguishes them: two checkouts on one machine agree about the role,
-    /// the machine, and therefore the whole name, and differ only in where they are.
+    /// than quietly sharing an identity with the first (SPEC.md §4.1.1). The workspace
+    /// distinguishes them: two checkouts on one machine agree about the role, the machine, and therefore the whole
+    /// name. One that holds the same identity is the same repository, moved.
     /// </remarks>
     public async Task<string?> WorkspaceOfAsync(
         AgentName name,
@@ -223,7 +223,7 @@ public sealed class AgentRepository(SqliteConnection connection)
     /// <returns>One if the row changed, zero if the agent is unknown or retired.</returns>
     /// <remarks>
     /// Called only once the caller has matched the identity: the store cannot tell a moved repository from another one. A
-    /// retired row is left as it is, because its attach is about to be refused and a refusal changes nothing.
+    /// retired row is left as it is, because its attach is about to be refused.
     /// </remarks>
     public async Task<int> MoveAsync(
         AgentName name,

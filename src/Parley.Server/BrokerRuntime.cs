@@ -960,7 +960,7 @@ public sealed class BrokerRuntime : IAsyncDisposable
             // for one arrive at whichever happens to be running, and the symptom is a peer
             // receiving replies about a repository it never asked about.
             //
-            // The workspace is the only distinguishing fact available, so a registration that
+            // The workspace is what distinguishes them, so a registration that
             // supplies none cannot be checked. That is the honest limit rather than a reason to
             // guess.
             // Compared through WorkspacePath rather than as text, so two spellings of one directory
@@ -969,7 +969,7 @@ public sealed class BrokerRuntime : IAsyncDisposable
             //
             // The identifier settles it when the row holds the same one: that is the repository itself, in a folder it was
             // moved to. The machine's Agents registry names one folder per identifier, and an adapter in any other attaches
-            // nothing, so a copy does not come this far.
+            // nothing, or lets go within a look when the registry changes under it, so a copy does not come this far.
             if (registration.Workspace is { Length: > 0 } here
                 && await agents.WorkspaceOfAsync(registration.Name, cancellationToken)
                     .ConfigureAwait(false) is { Length: > 0 } held
@@ -1073,7 +1073,7 @@ public sealed class BrokerRuntime : IAsyncDisposable
     /// <param name="agents">The registry, inside the attach's gate.</param>
     /// <param name="registration">What the adapter said about itself, after every check on whose name it is.</param>
     /// <param name="cancellationToken">Cancels the work.</param>
-    /// <exception cref="InvalidOperationException">A session is still attached from the folder recorded before.</exception>
+    /// <exception cref="InvalidOperationException">A session is still attached from the recorded folder.</exception>
     /// <remarks>
     /// Refused while any session is attached: that one is at work in the old folder, and two folders would be answering as
     /// one agent.
@@ -1094,8 +1094,8 @@ public sealed class BrokerRuntime : IAsyncDisposable
         if (_attached.TryGetValue(registration.Name.Value, out var running) && !running.IsEmpty)
         {
             throw new InvalidOperationException(
-                $"'{registration.Name.Value}' is still attached from the folder it was in before, so it cannot attach from " +
-                $"'{here}' yet. Close that session and open this one again.");
+                $"'{registration.Name.Value}' is still attached from another folder, so it cannot attach from '{here}' yet. " +
+                "Close the session in the folder this agent is no longer in.");
         }
 
         _ = await agents.MoveAsync(registration.Name, here, cancellationToken).ConfigureAwait(false);
@@ -1151,7 +1151,8 @@ public sealed class BrokerRuntime : IAsyncDisposable
         {
             throw new InvalidOperationException(
                 $"This repository's identity is already registered here as '{holder.Name.Value}', and " +
-                $"'{registration.Name.Value}' cannot take it over, because one of the two did not say which folder it is in.");
+                $"'{registration.Name.Value}' cannot take it over, because one of the two did not say which folder it is in. " +
+                "An adapter that reports its folder can.");
         }
 
         if (_attached.TryGetValue(holder.Name.Value, out var running) && !running.IsEmpty)

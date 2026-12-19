@@ -631,6 +631,48 @@ public sealed class OneAdapterTests : IDisposable
     }
 
     [Fact]
+    public async Task A_session_left_in_the_folder_its_agent_moved_from_lets_go_and_the_new_folders_session_is_let_in()
+    {
+        // A folder can be moved under a running session. Left attached, that session kept the new one out, and took the
+        // agent back to the old folder whenever the new one closed (SPEC.md §4.1.1).
+        await using var acme = await LoopbackBroker.StartAsync();
+        var options = Included(("acme", acme.Address, null));
+        var moved = _rig.Checkout("infra-moved").Folder;
+
+        File.Copy(
+            Path.Combine(options.Workspace!, LaunchConfiguration.FileName),
+            Path.Combine(moved, LaunchConfiguration.FileName),
+            overwrite: true);
+
+        await using var old = await AdapterLinks.StartAsync(options, Look, Ct);
+
+        Assert.Equal(1, acme.Runtime.SessionsFor(Infra));
+
+        _rig.Move(options.Identity, moved);
+
+        await Eventually(() => old.Projects.Count == 0 && acme.Runtime.SessionsFor(Infra) == 0);
+
+        var said = await new ParleyTools(old).InboxAsync(cancellationToken: Ct);
+
+        Assert.Equal("moved", said["refused"]!.GetValue<string>());
+        Assert.Contains("open the agent in its new folder", said["why"]!.GetValue<string>(), StringComparison.Ordinal);
+
+        await using (var now = await AdapterLinks.StartAsync(ServerOptions.Read(_rig.Variables, moved), Look, Ct))
+        {
+            Assert.Equal(LinkState.Attached, now.Projects.Single().State);
+        }
+
+        // Its looks go on, and none takes the agent back.
+        await Eventually(() => acme.Runtime.SessionsFor(Infra) == 0);
+        Assert.Empty(old.LookOnce());
+        Assert.Equal(0, acme.Runtime.SessionsFor(Infra));
+
+        // The folder moved back: the session goes on without a restart.
+        _rig.Move(options.Identity, options.Workspace!);
+        await Eventually(() => old.Projects.Any(project => project.State == LinkState.Attached));
+    }
+
+    [Fact]
     public async Task A_new_inclusion_connects_and_a_withdrawn_one_disconnects_without_a_restart()
     {
         // FR-012: within a minute; the look here is shortened so the test does not wait one.

@@ -79,8 +79,8 @@ namespace Parley.Core;
 /// </param>
 /// <param name="Identity">
 /// The repository's own identifier (SPEC.md §4.1.1), or the default where the agent presented none. A label the adapter
-/// reports and never an authority: it lets an attach under a new name rename the row it already holds, and only
-/// from the same repository on the same machine. It never decides who may attach.
+/// reports and never an authority: it lets an attach on the same machine rename the row it already holds, or
+/// record the folder its repository was moved to.
 /// </param>
 /// <param name="Unsupervised">
 /// Running as a process a node started and a node that is gone still owns (SPEC.md §11.1): it presented a launch token no

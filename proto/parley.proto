@@ -137,7 +137,8 @@ message AttachRequest {
   string launch_token = 9;       // what the node that started this process put in its environment; empty when none did (section 11.7)
 
   // The repository's identifier (`parleyAgentId`), empty when it has none. A label and never authority (section 4.1.1):
-  // presented under a name the project does not hold, from the workspace and machine that hold it, it renames the agent.
+  // presented on the machine that holds it, it renames the agent when the name is one the project does not hold, and
+  // records the new workspace when the repository was moved.
   string identity = 10;
 
   // The process that hosts this adapter -- the editor or `claude` that started it -- when the adapter can say, else 0. A
