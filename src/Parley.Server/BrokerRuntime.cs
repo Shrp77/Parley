@@ -1868,7 +1868,7 @@ public sealed class BrokerRuntime : IAsyncDisposable
     /// <param name="cancellationToken">Cancels the reads.</param>
     /// <returns>Whether the report was accepted.</returns>
     /// <remarks>
-    /// <b>While it is wrong, no turn is coming, so no claim is kept that one is</b>; and once it is right, the work that waited
+    /// <b>While it is wrong, no turn is coming to an agent that is not running, so no claim is kept that one is</b>; and once it is right, the work that waited
     /// is asked for, with nobody pressing anything. A freeze is honoured there as it is for every wake (<see cref="Ask"/>).
     /// </remarks>
     public async Task<bool> SetupReportedAsync(
@@ -1923,7 +1923,11 @@ public sealed class BrokerRuntime : IAsyncDisposable
             return false;
         }
 
-        if (problem is not null)
+        // One its node started and has attached is given its turns whatever its setup says, so the turn asked of it is still coming.
+        // Let go here, the claim was made again by every message, and each bought a turn of its own.
+        var attached = _attached.TryGetValue(agent.Value, out var sessions) && sessions.Any(static session => session.StartedByParley);
+
+        if (problem is not null && !attached)
         {
             _ = _pending.TryRemove(agent.Value, out _);
         }
@@ -1935,8 +1939,7 @@ public sealed class BrokerRuntime : IAsyncDisposable
 
         // Nothing is wrong and the node is not starting it: a start asked for here was undone by a stop asked through another
         // project, so none is coming and the next work asks again. One its node has attached was asked for a turn, not a start.
-        if (problem is null && before is null && !starting
-            && !(_attached.TryGetValue(agent.Value, out var sessions) && sessions.Any(static session => session.StartedByParley)))
+        if (problem is null && before is null && !starting && !attached)
         {
             _ = _pending.TryRemove(agent.Value, out _);
 

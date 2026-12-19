@@ -4613,12 +4613,12 @@ agent it reads the agent's folder as the adapter would, by the same rule:
 - **Nothing is launched and no turn is spent** while it holds, whoever asked. A file that reads wrong is read once more a moment later
   first, since an editor may be part-way through writing it. A file another program keeps
   from being read is *held open*, not *unreadable*, since nothing in it is known to be wrong, and one that cannot be opened in three seconds counts as held,
-  so one agent's files never keep another's from being read. An attached process is given turns all the same, unless it is being replaced because its repository was moved (§4.1.2): it took its
-  name before the file changed. A restart is not made either, since it would end a process that works for one that cannot: the
+  so one agent's files never keep another's from being read. An attached process is given turns all the same, and a turn asked of it is still coming (§5.4): it took its
+  name before the file changed. One whose repository was moved is replaced only once its new folder is set up right (§4.1.2). A restart is not made either, since it would end a process that works for one that cannot: the
   process is left running, and the person who asked is told why. One asked while a stop waits for the turn takes the stop's place as
   ever (§11.1): that process ends, and the reason is said then.
 - **The node reads it again every ten seconds**, and says so when it is right. The broker then starts the agent if it owes work and is not
-  frozen. A wake the reason stopped is owed no longer and is not counted as coming, nor is a start the node says it is
+  frozen. A wake the reason stopped, the agent not running, is owed no longer and is not counted as coming, nor is a start the node says it is
   not making, its report saying that the agent is set up and is not being started (§11.1). A node that leaves while a reason stands is
   asked again at its next join to start that agent, if it owes work: the setup may have been put right with no broker to hear it.
 - **Every project whose node starts the checkout is told**, numbered as background work is, so a late report changes nothing. The

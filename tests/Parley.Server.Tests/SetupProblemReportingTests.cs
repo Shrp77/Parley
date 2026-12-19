@@ -183,6 +183,27 @@ public sealed class SetupProblemReportingTests
         Assert.Equal(Path, answer.SetupProblem?.Path);
     }
 
+    [Theory]
+    [InlineData(true, 1)]
+    [InlineData(false, 2)]
+    public async Task Work_for_an_agent_its_node_has_running_costs_one_turn_however_its_setup_reads(bool running, int asked)
+    {
+        await using var broker = await LoopbackBroker.StartAsync(Ct);
+        await RegisteredAsync(broker);
+        await using var orders = await AttachedClient.AttachAsync(broker, "orders@m1", cancellationToken: Ct);
+        await using var node = await JoinedNodeClient.JoinAsync(broker, Here, ["billing"], Ct, reportsTurns: true);
+        _ = await node.Nodes.ReportLaunchAsync(new Wire.LaunchReport { Machine = Here, Agent = Agent, Token = "t-1" }, cancellationToken: Ct);
+        await using var agent = running ? await AttachedClient.AttachAsync(broker, Agent, cancellationToken: Ct, launchToken: "t-1") : null;
+
+        // The repository was moved, and its new folder is not set up: the node says so at each turn asked of it, and gives it.
+        _ = await orders.Client.RequestAsync(Requests.Open("orders@m1", Agent, "net or gross?"), cancellationToken: Ct);
+        Assert.Equal(1, await node.CountCommandsAsync(1, TimeSpan.Zero, TimeSpan.FromSeconds(10)));
+        await SayAsync(node, 1, Old());
+
+        _ = await orders.Client.RequestAsync(Requests.Open("orders@m1", Agent, "and the fee?"), cancellationToken: Ct);
+        Assert.Equal(asked, await node.CountCommandsAsync(asked, TimeSpan.FromMilliseconds(300), TimeSpan.FromSeconds(10)));
+    }
+
     [Fact]
     public async Task One_held_when_its_node_left_is_asked_to_start_when_the_node_is_back()
     {
