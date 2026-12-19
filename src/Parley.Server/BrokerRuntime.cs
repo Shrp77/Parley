@@ -937,7 +937,8 @@ public sealed class BrokerRuntime : IAsyncDisposable
     /// <returns>The attachment, which the caller disposes when the stream ends.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="registration"/> is null.</exception>
     /// <exception cref="InvalidOperationException">
-    /// The name is held by a different workspace (SPEC.md §4.1.1), or the agent is retired.
+    /// The name is held by a different repository (SPEC.md §4.1.1), a moved one is still attached from its old folder, or
+    /// the agent is retired.
     /// </exception>
     public async Task<AttachedAgent> AttachAsync(
         AgentRecord registration,
@@ -965,20 +966,27 @@ public sealed class BrokerRuntime : IAsyncDisposable
             // Compared through WorkspacePath rather than as text, so two spellings of one directory
             // (`C:/repo`, `C:\repo`) are one repository, and two directories differing only in case on a
             // case-sensitive filesystem are not.
+            //
+            // The identifier settles it when the row holds the same one: that is the repository itself, in a folder it was
+            // moved to. The machine's Agents registry names one folder per identifier, and an adapter in any other attaches
+            // nothing, so a copy does not come this far.
             if (registration.Workspace is { Length: > 0 } here
                 && await agents.WorkspaceOfAsync(registration.Name, cancellationToken)
                     .ConfigureAwait(false) is { Length: > 0 } held
-                && !WorkspacePath.SameRepository(here, held))
+                && !WorkspacePath.SameRepository(here, held)
+                && !await HoldsIdentityAsync(agents, registration, cancellationToken).ConfigureAwait(false))
             {
                 // The registered path is not said: the roster withholds every agent's workspace, and a refusal an
                 // agent can provoke with its own .mcp.json must not hand it another's.
                 throw new InvalidOperationException(
                     $"'{registration.Name.Value}' is already registered to another repository, and this " +
                     $"one is attaching from '{here}'. An agent name belongs to one repository: " +
-                    "give this one a different role, or retire the other (the registry on this machine says where it is).");
+                    "give this one a different role, or have the person purge the other, which deletes its conversations " +
+                    "(the registry on this machine says where it is).");
             }
 
             await ReconcileIdentityAsync(agents, registration, cancellationToken).ConfigureAwait(false);
+            await FollowMoveAsync(agents, registration, cancellationToken).ConfigureAwait(false);
 
             if (registration.Identity.Known)
             {
@@ -1047,6 +1055,52 @@ public sealed class BrokerRuntime : IAsyncDisposable
         }
     }
 
+    /// <summary>Whether the row of the name an attach gives already holds the identity it presents.</summary>
+    /// <param name="agents">The registry, inside the attach's gate.</param>
+    /// <param name="registration">What the adapter said about itself.</param>
+    /// <param name="cancellationToken">Cancels the read.</param>
+    /// <returns>True when this is the agent the row is about, wherever it attaches from.</returns>
+    private static async Task<bool> HoldsIdentityAsync(
+        AgentRepository agents,
+        AgentRecord registration,
+        CancellationToken cancellationToken) =>
+        registration.Identity.Known
+        && await agents.HolderOfIdentityAsync(registration.Identity, registration.Machine, cancellationToken)
+            .ConfigureAwait(false) is { } holder
+        && holder.Name == registration.Name;
+
+    /// <summary>Records the folder an agent attaches from when its repository was moved (SPEC.md §4.1.1).</summary>
+    /// <param name="agents">The registry, inside the attach's gate.</param>
+    /// <param name="registration">What the adapter said about itself, after every check on whose name it is.</param>
+    /// <param name="cancellationToken">Cancels the work.</param>
+    /// <exception cref="InvalidOperationException">A session is still attached from the folder recorded before.</exception>
+    /// <remarks>
+    /// Refused while any session is attached: that one is at work in the old folder, and two folders would be answering as
+    /// one agent.
+    /// </remarks>
+    private async Task FollowMoveAsync(
+        AgentRepository agents,
+        AgentRecord registration,
+        CancellationToken cancellationToken)
+    {
+        if (registration.Workspace is not { Length: > 0 } here
+            || await agents.WorkspaceOfAsync(registration.Name, cancellationToken)
+                .ConfigureAwait(false) is not { Length: > 0 } held
+            || WorkspacePath.SameRepository(here, held))
+        {
+            return;
+        }
+
+        if (_attached.TryGetValue(registration.Name.Value, out var running) && !running.IsEmpty)
+        {
+            throw new InvalidOperationException(
+                $"'{registration.Name.Value}' is still attached from the folder it was in before, so it cannot attach from " +
+                $"'{here}' yet. Close that session and open this one again.");
+        }
+
+        _ = await agents.MoveAsync(registration.Name, here, cancellationToken).ConfigureAwait(false);
+    }
+
     /// <summary>
     /// Applies the identity an attach presented: records it, or renames the agent that already holds it (SPEC.md §4.1.1).
     /// </summary>
@@ -1054,13 +1108,13 @@ public sealed class BrokerRuntime : IAsyncDisposable
     /// <param name="registration">What the adapter said about itself.</param>
     /// <param name="cancellationToken">Cancels the work.</param>
     /// <exception cref="InvalidOperationException">
-    /// The identity is held by another repository, the old name is attached, or the new name belongs to another agent.
+    /// The old name is attached, the new name belongs to another agent, or either folder is unknown.
     /// </exception>
     /// <remarks>
     /// <para>
-    /// <b>A label, never authority.</b> The identity can only move a row to a new name, and only when the attach comes
-    /// from the same repository on the same machine, by the workspace comparison §4.1.1 already uses for a name. It
-    /// admits nobody the name check would not, so a forged identifier gets a refusal and nothing else.
+    /// <b>A label, never authority.</b> The identity can move a row to a new name and, in <see cref="FollowMoveAsync"/>, to
+    /// a new folder, on the same machine only. What keeps a copy of a repository out is the machine's Agents registry,
+    /// which names one folder per identifier; the broker has no way to tell a forged one (SPEC.md §16).
     /// </para>
     /// <para>
     /// A rename refuses while a session is attached under the old name, because that session would go on reading and
@@ -1093,15 +1147,11 @@ public sealed class BrokerRuntime : IAsyncDisposable
             return;
         }
 
-        if (registration.Workspace is not { Length: > 0 } here
-            || holder.Workspace is not { Length: > 0 } held
-            || !WorkspacePath.SameRepository(here, held))
+        if (registration.Workspace is not { Length: > 0 } || holder.Workspace is not { Length: > 0 })
         {
             throw new InvalidOperationException(
-                $"This repository's identity is already registered here as '{holder.Name.Value}', from another folder, " +
-                $"and '{registration.Name.Value}' is attaching from '{registration.Workspace ?? "no workspace"}'. An identity " +
-                "belongs to one repository on a machine: give this checkout its own, or retire the other (the registry on this " +
-                "machine says where it is).");
+                $"This repository's identity is already registered here as '{holder.Name.Value}', and " +
+                $"'{registration.Name.Value}' cannot take it over, because one of the two did not say which folder it is in.");
         }
 
         if (_attached.TryGetValue(holder.Name.Value, out var running) && !running.IsEmpty)

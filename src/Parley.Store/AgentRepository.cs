@@ -215,6 +215,27 @@ public sealed class AgentRepository(SqliteConnection connection)
                 cancellationToken: cancellationToken)).ConfigureAwait(false);
 
     /// <summary>
+    /// Records the folder an agent's repository was moved to (SPEC.md §4.1.1).
+    /// </summary>
+    /// <param name="name">The agent.</param>
+    /// <param name="workspace">The folder it attaches from now.</param>
+    /// <param name="cancellationToken">Cancels the write.</param>
+    /// <returns>One if the row changed, zero if the agent is unknown or retired.</returns>
+    /// <remarks>
+    /// Called only once the caller has matched the identity: the store cannot tell a moved repository from another one. A
+    /// retired row is left as it is, because its attach is about to be refused and a refusal changes nothing.
+    /// </remarks>
+    public async Task<int> MoveAsync(
+        AgentName name,
+        string workspace,
+        CancellationToken cancellationToken = default) =>
+        await _connection.ExecuteAsync(
+            new CommandDefinition(
+                "UPDATE agents SET workspace = @Workspace WHERE name = @Name AND status <> 'retired';",
+                new { Name = name.Value, Workspace = workspace },
+                cancellationToken: cancellationToken)).ConfigureAwait(false);
+
+    /// <summary>
     /// Gives an agent a new name, keeping everything that refers to it (SPEC.md §4.1.1).
     /// </summary>
     /// <param name="from">The name it has.</param>
@@ -680,8 +701,7 @@ public sealed class AgentRepository(SqliteConnection connection)
     /// manifest. <b>The workspace is deliberately not refreshed here</b>, and that asymmetry is
     /// real rather than an oversight: a manifest names where the broker should look for an agent
     /// it may have to invoke, and a launch that says nothing about a workspace must not erase
-    /// that. The consequence is that a moved repository keeps its old recorded path until an
-    /// operator corrects it, which is a known and separate problem.
+    /// that. A moved repository is <see cref="MoveAsync"/>'s, which is called only when the identity matches.
     /// </para>
     /// </remarks>
     public async Task<int> RefreshOwnershipAsync(

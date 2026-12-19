@@ -679,7 +679,9 @@ connection; on another machine, run `parley up` there.
 finds its folder deleted, on the disk that holds your home folder, while the folder above it is still there
 and in use, it starts nothing and the broker retires the agent; the node's output says so. Put the repository
 back, reinstate the agent, and start it: work that was already waiting does not start it by itself then. If you moved
-the repository, run `parley enroll .` in the folder where it is now first. A repository on any other disk is never retired this way, because another disk can
+the repository, run `parley enroll .` in the folder where it is now first, and close any session still open in the old one:
+a project takes the agent back from its new folder only once no session of it is connected. If the agent is running for another project
+when you reinstate it, wait a minute before you start it. A repository on any other disk is never retired this way, because another disk can
 answer at the same path; nor is one that is merely unreachable (an unmounted drive, a link to a disk that is off).
 
 **Destructive actions all work this way:** a description, keeping offered first, and a deliberate

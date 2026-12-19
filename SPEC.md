@@ -381,12 +381,20 @@ may give it another role.
 
 The adapter reports the identifier when it attaches, **as a label and never as authority.** It is not
 a credential, the name still comes from the machine's Agents registry, and the broker uses it for one
-thing: an attach that presents an identifier the project already holds, on the same machine and from
-the same repository (workspaces compared as below), under a name the project does not hold, **renames
+thing, knowing the agent again when its name or its folder has changed. An attach that presents an identifier
+the project already holds, on the same machine, under a name the project does not hold, **renames
 that agent.** Its row and everything that refers to it take the new name, so nothing it said or was
 asked is lost. A new name that already belongs to another agent is refused and nothing is renamed.
-The same identifier from a different workspace is refused as the collision it is, and the same
-identifier on a different machine is a different agent, because the machine is part of the name. An
+
+An attach that presents the identifier its agent already holds, on the same machine, from a different workspace
+(compared as below), is that agent in a folder it was **moved** to: the broker records the new workspace. It is
+refused while a session of that agent is still attached, because two folders would be answering as one agent, and it
+changes nothing for a retired one, which is refused as any attach of a retired agent is. A rename and a move may come
+in one attach. The broker cannot see whether the old folder is still there, so it cannot tell a moved repository from
+a copy that carries the same identifier. The machine can: its Agents registry names one folder for each identifier, and
+an adapter whose checkout is in any other MUST attach nothing.
+
+The same identifier on a different machine is a different agent, because the machine is part of the name. An
 attach that presents none registers by name alone.
 
 **What an attach reports about itself is one line of printable text.** The adapter, the workspace and
@@ -413,7 +421,8 @@ every agent registered with it — see §5.5.
 **Registration refuses a collision.** Two repositories on one machine claiming the same role
 is a mistake, and an invisible one if allowed: both would write to the same registry row and
 silently share an identity. The machine's Agents registry refuses the second when it is enrolled, and the
-broker refuses it too, saying which node holds the first, because a file can be edited by hand.
+broker refuses it too, saying which node holds the first, because a file can be edited by hand. A workspace that
+differs is not a collision when the identifier is the one that agent holds: that is a move, above.
 
 **Two registrations are the same repository when their workspaces match, and matching is
 defined here because two implementations comparing differently would admit different
@@ -5493,8 +5502,9 @@ Cheap to collect, disproportionately useful, and all of it for the person runnin
   and it stops a mistake rather than an attacker.
 
   The identity an adapter reports beside its name (§4.1.1) is no more than that. It is a label, so it
-  adds no authentication: it can move an agent's row to a new name only from the same repository on
-  the same machine, and it admits nobody the name check would not.
+  adds no authentication: it can move an agent's row to a new name or a new folder on the same machine,
+  and a process that forges both a name and its identifier is taken for that agent, as one that forges a name
+  and its folder is.
 
   **Nothing in the reference implementation binds anything but loopback**, and that is a
   deployment decision rather than a protocol rule. A project is handed a loopback port when it is

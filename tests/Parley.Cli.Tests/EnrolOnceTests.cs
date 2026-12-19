@@ -135,6 +135,7 @@ public sealed class EnrolOnceTests : IDisposable
         Assert.Contains("Parley starts it by itself when work is waiting for it.", said, StringComparison.Ordinal);
         Assert.Contains("If `parley agents` says it is frozen, unfreeze it first.", said, StringComparison.Ordinal);
         Assert.Contains("reinstate it and then start it", said, StringComparison.Ordinal);
+        Assert.Contains("wait a minute before you start it", said, StringComparison.Ordinal);
         Assert.DoesNotContain("enrolled on this machine and in no project", said, StringComparison.Ordinal);
         Assert.DoesNotContain("write-peers", said, StringComparison.Ordinal);
         Assert.DoesNotContain("--into", said, StringComparison.Ordinal);

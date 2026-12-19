@@ -919,7 +919,8 @@ public static class EnrollCommand
                 await output.WriteLineAsync(
                     $"If `parley agents` says {(already.Count == 1 ? "it" : "one")} is frozen, unfreeze it first. If it says it is retired in any "
                     + "project, as it can be after its folder was missing, reinstate it and then start it, because work already "
-                    + "waiting does not start it then. The terminal and the web console do all three.").ConfigureAwait(false);
+                    + "waiting does not start it then. If it is running for another project, wait a minute before you start it. "
+                    + "The terminal and the web console do all three.").ConfigureAwait(false);
             }
 
             var inNone = enrolled.Where(role => !already.ContainsKey(role)).ToList();

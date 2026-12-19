@@ -63,7 +63,8 @@ public static class AgentWithdrawal
     /// <remarks>One the broker retired because its folder was gone was never taken out of the registry (SPEC.md §14).</remarks>
     public const string Reinstated =
         "Nothing was added back to this machine's Agents registry: if retiring it took it out of this project there, add it to the "
-        + "project again. Otherwise start it: work that was already waiting does not start it by itself.";
+        + "project again. Otherwise start it: work that was already waiting does not start it by itself. "
+        + "If it is running for another project, wait a minute before you start it.";
 
     /// <summary>What is said when nothing was done.</summary>
     public const string Kept = "Kept.";
