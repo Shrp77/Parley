@@ -131,7 +131,10 @@ public sealed class AnAgentThatIsNotSetUpIsNotStartedTests : IDisposable
     {
         Break(kind);
 
-        Assert.Equal(kind, CheckoutSetup.Read(Checkout, Registry).Wrong);
+        var read = CheckoutSetup.Read(Checkout, Registry);
+
+        Assert.Equal(kind, read.Wrong);
+        Assert.True(kind != SetupProblemKind.FileUnreadable || read.Known == "billing", "the command to run needs the agent's name");
         Assert.True(AdapterRefuses());
     }
 
@@ -207,6 +210,7 @@ public sealed class AnAgentThatIsNotSetUpIsNotStartedTests : IDisposable
         var row = Assert.Single(await new BrokerClient(broker.Operators).RegistryAsync(Ct), agent => agent.Name == Billing);
         Assert.Equal(SetupProblemKind.OldFormat, row.Turns?.Setup?.Kind);
         Assert.EndsWith(LaunchConfiguration.FileName, row.Turns?.Setup?.Path, StringComparison.Ordinal);
+        Assert.Equal("billing", row.Turns?.Setup?.CalledThere);
 
         // Said once in the node's log, however many messages arrive.
         Assert.Empty(await StartAsync(residents, catalogue, reporter));

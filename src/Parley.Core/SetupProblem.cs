@@ -54,12 +54,13 @@ public sealed record SetupProblem
     /// <summary>The most characters of the detail kept.</summary>
     public const int LongestDetail = 200;
 
-    private SetupProblem(SetupProblemKind kind, string path, string detail, DateTimeOffset? since)
+    private SetupProblem(SetupProblemKind kind, string path, string detail, DateTimeOffset? since, string calledThere)
     {
         Kind = kind;
         Path = path;
         Detail = detail;
         Since = since;
+        CalledThere = calledThere;
     }
 
     /// <summary>Gets which reason it is.</summary>
@@ -74,20 +75,27 @@ public sealed record SetupProblem
     /// <summary>Gets when the broker first heard of it, or null before a broker has.</summary>
     public DateTimeOffset? Since { get; init; }
 
+    /// <summary>Gets the name the agent's own machine has for it now, the role alone; empty when the node could not say.</summary>
+    /// <remarks>A broker holds an agent renamed there under its older name until it attaches (SPEC.md §4.1.1), and only this one works in a command.</remarks>
+    public string CalledThere { get; }
+
     /// <summary>Makes a problem, holding each part to its rules.</summary>
     /// <param name="kind">Which reason.</param>
     /// <param name="path">The file or folder that is wrong.</param>
     /// <param name="detail">What else there is to say, as given.</param>
     /// <param name="since">When the broker first heard of it, if it has.</param>
+    /// <param name="calledThere">The role its own machine has for it now; dropped when it is not one, since a command is made of it.</param>
     /// <returns>The problem.</returns>
-    public static SetupProblem Create(SetupProblemKind kind, string? path, string? detail = null, DateTimeOffset? since = null) =>
+    public static SetupProblem Create(
+        SetupProblemKind kind, string? path, string? detail = null, DateTimeOffset? since = null, string? calledThere = null) =>
         new(
             kind,
             BackgroundTaskText.Bounded(path, LongestPath).Text,
             kind is SetupProblemKind.RefusedSetting or SetupProblemKind.SettingTwice && !IsAName(detail)
                 ? string.Empty
                 : BackgroundTaskText.Bounded(detail, LongestDetail).Text,
-            since);
+            since,
+            AgentName.TryJoin(calledThere, "machine", out var name) ? name.Role : string.Empty);
 
     // The name is whatever the file's writer typed, and a screen says it in Parley's own sentence: one that is not a plain
     // variable's name could be an instruction to the person, so it is not said.

@@ -138,7 +138,7 @@ public static class SetupHolds
                 .Select(group =>
                 {
                     var held = group
-                        .Select(one => (Problem: one.Problem!, Agent: Held(one.Rows)))
+                        .Select(one => (Problem: one.Problem!, Agent: Held(one.Rows) with { CalledThere = one.Problem!.CalledThere }))
                         .OrderBy(one => one.Agent.Name, StringComparer.Ordinal)
                         .ToList();
 
@@ -166,7 +166,7 @@ public static class SetupHolds
         return new SetupHold(
             HistoryText.Neutralised(agent.Machine),
             problem.Kind,
-            [new HeldAgent(HistoryText.Neutralised(agent.Value), owes, [])],
+            [new HeldAgent(HistoryText.Neutralised(agent.Value), owes, []) { CalledThere = problem.CalledThere }],
             problem.Since,
             problem);
     }
@@ -316,7 +316,7 @@ public static class SetupHolds
             var n => $"That’s all. {who} {(one ? "picks up its" : "pick up their")} {Number(n)} messages. There is nothing to press here.",
         };
 
-        return ([first, after], Command(hold));
+        return ([$"{first} {Renamed(hold)}".TrimEnd(), after], Command(hold));
     }
 
     /// <summary>The command the person copies, or null where no command helps.</summary>
@@ -330,8 +330,22 @@ public static class SetupHolds
         {
             SetupProblemKind.RegistryUnreadable or SetupProblemKind.FileHeld => null,
             SetupProblemKind.FolderMissing => "parley enroll .",
-            _ => "parley repair " + string.Join(' ', hold.Agents.Select(agent => agent.Role)),
+            _ => "parley repair " + string.Join(' ', hold.Agents.Select(agent => agent.CalledThere)),
         };
+    }
+
+    /// <summary>Why the command has another name in it than the screen does, or nothing when it has not.</summary>
+    /// <param name="hold">The banner.</param>
+    /// <returns>For example <c>billing is now called invoicing there.</c></returns>
+    public static string Renamed(SetupHold hold)
+    {
+        ArgumentNullException.ThrowIfNull(hold);
+
+        var renamed = hold.Agents.Where(agent => agent.CalledThere != agent.Role).ToList();
+
+        return renamed.Count == 0 || hold.Kind == SetupProblemKind.FolderMissing || Command(hold) is null
+            ? string.Empty
+            : string.Join(", and ", renamed.Select(agent => $"{agent.Role} is now called {agent.CalledThere} there")) + ".";
     }
 
     /// <summary>What keeps a repaired file from going back, or null for a reason a repair does not mend.</summary>
@@ -361,7 +375,7 @@ public static class SetupHolds
     {
         ArgumentNullException.ThrowIfNull(hold);
 
-        return Mends(hold.Kind) ? $"Run this on {hold.Machine}. It puts the setup right and starts {Who(hold)}." : null;
+        return Mends(hold.Kind) ? $"Run this on {hold.Machine}. It puts the setup right and starts {Who(hold)}. {Renamed(hold)}".TrimEnd() : null;
     }
 
     /// <summary>The line said once the banner has gone.</summary>
@@ -427,7 +441,7 @@ public static class SetupHolds
             _ => $"run `{Command(hold)}`",
         };
 
-        return $"On {hold.Machine}, {act}.";
+        return $"On {hold.Machine}, {act}. {Renamed(hold)}".TrimEnd();
     }
 
     /// <summary>What the answer to a start says next: that the setup was read again, and that nothing was used or lost.</summary>

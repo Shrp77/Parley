@@ -9,6 +9,13 @@ public sealed record HeldAgent(string Name, int Owes, IReadOnlyList<ActIn> Proje
 {
     /// <summary>Gets the agent's role, the part of its name a person says.</summary>
     public string Role => Name.Split('@')[0];
+
+    /// <summary>Gets the role its own machine has for it now, which a command typed there needs; its <see cref="Role"/> unless it was renamed there.</summary>
+    public string CalledThere
+    {
+        get => field is { Length: > 0 } ? field : Role;
+        init;
+    }
 }
 
 /// <summary>Every agent on one machine that cannot work for one reason, and what a person does about it (SPEC.md §11.6).</summary>

@@ -185,7 +185,7 @@ public sealed class NodesService : Wire.Nodes.NodesBase
                 _ = await _runtime.SetupReportedAsync(
                     machine,
                     held,
-                    setup is null ? null : SetupProblem.Create(Conversions.In(setup.Kind)!.Value, setup.Path, setup.Detail),
+                    setup is null ? null : SetupProblem.Create(Conversions.In(setup.Kind)!.Value, setup.Path, setup.Detail, calledThere: setup.CalledThere),
                     request.Setup.Starting,
                     request.Setup.Sequence,
                     context.CancellationToken).ConfigureAwait(false);

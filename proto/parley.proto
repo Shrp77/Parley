@@ -847,6 +847,9 @@ message SetupProblem {
   string path = 2;                 // the file or folder that is wrong; at most 400 characters, held to that again by the broker
   string detail = 3;               // the setting's name or the reader's complaint, one line, at most 200 characters
   string since_utc = 4;            // when the broker first heard of it; set only on a registry row and a start's reply
+  // The role the agent's own machine has for it now, which a command typed there needs: one renamed there keeps its older
+  // name at the broker until it attaches (section 4.1.1). Empty when not known, and ignored when it is not a role.
+  string called_there = 5;
 }
 
 enum SetupProblemKind {

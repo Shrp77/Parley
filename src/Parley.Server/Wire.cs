@@ -161,6 +161,7 @@ internal static class Conversions
             Path = problem.Path,
             Detail = problem.Detail,
             SinceUtc = problem.Since is { } since ? Stamp(since) : string.Empty,
+            CalledThere = problem.CalledThere,
         };
     }
 

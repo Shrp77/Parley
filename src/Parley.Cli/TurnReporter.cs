@@ -262,6 +262,7 @@ internal sealed class TurnReporter(Wire.Nodes.NodesClient nodes, string machine,
         },
         Path = problem.Path,
         Detail = problem.Detail,
+        CalledThere = problem.CalledThere,
     };
 
     private static Wire.RunnerProblem Said(Parley.Core.RunnerProblem problem) => new()

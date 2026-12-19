@@ -4591,7 +4591,7 @@ agent it reads the agent's folder as the adapter would, by the same rule:
   asked again at its next join to start that agent, if it owes work: the setup may have been put right with no broker to hear it.
 - **Every project whose node starts the checkout is told**, numbered as background work is, so a late report changes nothing. The
   report carries the repository's identifier, so an agent renamed on its machine and not attached since is found by the name the
-  broker still holds (§4.1.1). The broker holds it in memory with the node that said it, gives it on the registry row with when it first heard it, and never while a session of
+  broker still holds (§4.1.1), and the name its machine has for it now, which the command the person copies uses. The broker holds it in memory with the node that said it, gives it on the registry row with when it first heard it, and never while a session of
   the agent is attached. The row says apart from that when the node has read the checkout since it joined and found it right, and a
   surface says a setup was put right on that alone: a node that has only just joined has read nothing. A purge clears it, and a kind the broker does not know is ignored.
 - **Each surface says the reason where the person looks**, in the words and places a runner's is said: a banner a machine and

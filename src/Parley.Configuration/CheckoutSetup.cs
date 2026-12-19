@@ -72,7 +72,11 @@ public sealed record CheckoutSetup
         {
             return InUse(file)
                 ? new(SetupProblemKind.FileHeld, folder, default, file)
-                : new(SetupProblemKind.FileUnreadable, folder, default, file) { Detail = unreadable ?? string.Empty };
+                : new(SetupProblemKind.FileUnreadable, folder, default, file)
+                {
+                    Detail = unreadable ?? string.Empty,
+                    Known = Held(default, folder),
+                };
         }
 
         var identity = configuration.Identity;

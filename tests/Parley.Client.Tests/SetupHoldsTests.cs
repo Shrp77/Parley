@@ -43,6 +43,23 @@ public sealed class SetupHoldsTests
         Assert.Single(WorkNow.Stalled([new WorkInput("shop", [agent], Read(edges), null, edges)], Now));
 
     [Fact]
+    public void One_renamed_on_its_machine_is_repaired_by_the_name_it_has_there_and_the_steps_say_so()
+    {
+        var renamed = SetupProblem.Create(SetupProblemKind.OldFormat, File, since: Since, calledThere: "invoicing");
+        var hold = Assert.Single(SetupHolds.From([("shop", [Agent("billing@devbox", renamed), Agent("orders@devbox", Wrong())], Five())]));
+        var (steps, command) = hold.Steps(TimeZoneInfo.Utc);
+
+        Assert.Equal("parley repair invoicing orders", command);
+        Assert.EndsWith("billing is now called invoicing there.", steps[0], StringComparison.Ordinal);
+        Assert.Equal(
+            "On devbox, run `parley repair invoicing`. billing is now called invoicing there.",
+            SetupHolds.InOneLine(AgentName.Create("billing@devbox"), renamed));
+
+        // A command is made of it, so what is not a name is not taken.
+        Assert.Empty(SetupProblem.Create(SetupProblemKind.OldFormat, File, calledThere: "x; rm -rf").CalledThere);
+    }
+
+    [Fact]
     public void The_banner_and_its_steps_say_what_the_owner_approved()
     {
         var hold = Assert.Single(SetupHolds.From([("shop", [Agent("billing@devbox", Wrong())], Five())]));

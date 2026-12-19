@@ -52,6 +52,9 @@ internal sealed class AgentsCommand(Func<BrokerDirectory> open, NodeCatalogue ca
 
     private static readonly string[] Acts = ["start", "stop", "restart", "freeze", "unfreeze"];
 
+    /// <summary>The one checkout an act is for, when the caller knows it and not only a name.</summary>
+    internal AgentIdentity Checkout { get; init; }
+
     /// <summary>Does what the command line asked.</summary>
     /// <param name="arguments">What followed <c>parley agents</c>.</param>
     /// <param name="everyone">Whether <see cref="Everyone"/> was given, which is taken with the options several commands share.</param>
@@ -126,7 +129,7 @@ internal sealed class AgentsCommand(Func<BrokerDirectory> open, NodeCatalogue ca
 
         foreach (var name in named)
         {
-            var found = agents.Where(a => a.IsCalled(name)).ToList();
+            var found = Found(agents, name);
 
             if (found is [var only])
             {
@@ -209,6 +212,24 @@ internal sealed class AgentsCommand(Func<BrokerDirectory> open, NodeCatalogue ca
         }
 
         return all ? 0 : Unavailable;
+    }
+
+    // An agent renamed on this machine keeps its older name at a broker until it attaches (SPEC.md §4.1.1), so its new name is
+    // looked up here and the checkout found by its identifier. A name a broker has means that agent, as it always did.
+    private List<Agent> Found(IReadOnlyList<Agent> agents, string name)
+    {
+        List<Agent> Holding(AgentIdentity identity) =>
+            [.. agents.Where(a => a.In.Any(i => i.Row.Identity == identity && i.Row.Name.Machine == NodeCatalogue.Machine))];
+
+        if (Checkout.Known && Holding(Checkout) is { Count: > 0 } known)
+        {
+            return known;
+        }
+
+        var called = agents.Where(a => a.IsCalled(name)).ToList();
+        var role = AgentName.TryCreate(name, out var whole) ? whole.Machine == NodeCatalogue.Machine ? whole.Role : string.Empty : name;
+
+        return called.Count == 0 && catalogue.TryResolve(role, project: null, out var renamed, out _) ? Holding(renamed) : called;
     }
 
     private async Task<int> ListAsync(
@@ -516,7 +537,8 @@ internal sealed class AgentsCommand(Func<BrokerDirectory> open, NodeCatalogue ca
     private static string HowTo(SetupHold hold)
     {
         var (steps, command) = SetupHolds.Steps(hold);
-        var first = SetupHolds.Mends(hold.Kind) ? $"On {hold.Machine}, run:" : $"{hold.Why} {steps[0]}";
+        var renamed = SetupHolds.Renamed(hold);
+        var first = SetupHolds.Mends(hold.Kind) ? renamed.Length > 0 ? $"On {hold.Machine}, run this. {renamed}" : $"On {hold.Machine}, run:" : $"{hold.Why} {steps[0]}";
 
         return command is null ? first : $"{first}{Environment.NewLine}    {command}";
     }

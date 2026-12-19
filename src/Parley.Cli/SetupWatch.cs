@@ -263,11 +263,13 @@ internal sealed class SetupWatch(
         }
 
         var inNoProject = false;
+        string? called = null;
 
         // Where the registry has it now, when that can be read: the person may have just said it moved.
         if (NodeCatalogue.TryReadFrom(registry, out var catalogue, out _))
         {
             inNoProject = catalogue.ProjectsOf(identity).Count == 0;
+            called = catalogue.NameOf(identity);
             folder = catalogue.WorkspaceFor(identity) is { Length: > 0 } moved ? moved : folder;
         }
 
@@ -289,8 +291,8 @@ internal sealed class SetupWatch(
 
         // Two agents in one folder: its tools would take the other's name, and this one's messages would wait unread.
         return new(
-            setup.Wrong is { } wrong ? SetupProblem.Create(wrong, setup.Path, setup.Detail)
-                : setup.Identity != identity ? SetupProblem.Create(SetupProblemKind.OtherFolder, setup.Path)
+            setup.Wrong is { } wrong ? SetupProblem.Create(wrong, setup.Path, setup.Detail, calledThere: called)
+                : setup.Identity != identity ? SetupProblem.Create(SetupProblemKind.OtherFolder, setup.Path, calledThere: called)
                 : null,
             inNoProject);
     }

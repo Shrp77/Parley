@@ -952,7 +952,7 @@ public sealed class BrokerClient(Wire.Operators.OperatorsClient operators) : IPa
             _ => null,
         };
 
-        return kind is { } known ? SetupProblem.Create(known, row!.Path, row.Detail, Read(row.SinceUtc)) : null;
+        return kind is { } known ? SetupProblem.Create(known, row!.Path, row.Detail, Read(row.SinceUtc), row.CalledThere) : null;
     }
 
     private static string Render(DateTimeOffset? instant) =>

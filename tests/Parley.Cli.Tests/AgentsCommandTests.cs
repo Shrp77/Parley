@@ -31,6 +31,8 @@ public sealed class AgentsCommandTests : IDisposable
 
     private NodeCatalogue _catalogue = NodeCatalogue.Empty;
 
+    private AgentIdentity _checkout;
+
     private TimeSpan _settling = AgentsCommand.Settling;
 
     private string _stores = string.Empty;
@@ -47,7 +49,7 @@ public sealed class AgentsCommandTests : IDisposable
             _catalogue,
             _output,
             _error,
-            _settling).RunAsync(
+            _settling) { Checkout = _checkout }.RunAsync(
                 [.. arguments.Where(a => a != AgentsCommand.Everyone)],
                 arguments.Contains(AgentsCommand.Everyone),
                 agent,
@@ -87,6 +89,37 @@ public sealed class AgentsCommandTests : IDisposable
         Assert.Contains(lines, l => l.StartsWith("billing@devbox  its setup is out of date  5 ", StringComparison.Ordinal));
         Assert.Contains("billing@devbox: its setup is out of date, so it can’t collect its messages. On devbox, run:", lines);
         Assert.Contains("    parley repair billing", lines);
+    }
+
+    [Fact]
+    public async Task One_renamed_on_this_machine_is_repaired_and_started_by_the_name_it_has_here()
+    {
+        var row = Alpha.Add($"billing@{NodeCatalogue.Machine}", running: false, identity: One);
+        row.TurnsReported = true;
+        row.SetupProblem = new Wire.SetupProblem { Kind = Wire.SetupProblemKind.OldFormat, Path = "C:/src/billing/.mcp.json", CalledThere = "invoicing" };
+
+        Assert.Equal(0, await RunAsync());
+        Assert.Contains("    parley repair invoicing", _output.ToString().Split(Environment.NewLine));
+        Assert.Contains($"On {NodeCatalogue.Machine}, run this. billing is now called invoicing there.", _output.ToString(), StringComparison.Ordinal);
+
+        await IncludeAsync("""{ "alpha": {} }""", "invoicing");
+        row.SetupProblem = null;
+
+        Assert.Equal(0, await RunAsync("start", $"invoicing@{NodeCatalogue.Machine}"));
+        Assert.Single(Alpha.Asked);
+    }
+
+    [Fact]
+    public async Task After_a_repair_the_checkout_repaired_is_started_and_not_another_of_its_name()
+    {
+        _ = Alpha.Add($"billing@{NodeCatalogue.Machine}", running: false, identity: Two);
+        _ = Beta.Add($"orders@{NodeCatalogue.Machine}", running: false, identity: One);
+        _checkout = AgentIdentity.Read(One);
+
+        Assert.Equal(0, await RunAsync("start", $"billing@{NodeCatalogue.Machine}"));
+
+        Assert.Empty(Alpha.Asked);
+        Assert.Single(Beta.Asked);
     }
 
     [Fact]
@@ -445,14 +478,14 @@ public sealed class AgentsCommandTests : IDisposable
         Assert.Contains(refusal, error, StringComparison.Ordinal);
     }
 
-    private async Task IncludeAsync(string projects)
+    private async Task IncludeAsync(string projects, string name = "orders")
     {
         var folder = Directory.CreateTempSubdirectory("parley-agents-").FullName;
 
         try
         {
             var path = Path.Combine(folder, NodeCatalogue.DefaultFileName);
-            var agent = $$"""{ "name": "orders", "command": "x", "workspace": {{System.Text.Json.JsonSerializer.Serialize(folder)}}, "projects": {{projects}} }""";
+            var agent = $$"""{ "name": "{{name}}", "command": "x", "workspace": {{System.Text.Json.JsonSerializer.Serialize(folder)}}, "projects": {{projects}} }""";
 
             await File.WriteAllTextAsync(path, $$"""{ "agents": { "{{One}}": {{agent}} } }""", TestContext.Current.CancellationToken);
             _catalogue = NodeCatalogue.ReadFrom(path);
