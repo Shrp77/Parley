@@ -134,12 +134,30 @@ public sealed record CheckoutSetup
             : new(SetupProblemKind.OtherFolder, folder, identity, file);
     }
 
+    // ERROR_LOCK_VIOLATION: it opens, and a program has locked what is in it.
+    private const int LockedInPart = unchecked((int)0x80070021);
+
     /// <summary>Whether a file that could not be read is one another program keeps to itself: "fix it, or delete it" is then wrong.</summary>
     private static bool InUse(string file)
     {
         var (status, stream) = LocalOpen.File(file, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, followLink: true);
-        stream?.Dispose();
 
-        return status == LocalOpenStatus.Busy;
+        using var opened = stream;
+
+        if (opened is null)
+        {
+            return status == LocalOpenStatus.Busy;
+        }
+
+        try
+        {
+            _ = opened.ReadByte();
+
+            return false;
+        }
+        catch (IOException part) when (part.HResult == LockedInPart)
+        {
+            return true;
+        }
     }
 }

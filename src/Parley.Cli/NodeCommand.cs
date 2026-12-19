@@ -773,12 +773,9 @@ public static class NodeCommand
         // **The registry as it is now, for all of this start**, as a restart reads it (EndWhenIdleAsync). The loop's copy is
         // refreshed only when the names it announces change, so an agent whose folder was just put right was still looked for,
         // or started, in the old one.
-        if (catalogueFile is not null && NodeCatalogue.TryReadFrom(catalogueFile, out var afresh, out _))
-        {
-            catalogue = afresh;
-        }
-
-        var asker = new Asker(agent, project, catalogue, output, reporter, cancellationToken, catalogueFile);
+        var asker = await new Asker(agent, project, catalogue, output, reporter, cancellationToken, catalogueFile)
+            .AfreshAsync(SetupsOf(residents)).ConfigureAwait(false);
+        catalogue = asker.Catalogue;
 
         // **Looking and starting are one act.** `TryGetValue` followed later by an assignment is a
         // check-then-act, and this table is shared across every project one process hosts — so two
@@ -1677,7 +1674,8 @@ public static class NodeCommand
             && residents.TryGetValue(identity, out var working)
             && working.IsAlive
             && !EndingsAsked.TryGetValue(working, out _)
-            && await WrongAsync(identity, asker.Afresh(), residents, mayRetire: false, running: true).ConfigureAwait(false) is { } wrong)
+            && await WrongAsync(identity, await asker.AfreshAsync(SetupsOf(residents)).ConfigureAwait(false), residents, mayRetire: false, running: true)
+                .ConfigureAwait(false) is { } wrong)
         {
             await output.WriteLineAsync(
                 $"  {agent.Value}: not restarted, and left running: {Inert.Line(SetupHolds.Reason(wrong.Kind))}.").ConfigureAwait(false);
@@ -1762,9 +1760,12 @@ public static class NodeCommand
         string? CatalogueFile)
     {
         /// <summary>The same, with the registry read again where it can be.</summary>
+        /// <param name="setups">What reads it, giving up on one another program holds: the loop this is asked in would wait with it.</param>
         /// <returns>The asker.</returns>
-        public Asker Afresh() =>
-            CatalogueFile is not null && NodeCatalogue.TryReadFrom(CatalogueFile, out var afresh, out _) ? this with { Catalogue = afresh } : this;
+        public async Task<Asker> AfreshAsync(SetupWatch setups) =>
+            CatalogueFile is not null && await setups.RegistryAsync(CatalogueFile).ConfigureAwait(false) is { } afresh
+                ? this with { Catalogue = afresh }
+                : this;
 
         /// <summary>Whether that node may still start a checkout, by the registry as it is now, and never by an older copy.</summary>
         /// <param name="identity">The checkout.</param>
@@ -2034,7 +2035,9 @@ public static class NodeCommand
         }
 
         // As a person's restart (ReplaceWhenIdleAsync): tried again in its turn, once its setup is right.
-        if (await WrongAsync(identity, asker.Afresh(), residents, mayRetire: false, running: true).ConfigureAwait(false) is not null)
+        var afresh = await asker.AfreshAsync(SetupsOf(residents)).ConfigureAwait(false);
+
+        if (await WrongAsync(identity, afresh, residents, mayRetire: false, running: true).ConfigureAwait(false) is not null)
         {
             return TryOutcome.Later;
         }
@@ -2291,7 +2294,7 @@ public static class NodeCommand
             // **A restart reads the registry entry afresh** (SPEC.md §10.2 `restart`): the person restarts an agent to pick
             // up a change, and the loop's copy is refreshed only when the names it announces change, so a new command or
             // folder would otherwise be missed. A file that cannot be read now keeps the loop's copy.
-            if (catalogueFile is not null && NodeCatalogue.TryReadFrom(catalogueFile, out var afresh, out _))
+            if (catalogueFile is not null && await SetupsOf(residents).RegistryAsync(catalogueFile).ConfigureAwait(false) is { } afresh)
             {
                 catalogue = afresh;
             }

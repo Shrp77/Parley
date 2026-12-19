@@ -165,50 +165,69 @@ internal sealed class SetupWatch(
         await tell(identity, new SetupStanding(problem, sequence, Starting: false)).ConfigureAwait(false);
     }
 
+    /// <summary>Reads the registry, for no longer than <see cref="Patience"/>.</summary>
+    /// <param name="registry">Where this machine's Agents registry is.</param>
+    /// <returns>What it holds now, or null when it cannot be read or another program is holding it.</returns>
+    public Task<NodeCatalogue?> RegistryAsync(string registry) => BoundedAsync(
+        registry,
+        isHeld => !isHeld(registry) && NodeCatalogue.TryReadFrom(registry, out var catalogue, out _) ? catalogue : null,
+        _ => null);
+
     /// <summary>Reads a checkout, for no longer than <see cref="Patience"/>.</summary>
+    private Task<Reading> ReadAsync(AgentIdentity identity, string registry, string folder) => BoundedAsync(
+        registry, isHeld => Read(identity, registry, folder, isHeld), HeldOpen);
+
+    /// <summary>Makes a reading of files, for no longer than <see cref="Patience"/>.</summary>
+    /// <param name="first">The first file it opens.</param>
+    /// <param name="read">The reading, which asks of each file before it opens it whether that is held, and stops there when it is.</param>
+    /// <param name="held">What is answered when a file is given up on.</param>
     /// <remarks>A program that holds a file open can make the next open of it wait until it lets go, and an agent can do that with
     /// its own. Waited for here, it would keep every other agent's setup from being read. A file given up on is not opened again
     /// while that open still waits, so it costs one thread and not one at every look.</remarks>
-    private async Task<Reading> ReadAsync(AgentIdentity identity, string registry, string folder)
+    private async Task<T> BoundedAsync<T>(string first, Func<Func<string, bool>, T> read, Func<string, T> held)
     {
         // Which file is being opened now, for when that one is given up on.
-        var at = registry;
+        var at = first;
+        var givenUp = false;
 
-        Reading? Open(string file)
+        bool IsHeld(string file)
         {
             lock (_lock)
             {
-                if (_stuck.TryGetValue(file, out var waiting))
+                // Given up on, it goes no further: waiting next for an agent's file, it would keep the one before it, which may be
+                // the registry, held for every agent.
+                if (givenUp || (_stuck.TryGetValue(file, out var waiting) && !waiting.IsCompleted))
                 {
-                    if (!waiting.IsCompleted)
-                    {
-                        return HeldOpen(file);
-                    }
-
-                    _ = _stuck.Remove(file);
+                    return true;
                 }
 
+                _ = _stuck.Remove(file);
                 at = file;
 
-                return null;
+                return false;
             }
         }
 
-        // On a thread of its own: one that waits for a pool thread would be taken for one that waits for a file.
-        var read = Task.Factory.StartNew(
-            () => Read(identity, registry, folder, Open), CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+        // On a thread of its own: one that waits for a pool thread would be taken for one that waits for a file. What follows is
+        // not run there: Windows takes back what a thread still waits for when it ends.
+        var reading = Task.Factory.StartNew(
+            () => read(IsHeld),
+            CancellationToken.None,
+            TaskCreationOptions.LongRunning | TaskCreationOptions.RunContinuationsAsynchronously,
+            TaskScheduler.Default);
 
         try
         {
-            return await read.WaitAsync(Patience).ConfigureAwait(false);
+            return await reading.WaitAsync(Patience).ConfigureAwait(false);
         }
         catch (TimeoutException)
         {
             lock (_lock)
             {
-                _stuck[at] = read;
+                givenUp = true;
+                _stuck[at] = reading;
 
-                return HeldOpen(at);
+                return held(at);
             }
         }
     }
@@ -220,12 +239,12 @@ internal sealed class SetupWatch(
     /// <param name="identity">The checkout.</param>
     /// <param name="registry">Where this machine's Agents registry is.</param>
     /// <param name="folder">Its folder, as the registry last gave it.</param>
-    /// <param name="open">Told each file before it is opened, and gives the answer for one that is still being waited for.</param>
-    private static Reading Read(AgentIdentity identity, string registry, string folder, Func<string, Reading?> open)
+    /// <param name="isHeld">Asked of each file before it is opened.</param>
+    private static Reading Read(AgentIdentity identity, string registry, string folder, Func<string, bool> isHeld)
     {
-        if (open(registry) is { } registryHeld)
+        if (isHeld(registry))
         {
-            return registryHeld;
+            return HeldOpen(registry);
         }
 
         var inNoProject = false;
@@ -237,15 +256,18 @@ internal sealed class SetupWatch(
             folder = catalogue.WorkspaceFor(identity) is { Length: > 0 } moved ? moved : folder;
         }
 
+        // Named before anything of the agent's is touched, its folder included: a folder that never answers must not be taken for
+        // the registry, which every agent's reading needs.
+        var file = Path.Combine(folder, LaunchConfiguration.FileName);
+
+        if (isHeld(file))
+        {
+            return HeldOpen(file) with { InNoProject = inNoProject };
+        }
+
         if (LocalOpen.Folder(folder) != LocalOpenStatus.Opened)
         {
             return new(SetupProblem.Create(SetupProblemKind.FolderMissing, folder), inNoProject);
-        }
-
-        // Looking for the file opens it already, so it is named before that.
-        if (open(Path.Combine(folder, LaunchConfiguration.FileName)) is { } fileHeld)
-        {
-            return fileHeld with { InNoProject = inNoProject };
         }
 
         var setup = CheckoutSetup.Read(folder, registry);

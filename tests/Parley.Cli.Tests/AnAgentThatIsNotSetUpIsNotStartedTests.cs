@@ -491,6 +491,91 @@ public sealed class AnAgentThatIsNotSetUpIsNotStartedTests : IDisposable
             Assert.Equal((SetupProblemKind.FileHeld, file), (setup.Wrong, setup.Path));
             Assert.True(AdapterRefuses());
         }
+
+        if (OperatingSystem.IsWindows())
+        {
+            using var locking = new FileStream(File_, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite);
+            locking.Lock(0, locking.Length);
+            Assert.Equal(SetupProblemKind.FileHeld, CheckoutSetup.Read(Checkout, Registry).Wrong);
+        }
+    }
+
+    [Fact]
+    public async Task A_start_says_the_registry_is_held_and_does_not_wait_for_it()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "an open that waits for another program's lock is Windows'");
+        Enrol();
+        await File.WriteAllTextAsync(File_, Right, Ct);
+        var catalogue = NodeCatalogue.ReadFrom(Registry);
+        var residents = Nobody();
+
+        using (Holding(Registry))
+        {
+            var said = await StartAsync(residents, catalogue, null).WaitAsync(TimeSpan.FromSeconds(10), Ct);
+            Assert.Contains("not started: its setup is held open by another program", said, StringComparison.Ordinal);
+            Assert.Empty(residents);
+        }
+    }
+
+    [Fact]
+    public async Task A_restart_says_the_registry_is_held_and_does_not_wait_for_it()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "an open that waits for another program's lock is Windows'");
+        Enrol();
+        await File.WriteAllTextAsync(File_, Right, Ct);
+        var catalogue = NodeCatalogue.ReadFrom(Registry);
+        var residents = Nobody();
+        _ = await StartAsync(residents, catalogue, null);
+        var working = Assert.Single(residents).Value;
+
+        try
+        {
+            using (Holding(Registry))
+            {
+                var said = new StringWriter();
+                await NodeCommand.StopAsync(
+                    new Wire.StopAgent { Agent = Billing.Value, Identity = _identity.ToString(), Restart = true, Because = "asked" },
+                    catalogue, "alpha", residents, said, Ct, null, Registry).WaitAsync(TimeSpan.FromSeconds(10), Ct);
+                Assert.Contains("not restarted, and left running: its setup is held open", said.ToString(), StringComparison.Ordinal);
+            }
+
+            Assert.True(working.IsAlive);
+        }
+        finally
+        {
+            foreach (var resident in residents.Values)
+            {
+                await resident.DisposeAsync();
+            }
+        }
+    }
+
+    [Fact]
+    public async Task A_registry_let_go_is_read_for_every_agent_though_one_still_holds_its_own_file()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "an open that waits for another program's lock is Windows'");
+        Enrol();
+        await File.WriteAllTextAsync(File_, Right, Ct);
+        var watch = new SetupWatch(TimeProvider.System, (_, _) => Task.CompletedTask, () => false);
+
+        using var own = Holding(File_);
+
+        using (Holding(Registry))
+        {
+            Assert.Equal(Registry, (await watch.LookAsync(_identity, Registry, Checkout, Ct)).Standing.Problem?.Path);
+        }
+
+        // Another agent, with a folder of its own and nothing held. The reading given up on ended with the registry's open.
+        var other = Directory.CreateDirectory(Path.Combine(_root, "orders")).FullName;
+        SetupProblem? problem = null;
+
+        for (var tries = 0; tries < 20 && problem?.Kind != SetupProblemKind.FileMissing; tries++)
+        {
+            await Task.Delay(50, Ct);
+            problem = (await watch.LookAsync(AgentIdentity.Mint(), Registry, other, Ct)).Standing.Problem;
+        }
+
+        Assert.Equal(SetupProblemKind.FileMissing, problem?.Kind);
     }
 
     [Fact]
