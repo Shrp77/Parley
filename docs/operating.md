@@ -682,6 +682,8 @@ connection; on another machine, run `parley up` there.
 finds its folder deleted, on the disk that holds your home folder, while the folder above it is still there
 and in use, it starts nothing and the broker retires the agent; the node's output says so. Put the repository
 back, reinstate the agent, and start it: work that was already waiting does not start it by itself then.
+A repository on any other disk is never retired this way, because another disk can
+answer at the same path; nor is one that is merely unreachable (an unmounted drive, a link to a disk that is off).
 
 **If you moved the repository**, do this in order:
 
@@ -693,12 +695,13 @@ back, reinstate the agent, and start it: work that was already waiting does not 
 3. Run `parley enroll .` in the folder where the repository is now.
 4. Unfreeze the agent, if it is frozen. If it was retired in any project, reinstate it there too, and then start it.
 
-A Mac or Linux lets you move the folder while the agent is open in it, and then you need only step 3. A session left open in the
+A Mac or Linux lets you move the folder while the agent is open in it, and then step 3 is enough. A session left open in the
 old folder leaves the agent's projects by itself within a minute, and only then is the agent let in from its new folder. An agent
-Parley started finishes what it is doing first, background work included, and is then started again in the new folder. A session you open there before
-that is let in once the old one has gone, within about a minute. If the agent is running for another project
-when you reinstate it, wait a minute before you start it. A repository on any other disk is never retired this way, because another disk can
-answer at the same path; nor is one that is merely unreachable (an unmounted drive, a link to a disk that is off).
+Parley started finishes what it is doing first, background work included, and is then started again in the new folder.
+One that keeps something running for good, such as a server, is not, until you restart it (`parley agents restart <agent>`),
+which ends what it was running. A session you open in the new folder meanwhile
+is let in once the old one has gone, within about a minute. If the agent is running for another project
+when you reinstate it, wait a minute before you start it.
 
 **Destructive actions all work this way:** a description, keeping offered first, and a deliberate
 act such as typing a name. Destroying a conversation works the same way, with the conversation's

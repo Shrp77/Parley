@@ -4280,7 +4280,7 @@ Five things end a resident agent, and nothing else may:
    freeze, a retirement or a purge also clears the reason the broker holds (§11.6). A turn that fails while the stop waits
    for it may report the reason again, so a surface says a reason only for an agent that is running and not frozen: only
    such an agent is tried again, and one that is not is offered its Start.
-5. **It can do no work where it is, and a new process can**: its repository was moved and enrolled from the new folder
+5. **It was started in the wrong folder or without Parley's tools, and a new process would not be**: its repository was moved and enrolled from the new folder
    (§4.1.2), or it was started without Parley's tools and its setup has been put right since (§11.6). The node waits for its
    turn. It replaces a moved one as soon as it sees the move, whether or not anything is waiting for it, because its session
    keeps one in the new folder out, and one started without Parley's tools at the next start or turn asked for. A moved agent still at work is waited for as long as a freeze
