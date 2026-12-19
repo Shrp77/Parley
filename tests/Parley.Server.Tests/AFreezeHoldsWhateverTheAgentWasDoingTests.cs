@@ -129,6 +129,30 @@ public sealed class AFreezeHoldsWhateverTheAgentWasDoingTests
         Assert.Equal(freeze, command.Stop.Freeze);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task One_somebody_opened_in_its_new_folder_still_has_its_old_process_stopped(bool freeze)
+    {
+        // The session is the person's and stays; the node's process is another, and would be replaced by one beside that session.
+        await using var broker = await LoopbackBroker.StartAsync(Ct);
+        await using var node = await JoinedNodeClient.JoinAsync(broker, Here, ["orders"], Ct, reportsTurns: true);
+
+        await using (await LaunchedAsync(broker, node, "t-1"))
+        {
+        }
+
+        await broker.WaitUntilDetachedAsync(Orders, Patience);
+        await using var opened = await AttachedClient.AttachAsync(broker, Orders, cancellationToken: Ct);
+
+        Assert.Equal(StopOutcome.OpenOutside, broker.Runtime.RequestStop(Parley.Core.AgentName.Create(Orders), restart: false, "asked", freeze));
+
+        var command = await node.WaitForCommandAsync(Patience);
+
+        Assert.Equal(Wire.NodeCommand.CommandOneofCase.Stop, command.CommandCase);
+        Assert.Equal(freeze, command.Stop.Freeze);
+    }
+
     [Fact]
     public async Task An_agent_somebody_opened_in_an_editor_while_frozen_is_not_stopped()
     {

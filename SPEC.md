@@ -541,7 +541,7 @@ have in another folder leaves every project within a minute, and its tools say t
 again if the registry names its folder again. A process a node started in the old folder is such a session: the node
 gives it no more turns once the registry names another folder, and at the next start or turn asked for replaces it, once
 it is idle, with one in the new folder (§11.1). A person's stop or freeze asked before then reaches the node though no session is
-attached, is done instead, and leaves nothing running.
+attached, or only one somebody opened in the new folder, is done instead, and leaves nothing running that a node started.
 
 **A bad setup starts the adapter anyway.** An old `.mcp.json`, one that cannot be read, a `parley` entry that sets any
 `PARLEY_` setting but `PARLEY_RESPONDER` (which says only which model answers, §11.3), a registry that cannot be read,

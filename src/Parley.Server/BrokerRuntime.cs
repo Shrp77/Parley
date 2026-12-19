@@ -1933,8 +1933,9 @@ public sealed class BrokerRuntime : IAsyncDisposable
         }
 
         // Nothing is wrong and the node is not starting it: a start asked for here was undone by a stop asked through another
-        // project, so none is coming and the next work asks again. One attached was asked for a turn, not a start.
-        if (problem is null && before is null && !starting && SessionsFor(agent) == 0)
+        // project, so none is coming and the next work asks again. One its node has attached was asked for a turn, not a start.
+        if (problem is null && before is null && !starting
+            && !(_attached.TryGetValue(agent.Value, out var sessions) && sessions.Any(static session => session.StartedByParley)))
         {
             _ = _pending.TryRemove(agent.Value, out _);
 
@@ -2962,6 +2963,9 @@ public sealed class BrokerRuntime : IAsyncDisposable
         // Only an agent its node holds for its runner is retried by the node, so only such an agent can be between two processes.
         var retried = !restart && _problems.TryGetValue(agent, out var held) && held.Problem is not null;
 
+        // Or one launched whose session has let go because its repository was moved (§4.1.2).
+        var launched = !restart && _launches.ContainsKey(agent);
+
         if (!_attached.TryGetValue(agent.Value, out var sessions) || sessions.IsEmpty)
         {
             // Nothing runs it, so nothing is left to try: the reason goes now.
@@ -2974,33 +2978,16 @@ public sealed class BrokerRuntime : IAsyncDisposable
             // after the person said stop. Told anyway, the node's retry gives way to it (security pass on 3b742d64). Answered
             // not running, unless a turn is under way: what was running has gone, and the node says in its log what it did.
             //
-            // So is a process whose session has let go because its repository was moved (§4.1.2): its node holds it still, and may
+            // So is a process whose session has let go because its repository was moved: its node holds it still, and may
             // be waiting for its turn to end to start the agent where it is now, after the person said stop or froze it.
-            var launched = !restart && _launches.ContainsKey(agent);
-
-            if ((retried || launched) && _nodes.TryGetValue(agent.Machine, out var between) && between.ReportsTurns)
-            {
-                bool told;
-
-                lock (_claimAndNote)
-                {
-                    ForgetWakes(agent);
-                    told = between.RequestStop(agent, IdentityOf(agent), restart: false, because, freeze);
-                }
-
-                if (told
-                    && launched
-                    && TurnRunningSince(agent) is not null)
-                {
-                    return StopOutcome.Sent;
-                }
-            }
-
-            return StopOutcome.NotRunning;
+            return TellWhatIsNotAttached() && launched && TurnRunningSince(agent) is not null ? StopOutcome.Sent : StopOutcome.NotRunning;
         }
 
         if (sessions.All(session => !session.StartedByParley))
         {
+            // The person may have opened it in its new folder while that process finishes its turn in the old one.
+            _ = TellWhatIsNotAttached();
+
             return StopOutcome.OpenOutside;
         }
 
@@ -3039,6 +3026,21 @@ public sealed class BrokerRuntime : IAsyncDisposable
         }
 
         return StopOutcome.Sent;
+
+        bool TellWhatIsNotAttached()
+        {
+            if (!(retried || launched) || !_nodes.TryGetValue(agent.Machine, out var holder) || !holder.ReportsTurns)
+            {
+                return false;
+            }
+
+            lock (_claimAndNote)
+            {
+                ForgetWakes(agent);
+
+                return holder.RequestStop(agent, IdentityOf(agent), restart: false, because, freeze);
+            }
+        }
     }
 
     /// <summary>
