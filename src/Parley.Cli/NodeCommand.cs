@@ -872,9 +872,12 @@ public static class NodeCommand
                     return;
                 }
 
-                // **A start asked after a stop or a freeze that still waits is made once the process has gone.** Given to it as a
-                // turn, it would come after the waiter's and find the process ended.
-                if (existing.IsAlive && EndingsAsked.TryGetValue(existing, out var stopping) && !stopping.Latest.Restarts)
+                // **A start asked after a stop or a freeze that still waits is made once the process has gone**, and so is one
+                // asked while the process waits to be replaced for another start. Given to it as a turn, it would come after the
+                // waiter's and find the process ended.
+                if (existing.IsAlive
+                    && EndingsAsked.TryGetValue(existing, out var stopping)
+                    && (!stopping.Latest.Restarts || stopping.Latest.IsForAStart))
                 {
                     stopping.Starts.Add(asker);
 
@@ -1828,10 +1831,11 @@ public static class NodeCommand
             .GroupBy(start => start.Project, StringComparer.Ordinal)
             .Select(static asked => asked.Last()))
         {
-            var sequence = BackgroundSnapshot.NextSequence();
-            var problem = SetupsOf(residents).Standing(identity)?.Problem;
+            // A reason held goes under the number it was read at, so a later reading that finds it put right still counts.
+            var standing = SetupsOf(residents).Standing(identity)
+                ?? new SetupStanding(null, BackgroundSnapshot.NextSequence(), Starting: false);
 
-            await start.Reporter!.SetupAsync(start.Agent, identity, new SetupStanding(problem, sequence, Starting: false)).ConfigureAwait(false);
+            await start.Reporter!.SetupAsync(start.Agent, identity, standing).ConfigureAwait(false);
         }
     }
 
@@ -1912,6 +1916,9 @@ public static class NodeCommand
     {
         /// <summary>Gets whether an agent at work past its turn's time is waited for, however long it works: nobody asked for a freeze or a move to end one that is stuck.</summary>
         public bool LetsFinish => ReferenceEquals(this, Freeze) || ReferenceEquals(this, Moved);
+
+        /// <summary>Gets whether this replaces the process because somebody asked for a start: whoever asked it wants that start, and a person's stop undoes it.</summary>
+        public bool IsForAStart => ReferenceEquals(this, SetUp) || ReferenceEquals(this, Moved);
 
         /// <summary>A person's restart.</summary>
         public static readonly Ending Restart = new(
@@ -2264,7 +2271,7 @@ public static class NodeCommand
         public List<Asker> Starts { get; } = [];
 
         /// <summary>Everybody whose start is still to be made.</summary>
-        public IReadOnlyList<Asker> Wanting() => ReferenceEquals(Latest, Ending.Moved) ? [.. Starts, Asker] : [.. Starts];
+        public IReadOnlyList<Asker> Wanting() => Latest.IsForAStart ? [.. Starts, Asker] : [.. Starts];
 
         /// <summary>Gets the last of <see cref="Starts"/> whose node loop still runs, or null when there is none.</summary>
         public Asker? LiveStart => Starts.LastOrDefault(static start => !start.Token.IsCancellationRequested);
@@ -2302,7 +2309,7 @@ public static class NodeCommand
             var keepsTheStop = ReferenceEquals(ending, Ending.Freeze)
                 && !ReferenceEquals(earlier, Ending.Freeze)
                 && !ReferenceEquals(earlier, Ending.Retry)
-                && !ReferenceEquals(earlier, Ending.Moved);
+                && !earlier.IsForAStart;
 
             // A start asked before a person's stop or freeze is undone by it. One asked twice is wanted by both, and a restart
             // makes it too, so it is kept for when the restart's own node loop ends first.
@@ -2310,7 +2317,7 @@ public static class NodeCommand
             {
                 asked.Starts.Clear();
             }
-            else if (ReferenceEquals(earlier, Ending.Moved))
+            else if (earlier.IsForAStart)
             {
                 asked.Starts.Add(asked.Asker);
             }
@@ -2568,8 +2575,8 @@ public static class NodeCommand
     /// <para>
     /// <b>Taken with no token</b>, since the one the waiter had is the one that has just been cancelled, and under the gate
     /// <see cref="Supersede"/> writes under, so an ending asked meanwhile is either read here or finds no waiter and starts
-    /// its own. A waiter is handed on only while its resident is still the one in the table and the latest asker's loop is
-    /// still running; anything else ends it, as a stopping node always did.
+    /// its own. A waiter is handed on only while its resident is still the one in the table and a loop still runs that asked
+    /// the latest ending, or a start since; anything else ends it, as a stopping node always did.
     /// </para>
     /// <para>
     /// <b>The node's own retry is the exception:</b> nobody asked for it, so it goes on for whichever project still starts

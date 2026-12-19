@@ -203,6 +203,51 @@ public sealed class TheLastEndingAskedIsTheOneDoneTests : IDisposable
         }
     }
 
+    // Started without Parley, the process waits to be replaced for the first start asked since its setup was put right; the
+    // second start waits with it.
+    [Fact]
+    public async Task Every_project_is_told_that_a_stop_undid_the_start_of_an_agent_that_was_started_without_Parley()
+    {
+        var (catalogue, identity, _) = Catalogued("docs");
+        var residents = new ConcurrentDictionary<AgentIdentity, ResidentAgent>();
+        var start = new Wire.StartAgent { Agent = Agent, Identity = identity.ToString(), Because = "asked" };
+        var stop = new Wire.StopAgent { Agent = Agent, Identity = identity.ToString(), Because = "asked" };
+        var launch = Path.Combine(_workspace, LaunchConfiguration.FileName);
+        var setUp = await File.ReadAllTextAsync(launch, Ct);
+        var said = new Said();
+        var (toBeta, toGamma) = (new SetupsSaid(), new SetupsSaid());
+
+        using var channel = GrpcChannel.ForAddress("http://127.0.0.1:1");
+        var beta = new TurnReporter(new Wire.Nodes.NodesClient(channel.Intercept(toBeta)), "alpha", TextWriter.Null);
+        var gamma = new TurnReporter(new Wire.Nodes.NodesClient(channel.Intercept(toGamma)), "alpha", TextWriter.Null);
+
+        try
+        {
+            await File.WriteAllTextAsync(launch, $$"""{ "{{LaunchConfiguration.IdentityMember}}": "{{identity}}" }""", Ct);
+            await NodeCommand.StartAsync(start, catalogue, "alpha", residents, said.Writer, Ct);
+            Assert.True(residents.TryGetValue(identity, out var old), said.Text);
+            await UntilAsync(() => old.IsAtWork);
+
+            await File.WriteAllTextAsync(launch, setUp, Ct);
+            await NodeCommand.StartAsync(start, catalogue, "beta", residents, said.Writer, Ct, beta);
+            await NodeCommand.StartAsync(start, catalogue, "gamma", residents, said.Writer, Ct, gamma);
+            Assert.Empty(toBeta.Setups);
+
+            await NodeCommand.StopAsync(stop, catalogue, "alpha", residents, said.Writer, Ct);
+
+            Assert.False(Assert.Single(toBeta.Setups).Starting);
+            Assert.False(Assert.Single(toGamma.Setups).Starting);
+
+            await said.UntilAsync("stopped once its turn was over");
+            await Task.Delay(1000, Ct);
+            Assert.True(residents.IsEmpty, $"something was started after the person's word. The node said: {said.Text}");
+        }
+        finally
+        {
+            await DisposeAllAsync(residents);
+        }
+    }
+
     // The process has been told to end and takes seconds over it, which is when the start is asked.
     [Theory]
     [InlineData(true, false)]
