@@ -170,24 +170,25 @@ public sealed class TheLastEndingAskedIsTheOneDoneTests : IDisposable
         var registry = await MoveAsync(identity);
         var (toAlpha, toBeta) = (new SetupsSaid(), new SetupsSaid());
 
+        // A reporter for each command, as a node loop makes them.
         using var channel = GrpcChannel.ForAddress("http://127.0.0.1:1");
-        var alpha = new TurnReporter(new Wire.Nodes.NodesClient(channel.Intercept(toAlpha)), "alpha", TextWriter.Null);
-        var beta = new TurnReporter(new Wire.Nodes.NodesClient(channel.Intercept(toBeta)), "alpha", TextWriter.Null);
+        TurnReporter Alpha() => new(new Wire.Nodes.NodesClient(channel.Intercept(toAlpha)), "alpha", TextWriter.Null);
+        TurnReporter Beta() => new(new Wire.Nodes.NodesClient(channel.Intercept(toBeta)), "alpha", TextWriter.Null);
 
         try
         {
             if (stoppedBefore)
             {
-                await NodeCommand.StopAsync(stop, catalogue, "alpha", residents, said.Writer, Ct, alpha, registry);
+                await NodeCommand.StopAsync(stop, catalogue, "alpha", residents, said.Writer, Ct, Alpha(), registry);
             }
 
-            await NodeCommand.StartAsync(
-                new Wire.StartAgent { Agent = Agent, Identity = identity.ToString(), Because = "asked" },
-                catalogue, "alpha", residents, said.Writer, Ct, beta, registry);
+            var start = new Wire.StartAgent { Agent = Agent, Identity = identity.ToString(), Because = "asked" };
+            await NodeCommand.StartAsync(start, catalogue, "alpha", residents, said.Writer, Ct, Alpha(), registry);
+            await NodeCommand.StartAsync(start, catalogue, "beta", residents, said.Writer, Ct, Beta(), registry);
 
             Assert.DoesNotContain(toBeta.Setups, setup => !setup.Starting);
 
-            await NodeCommand.StopAsync(stop, catalogue, "alpha", residents, said.Writer, Ct, alpha, registry);
+            await NodeCommand.StopAsync(stop, catalogue, "alpha", residents, said.Writer, Ct, Alpha(), registry);
 
             var told = toBeta.Setups.Last();
             Assert.False(told.Starting);
@@ -195,6 +196,64 @@ public sealed class TheLastEndingAskedIsTheOneDoneTests : IDisposable
             Assert.DoesNotContain(toAlpha.Setups, setup => !setup.Starting);
 
             _ = await turn;
+        }
+        finally
+        {
+            await DisposeAllAsync(residents);
+        }
+    }
+
+    // The process has been told to end and takes seconds over it, which is when the start is asked.
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    public async Task A_start_asked_while_the_process_is_exiting_is_made_or_its_project_is_told_that_a_stop_undid_it(
+        bool stoppedAgain, bool theFirstNodeStops)
+    {
+        var (catalogue, identity, residents, old, turn, said) = await HoldingATurnAsync(seconds: 1, exits: 4);
+        var stop = new Wire.StopAgent { Agent = Agent, Identity = identity.ToString(), Because = "asked" };
+
+        // Moved, the replacement would do for a start whose first asker's loop ended.
+        var registry = theFirstNodeStops ? null : await MoveAsync(identity);
+        var toBeta = new SetupsSaid();
+
+        using var channel = GrpcChannel.ForAddress("http://127.0.0.1:1");
+        var beta = new TurnReporter(new Wire.Nodes.NodesClient(channel.Intercept(toBeta)), "alpha", TextWriter.Null);
+
+        try
+        {
+            using var first = new CancellationTokenSource();
+            await NodeCommand.StopAsync(stop, catalogue, "alpha", residents, said.Writer, first.Token, catalogueFile: registry);
+            _ = await turn;
+            await UntilAsync(() => old.IsStopping);
+
+            await NodeCommand.StartAsync(
+                new Wire.StartAgent { Agent = Agent, Identity = identity.ToString(), Because = "asked" },
+                catalogue, "beta", residents, said.Writer, Ct, beta, registry);
+            Assert.True(old.IsAlive, "the process had gone before the start was asked, so this shows nothing");
+
+            if (theFirstNodeStops)
+            {
+                await first.CancelAsync();
+            }
+
+            if (stoppedAgain)
+            {
+                await NodeCommand.StopAsync(stop, catalogue, "alpha", residents, said.Writer, Ct, catalogueFile: registry);
+
+                Assert.False(Assert.Single(toBeta.Setups).Starting);
+                await said.UntilAsync("stopped once its turn was over");
+                await Task.Delay(1000, Ct);
+                Assert.True(residents.IsEmpty, $"something was started after the person's word. The node said: {said.Text}");
+            }
+            else
+            {
+                await UntilAsync(() => residents.TryGetValue(identity, out var now) && !ReferenceEquals(now, old));
+                Assert.True(residents.TryGetValue(identity, out var replacement), said.Text);
+                Assert.NotSame(old, replacement);
+                Assert.Equal(theFirstNodeStops ? _workspace : Path.Combine(_workspace, "moved"), replacement.Workspace);
+            }
         }
         finally
         {
@@ -553,9 +612,9 @@ public sealed class TheLastEndingAskedIsTheOneDoneTests : IDisposable
 
     // Starts the agent and begins a turn, returning once the turn is under way.
     private async Task<(NodeCatalogue Catalogue, AgentIdentity Identity, ConcurrentDictionary<AgentIdentity, ResidentAgent> Residents, ResidentAgent Old, Task<TurnOutcome> Turn, Said Said)>
-        HoldingATurnAsync(int seconds = 3, TimeSpan? patience = null)
+        HoldingATurnAsync(int seconds = 3, TimeSpan? patience = null, int exits = 0)
     {
-        var (catalogue, identity, command) = Catalogued("docs", seconds);
+        var (catalogue, identity, command) = Catalogued("docs", seconds, exits);
         var residents = new ConcurrentDictionary<AgentIdentity, ResidentAgent>();
         var old = ResidentAgent.Start(
             AgentName.Create(Agent), InvocationCommand.Parse(command), _workspace, TimeProvider.System);
@@ -694,7 +753,7 @@ public sealed class TheLastEndingAskedIsTheOneDoneTests : IDisposable
         }
     }
 
-    private (NodeCatalogue Catalogue, AgentIdentity Identity, string Command) Catalogued(string role, int seconds = 3)
+    private (NodeCatalogue Catalogue, AgentIdentity Identity, string Command) Catalogued(string role, int seconds = 3, int exits = 0)
     {
         var stub = Path.Combine(_workspace, "stub.ps1");
 
@@ -706,6 +765,7 @@ public sealed class TheLastEndingAskedIsTheOneDoneTests : IDisposable
             $"  Start-Sleep -Seconds {seconds}",
             "  [Console]::Out.WriteLine('{\"type\":\"result\",\"subtype\":\"success\",\"is_error\":false,\"result\":\"ok\",\"num_turns\":1,\"total_cost_usd\":0,\"session_id\":\"s\",\"permission_denials\":[]}'); [Console]::Out.Flush()",
             "}",
+            $"Start-Sleep -Seconds {exits}",
         ]);
 
         var command = "pwsh -NoProfile -NonInteractive -File \"" + stub + "\" --input-format stream-json";

@@ -827,7 +827,8 @@ message TurnReport {
     // because it cannot, and once when it first answers or answers again (section 11.6).
     RunnerStanding runner = 6;
     // Whether the agent's checkout is set up, by the rule its own adapter takes its name by (sections 4.1.2 and 11.6). Said to
-    // every project that starts the agent: each time it is asked to start, and whenever what the node reads changes.
+    // every project that starts the agent: each time it is asked to start, and whenever what the node reads changes; and to a project
+    // whose start a stop undid.
     SetupStanding setup = 7;
   }
 }

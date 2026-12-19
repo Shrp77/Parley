@@ -4609,8 +4609,8 @@ agent it reads the agent's folder as the adapter would, by the same rule:
   process is left running, and the person who asked is told why. One asked while a stop waits for the turn takes the stop's place as
   ever (§11.1): that process ends, and the reason is said then.
 - **The node reads it again every ten seconds**, and says so when it is right. The broker then starts the agent if it owes work and is not
-  frozen. A wake the reason stopped is owed no longer and is not counted as coming, and neither is one for an agent the node says is set up and
-  is not being started (§11.1). A node that leaves while a reason stands is
+  frozen. A wake the reason stopped is owed no longer and is not counted as coming, nor is a start the node says it is
+  not making, its report saying that the agent is set up and is not being started (§11.1). A node that leaves while a reason stands is
   asked again at its next join to start that agent, if it owes work: the setup may have been put right with no broker to hear it.
 - **Every project whose node starts the checkout is told**, numbered as background work is, so a late report changes nothing. The
   report carries the repository's identifier, so an agent renamed on its machine and not attached since is found by the name the

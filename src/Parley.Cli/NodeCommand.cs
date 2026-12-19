@@ -827,6 +827,12 @@ public static class NodeCommand
                     // (EndWhenIdleAsync), under this same gate, so the two cannot miss each other.
                     existing.StartAskedWhileStopping = true;
 
+                    // Kept with who asked it, whose broker is told if a person's stop then undoes it (TellStartsUndoneAsync).
+                    if (EndingsAsked.TryGetValue(existing, out var ended))
+                    {
+                        ended.Starts.Add(asker);
+                    }
+
                     await output.WriteLineAsync(
                         $"  {agent.Value}: asked for while it is being stopped, so it is started again once it has gone.")
                         .ConfigureAwait(false);
@@ -1811,23 +1817,21 @@ public static class NodeCommand
     /// <param name="residents">The agents running here.</param>
     /// <remarks>
     /// Each of their brokers takes a start it asked for as coming, and asks for no other meanwhile, so new work there would wait
-    /// though a stopped agent is started by the next work for it (SPEC.md §10.2 <c>stop</c>).
+    /// though a stopped agent is started by the next work for it (SPEC.md §10.2 <c>stop</c>). Told apart by project, since a node
+    /// loop makes a reporter for each command. The setup told is the one every project last heard: nothing is read for this.
     /// </remarks>
     private static async Task TellStartsUndoneAsync(
         AgentIdentity identity, IReadOnlyList<Asker> undone, Asker stopper, ConcurrentDictionary<AgentIdentity, ResidentAgent> residents)
     {
-        foreach (var start in undone.Where(start => start.Reporter is not null && !ReferenceEquals(start.Reporter, stopper.Reporter))
-            .DistinctBy(start => start.Reporter))
+        foreach (var start in undone
+            .Where(start => start.Reporter is not null && !string.Equals(start.Project, stopper.Project, StringComparison.Ordinal))
+            .GroupBy(start => start.Project, StringComparer.Ordinal)
+            .Select(static asked => asked.Last()))
         {
-            var standing = new SetupStanding(null, BackgroundSnapshot.NextSequence(), Starting: false);
+            var sequence = BackgroundSnapshot.NextSequence();
+            var problem = SetupsOf(residents).Standing(identity)?.Problem;
 
-            if (start.CatalogueFile is { } registry
-                && (await start.AfreshAsync(SetupsOf(residents)).ConfigureAwait(false)).Catalogue.WorkspaceFor(identity) is { Length: > 0 } folder)
-            {
-                (standing, _) = await SetupsOf(residents).LookAsync(identity, registry, folder, CancellationToken.None).ConfigureAwait(false);
-            }
-
-            await start.Reporter!.SetupAsync(start.Agent, identity, standing with { Starting = false }).ConfigureAwait(false);
+            await start.Reporter!.SetupAsync(start.Agent, identity, new SetupStanding(problem, sequence, Starting: false)).ConfigureAwait(false);
         }
     }
 
@@ -2611,7 +2615,12 @@ public static class NodeCommand
                 && waiting.Asker.Token.IsCancellationRequested
                 && waiting.LiveStart is { } start)
             {
-                if (waiting.Latest.Restarts
+                if (resident.IsStopping)
+                {
+                    // Its process is going or gone, so the ending is done and the start made after it, in the name of who asked it.
+                    waiting.Asker = start;
+                }
+                else if (waiting.Latest.Restarts
                     || await MovedFromAsync(resident, identity, start.CatalogueFile, residents).ConfigureAwait(false))
                 {
                     waiting.Latest = waiting.Latest.Restarts ? waiting.Latest : Ending.Moved;

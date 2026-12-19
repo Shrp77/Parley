@@ -680,10 +680,20 @@ connection; on another machine, run `parley up` there.
 **An agent whose repository is gone is retired for you.** When a node is asked to start an agent and
 finds its folder deleted, on the disk that holds your home folder, while the folder above it is still there
 and in use, it starts nothing and the broker retires the agent; the node's output says so. Put the repository
-back, reinstate the agent, and start it: work that was already waiting does not start it by itself then. If you moved
-the repository, first close any session still open in the old folder, and delete that folder if it is still there and nothing
-you need is left in it: while it exists, Parley takes the new one for a copy. Then run `parley enroll .` in the folder where
-the repository is now. A session left open in the old folder leaves the agent's projects by itself within a minute, and only then is the agent let in from its new folder; one
+back, reinstate the agent, and start it: work that was already waiting does not start it by itself then.
+
+**If you moved the repository**, do this in order:
+
+1. Freeze the agent (`parley agents freeze <agent>`, or **Freeze** on its page), unless it is already retired, and wait until
+   `parley agents` no longer says it is stopping. Nothing starts it again while you work. Close any session of it you opened
+   yourself. Windows will not let you move or delete a folder while the agent or a session is open in it.
+2. If the old folder is still there, move out anything you need and delete it. While it exists, Parley takes the new folder for a
+   copy and refuses it.
+3. Run `parley enroll .` in the folder where the repository is now.
+4. Unfreeze the agent. If it was retired, reinstate it and start it instead.
+
+A Mac or Linux lets you move the folder while the agent is open in it, and then you need only step 3. A session left open in the
+old folder leaves the agent's projects by itself within a minute, and only then is the agent let in from its new folder; one
 Parley started is replaced by a new one there when work arrives. If the agent is running for another project
 when you reinstate it, wait a minute before you start it. A repository on any other disk is never retired this way, because another disk can
 answer at the same path; nor is one that is merely unreachable (an unmounted drive, a link to a disk that is off).
