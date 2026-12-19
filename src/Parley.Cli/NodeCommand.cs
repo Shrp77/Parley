@@ -827,7 +827,7 @@ public static class NodeCommand
 
             // Its new folder is not set up right, so it is not replaced yet and works on where it is: this is a turn for it, as
             // before the move. Dropped, it waited with nothing said, since a running agent shows no such reason.
-            if (wrong is not null && moved && !existing!.IsStopping && !LaunchedWithoutParley.TryGetValue(existing, out _))
+            if (wrong is not null && moved && existing is { IsAlive: true, IsStopping: false } && !LaunchedWithoutParley.TryGetValue(existing, out _))
             {
                 (moved, wrong) = (false, null);
             }
