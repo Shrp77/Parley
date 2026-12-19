@@ -191,6 +191,32 @@ public sealed class TheLastEndingAskedIsTheOneDoneTests : IDisposable
         }
     }
 
+    [Fact]
+    public async Task A_moved_agent_a_second_project_asked_for_is_replaced_though_the_first_ones_node_stops()
+    {
+        var (catalogue, identity, residents, old, turn, said) = await HoldingATurnAsync();
+        var start = new Wire.StartAgent { Agent = Agent, Identity = identity.ToString(), Because = "asked" };
+        var registry = await MoveAsync(identity);
+
+        try
+        {
+            using var first = new CancellationTokenSource();
+            await NodeCommand.StartAsync(start, catalogue, "alpha", residents, said.Writer, first.Token, catalogueFile: registry);
+            await NodeCommand.StartAsync(start, catalogue, "alpha", residents, said.Writer, Ct, catalogueFile: registry);
+            await first.CancelAsync();
+
+            _ = await turn;
+            await UntilAsync(() => residents.TryGetValue(identity, out var now) && !ReferenceEquals(now, old));
+
+            Assert.True(residents.TryGetValue(identity, out var replacement), said.Text);
+            Assert.Equal(Path.Combine(_workspace, "moved"), replacement.Workspace);
+        }
+        finally
+        {
+            await DisposeAllAsync(residents);
+        }
+    }
+
     // Has the registry name another folder for the agent, set up as enrolment leaves one, and returns the registry's path.
     private async Task<string> MoveAsync(AgentIdentity identity)
     {

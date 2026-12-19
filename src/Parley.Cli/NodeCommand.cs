@@ -841,8 +841,11 @@ public static class NodeCommand
                 {
                     if (EndingsAsked.TryGetValue(existing, out var pending))
                     {
-                        // The node's own retry can be given up, and the start would go with it, so it gives way to this.
-                        var replaces = ReferenceEquals(pending.Latest, Ending.Retry) ? Supersede(pending, Ending.Moved, asker) : string.Empty;
+                        // The node's own retry can be given up, and the start would go with it, so it gives way to this. Asked
+                        // again, the move is done for this asker, whose loop may outlive the first one's (HandedOnAsync).
+                        var replaces = ReferenceEquals(pending.Latest, Ending.Retry) || ReferenceEquals(pending.Latest, Ending.Moved)
+                            ? Supersede(pending, Ending.Moved, asker)
+                            : string.Empty;
 
                         if (replaces is not null)
                         {
