@@ -384,7 +384,7 @@ public sealed class AnAgentThatIsNotSetUpIsNotStartedTests : IDisposable
             Assert.Equal(moved, replacement.Workspace);
             Assert.True(replacement.IsAlive);
             Assert.False(old.IsAlive);
-            Assert.Single(await File.ReadAllLinesAsync(Evidence, Ct));
+            Assert.Single(await LaunchesAsync());
         }
         finally
         {
@@ -392,6 +392,27 @@ public sealed class AnAgentThatIsNotSetUpIsNotStartedTests : IDisposable
             {
                 await resident.DisposeAsync();
             }
+        }
+    }
+
+    // The new process writes its line after the node has it, and holds the file while it does.
+    private async Task<string[]> LaunchesAsync()
+    {
+        for (var tries = 0; ; tries++)
+        {
+            try
+            {
+                if (await File.ReadAllLinesAsync(Evidence, Ct) is { Length: > 0 } lines)
+                {
+                    return lines;
+                }
+            }
+            catch (IOException) when (tries < 400)
+            {
+            }
+
+            Assert.True(tries < 400, "nothing was launched");
+            await Task.Delay(50, Ct);
         }
     }
 

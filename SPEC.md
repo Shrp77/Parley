@@ -540,7 +540,8 @@ the first name the registry gives it, within a minute and with no restart. A ses
 have in another folder leaves every project within a minute, and its tools say that the agent was moved; it attaches
 again if the registry names its folder again. A process a node started in the old folder is such a session: the node
 gives it no more turns once the registry names another folder, and at the next start or turn asked for replaces it, once
-it is idle, with one in the new folder (§11.1).
+it is idle, with one in the new folder (§11.1). A person's stop or freeze asked before then reaches the node though no session is
+attached, is done instead, and leaves nothing running.
 
 **A bad setup starts the adapter anyway.** An old `.mcp.json`, one that cannot be read, a `parley` entry that sets any
 `PARLEY_` setting but `PARLEY_RESPONDER` (which says only which model answers, §11.3), a registry that cannot be read,
@@ -4234,7 +4235,7 @@ reached no model.) The bound is one wasted turn per new message, the evidence is
 §10.2 already keeps, and an agent that keeps leaving work untouched is flagged to the person running
 the deployment (§6) rather than retried for ever.
 
-Four things end a resident agent, and nothing else may:
+Five things end a resident agent, and nothing else may:
 
 1. **The node stops**, and tells every agent it started to quit.
 2. **The agent's own process ends**, which the node observes directly and does not fight.
@@ -4273,6 +4274,11 @@ Four things end a resident agent, and nothing else may:
    freeze, a retirement or a purge also clears the reason the broker holds (§11.6). A turn that fails while the stop waits
    for it may report the reason again, so a surface says a reason only for an agent that is running and not frozen: only
    such an agent is tried again, and one that is not is offered its Start.
+5. **It can do no work where it is, and a new process can**: its repository was moved and enrolled from the new folder
+   (§4.1.2), or it was started without Parley's tools and its setup has been put right since (§11.6). The node replaces it at
+   the next start or turn asked for, its turn waited for. A moved agent still at work is waited for as long as a freeze
+   waits, past the node's patience too, because nobody asked for it to end. It gives way to a person: a stop, a restart or a
+   freeze asked meanwhile is done instead.
 
 One more act is a person's and is not one of these, because it ends no resident agent: **ending a process a node that is
 gone left running** (§10.2 `kill`). A process outlives the node that started it, and a node that is replaced, as an install

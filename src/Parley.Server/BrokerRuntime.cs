@@ -2595,6 +2595,23 @@ public sealed class BrokerRuntime : IAsyncDisposable
     private static bool Left(AttachedAgent session) =>
         !session.StartedByParley && session.LaunchToken is { Length: > 0 };
 
+    /// <summary>Lets go of every wake asked for an agent so far, which a stop undoes (SPEC.md §11.1).</summary>
+    /// <param name="agent">The agent, whose node holds its process.</param>
+    private void ForgetWakes(AgentName agent)
+    {
+        lock (_claimAndNote)
+        {
+            _ = _turnAsked.TryRemove(agent.Value, out _);
+            _ = _startWanted.TryRemove(agent.Value, out _);
+            _ = _pending.TryRemove(agent.Value, out _);
+
+            // A wake passed over while the process read as left running, before its node took it back, is a turn asked before
+            // the stop too (review, lens 1 run A on 5de89187). Only a session a node holds gets here, so a note still owed to an
+            // agent running only as a left process is not dropped by this.
+            _ = _leftPassedOver.TryRemove(agent.Value, out _);
+        }
+    }
+
     /// <summary>Asks the node on an agent's machine to end a process a node that is gone left running (SPEC.md §11.1).</summary>
     /// <param name="agent">The agent.</param>
     /// <param name="because">Why, for the operator's benefit.</param>
@@ -2922,8 +2939,15 @@ public sealed class BrokerRuntime : IAsyncDisposable
             // Between the two processes of its node's own retry nothing is attached, and the node would start the second
             // after the person said stop. Told anyway, the node's retry gives way to it (security pass on 3b742d64). Still
             // answered not running: what was running has gone, and the node says in its log what it did.
-            if (retried && _nodes.TryGetValue(agent.Machine, out var between) && between.ReportsTurns)
+            //
+            // So is a process whose session has let go because its repository was moved (§4.1.2): its node holds it still, and may
+            // be waiting for its turn to end to start the agent where it is now, after the person said stop or froze it.
+            var launched = !restart && _launches.ContainsKey(agent);
+
+            if ((retried || launched) && _nodes.TryGetValue(agent.Machine, out var between) && between.ReportsTurns)
             {
+                ForgetWakes(agent);
+
                 _ = between.RequestStop(agent, IdentityOf(agent), restart: false, because, freeze);
             }
 
@@ -2940,17 +2964,7 @@ public sealed class BrokerRuntime : IAsyncDisposable
         // its turn after the node has the stop writes its note after this clearing, so that note is still there when the
         // process goes; cleared afterwards, the note of a turn the stop was about to take went with the rest, and the message
         // sat unread while its sender was told the agent was running.
-        lock (_claimAndNote)
-        {
-            _ = _turnAsked.TryRemove(agent.Value, out _);
-            _ = _startWanted.TryRemove(agent.Value, out _);
-            _ = _pending.TryRemove(agent.Value, out _);
-
-            // A wake passed over while the process read as left running, before its node took it back, is a turn asked before
-            // the stop too (review, lens 1 run A on 5de89187). Only a session a node holds gets here, so a note still owed to an
-            // agent running only as a left process is not dropped by this.
-            _ = _leftPassedOver.TryRemove(agent.Value, out _);
-        }
+        ForgetWakes(agent);
 
         if (!_nodes.TryGetValue(agent.Machine, out var node)
             || !node.RequestStop(agent, IdentityOf(agent), restart, because, freeze))

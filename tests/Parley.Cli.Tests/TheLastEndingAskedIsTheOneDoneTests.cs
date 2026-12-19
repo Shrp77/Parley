@@ -124,6 +124,91 @@ public sealed class TheLastEndingAskedIsTheOneDoneTests : IDisposable
         }
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_stop_or_a_freeze_asked_while_a_moved_agent_waits_to_be_replaced_leaves_nothing_running(bool freeze)
+    {
+        var (catalogue, identity, residents, old, turn, said) = await HoldingATurnAsync();
+        var start = new Wire.StartAgent { Agent = Agent, Identity = identity.ToString(), Because = "asked" };
+        var registry = await MoveAsync(identity);
+
+        try
+        {
+            // Twice, as two projects ask: the second finds the replacement waiting.
+            await NodeCommand.StartAsync(start, catalogue, "alpha", residents, said.Writer, Ct, catalogueFile: registry);
+            await NodeCommand.StartAsync(start, catalogue, "alpha", residents, said.Writer, Ct, catalogueFile: registry);
+            await NodeCommand.StopAsync(
+                new Wire.StopAgent { Agent = Agent, Identity = identity.ToString(), Because = "asked", Freeze = freeze },
+                catalogue, "alpha", residents, said.Writer, Ct, catalogueFile: registry);
+
+            _ = await turn;
+            await said.UntilAsync("stopped once its turn was over");
+            await Task.Delay(1000, Ct);
+
+            Assert.False(old.IsAlive);
+            Assert.True(residents.IsEmpty, $"something was started after the person's word. The node said: {said.Text}");
+        }
+        finally
+        {
+            await DisposeAllAsync(residents);
+        }
+    }
+
+    [Fact]
+    public async Task A_moved_agent_still_at_work_past_its_turns_time_is_replaced_only_once_it_is_done()
+    {
+        var (catalogue, identity, residents, old, turn, said) = await HoldingATurnAsync(patience: TimeSpan.FromMilliseconds(500));
+        var registry = await MoveAsync(identity);
+
+        try
+        {
+            await NodeCommand.StartAsync(
+                new Wire.StartAgent { Agent = Agent, Identity = identity.ToString(), Because = "asked" },
+                catalogue, "alpha", residents, said.Writer, Ct, catalogueFile: registry);
+
+            Assert.True((await turn).TimedOut);
+
+            // Told to end, its input is closed at once, though it may still give its result within the grace.
+            await UntilAsync(() =>
+            {
+                var stopping = old.IsStopping;
+                var done = old.ResultsGiven > 0;
+                Assert.True(done || !stopping, "it was told to end while it was at work");
+
+                return done;
+            });
+
+            await UntilAsync(() => residents.TryGetValue(identity, out var now) && !ReferenceEquals(now, old));
+
+            Assert.Equal(1, old.ResultsGiven);
+            Assert.True(residents.TryGetValue(identity, out var replacement), said.Text);
+            Assert.Equal(Path.Combine(_workspace, "moved"), replacement.Workspace);
+        }
+        finally
+        {
+            await DisposeAllAsync(residents);
+        }
+    }
+
+    // Has the registry name another folder for the agent, set up as enrolment leaves one, and returns the registry's path.
+    private async Task<string> MoveAsync(AgentIdentity identity)
+    {
+        var registry = Path.Combine(_workspace, "node.json");
+        var moved = Directory.CreateDirectory(Path.Combine(_workspace, "moved")).FullName;
+
+        await File.WriteAllTextAsync(
+            Path.Combine(moved, LaunchConfiguration.FileName),
+            $$"""{ "mcpServers": { "parley": { "command": "parley-mcp" } }, "{{LaunchConfiguration.IdentityMember}}": "{{identity}}" }""",
+            Ct);
+
+        var entry = System.Text.Json.Nodes.JsonNode.Parse(await File.ReadAllTextAsync(registry, Ct))!;
+        entry["agents"]![identity.ToString()]!["workspace"] = moved;
+        await File.WriteAllTextAsync(registry, entry.ToJsonString(), Ct);
+
+        return registry;
+    }
+
     [Fact]
     public async Task A_later_stop_from_another_project_is_done_when_the_first_askers_node_stops()
     {
