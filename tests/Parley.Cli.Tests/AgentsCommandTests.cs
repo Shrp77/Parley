@@ -101,6 +101,9 @@ public sealed class AgentsCommandTests : IDisposable
 
         Assert.Equal(0, await RunAsync());
         Assert.Contains("    parley repair billing", _output.ToString().Split(Environment.NewLine));
+
+        // Its state is the one where it is active, so the project it is retired in says so itself.
+        Assert.Contains("alpha as shop@devbox (retired), beta", _output.ToString(), StringComparison.Ordinal);
     }
 
     [Fact]

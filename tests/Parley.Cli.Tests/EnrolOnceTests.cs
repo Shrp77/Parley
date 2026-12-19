@@ -133,7 +133,7 @@ public sealed class EnrolOnceTests : IDisposable
         // And says so: told it was in no project, a person would add it to the one it never left.
         Assert.Contains("infra is still in acme.", said, StringComparison.Ordinal);
         Assert.Contains("Parley starts it by itself when work is waiting for it.", said, StringComparison.Ordinal);
-        Assert.Contains("If `parley agents` says it is retired", said, StringComparison.Ordinal);
+        Assert.Contains("If `parley agents` says it is frozen, or retired in any project", said, StringComparison.Ordinal);
         Assert.DoesNotContain("enrolled on this machine and in no project", said, StringComparison.Ordinal);
         Assert.DoesNotContain("write-peers", said, StringComparison.Ordinal);
         Assert.DoesNotContain("--into", said, StringComparison.Ordinal);

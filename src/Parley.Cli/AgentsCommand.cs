@@ -283,7 +283,11 @@ internal sealed class AgentsCommand(Func<BrokerDirectory> open, NodeCatalogue ca
                 agent.Name,
                 StandingOf(agent),
                 owes == 0 && counted ? "-" : owes.ToString(CultureInfo.InvariantCulture) + (counted ? string.Empty : "+?"),
-                string.Join(", ", agent.In.Select(i => i.Project + (i.Row.Name.Value == agent.Name ? string.Empty : $" as {i.Row.Name.Value}")))));
+                string.Join(", ", agent.In.Select(i => i.Project
+                    + (i.Row.Name.Value == agent.Name ? string.Empty : $" as {i.Row.Name.Value}")
+
+                    // Each broker retires its own row, so one can be retired here and at work there: the state says only the second.
+                    + (!agent.Retired && i.Row.Status == AgentStatus.Retired ? " (retired)" : string.Empty)))));
         }
 
         var (name, standing, owing) = (rows.Max(r => r.Name.Length), rows.Max(r => r.Standing.Length), rows.Max(r => r.Owes.Length));

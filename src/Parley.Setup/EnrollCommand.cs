@@ -917,8 +917,8 @@ public static class EnrollCommand
             if (already.Count > 0)
             {
                 await output.WriteLineAsync(
-                    $"If `parley agents` says {(already.Count == 1 ? "it" : "one")} is retired, as it can be after its folder was missing, or frozen, reinstate or "
-                    + "unfreeze it first, in the terminal or the web console.").ConfigureAwait(false);
+                    $"If `parley agents` says {(already.Count == 1 ? "it" : "one")} is frozen, or retired in any project, as it can be after its folder was "
+                    + "missing, unfreeze or reinstate it first, in the terminal or the web console.").ConfigureAwait(false);
             }
 
             var inNone = enrolled.Where(role => !already.ContainsKey(role)).ToList();
@@ -1267,8 +1267,8 @@ public static class EnrollCommand
         // yet include: the files first, the start last.
         var enrolled = new List<string>();
 
-        // Who each of them is, and whether any was given a Peers block to fill in.
-        var identities = new List<(string Role, AgentIdentity Identity)>();
+        // Those of them that were in projects before this run, when it names none; and whether any was given a Peers block.
+        var already = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal);
         var peersWritten = false;
 
         // The registry, written once for every row whose files were written. Also reached when a later row stops the
@@ -1494,7 +1494,14 @@ public static class EnrollCommand
             }
 
             nodeChanged |= !string.Equals(before, listed.ToJsonString(), StringComparison.Ordinal);
-            identities.Add((entry.Agent, plan.Identity));
+            // Enrolled again, such as from the folder it moved to, it keeps the projects it was in. Read by the node's rule, so
+            // one whose entry the node cannot use is not said to be in any.
+            if (project is null && listed[plan.Identity.ToString()] is { } own
+                && NodeCatalogue.ProjectsIn(own.ToJsonString()) is { Count: > 0 } kept)
+            {
+                already[entry.Agent] = kept;
+            }
+
             peersWritten |= wrote.Contains(instructionsPath, StringComparer.Ordinal);
         }
 
@@ -1519,21 +1526,6 @@ public static class EnrollCommand
         nodeHeld?.Dispose();
         nodeLock.Dispose();
         gate?.Dispose();
-
-        // Enrolled again with no project named, such as from the folder it moved to, an agent keeps the projects it was in.
-        // Read as the node reads them, so one in an entry the node cannot use is not said to be in any.
-        var already = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal);
-
-        if (project is null && NodeCatalogue.TryReadFrom(nodePath, out var registry, out _))
-        {
-            foreach (var (role, identity) in identities)
-            {
-                if (registry.ProjectsOf(identity) is { Count: > 0 } kept)
-                {
-                    already[role] = [.. kept.Keys.Order(StringComparer.Ordinal)];
-                }
-            }
-        }
 
         // **Including is not finished until each agent has registered**, and it cannot register itself without
         // running once: §12.3 makes registration the adapter's own act on attach. Last, after the registry: a start

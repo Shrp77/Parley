@@ -1008,7 +1008,8 @@ answers, and with 69 otherwise, so a script can check it.
 
 ```
 parley agents                       every agent in this machine's projects: what it is doing,
-                                    how many exchanges wait on its next word, and its projects
+                                    how many exchanges wait on its next word, and its projects,
+                                    with (retired) beside one it is retired in while active elsewhere
 parley agents start <agent>...      start the agents named
 parley agents stop <agent>...       stop each one once its current turn is over
 parley agents restart <agent>...    stop each one once its turn is over, and start it again
