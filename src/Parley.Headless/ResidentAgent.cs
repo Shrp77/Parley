@@ -69,6 +69,8 @@ public sealed class ResidentAgent : IAsyncDisposable
     private readonly Lock _ownLock = new();
     // The count and the list together, replaced whole, so a reader never sees one without the other.
     private volatile BackgroundSnapshot _background = BackgroundSnapshot.None;
+    // When the count last fell to none, by the clock's timestamp; 0 when it never did.
+    private long _backgroundEnded;
     private volatile bool _answeredOnce;
     private volatile OwnWork? _watch;
     private TaskCompletionSource<RunnerEvent?>? _ownTurn;
@@ -130,6 +132,17 @@ public sealed class ResidentAgent : IAsyncDisposable
 
     /// <summary>How many background tasks the agent last said it has running (SPEC.md §11.6).</summary>
     public int BackgroundTasks => _background.Count;
+
+    /// <summary>Whether the agent has background work, or it ended so lately that the agent may not have taken it up yet.</summary>
+    /// <remarks>
+    /// The runner says its tasks have ended a moment before it begins the turn that takes up what they found. In that moment
+    /// the agent has neither, and reads as idle.
+    /// </remarks>
+    public bool HasBackgroundWork =>
+        BackgroundTasks > 0
+        || (Volatile.Read(ref _backgroundEnded) is not 0 and var ended && _clock.GetElapsedTime(ended) < TakesItUpWithin);
+
+    private static readonly TimeSpan TakesItUpWithin = TimeSpan.FromSeconds(5);
 
     /// <summary>What the agent last said it has running in the background: the count, and each task it could name.</summary>
     public BackgroundSnapshot Background => _background;
@@ -987,6 +1000,12 @@ public sealed class ResidentAgent : IAsyncDisposable
             if (now != _background)
             {
                 now = now with { Sequence = BackgroundSnapshot.NextSequence() };
+
+                if (now.Count == 0)
+                {
+                    Volatile.Write(ref _backgroundEnded, _clock.GetTimestamp());
+                }
+
                 _background = now;
                 Notify(w => w.BackgroundChanged(now));
             }

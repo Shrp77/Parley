@@ -577,8 +577,10 @@ same typed name, because both run one implementation.
 ### Stopping and restarting an agent
 
 Press Enter on a running agent's row in the terminal, or open its page in the web console, and
-choose **Stop** or **Restart**. An agent whose repository you have just moved needs neither: it finishes
-the turn it is on in the old folder, and Parley then starts it in the new one by itself.
+choose **Stop** or **Restart**. An agent whose repository you moved needs neither, once you have run
+`parley enroll .` in its new folder (see "If you moved the repository" below): it finishes the turn it is
+on and any work it left running in the background, and Parley then starts it in the new folder by itself. If it keeps
+something running for good, such as a server, restart it.
 
 - The node lets the current turn finish, for up to 20 minutes. An agent still in the same turn after
   that counts as stuck, and is ended in the middle of it. If messages reached it while it was stuck,
@@ -693,7 +695,7 @@ back, reinstate the agent, and start it: work that was already waiting does not 
 
 A Mac or Linux lets you move the folder while the agent is open in it, and then you need only step 3. A session left open in the
 old folder leaves the agent's projects by itself within a minute, and only then is the agent let in from its new folder. An agent
-Parley started finishes the turn it is on first, and is then started again in the new folder. A session you open there before
+Parley started finishes what it is doing first, background work included, and is then started again in the new folder. A session you open there before
 that is let in once the old one has gone, within about a minute. If the agent is running for another project
 when you reinstate it, wait a minute before you start it. A repository on any other disk is never retired this way, because another disk can
 answer at the same path; nor is one that is merely unreachable (an unmounted drive, a link to a disk that is off).

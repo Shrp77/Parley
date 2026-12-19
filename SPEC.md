@@ -542,8 +542,9 @@ moved; it attaches again if the registry names its folder again.
 
 **A process a node started keeps its session after a move, until its node replaces it.** It may be at work, and a session that
 let go in the middle of a turn could not send the Result it is working on. The node sees within seconds that the registry names
-another folder. It gives the process no new turn and, once it is idle, replaces it with one in the new folder, which is given a
-turn and so takes up what the agent still owes (§11.1). Until then a session in the new folder is refused, as §4.1.1 says, and
+another folder. Once the process is idle, with no background work left (§11.6), and the new folder is set up right, the node replaces
+it with one there, which is given a turn and so takes up what the agent still owes (§11.1). While background work runs it is
+given turns as ever, and work that never ends, such as a server it keeps running, holds the replacement until a person stops or restarts the agent. Until then a session in the new folder is refused, as §4.1.1 says, and
 tries again by itself. A person's stop or freeze asked before then is done instead, and leaves nothing running that a node
 started.
 
@@ -4282,7 +4283,8 @@ Five things end a resident agent, and nothing else may:
    (§4.1.2), or it was started without Parley's tools and its setup has been put right since (§11.6). The node waits for its
    turn. It replaces a moved one as soon as it sees the move, whether or not anything is waiting for it, because its session
    keeps one in the new folder out, and one started without Parley's tools at the next start or turn asked for. A moved agent still at work is waited for as long as a freeze
-   waits, past the node's patience too, because nobody asked for it to end. One started without Parley's tools is waited for no
+   waits, past the node's patience too, because nobody asked for it to end, and so is its background work, with the few
+   seconds in which it begins the turn that takes that work up. One started without Parley's tools is waited for no
    longer than a person's stop waits. Either gives way to a person: a stop, a restart or a freeze asked meanwhile is done instead.
 
 One more act is a person's and is not one of these, because it ends no resident agent: **ending a process a node that is
@@ -4610,7 +4612,7 @@ agent it reads the agent's folder as the adapter would, by the same rule:
 - **Nothing is launched and no turn is spent** while it holds, whoever asked. A file that reads wrong is read once more a moment later
   first, since an editor may be part-way through writing it. A file another program keeps
   from being read is *held open*, not *unreadable*, since nothing in it is known to be wrong, and one that cannot be opened in three seconds counts as held,
-  so one agent's files never keep another's from being read. An attached process is given turns all the same, unless its repository was moved (§4.1.2): it took its
+  so one agent's files never keep another's from being read. An attached process is given turns all the same, unless it is being replaced because its repository was moved (§4.1.2): it took its
   name before the file changed. A restart is not made either, since it would end a process that works for one that cannot: the
   process is left running, and the person who asked is told why. One asked while a stop waits for the turn takes the stop's place as
   ever (§11.1): that process ends, and the reason is said then.

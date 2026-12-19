@@ -512,6 +512,81 @@ public sealed class TheLastEndingAskedIsTheOneDoneTests : IDisposable
             NodeCatalogue.ReadFrom(registry), "alpha", residents, said.Writer, Ct, reporter: null, registry);
     }
 
+    // A turn often ends with work handed to the background, and the agent begins a turn of its own once that is done.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_moved_agent_with_background_work_is_replaced_only_once_that_is_taken_up(bool askedInTheTurnBefore)
+    {
+        const string OneTask = """{"type":"system","subtype":"background_tasks_changed","tasks":[{"id":"b1"}]}""";
+        const string NoTasks = """{"type":"system","subtype":"background_tasks_changed","tasks":[]}""";
+        const string TakenUp = """{"type":"result","subtype":"success","is_error":false,"result":"DONE","num_turns":1,"total_cost_usd":2,"permission_denials":[],"origin":{"kind":"task-notification","producer":"session-task"}}""";
+
+        var (catalogue, identity, _) = Catalogued("docs");
+        var finish = Path.Combine(_workspace, "finish");
+        var command = Parley.Headless.Tests.StubRunner.Scripted(
+            Path.Combine(_workspace, "runner"),
+            [
+                Parley.Headless.Tests.StubRunner.Pause(2), OneTask, Parley.Headless.Tests.StubRunner.Result,
+                Parley.Headless.Tests.StubRunner.Until(finish),
+                NoTasks, Parley.Headless.Tests.StubRunner.Pause(1), Parley.Headless.Tests.StubRunner.Init,
+                Parley.Headless.Tests.StubRunner.Pause(1), TakenUp,
+            ],
+            [Parley.Headless.Tests.StubRunner.Result]);
+        var residents = new ConcurrentDictionary<AgentIdentity, ResidentAgent>();
+        var said = new Said();
+        var old = ResidentAgent.Start(AgentName.Create(Agent), InvocationCommand.Parse(command), _workspace, TimeProvider.System);
+        residents[identity] = old;
+        var registry = await MoveAsync(identity);
+
+        try
+        {
+            var turn = old.TakeTurnAsync("do the work", TimeSpan.FromSeconds(30), () => Task.CompletedTask, Ct);
+
+            if (askedInTheTurnBefore)
+            {
+                await Task.Delay(200, Ct);
+                await LookAsync();
+                await NodeCommand.StartAsync(
+                    new Wire.StartAgent { Agent = Agent, Identity = identity.ToString(), Because = "asked" },
+                    catalogue, "alpha", residents, said.Writer, Ct, catalogueFile: registry);
+            }
+
+            Assert.True((await turn).Succeeded, "its turn was cut short");
+
+            for (var looks = 0; looks < 20; looks++)
+            {
+                await LookAsync();
+                await Task.Delay(100, Ct);
+            }
+
+            Assert.False(old.IsStopping, "it was told to end while its background work ran");
+            await File.WriteAllTextAsync(finish, string.Empty, Ct);
+
+            for (var looks = 0; looks < 200 && residents.TryGetValue(identity, out var now) && ReferenceEquals(now, old); looks++)
+            {
+                await LookAsync();
+                var stopping = old.IsStopping;
+                Assert.True(old.ResultsGiven >= 2 || !stopping, "it was told to end before it took its background work up");
+                await Task.Delay(100, Ct);
+            }
+
+            await UntilAsync(() => residents.TryGetValue(identity, out var now) && !ReferenceEquals(now, old));
+
+            // The turn, the one of its own, and one for whoever asked meanwhile.
+            Assert.Equal(askedInTheTurnBefore ? 3 : 2, old.ResultsGiven);
+            Assert.True(residents.TryGetValue(identity, out var replacement), said.Text);
+            Assert.Equal(Path.Combine(_workspace, "moved"), replacement.Workspace);
+        }
+        finally
+        {
+            await DisposeAllAsync(residents);
+        }
+
+        Task LookAsync() => NodeCommand.ReplaceMovedAsync(
+            NodeCatalogue.ReadFrom(registry), "alpha", residents, said.Writer, Ct, reporter: null, registry);
+    }
+
     [Fact]
     public async Task A_moved_agent_whose_new_folder_is_not_set_up_is_left_running()
     {

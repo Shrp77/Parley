@@ -889,9 +889,16 @@ public static class NodeCommand
                     && EndingsAsked.TryGetValue(existing, out var stopping)
                     && (!stopping.Latest.Restarts || stopping.Latest.IsForAStart))
                 {
-                    stopping.Starts.Add(asker);
+                    lock (stopping)
+                    {
+                        // Given up this moment, for an agent left at work: the start is then a turn for it, below.
+                        if (!stopping.GivenUp)
+                        {
+                            stopping.Starts.Add(asker);
 
-                    return;
+                            return;
+                        }
+                    }
                 }
 
                 if (existing.IsAlive)
@@ -1500,7 +1507,7 @@ public static class NodeCommand
                     continue;
                 }
 
-                EndingsAsked.Add(resident, new EndingAsked(Ending.Moved, asker));
+                EndingsAsked.Add(resident, new EndingAsked(Ending.Moved, asker) { ByTheNode = true });
             }
             finally
             {
@@ -1514,13 +1521,16 @@ public static class NodeCommand
             resident.IsAlive && !resident.IsStopping && !EndingsAsked.TryGetValue(resident, out _);
     }
 
-    /// <summary>Whether the registry has an agent in another folder than the one its process was started in.</summary>
+    /// <summary>Whether a process is to be replaced because the registry has its agent in another folder than its own.</summary>
     /// <param name="resident">The process.</param>
     /// <param name="identity">Which agent.</param>
     /// <param name="registry">The registry's file, or null when this node reads none.</param>
     /// <param name="residents">The agents running here.</param>
-    /// <returns>True when it was moved; false when the registry names no folder for it, or cannot be read now.</returns>
+    /// <returns>True when it was moved and has no background work; false when the registry names no folder for it, or cannot
+    /// be read now.</returns>
     /// <remarks>
+    /// One with background work goes on as it was, turns included, until that work is done: ending it would throw away work
+    /// nobody asked to end (SPEC.md §11.1).
     /// By the file as it is now and never by the loop's copy, which can still name the folder an agent was moved from and
     /// would end a healthy process in the new one.
     /// </remarks>
@@ -1530,6 +1540,7 @@ public static class NodeCommand
         string? registry,
         ConcurrentDictionary<AgentIdentity, ResidentAgent> residents) =>
         registry is not null
+        && !resident.HasBackgroundWork
         && await SetupsOf(residents).RegistryAsync(registry).ConfigureAwait(false) is { } now
         && now.WorkspaceFor(identity) is { Length: > 0 } folder
         && !LocalFolder.Same(folder, resident.Workspace);
@@ -2343,6 +2354,9 @@ public static class NodeCommand
         /// <summary>Gets or sets whether its waiter gave it up, so an ending asked now needs a waiter of its own.</summary>
         public bool GivenUp { get; set; }
 
+        /// <summary>Gets whether the node asked the first ending by itself, so that nobody waits for the start it makes.</summary>
+        public bool ByTheNode { get; init; }
+
         /// <summary>Gets or sets the ending the waiter does.</summary>
         public Ending Latest { get; set; } = latest;
 
@@ -2432,19 +2446,26 @@ public static class NodeCommand
         Func<bool>? stillWanted = null)
     {
         var givenUp = false;
+        Asker? owedATurn = null;
 
         try
         {
             // A person's stop or restart asked while a freeze or a move waits takes its place (Supersede), and waits no further.
             _ = await resident.ShutdownWhenIdleAsync(
                 ShutdownGrace,
-                () => !(givenUp = stillWanted?.Invoke() == false),
+                () => !(givenUp = stillWanted?.Invoke() == false || StillAtWork()),
                 asker.Token,
                 () => (EndingsAsked.TryGetValue(resident, out var latest) ? latest.Latest : ending).LetsFinish)
                 .ConfigureAwait(false);
 
             if (givenUp)
             {
+                // Whoever asked for it meanwhile is given a turn by the process that stays. The node looks again by itself.
+                if (owedATurn is not null)
+                {
+                    DispatchTurn(resident, identity, residents, owedATurn);
+                }
+
                 return;
             }
 
@@ -2638,6 +2659,32 @@ public static class NodeCommand
         finally
         {
             _ = Residency.Release();
+        }
+
+        // The turn a moved agent was waited for can leave work in the background, which is waited for too (MovedFromAsync).
+        // Asked while the turn is held, so under the ending's own lock only, as a retry's StillWanted is.
+        bool StillAtWork()
+        {
+            if (!resident.IsAlive || !resident.HasBackgroundWork || !EndingsAsked.TryGetValue(resident, out var waiting))
+            {
+                return false;
+            }
+
+            lock (waiting)
+            {
+                if (!ReferenceEquals(waiting.Latest, Ending.Moved))
+                {
+                    return false;
+                }
+
+                waiting.GivenUp = true;
+                _ = EndingsAsked.Remove(resident);
+
+                var nobodyAsked = waiting.ByTheNode && waiting.Starts.Count == 0;
+                owedATurn = nobodyAsked || waiting.Asker.Token.IsCancellationRequested ? waiting.LiveStart : waiting.Asker;
+
+                return true;
+            }
         }
     }
 

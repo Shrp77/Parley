@@ -986,7 +986,8 @@ public sealed class BrokerRuntime : IAsyncDisposable
             //
             // The identifier settles it when the row holds the same one: that is the repository itself, in a folder it was
             // moved to. The machine's Agents registry names one folder per identifier, and an adapter in any other attaches
-            // nothing, or lets go within a look when the registry changes under it, so a copy does not come this far.
+            // nothing, or lets go within a look when the registry changes under it, so a copy does not come this far. One a node
+            // started stays until the node replaces it (§4.1.2).
             if (registration.Workspace is { Length: > 0 } here
                 && await agents.WorkspaceOfAsync(registration.Name, cancellationToken)
                     .ConfigureAwait(false) is { Length: > 0 } held
@@ -1112,7 +1113,7 @@ public sealed class BrokerRuntime : IAsyncDisposable
         {
             throw new InvalidOperationException(
                 $"'{registration.Name.Value}' is still attached from another folder, so it cannot attach from '{here}' yet. " +
-                "Close the session in the folder this agent is no longer in.");
+                "If you opened that session, close it. If Parley started it, it is replaced by itself once its work is done");
         }
 
         _ = await agents.MoveAsync(registration.Name, here, cancellationToken).ConfigureAwait(false);

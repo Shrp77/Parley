@@ -2673,7 +2673,7 @@ internal sealed partial class Shell : Window
                 entries.Add((StopThisTitle + name.Value, () => StopSelected(restart: false)));
             }
 
-            // Its node holds it in a turn with no session attached, and may start it again after (SPEC.md §4.1.2).
+            // Its node holds it in a turn with no session attached, and may start it again after (SPEC.md §10.2).
             else if (Agents.SelectedStanding is { FinishingUnattached: true, Retired: false } finishing
                 && !Standing.IsFrozen(finishing.Standing))
             {
