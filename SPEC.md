@@ -5220,7 +5220,7 @@ row and honours it at the one place it asks a node to start an agent or give it 
 it. A restart starts an agent again, so `restart` is refused for a frozen
 agent. It is the person's alone, per agent. It ends the process once the
 turn is over, never mid-turn, however long that takes (§11.1), and closes, moves and answers nothing: the work stays open and waits. An agent that was already being
-started when it was frozen is stopped the same way when it attaches. The freeze belongs to the agent's row: a rename (§4.1.1) carries
+started when it was frozen is stopped the same way: at once when its node has said it launched it, and otherwise when it attaches (§10.2). The freeze belongs to the agent's row: a rename (§4.1.1) carries
 it to the new name, and a purge ends it with the row, so a name registered again later is not frozen. This is a recorded reduction in the rule above, decided by the owner on
 2026-11-20, narrow because it is a person's act on one agent and never a policy.
 
