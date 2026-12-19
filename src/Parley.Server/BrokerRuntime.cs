@@ -2606,7 +2606,7 @@ public sealed class BrokerRuntime : IAsyncDisposable
             _ = _pending.TryRemove(agent.Value, out _);
 
             // A wake passed over while the process read as left running, before its node took it back, is a turn asked before
-            // the stop too (review, lens 1 run A on 5de89187). Only a session a node holds gets here, so a note still owed to an
+            // the stop too (review, lens 1 run A on 5de89187). Only a process a node holds gets here, so a note still owed to an
             // agent running only as a left process is not dropped by this.
             _ = _leftPassedOver.TryRemove(agent.Value, out _);
         }
@@ -2937,8 +2937,8 @@ public sealed class BrokerRuntime : IAsyncDisposable
             }
 
             // Between the two processes of its node's own retry nothing is attached, and the node would start the second
-            // after the person said stop. Told anyway, the node's retry gives way to it (security pass on 3b742d64). Still
-            // answered not running: what was running has gone, and the node says in its log what it did.
+            // after the person said stop. Told anyway, the node's retry gives way to it (security pass on 3b742d64). Answered
+            // not running, unless a turn is under way: what was running has gone, and the node says in its log what it did.
             //
             // So is a process whose session has let go because its repository was moved (§4.1.2): its node holds it still, and may
             // be waiting for its turn to end to start the agent where it is now, after the person said stop or froze it.
@@ -2948,7 +2948,12 @@ public sealed class BrokerRuntime : IAsyncDisposable
             {
                 ForgetWakes(agent);
 
-                _ = between.RequestStop(agent, IdentityOf(agent), restart: false, because, freeze);
+                if (between.RequestStop(agent, IdentityOf(agent), restart: false, because, freeze)
+                    && launched
+                    && TurnRunningSince(agent) is not null)
+                {
+                    return StopOutcome.Sent;
+                }
             }
 
             return StopOutcome.NotRunning;

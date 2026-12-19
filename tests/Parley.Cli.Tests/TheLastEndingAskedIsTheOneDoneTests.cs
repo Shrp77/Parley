@@ -217,6 +217,119 @@ public sealed class TheLastEndingAskedIsTheOneDoneTests : IDisposable
         }
     }
 
+    // The new process is started in the name of a project that asked for it, and given its turn by that project's loop.
+    [Fact]
+    public async Task A_moved_agent_two_projects_asked_for_gets_its_turn_though_the_second_ones_node_stops()
+    {
+        var (catalogue, identity, residents, old, turn, said) = await HoldingATurnAsync();
+        var start = new Wire.StartAgent { Agent = Agent, Identity = identity.ToString(), Because = "asked" };
+        var registry = await MoveAsync(identity);
+
+        try
+        {
+            using var second = new CancellationTokenSource();
+            await NodeCommand.StartAsync(start, catalogue, "alpha", residents, said.Writer, Ct, catalogueFile: registry);
+            await NodeCommand.StartAsync(start, catalogue, "alpha", residents, said.Writer, second.Token, catalogueFile: registry);
+            await second.CancelAsync();
+
+            _ = await turn;
+            await UntilAsync(() => residents.TryGetValue(identity, out var now) && !ReferenceEquals(now, old) && now.ResultsGiven > 0);
+
+            Assert.True(residents.TryGetValue(identity, out var replacement), said.Text);
+            Assert.Equal(1, replacement.ResultsGiven);
+        }
+        finally
+        {
+            await DisposeAllAsync(residents);
+        }
+    }
+
+    // A start is asked after one project's stop, whose node loop then ends and takes that stop with it.
+    [Theory]
+    [InlineData(null)]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_start_kept_past_a_dropped_stop_is_made_unless_a_person_stops_or_freezes_the_agent_again(bool? freeze)
+    {
+        var (catalogue, identity, residents, old, turn, said) = await HoldingATurnAsync();
+        var start = new Wire.StartAgent { Agent = Agent, Identity = identity.ToString(), Because = "asked" };
+        var stop = new Wire.StopAgent { Agent = Agent, Identity = identity.ToString(), Because = "asked" };
+        var registry = await MoveAsync(identity);
+
+        try
+        {
+            using var first = new CancellationTokenSource();
+            await NodeCommand.StopAsync(stop, catalogue, "alpha", residents, said.Writer, first.Token, catalogueFile: registry);
+            await NodeCommand.StartAsync(start, catalogue, "alpha", residents, said.Writer, Ct, catalogueFile: registry);
+            await first.CancelAsync();
+
+            if (freeze is { } again)
+            {
+                // Once the ended loop's stop has been dropped, or just before: the person's word is the last either way.
+                await Task.Delay(500, Ct);
+                stop.Freeze = again;
+                await NodeCommand.StopAsync(stop, catalogue, "alpha", residents, said.Writer, Ct, catalogueFile: registry);
+            }
+
+            _ = await turn;
+
+            if (freeze is null)
+            {
+                await UntilAsync(() => residents.TryGetValue(identity, out var now) && !ReferenceEquals(now, old));
+                Assert.True(residents.TryGetValue(identity, out var replacement), said.Text);
+                Assert.Equal(Path.Combine(_workspace, "moved"), replacement.Workspace);
+            }
+            else
+            {
+                await said.UntilAsync("stopped once its turn was over");
+                await Task.Delay(1000, Ct);
+                Assert.True(residents.IsEmpty, $"something was started after the person's word. The node said: {said.Text}");
+            }
+        }
+        finally
+        {
+            await DisposeAllAsync(residents);
+        }
+    }
+
+    // Review, round 8 lens 1 on 15010070: the start became a turn queued on the process that was about to end, and was lost.
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public async Task A_start_asked_after_a_stop_or_a_freeze_that_still_waits_is_made(bool freeze, bool theStopIsDropped)
+    {
+        var (catalogue, identity, residents, old, turn, said) = await HoldingATurnAsync();
+
+        try
+        {
+            using var first = new CancellationTokenSource();
+            await NodeCommand.StopAsync(
+                new Wire.StopAgent { Agent = Agent, Because = "asked", Freeze = freeze }, catalogue, "alpha", residents, said.Writer, first.Token);
+            await NodeCommand.StartAsync(
+                new Wire.StartAgent { Agent = Agent, Because = "asked" }, catalogue, "alpha", residents, said.Writer, Ct);
+
+            if (theStopIsDropped)
+            {
+                await first.CancelAsync();
+            }
+
+            _ = await turn;
+
+            var results = theStopIsDropped ? 2 : 1;
+            await UntilAsync(() => residents.TryGetValue(identity, out var now)
+                && ReferenceEquals(now, old) == theStopIsDropped && now.ResultsGiven >= results);
+
+            Assert.True(residents.TryGetValue(identity, out var running), said.Text);
+            Assert.Equal(theStopIsDropped, ReferenceEquals(running, old));
+            Assert.Equal(results, running.ResultsGiven);
+        }
+        finally
+        {
+            await DisposeAllAsync(residents);
+        }
+    }
+
     // Has the registry name another folder for the agent, set up as enrolment leaves one, and returns the registry's path.
     private async Task<string> MoveAsync(AgentIdentity identity)
     {

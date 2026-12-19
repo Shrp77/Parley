@@ -836,7 +836,7 @@ public static class NodeCommand
 
                 // **Its repository was moved, so it is replaced by one in the new folder once it is idle.** Given the turn, its
                 // tools would answer only that the agent was moved, at every wake, and nothing would ever start where the
-                // agent is now. An ending asked already is left to do it, told that a start is wanted.
+                // agent is now. An ending asked already is left to do it, and keeps who wants the start.
                 if (existing.IsAlive && moved)
                 {
                     if (EndingsAsked.TryGetValue(existing, out var pending))
@@ -849,7 +849,10 @@ public static class NodeCommand
 
                         if (replaces is not null)
                         {
-                            existing.StartAskedWhileStopping = !pending.Latest.Restarts;
+                            if (!ReferenceEquals(pending.Latest, Ending.Moved))
+                            {
+                                pending.Starts.Add(asker);
+                            }
 
                             return;
                         }
@@ -859,6 +862,15 @@ public static class NodeCommand
 
                     EndingsAsked.Add(existing, new EndingAsked(Ending.Moved, asker));
                     _ = Observed(EndWhenIdleAsync(identity, existing, Ending.Moved, asker, residents));
+
+                    return;
+                }
+
+                // **A start asked after a stop or a freeze that still waits is made once the process has gone.** Given to it as a
+                // turn, it would come after the waiter's and find the process ended.
+                if (existing.IsAlive && EndingsAsked.TryGetValue(existing, out var stopping) && !stopping.Latest.Restarts)
+                {
+                    stopping.Starts.Add(asker);
 
                     return;
                 }
@@ -2205,6 +2217,15 @@ public static class NodeCommand
 
         /// <summary>Gets or sets who asked the ending the waiter does, in whose name it is done.</summary>
         public Asker Asker { get; set; } = asker;
+
+        /// <summary>Gets who else has asked for a start since <see cref="Latest"/> was asked.</summary>
+        /// <remarks>
+        /// Kept here and not on the process, so that a later stop, or the waiter being dropped, forgets them with it.
+        /// </remarks>
+        public List<Asker> Starts { get; } = [];
+
+        /// <summary>Gets the last of <see cref="Starts"/> whose node loop still runs, or null when there is none.</summary>
+        public Asker? LiveStart => Starts.LastOrDefault(static start => !start.Token.IsCancellationRequested);
     }
 
     /// <summary>The resident each waiting ending is for; a resident with none has no waiter.</summary>
@@ -2240,6 +2261,16 @@ public static class NodeCommand
                 && !ReferenceEquals(earlier, Ending.Freeze)
                 && !ReferenceEquals(earlier, Ending.Retry)
                 && !ReferenceEquals(earlier, Ending.Moved);
+
+            // A start asked before a person's ending is undone by it; one asked twice is wanted by both.
+            if (!ReferenceEquals(ending, Ending.Moved))
+            {
+                asked.Starts.Clear();
+            }
+            else if (ReferenceEquals(earlier, Ending.Moved))
+            {
+                asked.Starts.Add(asked.Asker);
+            }
 
             asked.Latest = keepsTheStop ? Ending.Stop : ending;
             asked.Asker = asker;
@@ -2306,11 +2337,20 @@ public static class NodeCommand
         {
             // **The latest ending asked, and its asker, taken under the gate they were written under** (Supersede), so one
             // asked after this finds the resident gone and says so rather than being handed to a waiter that has already read.
+            Asker? start = null;
+
             if (EndingsAsked.TryGetValue(resident, out var asked))
             {
                 ending = asked.Latest;
                 asker = asked.Asker;
+                start = asked.LiveStart;
                 _ = EndingsAsked.Remove(resident);
+
+                // Started for a loop that has ended, the new process would be given no turn.
+                if (ending.Restarts && start is not null && asker.Token.IsCancellationRequested)
+                {
+                    asker = start;
+                }
             }
 
             var (agent, _, catalogue, output, reporter, _, catalogueFile) = asker;
@@ -2327,7 +2367,7 @@ public static class NodeCommand
 
             // A stop starts nothing, unless a start was asked for while the process was going (StartAsync): that start was
             // not made then, so it is made now, as a restart is.
-            var wanted = !ending.Restarts && resident.StartAskedWhileStopping;
+            var wanted = !ending.Restarts && (resident.StartAskedWhileStopping || start is not null);
 
             if (!ending.Restarts)
             {
@@ -2336,6 +2376,12 @@ public static class NodeCommand
                 if (!wanted)
                 {
                     return;
+                }
+
+                if (start is not null)
+                {
+                    asker = start;
+                    (agent, _, catalogue, output, reporter, _, catalogueFile) = asker;
                 }
             }
 
@@ -2518,6 +2564,24 @@ public static class NodeCommand
 
                     // A stopping node ends every loop before it sweeps: then no project was asked, and the line says so.
                     loopsEnded = !RevivalFor(residents).AnyLoopRuns(identity);
+                }
+            }
+
+            // What the ended loop asked goes with it, but not a start another project's loop asked for since.
+            if (EndingsAsked.TryGetValue(resident, out var waiting)
+                && waiting.Asker.Token.IsCancellationRequested
+                && waiting.LiveStart is { } start)
+            {
+                if (waiting.Latest.Restarts
+                    || await MovedFromAsync(resident, identity, start.CatalogueFile, residents).ConfigureAwait(false))
+                {
+                    waiting.Latest = waiting.Latest.Restarts ? waiting.Latest : Ending.Moved;
+                    waiting.Asker = start;
+                }
+                else if (residents.TryGetValue(identity, out var kept) && ReferenceEquals(kept, resident) && resident.IsAlive)
+                {
+                    // Nothing ends it now, so the start is a turn for the process that runs.
+                    DispatchTurn(resident, identity, residents, start);
                 }
             }
 

@@ -901,8 +901,9 @@ public static class WorkNow
 
         // What every row alone allows; then nothing of it while a freeze somewhere is not known.
         var mayStart = stalled && !frozen && !nodeless && !running ? First(CanAsk) : null;
-        var stop = nodeless ? null : First(Held);
-        var mayRestart = frozen ? null : stop;
+        var held = nodeless ? null : First(Held);
+        var stop = held ?? (nodeless ? null : First(agent => agent.FinishingUnattached && !agent.Frozen));
+        var mayRestart = frozen ? null : held;
         var mayTurn = stalled && !frozen && !nodeless && !runnerHeld ? First(Held) : null;
         var withheld = !known && (mayStart is not null || mayRestart is not null);
 

@@ -437,6 +437,12 @@ internal sealed class AgentsCommand(Func<BrokerDirectory> open, NodeCatalogue ca
         var running = active.Where(i => i.Row.Connected).ToList();
         var held = running.Where(i => !i.Row.OpenOutside).ToList();
 
+        // Reads as not running, but its node holds it in a turn and may start it again after (SPEC.md §4.1.2).
+        if (action == "stop" && running.Count == 0)
+        {
+            held = [.. active.Where(i => i.Row.FinishingUnattached)];
+        }
+
         const string LeftRunning = "a node that is gone left it running, so only Kill ends it, in the terminal or the web console.";
         const string NoNode = "nothing was asked: no node on its machine is running.";
 

@@ -411,6 +411,19 @@ public sealed class AgentsCommandTests : IDisposable
         Assert.Contains("orders@pc: it is not frozen.", _output.ToString(), StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("orders")]
+    [InlineData("--all")]
+    public async Task One_finishing_a_turn_with_no_session_attached_is_asked_to_stop(string named)
+    {
+        // Its repository was moved, so its session let go while its process works on, and its node would start it again after.
+        var row = Alpha.Add("orders@pc", running: false, identity: One);
+        row.TurnRunningSinceUtc = "2026-12-13T09:00:00.0000000Z";
+
+        Assert.Equal(0, await RunAsync("stop", named));
+        Assert.Equal(["stop orders@pc"], Alpha.Asked);
+    }
+
     [Fact]
     public async Task A_stop_one_project_could_not_pass_on_is_asked_of_the_next()
     {

@@ -2672,6 +2672,13 @@ internal sealed partial class Shell : Window
                 entries.Add((RestartThisTitle + name.Value, () => StopSelected(restart: true)));
                 entries.Add((StopThisTitle + name.Value, () => StopSelected(restart: false)));
             }
+
+            // Its node holds it in a turn with no session attached, and may start it again after (SPEC.md §4.1.2).
+            else if (Agents.SelectedStanding is { FinishingUnattached: true, Retired: false } finishing
+                && !Standing.IsFrozen(finishing.Standing))
+            {
+                entries.Add((StopThisTitle + name.Value, () => StopSelected(restart: false)));
+            }
         }
 
         if (entries.Count == 0)

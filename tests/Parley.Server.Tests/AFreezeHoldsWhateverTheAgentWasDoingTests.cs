@@ -95,9 +95,11 @@ public sealed class AFreezeHoldsWhateverTheAgentWasDoingTests
     }
 
     [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task One_whose_session_let_go_while_its_process_runs_is_stopped_by_its_node(bool freeze)
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    [InlineData(false, true)]
+    public async Task One_whose_session_let_go_while_its_process_runs_is_stopped_by_its_node(bool freeze, bool inATurn)
     {
         // Its repository was moved, so its session left the project, and its node waits for its turn to end to start it in the
         // new folder (SPEC.md §4.1.2). Told nothing, the node started it after the person had stopped or frozen it.
@@ -110,9 +112,15 @@ public sealed class AFreezeHoldsWhateverTheAgentWasDoingTests
 
         await broker.WaitUntilDetachedAsync(Orders, Patience);
 
-        _ = freeze
-            ? (await broker.ConnectAsOperator().FreezeAsync(Freeze(Orders), cancellationToken: Ct)).Changed
-            : (await broker.ConnectAsOperator().StopAsync(new Wire.StopRequest { Agent = Orders }, cancellationToken: Ct)).Changed;
+        if (inATurn)
+        {
+            Assert.True(await broker.Runtime.TurnStartedAsync(Here, Parley.Core.AgentName.Create(Orders), DateTimeOffset.UtcNow, Ct));
+        }
+
+        // The person is told it stops only where something runs to be stopped.
+        Assert.Equal(inATurn, freeze
+            ? (await broker.ConnectAsOperator().FreezeAsync(Freeze(Orders), cancellationToken: Ct)).Process == "stopping"
+            : (await broker.ConnectAsOperator().StopAsync(new Wire.StopRequest { Agent = Orders }, cancellationToken: Ct)).Changed);
 
         var command = await node.WaitForCommandAsync(Patience);
 

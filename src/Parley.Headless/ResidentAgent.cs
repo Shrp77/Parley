@@ -322,7 +322,7 @@ public sealed class ResidentAgent : IAsyncDisposable
     /// </remarks>
     public bool IsStopping => _stopping;
 
-    /// <summary>Gets or sets whether a start was asked for since the agent's ending was, so whoever is stopping it starts it again.</summary>
+    /// <summary>Gets or sets whether a start was asked for while the agent was being stopped, so whoever is stopping it starts it again.</summary>
     public bool StartAskedWhileStopping
     {
         get => _startAskedWhileStopping;

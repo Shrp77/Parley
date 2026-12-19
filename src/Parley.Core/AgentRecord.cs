@@ -118,6 +118,13 @@ public sealed record AgentRecord(
     /// <remarks>Derived from <see cref="FrozenUtc"/>, which is the one fact; a flag beside it would be a second one to disagree.</remarks>
     public bool Frozen => FrozenUtc is not null;
 
+    /// <summary>Whether its process is in a turn with no session attached, so it can be stopped though it reads as not running.</summary>
+    /// <remarks>
+    /// Its repository was moved, so its session left its projects while the process works on (SPEC.md §4.1.2), or it has only just
+    /// been started. Its node holds it either way, and a stop reaches it (§10.2).
+    /// </remarks>
+    public bool FinishingUnattached => Presence == AgentPresence.Startable && Turns is { RunningSince: not null };
+
     /// <summary>Whether this row is the facilitator's (SPEC.md principle 2.11).</summary>
     /// <remarks>
     /// Derived from the adapter rather than carried as a field, because storage ties that adapter to the reserved
