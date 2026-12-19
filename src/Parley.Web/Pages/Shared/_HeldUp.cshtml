@@ -71,7 +71,7 @@ else
             <ul>
                 @foreach (var line in plan)
                 {
-                    <li data-start-will="@line.Will"><span class="icon" aria-hidden="true">@(line.Will switch { Parley.Client.Views.StartWill.StartsNow => "check", Parley.Client.Views.StartWill.WaitsForRunner => "warning", _ => "info" })</span><span>@Parley.Client.Views.StartEverything.Says(line)</span></li>
+                    <li data-start-will="@line.Will"><span class="icon" aria-hidden="true">@(line.Will switch { Parley.Client.Views.StartWill.StartsNow => "check", Parley.Client.Views.StartWill.WaitsForRunner or Parley.Client.Views.StartWill.WaitsForSetup => "warning", _ => "info" })</span><span>@Parley.Client.Views.StartEverything.Says(line)</span></li>
                 }
             </ul>
             @if (starts > 0)

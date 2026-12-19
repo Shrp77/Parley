@@ -31,6 +31,8 @@ public sealed class AgentsCommandTests : IDisposable
 
     private NodeCatalogue _catalogue = NodeCatalogue.Empty;
 
+    private AgentIdentity _checkout;
+
     private TimeSpan _settling = AgentsCommand.Settling;
 
     private string _stores = string.Empty;
@@ -47,7 +49,7 @@ public sealed class AgentsCommandTests : IDisposable
             _catalogue,
             _output,
             _error,
-            _settling).RunAsync(
+            _settling) { Checkout = _checkout }.RunAsync(
                 [.. arguments.Where(a => a != AgentsCommand.Everyone)],
                 arguments.Contains(AgentsCommand.Everyone),
                 agent,
@@ -70,6 +72,90 @@ public sealed class AgentsCommandTests : IDisposable
         Assert.Contains("working", line, StringComparison.Ordinal);
         Assert.Contains("  3  ", line, StringComparison.Ordinal);
         Assert.Contains("alpha, beta as shop@pc", line, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task One_that_is_not_set_up_says_why_in_the_list_and_gives_the_command_on_its_own_line()
+    {
+        var row = Alpha.Add("billing@devbox", running: false, identity: One);
+        row.TurnsReported = true;
+        row.SetupProblem = new Wire.SetupProblem { Kind = Wire.SetupProblemKind.OldFormat, Path = "C:/src/billing/.mcp.json" };
+        Alpha.Owed = 5;
+
+        Assert.Equal(0, await RunAsync());
+
+        var lines = _output.ToString().Split(Environment.NewLine);
+
+        Assert.Contains(lines, l => l.StartsWith("billing@devbox  its setup is out of date  5 ", StringComparison.Ordinal));
+        Assert.Contains("billing@devbox: its setup is out of date, so it can’t collect its messages. On devbox, run:", lines);
+        Assert.Contains("    parley repair billing", lines);
+    }
+
+    [Fact]
+    public async Task One_renamed_on_this_machine_is_repaired_and_started_by_the_name_it_has_here()
+    {
+        var row = Alpha.Add($"billing@{NodeCatalogue.Machine}", running: false, identity: One);
+        row.TurnsReported = true;
+        row.SetupProblem = new Wire.SetupProblem { Kind = Wire.SetupProblemKind.OldFormat, Path = "C:/src/billing/.mcp.json", CalledThere = "invoicing" };
+
+        Assert.Equal(0, await RunAsync());
+        Assert.Contains("    parley repair invoicing", _output.ToString().Split(Environment.NewLine));
+        Assert.Contains($"On {NodeCatalogue.Machine}, run this. billing is now called invoicing there.", _output.ToString(), StringComparison.Ordinal);
+
+        await IncludeAsync("""{ "alpha": {} }""", "invoicing");
+        row.SetupProblem = null;
+
+        Assert.Equal(0, await RunAsync("start", $"invoicing@{NodeCatalogue.Machine}"));
+        Assert.Single(Alpha.Asked);
+    }
+
+    [Fact]
+    public async Task After_a_repair_the_checkout_repaired_is_started_and_not_another_of_its_name()
+    {
+        _ = Alpha.Add($"billing@{NodeCatalogue.Machine}", running: false, identity: Two);
+        _ = Beta.Add($"orders@{NodeCatalogue.Machine}", running: false, identity: One);
+        _checkout = AgentIdentity.Read(One);
+
+        Assert.Equal(0, await RunAsync("start", $"billing@{NodeCatalogue.Machine}"));
+
+        Assert.Empty(Alpha.Asked);
+        Assert.Single(Beta.Asked);
+    }
+
+    [Fact]
+    public async Task Starting_one_that_is_not_set_up_fails_and_says_what_to_run()
+    {
+        _ = Alpha.Add("billing@devbox", running: false, identity: One);
+        _ = Beta.Add("billing@devbox", running: false, identity: One);
+        Alpha.NotSetUp = new Wire.SetupProblem { Kind = Wire.SetupProblemKind.OldFormat, Path = "C:/src/billing/.mcp.json" };
+        Beta.NotSetUp = Alpha.NotSetUp;
+
+        Assert.Equal(69, await RunAsync("start", "billing"));
+
+        // One folder serves both projects, so the second broker is not asked to have the same file read again.
+        Assert.Single(Alpha.Asked);
+        Assert.Empty(Beta.Asked);
+        Assert.Equal(
+            string.Join(
+                Environment.NewLine,
+                "billing@devbox: it was not started: its setup is out of date. No turn was used. On devbox, run:",
+                "    parley repair billing",
+                "That puts it right and starts it. Nothing it owes is lost."),
+            (_output.ToString() + _error).Trim());
+    }
+
+    [Fact]
+    public async Task One_whose_folder_is_gone_is_told_where_to_run_the_command()
+    {
+        _ = Alpha.Add("billing@devbox", running: false, identity: One);
+        Alpha.NotSetUp = new Wire.SetupProblem { Kind = Wire.SetupProblemKind.FolderMissing, Path = "C:/src/billing" };
+
+        Assert.Equal(69, await RunAsync("start", "billing"));
+
+        var said = _output.ToString() + _error;
+        Assert.Contains("The folder C:/src/billing is not there", said, StringComparison.Ordinal);
+        Assert.Contains("open a terminal on devbox, in the folder where it is now, and run this.", said, StringComparison.Ordinal);
+        Assert.Contains(Environment.NewLine + "    parley enroll ." + Environment.NewLine, said, StringComparison.Ordinal);
     }
 
     [Theory]
@@ -392,14 +478,14 @@ public sealed class AgentsCommandTests : IDisposable
         Assert.Contains(refusal, error, StringComparison.Ordinal);
     }
 
-    private async Task IncludeAsync(string projects)
+    private async Task IncludeAsync(string projects, string name = "orders")
     {
         var folder = Directory.CreateTempSubdirectory("parley-agents-").FullName;
 
         try
         {
             var path = Path.Combine(folder, NodeCatalogue.DefaultFileName);
-            var agent = $$"""{ "name": "orders", "command": "x", "workspace": {{System.Text.Json.JsonSerializer.Serialize(folder)}}, "projects": {{projects}} }""";
+            var agent = $$"""{ "name": "{{name}}", "command": "x", "workspace": {{System.Text.Json.JsonSerializer.Serialize(folder)}}, "projects": {{projects}} }""";
 
             await File.WriteAllTextAsync(path, $$"""{ "agents": { "{{One}}": {{agent}} } }""", TestContext.Current.CancellationToken);
             _catalogue = NodeCatalogue.ReadFrom(path);

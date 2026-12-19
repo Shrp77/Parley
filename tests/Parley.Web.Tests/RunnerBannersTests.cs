@@ -58,7 +58,7 @@ public sealed class RunnerBannersTests
         Assert.Empty(holds);
         Assert.Equal(
             "Signed in on devbox. billing and orders were restarted and are collecting their 2 messages.",
-            RunnerHolds.Done(Assert.Single(cleared)));
+            Assert.Single(cleared).Was.Done());
 
         clock.Advance(RunnerBanners.SaidFor);
 
@@ -108,7 +108,7 @@ public sealed class RunnerBannersTests
 
         Assert.Equal(
             "Signed in on devbox. orders was restarted and is collecting the 1 message waiting.",
-            RunnerHolds.Done(Assert.Single(cleared)));
+            Assert.Single(cleared).Was.Done());
 
         // And with nobody working again (a stop, a node that went, a reason that changed), nothing is said at all.
         banners.Take([Hold("laptop", "inventory@laptop")], None);

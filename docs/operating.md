@@ -156,10 +156,11 @@ phone it is under *More*.
   for it. Whether an agent is at work is decided across every project it serves, so under a project filter an agent at work in another project is drawn at work, holding nothing in what is chosen. Every other agent is counted as hidden.
 - An agent that owes work and that nothing will move on its own is **stalled**: frozen, not
   running, idle, stranded because its machine's node is gone, stopped on a refused
-  permission, or held because Claude can't take its turns (signed out, out of credit or at its
-  usage limit). It is drawn first, in the error colors, with *OWES 3 · NOT BEING WORKED ON* and
+  permission, held because Claude can't take its turns (signed out, out of credit or at its
+  usage limit), or not started because its setup is wrong. It is drawn first, in the error colors, with *OWES 3 · NOT BEING WORKED ON* and
   why. When Claude can't take its turns the tag names that instead: *OWES 3 · CAN'T SIGN IN*,
-  *· OUT OF CREDIT* or *· USAGE LIMIT*. The box at the top counts it as stalled.
+  *· OUT OF CREDIT* or *· USAGE LIMIT*. When its setup is wrong the tag is *OWES 3 · SEE WHAT TO DO*, and
+  choosing the agent shows the command that fixes it. The box at the top counts it as stalled.
 - Some agents owe work but are not stalled. One waiting on somebody else has done what it
   should, unless it is also frozen, stranded or stopped on a refused permission, which only you
   can clear, or Claude can't take its turns for it, or work sent to it is still uncollected: then
@@ -402,6 +403,7 @@ You must be seated in the project. It is not a key in the inbox itself.
 | `◆ working 4m` | A turn is running for it right now |
 | `■ stopped 2h48m` | Its last turn ended while it still owes work here. A reason follows, such as `1 permission refused` |
 | `■ can't sign in to Claude` | Held up: Claude can't take its turns for that agent: it is signed out, out of credit (`Claude is out of credit`) or at its usage limit (`Claude's usage limit reached, resets at 16:40`). This is said instead of anything but working. The banner at the top of the page says what to do |
+| `■ its setup is out of date` | Held up: the file that tells Parley who this agent is is wrong, so Parley can't start it. Other reasons read the same way, such as `its setup file is missing`. The banner says what to do |
 | `● waiting on orders` | It asked somebody and is waiting for the answer. This is not stopped |
 | `◈ waiting on 2 background tasks` | Its turn ended while sub-agents or commands it started run on. It takes up what they found on its own when they finish, and reads as working while it does. In the terminal the row names the first task and how many more, and `Alt+b` lists them all |
 | `◇ open outside Parley` | Somebody opened that agent themselves, so Parley cannot give it turns. A message waits until somebody there takes a turn |
@@ -425,6 +427,9 @@ will not help, and *Start it* sets the agent going again in one press.
 - **Claude couldn't take its turn.** It is signed out, out of credit, or at a usage limit. There is no button,
   because a turn would stop the same way. The banner at the top of the page says what to do, and Parley starts
   the agent again by itself once Claude works.
+- **Its setup is wrong.** There is no button, because a start would not help until that is fixed. The notice is shown
+  even when the agent has not collected your message, and says that the message is kept. *What to do* opens the steps
+  (`Alt+y` in the terminal, where this is the one reason shown at the end of a conversation).
 - ***May not be working*** means that a project could not be read, so Parley can't tell whether the agent is
   working for it. Once that project answers again, the notice says which it is.
 - **Nothing is said** when the agent is working for any project, has background work running, or asked
@@ -484,6 +489,25 @@ console's health page, instead of after the usual four hours. Only a person can 
 it, by allowing the command in that repository's Claude Code permission settings and starting the
 agent again.
 
+**When an agent's setup is wrong, every page says why.** Say *billing* owes you five answers, and somebody
+switched branches in its repository last night. That brought back an old `.mcp.json`, the file that tells Parley
+who the agent is. Parley reads that file before it starts an agent. When it is wrong, Parley starts nothing, spends
+nothing, and says so at the top of every page, in the graph, in the lists and in the terminal: *billing's setup is
+out of date on devbox.*
+
+- *What to do* (`Alt+l` on the terminal's agents pane) gives the command, usually `parley repair billing`. Run it on
+  the machine it names. *Copy* puts it on your clipboard; in the terminal, *Copy the command* does.
+- If the agent was renamed on its machine and Parley's screens still have the old name, the command uses the new one, and the steps
+  say so: *billing is now called invoicing there.*
+- Sometimes nothing is wrong with the file, and another program just has it open: *its setup is held open by another program*. Close that
+  program. There is nothing to change and nothing to run.
+- You don't need to press anything after that. Parley reads the file again every ten seconds, starts the agent once
+  the file is right, and the agent picks up everything it owes. Nothing is lost while it waits.
+- *Start* on such an agent reads the file again at once, and tells you the reason if it is still wrong.
+- An agent that is already running is not held up by this. It read the file when it started. *Restart* tells you
+  why it was not restarted, because the new session couldn't work. It goes on working, unless you had already asked it to
+  stop. Put the file right, then restart it.
+
 **When Claude cannot work on a machine, every page says so.** Claude Code may be signed out on a
 machine, out of credit, or at its usage limit. Then no agent there can take a turn, and Parley
 says it once for that machine, at the top of every page of the console and above the agents in
@@ -501,7 +525,7 @@ Each of those agents' rows says why too.
   started again and how much they are collecting. It goes after two minutes. In the terminal the
   line above the agents just goes.
 - *Start everything that is held up*, at the top of *Held-up work*, lists what it would start,
-  what waits for Claude, what stays frozen, and what is left alone because no node here runs it:
+  what waits for Claude, what waits for its setup to be put right, what stays frozen, and what is left alone because no node here runs it:
   open outside Parley, or left running by a node that has gone. The card shows those only while
   the calm cases are shown; the page its button opens lists them all. One press starts the ones it
   can. In the terminal, `Alt+h` on the agents pane starts them at
@@ -1050,6 +1074,7 @@ An agent is enrolled once on a machine, and then added to as many projects as yo
 
 ```
 parley enroll <folder> [--name <role>]           enrol a checkout on this machine, in no project.
+                                                 `.` means the folder you are in.
                                                  --name says what it is called here
 parley enroll <folder> --into <project>          add it to a project, enrolling it first if it is
                                                  not, and start it once there
@@ -1072,7 +1097,7 @@ parley repair [<agent>...]                       put an agent's setup right and 
                                                  name, choose from a list
 ```
 
-**An agent that starts and does nothing may have a setup Parley refuses.** Its repository's
+**An agent that Parley will not start may have a setup it refuses.** The screens and `parley agents` say so. Its repository's
 `.mcp.json` went back to the old format, or is missing. `parley repair` lists this machine's agents
 and marks the ones that need it; type a number or a name. Parley already knows the folder and the
 projects, so you type neither. It puts that file right, keeps the agent's projects as they are, and

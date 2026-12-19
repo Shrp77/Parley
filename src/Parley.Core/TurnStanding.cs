@@ -20,6 +20,14 @@ namespace Parley.Core;
 /// <param name="Problem">
 /// Why the agent's runner cannot take turns, as its node last said, or null when nothing is known to stop it.
 /// </param>
+/// <param name="Setup">
+/// Why the agent's checkout gives its tools no name, as its node last read it, or null when nothing is known to stop it.
+/// Never while a session of it is attached: that one took its name before the file changed, and works.
+/// </param>
+/// <param name="SetupRight">
+/// Whether its node has read the checkout since it joined and found it set up. False while nothing has been read, which is not
+/// the same as nothing being wrong.
+/// </param>
 /// <remarks>
 /// <para>
 /// <b>Why it exists</b>: an agent that tried a command nobody was there to approve ends its turn without a
@@ -39,7 +47,9 @@ public sealed record TurnStanding(
     int LastPermissionDenials,
     int BackgroundTasks = 0,
     IReadOnlyList<BackgroundTask>? Tasks = null,
-    RunnerProblem? Problem = null)
+    RunnerProblem? Problem = null,
+    SetupProblem? Setup = null,
+    bool SetupRight = false)
 {
     /// <summary>Each running task by name; empty when none is listed.</summary>
     public IReadOnlyList<BackgroundTask> Named => Tasks ?? [];

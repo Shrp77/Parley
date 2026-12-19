@@ -27,9 +27,11 @@ public sealed class AgentsCannotSeeTurnsTests
     // and "busy" because that is how a surface says a turn is running. Enum values are read too: a presence of WORKING is
     // turn information however its field is named.
     // "running_task" and "task_kind" since 043 named each background task on the registry row (RegistryRow.running_tasks).
-    // "runner_problem" since 049 said why an agent's runner cannot take turns (RegistryRow.runner_problem).
+    // "runner_problem" since 049 said why an agent's runner cannot take turns (RegistryRow.runner_problem), and
+    // "setup_problem" and "setup_right" since 065 said what is wrong with its checkout.
     private static readonly string[] Forbidden =
-        ["turn", "permission_denial", "permission_refus", "background", "working", "busy", "running_task", "task_kind", "runner_problem"];
+        ["turn", "permission_denial", "permission_refus", "background", "working", "busy", "running_task", "task_kind", "runner_problem",
+            "setup_problem", "setup_right"];
 
     [Fact]
     public void No_reply_the_Agents_service_gives_mentions_a_turn()

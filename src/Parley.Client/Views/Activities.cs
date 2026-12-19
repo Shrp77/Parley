@@ -34,7 +34,7 @@ public enum Doing
     Background = 7,
 
     /// <summary>Its runner cannot take turns: Claude is signed out, out of credit or at its usage limit (SPEC.md §11.6,
-    /// feature 049). Said instead of anything but working.</summary>
+    /// feature 049), or its checkout is not set up (feature 065). Said instead of anything but working.</summary>
     Held = 8,
 }
 
@@ -45,6 +45,7 @@ public enum Doing
 /// <param name="WaitingOn">Who it is waiting on, when waiting.</param>
 /// <param name="BackgroundTasks">How many background tasks it has running, when waiting on its own background work.</param>
 /// <param name="Problem">When <see cref="Doing.Held"/>: why its runner cannot take turns.</param>
+/// <param name="Setup">When <see cref="Doing.Held"/>: what is wrong with its checkout, when that is the reason instead.</param>
 /// <param name="Left">
 /// When <see cref="Doing.Outside"/>: a node that is gone started it, rather than somebody opening it in an editor (SPEC.md §11.1).
 /// </param>
@@ -55,7 +56,8 @@ public sealed record Activity(
     AgentName? WaitingOn = null,
     int BackgroundTasks = 0,
     bool Left = false,
-    RunnerProblem? Problem = null);
+    RunnerProblem? Problem = null,
+    SetupProblem? Setup = null);
 
 /// <summary>What a list of agents says about one.</summary>
 /// <param name="Words">What it is doing.</param>
@@ -219,6 +221,7 @@ public static class Activities
             { Doing: Doing.Outside } => Outside,
             { Doing: Doing.Background } => WaitingOnBackground(activity.BackgroundTasks),
             { Doing: Doing.Held, Problem: { } problem } => RunnerHolds.State(problem, TimeZoneInfo.Local),
+            { Doing: Doing.Held, Setup: { } setup } => SetupHolds.Reason(setup.Kind),
             _ => string.Empty,
         };
     }
@@ -326,6 +329,11 @@ public static class Activities
             return new AgentNow($"{StoppedMark} {RunnerHolds.State(problem, TimeZoneInfo.Local)}", 1, Mark: StoppedMark);
         }
 
+        if (SetupHolds.HeldBy(agent) is { } setup)
+        {
+            return new AgentNow($"{StoppedMark} {SetupHolds.Reason(setup.Kind)}", 1, Mark: StoppedMark);
+        }
+
         if (turns.BackgroundTasks > 0 && agent.Presence == AgentPresence.Running)
         {
             return new AgentNow($"{BackgroundMark} {WaitingOnBackground(turns.BackgroundTasks)}", 0, Mark: BackgroundMark);
@@ -374,6 +382,11 @@ public static class Activities
         if (RunnerHolds.HeldBy(agent) is { } problem)
         {
             return new Activity(Doing.Held, Problem: problem);
+        }
+
+        if (SetupHolds.HeldBy(agent) is { } setup)
+        {
+            return new Activity(Doing.Held, Setup: setup);
         }
 
         // Its turn ended but work it started runs on, and it takes that up on its own: neither stopped nor idle.

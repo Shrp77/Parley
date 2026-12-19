@@ -1558,6 +1558,9 @@ if (verb == "repair")
                 {
                     if (await new AgentsCommand(
                                 () => BrokerDirectory.FollowingRoot(manifestPath, BrokerDirectory.Connect), enrolled, Console.Out, Console.Error)
+                            {
+                                Checkout = enrolled.TryResolve(name, project: null, out var repaired, out _) ? repaired : default,
+                            }
                             .RunAsync(["start", $"{name}@{NodeCatalogue.Machine}"], everyone: false, launchedByParley: false, token)
                             .ConfigureAwait(false) != 0)
                     {

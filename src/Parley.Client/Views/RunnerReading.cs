@@ -5,10 +5,10 @@ namespace Parley.Client.Views;
 /// <summary>What one read of every project says of runners that cannot take turns.</summary>
 /// <param name="Holds">The banners, one for each machine and reason, from the projects that were read.</param>
 /// <param name="Working">Each agent that works again (<see cref="RunnerHolds.WorksAgain"/>), named by
-/// <see cref="RunnerReading.Working"/>.</param>
+/// <see cref="RunnerReading.Working"/>, and each whose setup is right, named by <see cref="RunnerReading.SetUp"/>.</param>
 /// <param name="Complete">Whether every project was read: a banner missing from a read that left one out may only have been
 /// in that project.</param>
-public sealed record RunnerRead(IReadOnlyList<RunnerHold> Holds, IReadOnlySet<string> Working, bool Complete);
+public sealed record RunnerRead(IReadOnlyList<WorkHold> Holds, IReadOnlySet<string> Working, bool Complete);
 
 /// <summary>
 /// Reads every project for the banners saying Claude cannot take turns (feature 049, FR-005), for the web console and the
@@ -37,6 +37,12 @@ public static class RunnerReading
     /// <returns>The entry.</returns>
     public static string Working(string project, string agent) => project + "\n" + agent;
 
+    /// <summary>How <see cref="RunnerRead.Working"/> names an agent whose setup is right, whether or not it runs yet.</summary>
+    /// <param name="project">The project.</param>
+    /// <param name="agent">The agent's name in it.</param>
+    /// <returns>The entry.</returns>
+    public static string SetUp(string project, string agent) => "set up\n" + Working(project, agent);
+
     /// <summary>Reads every project at once, each on its own guard.</summary>
     /// <param name="directory">The projects and their brokers.</param>
     /// <param name="cancellationToken">Cancels the read.</param>
@@ -64,7 +70,8 @@ public static class RunnerReading
                 var agents = await client.RegistryAsync(token).ConfigureAwait(false);
 
                 // The wait-for graph is a second call, only made where there is a banner to count for.
-                IReadOnlyList<WaitingEdge> waiting = agents.Any(agent => RunnerHolds.HeldBy(agent) is not null)
+                IReadOnlyList<WaitingEdge> waiting = agents.Any(
+                        agent => RunnerHolds.HeldBy(agent) is not null || SetupHolds.HeldBy(agent) is not null)
                     ? await client.WaitingAsync(token).ConfigureAwait(false)
                     : [];
 
@@ -75,10 +82,12 @@ public static class RunnerReading
         })).ConfigureAwait(false);
 
         var read = reads.Where(one => one.Read).ToList();
+        var projects = read.Select(one => (one.Project, one.Agents, one.Waiting)).ToList();
 
         return new RunnerRead(
-            RunnerHolds.From(read.Select(one => (one.Project, one.Agents, one.Waiting))),
-            read.SelectMany(one => one.Agents.Where(RunnerHolds.WorksAgain).Select(agent => Working(one.Project, agent.Name.Value)))
+            [.. RunnerHolds.From(projects), .. SetupHolds.From(projects)],
+            read.SelectMany(one => one.Agents.Where(RunnerHolds.WorksAgain).Select(agent => Working(one.Project, agent.Name.Value))
+                    .Concat(one.Agents.Where(SetupHolds.IsRight).Select(agent => SetUp(one.Project, agent.Name.Value))))
                 .ToHashSet(StringComparer.Ordinal),
             reads.All(one => one.Read));
     }
@@ -87,7 +96,7 @@ public static class RunnerReading
     /// <param name="read">The read.</param>
     /// <param name="shown">The banners last shown.</param>
     /// <returns>The banners to show.</returns>
-    public static IReadOnlyList<RunnerHold> Kept(RunnerRead read, IReadOnlyList<RunnerHold> shown)
+    public static IReadOnlyList<WorkHold> Kept(RunnerRead read, IReadOnlyList<WorkHold> shown)
     {
         ArgumentNullException.ThrowIfNull(read);
         ArgumentNullException.ThrowIfNull(shown);

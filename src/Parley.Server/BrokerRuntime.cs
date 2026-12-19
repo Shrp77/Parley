@@ -108,6 +108,12 @@ public sealed class BrokerRuntime : IAsyncDisposable
 
     // Whether each agent's runner can take turns, and why not, as its node said (SPEC.md §11.6), in memory like a running turn.
     private readonly ConcurrentDictionary<AgentName, HeldProblem> _problems = new();
+    private readonly ConcurrentDictionary<AgentName, HeldSetup> _setups = new();
+    private readonly ConcurrentDictionary<AgentName, TaskCompletionSource> _setupHeard = new();
+
+    // Agents whose setup was wrong when their node left: asked to start at its next join, since it may have been put right, or the
+    // node have started again, with nobody here to hear it.
+    private readonly ConcurrentDictionary<AgentName, bool> _setupLeft = new();
 
     // What each agent has said about its own background tasks (feature 043), in memory, keyed by the caller.
     private readonly ConcurrentDictionary<AgentName, DescribedTasks> _described = new();
@@ -1131,6 +1137,17 @@ public sealed class BrokerRuntime : IAsyncDisposable
             _lapseOnLeft[registration.Name.Value] = true;
         }
 
+        // And what its node read of its checkout, with a start still owed for it.
+        if (_setups.TryRemove(holder.Name, out var read))
+        {
+            _setups[registration.Name] = read;
+        }
+
+        if (_setupLeft.TryRemove(holder.Name, out _))
+        {
+            _setupLeft[registration.Name] = true;
+        }
+
         _ = _identities.TryRemove(holder.Name, out _);
     }
 
@@ -1232,7 +1249,7 @@ public sealed class BrokerRuntime : IAsyncDisposable
 
         // The lapses are only looked at here and taken after the wait: a rename inside it carries the entry to the new name,
         // which is then the one paid (review, lens 1 run A on fc26cb8a).
-        if (restart || LapsedOn(node.Machine).Count > 0)
+        if (restart || LapsedOn(node.Machine).Count > 0 || SetupLeftOn(node.Machine).Count > 0)
         {
             var machine = node.Machine;
             var wake = Task.Run(() => WakeOnceReattachedAsync(machine, restart), CancellationToken.None);
@@ -1347,6 +1364,29 @@ public sealed class BrokerRuntime : IAsyncDisposable
             }
         }
 
+        foreach (var agent in _nodes.ContainsKey(machine) ? SetupLeftOn(machine) : [])
+        {
+            if (!_setupLeft.TryRemove(agent, out _))
+            {
+                continue;
+            }
+
+            try
+            {
+                // The node reads the checkout again and starts it, or says once more why not.
+                if (await WakeIfOwingAsync(agent, _stopping.Token, "its setup was wrong when its node left, and work or mail is waiting for it")
+                        .ConfigureAwait(false) == WakeOutcome.Unreachable)
+                {
+                    _setupLeft[agent] = true;
+                }
+            }
+            catch (Exception)
+            {
+                // As a lapse: asked again at the machine's next join.
+                _setupLeft[agent] = true;
+            }
+        }
+
         if (restart)
         {
             try
@@ -1414,6 +1454,9 @@ public sealed class BrokerRuntime : IAsyncDisposable
             }
         }
     }
+
+    private List<AgentName> SetupLeftOn(string machine) =>
+        [.. _setupLeft.Keys.Where(agent => string.Equals(agent.Machine, machine, StringComparison.Ordinal))];
 
     /// <summary>The agents on a machine whose freeze lapsed and whose start is still owed.</summary>
     /// <param name="machine">The machine.</param>
@@ -1738,6 +1781,178 @@ public sealed class BrokerRuntime : IAsyncDisposable
     /// purged name would hand it to a new agent of that name.
     /// </remarks>
     public void ForgetProblem(AgentName agent) => _ = _problems.TryRemove(agent, out _);
+
+    /// <summary>How long a person's start waits for the node to say whether the agent's checkout is set up.</summary>
+    /// <remarks>
+    /// The node reads one small file and answers before it launches anything. Past this the start is answered as it was
+    /// asked; a node that is slow still reports, and every surface then shows the reason.
+    /// </remarks>
+    public static readonly TimeSpan SetupPatience = TimeSpan.FromSeconds(5);
+
+    /// <summary>Records what a node read of an agent's checkout (SPEC.md §11.6).</summary>
+    /// <param name="machine">The reporting node's machine.</param>
+    /// <param name="agent">The agent.</param>
+    /// <param name="problem">Why its tools would have no name, or null when they would.</param>
+    /// <param name="starting">Whether the node is starting it now.</param>
+    /// <param name="sequence">When the node read it, against its other readings.</param>
+    /// <param name="cancellationToken">Cancels the reads.</param>
+    /// <returns>Whether the report was accepted.</returns>
+    /// <remarks>
+    /// <b>While it is wrong, no turn is coming, so no claim is kept that one is</b>; and once it is right, the work that waited
+    /// is asked for, with nobody pressing anything. A freeze is honoured there as it is for every wake (<see cref="Ask"/>).
+    /// </remarks>
+    public async Task<bool> SetupReportedAsync(
+        string machine,
+        AgentName agent,
+        SetupProblem? problem,
+        bool starting,
+        long sequence,
+        CancellationToken cancellationToken = default)
+    {
+        // An agent nothing has registered yet can still be started (§10.2), so one its node says it can start counts too.
+        if (!_nodes.TryGetValue(machine, out var reporter)
+            || (await AcceptedTurnAsync(machine, agent, cancellationToken).ConfigureAwait(false) is null
+                && !(string.Equals(agent.Machine, machine, StringComparison.Ordinal) && TurnsReported(agent)))
+            || !_nodes.TryGetValue(machine, out var current)
+            || !ReferenceEquals(current, reporter))
+        {
+            return false;
+        }
+
+        SetupProblem? before = null;
+        var said = new HeldSetup(reporter, sequence, problem is null ? null : problem with { Since = Clock.GetUtcNow() });
+        var held = _setups.AddOrUpdate(
+            agent,
+            _ =>
+            {
+                before = null;
+
+                return said;
+            },
+            (_, was) =>
+            {
+                before = was.Problem;
+
+                return was.Sequence > sequence
+                    ? was
+                    : said.Problem is { } now && was.Problem is { } then && then.Kind == now.Kind
+                        ? said with { Problem = now with { Since = then.Since } }
+                        : said;
+            });
+
+        // The node may have left meanwhile, and its release swept the table before this landed (TurnStartedAsync).
+        if (!_nodes.TryGetValue(machine, out var still) || !ReferenceEquals(still, reporter))
+        {
+            _ = _setups.TryRemove(new KeyValuePair<AgentName, HeldSetup>(agent, held));
+
+            return false;
+        }
+
+        if (held.Sequence != sequence)
+        {
+            return false;
+        }
+
+        if (problem is not null)
+        {
+            _ = _pending.TryRemove(agent.Value, out _);
+        }
+
+        if (_setupHeard.TryRemove(agent, out var waiting))
+        {
+            _ = waiting.TrySetResult();
+        }
+
+        if (problem is null && before is not null && !starting)
+        {
+            _ = _pending.TryRemove(agent.Value, out _);
+
+            // Not cancelled with the report: it is recorded, so one sent again would find nothing changed and wake nobody.
+            _ = await WakeIfOwingAsync(agent, CancellationToken.None, "its setup was put right, and work or mail is waiting for it")
+                .ConfigureAwait(false);
+        }
+
+        return true;
+    }
+
+    /// <summary>Why an agent's checkout gives its tools no name, or null when nothing is known to stop it (SPEC.md §11.6).</summary>
+    /// <param name="agent">The agent.</param>
+    /// <returns>The problem, never while a session of the agent is attached: that one took its name before the file changed.</returns>
+    public SetupProblem? Setup(AgentName agent) =>
+        _setups.TryGetValue(agent, out var held) && TurnsReported(agent) && SessionsFor(agent) == 0 ? held.Problem : null;
+
+    /// <summary>Forgets what a node read of an agent's checkout, once a person has purged the agent.</summary>
+    /// <param name="agent">The agent.</param>
+    public void ForgetSetup(AgentName agent)
+    {
+        _ = _setups.TryRemove(agent, out _);
+        _ = _setupLeft.TryRemove(agent, out _);
+    }
+
+    /// <summary>Whether an agent's node, joined now, has read its checkout and found it set up (SPEC.md §11.6).</summary>
+    /// <param name="agent">The agent.</param>
+    /// <returns>False while nothing has been read, which is not the same as nothing being wrong.</returns>
+    public bool SetupRight(AgentName agent) =>
+        _setups.TryGetValue(agent, out var held) && held.Problem is null && TurnsReported(agent);
+
+    /// <summary>A person's start: asks the agent's node, and waits a moment for it to say whether the checkout is set up.</summary>
+    /// <param name="agent">The agent.</param>
+    /// <param name="because">Why, for whoever reads the node's log.</param>
+    /// <param name="cancellationToken">Cancels the wait.</param>
+    /// <returns>Whether a node was asked, and why the agent was not started when its setup is wrong.</returns>
+    public async Task<(bool Asked, SetupProblem? Setup)> StartForPersonAsync(
+        AgentName agent, string because, CancellationToken cancellationToken)
+    {
+        // Listened for before the node is asked, so an answer that comes at once is not missed.
+        var heard = _setupHeard.GetOrAdd(agent, static _ => new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously));
+        var asked = Ask(agent, because, person: true);
+
+        // Only a start is read for: a turn goes to a process that is attached, which has its name.
+        if (asked is not WakeOutcome.Started)
+        {
+            return (asked is WakeOutcome.AlreadyRunning, null);
+        }
+
+        try
+        {
+            await heard.Task.WaitAsync(SetupPatience, Clock, cancellationToken).ConfigureAwait(false);
+        }
+        catch (TimeoutException)
+        {
+            return (true, null);
+        }
+
+        return (true, Setup(agent));
+    }
+
+    /// <summary>A person's restart: asks the agent's node, and waits a moment for it to say whether the checkout is set up.</summary>
+    /// <param name="agent">The agent.</param>
+    /// <param name="because">Why, for whoever reads the node's log.</param>
+    /// <param name="cancellationToken">Cancels the wait.</param>
+    /// <returns>What came of asking, and why the node left it running instead, when its setup is wrong.</returns>
+    public async Task<(StopOutcome Asked, SetupProblem? Setup)> RestartForPersonAsync(
+        AgentName agent, string because, CancellationToken cancellationToken)
+    {
+        var heard = _setupHeard.GetOrAdd(agent, static _ => new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously));
+        var asked = RequestStop(agent, restart: true, because);
+
+        if (asked is not StopOutcome.Sent)
+        {
+            return (asked, null);
+        }
+
+        try
+        {
+            await heard.Task.WaitAsync(SetupPatience, Clock, cancellationToken).ConfigureAwait(false);
+        }
+        catch (TimeoutException)
+        {
+            return (asked, null);
+        }
+
+        // As the node just said it, and not Setup(agent), which says nothing of an agent that is attached.
+        return (asked, _setups.TryGetValue(agent, out var held) ? held.Problem : null);
+    }
 
     /// <summary>When the turn running now for an agent began, or null when none is.</summary>
     /// <param name="agent">The agent.</param>
@@ -2398,8 +2613,8 @@ public sealed class BrokerRuntime : IAsyncDisposable
         && (_attached.TryGetValue(agent.Value, out var sessions) && !sessions.IsEmpty
             // Running: only as a process the node started, by its token (§11.7) — one opened outside is unknown.
             ? sessions.Any(session => session.StartedByParley)
-            // Not running: what the node last said about a process it could start again.
-            : node.Startable.Contains(agent.Role));
+            // Not running: what the node last said about a process it could start again, under this name or a newer one.
+            : node.Can(agent, IdentityOf(agent)));
 
     /// <summary>Checks a turn report and counts the agent's waiting work, or says no.</summary>
     /// <param name="machine">The reporting machine.</param>
@@ -2444,6 +2659,12 @@ public sealed class BrokerRuntime : IAsyncDisposable
     /// <param name="Problem">Why it cannot, or null when it answered.</param>
     private sealed record HeldProblem(string Machine, long Sequence, RunnerProblem? Problem);
 
+    /// <summary>What a node read of an agent's checkout.</summary>
+    /// <param name="Node">The connection that said so, whose leaving ends the claim, and not one's that joined meanwhile.</param>
+    /// <param name="Sequence">When the node read it; a later reading from the same node is higher.</param>
+    /// <param name="Problem">Why its tools would have no name, or null when they would.</param>
+    private sealed record HeldSetup(JoinedNode Node, long Sequence, SetupProblem? Problem);
+
     /// <summary>Releases a node when its stream has ended.</summary>
     /// <param name="joined">The join.</param>
     /// <param name="cancellationToken">Cancels the write.</param>
@@ -2455,6 +2676,12 @@ public sealed class BrokerRuntime : IAsyncDisposable
         // Its tokens go before it leaves the list as well as after, so nobody who sees the machine without it still reads a
         // process it started as one it supervises; the pass after catches a launch it reported in between.
         ForgetLaunchesOf(joined);
+
+        // Before it leaves the list: a node that joins the moment the machine is free looks here for whom to start.
+        foreach (var setup in _setups.Where(entry => ReferenceEquals(entry.Value.Node, joined) && entry.Value.Problem is not null))
+        {
+            _setupLeft[setup.Key] = true;
+        }
 
         _ = _nodes.TryRemove(new KeyValuePair<string, JoinedNode>(joined.Machine, joined));
 
@@ -2473,6 +2700,11 @@ public sealed class BrokerRuntime : IAsyncDisposable
         foreach (var problem in _problems.Where(entry => entry.Value.Machine == joined.Machine).ToList())
         {
             _ = _problems.TryRemove(problem);
+        }
+
+        foreach (var setup in _setups.Where(entry => ReferenceEquals(entry.Value.Node, joined)).ToList())
+        {
+            _ = _setups.TryRemove(setup);
         }
 
         ForgetLaunchesOf(joined);

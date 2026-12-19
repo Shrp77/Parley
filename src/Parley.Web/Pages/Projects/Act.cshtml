@@ -6,7 +6,19 @@
 
 <h1>@Model.Action @Model.Subject</h1>
 
-@if (Model.Outcome is { Length: > 0 } outcome)
+@if (Model.Setup is { } setup)
+{
+    @* A start its setup stopped: said as not started, with the steps in place (feature 065). *@
+    <section class="view-card setup-answer" role="status" data-setup-answer="@setup.Key">
+        <p class="setup-answer-head"><span class="icon" aria-hidden="true">warning</span><strong>@Model.Outcome</strong></p>
+        <p>@Parley.Client.Views.SetupHolds.ReadAgain(setup)</p>
+        <div class="runner-help-body">
+            <partial name="_HoldSteps" model="setup" />
+        </div>
+    </section>
+    <nav class="page-links" aria-label="This project"><a href="/Projects/Agents?project=@Model.Project">Back to @Model.Project</a></nav>
+}
+else if (Model.Outcome is { Length: > 0 } outcome)
 {
     <p role="status"><strong>@outcome</strong></p>
     <nav class="page-links" aria-label="This project"><a href="/Projects/Agents?project=@Model.Project">Back to @Model.Project</a></nav>

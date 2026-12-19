@@ -297,11 +297,14 @@ else
 
                 <div class="nw-tile">
                     <div class="nw-text">
-                        <svg class="nw-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" focusable="false">
+                        <svg class="nw-icon@(rest.Who.Reason == Parley.Client.Views.RestReason.Setup ? " setup-mark" : "")" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" focusable="false">
                             @switch (rest.Icon)
                             {
                                 case "lock":
                                     <rect x="5" y="11" width="14" height="9" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" />
+                                    break;
+                                case "warning":
+                                    <path d="M12 4 2.8 20h18.4z" stroke-linejoin="round" /><path d="M12 10v4.5M12 17.2v.1" />
                                     break;
                                 case "off":
                                     <rect x="3" y="5" width="18" height="12" rx="2" /><path d="M8 20h8M4 2l17 19" />
@@ -316,7 +319,15 @@ else
                             <p class="nw-why">@rest.Why</p>
                         </div>
                     </div>
-                    @if (rest.Starting is not null)
+                    @if (rest.Who.Setup is { } setup)
+                    {
+                        @* What to do stands where Start it would be: a start can't help (feature 065). An embedded page has no
+                           banner of its own, so there it opens the agent's page, which has one. *@
+                        <partial name="_HoldAct" model='new Parley.Web.Pages.Shared.HoldAct(
+                            Parley.Client.Views.SetupHolds.KeyFor(setup.Kind, rest.Who.Agent.Machine), Parley.Client.Views.SetupHolds.Act, name, "tonal",
+                            Parley.Web.ConsoleHost.Embedded(Context) ? $"/Projects/Agent?project={Uri.EscapeDataString(Model.Project ?? string.Empty)}&agent={Uri.EscapeDataString(name)}" : null)' />
+                    }
+                    else if (rest.Starting is not null)
                     {
                         <button type="button" class="tonal" data-start aria-disabled="true" aria-label="Starting @name"><span class="sending-spin" aria-hidden="true"></span> Starting…</button>
                     }

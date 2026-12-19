@@ -543,20 +543,20 @@
                         var body = summary.parentNode.querySelector('[data-runner-help-body]');
                         dialog.replaceChildren(body.cloneNode(true));
                         dialog.querySelector('[data-runner-close]').addEventListener('click', function () { dialog.close(); });
-                        var copy = dialog.querySelector('[data-runner-copy]');
-                        if (copy) {
-                            copy.addEventListener('click', function () {
-                                var text = dialog.querySelector('[data-runner-command]').textContent;
-                                if (navigator.clipboard) {
-                                    navigator.clipboard.writeText(text).then(function () { copy.textContent = 'Copied'; }, function () { copy.textContent = 'Select it and copy'; });
-                                }
-                            });
-                        }
                         dialog.addEventListener('close', function () { if (summary.isConnected) { summary.focus(); } }, { once: true });
                         if (!dialog.open) { dialog.showModal(); }
                     }
                     document.addEventListener('click', function (e) {
                         if (!e.target.closest) { return; }
+                        // Copies the command beside it, wherever one is drawn: the dialog, the graph's menu, the answer to a start.
+                        var copy = e.target.closest('[data-runner-copy]');
+                        if (copy) {
+                            var text = copy.parentNode.querySelector('[data-runner-command]').textContent;
+                            if (navigator.clipboard) {
+                                navigator.clipboard.writeText(text).then(function () { copy.textContent = 'Copied'; }, function () { copy.textContent = 'Select it and copy'; });
+                            }
+                            return;
+                        }
                         var summary = e.target.closest('details[data-runner-help] > summary');
                         // A held agent's own Sign in again opens its machine's banner's steps.
                         var open = summary ? null : e.target.closest('[data-runner-open]');

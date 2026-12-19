@@ -2709,10 +2709,7 @@ internal sealed partial class Shell : Window
         Queue(async token =>
         {
             Said = await Adding.StartAsync(
-                async (asked, agent, t) => await BrokerDirectory.ReadAsync(async () =>
-                    await new BrokerClient(_directory.ClientFor(asked))
-                        .StartAsync(agent, "a person started it from the room", t).ConfigureAwait(false))
-                    .ConfigureAwait(false),
+                (asked, agent, t) => StartAnswerAsync(asked, agent, "a person started it from the room", t),
                 RegisteredIn,
                 role,
                 project,
@@ -2749,18 +2746,35 @@ internal sealed partial class Shell : Window
 
         Queue(async token =>
         {
-            var started = await BrokerDirectory.ReadAsync(async () =>
-                await new BrokerClient(_directory.ClientFor(project))
-                    .StartAsync(agent, "a person started it from its row", token).ConfigureAwait(false))
-                .ConfigureAwait(false);
+            var started = await StartAnswerAsync(project, agent, "a person started it from its row", token).ConfigureAwait(false);
 
-            Said = started.Problem ?? $"Asked {agent.Value}'s machine to start it.";
+            Said = Starting.Read(agent, started).Problem ?? $"Asked {agent.Value}'s machine to start it.";
 
             await SelectAsync(project, token).ConfigureAwait(false);
         });
 
         return Settled;
     }
+
+    /// <summary>Asks a project's broker to start an agent, for a place that needs only whether it was asked.</summary>
+    /// <param name="project">The project asked.</param>
+    /// <param name="agent">The agent, by its name there.</param>
+    /// <param name="because">Who asked, for the record.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>Whether its node was asked. A start its checkout stopped (feature 065) is a problem, as a broker that did not
+    /// answer is: nothing started, and the words say why.</returns>
+    private async Task<ProjectRead<bool>> AskToStartAsync(
+        ProjectSettings project, AgentName agent, string because, CancellationToken cancellationToken)
+    {
+        var answer = await StartAnswerAsync(project, agent, because, cancellationToken).ConfigureAwait(false);
+
+        return Starting.Read(agent, answer);
+    }
+
+    private Task<ProjectRead<StartAnswer>> StartAnswerAsync(
+        ProjectSettings project, AgentName agent, string because, CancellationToken cancellationToken) =>
+        BrokerDirectory.ReadAsync(() =>
+            new BrokerClient(_directory.ClientFor(project)).StartAsync(agent, because, cancellationToken));
 
     /// <summary>Asks this agent's node to stop it, or restart it, from its row, once the person has read what it costs.</summary>
     /// <param name="restart">Whether to start it again.</param>
@@ -2802,10 +2816,13 @@ internal sealed partial class Shell : Window
                 var asked = await BrokerDirectory.ReadAsync(async () =>
                     restart
                         ? await client.RestartAsync(agent, "a person restarted it from its row", token).ConfigureAwait(false)
-                        : await client.StopAsync(agent, "a person stopped it from its row", token).ConfigureAwait(false))
+                        : new StartAnswer(await client.StopAsync(agent, "a person stopped it from its row", token).ConfigureAwait(false)))
                     .ConfigureAwait(false);
 
-                Said = asked.Problem ?? StoppingWords.Outcome(agent.Value, restart, asked.Value);
+                Said = asked.Problem
+                    ?? (asked.Value?.Setup is { } setup
+                        ? SetupHolds.NotRestarted(agent, setup)
+                        : StoppingWords.Outcome(agent.Value, restart, asked.Value?.Asked ?? false));
 
                 await SelectAsync(project, token).ConfigureAwait(false);
             });
@@ -3648,10 +3665,7 @@ internal sealed partial class Shell : Window
                 // **The project is a parameter rather than the one on screen**, because the start
                 // does not always go to it: a repository another project already starts unattended
                 // is started through that one, which is the only node that names it.
-                async (asked, agent, token) => await BrokerDirectory.ReadAsync(async () =>
-                    await new BrokerClient(_directory.ClientFor(asked))
-                        .StartAsync(agent, "it was just added", token).ConfigureAwait(false))
-                    .ConfigureAwait(false),
+                (asked, agent, token) => StartAnswerAsync(asked, agent, "it was just added", token),
                 RegisteredIn,
                 Queue,
                 async said =>
@@ -4108,9 +4122,9 @@ internal sealed partial class Shell : Window
         return changed;
 
         // What the lines and Alt+l say, since each read builds new lines.
-        static string Said(IReadOnlyList<RunnerHold> lines) => string.Join(
+        static string Said(IReadOnlyList<WorkHold> lines) => string.Join(
             '\n',
-            lines.Select(hold => RunnerHolds.Title(hold) + " " + RunnerHolds.Body(hold, TimeZoneInfo.Local) + " " + hold.Message
+            lines.Select(hold => hold.Title + " " + hold.Body(TimeZoneInfo.Local) + " " + hold.Why + " " + hold.Quoted
                 + " " + string.Join(',', hold.Agents.Select(agent => agent.Name + ":" + agent.Owes.ToString(System.Globalization.CultureInfo.InvariantCulture)))));
     }
 
@@ -4240,14 +4254,64 @@ internal sealed partial class Shell : Window
 
     /// <summary>Opens what to do when Claude cannot take turns on a machine, from what the pane last read.</summary>
     /// <returns>A completed task.</returns>
-    private Task SignInAgain()
+    private Task SignInAgain() => ShowWhatToDo(Agents.Holds);
+
+    /// <summary>The key for what to do, in a conversation, where <c>l</c> goes to a linked one: <c>y</c>, as in why.</summary>
+    /// <remarks>Not <c>h</c>, which starts everything held up on the agents pane: a key that only reads there must not act here.</remarks>
+    internal const char WhatToDoKey = 'y';
+
+    /// <summary>What holds the agents the open conversation says are not set up (feature 065).</summary>
+    internal IReadOnlyList<WorkHold> HeldHere { get; private set; } = [];
+
+    private Task ShowWhatToDo(IReadOnlyList<WorkHold> holds)
     {
-        if (App is { } app && Agents.Holds.Count > 0)
+        if (App is { } app && holds.Count > 0)
         {
-            (RunnerHelpShown, RunnerHelpSession) = RunnerHelpView.Open(app, Agents.Holds);
+            (RunnerHelpShown, RunnerHelpSession) = RunnerHelpView.Open(
+                app, holds, command => Said = Copier(app, command) ? "The command was copied." : NotCopied);
         }
 
         return Task.CompletedTask;
+    }
+
+    /// <summary>Says under the open conversation which agents cannot answer the person because they are not set up.</summary>
+    /// <param name="project">The project.</param>
+    /// <param name="export">The conversation.</param>
+    /// <param name="waiting">Who waits on whom.</param>
+    /// <param name="me">The person's seat.</param>
+    /// <param name="registry">The project's agents, or null when they could not be read.</param>
+    /// <param name="cancellationToken">Stops the reads.</param>
+    /// <returns>When it has been said, or taken back.</returns>
+    private async Task SayNotSetUpAsync(
+        ProjectSettings project,
+        ConversationExport export,
+        IReadOnlyList<WaitingEdge> waiting,
+        AgentName me,
+        IReadOnlyList<AgentRecord>? registry,
+        CancellationToken cancellationToken)
+    {
+        IReadOnlyList<NotWorkingHere> held = [];
+
+        // The other projects are asked only where one here is not set up: the agent may be open in one of them.
+        if (registry is not null
+            && registry.Any(row => SetupHolds.HeldBy(row) is not null)
+            && NotWorkingHere.Possible(export, waiting, me, registry))
+        {
+            var everywhere = await TurnsElsewhere.ReadAsync(_directory, project, registry, cancellationToken).ConfigureAwait(false);
+
+            held =
+            [
+                .. NotWorkingHere.Of(export, waiting, me, project.Name.Value, everywhere, DateTimeOffset.UtcNow)
+                    .Where(agent => agent.Reason == RestReason.Setup),
+            ];
+        }
+
+        var names = held.Select(agent => agent.Agent).ToHashSet();
+
+        HeldHere = names.Count == 0
+            ? []
+            : SetupHolds.From([(project.Name.Value, [.. registry!.Where(row => names.Contains(row.Name))], waiting)]);
+        Transcript.SayUnder(held, $"{RunnerHelpView.Heading} (Alt+{WhatToDoKey})", DateTimeOffset.UtcNow);
     }
 
     /// <summary>Starts every held-up agent that can start now, in every project, and says what became of each.</summary>
@@ -4326,10 +4390,7 @@ internal sealed partial class Shell : Window
         {
             Said = await Starting.EveryAsync(
                 waiting,
-                (agent, token) => BrokerDirectory.ReadAsync(async () =>
-                    await new BrokerClient(_directory.ClientFor(project))
-                        .StartAsync(agent, "an operator started every unregistered agent", token)
-                        .ConfigureAwait(false)),
+                (agent, token) => AskToStartAsync(project, agent, "an operator started every unregistered agent", token),
                 (agent, token) => RegisteredIn(project, agent, token),
                 Starting.Patience,
                 TimeProvider.System,
@@ -6177,6 +6238,7 @@ internal sealed partial class Shell : Window
             // The draft goes with the room: one left from the conversation before would address this one's line to
             // that conversation's recipients, in whichever project it was.
             Drafting = null;
+            HeldHere = [];
             Room.Show([], [], Held is not null);
 
             return;
@@ -6231,6 +6293,8 @@ internal sealed partial class Shell : Window
             : null;
 
         var activity = Activities.Of(export, waiting.Value ?? [], rows);
+
+        await SayNotSetUpAsync(project, export, waiting.Value ?? [], hold.Seat.Name, registry.Value, cancellationToken).ConfigureAwait(false);
 
         Room.Unstarted = UnstartedIn(registry.Value);
 

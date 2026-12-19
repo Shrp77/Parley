@@ -328,7 +328,7 @@ public interface IParleyBrokerClient
     /// that directory by hand.
     /// </para>
     /// </remarks>
-    Task<bool> StartAsync(
+    Task<StartAnswer> StartAsync(
         AgentName agent, string because, CancellationToken cancellationToken = default);
 
     /// <summary>Ask the node that started an agent to stop it once its current turn is over (SPEC.md §11.1).</summary>
@@ -354,11 +354,12 @@ public interface IParleyBrokerClient
     /// <param name="agent">The agent.</param>
     /// <param name="because">Why, for whoever reads the node's log.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
-    /// <returns>Whether its node was asked; false when nothing is running under the name, which is a start's to fix.</returns>
+    /// <returns>Whether its node was asked, which it is not when nothing runs under the name (a start's to fix), and why its
+    /// setup stopped it, when that did.</returns>
     /// <remarks>
     /// The new process reads its launch configuration afresh. Refused where <see cref="StopAsync"/> is.
     /// </remarks>
-    Task<bool> RestartAsync(
+    Task<StartAnswer> RestartAsync(
         AgentName agent, string because, CancellationToken cancellationToken = default);
 
     /// <summary>Ask the node on an agent's machine to end a process a node that is gone left running (SPEC.md §11.1).</summary>

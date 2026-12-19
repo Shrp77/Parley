@@ -69,7 +69,9 @@ public sealed class DetailModel(BrokerDirectory directory, SeatBook seats, Parle
                 }
             }).ConfigureAwait(false);
 
-            if (!asked.Value && !unsure)
+            var did = asked.Value is { Asked: true, Setup: null };
+
+            if (!did && !unsure)
             {
                 starts.Refuse(who.Key, pressed);
             }
@@ -78,8 +80,10 @@ public sealed class DetailModel(BrokerDirectory directory, SeatBook seats, Parle
                 project.Name.Value,
                 Id,
                 who.Agent.Value,
-                asked.Value ? "It was asked to start." : asked.Problem ?? "It was not asked to start: no node on its machine can start it.",
-                asked.Value);
+                did ? "It was asked to start."
+                    : asked.Value?.Setup is { } setup ? $"It was not started: {SetupHolds.Reason(setup.Kind)}."
+                    : asked.Problem ?? "It was not asked to start: no node on its machine can start it.",
+                did);
         }
 
         if (followed)
@@ -1343,7 +1347,7 @@ public sealed class DetailModel(BrokerDirectory directory, SeatBook seats, Parle
             // agent doing nothing (exchange #225).
             var edges = waiting.Value ?? [];
             var me = PersonSeat.On(project.Name);
-            var everywhere = roll.Value is { } rolled && NotWorkingHere.Possible(read.Value, edges, me)
+            var everywhere = roll.Value is { } rolled && NotWorkingHere.Possible(read.Value, edges, me, rolled)
                 ? await TurnsElsewhere.ReadAsync(directory, project, rolled, HttpContext.RequestAborted).ConfigureAwait(false)
                 : null;
             var rows = everywhere?.Rows ?? (roll.Value is { } own

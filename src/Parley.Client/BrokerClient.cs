@@ -66,7 +66,9 @@ public sealed class BrokerClient(Wire.Operators.OperatorsClient operators) : IPa
                 row.LastTurnPermissionDenials,
                 Math.Clamp(row.BackgroundTasks, 0, MostBackgroundTasks),
                 [.. row.RunningTasks.Select(Task)],
-                Problem(row.RunnerProblem)),
+                Problem(row.RunnerProblem),
+                Setup(row.SetupProblem),
+                row.SetupRight),
             row.OpenOutside,
             AgentIdentity.TryRead(row.Identity, out var identity) ? identity : default,
             row.Unsupervised,
@@ -159,7 +161,7 @@ public sealed class BrokerClient(Wire.Operators.OperatorsClient operators) : IPa
     }
 
     /// <inheritdoc/>
-    public Task<bool> StartAsync(AgentName agent, string because, CancellationToken cancellationToken = default) =>
+    public Task<StartAnswer> StartAsync(AgentName agent, string because, CancellationToken cancellationToken = default) =>
         StartAsync(agent, because, string.Empty, cancellationToken);
 
     /// <summary>Starts an agent, only if the broker is still the run whose registry said it was not running.</summary>
@@ -167,19 +169,19 @@ public sealed class BrokerClient(Wire.Operators.OperatorsClient operators) : IPa
     /// <param name="because">Why, for whoever reads the node's log.</param>
     /// <param name="readFrom">The <see cref="RegistryRun"/> acted on, or empty to ask whichever run answers.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
-    /// <returns>Whether a node was asked.</returns>
+    /// <returns>Whether a node was asked, or why its setup stopped it.</returns>
     /// <remarks>
     /// A call can wait out a broker's restart and reach the next one, where an agent that outlived the last has not attached yet
     /// and would be started a second time (SPEC.md §11.7).
     /// </remarks>
-    public async Task<bool> StartAsync(
+    public async Task<StartAnswer> StartAsync(
         AgentName agent, string because, string readFrom, CancellationToken cancellationToken = default)
     {
         var reply = await _operators.StartAsync(
             new Wire.StartRequest { Agent = agent.Value, Because = because ?? string.Empty, BrokerRun = readFrom ?? string.Empty },
             cancellationToken: cancellationToken);
 
-        return reply.Changed;
+        return new StartAnswer(reply.Changed, Setup(reply.SetupProblem));
     }
 
     /// <inheritdoc/>
@@ -193,13 +195,13 @@ public sealed class BrokerClient(Wire.Operators.OperatorsClient operators) : IPa
     }
 
     /// <inheritdoc/>
-    public async Task<bool> RestartAsync(AgentName agent, string because, CancellationToken cancellationToken = default)
+    public async Task<StartAnswer> RestartAsync(AgentName agent, string because, CancellationToken cancellationToken = default)
     {
         var reply = await _operators.RestartAsync(
             new Wire.StopRequest { Agent = agent.Value, Because = because ?? string.Empty },
             cancellationToken: cancellationToken);
 
-        return reply.Changed;
+        return new StartAnswer(reply.Changed, Setup(reply.SetupProblem));
     }
 
     /// <inheritdoc/>
@@ -929,6 +931,28 @@ public sealed class BrokerClient(Wire.Operators.OperatorsClient operators) : IPa
         return kind is { } known
             ? RunnerProblem.Create(known, row!.Message, Read(row.ResetsUtc), DateTimeOffset.UtcNow, Read(row.SinceUtc))
             : null;
+    }
+
+    // Held to the rules again, and a reason this build does not know is none it can draw, as for a runner.
+    private static SetupProblem? Setup(Wire.SetupProblem? row)
+    {
+        SetupProblemKind? kind = row?.Kind switch
+        {
+            Wire.SetupProblemKind.OldFormat => SetupProblemKind.OldFormat,
+            Wire.SetupProblemKind.FileMissing => SetupProblemKind.FileMissing,
+            Wire.SetupProblemKind.FileUnreadable => SetupProblemKind.FileUnreadable,
+            Wire.SetupProblemKind.RefusedSetting => SetupProblemKind.RefusedSetting,
+            Wire.SetupProblemKind.SettingTwice => SetupProblemKind.SettingTwice,
+            Wire.SetupProblemKind.NoIdentity => SetupProblemKind.NoIdentity,
+            Wire.SetupProblemKind.RegistryUnreadable => SetupProblemKind.RegistryUnreadable,
+            Wire.SetupProblemKind.NotEnrolled => SetupProblemKind.NotEnrolled,
+            Wire.SetupProblemKind.OtherFolder => SetupProblemKind.OtherFolder,
+            Wire.SetupProblemKind.FolderMissing => SetupProblemKind.FolderMissing,
+            Wire.SetupProblemKind.FileHeld => SetupProblemKind.FileHeld,
+            _ => null,
+        };
+
+        return kind is { } known ? SetupProblem.Create(known, row!.Path, row.Detail, Read(row.SinceUtc), row.CalledThere) : null;
     }
 
     private static string Render(DateTimeOffset? instant) =>

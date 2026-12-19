@@ -359,7 +359,8 @@ internal sealed record ScenarioStep(
             StepKind.Propose => [Need(By, "by"), Need(Title, "title"), Items is { Count: > 0 } ? null : "needs items", Need(Label, "label")],
             StepKind.Confirm => [Need(Proposal, "proposal")],
             StepKind.Freeze or StepKind.Collect or StepKind.Leave => [Need(Agent, "agent")],
-            StepKind.Turn => [Need(Agent, "agent"), Phase is "working" or "ended" or "background" or "signed-out" ? null : "phase must be working, ended, background or signed-out",
+            StepKind.Turn => [Need(Agent, "agent"), Phase is "working" or "ended" or "background" or "signed-out" or "not-set-up" ? null
+                                  : "phase must be working, ended, background, signed-out or not-set-up",
                               Labels is { Count: > 0 } && Labels.Count > Tasks ? "labels cannot outnumber tasks" : null],
             StepKind.Describe => [Need(Agent, "agent"), Need(Task, "task"), Need(Name, "name")],
             StepKind.Coordinate => [Need(Agent, "agent")],

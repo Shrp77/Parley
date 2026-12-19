@@ -213,10 +213,13 @@ public static class EnrollCommand
                     .ConfigureAwait(false);
         }
 
-        if (folder is null)
+        if (string.IsNullOrWhiteSpace(folder))
         {
             return await UsageAsync(error).ConfigureAwait(false);
         }
+
+        // A folder as it is typed, `.` among them, means the one it names from here; what is recorded is always whole.
+        folder = Path.GetFullPath(folder);
 
         ProjectSettings? project = null;
 

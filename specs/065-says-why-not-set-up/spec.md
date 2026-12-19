@@ -2,7 +2,7 @@
 
 **Feature Branch**: `065-says-why-not-set-up`
 **Created**: 2026-12-18
-**Status**: FR-001 and FR-015 to FR-018 (`parley repair`) built in 0.71.1. The screens wait for approved mockups
+**Status**: FR-001 and FR-015 to FR-018 (`parley repair`) built in 0.71.1. The rest, with the screens as the approved mockups show them, built in 0.72.0
 **Input**: The person, 2026-12-18: "It now owes 5 and is not doing SHIT. It's Red in the graph and even when I kick it
 off [...] it's not doing anything. We need to surface WHY it's not doing anything!!"
 
@@ -73,21 +73,6 @@ and the command on every screen without opening a transcript.
    the count of what waits goes up.
 3. **Given** the person froze the agent, **When** the setup is put right, **Then** it is not started.
 
----
-
-### User Story 4 - I'm warned before it happens (Priority: P2)
-
-**Why this priority**: Other repositories can be one checkout away from the same failure.
-
-**Independent Test**: Move a repository without committing, and see the warning; commit, and see it go.
-
-**Acceptance Scenarios**:
-
-1. **Given** an agent that works, whose moved `.mcp.json` is not committed while the committed one is in the old format,
-   **When** the person opens its page, **Then** a quiet note says that a checkout can undo the move, and to commit it.
-2. **Given** that note, **When** the file is committed, **Then** the note goes.
-3. **Given** a repository that does not keep `.mcp.json` in git, **Then** there is no note.
-
 ### Edge Cases
 
 - The folder is gone, or is on a drive that is not there: said as its own reason, with no command that cannot work.
@@ -110,7 +95,7 @@ and the command on every screen without opening a transcript.
   the two never disagree.
 - **FR-003**: The reason MUST never be taken from an agent's words or a tool's reply (SPEC.md §11.6, §13).
 - **FR-004**: The reasons told apart MUST cover each case in which the tools start with no name or refuse to start: old
-  format, file missing, file unreadable, a refused setting, a setting spelled twice, no identity, registry unreadable,
+  format, file missing, file unreadable, a file another program holds open, a refused setting, a setting spelled twice, no identity, registry unreadable,
   not enrolled, enrolled from another folder, and folder missing.
 - **FR-005**: The reason MUST be shown for an agent that is not attached, and for one that never was.
 - **FR-006**: Every surface MUST take its words from one place, and MUST show the reason ahead of "not working",
@@ -124,9 +109,6 @@ and the command on every screen without opening a transcript.
 - **FR-011**: The reason MUST reach only the person, never another agent.
 - **FR-012**: Text taken from a file or a path MUST be bounded and neutralised by the node, and again by the broker.
 - **FR-013**: Parley MUST NOT enrol, move, or commit anything by itself.
-- **FR-014**: The note about an uncommitted move MUST NOT mark the agent as held up, and checking for it MUST NOT delay
-  a turn.
-
 - **FR-015**: `parley repair` MUST take an agent's name, or its whole name on this machine. With none, it MUST list this
   machine's agents, mark those that need repair, and let the person choose.
 - **FR-016**: A repair MUST never write the registry, which is the truth: a project only the old file names stays out. It

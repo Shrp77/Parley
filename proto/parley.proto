@@ -825,7 +825,46 @@ message TurnReport {
     // Whether the agent's runner can take turns, said to every project that starts the agent: each time a turn fails
     // because it cannot, and once when it first answers or answers again (section 11.6).
     RunnerStanding runner = 6;
+    // Whether the agent's checkout is set up, by the rule its own adapter takes its name by (sections 4.1.2 and 11.6). Said to
+    // every project that starts the agent: each time it is asked to start, and whenever what the node reads changes.
+    SetupStanding setup = 7;
   }
+}
+
+message SetupStanding {
+  // Why its tools would have no name, read from the checkout and never from a reply; absent when they would.
+  SetupProblem setup_problem = 1;
+  // When the node read it, as BackgroundWork.sequence: the broker keeps the highest from that node.
+  int64 sequence = 2;
+  // The node is starting it now, so the broker asks for nothing when this clears a problem.
+  bool starting = 3;
+  // The repository's identifier, so one renamed on its machine and not attached since is still found by the name held here.
+  string identity = 4;
+}
+
+message SetupProblem {
+  SetupProblemKind kind = 1;
+  string path = 2;                 // the file or folder that is wrong; at most 400 characters, held to that again by the broker
+  string detail = 3;               // the setting's name or the reader's complaint, one line, at most 200 characters
+  string since_utc = 4;            // when the broker first heard of it; set only on a registry row and a start's reply
+  // The role the agent's own machine has for it now, which a command typed there needs: one renamed there keeps its older
+  // name at the broker until it attaches (section 4.1.1). Empty when not known, and ignored when it is not a role.
+  string called_there = 5;
+}
+
+enum SetupProblemKind {
+  SETUP_PROBLEM_KIND_UNSPECIFIED = 0;         // in a report, the whole report is ignored; on a registry row, drawn as no problem
+  SETUP_PROBLEM_KIND_OLD_FORMAT = 1;          // .mcp.json is from before the Agents registry
+  SETUP_PROBLEM_KIND_FILE_MISSING = 2;        // the checkout has no .mcp.json
+  SETUP_PROBLEM_KIND_FILE_UNREADABLE = 3;     // .mcp.json cannot be read
+  SETUP_PROBLEM_KIND_REFUSED_SETTING = 4;     // its parley entry sets a variable Parley does not accept there
+  SETUP_PROBLEM_KIND_SETTING_TWICE = 5;       // its parley entry sets one variable twice, in different case
+  SETUP_PROBLEM_KIND_NO_IDENTITY = 6;         // .mcp.json does not say which agent it is
+  SETUP_PROBLEM_KIND_REGISTRY_UNREADABLE = 7; // this machine's Agents registry cannot be read
+  SETUP_PROBLEM_KIND_NOT_ENROLLED = 8;        // .mcp.json names an agent this machine does not have
+  SETUP_PROBLEM_KIND_OTHER_FOLDER = 9;        // .mcp.json names an agent this machine has in another folder
+  SETUP_PROBLEM_KIND_FOLDER_MISSING = 10;     // the folder is not there, or cannot be opened from this machine
+  SETUP_PROBLEM_KIND_FILE_HELD = 11;          // another program has .mcp.json or the registry open, so it cannot be read
 }
 
 message RunnerStanding {
@@ -1075,14 +1114,16 @@ service Operators {
   rpc RoadmapChecks(RoadmapChecksRequest) returns (RoadmapChecksReply);
 
   // Causes a launch and never a registration (section 12.3).
-  rpc Start(StartRequest) returns (DidItReply);
+  // Waits a few seconds for the agent's node to say whether its checkout is set up.
+  rpc Start(StartRequest) returns (StartReply);
 
   // A person's stop or restart of an agent its node started (section 11.1). The node waits for the agent's current turn to
   // end, for no longer than its patience with a turn. Refused for an agent open outside Parley and for one whose machine has no node; changed is false when it is not
   // running. A stopped agent is started again by the next work for it, as any agent is: only a freeze or retirement keeps
-  // one from being started. Restart is refused for a frozen agent.
+  // one from being started. Restart is refused for a frozen agent, and waits a few seconds for the node to say whether the
+  // agent's checkout is set up: when it is not, changed is false and setup_problem says why it was not restarted.
   rpc Stop(StopRequest) returns (DidItReply);
-  rpc Restart(StopRequest) returns (DidItReply);
+  rpc Restart(StopRequest) returns (StartReply);
 
   // End a process left running by a node that is gone (section 11.1). Only for an agent whose process presented a launch
   // token no node now holds; never for one open in somebody's editor, which has no token, and never for a supervised one.
@@ -1306,6 +1347,11 @@ message StartRequest {
   string broker_run = 3;           // the run whose registry the caller acted on; another run refuses it (section 10.2). Empty to ask any
 }
 
+message StartReply {
+  bool changed = 1;                // a node was asked, and did not answer that the setup is wrong
+  SetupProblem setup_problem = 2;  // why it was not started, or restarted, read again just now; absent otherwise
+}
+
 message StopRequest {
   string agent = 1;
   string because = 2;              // for whoever reads the node's log
@@ -1378,6 +1424,14 @@ message RegistryRow {
 
   // Why the agent's runner cannot take turns, as its node last said (section 11.6); absent when nothing is known to stop it.
   RunnerProblem runner_problem = 24;
+
+  // Why the agent's checkout gives its tools no name, as its node last said (section 11.6); absent when nothing is known to
+  // stop it, and while any session of it is attached, since that one took its name before the file changed.
+  SetupProblem setup_problem = 25;
+
+  // Its node has read the checkout since it joined and found it set up. False says only that nothing has been read yet, or that
+  // setup_problem says why not: a surface says a setup was put right on this alone.
+  bool setup_right = 26;
 }
 
 message BackgroundTaskRow {

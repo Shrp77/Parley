@@ -139,7 +139,8 @@ one checkout. Its tools take a `project` to say which one an action is for.
 
 ## An agent starts but never answers. What do I do?
 
-Run `parley repair`. It lists the agents on this machine and marks any whose setup Parley refuses.
+Every page and `parley agents` say why when its setup is wrong and what to do, with the command to run where one helps.
+You can also run `parley repair`. It lists the agents on this machine and marks any whose setup Parley refuses.
 Type its number, and Parley puts the setup right and starts the agent. If you know the name, type
 `parley repair billing`. If the agent's project keeps `.mcp.json` in git, commit that file
 afterwards, or the old one can come back.

@@ -52,6 +52,9 @@ internal sealed class AgentsCommand(Func<BrokerDirectory> open, NodeCatalogue ca
 
     private static readonly string[] Acts = ["start", "stop", "restart", "freeze", "unfreeze"];
 
+    /// <summary>The one checkout an act is for, when the caller knows it and not only a name.</summary>
+    internal AgentIdentity Checkout { get; init; }
+
     /// <summary>Does what the command line asked.</summary>
     /// <param name="arguments">What followed <c>parley agents</c>.</param>
     /// <param name="everyone">Whether <see cref="Everyone"/> was given, which is taken with the options several commands share.</param>
@@ -126,7 +129,7 @@ internal sealed class AgentsCommand(Func<BrokerDirectory> open, NodeCatalogue ca
 
         foreach (var name in named)
         {
-            var found = agents.Where(a => a.IsCalled(name)).ToList();
+            var found = Found(agents, name);
 
             if (found is [var only])
             {
@@ -186,7 +189,9 @@ internal sealed class AgentsCommand(Func<BrokerDirectory> open, NodeCatalogue ca
                 return Unavailable;
             }
 
-            var (did, said) = await ActAsync(directory, action, agent, everyone, unreachable.Count > 0, cancellationToken).ConfigureAwait(false);
+            // Lines that go under the answer, a command to copy among them: the answer itself is held to one.
+            List<string> under = [];
+            var (did, said) = await ActAsync(directory, action, agent, everyone, unreachable.Count > 0, under, cancellationToken).ConfigureAwait(false);
 
             if (action is "freeze" or "unfreeze" && !agent.Retired && Elsewhere(here, agent) is { Count: > 0 } missed)
             {
@@ -198,10 +203,33 @@ internal sealed class AgentsCommand(Func<BrokerDirectory> open, NodeCatalogue ca
 
             await (did ? output : error).WriteLineAsync($"{agent.Name}: {Inert.Line(said)}").ConfigureAwait(false);
 
+            foreach (var line in under)
+            {
+                await (did ? output : error).WriteLineAsync(line).ConfigureAwait(false);
+            }
+
             all &= did;
         }
 
         return all ? 0 : Unavailable;
+    }
+
+    // An agent renamed on this machine keeps its older name at a broker until it attaches (SPEC.md §4.1.1), so its new name is
+    // looked up here and the checkout found by its identifier. A name a broker has means that agent, as it always did.
+    private List<Agent> Found(IReadOnlyList<Agent> agents, string name)
+    {
+        List<Agent> Holding(AgentIdentity identity) =>
+            [.. agents.Where(a => a.In.Any(i => i.Row.Identity == identity && i.Row.Name.Machine == NodeCatalogue.Machine))];
+
+        if (Checkout.Known && Holding(Checkout) is { Count: > 0 } known)
+        {
+            return known;
+        }
+
+        var called = agents.Where(a => a.IsCalled(name)).ToList();
+        var role = AgentName.TryCreate(name, out var whole) ? whole.Machine == NodeCatalogue.Machine ? whole.Role : string.Empty : name;
+
+        return called.Count == 0 && catalogue.TryResolve(role, project: null, out var renamed, out _) ? Holding(renamed) : called;
     }
 
     private async Task<int> ListAsync(
@@ -258,6 +286,19 @@ internal sealed class AgentsCommand(Func<BrokerDirectory> open, NodeCatalogue ca
             await output.WriteLineAsync(
                 $"{row.Name.PadRight(name)}  {row.Standing.PadRight(standing)}  {row.Owes.PadRight(owing)}  {row.Projects}")
                 .ConfigureAwait(false);
+        }
+
+        // Under the table, since a command has to stand on its own line to be copied (feature 065).
+        foreach (var agent in agents.Where(a => !a.Retired).OrderBy(a => a.Name, StringComparer.Ordinal))
+        {
+            if (SetupHolds.HeldAcross(agent.In.Select(i => i.Row)) is { } setup)
+            {
+                var named = agent.In[0].Row.Name;
+
+                await output.WriteLineAsync(
+                    $"{Environment.NewLine}{agent.Name}: {SetupHolds.Reason(setup.Kind)}, so it can’t collect its messages. "
+                    + HowTo(SetupHolds.Of(named, setup, owes: 0))).ConfigureAwait(false);
+            }
         }
 
         return partly ? Unavailable : 0;
@@ -354,7 +395,7 @@ internal sealed class AgentsCommand(Func<BrokerDirectory> open, NodeCatalogue ca
     }
 
     private static async Task<(bool Did, string Said)> ActAsync(
-        BrokerDirectory directory, string action, Agent agent, bool everyone, bool partly, CancellationToken cancellationToken)
+        BrokerDirectory directory, string action, Agent agent, bool everyone, bool partly, List<string> under, CancellationToken cancellationToken)
     {
         if (agent.Retired)
         {
@@ -394,12 +435,25 @@ internal sealed class AgentsCommand(Func<BrokerDirectory> open, NodeCatalogue ca
                 return (false, "it is frozen, so nothing was asked. Unfreeze it first.");
             }
 
-            Func<BrokerClient, Placed, Task<bool>> start =
-                (broker, at) => broker.StartAsync(at.Row.Name, "a person asked from the command line", at.Run, cancellationToken);
+            SetupHold? unready = null;
+
+            Func<BrokerClient, Placed, Task<bool>> start = async (broker, at) =>
+            {
+                var answer = await broker.StartAsync(at.Row.Name, "a person asked from the command line", at.Run, cancellationToken)
+                    .ConfigureAwait(false);
+
+                // Its checkout stopped it (feature 065), which is as true of every project: one folder serves them all, so no
+                // other broker is asked.
+                unready = answer.Setup is { } setup ? SetupHolds.Of(at.Row.Name, setup, owes: 0) : null;
+
+                return answer.Asked || unready is not null;
+            };
 
             if (running.Count == 0)
             {
-                return await AskAsync(directory, active, start, "its node was asked to start it.", NoNode, refusalStands: true).ConfigureAwait(false);
+                var asked = await AskAsync(directory, active, start, "its node was asked to start it.", NoNode, refusalStands: true).ConfigureAwait(false);
+
+                return unready is null ? asked : (false, NotStarted(unready, under));
             }
 
             if (held.Count == 0)
@@ -450,15 +504,55 @@ internal sealed class AgentsCommand(Func<BrokerDirectory> open, NodeCatalogue ca
 
         var restart = action == "restart";
 
+        string? unmade = null;
+
         // Until one broker has asked: each asks the same node about the same process.
-        return await AskAsync(
+        var ended = await AskAsync(
             directory,
             held,
-            (broker, at) => restart
-                ? broker.RestartAsync(at.Row.Name, "a person restarted it from the command line", cancellationToken)
-                : broker.StopAsync(at.Row.Name, "a person stopped it from the command line", cancellationToken),
+            async (broker, at) =>
+            {
+                if (!restart)
+                {
+                    return await broker.StopAsync(at.Row.Name, "a person stopped it from the command line", cancellationToken)
+                        .ConfigureAwait(false);
+                }
+
+                var answer = await broker.RestartAsync(at.Row.Name, "a person restarted it from the command line", cancellationToken)
+                    .ConfigureAwait(false);
+
+                // As for a start: one folder serves every project, so no other broker is asked.
+                unmade = answer.Setup is { } setup ? SetupHolds.NotRestarted(at.Row.Name, setup) : null;
+
+                return answer.Asked || unmade is not null;
+            },
             $"its node was asked to {action} it once its current turn is over.",
             "nothing was asked: it stopped running meanwhile.").ConfigureAwait(false);
+
+        return unmade is null ? ended : (false, unmade);
+    }
+
+    // What a person runs, on a line of its own so it can be copied, after what is wrong, the file named, and the
+    // whole first step where the command alone is not it.
+    private static string HowTo(SetupHold hold)
+    {
+        var (steps, command) = SetupHolds.Steps(hold);
+        var renamed = SetupHolds.Renamed(hold);
+        var first = SetupHolds.Mends(hold.Kind) ? renamed.Length > 0 ? $"On {hold.Machine}, run this. {renamed}" : $"On {hold.Machine}, run:" : $"{hold.Why} {steps[0]}";
+
+        return command is null ? first : $"{first}{Environment.NewLine}    {command}";
+    }
+
+    private static string NotStarted(SetupHold hold, List<string> under)
+    {
+        var how = HowTo(hold).Split(Environment.NewLine);
+
+        under.AddRange(how[1..]);
+        under.Add(SetupHolds.Mends(hold.Kind)
+            ? "That puts it right and starts it. Nothing it owes is lost."
+            : "Parley starts it for what is waiting once that is right. Nothing it owes is lost.");
+
+        return $"it was not started: {SetupHolds.Reason(hold.Kind)}. No turn was used. {how[0]}";
     }
 
     private static async Task<(bool Did, string Said)> AskAsync(

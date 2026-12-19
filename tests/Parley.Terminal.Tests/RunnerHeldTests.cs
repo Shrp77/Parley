@@ -4,6 +4,7 @@ using Parley.Client.Views;
 using Parley.Configuration;
 using Parley.Core;
 using Terminal.Gui.Input;
+using Terminal.Gui.Views;
 using Xunit;
 
 namespace Parley.Terminal.Tests;
@@ -43,6 +44,34 @@ public sealed class RunnerHeldTests
 
         // The line is no agent, so the cursor never rests on it.
         Assert.Equal("billing@devbox", region.Selected?.Name);
+    }
+
+    [Fact]
+    public void An_agent_that_is_not_set_up_is_said_the_same_way_with_the_command_on_its_own_line()
+    {
+        var region = new AgentsRegion();
+        var agent = Agent("billing@devbox", new TurnStanding(
+            true, null, DateTimeOffset.UtcNow.AddMinutes(-1), true, 0,
+            Setup: SetupProblem.Create(SetupProblemKind.OldFormat, "C:/src/billing/.mcp.json"))) with
+        {
+            Presence = AgentPresence.Startable,
+        };
+        var edge = new WaitingEdge(AgentName.Create("human-user@alpha"), agent.Name, 1);
+
+        region.Holds = SetupHolds.From([("alpha", [agent], [edge])]);
+        region.Show([agent], NodeCatalogue.Empty, null);
+
+        var rows = Drawn.Rows(region.List).Select(row => row.TrimEnd()).ToList();
+
+        Assert.StartsWith("! billing’s setup is out of date on devbox: billing can’t work until this is fixed.", rows[0], StringComparison.Ordinal);
+        Assert.EndsWith("What to do (Alt+l)", rows[0], StringComparison.Ordinal);
+        Assert.Contains("its setup is out of date", rows);
+        Assert.Contains("  billing@devbox  — its setup is out of date · owes 1", rows);
+        Assert.Contains("       parley repair billing", RunnerHelpView.Lines(region.Holds, TimeZoneInfo.Utc));
+        Assert.Equal("parley repair billing", RunnerHelpView.OnlyCommand(region.Holds));
+
+        // Two commands are for two machines or two reasons, so neither is copied as if it were the one.
+        Assert.Null(RunnerHelpView.OnlyCommand([.. region.Holds, .. Holds(Agent("orders@laptop", SignedOut("expired")))]));
     }
 
     [Fact]
@@ -87,11 +116,34 @@ public sealed class RunnerHeldTests
         Prompting.Close(driving.App, shell.RunnerHelpSession);
     }
 
+    [Theory]
+    [InlineData(80)]
+    [InlineData(120)]
+    public void Every_word_of_a_step_is_drawn_however_narrow_the_terminal(int columns)
+    {
+        using var driving = Driving.Open(columns, 40);
+        var hold = SetupHolds.Of(
+            AgentName.Create("billing@devbox"), SetupProblem.Create(SetupProblemKind.FolderMissing, "C:/src/" + new string('b', 90)), 2);
+        driving.Show(new Window());
+        var (view, token) = RunnerHelpView.Open(driving.App, [hold], _ => { });
+
+        driving.App.LayoutAndDraw();
+
+        var drawn = string.Join(' ', driving.Text().Split('\n').Select(row => row.Trim().Trim('│', '║', '┃', ' ')));
+        Assert.Contains(
+            "in the folder where it is now, and run this.",
+            string.Join(' ', drawn.Split(' ', StringSplitOptions.RemoveEmptyEntries)),
+            StringComparison.Ordinal);
+        Assert.Contains("       parley enroll .", view.Shown);
+
+        Prompting.Close(driving.App, token);
+    }
+
     [Fact]
     public void With_nothing_held_the_dialog_says_Claude_can_work()
     {
         Assert.Equal(
-            ["Claude can take turns on every machine this project's agents run on."],
+            ["Nothing to do: Claude can take turns, and every agent that is read is set up."],
             RunnerHelpView.Lines([], TimeZoneInfo.Utc));
     }
 }

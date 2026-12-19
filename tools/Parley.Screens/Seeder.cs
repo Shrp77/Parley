@@ -35,6 +35,7 @@ internal sealed class Seeder : IAsyncDisposable
     private readonly Dictionary<string, long> _roadmaps = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> _turnsStarted = new(StringComparer.Ordinal);
     private readonly List<Task> _drains = [];
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, Wire.SetupProblem> _notSetUp = new(StringComparer.Ordinal);
     private AsyncServerStreamingCall<Wire.NodeCommand>? _node;
 
     /// <summary>Connects to a broker to play <paramref name="scenario"/> into it.</summary>
@@ -404,6 +405,21 @@ internal sealed class Seeder : IAsyncDisposable
                 };
                 break;
 
+            case "not-set-up":
+                // What the node read of the checkout: its file is in the old format.
+                report.Setup = new Wire.SetupStanding
+                {
+                    SetupProblem = new Wire.SetupProblem { Kind = Wire.SetupProblemKind.OldFormat, Path = step.Name ?? string.Empty },
+                    Sequence = Interlocked.Increment(ref _runnerSequence),
+                };
+
+                if (report.Setup.SetupProblem is { } wrong)
+                {
+                    _notSetUp[agent] = wrong;
+                }
+
+                break;
+
             default:
                 report.Background = new Wire.BackgroundWork { Tasks = step.Tasks };
                 report.Background.Running.AddRange((step.Labels ?? []).Select((label, i) => new Wire.RunningTask
@@ -435,8 +451,9 @@ internal sealed class Seeder : IAsyncDisposable
         _node = _nodes.Join(join, cancellationToken: _hold.Token);
 
         // The node never acts on what it is asked: the scenario says what each agent is doing, and a start or a stop
-        // the broker asks for would change it. It reads its commands only so the connection stays open.
-        _drains.Add(DrainAsync(_node.ResponseStream));
+        // the broker asks for would change it. It reads its commands so the connection stays open, and says again what it read
+        // of a checkout that is not set up, as a node does when asked to start its agent.
+        _drains.Add(AnswerAsync(_node.ResponseStream));
 
         // The join is a stream, so nothing returns when it is in place; the broker says so when asked about the machine.
         for (var tries = 0; tries < 50; tries++)
@@ -527,6 +544,31 @@ internal sealed class Seeder : IAsyncDisposable
         if (!reply.Ok)
         {
             throw new InvalidOperationException($"the broker refused it: {reply.Refusal}");
+        }
+    }
+
+    private async Task AnswerAsync(IAsyncStreamReader<Wire.NodeCommand> commands)
+    {
+        try
+        {
+            while (await commands.MoveNext(CancellationToken.None).ConfigureAwait(false))
+            {
+                if (commands.Current.Start is { } start && _notSetUp.TryGetValue(start.Agent, out var problem))
+                {
+                    _ = await _nodes.ReportTurnAsync(
+                        new Wire.TurnReport
+                        {
+                            Machine = _scenario.Machine,
+                            Agent = start.Agent,
+                            Setup = new Wire.SetupStanding { SetupProblem = problem, Sequence = Interlocked.Increment(ref _runnerSequence) },
+                        },
+                        cancellationToken: _hold.Token).ConfigureAwait(false);
+                }
+            }
+        }
+        catch (Exception ended) when (ended is RpcException or OperationCanceledException)
+        {
+            // Ended by this tool letting go, or by the broker stopping first.
         }
     }
 

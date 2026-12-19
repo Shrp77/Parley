@@ -19,14 +19,14 @@ The screens give the reason and the repair command.
 - **No authority between agents.** An agent Parley started is refused the command. Pass.
 - **Project membership belongs to the machine.** A repair never writes the registry, and writes no project to a
   repository. Pass.
-- **UI work starts with mockups the owner approves.** Phases 3 and 4 wait for that. Pass.
+- **UI work starts with mockups the owner approves.** Approved as drawn, 2026-12-18. Pass.
 
 ## Phases
 
 1. **The command.** Built in 0.71.1.
 2. **The node knows and says it** (no screen).
-3. **The web console.** Needs the approval.
-4. **The terminal and `parley agents`.** Needs the approval.
+3. **The web console.** Mockups approved as drawn (the owner, 2026-12-18).
+4. **The terminal and `parley agents`.** Mockups approved as drawn (the owner, 2026-12-18).
 5. **Docs, version, gate.**
 
 ## Decisions

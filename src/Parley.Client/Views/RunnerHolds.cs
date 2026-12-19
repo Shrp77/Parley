@@ -3,17 +3,6 @@ using Parley.Core;
 
 namespace Parley.Client.Views;
 
-/// <summary>One agent whose runner cannot take turns, as a banner names it.</summary>
-/// <param name="Name">Its name, as the first project that serves it calls it.</param>
-/// <param name="Owes">How many open exchanges wait on it, across the projects read.</param>
-/// <param name="Projects">Every project that serves it, in name order, each with its name there, so a read can tell whether
-/// it works again.</param>
-public sealed record HeldAgent(string Name, int Owes, IReadOnlyList<ActIn> Projects)
-{
-    /// <summary>Gets the agent's role, the part of its name a person says.</summary>
-    public string Role => Name.Split('@')[0];
-}
-
 /// <summary>Every agent on one machine whose runner cannot take turns for one reason (feature 049, SPEC.md §11.6).</summary>
 /// <param name="Machine">The machine, whose sign-in or account it is.</param>
 /// <param name="Kind">Why.</param>
@@ -29,18 +18,52 @@ public sealed record RunnerHold(
     DateTimeOffset? Since,
     DateTimeOffset? Resets,
     string Message)
+    : WorkHold(Machine, Agents, Since)
 {
-    /// <summary>Gets how many open exchanges wait on these agents.</summary>
-    public int Waiting => Agents.Sum(agent => agent.Owes);
+    /// <inheritdoc/>
+    public override string Key => RunnerHolds.KeyFor(Kind, Machine);
 
-    /// <summary>Gets what makes it one banner: the machine and the reason.</summary>
-    public string Key => RunnerHolds.KeyFor(Kind, Machine);
+    /// <inheritdoc/>
+    public override string Title => RunnerHolds.Title(this);
+
+    /// <inheritdoc/>
+    public override string Act => RunnerHolds.Act(this);
+
+    /// <inheritdoc/>
+    public override string DialogTitle => RunnerHolds.DialogTitle(this);
+
+    /// <inheritdoc/>
+    public override string Why => RunnerHolds.Why(this);
+
+    /// <inheritdoc/>
+    public override string Quoted => Message;
+
+    /// <inheritdoc/>
+    public override string Body(TimeZoneInfo zone) => RunnerHolds.Body(this, zone);
+
+    /// <inheritdoc/>
+    public override string Standing(TimeZoneInfo zone) => Since is { } since ? $"Since {RunnerHolds.At(since, zone)}." : "";
+
+    /// <inheritdoc/>
+    public override (IReadOnlyList<string> Steps, string? Command) Steps(TimeZoneInfo zone) => RunnerHolds.Steps(this, zone);
+
+    /// <inheritdoc/>
+    public override bool PastIt(HeldAgent agent, IReadOnlySet<string> read)
+    {
+        ArgumentNullException.ThrowIfNull(agent);
+        ArgumentNullException.ThrowIfNull(read);
+
+        return agent.Projects.Any(at => read.Contains(RunnerReading.Working(at.Project, at.Name)));
+    }
+
+    /// <inheritdoc/>
+    public override string Done() => RunnerHolds.Done(this);
 }
 
-/// <summary>A banner that has gone because its runner works again, said for a short while (feature 049, US2).</summary>
+/// <summary>A banner that has gone because its cause has, said for a short while (feature 049, US2).</summary>
 /// <param name="Was">The banner as it last stood.</param>
 /// <param name="Cleared">When it was first seen gone.</param>
-public sealed record RunnerCleared(RunnerHold Was, DateTimeOffset Cleared);
+public sealed record RunnerCleared(WorkHold Was, DateTimeOffset Cleared);
 
 /// <summary>What a surface says about runners that cannot take turns: the banners, and each agent's held-up words.</summary>
 /// <remarks>
@@ -333,13 +356,12 @@ public static class RunnerHolds
     }
 
     /// <summary>The short line said once a banner has gone, because its runner works again.</summary>
-    /// <param name="cleared">The banner that went.</param>
+    /// <param name="hold">The banner that went.</param>
     /// <returns>The words.</returns>
-    public static string Done(RunnerCleared cleared)
+    public static string Done(RunnerHold hold)
     {
-        ArgumentNullException.ThrowIfNull(cleared);
+        ArgumentNullException.ThrowIfNull(hold);
 
-        var hold = cleared.Was;
         var opening = hold.Kind switch
         {
             RunnerProblemKind.SignedOut => $"Signed in on {hold.Machine}.",

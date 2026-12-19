@@ -31,6 +31,9 @@ internal sealed class TurnReporter(Wire.Nodes.NodesClient nodes, string machine,
 {
     private static readonly TimeSpan Patience = TimeSpan.FromSeconds(5);
 
+    /// <summary>Gets the machine this reports for.</summary>
+    internal string Machine => machine;
+
     /// <summary>How long a report whose deadline passed goes on being tried.</summary>
     /// <remarks>
     /// Several times the longest rewrite measured (19 s, a 445 MB store on a busy disk; lens 1 run 115), and short enough
@@ -215,6 +218,52 @@ internal sealed class TurnReporter(Wire.Nodes.NodesClient nodes, string machine,
             },
         });
     }
+
+    /// <summary>Reports whether an agent's checkout is set up (SPEC.md §11.6).</summary>
+    /// <param name="agent">The agent, as this project names it.</param>
+    /// <param name="identity">Its identity, by which a broker finds one it still holds under an older name.</param>
+    /// <param name="standing">What was read.</param>
+    /// <returns>A task that completes when it has been reported, or could not be.</returns>
+    /// <remarks>Retried whatever has been said since: the broker drops one older than it holds.</remarks>
+    internal Task SetupAsync(Parley.Core.AgentName agent, Parley.Core.AgentIdentity identity, SetupStanding standing)
+    {
+        ArgumentNullException.ThrowIfNull(standing);
+
+        return SendAsync(new Wire.TurnReport
+        {
+            Machine = machine,
+            Agent = agent.Value,
+            Setup = new Wire.SetupStanding
+            {
+                SetupProblem = standing.Problem is { } problem ? Said(problem) : null,
+                Sequence = standing.Sequence,
+                Starting = standing.Starting,
+                Identity = identity.ToString(),
+            },
+        });
+    }
+
+    private static Wire.SetupProblem Said(Parley.Core.SetupProblem problem) => new()
+    {
+        Kind = problem.Kind switch
+        {
+            Parley.Core.SetupProblemKind.OldFormat => Wire.SetupProblemKind.OldFormat,
+            Parley.Core.SetupProblemKind.FileMissing => Wire.SetupProblemKind.FileMissing,
+            Parley.Core.SetupProblemKind.FileUnreadable => Wire.SetupProblemKind.FileUnreadable,
+            Parley.Core.SetupProblemKind.RefusedSetting => Wire.SetupProblemKind.RefusedSetting,
+            Parley.Core.SetupProblemKind.SettingTwice => Wire.SetupProblemKind.SettingTwice,
+            Parley.Core.SetupProblemKind.NoIdentity => Wire.SetupProblemKind.NoIdentity,
+            Parley.Core.SetupProblemKind.RegistryUnreadable => Wire.SetupProblemKind.RegistryUnreadable,
+            Parley.Core.SetupProblemKind.NotEnrolled => Wire.SetupProblemKind.NotEnrolled,
+            Parley.Core.SetupProblemKind.OtherFolder => Wire.SetupProblemKind.OtherFolder,
+            Parley.Core.SetupProblemKind.FolderMissing => Wire.SetupProblemKind.FolderMissing,
+            Parley.Core.SetupProblemKind.FileHeld => Wire.SetupProblemKind.FileHeld,
+            _ => Wire.SetupProblemKind.Unspecified,
+        },
+        Path = problem.Path,
+        Detail = problem.Detail,
+        CalledThere = problem.CalledThere,
+    };
 
     private static Wire.RunnerProblem Said(Parley.Core.RunnerProblem problem) => new()
     {

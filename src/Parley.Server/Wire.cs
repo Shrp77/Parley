@@ -114,6 +114,57 @@ internal static class Conversions
         _ => null,
     };
 
+    /// <summary>Reads why a checkout is not set up off the wire.</summary>
+    /// <param name="kind">The wire value.</param>
+    /// <returns>The reason, or null for one this broker does not know, which is no problem it can name.</returns>
+    public static SetupProblemKind? In(Wire.SetupProblemKind kind) => kind switch
+    {
+        Wire.SetupProblemKind.OldFormat => SetupProblemKind.OldFormat,
+        Wire.SetupProblemKind.FileMissing => SetupProblemKind.FileMissing,
+        Wire.SetupProblemKind.FileUnreadable => SetupProblemKind.FileUnreadable,
+        Wire.SetupProblemKind.RefusedSetting => SetupProblemKind.RefusedSetting,
+        Wire.SetupProblemKind.SettingTwice => SetupProblemKind.SettingTwice,
+        Wire.SetupProblemKind.NoIdentity => SetupProblemKind.NoIdentity,
+        Wire.SetupProblemKind.RegistryUnreadable => SetupProblemKind.RegistryUnreadable,
+        Wire.SetupProblemKind.NotEnrolled => SetupProblemKind.NotEnrolled,
+        Wire.SetupProblemKind.OtherFolder => SetupProblemKind.OtherFolder,
+        Wire.SetupProblemKind.FolderMissing => SetupProblemKind.FolderMissing,
+        Wire.SetupProblemKind.FileHeld => SetupProblemKind.FileHeld,
+        _ => null,
+    };
+
+    /// <summary>Converts why a checkout is not set up for the registry row and a start's reply.</summary>
+    /// <param name="problem">The problem, already held to its rules.</param>
+    /// <returns>The wire message.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">The reason is not a defined member.</exception>
+    public static Wire.SetupProblem Out(SetupProblem problem)
+    {
+        ArgumentNullException.ThrowIfNull(problem);
+
+        return new Wire.SetupProblem
+        {
+            Kind = problem.Kind switch
+            {
+                SetupProblemKind.OldFormat => Wire.SetupProblemKind.OldFormat,
+                SetupProblemKind.FileMissing => Wire.SetupProblemKind.FileMissing,
+                SetupProblemKind.FileUnreadable => Wire.SetupProblemKind.FileUnreadable,
+                SetupProblemKind.RefusedSetting => Wire.SetupProblemKind.RefusedSetting,
+                SetupProblemKind.SettingTwice => Wire.SetupProblemKind.SettingTwice,
+                SetupProblemKind.NoIdentity => Wire.SetupProblemKind.NoIdentity,
+                SetupProblemKind.RegistryUnreadable => Wire.SetupProblemKind.RegistryUnreadable,
+                SetupProblemKind.NotEnrolled => Wire.SetupProblemKind.NotEnrolled,
+                SetupProblemKind.OtherFolder => Wire.SetupProblemKind.OtherFolder,
+                SetupProblemKind.FolderMissing => Wire.SetupProblemKind.FolderMissing,
+                SetupProblemKind.FileHeld => Wire.SetupProblemKind.FileHeld,
+                _ => throw new ArgumentOutOfRangeException(nameof(problem), problem.Kind, "Not a defined reason."),
+            },
+            Path = problem.Path,
+            Detail = problem.Detail,
+            SinceUtc = problem.Since is { } since ? Stamp(since) : string.Empty,
+            CalledThere = problem.CalledThere,
+        };
+    }
+
     /// <summary>Converts why a runner cannot take turns for the registry row.</summary>
     /// <param name="problem">The problem, already held to its rules.</param>
     /// <returns>The wire message.</returns>
@@ -619,6 +670,8 @@ internal static class Conversions
             BackgroundTasks = record.Turns?.BackgroundTasks ?? 0,
             RunningTasks = { (record.Turns?.Named ?? []).Select(Out) },
             RunnerProblem = record.Turns?.Problem is { } problem ? Out(problem) : null,
+            SetupProblem = record.Turns?.Setup is { } setup ? Out(setup) : null,
+            SetupRight = record.Turns?.SetupRight ?? false,
             OpenOutside = record.OpenOutside,
             Unsupervised = record.Unsupervised,
             FrozenUtc = record.FrozenUtc is { } frozenUtc ? Stamp(frozenUtc) : string.Empty,

@@ -202,8 +202,8 @@ explains each one.
 ## Upgrading from an older build
 
 Older builds wrote the project and the agent's name into each repository's `.mcp.json`, under
-entries called `parley-<project>`. This build reads none of that. Until a repository is moved, its
-agent starts with no name and says what to run.
+entries called `parley-<project>`. This build reads none of that. Until a repository is moved, Parley
+does not start its agent, and says why and what to run; a session you open there yourself has no name.
 
 The install can do the move for you:
 
@@ -266,8 +266,8 @@ Parley is early. The specification is settling down, and the code is still movin
   agent, the work it holds, the work queued for it and its background tasks, each by name, with what the agent says it is doing. You can filter it by
   project and agent. An agent that owes work and that nothing will move on its own, because it is
   frozen, not running, idle, stranded because its machine's node is gone, stopped on a refused
-  permission, or held because Claude can't take its turns (signed out, out of credit or at its usage
-  limit), is drawn first as stalled, with that reason. One that owes work while it waits on somebody
+  permission, held because Claude can't take its turns (signed out, out of credit or at its usage
+  limit), or held because its setup is wrong, is drawn first as stalled, with that reason. One that owes work while it waits on somebody
   else is drawn calmly, unless it is also frozen, stranded or stopped on a refused permission, which
   only you can clear, or Claude can't take its turns for it, or work sent to it is still uncollected, or not everything it owes could be read. So is one Parley cannot see into: open outside Parley, left running by a node
   that has gone, frozen or not, or one whose turns nobody reports. The filter only chooses what is drawn: whether an agent is
@@ -279,6 +279,8 @@ Parley is early. The specification is settling down, and the code is still movin
 - When Claude is signed out on a machine, out of credit, or at its usage limit, every page says
   so once for that machine, with the steps to fix it. Parley tries again on its own, and the
   agents carry on with their work as soon as Claude works.
+- When an agent can't start because its setup on a machine is wrong, every page says why and what to do,
+  with the command to run where one helps, and Parley starts the agent by itself once it is fixed.
 - An agent can read an old exchange by its number, or search past messages, to pick up where it
   left off. You see every read.
 - Tidy up many conversations at once: archive, bring back, or end the ones you tick.

@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc.RazorPages;
 using Parley.Client;
 using Parley.Client.Views;
 using Parley.Core;
+using Parley.Web.Pages.Shared;
 
 namespace Parley.Web.Pages;
 
@@ -26,7 +27,7 @@ public sealed class StartHeldModel(BrokerDirectory directory) : PageModel
     public IReadOnlyList<StartLine> Plan { get; private set; } = [];
 
     /// <summary>Gets what became of each agent the press would start, once pressed: started, or why not.</summary>
-    public IReadOnlyList<(string Agent, string Said, bool Started)>? Done { get; private set; }
+    public IReadOnlyList<(string Agent, string Said, bool Started, HoldAct? Act)>? Done { get; private set; }
 
     /// <summary>Gets the projects that could not be read, whose agents are not known.</summary>
     public IReadOnlyList<string> Unread { get; private set; } = [];
@@ -50,14 +51,18 @@ public sealed class StartHeldModel(BrokerDirectory directory) : PageModel
         await PlanAsync().ConfigureAwait(false);
 
         var token = HttpContext.RequestAborted;
-        var done = new List<(string, string, bool)>();
+        var done = new List<(string, string, bool, HoldAct?)>();
 
         foreach (var line in Plan)
         {
             if (await StartEverything.PressAsync(directory, line, "a person started everything that was held up, from the web UI", token)
                     .ConfigureAwait(false) is { } pressed)
             {
-                done.Add((HistoryText.Neutralised(line.Agent.Name), pressed.Said, pressed.Asked));
+                var name = HistoryText.Neutralised(line.Agent.Name);
+
+                done.Add((name, pressed.Said, pressed.Asked, pressed.Setup is { } setup
+                    ? new HoldAct(SetupHolds.KeyFor(setup.Kind, StartEverything.Machine(line.Agent)), SetupHolds.Act, name, HoldAct.Link)
+                    : null));
             }
         }
 

@@ -11,7 +11,7 @@
     string Mark(StartWill will) => will switch
     {
         StartWill.StartsNow => "check",
-        StartWill.WaitsForRunner => "warning",
+        StartWill.WaitsForRunner or StartWill.WaitsForSetup => "warning",
         _ => "info",
     };
 }
@@ -28,9 +28,9 @@
         else
         {
             <ul>
-                @foreach (var (agent, said, started) in done)
+                @foreach (var (agent, said, started, act) in done)
                 {
-                    <li><span class="icon" aria-hidden="true">@(started ? "check" : "warning")</span><span><strong>@agent</strong>: @said</span></li>
+                    <li><span class="icon" aria-hidden="true">@(started ? "check" : "warning")</span><span><strong>@agent</strong>: @said@if (act is not null){<text> </text><partial name="_HoldAct" model="act" />}</span></li>
                 }
             </ul>
         }

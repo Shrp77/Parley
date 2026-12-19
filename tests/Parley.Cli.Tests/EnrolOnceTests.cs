@@ -113,6 +113,25 @@ public sealed class EnrolOnceTests : IDisposable
     }
 
     [Fact]
+    public async Task A_moved_checkout_enrolled_by_a_relative_folder_keeps_its_agent_and_its_projects()
+    {
+        // What every screen tells a person whose folder moved: `parley enroll .`, in the folder where it is now (feature 065).
+        var was = Checkout("infra");
+        var (code, said, complained) = await EnrollAsync(was, "--into", "acme");
+        Assert.True(code == 0, $"exit {code}\n{complained}\n{said}");
+        var identity = IdentityOf(was);
+        var now = Path.Combine(_root, "moved");
+        Directory.Move(was, now);
+
+        (code, said, complained) = await EnrollAsync(Path.GetRelativePath(Directory.GetCurrentDirectory(), now));
+
+        Assert.True(code == 0, $"exit {code}\n{complained}\n{said}");
+        Assert.Equal(Path.GetFullPath(now), Path.GetFullPath(ReadRegistry().WorkspaceFor(identity)!));
+        Assert.Equal("infra", ReadRegistry().NameOf(identity));
+        Assert.Equal("acme", Assert.Single(ReadRegistry().ProjectsOf(identity)).Key);
+    }
+
+    [Fact]
     public async Task The_repository_is_given_only_an_identity_and_one_plain_entry()
     {
         var infra = Checkout("infra");

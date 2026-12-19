@@ -49,8 +49,8 @@ public enum AgentState
     /// <summary>Running as a process a node that is gone started: no node can give it a turn or stop it (SPEC.md §11.1).</summary>
     Left = 8,
 
-    /// <summary>Running, no turn running, and its runner cannot take turns: Claude is signed out, out of credit or at its
-    /// usage limit (SPEC.md §11.6, feature 049).</summary>
+    /// <summary>It cannot work until a person puts something right (SPEC.md §11.6): it is running and its runner cannot take
+    /// turns (signed out, out of credit or at its usage limit), or its checkout is not set up, so nothing starts it.</summary>
     CannotWork = 9,
 }
 
@@ -76,13 +76,15 @@ public enum ExchangeFlag
 /// <param name="Flag">A flag on the exchange, if the broker raised one.</param>
 /// <param name="BackgroundTasks">How many background tasks the agent has running, for <see cref="AgentState.Background"/>.</param>
 /// <param name="Problem">Why its runner cannot take turns, for <see cref="AgentState.CannotWork"/>.</param>
+/// <param name="Setup">What is wrong with its checkout, for <see cref="AgentState.CannotWork"/>, when that is the reason instead.</param>
 /// <remarks>
 /// <b>Never more than the broker reported</b> (spec 036, FR-006). "Working" means a turn is running, not that the agent is
 /// working on the person's message, and nothing records that a start is under way, so there is no "being started" (research
 /// R2). The words are written here once, so the web console and the terminal say the same thing.
 /// </remarks>
 public sealed record InFlightStanding(
-    AgentState State, DateTimeOffset? Since, ExchangeFlag? Flag, int BackgroundTasks = 0, RunnerProblem? Problem = null)
+    AgentState State, DateTimeOffset? Since, ExchangeFlag? Flag, int BackgroundTasks = 0, RunnerProblem? Problem = null,
+    SetupProblem? Setup = null)
 {
     /// <summary>The chip's own words.</summary>
     public string Chip => State switch
@@ -98,6 +100,7 @@ public sealed record InFlightStanding(
         // The reason itself, not only that Claude can't work: the chip is all the terminal draws, and the web's sentence is
         // a tooltip a tablet never shows (FR-004 of feature 049).
         AgentState.CannotWork when Problem is { } problem => Capitalised(RunnerHolds.Reason(problem.Kind)),
+        AgentState.CannotWork when Setup is { } setup => Capitalised(SetupHolds.Reason(setup.Kind)),
         AgentState.CannotWork => "Claude can't work",
         _ => "Unknown",
     };
@@ -114,6 +117,8 @@ public sealed record InFlightStanding(
         AgentState.Idle => "No turn is running, and it has not replied.",
         AgentState.CannotWork when Problem is { } problem =>
             $"Claude can't take its turns here: {RunnerHolds.State(problem, TimeZoneInfo.Local)}. It takes this up once Claude works again.",
+        AgentState.CannotWork when Setup is not null =>
+            "It can’t collect this until that is fixed. The banner at the top says what to do. Parley then starts it by itself.",
         AgentState.Running => "Its turns are not reported, so Parley cannot say whether it is working.",
         AgentState.NotRunning => "A node can start it; Parley starts it when a message waits for it.",
         AgentState.CannotStart => "Nothing happens until somebody starts it.",
@@ -151,6 +156,7 @@ public sealed record InFlightStanding(
             { Unsupervised: true } => AgentState.Left,
             { OpenOutside: true } => AgentState.OpenOutside,
             { Presence: AgentPresence.Stranded } => AgentState.CannotStart,
+            { } unready when SetupHolds.HeldBy(unready) is not null => AgentState.CannotWork,
             { Presence: AgentPresence.Startable } => AgentState.NotRunning,
             { Presence: AgentPresence.Running, Turns: not { Reported: true } } => AgentState.Running,
             { Presence: AgentPresence.Running, Turns.RunningSince: not null } => AgentState.Working,
@@ -182,7 +188,8 @@ public sealed record InFlightStanding(
             state == AgentState.Working ? agent?.Turns?.RunningSince : null,
             flag,
             state == AgentState.Background ? agent?.Turns?.BackgroundTasks ?? 0 : 0,
-            state == AgentState.CannotWork ? agent?.Turns?.Problem : null);
+            state == AgentState.CannotWork && agent is not null ? RunnerHolds.HeldBy(agent) : null,
+            state == AgentState.CannotWork && agent is not null ? SetupHolds.HeldBy(agent) : null);
     }
 }
 
