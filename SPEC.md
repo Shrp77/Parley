@@ -545,7 +545,8 @@ let go in the middle of a turn could not send the Result it is working on. The n
 another folder. Once the process is idle, with no background work left (§11.6), and the new folder is set up right, the node replaces
 it with one there, which is given a turn and so takes up what the agent still owes (§11.1). While background work runs it is
 given turns as ever, and work that never ends, such as a server it keeps running, holds the replacement until a person stops or restarts the agent. Until then a session in the new folder is refused, as §4.1.1 says, and
-tries again by itself. A person's stop or freeze asked before then is done instead, and leaves nothing running that a node
+tries again by itself. So is the new process while a session somebody opened in the old folder has not let go yet: the turn it was
+given collected nothing, so the broker asks for another once it is let in, if the agent owes work or has mail. A person's stop or freeze asked before then is done instead, and leaves nothing running that a node
 started.
 
 **A bad setup starts the adapter anyway.** An old `.mcp.json`, one that cannot be read, a `parley` entry that sets any

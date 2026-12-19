@@ -349,6 +349,13 @@ public sealed class BrokerRuntime : IAsyncDisposable
     /// </remarks>
     private readonly ConcurrentDictionary<string, bool> _leftPassedOver = new(StringComparer.Ordinal);
 
+    /// <summary>The agents whose process, started by a node, was refused because a session still held the agent (SPEC.md §4.1.1).</summary>
+    /// <remarks>
+    /// Its node gave it a turn when it started it, and that turn found no project to collect from. The process is let in once the
+    /// session has gone, and nobody would give it another: it is asked then for what waits (<see cref="LetInAsync"/>).
+    /// </remarks>
+    private readonly ConcurrentDictionary<string, bool> _refusedWhileHeld = new(StringComparer.Ordinal);
+
     /// <summary>
     /// The agents whose lapse's start was passed over because they ran only as a left process, until that process has gone
     /// (SPEC.md §14, §11.1).
@@ -1003,8 +1010,17 @@ public sealed class BrokerRuntime : IAsyncDisposable
                     "(the registry on this machine says where it is).");
             }
 
-            await ReconcileIdentityAsync(agents, registration, cancellationToken).ConfigureAwait(false);
-            await FollowMoveAsync(agents, registration, cancellationToken).ConfigureAwait(false);
+            try
+            {
+                await ReconcileIdentityAsync(agents, registration, cancellationToken).ConfigureAwait(false);
+                await FollowMoveAsync(agents, registration, cancellationToken).ConfigureAwait(false);
+            }
+            catch (InvalidOperationException) when (launchToken is { Length: > 0 })
+            {
+                _refusedWhileHeld[registration.Name.Value] = true;
+
+                throw;
+            }
 
             if (registration.Identity.Known)
             {
@@ -1065,11 +1081,37 @@ public sealed class BrokerRuntime : IAsyncDisposable
                 _ = RequestStop(registration.Name, restart: false, "a person froze it while it was starting", freeze: true);
             }
 
+            if (attached.StartedByParley && _refusedWhileHeld.TryRemove(registration.Name.Value, out _))
+            {
+                // Once this has let go of the gate, which reading what waits takes.
+                _ = Task.Run(() => LetInAsync(registration.Name), CancellationToken.None);
+            }
+
             return attached;
         }
         finally
         {
             _gate.Release();
+        }
+    }
+
+    /// <summary>Asks a process that was refused at first for a turn, if the agent owes work or has mail (SPEC.md §4.1.2).</summary>
+    /// <param name="agent">The agent.</param>
+    /// <returns>A task that completes when it has been asked, or found to have nothing to do; it never faults.</returns>
+    private async Task LetInAsync(AgentName agent)
+    {
+        // A turn asked while it was refused collected nothing, so its claim says nothing of what waits now.
+        _ = _pending.TryRemove(agent.Value, out _);
+
+        try
+        {
+            _ = await WakeIfOwingAsync(
+                agent, CancellationToken.None, "it was refused while another session held it, and work or mail is waiting for it")
+                .ConfigureAwait(false);
+        }
+        catch (Exception)
+        {
+            // An extra, as every wake after an event is: the work stays open and is flagged on the ordinary schedule.
         }
     }
 
