@@ -160,10 +160,11 @@ phone it is under *More*.
   usage limit), or not started because its setup is wrong. It is drawn first, in the error colors, with *OWES 3 · NOT BEING WORKED ON* and
   why. When Claude can't take its turns the tag names that instead: *OWES 3 · CAN'T SIGN IN*,
   *· OUT OF CREDIT* or *· USAGE LIMIT*. When its setup is wrong the tag is *OWES 3 · SEE WHAT TO DO*, and
-  choosing the agent shows the command that fixes it. The box at the top counts it as stalled.
+  choosing the agent shows the command that fixes it, or only *See all the steps* where a command alone
+  would not. The box at the top counts it as stalled.
 - Some agents owe work but are not stalled. One waiting on somebody else has done what it
   should, unless it is also frozen, stranded or stopped on a refused permission, which only you
-  can clear, or Claude can't take its turns for it, or work sent to it is still uncollected: then
+  can clear, or its setup is wrong, or Claude can't take its turns for it, or work sent to it is still uncollected: then
   it is stalled, and says why. Where not everything it owes could be read, waiting no longer
   counts, so an idle one is stalled; it says it owes N, not all read. For one open outside Parley, left running by a node that is gone, or whose turns
   nobody reports, Parley cannot see whether it is working, so it says so. That holds even when
@@ -259,7 +260,7 @@ The Inbox has three views. Every row opens in place, and each has a link to its 
   says where the agent stands: working, background work, idle, running (its turns are not
   reported), not running, cannot be started now, open outside Parley, left running, or unknown. When
   Claude can't work for that agent, the chip says why instead: can't sign in to Claude, Claude is out of
-  credit, or Claude's usage limit reached.
+  credit, or Claude's usage limit reached. When the agent's setup is wrong, the chip says what is wrong with it.
   Beside it is a warning when one applies: stalled, not collected yet, stopped on a refused
   permission, or retired.
 - **Closed** is what ended in the last 7 days, with how it ended. The number of days is a setting.
@@ -273,7 +274,7 @@ is already running, so that it collects what is waiting for it. Use it when an a
 picked something up. It writes no message and changes nothing the agent owes. It costs the agent
 a turn. If the agent is frozen, open in an editor Parley did not start, or left running by a node
 that is gone, the page says so instead. It is not offered while Claude cannot take turns on the
-agent's machine: the row says why, and the agent takes the work up once Claude works again.
+agent's machine, or while the agent's setup is wrong: the row says why, and the agent takes the work up once that is put right.
 
 **Ask which are still open** sends each agent that has questions waiting on you one request per
 conversation, listing them. The agent can then say which ones a later message already answered.

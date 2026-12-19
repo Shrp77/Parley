@@ -129,6 +129,45 @@ public sealed class EnrolOnceTests : IDisposable
         Assert.Equal(Path.GetFullPath(now), Path.GetFullPath(ReadRegistry().WorkspaceFor(identity)!));
         Assert.Equal("infra", ReadRegistry().NameOf(identity));
         Assert.Equal("acme", Assert.Single(ReadRegistry().ProjectsOf(identity)).Key);
+
+        // And says so: told it was in no project, a person would add it to the one it never left.
+        Assert.Contains("infra is still in acme.", said, StringComparison.Ordinal);
+        Assert.Contains("Parley starts it by itself when work is waiting for it.", said, StringComparison.Ordinal);
+        Assert.Contains("There is nothing else to do here.", said, StringComparison.Ordinal);
+        Assert.DoesNotContain("in no project", said, StringComparison.Ordinal);
+        Assert.DoesNotContain("--into", said, StringComparison.Ordinal);
+        Assert.DoesNotContain("Next, in this order", said, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_run_with_one_in_a_project_and_one_in_none_tells_them_apart()
+    {
+        var infra = Checkout("infra");
+        var (code, said, complained) = await EnrollAsync(infra, "--into", "acme");
+        Assert.True(code == 0, $"exit {code}\n{complained}\n{said}");
+        (code, said, complained) = await EnrollAsync(infra, "--into", "beta");
+        Assert.True(code == 0, $"exit {code}\n{complained}\n{said}");
+
+        var output = new StringWriter();
+        var error = new StringWriter();
+
+        code = await EnrollCommand.EnrolAsync(
+            [
+                new EnrollmentEntry(infra, "infra", null, false) { Enroll = true },
+                new EnrollmentEntry(Checkout("orders"), "orders", null, false) { Enroll = true },
+            ],
+            describe: false,
+            new Resolved(Registry, ValueSource.Argument),
+            output,
+            error,
+            cancellationToken: Ct);
+        said = output.ToString();
+
+        Assert.True(code == 0, $"exit {code}\n{error}\n{said}");
+        Assert.Contains("infra is still in acme, beta.", said, StringComparison.Ordinal);
+        Assert.Contains("orders is enrolled on this machine and in no project;", said, StringComparison.Ordinal);
+        Assert.Contains("1. Include each that is in none in a project", said, StringComparison.Ordinal);
+        Assert.DoesNotContain("There is nothing else to do here.", said, StringComparison.Ordinal);
     }
 
     [Fact]

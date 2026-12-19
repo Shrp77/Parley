@@ -227,6 +227,13 @@ internal sealed class AgentsCommand(Func<BrokerDirectory> open, NodeCatalogue ca
         }
 
         var called = agents.Where(a => a.IsCalled(name)).ToList();
+
+        // Its own row was not read. Another checkout's may have its name, so only a row that names no checkout can be meant.
+        if (Checkout.Known)
+        {
+            return [.. called.Where(a => a.In.All(i => !i.Row.Identity.Known))];
+        }
+
         var role = AgentName.TryCreate(name, out var whole) ? whole.Machine == NodeCatalogue.Machine ? whole.Role : string.Empty : name;
 
         return called.Count == 0 && catalogue.TryResolve(role, project: null, out var renamed, out _) ? Holding(renamed) : called;
@@ -293,7 +300,7 @@ internal sealed class AgentsCommand(Func<BrokerDirectory> open, NodeCatalogue ca
         {
             if (SetupHolds.HeldAcross(agent.In.Select(i => i.Row)) is { } setup)
             {
-                var named = agent.In[0].Row.Name;
+                var named = agent.In.First(i => i.Row.Status == AgentStatus.Active).Row.Name;
 
                 await output.WriteLineAsync(
                     $"{Environment.NewLine}{agent.Name}: {SetupHolds.Reason(setup.Kind)}, so it can’t collect its messages. "

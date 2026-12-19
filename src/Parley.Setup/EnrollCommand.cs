@@ -869,6 +869,7 @@ public static class EnrollCommand
     /// <summary>Starts each agent just included in a project, so that it registers itself there.</summary>
     /// <param name="project">The project they were included in, or null when none was named.</param>
     /// <param name="enrolled">The roles written, in the order they were written.</param>
+    /// <param name="already">When none was named, the projects of each role that was in some before this run.</param>
     /// <param name="output">Where to report.</param>
     /// <param name="recorded">Where to record who registered, or null.</param>
     /// <param name="cancellationToken">Stops the starts.</param>
@@ -887,6 +888,7 @@ public static class EnrollCommand
     private static async Task<int> SettleAsync(
         ProjectSettings? project,
         IReadOnlyList<string> enrolled,
+        IReadOnlyDictionary<string, IReadOnlyList<string>> already,
         TextWriter output,
         EnrolmentOutcome? recorded,
         CancellationToken cancellationToken)
@@ -903,12 +905,25 @@ public static class EnrollCommand
 
         if (project is null || string.IsNullOrWhiteSpace(project.Endpoint))
         {
-            await output.WriteLineAsync(
-                project is null
-                    ? "\nNo project was named, so nothing was started. These are enrolled on this machine and in no "
-                      + "project; include each with --into <project>."
-                    : "\nThe project names no broker, so nothing was started. These repositories are enrolled and "
-                      + "cannot be addressed until each has run once.").ConfigureAwait(false);
+            foreach (var (role, projects) in already)
+            {
+                await output.WriteLineAsync(
+                    $"\n{Quoting.Flat(role)} is still in {string.Join(", ", projects.Select(Quoting.Flat))}. Nothing was started "
+                    + "now: Parley starts it by itself when work is waiting for it.").ConfigureAwait(false);
+            }
+
+            var inNone = enrolled.Where(role => !already.ContainsKey(role)).ToList();
+
+            if (project is not null || inNone.Count > 0)
+            {
+                await output.WriteLineAsync(
+                    project is not null
+                        ? "\nThe project names no broker, so nothing was started. These repositories are enrolled and "
+                          + "cannot be addressed until each has run once."
+                        : $"\nNo project was named, so nothing was started. {(already.Count == 0 ? "These" : string.Join(", ", inNone.Select(Quoting.Flat)))} "
+                          + $"{(already.Count > 0 && inNone.Count == 1 ? "is" : "are")} enrolled on this machine and in no "
+                          + "project; include each with --into <project>.").ConfigureAwait(false);
+            }
 
             foreach (var role in enrolled)
             {
@@ -1242,6 +1257,9 @@ public static class EnrollCommand
         // yet include: the files first, the start last.
         var enrolled = new List<string>();
 
+        // Those of them that were in projects before this run, when it names none.
+        var already = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal);
+
         // The registry, written once for every row whose files were written. Also reached when a later row stops the
         // run: the rows before it have their files and have printed "node.json: add", and since 034 the registry is the
         // only record of membership, so leaving it unwritten left them enrolled nowhere (review, lens 1, PR #122).
@@ -1465,6 +1483,12 @@ public static class EnrollCommand
             }
 
             nodeChanged |= !string.Equals(before, listed.ToJsonString(), StringComparison.Ordinal);
+
+            // Enrolled again, such as from the folder it moved to, it keeps the projects it was in.
+            if (project is null && ProjectsIn(listed, plan.Identity) is { Count: > 0 } kept)
+            {
+                already[entry.Agent] = kept;
+            }
         }
 
         if (!write)
@@ -1493,7 +1517,17 @@ public static class EnrollCommand
         // running once: §12.3 makes registration the adapter's own act on attach. Last, after the registry: a start
         // asks the broker to launch a role, and the node cannot launch what its registry does not include.
         var registered = await SettleAsync(
-            project, enrolled, output, outcome, cancellationToken).ConfigureAwait(false);
+            project, enrolled, already, output, outcome, cancellationToken).ConfigureAwait(false);
+
+        // Every one was in its projects already, so there is no project to include it in and no roster that changed.
+        if (enrolled.Count > 0 && enrolled.TrueForAll(already.ContainsKey))
+        {
+            await output.WriteLineAsync(
+                $"\nEnrolled {entries.Length} {(entries.Length == 1 ? "repository" : "repositories")} ({written} files written). "
+                + "There is nothing else to do here.").ConfigureAwait(false);
+
+            return 0;
+        }
 
         var named = project?.Name.Value;
 
@@ -1503,7 +1537,7 @@ public static class EnrollCommand
 
         // There is one registry per machine, so no step points a project at one.
         var start = named is null
-            ? "  1. Include each in a project, by picking it in the terminal or the web console, or with:\n" +
+            ? $"  1. Include each{(already.Count > 0 ? " that is in none" : string.Empty)} in a project, by picking it in the terminal or the web console, or with:\n" +
               "       parley enroll <folder> --into <project>\n"
             : $"  1. A broker{(nodeChanged ? " and this machine's node" : string.Empty)} for {named}.\n" + Serve;
 
@@ -1594,6 +1628,12 @@ public static class EnrollCommand
         && agents[identity.ToString()] is JsonObject agent
         && agent["projects"] is JsonObject projects
         && projects.ContainsKey(project.Value);
+
+    /// <summary>The projects the registry already includes an agent in, by name.</summary>
+    private static IReadOnlyList<string> ProjectsIn(JsonObject agents, AgentIdentity identity) =>
+        identity.Known && agents[identity.ToString()] is JsonObject agent && agent["projects"] is JsonObject projects
+            ? [.. projects.Select(project => project.Key).Order(StringComparer.Ordinal)]
+            : [];
 
     /// <summary>Takes this machine's agent out of one project, and changes nothing else.</summary>
     /// <param name="folder">The checkout.</param>

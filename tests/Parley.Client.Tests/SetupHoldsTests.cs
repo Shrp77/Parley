@@ -176,6 +176,10 @@ public sealed class SetupHoldsTests
         // One process serves every project: attached in one, it took its name there, and works.
         Assert.Null(SetupHolds.HeldAcross([Agent("billing@devbox", Wrong()), Agent("billing@devbox", null, AgentPresence.Running)]));
         Assert.Null(SetupHolds.HeldAcross([Agent("billing@devbox", Wrong()), Agent("billing@devbox", null, frozen: Now)]));
+
+        // Retired in one project with a freeze still on that row, it is held by its setup in the other.
+        Assert.NotNull(SetupHolds.HeldAcross(
+            [Agent("billing@devbox", Wrong()), Agent("billing@devbox", null, frozen: Now, status: AgentStatus.Retired)]));
     }
 
     [Fact]

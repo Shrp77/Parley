@@ -269,7 +269,7 @@ Parley is early. The specification is settling down, and the code is still movin
   permission, held because Claude can't take its turns (signed out, out of credit or at its usage
   limit), or held because its setup is wrong, is drawn first as stalled, with that reason. One that owes work while it waits on somebody
   else is drawn calmly, unless it is also frozen, stranded or stopped on a refused permission, which
-  only you can clear, or Claude can't take its turns for it, or work sent to it is still uncollected, or not everything it owes could be read. So is one Parley cannot see into: open outside Parley, left running by a node
+  only you can clear, or its setup is wrong, or Claude can't take its turns for it, or work sent to it is still uncollected, or not everything it owes could be read. So is one Parley cannot see into: open outside Parley, left running by a node
   that has gone, frozen or not, or one whose turns nobody reports. The filter only chooses what is drawn: whether an agent is
   stalled is worked out from every project it is in. Every box for an agent or a piece of work opens a menu of links to the pages that act
   on it; counters and placeholders, such as "N more queued", "and more not read" or "Nothing it holds", open no menu. Nothing happens from the menu itself, and a page that changes something asks first.
