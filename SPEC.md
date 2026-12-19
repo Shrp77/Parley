@@ -4614,7 +4614,7 @@ agent it reads the agent's folder as the adapter would, by the same rule:
   first, since an editor may be part-way through writing it. A file another program keeps
   from being read is *held open*, not *unreadable*, since nothing in it is known to be wrong, and one that cannot be opened in three seconds counts as held,
   so one agent's files never keep another's from being read. An attached process is given turns all the same, and a turn asked of it is still coming (§5.4): it took its
-  name before the file changed. One whose repository was moved is replaced only once its new folder is set up right (§4.1.2); until then the node gives it its turns, and reports no wrong setup with them, since that says no turn is coming. A restart is not made either, since it would end a process that works for one that cannot: the
+  name before the file changed. One whose repository was moved is replaced only once its new folder is set up right (§4.1.2); until then the node gives it its turns, and reports no wrong setup with them, since a broker with no session of it attached takes that to mean no turn is coming. A restart is not made either, since it would end a process that works for one that cannot: the
   process is left running, and the person who asked is told why. One asked while a stop waits for the turn takes the stop's place as
   ever (§11.1): that process ends, and the reason is said then.
 - **The node reads it again every ten seconds**, and says so when it is right. The broker then starts the agent if it owes work and is not

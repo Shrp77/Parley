@@ -745,6 +745,42 @@ public sealed class TheLastEndingAskedIsTheOneDoneTests : IDisposable
         }
     }
 
+    // TurnAsync saw the move, and before its turn came to be given the answer changed: the registry was written again, or the
+    // agent began work in the background. It has its tools, so it is not replaced for want of them.
+    [Fact]
+    public async Task A_moved_agent_whose_replacement_has_to_wait_after_all_is_given_the_turn_and_not_ended()
+    {
+        var (_, identity, _) = Catalogued("docs", seconds: 1);
+        await File.WriteAllTextAsync(
+            Path.Combine(_workspace, LaunchConfiguration.FileName), $$"""{ "{{LaunchConfiguration.IdentityMember}}": "{{identity}}" }""", Ct);
+        var registry = Path.Combine(_workspace, "node.json");
+        var residents = new ConcurrentDictionary<AgentIdentity, ResidentAgent>();
+        var said = new Said();
+
+        Task AskAsync(bool asATurn) => NodeCommand.StartAsync(
+            new Wire.StartAgent { Agent = Agent, Identity = identity.ToString(), Because = "asked" },
+            NodeCatalogue.ReadFrom(registry), "alpha", residents, said.Writer, Ct, catalogueFile: registry, asATurn: asATurn);
+
+        try
+        {
+            await AskAsync(asATurn: false);
+            Assert.True(residents.TryGetValue(identity, out var old), said.Text);
+            await UntilAsync(() => old.ResultsGiven == 1);
+
+            _ = await MoveAsync(identity, lately: true);
+            await AskAsync(asATurn: true);
+            await UntilAsync(() => old.ResultsGiven == 2);
+
+            Assert.Equal(2, old.ResultsGiven);
+            Assert.True(old.IsAlive, said.Text);
+            Assert.Same(old, residents[identity]);
+        }
+        finally
+        {
+            await DisposeAllAsync(residents);
+        }
+    }
+
     [Fact]
     public async Task A_moved_agent_nobody_asks_for_is_replaced_by_the_nodes_own_look_at_the_registry()
     {

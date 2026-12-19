@@ -841,6 +841,12 @@ public static class NodeCommand
 
             if (wrong is { Kind: not SetupProblemKind.FolderMissing } || (wrong is not null && existing?.IsAlive == true))
             {
+                // It ended while the folder was read, and was to go on until then, so no broker was told (WrongAsync).
+                if (moved && hasTools)
+                {
+                    await TellSetupAsync(residents, identity, asker, SetupsOf(residents).Standing(identity)).ConfigureAwait(false);
+                }
+
                 return;
             }
 
@@ -926,8 +932,7 @@ public static class NodeCommand
                     var waits = EndingsAsked.TryGetValue(existing, out var restarting);
 
                     if (waits
-                        || goesOn
-                        || !LaunchedWithoutParley.TryGetValue(existing, out _)
+                        || hasTools
                         || !StartsAdapter(catalogue.WorkspaceFor(identity)))
                     {
                         // A restart that waits, the person's or the node's own, gives the new process its turn. The turn asked here is
@@ -2198,8 +2203,9 @@ public static class NodeCommand
     /// <remarks>
     /// <para>Nothing is read where no registry file is: the rule is about what the agent's tools will find in it.</para>
     /// <para>
-    /// <b>No broker is told of one that goes on.</b> To a broker a wrong setup means that no turn is coming, and this process is
-    /// given its turn: told at each, it would ask for another at every message. A start made once the process has gone tells it.
+    /// <b>No broker is told with a turn given to one that goes on.</b> To a broker a wrong setup means that no turn is coming, so
+    /// told at each, it would ask for another at every message. A start made once the process has gone tells it, and so does the
+    /// watch when the reason changes.
     /// </para>
     /// </remarks>
     private static async Task<SetupProblem?> WrongAsync(
