@@ -40,7 +40,8 @@ namespace Parley.Mcp;
 /// <b>Unreachable is tried again at every look; a refusal every sixth look, a minute at <see cref="LookEvery"/>.</b> A
 /// broker that is down comes back. A retirement or a name another repository holds refuses identically until a person acts,
 /// and asking every few seconds says nothing new; but a person who reinstates the agent is told it rejoins, so it must, and
-/// a minute is soon enough (review, round 10). A change to the inclusion tries again at once.
+/// a minute is soon enough (review, round 10). One refused because a session in another folder still holds the agent is let in
+/// at such a look, once that session has gone. A change to the inclusion tries again at once.
 /// </para>
 /// </remarks>
 public sealed class AdapterLinks : IAsyncDisposable

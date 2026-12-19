@@ -4325,7 +4325,8 @@ frozen the agent meanwhile. A stop forgets the turns asked before it, so the onl
 behind is for what was asked after it: work the process had already collected does not start the agent
 again, and neither does mail that no turn was asked for after the stop. A stop or freeze asked through one project also undoes a start
 another project had asked for and is still waiting on: the node tells that project's broker that it is making none, so
-the next work there asks again.
+the next work there asks again. That broker never hears when the stop was asked, so work that wanted the agent within the second before
+it is told counts as having come after the stop, and is asked for then: work left waiting with nobody to ask for it is the worse mistake.
 
 A turn that runs past the node's patience is **not** one of them. The process holds everything the
 agent has learned, and discarding that because a single turn ran long is a far worse trade than

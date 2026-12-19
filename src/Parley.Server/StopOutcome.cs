@@ -6,7 +6,7 @@ public enum StopOutcome
     /// <summary>Its node was told, and stops it once its current turn is over.</summary>
     Sent,
 
-    /// <summary>Nothing is running under the name, so there is nothing to stop.</summary>
+    /// <summary>No session is attached under the name and no turn is known to run, though a node that launched it is told all the same.</summary>
     NotRunning,
 
     /// <summary>It runs only as a process Parley did not start (§11.7), which belongs to whoever opened it.</summary>

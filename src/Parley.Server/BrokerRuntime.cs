@@ -235,6 +235,21 @@ public sealed class BrokerRuntime : IAsyncDisposable
     private readonly ConcurrentDictionary<string, DateTimeOffset> _pending =
         new(StringComparer.Ordinal);
 
+    /// <summary>When something last wanted an agent's attention, whether or not a turn was already coming for it.</summary>
+    /// <remarks>
+    /// For work that crosses a stop asked through another project (SPEC.md §11.1): it is told a turn is coming, and the node's word
+    /// that the stop undid that start arrives a moment later. Written before the claim is tried and read after the claim is let go,
+    /// so one of the two always sees the other.
+    /// </remarks>
+    private readonly ConcurrentDictionary<string, DateTimeOffset> _attentionWanted = new(StringComparer.Ordinal);
+
+    /// <summary>How long before a node's word that a start was undone work still counts as having come after the stop.</summary>
+    /// <remarks>
+    /// This broker never hears when the stop was asked. Longer than the word takes to come, and short, because work that came before
+    /// the stop and is taken for later starts an agent a person has just stopped.
+    /// </remarks>
+    internal static readonly TimeSpan StopCrossing = TimeSpan.FromSeconds(1);
+
     /// <summary>
     /// Machines this broker has already woken agents on for work that was outstanding when it started.
     /// </summary>
@@ -1319,6 +1334,7 @@ public sealed class BrokerRuntime : IAsyncDisposable
     /// <param name="agent">The agent.</param>
     /// <param name="cancellationToken">Cancels the read.</param>
     /// <param name="because">Why it is asked, as the node's log says it.</param>
+    /// <param name="noted">Whether it counts as new work, for a stop that crosses it.</param>
     /// <returns>What came of asking, or null when it had nothing to do.</returns>
     /// <remarks>
     /// Wider than the restart wake, which asks only about open work owed. Every wake for a frozen agent was declined, so a
@@ -1326,7 +1342,7 @@ public sealed class BrokerRuntime : IAsyncDisposable
     /// nothing is lost. The unfreeze is the one moment that debt can be paid, so mail and polls count here too.
     /// </remarks>
     internal async Task<WakeOutcome?> WakeIfOwingAsync(
-        AgentName agent, CancellationToken cancellationToken, string because = "a person unfroze it and work or mail is waiting for it")
+        AgentName agent, CancellationToken cancellationToken, string because = "a person unfroze it and work or mail is waiting for it", bool noted = true)
     {
         var owes = await UseConnectionAsync(
             async (connection, _, ct) =>
@@ -1339,7 +1355,7 @@ public sealed class BrokerRuntime : IAsyncDisposable
                 + await new ConversationRepository(connection).CountOutstandingPollsAsync(agent, ct).ConfigureAwait(false) > 0),
             cancellationToken).ConfigureAwait(false);
 
-        return owes ? RequestAttentionForMail(agent, because) : null;
+        return owes ? RequestAttention(agent, because, noted) : null;
     }
 
     /// <summary>Pays what a freeze put off, once a person has cleared it (SPEC.md §14).</summary>
@@ -1921,6 +1937,14 @@ public sealed class BrokerRuntime : IAsyncDisposable
         if (problem is null && before is null && !starting && SessionsFor(agent) == 0)
         {
             _ = _pending.TryRemove(agent.Value, out _);
+
+            // Work that came as the stop was asked may have been told that start was coming, so it asks for its own. Taken, and not
+            // noted again by that, so a second stop with nothing new does not ask once more.
+            if (_attentionWanted.TryRemove(agent.Value, out var wanted) && (Clock.GetUtcNow() - wanted).Duration() < StopCrossing)
+            {
+                _ = await WakeIfOwingAsync(
+                    agent, CancellationToken.None, "work arrived as it was being stopped through another project", noted: false).ConfigureAwait(false);
+            }
         }
 
         if (problem is null && before is not null && !starting)
@@ -2613,6 +2637,7 @@ public sealed class BrokerRuntime : IAsyncDisposable
             _ = _turnAsked.TryRemove(agent.Value, out _);
             _ = _startWanted.TryRemove(agent.Value, out _);
             _ = _pending.TryRemove(agent.Value, out _);
+            _ = _attentionWanted.TryRemove(agent.Value, out _);
 
             // A wake passed over while the process read as left running, before its node took it back, is a turn asked before
             // the stop too (review, lens 1 run A on 5de89187). Only a process a node holds gets here, so a note still owed to an
@@ -3035,7 +3060,9 @@ public sealed class BrokerRuntime : IAsyncDisposable
     /// <see cref="WakeOutcome"/>.
     /// </para>
     /// </remarks>
-    public WakeOutcome RequestAttentionForMail(AgentName agent, string because)
+    public WakeOutcome RequestAttentionForMail(AgentName agent, string because) => RequestAttention(agent, because, noted: true);
+
+    private WakeOutcome RequestAttention(AgentName agent, string because, bool noted)
     {
         // Mail for the facilitator is an agent answering it or asking it something back, and the facilitation sweep is
         // what reads it (FacilitateAsync). No node runs the facilitator, so asking one would come back unreachable and
@@ -3059,6 +3086,11 @@ public sealed class BrokerRuntime : IAsyncDisposable
         // sixty of them interleave: every one would read "nothing pending" and every one would ask.
         // The claim is the atomic step, so exactly one caller proceeds.
         var claimed = Clock.GetUtcNow();
+
+        if (noted)
+        {
+            _attentionWanted[agent.Value] = claimed;
+        }
 
         if (!TryClaimAttention(agent, claimed))
         {
