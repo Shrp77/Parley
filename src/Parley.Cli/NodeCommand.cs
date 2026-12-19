@@ -1759,14 +1759,21 @@ public static class NodeCommand
             return;
         }
 
+        IReadOnlyList<Asker> undone = [];
         await Residency.WaitAsync(cancellationToken).ConfigureAwait(false);
 
         try
         {
-            if (residents.TryGetValue(identity, out var held)
-                && EndingsAsked.TryGetValue(held, out var asked)
+            var wanting = residents.TryGetValue(identity, out var held) && EndingsAsked.TryGetValue(held, out var asked)
+                ? asked.Wanting()
+                : [];
+
+            if (held is not null
+                && EndingsAsked.TryGetValue(held, out asked)
                 && Supersede(asked, ending, asker) is { } superseded)
             {
+                undone = ending.Restarts ? [] : wanting;
+
                 // A start asked before this is undone by it, as the broker undoes the wakes it had asked for (SPEC.md §11.1).
                 held.StartAskedWhileStopping = false;
                 said = superseded;
@@ -1789,11 +1796,39 @@ public static class NodeCommand
         if (resident is null)
         {
             await output.WriteLineAsync($"  {agent.Value}: {said}").ConfigureAwait(false);
+            await TellStartsUndoneAsync(identity, undone, asker, residents).ConfigureAwait(false);
 
             return;
         }
 
         _ = Observed(EndWhenIdleAsync(identity, resident, ending, asker, residents));
+    }
+
+    /// <summary>Tells the other projects whose starts a person's stop or freeze undid that none is being made.</summary>
+    /// <param name="identity">The agent.</param>
+    /// <param name="undone">Who had asked for one.</param>
+    /// <param name="stopper">Who asked for the stop, whose own broker let go of what it had asked for.</param>
+    /// <param name="residents">The agents running here.</param>
+    /// <remarks>
+    /// Each of their brokers takes a start it asked for as coming, and asks for no other meanwhile, so new work there would wait
+    /// though a stopped agent is started by the next work for it (SPEC.md §10.2 <c>stop</c>).
+    /// </remarks>
+    private static async Task TellStartsUndoneAsync(
+        AgentIdentity identity, IReadOnlyList<Asker> undone, Asker stopper, ConcurrentDictionary<AgentIdentity, ResidentAgent> residents)
+    {
+        foreach (var start in undone.Where(start => start.Reporter is not null && !ReferenceEquals(start.Reporter, stopper.Reporter))
+            .DistinctBy(start => start.Reporter))
+        {
+            var standing = new SetupStanding(null, BackgroundSnapshot.NextSequence(), Starting: false);
+
+            if (start.CatalogueFile is { } registry
+                && (await start.AfreshAsync(SetupsOf(residents)).ConfigureAwait(false)).Catalogue.WorkspaceFor(identity) is { Length: > 0 } folder)
+            {
+                (standing, _) = await SetupsOf(residents).LookAsync(identity, registry, folder, CancellationToken.None).ConfigureAwait(false);
+            }
+
+            await start.Reporter!.SetupAsync(start.Agent, identity, standing with { Starting = false }).ConfigureAwait(false);
+        }
     }
 
     /// <summary>Awaits an ending's waiter that nothing else awaits.</summary>
@@ -1871,7 +1906,7 @@ public static class NodeCommand
     /// <param name="For">What it was stopped for, in the lines that say it was not started again.</param>
     private sealed record Ending(string NotRunning, bool Restarts, string Stopped, string Restarted, string For)
     {
-        /// <summary>Gets whether an agent at work past its turn's time is waited for: nobody asked to end one that is stuck.</summary>
+        /// <summary>Gets whether an agent at work past its turn's time is waited for, however long it works: nobody asked for a freeze or a move to end one that is stuck.</summary>
         public bool LetsFinish => ReferenceEquals(this, Freeze) || ReferenceEquals(this, Moved);
 
         /// <summary>A person's restart.</summary>
@@ -2224,6 +2259,9 @@ public static class NodeCommand
         /// </remarks>
         public List<Asker> Starts { get; } = [];
 
+        /// <summary>Everybody whose start is still to be made.</summary>
+        public IReadOnlyList<Asker> Wanting() => ReferenceEquals(Latest, Ending.Moved) ? [.. Starts, Asker] : [.. Starts];
+
         /// <summary>Gets the last of <see cref="Starts"/> whose node loop still runs, or null when there is none.</summary>
         public Asker? LiveStart => Starts.LastOrDefault(static start => !start.Token.IsCancellationRequested);
     }
@@ -2262,8 +2300,9 @@ public static class NodeCommand
                 && !ReferenceEquals(earlier, Ending.Retry)
                 && !ReferenceEquals(earlier, Ending.Moved);
 
-            // A start asked before a person's ending is undone by it; one asked twice is wanted by both.
-            if (!ReferenceEquals(ending, Ending.Moved))
+            // A start asked before a person's stop or freeze is undone by it. One asked twice is wanted by both, and a restart
+            // makes it too, so it is kept for when the restart's own node loop ends first.
+            if (!ending.Restarts)
             {
                 asked.Starts.Clear();
             }

@@ -837,7 +837,8 @@ message SetupStanding {
   SetupProblem setup_problem = 1;
   // When the node read it, as BackgroundWork.sequence: the broker keeps the highest from that node.
   int64 sequence = 2;
-  // The node is starting it now, so the broker asks for nothing when this clears a problem.
+  // The node is starting it now, so the broker asks for nothing when this clears a problem. False with no problem before or
+  // now: a start asked for was undone by a stop asked through another project, so the broker takes none as coming.
   bool starting = 3;
   // The repository's identifier, so one renamed on its machine and not attached since is still found by the name held here.
   string identity = 4;

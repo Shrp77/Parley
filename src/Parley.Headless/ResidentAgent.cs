@@ -830,7 +830,8 @@ public sealed class ResidentAgent : IAsyncDisposable
     /// <para>
     /// <b>A turn past its time lets go of the agent while the agent works on</b>, so the lock does not say that it is over. A
     /// person's stop goes ahead then, because it is their one way to end an agent that is stuck (SPEC.md §11.1). A freeze says
-    /// nothing of the kind and is asked of every agent at once, so it goes on waiting.
+    /// nothing of the kind and is asked of every agent at once, and nobody asks for the replacement of one whose repository was
+    /// moved, so both go on waiting.
     /// </para>
     /// <para>
     /// <b>The turn is held across the stop.</b> Waiting for the lock and then releasing it before stopping would leave a

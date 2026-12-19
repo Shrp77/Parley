@@ -113,6 +113,27 @@ public sealed class SetupProblemReportingTests
         Assert.Equal(Path, answer.SetupProblem?.Path);
     }
 
+    [Theory]
+    [InlineData(true, 1)]
+    [InlineData(false, 2)]
+    public async Task Work_asks_for_a_start_again_once_the_node_says_it_is_making_none(bool starting, int asked)
+    {
+        // A stop asked through another project undid the start this one had asked for.
+        await using var broker = await LoopbackBroker.StartAsync(Ct);
+        await RegisteredAsync(broker);
+        await using var orders = await AttachedClient.AttachAsync(broker, "orders@m1", cancellationToken: Ct);
+        await using var node = await JoinedNodeClient.JoinAsync(broker, Here, ["billing"], Ct, reportsTurns: true);
+
+        _ = await orders.Client.RequestAsync(Requests.Open("orders@m1", Agent, "net or gross?"), cancellationToken: Ct);
+        Assert.Equal(1, await node.CountCommandsAsync(1, TimeSpan.Zero, TimeSpan.FromSeconds(10)));
+
+        await SayAsync(node, 1, problem: null, starting: true);
+        await SayAsync(node, 2, problem: null, starting);
+
+        _ = await orders.Client.RequestAsync(Requests.Open("orders@m1", Agent, "and the fee?"), cancellationToken: Ct);
+        Assert.Equal(asked, await node.CountCommandsAsync(asked, TimeSpan.FromMilliseconds(300), TimeSpan.FromSeconds(10)));
+    }
+
     [Fact]
     public async Task A_restart_the_node_will_not_make_is_answered_with_why()
     {

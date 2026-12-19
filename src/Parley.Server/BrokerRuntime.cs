@@ -1914,6 +1914,13 @@ public sealed class BrokerRuntime : IAsyncDisposable
             _ = waiting.TrySetResult();
         }
 
+        // Nothing is wrong and the node is not starting it: a start asked for here was undone by a stop asked through another
+        // project, so none is coming and the next work asks again. One attached was asked for a turn, not a start.
+        if (problem is null && before is null && !starting && SessionsFor(agent) == 0)
+        {
+            _ = _pending.TryRemove(agent.Value, out _);
+        }
+
         if (problem is null && before is not null && !starting)
         {
             _ = _pending.TryRemove(agent.Value, out _);

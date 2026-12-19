@@ -1,4 +1,7 @@
 using System.Collections.Concurrent;
+using Grpc.Core;
+using Grpc.Core.Interceptors;
+using Grpc.Net.Client;
 using Parley.Configuration;
 using Parley.Core;
 using Parley.Headless;
@@ -155,6 +158,50 @@ public sealed class TheLastEndingAskedIsTheOneDoneTests : IDisposable
         }
     }
 
+    // Not told, its broker took the start as still coming and asked for no other for two minutes, whatever arrived there.
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public async Task The_other_project_is_told_that_the_start_it_asked_for_was_undone_by_a_stop(bool freeze, bool stoppedBefore)
+    {
+        var (catalogue, identity, residents, _, turn, said) = await HoldingATurnAsync();
+        var stop = new Wire.StopAgent { Agent = Agent, Identity = identity.ToString(), Because = "asked", Freeze = freeze };
+        var registry = await MoveAsync(identity);
+        var (toAlpha, toBeta) = (new SetupsSaid(), new SetupsSaid());
+
+        using var channel = GrpcChannel.ForAddress("http://127.0.0.1:1");
+        var alpha = new TurnReporter(new Wire.Nodes.NodesClient(channel.Intercept(toAlpha)), "alpha", TextWriter.Null);
+        var beta = new TurnReporter(new Wire.Nodes.NodesClient(channel.Intercept(toBeta)), "alpha", TextWriter.Null);
+
+        try
+        {
+            if (stoppedBefore)
+            {
+                await NodeCommand.StopAsync(stop, catalogue, "alpha", residents, said.Writer, Ct, alpha, registry);
+            }
+
+            await NodeCommand.StartAsync(
+                new Wire.StartAgent { Agent = Agent, Identity = identity.ToString(), Because = "asked" },
+                catalogue, "alpha", residents, said.Writer, Ct, beta, registry);
+
+            Assert.DoesNotContain(toBeta.Setups, setup => !setup.Starting);
+
+            await NodeCommand.StopAsync(stop, catalogue, "alpha", residents, said.Writer, Ct, alpha, registry);
+
+            var told = toBeta.Setups.Last();
+            Assert.False(told.Starting);
+            Assert.Null(told.SetupProblem);
+            Assert.DoesNotContain(toAlpha.Setups, setup => !setup.Starting);
+
+            _ = await turn;
+        }
+        finally
+        {
+            await DisposeAllAsync(residents);
+        }
+    }
+
     [Fact]
     public async Task A_moved_agent_still_at_work_past_its_turns_time_is_replaced_only_once_it_is_done()
     {
@@ -292,7 +339,7 @@ public sealed class TheLastEndingAskedIsTheOneDoneTests : IDisposable
         }
     }
 
-    // Review, round 8 lens 1 on 15010070: the start became a turn queued on the process that was about to end, and was lost.
+    // Given to the process as a turn, the start would be lost with it when it ends.
     [Theory]
     [InlineData(false, false)]
     [InlineData(true, false)]
@@ -589,6 +636,30 @@ public sealed class TheLastEndingAskedIsTheOneDoneTests : IDisposable
         foreach (var resident in residents.Values)
         {
             await resident.DisposeAsync();
+        }
+    }
+
+    /// <summary>Answers every report at once, keeping what each said of a checkout's setup.</summary>
+    private sealed class SetupsSaid : Interceptor
+    {
+        public ConcurrentQueue<Wire.SetupStanding> Setups { get; } = [];
+
+        public override AsyncUnaryCall<TResponse> AsyncUnaryCall<TRequest, TResponse>(
+            TRequest request,
+            ClientInterceptorContext<TRequest, TResponse> context,
+            AsyncUnaryCallContinuation<TRequest, TResponse> continuation)
+        {
+            if (request is Wire.TurnReport { Setup: { } setup })
+            {
+                Setups.Enqueue(setup);
+            }
+
+            return new AsyncUnaryCall<TResponse>(
+                Task.FromResult((TResponse)(object)new Wire.Empty()),
+                Task.FromResult(new Metadata()),
+                () => Status.DefaultSuccess,
+                () => [],
+                () => { });
         }
     }
 
