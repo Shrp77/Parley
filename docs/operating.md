@@ -688,7 +688,8 @@ answer at the same path; nor is one that is merely unreachable (an unmounted dri
 **If you moved the repository**, do this in order:
 
 1. Freeze the agent (`parley agents freeze <agent>`, or **Freeze** on its page), unless it is already retired, and wait until
-   `parley agents` no longer says it is stopping. Nothing starts it again while you work. Close any session of it you opened
+   `parley agents` no longer says it is stopping. Nothing starts it again while you work, unless the broker
+   is restarted: that ends an ordinary freeze. Close any session of it you opened
    yourself too: Parley cannot, and `parley agents` says it is open outside Parley until you do. Windows will not let you move or delete a folder while the agent or a session is open in it.
 2. If the old folder is still there, move out anything you need and delete it. While it exists, Parley takes the new folder for a
    copy and refuses it.

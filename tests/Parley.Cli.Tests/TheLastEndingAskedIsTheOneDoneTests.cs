@@ -629,9 +629,15 @@ public sealed class TheLastEndingAskedIsTheOneDoneTests : IDisposable
     }
 
     [Fact]
-    public async Task A_moved_agent_whose_new_folder_is_not_set_up_is_left_running()
+    public void The_wait_after_a_move_is_longer_than_an_adapter_takes_to_look_again() =>
+        Assert.True(NodeCommand.OthersLetGoWithin >= 2 * Parley.Mcp.AdapterLinks.LookEvery);
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_moved_agent_whose_new_folder_is_not_set_up_is_left_running_and_given_its_turns(bool askedForATurn)
     {
-        var (_, identity, residents, old, turn, said) = await HoldingATurnAsync();
+        var (catalogue, identity, residents, old, turn, said) = await HoldingATurnAsync(seconds: 1);
         var registry = await MoveAsync(identity);
         File.Delete(Path.Combine(_workspace, "moved", LaunchConfiguration.FileName));
 
@@ -644,6 +650,24 @@ public sealed class TheLastEndingAskedIsTheOneDoneTests : IDisposable
             await Task.Delay(1000, Ct);
 
             Assert.True(old.IsAlive, said.Text);
+            Assert.Same(old, residents[identity]);
+            Assert.DoesNotContain("not started", said.Text, StringComparison.Ordinal);
+
+            if (askedForATurn)
+            {
+                await NodeCommand.TurnAsync(
+                    new Wire.GiveTurn { Agent = Agent, Identity = identity.ToString() },
+                    catalogue, "alpha", residents, said.Writer, Ct, catalogueFile: registry);
+            }
+            else
+            {
+                await NodeCommand.StartAsync(
+                    new Wire.StartAgent { Agent = Agent, Identity = identity.ToString(), Because = "asked" },
+                    catalogue, "alpha", residents, said.Writer, Ct, catalogueFile: registry);
+            }
+
+            await UntilAsync(() => old.ResultsGiven == 2);
+            Assert.Equal(2, old.ResultsGiven);
             Assert.Same(old, residents[identity]);
         }
         finally

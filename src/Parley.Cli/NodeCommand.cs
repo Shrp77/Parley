@@ -821,7 +821,16 @@ public static class NodeCommand
                 && await MovedFromAsync(existing, identity, catalogueFile, residents).ConfigureAwait(false);
             var wrong = existing is { IsAlive: true } && (existing.IsStopping || (!moved && !LaunchedWithoutParley.TryGetValue(existing, out _)))
                 ? null
-                : await WrongAsync(identity, asker, residents, mayRetire: existing?.IsAlive != true).ConfigureAwait(false);
+                : await WrongAsync(
+                    identity, asker, residents, mayRetire: existing?.IsAlive != true,
+                    goesOn: moved && !LaunchedWithoutParley.TryGetValue(existing!, out _)).ConfigureAwait(false);
+
+            // Its new folder is not set up right, so it is not replaced yet and works on where it is: this is a turn for it, as
+            // before the move. Dropped, it waited with nothing said, since a running agent shows no such reason.
+            if (wrong is not null && moved && !existing!.IsStopping && !LaunchedWithoutParley.TryGetValue(existing, out _))
+            {
+                (moved, wrong) = (false, null);
+            }
 
             if (wrong is { Kind: not SetupProblemKind.FolderMissing } || (wrong is not null && existing?.IsAlive == true))
             {
@@ -1493,7 +1502,7 @@ public static class NodeCommand
 
             var asker = new Asker(agent, project, catalogue, output, reporter, cancellationToken, catalogueFile);
 
-            if (await WrongAsync(identity, asker, residents, mayRetire: false).ConfigureAwait(false) is not null)
+            if (await WrongAsync(identity, asker, residents, mayRetire: false, goesOn: true).ConfigureAwait(false) is not null)
             {
                 continue;
             }
@@ -1533,10 +1542,12 @@ public static class NodeCommand
     /// <b>Not at once</b> (<see cref="OthersLetGoWithin"/>). Replaced while a session somebody opened still holds the old folder,
     /// the new process would be refused, and the one turn it is given would find nothing to collect from.
     /// </para>
+    /// <para>
     /// One with background work goes on as it was, turns included, until that work is done: ending it would throw away work
     /// nobody asked to end (SPEC.md §11.1).
     /// By the file as it is now and never by the loop's copy, which can still name the folder an agent was moved from and
     /// would end a healthy process in the new one.
+    /// </para>
     /// </remarks>
     private static async Task<bool> MovedFromAsync(
         ResidentAgent resident,
@@ -2174,6 +2185,7 @@ public static class NodeCommand
     /// <param name="mayRetire">Whether the caller looks at a missing folder itself, and may retire the agent for it: that reason
     /// is then left to it to tell.</param>
     /// <param name="running">Whether its process is running and stays so, where the caller says what came of the restart.</param>
+    /// <param name="goesOn">Whether it was moved, and its process goes on in the old folder until this is put right.</param>
     /// <returns>Why its tools would have no name, or null when it may start.</returns>
     /// <remarks>
     /// Nothing is read where no registry file is: the rule is about what the agent's tools will find in it.
@@ -2183,7 +2195,8 @@ public static class NodeCommand
         Asker asker,
         ConcurrentDictionary<AgentIdentity, ResidentAgent> residents,
         bool mayRetire,
-        bool running = false)
+        bool running = false,
+        bool goesOn = false)
     {
         if (asker.CatalogueFile is not { } registry || asker.Catalogue.WorkspaceFor(identity) is not { Length: > 0 } folder)
         {
@@ -2201,8 +2214,11 @@ public static class NodeCommand
         {
             // Told once, not at every message: the reason stands on every screen until it is put right.
             await asker.Output.WriteLineAsync(
-                $"  {asker.Agent.Value}: not started: {Inert.Line(SetupHolds.Reason(standing.Problem!.Kind))}. It is read again "
-                + $"every {SetupWatch.LookEvery.TotalSeconds:0} seconds, and starts by itself for what is waiting once that is put right.").ConfigureAwait(false);
+                $"  {asker.Agent.Value}: {(goesOn ? "goes on in the folder it was moved from, because of its new one" : "not started")}: "
+                + $"{Inert.Line(SetupHolds.Reason(standing.Problem!.Kind))}. It is read again "
+                + $"every {SetupWatch.LookEvery.TotalSeconds:0} seconds, and "
+                + (goesOn ? "the agent is started there" : "starts by itself for what is waiting")
+                + " once that is put right.").ConfigureAwait(false);
         }
 
         await TellSetupAsync(residents, identity, asker, standing).ConfigureAwait(false);

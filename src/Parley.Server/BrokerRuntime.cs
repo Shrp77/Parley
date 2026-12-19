@@ -1113,7 +1113,7 @@ public sealed class BrokerRuntime : IAsyncDisposable
         {
             throw new InvalidOperationException(
                 $"'{registration.Name.Value}' is still attached from another folder, so it cannot attach from '{here}' yet. " +
-                "If you opened that session, close it. If Parley started it, it is replaced by itself once its work is done");
+                "If you opened that session, close it. If Parley started it, it is replaced by itself once its work is done; if it keeps something running for good, restart it");
         }
 
         _ = await agents.MoveAsync(registration.Name, here, cancellationToken).ConfigureAwait(false);
