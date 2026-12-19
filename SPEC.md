@@ -542,10 +542,10 @@ moved; it attaches again if the registry names its folder again.
 
 **A process a node started keeps its session after a move, until its node replaces it.** It may be at work, and a session that
 let go in the middle of a turn could not send the Result it is working on. Twenty seconds after the registry came to name
-another folder, time enough for a session somebody opened in the old one to let go, so that it does not keep the new process out,
+another folder, so that a session somebody opened in the old one has usually let go and does not keep the new process out,
 and once the process is idle, with no background work left (§11.6), and the new folder is set up right, the node replaces
 it with one there, which is given a turn and so takes up what the agent still owes (§11.1). Until then it is
-given turns as ever, and work that never ends, such as a server it keeps running, holds the replacement until a person stops or restarts the agent. Until then a session in the new folder is refused, as §4.1.1 says, and
+given turns as ever, and work that never ends, such as a server it keeps running, holds the replacement until a person stops or restarts the agent. Until it is replaced, a session in the new folder is refused, as §4.1.1 says, and
 tries again by itself. A person's stop or freeze asked before then is done instead, and leaves nothing running that a node
 started.
 
@@ -4280,7 +4280,7 @@ Five things end a resident agent, and nothing else may:
    freeze, a retirement or a purge also clears the reason the broker holds (§11.6). A turn that fails while the stop waits
    for it may report the reason again, so a surface says a reason only for an agent that is running and not frozen: only
    such an agent is tried again, and one that is not is offered its Start.
-5. **It was started in the wrong folder or without Parley's tools, and a new process would not be**: its repository was moved and enrolled from the new folder
+5. **Its repository has left the folder it was started in, or it was started without Parley's tools, and a new process would put that right**: its repository was moved and enrolled from the new folder
    (§4.1.2), or it was started without Parley's tools and its setup has been put right since (§11.6). The node waits for its
    turn. It replaces a moved one by itself (§4.1.2), whether or not anything is waiting for it, because its session
    keeps one in the new folder out, and one started without Parley's tools at the next start or turn asked for. A moved agent still at work is waited for as long as a freeze
