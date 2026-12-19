@@ -538,7 +538,9 @@ once and kept for the session.** It is read before the agent's first turn, and a
 start. A session that started with no name, because its checkout was not enrolled yet or its setup was wrong, takes
 the first name the registry gives it, within a minute and with no restart. A session whose agent the registry comes to
 have in another folder leaves every project within a minute, and its tools say that the agent was moved; it attaches
-again if the registry names its folder again.
+again if the registry names its folder again. A process a node started in the old folder is such a session: the node
+gives it no more turns once the registry names another folder, and at the next start or turn asked for replaces it, once
+it is idle, with one in the new folder (§11.1).
 
 **A bad setup starts the adapter anyway.** An old `.mcp.json`, one that cannot be read, a `parley` entry that sets any
 `PARLEY_` setting but `PARLEY_RESPONDER` (which says only which model answers, §11.3), a registry that cannot be read,
@@ -4594,7 +4596,7 @@ agent it reads the agent's folder as the adapter would, by the same rule:
 - **Nothing is launched and no turn is spent** while it holds, whoever asked. A file that reads wrong is read once more a moment later
   first, since an editor may be part-way through writing it. A file another program keeps
   from being read is *held open*, not *unreadable*, since nothing in it is known to be wrong, and one that cannot be opened in three seconds counts as held,
-  so one agent's files never keep another's from being read. An attached process is given turns all the same: it took its
+  so one agent's files never keep another's from being read. An attached process is given turns all the same, unless its repository was moved (§4.1.2): it took its
   name before the file changed. A restart is not made either, since it would end a process that works for one that cannot: the
   process is left running, and the person who asked is told why. One asked while a stop waits for the turn takes the stop's place as
   ever (§11.1): that process ends, and the reason is said then.

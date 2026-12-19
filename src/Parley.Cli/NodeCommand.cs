@@ -804,8 +804,10 @@ public static class NodeCommand
             _ = residents.TryGetValue(identity, out var existing);
 
             // **Read before anything is spent on it** (feature 065). One being stopped is read when it is started again, and one
-            // that works took its name before the file changed, so it is given its turn whatever the file says now.
-            var wrong = existing is { IsAlive: true } && (existing.IsStopping || !LaunchedWithoutParley.TryGetValue(existing, out _))
+            // that works took its name before the file changed, so it is given its turn whatever the file says now. One whose
+            // repository was moved works no longer: its tools have let go of every project (SPEC.md §4.1.2).
+            var moved = existing is { IsAlive: true } && MovedFrom(existing, catalogue, identity);
+            var wrong = existing is { IsAlive: true } && (existing.IsStopping || (!moved && !LaunchedWithoutParley.TryGetValue(existing, out _)))
                 ? null
                 : await WrongAsync(identity, asker, residents, mayRetire: existing?.IsAlive != true).ConfigureAwait(false);
 
@@ -827,6 +829,24 @@ public static class NodeCommand
                     await output.WriteLineAsync(
                         $"  {agent.Value}: asked for while it is being stopped, so it is started again once it has gone.")
                         .ConfigureAwait(false);
+
+                    return;
+                }
+
+                // **Its repository was moved, so it is replaced by one in the new folder once it is idle.** Given the turn, its
+                // tools would answer only that the agent was moved, at every wake, and nothing would ever start where the
+                // agent is now. An ending asked already is left to do it, told that a start is wanted.
+                if (existing.IsAlive && moved)
+                {
+                    if (EndingsAsked.TryGetValue(existing, out _))
+                    {
+                        existing.StartAskedWhileStopping = true;
+
+                        return;
+                    }
+
+                    EndingsAsked.Add(existing, new EndingAsked(Ending.Moved, asker));
+                    _ = Observed(EndWhenIdleAsync(identity, existing, Ending.Moved, asker, residents));
 
                     return;
                 }
@@ -1358,11 +1378,31 @@ public static class NodeCommand
             return;
         }
 
+        // Asked for a turn because its session had not let go yet, and it may have by the time the turn is taken: a start
+        // replaces it with one in the folder its repository was moved to.
+        var asker = new Asker(agent, project, catalogue, output, reporter, cancellationToken, catalogueFile);
+
+        if (MovedFrom(resident, (await asker.AfreshAsync(SetupsOf(residents)).ConfigureAwait(false)).Catalogue, identity))
+        {
+            await StartAsync(
+                new Wire.StartAgent { Agent = turn.Agent, Identity = turn.Identity, Because = "its repository was moved" },
+                catalogue, project, residents, output, cancellationToken, reporter, catalogueFile).ConfigureAwait(false);
+
+            return;
+        }
+
         // Reported like any other turn once it is actually given. Only the "not mine" case is
         // silent; a turn that fails is a turn the operator needs to hear about.
-        DispatchTurn(
-            resident, identity, residents, new Asker(agent, project, catalogue, output, reporter, cancellationToken, catalogueFile));
+        DispatchTurn(resident, identity, residents, asker);
     }
+
+    /// <summary>Whether the registry has an agent in another folder than the one its process was started in.</summary>
+    /// <param name="resident">The process.</param>
+    /// <param name="catalogue">The registry as it is now.</param>
+    /// <param name="identity">Which agent.</param>
+    /// <returns>True when it was moved; false when the registry names no folder for it.</returns>
+    private static bool MovedFrom(ResidentAgent resident, NodeCatalogue catalogue, AgentIdentity identity) =>
+        catalogue.WorkspaceFor(identity) is { Length: > 0 } now && !LocalFolder.Same(now, resident.Workspace);
 
     /// <summary>Starts a turn without holding up the command stream.</summary>
     /// <param name="resident">The agent to give a turn.</param>
@@ -1824,6 +1864,14 @@ public static class NodeCommand
             string.Empty,
             "restarted, because it was started without Parley and its setup has been put right since.",
             "its repaired setup");
+
+        /// <summary>The node's replacement of an agent whose repository was moved, by one in its new folder.</summary>
+        public static readonly Ending Moved = new(
+            "not restarted — this node is not running it.",
+            Restarts: true,
+            string.Empty,
+            "restarted in the folder its repository was moved to.",
+            "its repository's move");
 
         /// <summary>A freeze, which is nobody's word that the agent is stuck, so it waits for the turn however long it runs.</summary>
         public static readonly Ending Freeze = new(
