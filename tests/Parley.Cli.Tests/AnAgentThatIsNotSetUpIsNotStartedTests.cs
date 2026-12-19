@@ -340,6 +340,82 @@ public sealed class AnAgentThatIsNotSetUpIsNotStartedTests : IDisposable
         }
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task One_running_in_the_folder_it_moved_from_is_replaced_by_one_where_it_is_now(bool askedForATurn)
+    {
+        // Its tools have let go of every project, so a turn given to it collects nothing, at every wake.
+        Enrol();
+        await File.WriteAllTextAsync(File_, Right, Ct);
+        var before = NodeCatalogue.ReadFrom(Registry);
+        var residents = Nobody();
+
+        // Idle between turns, which the stand-in never is once it has been given one.
+        var old = ResidentAgent.Start(Billing, InvocationCommand.Parse(StandingAgent.Command), Checkout, TimeProvider.System);
+        residents[_identity] = old;
+
+        var moved = Directory.CreateDirectory(Path.Combine(_root, "moved")).FullName;
+        await File.WriteAllTextAsync(Path.Combine(moved, LaunchConfiguration.FileName), Right, Ct);
+        Enrol(moved);
+
+        try
+        {
+            if (askedForATurn)
+            {
+                await NodeCommand.TurnAsync(
+                    new Wire.GiveTurn { Agent = Billing.Value, Identity = _identity.ToString() },
+                    before, "alpha", residents, new StringWriter(), Ct, catalogueFile: Registry);
+            }
+            else
+            {
+                _ = await StartAsync(residents, before, null);
+            }
+
+            // Asked again while the old one is ending, it is still one process that takes its place.
+            _ = await StartAsync(residents, before, null);
+
+            for (var tries = 0; tries < 400 && (!residents.TryGetValue(_identity, out var now) || ReferenceEquals(now, old)); tries++)
+            {
+                await Task.Delay(50, Ct);
+            }
+
+            var replacement = Assert.Single(residents).Value;
+            Assert.Equal(moved, replacement.Workspace);
+            Assert.True(replacement.IsAlive);
+            Assert.False(old.IsAlive);
+            Assert.Single(await LaunchesAsync());
+        }
+        finally
+        {
+            foreach (var resident in residents.Values)
+            {
+                await resident.DisposeAsync();
+            }
+        }
+    }
+
+    // The new process writes its line after the node has it, and holds the file while it does.
+    private async Task<string[]> LaunchesAsync()
+    {
+        for (var tries = 0; ; tries++)
+        {
+            try
+            {
+                if (await File.ReadAllLinesAsync(Evidence, Ct) is { Length: > 0 } lines)
+                {
+                    return lines;
+                }
+            }
+            catch (IOException) when (tries < 400)
+            {
+            }
+
+            Assert.True(tries < 400, "nothing was launched");
+            await Task.Delay(50, Ct);
+        }
+    }
+
     [Fact]
     public async Task A_restart_leaves_a_working_process_running_when_the_next_one_could_not_work()
     {

@@ -106,6 +106,27 @@ public sealed class StoppingFromARowTests
         Assert.Equal(Parley.Client.Rendering.StoppingWords.Outcome(Seated.Orders.Value, restart, asked: true), seated.Shell.Said);
     }
 
+    // Its repository was moved, so its session let go while its process works on (SPEC.md §4.1.2).
+    [Fact]
+    public async Task One_finishing_a_turn_with_no_session_attached_offers_stop_and_its_node_is_asked()
+    {
+        await using var seated = await Seated.OpenAsync(Ct);
+        await using var node = await JoinedNode.JoinAsync(seated.Address, Ct);
+        await node.WorksUnattachedAsync(Seated.Orders.Value, Ct);
+
+        await OnAgentsAsync(seated);
+
+        var offered = Open(seated, Seated.Orders.Value, running: false);
+
+        Assert.DoesNotContain(Restart, offered);
+        await ChooseAsync(seated, offered, Stop);
+        seated.Session.Row(((ChoiceDialog)seated.Session.Find(Stop)).Choices, Stop);
+        await seated.Session.PressThenSettleAsync(Key.Enter, () => seated.Shell.Settled);
+
+        Assert.Equal(Wire.NodeCommand.CommandOneofCase.Stop, (await node.NextAsync(Patience, Ct)).CommandCase);
+        Assert.Equal(Parley.Client.Rendering.StoppingWords.Outcome(Seated.Orders.Value, restart: false, asked: true), seated.Shell.Said);
+    }
+
     [Fact]
     public async Task Killing_a_process_a_node_left_running_is_described_and_keeping_it_running_asks_for_nothing()
     {
@@ -184,11 +205,11 @@ public sealed class StoppingFromARowTests
     }
 
     /// <summary>Puts the cursor on a row, presses Enter, and reads what the menu offers.</summary>
-    private static IReadOnlyList<string> Open(Seated seated, string row)
+    private static IReadOnlyList<string> Open(Seated seated, string row, bool running = true)
     {
         seated.Session.Row(seated.Shell.Agents.List, row);
 
-        Assert.True(seated.Shell.Agents.SelectedStanding!.Running, "the fixture's agent does not read as running");
+        Assert.True(seated.Shell.Agents.SelectedStanding!.Running == running, "the fixture's agent does not read as the test needs");
 
         seated.Session.Enter();
 
@@ -263,6 +284,22 @@ public sealed class StoppingFromARowTests
                 cancellationToken: cancellationToken);
 
             return await AttachAsync(agent, token, processId: 0, cancellationToken);
+        }
+
+        /// <summary>Reports an agent launched and in a turn, with no session attached.</summary>
+        public async Task WorksUnattachedAsync(string agent, CancellationToken cancellationToken)
+        {
+            _ = await _nodes.ReportLaunchAsync(
+                new Wire.LaunchReport { Machine = Seated.Orders.Machine, Agent = agent, Token = Guid.NewGuid().ToString("N") },
+                cancellationToken: cancellationToken);
+            _ = await _nodes.ReportTurnAsync(
+                new Wire.TurnReport
+                {
+                    Machine = Seated.Orders.Machine,
+                    Agent = agent,
+                    Started = new Wire.TurnStarted { StartedUtc = DateTimeOffset.UtcNow.ToString("O") },
+                },
+                cancellationToken: cancellationToken);
         }
 
         /// <summary>Attaches an agent as a process a node that is gone started: a token this node never reported.</summary>

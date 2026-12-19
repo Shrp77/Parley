@@ -937,7 +937,8 @@ public sealed class BrokerRuntime : IAsyncDisposable
     /// <returns>The attachment, which the caller disposes when the stream ends.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="registration"/> is null.</exception>
     /// <exception cref="InvalidOperationException">
-    /// The name is held by a different workspace (SPEC.md §4.1.1), or the agent is retired.
+    /// The name is held by a different repository (SPEC.md §4.1.1), a moved one is still attached from its old folder, or
+    /// the agent is retired.
     /// </exception>
     public async Task<AttachedAgent> AttachAsync(
         AgentRecord registration,
@@ -959,26 +960,33 @@ public sealed class BrokerRuntime : IAsyncDisposable
             // for one arrive at whichever happens to be running, and the symptom is a peer
             // receiving replies about a repository it never asked about.
             //
-            // The workspace is the only distinguishing fact available, so a registration that
+            // The workspace is what distinguishes them, so a registration that
             // supplies none cannot be checked. That is the honest limit rather than a reason to
             // guess.
             // Compared through WorkspacePath rather than as text, so two spellings of one directory
             // (`C:/repo`, `C:\repo`) are one repository, and two directories differing only in case on a
             // case-sensitive filesystem are not.
+            //
+            // The identifier settles it when the row holds the same one: that is the repository itself, in a folder it was
+            // moved to. The machine's Agents registry names one folder per identifier, and an adapter in any other attaches
+            // nothing, or lets go within a look when the registry changes under it, so a copy does not come this far.
             if (registration.Workspace is { Length: > 0 } here
                 && await agents.WorkspaceOfAsync(registration.Name, cancellationToken)
                     .ConfigureAwait(false) is { Length: > 0 } held
-                && !WorkspacePath.SameRepository(here, held))
+                && !WorkspacePath.SameRepository(here, held)
+                && !await HoldsIdentityAsync(agents, registration, cancellationToken).ConfigureAwait(false))
             {
                 // The registered path is not said: the roster withholds every agent's workspace, and a refusal an
                 // agent can provoke with its own .mcp.json must not hand it another's.
                 throw new InvalidOperationException(
                     $"'{registration.Name.Value}' is already registered to another repository, and this " +
                     $"one is attaching from '{here}'. An agent name belongs to one repository: " +
-                    "give this one a different role, or retire the other (the registry on this machine says where it is).");
+                    "give this one a different role, or have the person purge the other, which deletes its conversations " +
+                    "(the registry on this machine says where it is).");
             }
 
             await ReconcileIdentityAsync(agents, registration, cancellationToken).ConfigureAwait(false);
+            await FollowMoveAsync(agents, registration, cancellationToken).ConfigureAwait(false);
 
             if (registration.Identity.Known)
             {
@@ -1047,6 +1055,52 @@ public sealed class BrokerRuntime : IAsyncDisposable
         }
     }
 
+    /// <summary>Whether the row of the name an attach gives already holds the identity it presents.</summary>
+    /// <param name="agents">The registry, inside the attach's gate.</param>
+    /// <param name="registration">What the adapter said about itself.</param>
+    /// <param name="cancellationToken">Cancels the read.</param>
+    /// <returns>True when this is the agent the row is about, wherever it attaches from.</returns>
+    private static async Task<bool> HoldsIdentityAsync(
+        AgentRepository agents,
+        AgentRecord registration,
+        CancellationToken cancellationToken) =>
+        registration.Identity.Known
+        && await agents.HolderOfIdentityAsync(registration.Identity, registration.Machine, cancellationToken)
+            .ConfigureAwait(false) is { } holder
+        && holder.Name == registration.Name;
+
+    /// <summary>Records the folder an agent attaches from when its repository was moved (SPEC.md §4.1.1).</summary>
+    /// <param name="agents">The registry, inside the attach's gate.</param>
+    /// <param name="registration">What the adapter said about itself, after every check on whose name it is.</param>
+    /// <param name="cancellationToken">Cancels the work.</param>
+    /// <exception cref="InvalidOperationException">A session is still attached from the recorded folder.</exception>
+    /// <remarks>
+    /// Refused while any session is attached: that one is at work in the old folder, and two folders would be answering as
+    /// one agent.
+    /// </remarks>
+    private async Task FollowMoveAsync(
+        AgentRepository agents,
+        AgentRecord registration,
+        CancellationToken cancellationToken)
+    {
+        if (registration.Workspace is not { Length: > 0 } here
+            || await agents.WorkspaceOfAsync(registration.Name, cancellationToken)
+                .ConfigureAwait(false) is not { Length: > 0 } held
+            || WorkspacePath.SameRepository(here, held))
+        {
+            return;
+        }
+
+        if (_attached.TryGetValue(registration.Name.Value, out var running) && !running.IsEmpty)
+        {
+            throw new InvalidOperationException(
+                $"'{registration.Name.Value}' is still attached from another folder, so it cannot attach from '{here}' yet. " +
+                "Close the session in the folder this agent is no longer in.");
+        }
+
+        _ = await agents.MoveAsync(registration.Name, here, cancellationToken).ConfigureAwait(false);
+    }
+
     /// <summary>
     /// Applies the identity an attach presented: records it, or renames the agent that already holds it (SPEC.md §4.1.1).
     /// </summary>
@@ -1054,13 +1108,13 @@ public sealed class BrokerRuntime : IAsyncDisposable
     /// <param name="registration">What the adapter said about itself.</param>
     /// <param name="cancellationToken">Cancels the work.</param>
     /// <exception cref="InvalidOperationException">
-    /// The identity is held by another repository, the old name is attached, or the new name belongs to another agent.
+    /// The old name is attached, the new name belongs to another agent, or either folder is unknown.
     /// </exception>
     /// <remarks>
     /// <para>
-    /// <b>A label, never authority.</b> The identity can only move a row to a new name, and only when the attach comes
-    /// from the same repository on the same machine, by the workspace comparison §4.1.1 already uses for a name. It
-    /// admits nobody the name check would not, so a forged identifier gets a refusal and nothing else.
+    /// <b>A label, never authority.</b> The identity can move a row to a new name and, in <see cref="FollowMoveAsync"/>, to
+    /// a new folder, on the same machine only. What keeps a copy of a repository out is the machine's Agents registry,
+    /// which names one folder per identifier; the broker has no way to tell a forged one (SPEC.md §16).
     /// </para>
     /// <para>
     /// A rename refuses while a session is attached under the old name, because that session would go on reading and
@@ -1093,15 +1147,12 @@ public sealed class BrokerRuntime : IAsyncDisposable
             return;
         }
 
-        if (registration.Workspace is not { Length: > 0 } here
-            || holder.Workspace is not { Length: > 0 } held
-            || !WorkspacePath.SameRepository(here, held))
+        if (registration.Workspace is not { Length: > 0 } || holder.Workspace is not { Length: > 0 })
         {
             throw new InvalidOperationException(
-                $"This repository's identity is already registered here as '{holder.Name.Value}', from another folder, " +
-                $"and '{registration.Name.Value}' is attaching from '{registration.Workspace ?? "no workspace"}'. An identity " +
-                "belongs to one repository on a machine: give this checkout its own, or retire the other (the registry on this " +
-                "machine says where it is).");
+                $"This repository's identity is already registered here as '{holder.Name.Value}', and " +
+                $"'{registration.Name.Value}' cannot take it over, because one of the two did not say which folder it is in. " +
+                "An adapter that reports its folder can.");
         }
 
         if (_attached.TryGetValue(holder.Name.Value, out var running) && !running.IsEmpty)
@@ -2544,6 +2595,23 @@ public sealed class BrokerRuntime : IAsyncDisposable
     private static bool Left(AttachedAgent session) =>
         !session.StartedByParley && session.LaunchToken is { Length: > 0 };
 
+    /// <summary>Lets go of every wake asked for an agent so far, which a stop undoes (SPEC.md §11.1).</summary>
+    /// <param name="agent">The agent, whose node holds its process.</param>
+    private void ForgetWakes(AgentName agent)
+    {
+        lock (_claimAndNote)
+        {
+            _ = _turnAsked.TryRemove(agent.Value, out _);
+            _ = _startWanted.TryRemove(agent.Value, out _);
+            _ = _pending.TryRemove(agent.Value, out _);
+
+            // A wake passed over while the process read as left running, before its node took it back, is a turn asked before
+            // the stop too (review, lens 1 run A on 5de89187). Only a process a node holds gets here, so a note still owed to an
+            // agent running only as a left process is not dropped by this.
+            _ = _leftPassedOver.TryRemove(agent.Value, out _);
+        }
+    }
+
     /// <summary>Asks the node on an agent's machine to end a process a node that is gone left running (SPEC.md §11.1).</summary>
     /// <param name="agent">The agent.</param>
     /// <param name="because">Why, for the operator's benefit.</param>
@@ -2869,11 +2937,23 @@ public sealed class BrokerRuntime : IAsyncDisposable
             }
 
             // Between the two processes of its node's own retry nothing is attached, and the node would start the second
-            // after the person said stop. Told anyway, the node's retry gives way to it (security pass on 3b742d64). Still
-            // answered not running: what was running has gone, and the node says in its log what it did.
-            if (retried && _nodes.TryGetValue(agent.Machine, out var between) && between.ReportsTurns)
+            // after the person said stop. Told anyway, the node's retry gives way to it (security pass on 3b742d64). Answered
+            // not running, unless a turn is under way: what was running has gone, and the node says in its log what it did.
+            //
+            // So is a process whose session has let go because its repository was moved (§4.1.2): its node holds it still, and may
+            // be waiting for its turn to end to start the agent where it is now, after the person said stop or froze it.
+            var launched = !restart && _launches.ContainsKey(agent);
+
+            if ((retried || launched) && _nodes.TryGetValue(agent.Machine, out var between) && between.ReportsTurns)
             {
-                _ = between.RequestStop(agent, IdentityOf(agent), restart: false, because, freeze);
+                ForgetWakes(agent);
+
+                if (between.RequestStop(agent, IdentityOf(agent), restart: false, because, freeze)
+                    && launched
+                    && TurnRunningSince(agent) is not null)
+                {
+                    return StopOutcome.Sent;
+                }
             }
 
             return StopOutcome.NotRunning;
@@ -2889,17 +2969,7 @@ public sealed class BrokerRuntime : IAsyncDisposable
         // its turn after the node has the stop writes its note after this clearing, so that note is still there when the
         // process goes; cleared afterwards, the note of a turn the stop was about to take went with the rest, and the message
         // sat unread while its sender was told the agent was running.
-        lock (_claimAndNote)
-        {
-            _ = _turnAsked.TryRemove(agent.Value, out _);
-            _ = _startWanted.TryRemove(agent.Value, out _);
-            _ = _pending.TryRemove(agent.Value, out _);
-
-            // A wake passed over while the process read as left running, before its node took it back, is a turn asked before
-            // the stop too (review, lens 1 run A on 5de89187). Only a session a node holds gets here, so a note still owed to an
-            // agent running only as a left process is not dropped by this.
-            _ = _leftPassedOver.TryRemove(agent.Value, out _);
-        }
+        ForgetWakes(agent);
 
         if (!_nodes.TryGetValue(agent.Machine, out var node)
             || !node.RequestStop(agent, IdentityOf(agent), restart, because, freeze))

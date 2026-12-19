@@ -15,6 +15,7 @@ namespace Parley.Client.Views;
 /// <param name="Workspace">Where it runs, as the registry or the catalogue records it.</param>
 /// <param name="Seat">Whether this is a person's seat rather than an agent.</param>
 /// <param name="Held">Whether its runner cannot take turns, so <paramref name="Standing"/> gives that reason (feature 049).</param>
+/// <param name="FinishingUnattached">Whether it can be stopped though it reads as not running (<see cref="AgentRecord.FinishingUnattached"/>).</param>
 /// <remarks>
 /// <see cref="Seat"/> is carried rather than derived again by each caller because it decides what
 /// may be done to a row: a seat is never offered for retiring or purging, whoever holds it.
@@ -30,7 +31,8 @@ public sealed record AgentStanding(
     string Owns,
     string Workspace,
     bool Seat,
-    bool Held = false);
+    bool Held = false,
+    bool FinishingUnattached = false);
 
 /// <summary>
 /// What an agent's row says, in words somebody can act on without reading the specification.
@@ -222,7 +224,8 @@ public static class Standing
                 agent.Workspace ?? "—",
                 seat,
                 // Held when the phrase chosen above is its runner's or its setup's reason, so the flag cannot disagree with the words.
-                Held: !seat && HeldReason(agent) is { } held && string.Equals(standing, held, StringComparison.Ordinal)));
+                Held: !seat && HeldReason(agent) is { } held && string.Equals(standing, held, StringComparison.Ordinal),
+                agent.FinishingUnattached));
         }
 
         // Roles registered *here*, because a role registered on another machine is not this

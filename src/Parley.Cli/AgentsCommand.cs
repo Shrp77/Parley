@@ -227,6 +227,13 @@ internal sealed class AgentsCommand(Func<BrokerDirectory> open, NodeCatalogue ca
         }
 
         var called = agents.Where(a => a.IsCalled(name)).ToList();
+
+        // Its own row was not read. Another checkout's may have its name, so only a row that names no checkout can be meant.
+        if (Checkout.Known)
+        {
+            return [.. called.Where(a => a.In.All(i => !i.Row.Identity.Known))];
+        }
+
         var role = AgentName.TryCreate(name, out var whole) ? whole.Machine == NodeCatalogue.Machine ? whole.Role : string.Empty : name;
 
         return called.Count == 0 && catalogue.TryResolve(role, project: null, out var renamed, out _) ? Holding(renamed) : called;
@@ -276,7 +283,11 @@ internal sealed class AgentsCommand(Func<BrokerDirectory> open, NodeCatalogue ca
                 agent.Name,
                 StandingOf(agent),
                 owes == 0 && counted ? "-" : owes.ToString(CultureInfo.InvariantCulture) + (counted ? string.Empty : "+?"),
-                string.Join(", ", agent.In.Select(i => i.Project + (i.Row.Name.Value == agent.Name ? string.Empty : $" as {i.Row.Name.Value}")))));
+                string.Join(", ", agent.In.Select(i => i.Project
+                    + (i.Row.Name.Value == agent.Name ? string.Empty : $" as {i.Row.Name.Value}")
+
+                    // Each broker retires its own row, so one can be retired here and at work there: the state says only the second.
+                    + (!agent.Retired && i.Row.Status == AgentStatus.Retired ? " (retired)" : string.Empty)))));
         }
 
         var (name, standing, owing) = (rows.Max(r => r.Name.Length), rows.Max(r => r.Standing.Length), rows.Max(r => r.Owes.Length));
@@ -293,7 +304,8 @@ internal sealed class AgentsCommand(Func<BrokerDirectory> open, NodeCatalogue ca
         {
             if (SetupHolds.HeldAcross(agent.In.Select(i => i.Row)) is { } setup)
             {
-                var named = agent.In[0].Row.Name;
+                // The row the reason is on, which is never a retired one.
+                var named = agent.In.First(i => SetupHolds.HeldBy(i.Row) is not null).Row.Name;
 
                 await output.WriteLineAsync(
                     $"{Environment.NewLine}{agent.Name}: {SetupHolds.Reason(setup.Kind)}, so it can’t collect its messages. "
@@ -424,6 +436,12 @@ internal sealed class AgentsCommand(Func<BrokerDirectory> open, NodeCatalogue ca
 
         var running = active.Where(i => i.Row.Connected).ToList();
         var held = running.Where(i => !i.Row.OpenOutside).ToList();
+
+        // Reads as not running, but its node holds it in a turn and may start it again after (SPEC.md §4.1.2).
+        if (action == "stop" && running.Count == 0)
+        {
+            held = [.. active.Where(i => i.Row.FinishingUnattached)];
+        }
 
         const string LeftRunning = "a node that is gone left it running, so only Kill ends it, in the terminal or the web console.";
         const string NoNode = "nothing was asked: no node on its machine is running.";

@@ -129,6 +129,79 @@ public sealed class EnrolOnceTests : IDisposable
         Assert.Equal(Path.GetFullPath(now), Path.GetFullPath(ReadRegistry().WorkspaceFor(identity)!));
         Assert.Equal("infra", ReadRegistry().NameOf(identity));
         Assert.Equal("acme", Assert.Single(ReadRegistry().ProjectsOf(identity)).Key);
+
+        // And says so: told it was in no project, a person would add it to the one it never left.
+        Assert.Contains("infra is still in acme.", said, StringComparison.Ordinal);
+        Assert.Contains("Parley starts it by itself when work is waiting for it.", said, StringComparison.Ordinal);
+        Assert.Contains("If `parley agents` says it is frozen, unfreeze it first.", said, StringComparison.Ordinal);
+        Assert.Contains("reinstate it and then start it", said, StringComparison.Ordinal);
+        Assert.Contains("wait a minute before you start it", said, StringComparison.Ordinal);
+        Assert.DoesNotContain("enrolled on this machine and in no project", said, StringComparison.Ordinal);
+        Assert.DoesNotContain("write-peers", said, StringComparison.Ordinal);
+        Assert.DoesNotContain("--into", said, StringComparison.Ordinal);
+        Assert.DoesNotContain("Next, in this order", said, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_run_with_one_in_a_project_and_one_in_none_tells_them_apart()
+    {
+        var infra = Checkout("infra");
+        var (code, said, complained) = await EnrollAsync(infra, "--into", "acme");
+        Assert.True(code == 0, $"exit {code}\n{complained}\n{said}");
+        (code, said, complained) = await EnrollAsync(infra, "--into", "beta");
+        Assert.True(code == 0, $"exit {code}\n{complained}\n{said}");
+
+        var output = new StringWriter();
+        var error = new StringWriter();
+
+        code = await EnrollCommand.EnrolAsync(
+            [
+                new EnrollmentEntry(infra, "infra", null, false) { Enroll = true },
+                new EnrollmentEntry(Checkout("orders"), "orders", null, false) { Enroll = true },
+            ],
+            describe: false,
+            new Resolved(Registry, ValueSource.Argument),
+            output,
+            error,
+            cancellationToken: Ct);
+        said = output.ToString();
+
+        Assert.True(code == 0, $"exit {code}\n{error}\n{said}");
+        Assert.Contains("infra is still in acme, beta.", said, StringComparison.Ordinal);
+        Assert.Contains("orders is enrolled on this machine and in no project; include it with", said, StringComparison.Ordinal);
+        Assert.Contains("1. Include each of the others in a project", said, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task An_entry_the_node_cannot_use_is_not_said_to_be_in_its_projects()
+    {
+        var infra = Checkout("infra");
+        var (code, said, complained) = await EnrollAsync(infra, "--into", "acme");
+        Assert.True(code == 0, $"exit {code}\n{complained}\n{said}");
+
+        // Edited by hand: the node reads an inclusion that is not an object as an entry it cannot use, in no project.
+        var edited = JsonNode.Parse(await File.ReadAllTextAsync(Registry, Ct))!;
+        edited["agents"]![IdentityOf(infra).ToString()]!["projects"]!["acme"] = null;
+        await File.WriteAllTextAsync(Registry, edited.ToJsonString(), Ct);
+
+        (_, said, _) = await EnrollAsync(infra);
+
+        Assert.DoesNotContain("is still in", said, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task One_still_in_its_projects_that_was_given_a_Peers_block_is_told_to_fill_it_in()
+    {
+        var infra = Checkout("infra");
+        var (code, said, complained) = await EnrollAsync(infra, "--into", "acme");
+        Assert.True(code == 0, $"exit {code}\n{complained}\n{said}");
+        File.Delete(Path.Combine(infra, "CLAUDE.md"));
+
+        (code, said, complained) = await EnrollAsync(infra);
+
+        Assert.True(code == 0, $"exit {code}\n{complained}\n{said}");
+        Assert.Contains("infra is still in acme.", said, StringComparison.Ordinal);
+        Assert.Contains("Last, run /parley:write-peers", said, StringComparison.Ordinal);
     }
 
     [Fact]

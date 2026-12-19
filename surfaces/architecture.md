@@ -109,5 +109,6 @@ an old file names is left out, and a file that says it is another agent is left 
   ownership line and any broker address. One adapter serves all of a checkout's projects on a machine;
   its tools take an optional `project`, and with several, an act that names none is refused. The name is
   only what is shown: the adapter reports the identity on attach as a label, never authority, and an
-  attach under a new name from the same repository on the same machine renames the agent (§4.1.1).
+  attach with the same identity on the same machine under a new name renames the agent, and from a new folder moves
+  it (§4.1.1).
 - No surface writes a launch configuration for an agent whose machine is not this one.

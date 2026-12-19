@@ -309,6 +309,13 @@ public sealed class AdapterLinks : IAsyncDisposable
             return strict ? null : targets;
         }
 
+        // The agent was moved, and this session is in the folder it left: it lets go of every project, so the one in the new
+        // folder is let in and nothing takes the agent back here (SPEC.md §4.1.1).
+        if (MovedAway(catalogue, options))
+        {
+            return targets;
+        }
+
         var inclusions = catalogue.ProjectsOf(options.Identity);
         IReadOnlyList<Core.ProjectSettings> projects = [];
         string? leftOut = null;
@@ -347,6 +354,35 @@ public sealed class AdapterLinks : IAsyncDisposable
         }
 
         return targets;
+    }
+
+    /// <summary>Whether the registry has this session's agent in another folder than the session's.</summary>
+    /// <param name="catalogue">The registry, read now.</param>
+    /// <param name="options">Who, and the folder it was in when it took its name.</param>
+    /// <returns>True when the registry names another folder; false when either is not known.</returns>
+    /// <remarks>
+    /// Asked at every look and not only when the name is taken, because a folder can be moved under a running session.
+    /// </remarks>
+    private static bool MovedAway(NodeCatalogue catalogue, ServerOptions options) =>
+        options.Workspace is { Length: > 0 } here
+        && catalogue.WorkspaceFor(options.Identity) is { Length: > 0 } now
+        && !LocalFolder.Same(now, here);
+
+    /// <summary>Whether a session in no project is in none because its agent was moved to another folder.</summary>
+    /// <param name="options">Who, and where the registry is.</param>
+    /// <returns>True when the registry reads and says so.</returns>
+    private static bool MovedAway(ServerOptions options)
+    {
+        try
+        {
+            return options.Registry is { } registry
+                && NodeCatalogue.TryReadFrom(registry, out var catalogue, out _)
+                && MovedAway(catalogue, options);
+        }
+        catch (Exception unreadable) when (unreadable is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
     }
 
     /// <summary>Why one of this machine's projects could not be read, or null when it read or is not there.</summary>
@@ -430,6 +466,15 @@ public sealed class AdapterLinks : IAsyncDisposable
         if (options.NotEnrolled is { } notEnrolled)
         {
             return new LinkChoice(null, null, "notenrolled", notEnrolled, names);
+        }
+
+        if (projects.Count == 0 && MovedAway(options))
+        {
+            return new LinkChoice(
+                null, null, "moved",
+                $"This agent was moved: this machine's Agents registry has it in another folder, not {options.Workspace}. So " +
+                "this session is in no project. Close it, and open the agent in its new folder.",
+                names);
         }
 
         if (projects.Count == 0)

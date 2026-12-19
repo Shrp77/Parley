@@ -92,6 +92,21 @@ public sealed class AgentsCommandTests : IDisposable
     }
 
     [Fact]
+    public async Task The_command_for_one_retired_in_another_project_comes_from_the_row_that_is_not()
+    {
+        Alpha.Add("shop@devbox", running: false, frozen: true, identity: One).Status = Wire.AgentStatus.Retired;
+        var row = Beta.Add("billing@devbox", running: false, identity: One);
+        row.TurnsReported = true;
+        row.SetupProblem = new Wire.SetupProblem { Kind = Wire.SetupProblemKind.OldFormat, Path = "C:/src/billing/.mcp.json" };
+
+        Assert.Equal(0, await RunAsync());
+        Assert.Contains("    parley repair billing", _output.ToString().Split(Environment.NewLine));
+
+        // Its state is the one where it is active, so the project it is retired in says so itself.
+        Assert.Contains("alpha as shop@devbox (retired), beta", _output.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task One_renamed_on_this_machine_is_repaired_and_started_by_the_name_it_has_here()
     {
         var row = Alpha.Add($"billing@{NodeCatalogue.Machine}", running: false, identity: One);
@@ -120,6 +135,16 @@ public sealed class AgentsCommandTests : IDisposable
 
         Assert.Empty(Alpha.Asked);
         Assert.Single(Beta.Asked);
+    }
+
+    [Fact]
+    public async Task After_a_repair_another_checkout_of_its_name_is_not_started_when_its_own_row_was_not_read()
+    {
+        _ = Alpha.Add($"billing@{NodeCatalogue.Machine}", running: false, identity: Two);
+        _checkout = AgentIdentity.Read(One);
+
+        Assert.Equal(69, await RunAsync("start", $"billing@{NodeCatalogue.Machine}"));
+        Assert.Empty(Alpha.Asked);
     }
 
     [Fact]
@@ -384,6 +409,19 @@ public sealed class AgentsCommandTests : IDisposable
         Assert.Equal(0, await RunAsync("unfreeze", "--all"));
         Assert.Equal(["billing@pc"], Alpha.UnfreezesAsked);
         Assert.Contains("orders@pc: it is not frozen.", _output.ToString(), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("orders")]
+    [InlineData("--all")]
+    public async Task One_finishing_a_turn_with_no_session_attached_is_asked_to_stop(string named)
+    {
+        // Its repository was moved, so its session let go while its process works on, and its node would start it again after.
+        var row = Alpha.Add("orders@pc", running: false, identity: One);
+        row.TurnRunningSinceUtc = "2026-12-13T09:00:00.0000000Z";
+
+        Assert.Equal(0, await RunAsync("stop", named));
+        Assert.Equal(["stop orders@pc"], Alpha.Asked);
     }
 
     [Fact]

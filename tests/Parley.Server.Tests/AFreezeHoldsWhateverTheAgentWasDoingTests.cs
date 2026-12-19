@@ -94,6 +94,41 @@ public sealed class AFreezeHoldsWhateverTheAgentWasDoingTests
         Assert.True(command.Stop.Freeze, "the node takes it for a person's stop, which ends a turn past its time");
     }
 
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    [InlineData(false, true)]
+    public async Task One_whose_session_let_go_while_its_process_runs_is_stopped_by_its_node(bool freeze, bool inATurn)
+    {
+        // Its repository was moved, so its session left the project, and its node waits for its turn to end to start it in the
+        // new folder (SPEC.md §4.1.2). Told nothing, the node started it after the person had stopped or frozen it.
+        await using var broker = await LoopbackBroker.StartAsync(Ct);
+        await using var node = await JoinedNodeClient.JoinAsync(broker, Here, ["orders"], Ct, reportsTurns: true);
+
+        await using (await LaunchedAsync(broker, node, "t-1"))
+        {
+        }
+
+        await broker.WaitUntilDetachedAsync(Orders, Patience);
+
+        if (inATurn)
+        {
+            Assert.True(await broker.Runtime.TurnStartedAsync(Here, Parley.Core.AgentName.Create(Orders), DateTimeOffset.UtcNow, Ct));
+        }
+
+        // The person is told it stops only where something runs to be stopped.
+        Assert.Equal(inATurn, freeze
+            ? (await broker.ConnectAsOperator().FreezeAsync(Freeze(Orders), cancellationToken: Ct)).Process == "stopping"
+            : (await broker.ConnectAsOperator().StopAsync(new Wire.StopRequest { Agent = Orders }, cancellationToken: Ct)).Changed);
+
+        var command = await node.WaitForCommandAsync(Patience);
+
+        Assert.Equal(Wire.NodeCommand.CommandOneofCase.Stop, command.CommandCase);
+        Assert.False(command.Stop.Restart);
+        Assert.Equal(freeze, command.Stop.Freeze);
+    }
+
     [Fact]
     public async Task An_agent_somebody_opened_in_an_editor_while_frozen_is_not_stopped()
     {
