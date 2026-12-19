@@ -156,10 +156,11 @@ phone it is under *More*.
   for it. Whether an agent is at work is decided across every project it serves, so under a project filter an agent at work in another project is drawn at work, holding nothing in what is chosen. Every other agent is counted as hidden.
 - An agent that owes work and that nothing will move on its own is **stalled**: frozen, not
   running, idle, stranded because its machine's node is gone, stopped on a refused
-  permission, or held because Claude can't take its turns (signed out, out of credit or at its
-  usage limit). It is drawn first, in the error colors, with *OWES 3 · NOT BEING WORKED ON* and
+  permission, held because Claude can't take its turns (signed out, out of credit or at its
+  usage limit), or not started because its setup is wrong. It is drawn first, in the error colors, with *OWES 3 · NOT BEING WORKED ON* and
   why. When Claude can't take its turns the tag names that instead: *OWES 3 · CAN'T SIGN IN*,
-  *· OUT OF CREDIT* or *· USAGE LIMIT*. The box at the top counts it as stalled.
+  *· OUT OF CREDIT* or *· USAGE LIMIT*. When its setup is wrong the tag is *OWES 3 · SEE WHAT TO DO*, and
+  choosing the agent shows the command that fixes it. The box at the top counts it as stalled.
 - Some agents owe work but are not stalled. One waiting on somebody else has done what it
   should, unless it is also frozen, stranded or stopped on a refused permission, which only you
   can clear, or Claude can't take its turns for it, or work sent to it is still uncollected: then
@@ -496,6 +497,8 @@ out of date on devbox.*
 
 - *What to do* (`Alt+l` on the terminal's agents pane) gives the command, usually `parley repair billing`. Run it on
   the machine it names. *Copy* puts it on your clipboard; in the terminal, *Copy the command* does.
+- If the agent was renamed on its machine and Parley's screens still have the old name, the command uses the new one, and the steps
+  say so: *billing is now called invoicing there.*
 - Sometimes nothing is wrong with the file, and another program just has it open: *its setup is held open by another program*. Close that
   program. There is nothing to change and nothing to run.
 - You don't need to press anything after that. Parley reads the file again every ten seconds, starts the agent once

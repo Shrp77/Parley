@@ -2,7 +2,7 @@
 
 **Feature Branch**: `065-says-why-not-set-up`
 **Created**: 2026-12-18
-**Status**: FR-001 and FR-015 to FR-018 (`parley repair`) built in 0.71.1. The screens wait for approved mockups
+**Status**: FR-001 and FR-015 to FR-018 (`parley repair`) built in 0.71.1. The rest, with the screens as the approved mockups show them, built in 0.72.0
 **Input**: The person, 2026-12-18: "It now owes 5 and is not doing SHIT. It's Red in the graph and even when I kick it
 off [...] it's not doing anything. We need to surface WHY it's not doing anything!!"
 
