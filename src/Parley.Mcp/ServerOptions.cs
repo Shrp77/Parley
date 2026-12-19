@@ -242,6 +242,9 @@ public sealed record ServerOptions(
         SetupProblemKind.RegistryUnreadable =>
             $"This machine's Agents registry, {setup.Path}, could not be read, so Parley cannot tell which agent this " +
             $"is. {setup.Detail} A person fixes or moves the file; 'parley enroll {setup.Folder}' then enrols this checkout again.",
+        SetupProblemKind.FileHeld =>
+            $"Another program has {setup.Path} open, so Parley cannot read which agent this is. A person closes that " +
+            "program, and then starts this session again. Nothing in the file needs changing.",
         SetupProblemKind.NotEnrolled =>
             setup.Detail is { Length: > 0 } unusable
                 ? $"This machine's Agents registry ({registry}) cannot use its entry for this checkout: {unusable}"

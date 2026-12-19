@@ -496,6 +496,8 @@ out of date on devbox.*
 
 - *What to do* (`Alt+l` on the terminal's agents pane) gives the command, usually `parley repair billing`. Run it on
   the machine it names. *Copy* puts it on your clipboard; in the terminal, *Copy the command* does.
+- Sometimes nothing is wrong with the file, and another program just has it open: *its setup is held open by another program*. Close that
+  program. There is nothing to change and nothing to run.
 - You don't need to press anything after that. Parley reads the file again every ten seconds, starts the agent once
   the file is right, and the agent picks up everything it owes. Nothing is lost while it waits.
 - *Start* on such an agent reads the file again at once, and tells you the reason if it is still wrong.

@@ -948,6 +948,7 @@ public sealed class BrokerClient(Wire.Operators.OperatorsClient operators) : IPa
             Wire.SetupProblemKind.NotEnrolled => SetupProblemKind.NotEnrolled,
             Wire.SetupProblemKind.OtherFolder => SetupProblemKind.OtherFolder,
             Wire.SetupProblemKind.FolderMissing => SetupProblemKind.FolderMissing,
+            Wire.SetupProblemKind.FileHeld => SetupProblemKind.FileHeld,
             _ => null,
         };
 

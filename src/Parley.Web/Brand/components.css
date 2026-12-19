@@ -4053,7 +4053,6 @@ html[data-commands] .page-commands.pc-main-more.page-commands .panel-strip { fle
 .setup-answer-head { display: flex; align-items: center; gap: 0.5rem; margin-top: 0; font: var(--md-sys-typescale-title-medium); }
 .setup-answer-head .icon { color: var(--md-sys-color-error); }
 .setup-answer .runner-help-body { margin: 0; padding: 0; background: none; }
-/* The quiet note on an agent that works. */
 .setup-state { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; }
 .start-everything { border-left: 4px solid var(--md-sys-color-primary); }
 .start-everything ul { list-style: none; padding: 0; margin: 0.5rem 0 0.75rem; }

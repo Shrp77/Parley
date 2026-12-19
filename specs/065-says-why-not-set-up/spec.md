@@ -95,7 +95,7 @@ and the command on every screen without opening a transcript.
   the two never disagree.
 - **FR-003**: The reason MUST never be taken from an agent's words or a tool's reply (SPEC.md §11.6, §13).
 - **FR-004**: The reasons told apart MUST cover each case in which the tools start with no name or refuse to start: old
-  format, file missing, file unreadable, a refused setting, a setting spelled twice, no identity, registry unreadable,
+  format, file missing, file unreadable, a file another program holds open, a refused setting, a setting spelled twice, no identity, registry unreadable,
   not enrolled, enrolled from another folder, and folder missing.
 - **FR-005**: The reason MUST be shown for an agent that is not attached, and for one that never was.
 - **FR-006**: Every surface MUST take its words from one place, and MUST show the reason ahead of "not working",

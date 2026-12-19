@@ -129,6 +129,7 @@ internal static class Conversions
         Wire.SetupProblemKind.NotEnrolled => SetupProblemKind.NotEnrolled,
         Wire.SetupProblemKind.OtherFolder => SetupProblemKind.OtherFolder,
         Wire.SetupProblemKind.FolderMissing => SetupProblemKind.FolderMissing,
+        Wire.SetupProblemKind.FileHeld => SetupProblemKind.FileHeld,
         _ => null,
     };
 
@@ -154,6 +155,7 @@ internal static class Conversions
                 SetupProblemKind.NotEnrolled => Wire.SetupProblemKind.NotEnrolled,
                 SetupProblemKind.OtherFolder => Wire.SetupProblemKind.OtherFolder,
                 SetupProblemKind.FolderMissing => Wire.SetupProblemKind.FolderMissing,
+                SetupProblemKind.FileHeld => Wire.SetupProblemKind.FileHeld,
                 _ => throw new ArgumentOutOfRangeException(nameof(problem), problem.Kind, "Not a defined reason."),
             },
             Path = problem.Path,

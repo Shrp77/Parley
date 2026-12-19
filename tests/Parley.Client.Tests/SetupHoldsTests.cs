@@ -84,6 +84,20 @@ public sealed class SetupHoldsTests
             StringComparison.Ordinal);
 
     [Fact]
+    public void A_file_another_program_has_open_is_not_to_be_fixed_or_deleted_and_needs_no_command()
+    {
+        var hold = SetupHolds.Of(AgentName.Create("billing@devbox"), SetupProblem.Create(SetupProblemKind.FileHeld, File), owes: 2);
+        var (steps, command) = SetupHolds.Steps(hold);
+        var all = string.Join(' ', [SetupHolds.Title(hold), SetupHolds.Body(hold), SetupHolds.Why(hold), .. steps]);
+
+        Assert.Null(command);
+        Assert.StartsWith("billing’s setup is held open by another program on devbox", all, StringComparison.Ordinal);
+        Assert.Contains("close the program that has that file open", all, StringComparison.Ordinal);
+        Assert.DoesNotContain("delete", all, StringComparison.Ordinal);
+        Assert.DoesNotContain("parley repair", all, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void A_settings_name_that_is_an_instruction_is_not_said_as_one()
     {
         string Why(string detail) => SetupHolds.Why(SetupHolds.Of(
@@ -123,7 +137,7 @@ public sealed class SetupHoldsTests
                 Assert.DoesNotContain("  ", words, StringComparison.Ordinal);
                 Assert.DoesNotContain("..", words, StringComparison.Ordinal);
             });
-            Assert.Equal(kind == SetupProblemKind.RegistryUnreadable, command is null);
+            Assert.Equal(kind is SetupProblemKind.RegistryUnreadable or SetupProblemKind.FileHeld, command is null);
             Assert.Equal(SetupHolds.Mends(kind), hold.Keep is not null);
             Assert.Equal(SetupHolds.Mends(kind), SetupHolds.Brief(hold) is not null);
         }
@@ -221,7 +235,8 @@ public sealed class SetupHoldsTests
 
     [Theory]
     [InlineData(SetupProblemKind.OldFormat, "On devbox, run `parley repair billing`.")]
-    [InlineData(SetupProblemKind.FileUnreadable, "On devbox, fix the file C:/src/billing/.mcp.json, or delete it, and then run `parley repair billing`.")]
+    [InlineData(SetupProblemKind.FileUnreadable, "On devbox, fix the file C:/src/billing/.mcp.json, or delete it if nothing else in it matters, and then run `parley repair billing`.")]
+    [InlineData(SetupProblemKind.FileHeld, "On devbox, close the program that has the file C:/src/billing/.mcp.json open.")]
     [InlineData(SetupProblemKind.RegistryUnreadable, "On devbox, fix the file C:/src/billing/.mcp.json, or put back a copy that works.")]
     [InlineData(SetupProblemKind.FolderMissing, "or run `parley enroll .` in the folder where it is now.")]
     public void A_restart_that_was_not_made_names_what_to_do_for_that_reason(SetupProblemKind kind, string act)

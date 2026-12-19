@@ -859,6 +859,7 @@ enum SetupProblemKind {
   SETUP_PROBLEM_KIND_NOT_ENROLLED = 8;        // .mcp.json names an agent this machine does not have
   SETUP_PROBLEM_KIND_OTHER_FOLDER = 9;        // .mcp.json names an agent this machine has in another folder
   SETUP_PROBLEM_KIND_FOLDER_MISSING = 10;     // the folder is not there, or cannot be opened from this machine
+  SETUP_PROBLEM_KIND_FILE_HELD = 11;          // another program has .mcp.json or the registry open, so it cannot be read
 }
 
 message RunnerStanding {

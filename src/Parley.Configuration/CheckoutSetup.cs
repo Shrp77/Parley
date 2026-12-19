@@ -70,7 +70,9 @@ public sealed record CheckoutSetup
 
         if (!LaunchConfiguration.TryRead(folder, out var configuration, out var unreadable))
         {
-            return new(SetupProblemKind.FileUnreadable, folder, default, file) { Detail = unreadable ?? string.Empty };
+            return InUse(file)
+                ? new(SetupProblemKind.FileHeld, folder, default, file)
+                : new(SetupProblemKind.FileUnreadable, folder, default, file) { Detail = unreadable ?? string.Empty };
         }
 
         var identity = configuration.Identity;
@@ -112,7 +114,9 @@ public sealed record CheckoutSetup
         // Never a fallback to the repository: that is the route from a commit to a name the registry exists to close.
         if (!NodeCatalogue.TryReadFrom(registry, out var catalogue, out var problem))
         {
-            return new(SetupProblemKind.RegistryUnreadable, folder, identity, registry) { Detail = problem ?? string.Empty };
+            return InUse(registry)
+                ? new(SetupProblemKind.FileHeld, folder, identity, registry)
+                : new(SetupProblemKind.RegistryUnreadable, folder, identity, registry) { Detail = problem ?? string.Empty };
         }
 
         if (catalogue.NameOf(identity) is not { } role)
@@ -128,5 +132,14 @@ public sealed record CheckoutSetup
         return LocalFolder.Same(catalogue.WorkspaceFor(identity), folder)
             ? new(null, folder, identity, file) { Role = role, Workspace = catalogue.WorkspaceFor(identity) }
             : new(SetupProblemKind.OtherFolder, folder, identity, file);
+    }
+
+    /// <summary>Whether a file that could not be read is one another program keeps to itself: "fix it, or delete it" is then wrong.</summary>
+    private static bool InUse(string file)
+    {
+        var (status, stream) = LocalOpen.File(file, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, followLink: true);
+        stream?.Dispose();
+
+        return status == LocalOpenStatus.Busy;
     }
 }

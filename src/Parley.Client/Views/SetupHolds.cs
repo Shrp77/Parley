@@ -210,7 +210,9 @@ public static class SetupHolds
             1 => $" 1 message is waiting for {them}.",
             var n => $" {Number(n)} messages are waiting for {them}.",
         };
-        var act = Mends(hold.Kind) ? $"Run one command on {hold.Machine}, and Parley starts the work again."
+        var act = hold.Kind == SetupProblemKind.FileHeld
+            ? $"Close the program that has {(One(hold) ? "its file" : "a file of theirs")} open on {hold.Machine}, and Parley starts the work again."
+            : Mends(hold.Kind) ? $"Run one command on {hold.Machine}, and Parley starts the work again."
             : hold.Kind is SetupProblemKind.RegistryUnreadable or SetupProblemKind.FileUnreadable
                 ? $"Put {(One(hold) || hold.Kind == SetupProblemKind.RegistryUnreadable ? "one" : "each")} file right on {hold.Machine}, and Parley starts the work again."
                 : $"What to do says how to put it right on {hold.Machine}. Parley starts the work again after that.";
@@ -251,6 +253,9 @@ public static class SetupHolds
             SetupProblemKind.SettingTwice => $"{file} sets {(detail.Length > 0 ? detail : "one thing")} twice, spelled differently",
             SetupProblemKind.NoIdentity => $"{file} does not say which agent it is",
             SetupProblemKind.RegistryUnreadable => $"The file {hold.Problem.Path}, which lists the agents on {hold.Machine}, can’t be read{said}",
+            SetupProblemKind.FileHeld => one
+                ? $"Another program has the file {hold.Problem.Path} open, and Parley can’t read it"
+                : $"Another program has a file open that Parley needs for these agents, such as {hold.Problem.Path}",
             SetupProblemKind.FolderMissing => $"{folder} is not there, or can’t be opened from {hold.Machine}",
             _ => $"{file} says it is another agent",
         };
@@ -299,6 +304,9 @@ public static class SetupHolds
                 "If the folder is on a drive that is not connected, connect the drive, and that is all. If the folder has moved, "
                 + $"open a terminal on {hold.Machine}, in the folder where {(one ? "it is" : "each one is")} now, and run this.",
             SetupProblemKind.RegistryUnreadable => $"On {hold.Machine}, fix that file, or put back a copy that works.",
+            SetupProblemKind.FileHeld =>
+                $"On {hold.Machine}, close the program that has {(one ? "that file" : "the file")} open. It may be an editor, a backup or a virus scan. "
+                + $"Nothing in the file needs changing. Parley looks again every ten seconds, then starts {who}.",
             _ => $"On {hold.Machine}, open a terminal and run this. It puts {(one ? "the" : "each")} file right, then starts {who}.",
         };
         var after = hold.Waiting switch
@@ -320,7 +328,7 @@ public static class SetupHolds
 
         return hold.Kind switch
         {
-            SetupProblemKind.RegistryUnreadable => null,
+            SetupProblemKind.RegistryUnreadable or SetupProblemKind.FileHeld => null,
             SetupProblemKind.FolderMissing => "parley enroll .",
             _ => "parley repair " + string.Join(' ', hold.Agents.Select(agent => agent.Role)),
         };
@@ -409,11 +417,12 @@ public static class SetupHolds
         var hold = Of(agent, problem, owes: 0);
         var act = hold.Kind switch
         {
-            SetupProblemKind.FileUnreadable => $"fix the file {problem.Path}, or delete it, and then run `{Command(hold)}`",
+            SetupProblemKind.FileUnreadable => $"fix the file {problem.Path}, or delete it if nothing else in it matters, and then run `{Command(hold)}`",
             SetupProblemKind.NotEnrolled or SetupProblemKind.OtherFolder =>
                 $"run `{Command(hold)}`, which says what the file {problem.Path} should hold, and change that",
             SetupProblemKind.FolderMissing =>
                 $"connect the drive that holds {problem.Path}, or run `{Command(hold)}` in the folder where it is now",
+            SetupProblemKind.FileHeld => $"close the program that has the file {problem.Path} open",
             SetupProblemKind.RegistryUnreadable => $"fix the file {problem.Path}, or put back a copy that works",
             _ => $"run `{Command(hold)}`",
         };
@@ -442,7 +451,7 @@ public static class SetupHolds
 
     private static string Subject(SetupProblemKind kind) => kind switch
     {
-        SetupProblemKind.OldFormat => "setup",
+        SetupProblemKind.OldFormat or SetupProblemKind.FileHeld => "setup",
         SetupProblemKind.FolderMissing => "folder",
         _ => "setup file",
     };
@@ -456,6 +465,7 @@ public static class SetupHolds
         SetupProblemKind.SettingTwice => "sets one thing twice",
         SetupProblemKind.NoIdentity => "doesn’t say which agent it is",
         SetupProblemKind.FolderMissing => "can’t be found",
+        SetupProblemKind.FileHeld => "is held open by another program",
         _ => "names another agent",
     };
 

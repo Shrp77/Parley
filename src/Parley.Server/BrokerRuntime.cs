@@ -1776,7 +1776,7 @@ public sealed class BrokerRuntime : IAsyncDisposable
     /// The node reads one small file and answers before it launches anything. Past this the start is answered as it was
     /// asked; a node that is slow still reports, and every surface then shows the reason.
     /// </remarks>
-    internal static readonly TimeSpan SetupPatience = TimeSpan.FromSeconds(5);
+    public static readonly TimeSpan SetupPatience = TimeSpan.FromSeconds(5);
 
     /// <summary>Records what a node read of an agent's checkout (SPEC.md §11.6).</summary>
     /// <param name="machine">The reporting node's machine.</param>

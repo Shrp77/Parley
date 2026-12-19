@@ -1,5 +1,4 @@
 using System.Collections.Concurrent;
-using System.Diagnostics;
 using System.Text.Json;
 using Grpc.Net.Client;
 using Parley.Client;
@@ -122,9 +121,9 @@ public sealed class AnAgentThatIsNotSetUpIsNotStartedTests : IDisposable
         }
     }
 
-    // FolderMissing is the one the adapter cannot have: it has no folder to start in.
+    // FolderMissing the adapter cannot have, with no folder to start in; FileHeld is tried where a file can be held.
     public static TheoryData<SetupProblemKind> Kinds =>
-        [.. Enum.GetValues<SetupProblemKind>().Where(kind => kind != SetupProblemKind.FolderMissing)];
+        [.. Enum.GetValues<SetupProblemKind>().Where(kind => kind is not (SetupProblemKind.FolderMissing or SetupProblemKind.FileHeld))];
 
     [Theory]
     [MemberData(nameof(Kinds))]
@@ -439,24 +438,6 @@ public sealed class AnAgentThatIsNotSetUpIsNotStartedTests : IDisposable
         Assert.Equal(SetupProblemKind.OtherFolder, (await watch.LookAsync(AgentIdentity.Mint(), Registry, Checkout, Ct)).Standing.Problem?.Kind);
     }
 
-    private async Task<bool> GitAsync(params string[] arguments)
-    {
-        var start = new ProcessStartInfo("git")
-        {
-            WorkingDirectory = Checkout, UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true,
-        };
-
-        foreach (var argument in (string[])["-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false", .. arguments])
-        {
-            start.ArgumentList.Add(argument);
-        }
-
-        using var git = Process.Start(start)!;
-        await git.WaitForExitAsync(Ct);
-
-        return git.ExitCode == 0;
-    }
-
     [Fact]
     public async Task A_file_one_agent_holds_does_not_keep_another_from_being_read()
     {
@@ -468,8 +449,15 @@ public sealed class AnAgentThatIsNotSetUpIsNotStartedTests : IDisposable
         using (Holding(File_))
         {
             var held = await watch.LookAsync(_identity, Registry, Checkout, Ct).WaitAsync(TimeSpan.FromSeconds(12), Ct);
-            Assert.Equal(SetupProblemKind.FileUnreadable, held.Standing.Problem?.Kind);
-            Assert.Equal("another program is holding it", held.Standing.Problem?.Detail);
+            Assert.Equal(SetupProblemKind.FileHeld, held.Standing.Problem?.Kind);
+            Assert.Equal(File_, held.Standing.Problem?.Path);
+
+            // Moved meanwhile, it is read where it is now, and the file it left behind does not hold it up.
+            var moved = Directory.CreateDirectory(Path.Combine(_root, "moved")).FullName;
+            await File.WriteAllTextAsync(Path.Combine(moved, LaunchConfiguration.FileName), Right, Ct);
+            Enrol(moved);
+            Assert.Null((await watch.LookAsync(_identity, Registry, Checkout, Ct)).Standing.Problem);
+            Enrol();
         }
 
         // Let go, it is read again.
@@ -481,11 +469,41 @@ public sealed class AnAgentThatIsNotSetUpIsNotStartedTests : IDisposable
         Assert.Null((await watch.LookAsync(_identity, Registry, Checkout, Ct)).Standing.Problem);
     }
 
+    [Fact]
+    public async Task The_file_said_to_be_held_is_the_one_that_is()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "an open that waits for another program's lock is Windows'");
+        Enrol();
+        await File.WriteAllTextAsync(File_, Right, Ct);
+
+        using (Holding(Registry))
+        {
+            var watch = new SetupWatch(TimeProvider.System, (_, _) => Task.CompletedTask, () => false);
+            var problem = (await watch.LookAsync(_identity, Registry, Checkout, Ct)).Standing.Problem;
+            Assert.Equal((SetupProblemKind.FileHeld, Registry), (problem?.Kind, problem?.Path));
+        }
+
+        // Opened by a program that shares it with nobody, which the adapter meets too.
+        foreach (var file in new[] { File_, Registry })
+        {
+            using var alone = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.None);
+            var setup = CheckoutSetup.Read(Checkout, Registry);
+            Assert.Equal((SetupProblemKind.FileHeld, file), (setup.Wrong, setup.Path));
+            Assert.True(AdapterRefuses());
+        }
+    }
+
+    [Fact]
+    public void The_broker_listens_for_longer_than_a_node_waits_for_a_file() =>
+        Assert.True(SetupWatch.Patience + SetupWatch.ReadAgain + TimeSpan.FromSeconds(1) < Parley.Server.BrokerRuntime.SetupPatience);
+
     /// <summary>Takes a batch lock on a file, so the next open of it waits until this is disposed.</summary>
     private static Microsoft.Win32.SafeHandles.SafeFileHandle Holding(string path)
     {
-        var handle = File.OpenHandle(
-            path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, FileOptions.Asynchronous);
+        // Opened by Windows and not by .NET, which would take the lock's breaking for an operation of its own.
+        const uint Read = 0x80000000, ShareAll = 7, OpenExisting = 3, Overlapped = 0x40000000;
+        var handle = CreateFileW(path, Read, ShareAll, IntPtr.Zero, OpenExisting, Overlapped, IntPtr.Zero);
+        Assert.False(handle.IsInvalid);
 
         // Left allocated: Windows writes to it when the lock is broken or the handle closes.
         var overlapped = System.Runtime.InteropServices.Marshal.AllocHGlobal(64);
@@ -505,4 +523,9 @@ public sealed class AnAgentThatIsNotSetUpIsNotStartedTests : IDisposable
     private static extern bool DeviceIoControl(
         Microsoft.Win32.SafeHandles.SafeFileHandle device, uint code, IntPtr input, uint inputSize, IntPtr output, uint outputSize,
         IntPtr returned, IntPtr overlapped);
+
+    [System.Runtime.InteropServices.DefaultDllImportSearchPaths(System.Runtime.InteropServices.DllImportSearchPath.System32)]
+    [System.Runtime.InteropServices.DllImport("kernel32.dll", SetLastError = true, CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+    private static extern Microsoft.Win32.SafeHandles.SafeFileHandle CreateFileW(
+        string name, uint access, uint share, IntPtr security, uint disposition, uint flags, IntPtr template);
 }

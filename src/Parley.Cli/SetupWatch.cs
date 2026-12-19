@@ -39,11 +39,13 @@ internal sealed class SetupWatch(
     internal static readonly TimeSpan ReadAgain = TimeSpan.FromMilliseconds(400);
 
     /// <summary>How long one checkout's files are waited for.</summary>
-    internal static readonly TimeSpan Patience = TimeSpan.FromSeconds(5);
+    /// <remarks>With <see cref="ReadAgain"/>, shorter than the broker listens for the answer to a start or a restart
+    /// (<c>BrokerRuntime.SetupPatience</c>), or the person is told one was asked for that was refused.</remarks>
+    internal static readonly TimeSpan Patience = TimeSpan.FromSeconds(3);
 
     private readonly Lock _lock = new();
     private readonly Dictionary<AgentIdentity, Held> _held = [];
-    private readonly Dictionary<AgentIdentity, Task> _stuck = [];
+    private readonly Dictionary<string, Task> _stuck = new(StringComparer.OrdinalIgnoreCase);
     private bool _running;
 
     /// <summary>Reads a checkout the node is about to start, and holds it when it is wrong.</summary>
@@ -57,14 +59,17 @@ internal sealed class SetupWatch(
         AgentIdentity identity, string registry, string folder, CancellationToken cancellationToken)
     {
         var sequence = BackgroundSnapshot.NextSequence();
-        var problem = await ReadAsync(identity, registry, folder).ConfigureAwait(false);
+        var reading = await ReadAsync(identity, registry, folder).ConfigureAwait(false);
 
-        if (problem is not null && !Holds(identity, problem.Kind))
+        // One that was waited for has had its time.
+        if (reading is { Problem: { } first, GivenUpOn: false } && !Holds(identity, first.Kind))
         {
             await Task.Delay(ReadAgain, clock, cancellationToken).ConfigureAwait(false);
             sequence = BackgroundSnapshot.NextSequence();
-            problem = await ReadAsync(identity, registry, folder).ConfigureAwait(false);
+            reading = await ReadAsync(identity, registry, folder).ConfigureAwait(false);
         }
+
+        var problem = reading.Problem;
 
         lock (_lock)
         {
@@ -108,107 +113,149 @@ internal sealed class SetupWatch(
 
         lock (_lock)
         {
-            // Kept while no project is joined: a broker out of reach comes back, and is told then (AnnounceSetupsAsync). Let go
-            // only once the registry, read now, has the agent in no project.
-            foreach (var (gone, registry) in _held.Select(entry => (entry.Key, entry.Value.Registry)).ToList())
+            if (ended())
             {
-                if (ended() || (NodeCatalogue.TryReadFrom(registry, out var catalogue, out _) && catalogue.ProjectsOf(gone).Count == 0))
-                {
-                    _ = _held.Remove(gone);
-                }
+                _held.Clear();
             }
 
             held = [.. _held.Select(entry => (entry.Key, entry.Value))];
         }
 
-        foreach (var (identity, was) in held)
+        // Side by side: one whose files are held is waited for, and must not keep the rest waiting too.
+        await Task.WhenAll(held.Select(one => LookAgainAsync(one.Identity, one.Held))).ConfigureAwait(false);
+    }
+
+    private async Task LookAgainAsync(AgentIdentity identity, Held was)
+    {
+        var sequence = BackgroundSnapshot.NextSequence();
+        var (problem, inNoProject, _) = await ReadAsync(identity, was.Registry, was.Folder).ConfigureAwait(false);
+
+        lock (_lock)
         {
-            var sequence = BackgroundSnapshot.NextSequence();
-            var problem = await ReadAsync(identity, was.Registry, was.Folder).ConfigureAwait(false);
-            SetupStanding changed;
-
-            lock (_lock)
+            // A start read it meanwhile, and what that found stands.
+            if (!_held.TryGetValue(identity, out var now) || !ReferenceEquals(now, was))
             {
-                // A start read it meanwhile, and what that found stands.
-                if (problem == was.Problem || !_held.TryGetValue(identity, out var now) || !ReferenceEquals(now, was))
-                {
-                    continue;
-                }
-
-                if (problem is null)
-                {
-                    _ = _held.Remove(identity);
-                }
-                else
-                {
-                    _held[identity] = was with { Problem = problem, Sequence = sequence };
-                }
-
-                changed = new SetupStanding(problem, sequence, Starting: false);
+                return;
             }
 
-            await tell(identity, changed).ConfigureAwait(false);
+            // Kept while no project is joined: a broker out of reach comes back, and is told then (AnnounceSetupsAsync). Let go
+            // only once the registry, read now, has the agent in no project.
+            if (inNoProject)
+            {
+                _ = _held.Remove(identity);
+
+                return;
+            }
+
+            if (problem == was.Problem)
+            {
+                return;
+            }
+
+            if (problem is null)
+            {
+                _ = _held.Remove(identity);
+            }
+            else
+            {
+                _held[identity] = was with { Problem = problem, Sequence = sequence };
+            }
         }
+
+        await tell(identity, new SetupStanding(problem, sequence, Starting: false)).ConfigureAwait(false);
     }
 
     /// <summary>Reads a checkout, for no longer than <see cref="Patience"/>.</summary>
     /// <remarks>A program that holds a file open can make the next open of it wait until it lets go, and an agent can do that with
-    /// its own. Waited for here, it would keep every other agent's setup from being read.</remarks>
-    private async Task<SetupProblem?> ReadAsync(AgentIdentity identity, string registry, string folder)
+    /// its own. Waited for here, it would keep every other agent's setup from being read. A file given up on is not opened again
+    /// while that open still waits, so it costs one thread and not one at every look.</remarks>
+    private async Task<Reading> ReadAsync(AgentIdentity identity, string registry, string folder)
     {
-        var held = SetupProblem.Create(
-            SetupProblemKind.FileUnreadable, Path.Combine(folder, LaunchConfiguration.FileName), "another program is holding it");
+        // Which file is being opened now, for when that one is given up on.
+        var at = registry;
 
-        lock (_lock)
+        Reading? Open(string file)
         {
-            if (_stuck.TryGetValue(identity, out var before))
+            lock (_lock)
             {
-                if (!before.IsCompleted)
+                if (_stuck.TryGetValue(file, out var waiting))
                 {
-                    return held;
+                    if (!waiting.IsCompleted)
+                    {
+                        return HeldOpen(file);
+                    }
+
+                    _ = _stuck.Remove(file);
                 }
 
-                _ = _stuck.Remove(identity);
+                at = file;
+
+                return null;
             }
         }
 
-        var reading = Task.Run(() => Read(identity, registry, folder));
+        // On a thread of its own: one that waits for a pool thread would be taken for one that waits for a file.
+        var read = Task.Factory.StartNew(
+            () => Read(identity, registry, folder, Open), CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
 
         try
         {
-            return await reading.WaitAsync(Patience).ConfigureAwait(false);
+            return await read.WaitAsync(Patience).ConfigureAwait(false);
         }
         catch (TimeoutException)
         {
             lock (_lock)
             {
-                _stuck[identity] = reading;
-            }
+                _stuck[at] = read;
 
-            return held;
+                return HeldOpen(at);
+            }
         }
     }
 
+    private static Reading HeldOpen(string file) =>
+        new(SetupProblem.Create(SetupProblemKind.FileHeld, file), InNoProject: false, GivenUpOn: true);
+
     /// <summary>Why a checkout's tools would have no name, or null when they would have this agent's.</summary>
-    private static SetupProblem? Read(AgentIdentity identity, string registry, string folder)
+    /// <param name="identity">The checkout.</param>
+    /// <param name="registry">Where this machine's Agents registry is.</param>
+    /// <param name="folder">Its folder, as the registry last gave it.</param>
+    /// <param name="open">Told each file before it is opened, and gives the answer for one that is still being waited for.</param>
+    private static Reading Read(AgentIdentity identity, string registry, string folder, Func<string, Reading?> open)
     {
-        // Where the registry has it now, when that can be read: the person may have just said it moved.
-        if (NodeCatalogue.TryReadFrom(registry, out var catalogue, out _) && catalogue.WorkspaceFor(identity) is { Length: > 0 } moved)
+        if (open(registry) is { } registryHeld)
         {
-            folder = moved;
+            return registryHeld;
+        }
+
+        var inNoProject = false;
+
+        // Where the registry has it now, when that can be read: the person may have just said it moved.
+        if (NodeCatalogue.TryReadFrom(registry, out var catalogue, out _))
+        {
+            inNoProject = catalogue.ProjectsOf(identity).Count == 0;
+            folder = catalogue.WorkspaceFor(identity) is { Length: > 0 } moved ? moved : folder;
         }
 
         if (LocalOpen.Folder(folder) != LocalOpenStatus.Opened)
         {
-            return SetupProblem.Create(SetupProblemKind.FolderMissing, folder);
+            return new(SetupProblem.Create(SetupProblemKind.FolderMissing, folder), inNoProject);
+        }
+
+        // Looking for the file opens it already, so it is named before that.
+        if (open(Path.Combine(folder, LaunchConfiguration.FileName)) is { } fileHeld)
+        {
+            return fileHeld with { InNoProject = inNoProject };
         }
 
         var setup = CheckoutSetup.Read(folder, registry);
 
         // Two agents in one folder: its tools would take the other's name, and this one's messages would wait unread.
-        return setup.Wrong is { } wrong ? SetupProblem.Create(wrong, setup.Path, setup.Detail)
-            : setup.Identity != identity ? SetupProblem.Create(SetupProblemKind.OtherFolder, setup.Path)
-            : null;
+        return new(
+            setup.Wrong is { } wrong ? SetupProblem.Create(wrong, setup.Path, setup.Detail)
+                : setup.Identity != identity ? SetupProblem.Create(SetupProblemKind.OtherFolder, setup.Path)
+                : null,
+            inNoProject);
     }
 
     private bool Holds(AgentIdentity identity, SetupProblemKind kind)
@@ -257,6 +304,11 @@ internal sealed class SetupWatch(
             }
         }
     }
+
+    /// <param name="Problem">Why its tools would have no name, or null.</param>
+    /// <param name="InNoProject">Whether the registry, read now, has the agent in no project.</param>
+    /// <param name="GivenUpOn">Whether a file was waited for and not opened.</param>
+    private sealed record Reading(SetupProblem? Problem, bool InNoProject, bool GivenUpOn = false);
 
     private sealed record Held(string Registry, string Folder, SetupProblem Problem, long Sequence);
 }

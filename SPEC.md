@@ -4573,15 +4573,16 @@ The node then gets the work going again without being asked (§11.1).
 so it reads as one with nothing to do, at every wake, for as long as nobody reads its transcript. So before a node launches an
 agent it reads the agent's folder as the adapter would, by the same rule:
 
-- **Ten reasons are told apart**: the `.mcp.json` is in the *old format*, *missing*, *unreadable*, holds a *refused setting*,
+- **Eleven reasons are told apart**: the `.mcp.json` is in the *old format*, *missing*, *unreadable*, holds a *refused setting*,
   sets *one thing twice*, gives *no identity*, gives one this machine has *not enrolled*, or one enrolled at *another folder*;
-  the *Agents registry cannot be read*; or the *folder cannot be found*, where that does not retire the agent (§14). A
+  the *Agents registry cannot be read*; either file is *held open* by another program; or the *folder cannot be found*, where that does not retire the agent (§14). A
   `.mcp.json` with no `parley` entry is none of them: the adapter may be configured elsewhere, and takes its name all the same.
 - **The reason is the node's own reading, never an agent's words.** It travels with the path it is about, at most 400
   characters, and the setting's name (only when it is letters, digits and underscores, at most 64) or the reader's complaint, at most 200, each held to one neutralised line by the node and again by the broker.
 - **Nothing is launched and no turn is spent** while it holds, whoever asked. A file that reads wrong is read once more a moment later
-  first, since an editor may be part-way through writing it. One another program keeps from being opened for five seconds counts as unreadable, so
-  one agent's files never keep another's from being read. An attached process is given turns all the same: it took its
+  first, since an editor may be part-way through writing it. A file another program keeps
+  from being read is *held open*, not *unreadable*, since nothing in it is known to be wrong, and one that cannot be opened in three seconds counts as held,
+  so one agent's files never keep another's from being read. An attached process is given turns all the same: it took its
   name before the file changed. A restart is not made either, since it would end a process that works for one that cannot: the
   process is left running, and the person who asked is told why. One asked while a stop waits for the turn takes the stop's place as
   ever (§11.1): that process ends, and the reason is said then.
