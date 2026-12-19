@@ -4277,8 +4277,8 @@ Five things end a resident agent, and nothing else may:
 5. **It can do no work where it is, and a new process can**: its repository was moved and enrolled from the new folder
    (§4.1.2), or it was started without Parley's tools and its setup has been put right since (§11.6). The node replaces it at
    the next start or turn asked for, its turn waited for. A moved agent still at work is waited for as long as a freeze
-   waits, past the node's patience too, because nobody asked for it to end. It gives way to a person: a stop, a restart or a
-   freeze asked meanwhile is done instead.
+   waits, past the node's patience too, because nobody asked for it to end. One started without Parley's tools is waited for no
+   longer than a person's stop waits. Either gives way to a person: a stop, a restart or a freeze asked meanwhile is done instead.
 
 One more act is a person's and is not one of these, because it ends no resident agent: **ending a process a node that is
 gone left running** (§10.2 `kill`). A process outlives the node that started it, and a node that is replaced, as an install

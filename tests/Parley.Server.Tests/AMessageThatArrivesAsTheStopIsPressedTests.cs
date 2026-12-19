@@ -133,6 +133,61 @@ public sealed class AMessageThatArrivesAsTheStopIsPressedTests
         }
     }
 
+    // An agent launched and not attached, as one whose repository was moved while it works: the node undoes a start the stop came
+    // after, and says nothing of it to the project that asked for the stop.
+    [Fact]
+    public async Task A_start_that_reached_the_node_ahead_of_the_stop_is_not_still_taken_as_coming()
+    {
+        const int Rounds = 2000;
+        var agent = AgentName.Create($"worker@{Here}");
+
+        await using var broker = await LoopbackBroker.StartAsync(Ct);
+        await using var node = await JoinedNodeClient.JoinAsync(broker, Here, ["worker"], Ct, reportsTurns: true);
+        _ = await node.Nodes.ReportLaunchAsync(
+            new Wire.LaunchReport { Machine = Here, Agent = agent.Value, Token = "t-1" }, cancellationToken: Ct);
+
+        var read = new Read { Upto = node.Commands.Count };
+        var coming = new List<bool>();
+
+        // Every second phase ends a round, once both have asked.
+        using var barrier = new Barrier(2, phase =>
+        {
+            if (phase.CurrentPhaseNumber % 2 == 1)
+            {
+                coming.Add(broker.Runtime.AttentionPending(agent));
+                broker.Runtime.Collected(agent);
+            }
+        });
+
+        void Race(Action ask)
+        {
+            for (var round = 0; round < Rounds; round++)
+            {
+                barrier.SignalAndWait(Patience);
+                ask();
+                barrier.SignalAndWait(Patience);
+            }
+        }
+
+        var racing = new List<Thread>
+        {
+            new(() => Race(() => _ = broker.Runtime.RequestStop(agent, restart: false, "raced"))),
+            new(() => Race(() => _ = broker.Runtime.RequestAttentionForMail(agent, "raced"))),
+        };
+
+        racing.ForEach(thread => thread.Start());
+        racing.ForEach(thread => Assert.True(thread.Join(TimeSpan.FromSeconds(60)), "a racing thread did not finish"));
+
+        var asked = (await DrainAsync(node, expected: 2 * Rounds, read)).GetValueOrDefault(agent.Value, []);
+
+        Assert.Equal((Rounds, 2 * Rounds), (coming.Count, asked.Count));
+
+        var last = Enumerable.Range(0, Rounds).Select(round => asked[(2 * round) + 1]).ToList();
+
+        Assert.True(last.Distinct().Count() == 2, "the two never crossed, so nothing was tested");
+        Assert.Equal(0, Enumerable.Range(0, Rounds).Count(round => coming[round] != (last[round] == "Start")));
+    }
+
     /// <summary>Reads what has reached the node since the last reading, once as many as expected have come and none follows.</summary>
     private static async Task<Dictionary<string, List<string>>> DrainAsync(JoinedNodeClient node, int expected, Read read)
     {

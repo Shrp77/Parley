@@ -158,6 +158,44 @@ public sealed class TheLastEndingAskedIsTheOneDoneTests : IDisposable
         }
     }
 
+    // The start is a turn given to a process the restart ends, so once the restart is undone nothing is coming for it.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_project_whose_start_waited_on_a_restart_is_told_that_a_stop_undid_both(bool freeze)
+    {
+        var (catalogue, identity, residents, old, turn, said) = await HoldingATurnAsync();
+        var stop = new Wire.StopAgent { Agent = Agent, Identity = identity.ToString(), Because = "asked", Restart = true };
+        var toBeta = new SetupsSaid();
+
+        using var channel = GrpcChannel.ForAddress("http://127.0.0.1:1");
+        var beta = new TurnReporter(new Wire.Nodes.NodesClient(channel.Intercept(toBeta)), "alpha", TextWriter.Null);
+
+        try
+        {
+            await NodeCommand.StopAsync(stop, catalogue, "alpha", residents, said.Writer, Ct);
+            await NodeCommand.StartAsync(
+                new Wire.StartAgent { Agent = Agent, Identity = identity.ToString(), Because = "asked" },
+                catalogue, "beta", residents, said.Writer, Ct, beta);
+            Assert.Empty(toBeta.Setups);
+
+            (stop.Restart, stop.Freeze) = (false, freeze);
+            await NodeCommand.StopAsync(stop, catalogue, "alpha", residents, said.Writer, Ct);
+
+            Assert.False(Assert.Single(toBeta.Setups).Starting);
+
+            _ = await turn;
+            await said.UntilAsync("stopped once its turn was over");
+            await Task.Delay(1000, Ct);
+            Assert.False(old.IsAlive);
+            Assert.True(residents.IsEmpty, $"something was started after the person's word. The node said: {said.Text}");
+        }
+        finally
+        {
+            await DisposeAllAsync(residents);
+        }
+    }
+
     // Not told, its broker took the start as still coming and asked for no other for two minutes, whatever arrived there.
     [Theory]
     [InlineData(false, false)]
@@ -196,6 +234,42 @@ public sealed class TheLastEndingAskedIsTheOneDoneTests : IDisposable
             Assert.DoesNotContain(toAlpha.Setups, setup => !setup.Starting);
 
             _ = await turn;
+        }
+        finally
+        {
+            await DisposeAllAsync(residents);
+        }
+    }
+
+    // The stop goes with the loop that asked it, and the process still has no tools for the start asked since.
+    [Fact]
+    public async Task A_start_kept_past_a_dropped_stop_replaces_an_agent_that_was_started_without_Parley()
+    {
+        var (catalogue, identity, _) = Catalogued("docs");
+        var residents = new ConcurrentDictionary<AgentIdentity, ResidentAgent>();
+        var start = new Wire.StartAgent { Agent = Agent, Identity = identity.ToString(), Because = "asked" };
+        var launch = Path.Combine(_workspace, LaunchConfiguration.FileName);
+        var setUp = await File.ReadAllTextAsync(launch, Ct);
+        var said = new Said();
+
+        try
+        {
+            await File.WriteAllTextAsync(launch, $$"""{ "{{LaunchConfiguration.IdentityMember}}": "{{identity}}" }""", Ct);
+            await NodeCommand.StartAsync(start, catalogue, "alpha", residents, said.Writer, Ct);
+            Assert.True(residents.TryGetValue(identity, out var old), said.Text);
+            await UntilAsync(() => old.IsAtWork);
+            await File.WriteAllTextAsync(launch, setUp, Ct);
+
+            using var first = new CancellationTokenSource();
+            await NodeCommand.StopAsync(
+                new Wire.StopAgent { Agent = Agent, Identity = identity.ToString(), Because = "asked" },
+                catalogue, "alpha", residents, said.Writer, first.Token);
+            await NodeCommand.StartAsync(start, catalogue, "beta", residents, said.Writer, Ct);
+            await first.CancelAsync();
+
+            await UntilAsync(() => residents.TryGetValue(identity, out var now) && !ReferenceEquals(now, old));
+            Assert.True(residents.TryGetValue(identity, out var replacement), said.Text);
+            Assert.NotSame(old, replacement);
         }
         finally
         {

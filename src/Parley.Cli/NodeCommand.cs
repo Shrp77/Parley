@@ -890,10 +890,15 @@ public static class NodeCommand
                     // one checkout stays one process when a second project asks for it under another name; that
                     // project already knows its token, told at the launch (TellJoinedAsync) or on joining since
                     // (ReannounceAsync).
-                    if (EndingsAsked.TryGetValue(existing, out _)
+                    var waits = EndingsAsked.TryGetValue(existing, out var restarting);
+
+                    if (waits
                         || !LaunchedWithoutParley.TryGetValue(existing, out _)
                         || !StartsAdapter(catalogue.WorkspaceFor(identity)))
                     {
+                        // A restart that waits, the person's or the node's own, gives the new process its turn. The turn asked here is
+                        // for when that restart is given up, and who asked it is kept to be told if a stop undoes both.
+                        restarting?.Starts.Add(asker);
                         DispatchTurn(existing, identity, residents, asker);
 
                         return;
@@ -2264,7 +2269,7 @@ public static class NodeCommand
         /// <summary>Gets or sets who asked the ending the waiter does, in whose name it is done.</summary>
         public Asker Asker { get; set; } = asker;
 
-        /// <summary>Gets who else has asked for a start since <see cref="Latest"/> was asked.</summary>
+        /// <summary>Gets who else has asked for a start that no stop or freeze has undone since.</summary>
         /// <remarks>
         /// Kept here and not on the process, so that a later stop, or the waiter being dropped, forgets them with it.
         /// </remarks>
@@ -2562,8 +2567,8 @@ public static class NodeCommand
     /// <param name="residents">The agents running here.</param>
     /// <param name="stillWanted">As the waiter was given it.</param>
     /// <returns>
-    /// True when a new waiter goes on in the latest asker's name, or for the node's own retry in that of a project that still
-    /// starts the agent; false when there is no waiter now.
+    /// True when a new waiter goes on in the name of the latest asker, of a project that asked for a start since, or for the node's
+    /// own retry of one that still starts the agent; false when there is no waiter now.
     /// </returns>
     /// <remarks>
     /// <para>
@@ -2631,6 +2636,12 @@ public static class NodeCommand
                     || await MovedFromAsync(resident, identity, start.CatalogueFile, residents).ConfigureAwait(false))
                 {
                     waiting.Latest = waiting.Latest.Restarts ? waiting.Latest : Ending.Moved;
+                    waiting.Asker = start;
+                }
+                else if (LaunchedWithoutParley.TryGetValue(resident, out _) && StartsAdapter(start.Catalogue.WorkspaceFor(identity)))
+                {
+                    // Given the start as a turn, it would have no tools for it (StartAsync).
+                    waiting.Latest = Ending.SetUp;
                     waiting.Asker = start;
                 }
                 else if (residents.TryGetValue(identity, out var kept) && ReferenceEquals(kept, resident) && resident.IsAlive)

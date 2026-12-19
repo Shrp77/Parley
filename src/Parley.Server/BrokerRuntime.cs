@@ -355,8 +355,10 @@ public sealed class BrokerRuntime : IAsyncDisposable
     /// </remarks>
     private readonly ConcurrentDictionary<string, bool> _lapseOnLeft = new(StringComparer.Ordinal);
 
-    /// <summary>Makes a wake's claim and its notes one step among wakes.</summary>
+    /// <summary>Makes asking a node for a wake, its claim and its notes one step, among wakes and stops.</summary>
     /// <remarks>
+    /// A claim written after a stop had let go of the claims, for a start that reached the node before that stop, was one nobody
+    /// would let go: the node undoes the start, and new work found one coming.
     /// Two wakes for one agent, a person's Start crossing a message's, could each write its claim and then its note, in an order
     /// that left the note holding one wake's claim and the claim table the other's. The detach then removed nothing and found a
     /// live claim, so it asked for nothing. Nothing inside the lock waits on anything.
@@ -2953,9 +2955,15 @@ public sealed class BrokerRuntime : IAsyncDisposable
 
             if ((retried || launched) && _nodes.TryGetValue(agent.Machine, out var between) && between.ReportsTurns)
             {
-                ForgetWakes(agent);
+                bool told;
 
-                if (between.RequestStop(agent, IdentityOf(agent), restart: false, because, freeze)
+                lock (_claimAndNote)
+                {
+                    ForgetWakes(agent);
+                    told = between.RequestStop(agent, IdentityOf(agent), restart: false, because, freeze);
+                }
+
+                if (told
                     && launched
                     && TurnRunningSince(agent) is not null)
                 {
@@ -2976,12 +2984,17 @@ public sealed class BrokerRuntime : IAsyncDisposable
         // its turn after the node has the stop writes its note after this clearing, so that note is still there when the
         // process goes; cleared afterwards, the note of a turn the stop was about to take went with the rest, and the message
         // sat unread while its sender was told the agent was running.
-        ForgetWakes(agent);
+        JoinedNode? node;
 
-        if (!_nodes.TryGetValue(agent.Machine, out var node)
-            || !node.RequestStop(agent, IdentityOf(agent), restart, because, freeze))
+        lock (_claimAndNote)
         {
-            return StopOutcome.NoNode;
+            ForgetWakes(agent);
+
+            if (!_nodes.TryGetValue(agent.Machine, out node)
+                || !node.RequestStop(agent, IdentityOf(agent), restart, because, freeze))
+            {
+                return StopOutcome.NoNode;
+            }
         }
 
         if (!restart)
@@ -3288,21 +3301,21 @@ public sealed class BrokerRuntime : IAsyncDisposable
             return sessions.All(Left) ? WakeOutcome.LeftRunning : WakeOutcome.OpenOutside;
         }
 
-        if (!(running ? node.RequestTurn(agent, IdentityOf(agent), because) : node.RequestStart(agent, IdentityOf(agent), because)))
-        {
-            // The node holds this machine but does not name the role among what it can launch, so
-            // nothing here will run it. Not marked pending: nothing is coming, and marking would
-            // suppress the next wake on the strength of a turn that was never asked for.
-            return WakeOutcome.Unreachable;
-        }
-
         DateTimeOffset claimed;
 
         // A turn asked of a process is one the process may not live to take: noted with the claim it left, and asked for
-        // again as a start once the process has gone (ReleaseAsync). The claim and the notes are written as one step, so the
-        // note always holds the claim that is in the table.
+        // again as a start once the process has gone (ReleaseAsync). The asking, the claim and the notes are one step, so the
+        // note always holds the claim that is in the table, and a stop that reaches the node after the asking lets both go.
         lock (_claimAndNote)
         {
+            if (!(running ? node.RequestTurn(agent, IdentityOf(agent), because) : node.RequestStart(agent, IdentityOf(agent), because)))
+            {
+                // The node holds this machine but does not name the role among what it can launch, so
+                // nothing here will run it. Not marked pending: nothing is coming, and marking would
+                // suppress the next wake on the strength of a turn that was never asked for.
+                return WakeOutcome.Unreachable;
+            }
+
             claimed = Clock.GetUtcNow();
             _pending[agent.Value] = claimed;
 
@@ -3329,12 +3342,15 @@ public sealed class BrokerRuntime : IAsyncDisposable
                 .Remove(new KeyValuePair<string, DateTimeOffset>(agent.Value, claimed));
             _ = _startWanted.TryRemove(agent.Value, out _);
 
-            if (!node.RequestStart(agent, IdentityOf(agent), because))
+            lock (_claimAndNote)
             {
-                return WakeOutcome.Unreachable;
-            }
+                if (!node.RequestStart(agent, IdentityOf(agent), because))
+                {
+                    return WakeOutcome.Unreachable;
+                }
 
-            _pending[agent.Value] = Clock.GetUtcNow();
+                _pending[agent.Value] = Clock.GetUtcNow();
+            }
 
             return WakeOutcome.Started;
         }
