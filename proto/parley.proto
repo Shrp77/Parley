@@ -838,6 +838,8 @@ message SetupStanding {
   int64 sequence = 2;
   // The node is starting it now, so the broker asks for nothing when this clears a problem.
   bool starting = 3;
+  // The repository's identifier, so one renamed on its machine and not attached since is still found by the name held here.
+  string identity = 4;
 }
 
 message SetupProblem {

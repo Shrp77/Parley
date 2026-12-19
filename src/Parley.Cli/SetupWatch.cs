@@ -175,7 +175,22 @@ internal sealed class SetupWatch(
 
     /// <summary>Reads a checkout, for no longer than <see cref="Patience"/>.</summary>
     private Task<Reading> ReadAsync(AgentIdentity identity, string registry, string folder) => BoundedAsync(
-        registry, isHeld => Read(identity, registry, folder, isHeld), HeldOpen);
+        registry,
+        isHeld =>
+        {
+            try
+            {
+                return Read(identity, registry, folder, isHeld);
+            }
+            catch (Exception failed) when (failed is IOException or UnauthorizedAccessException)
+            {
+                // A start awaits this in its node's own loop, so one agent's file must never end that loop.
+                return new(
+                    SetupProblem.Create(SetupProblemKind.FileUnreadable, Path.Combine(folder, LaunchConfiguration.FileName), failed.Message),
+                    InNoProject: false);
+            }
+        },
+        HeldOpen);
 
     /// <summary>Makes a reading of files, for no longer than <see cref="Patience"/>.</summary>
     /// <param name="first">The first file it opens.</param>

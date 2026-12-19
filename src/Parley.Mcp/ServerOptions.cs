@@ -207,7 +207,8 @@ public sealed record ServerOptions(
                 : "this is not a checkout enrolled with Parley. A person enrols it with 'parley enroll <folder>'."),
         SetupProblemKind.FileUnreadable =>
             $"This repository's {LaunchConfiguration.FileName} could not be read, so Parley cannot tell which agent " +
-            $"this is: {setup.Detail} A person fixes or replaces it, or runs 'parley enroll {setup.Folder}' to write it again.",
+            $"this is: {setup.Detail} A person fixes it, or deletes it if nothing else in it matters, and then runs " +
+            (setup.Known is { } known ? $"'parley repair {known}'." : $"'parley enroll {setup.Folder}'."),
 
         // An agent this machine already holds needs only its file put right, by a name the person knows (feature 065).
         SetupProblemKind.OldFormat =>

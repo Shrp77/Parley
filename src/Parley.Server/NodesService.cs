@@ -176,9 +176,15 @@ public sealed class NodesService : Wire.Nodes.NodesBase
                 when request.Setup.SetupProblem is not { } wrong || Conversions.In(wrong.Kind) is not null:
                 var setup = request.Setup.SetupProblem;
 
+                // Under the name held here, as a launch is: one renamed on its machine is renamed here when it next attaches,
+                // and an agent whose setup is wrong does not attach.
+                var held = AgentIdentity.TryRead(request.Setup.Identity, out var checkout)
+                    ? await _runtime.NameOfAsync(checkout, machine, agent, string.Empty, context.CancellationToken).ConfigureAwait(false) ?? agent
+                    : agent;
+
                 _ = await _runtime.SetupReportedAsync(
                     machine,
-                    agent,
+                    held,
                     setup is null ? null : SetupProblem.Create(Conversions.In(setup.Kind)!.Value, setup.Path, setup.Detail),
                     request.Setup.Starting,
                     request.Setup.Sequence,
@@ -434,7 +440,7 @@ public sealed class JoinedNode : IAsyncDisposable
     /// <param name="agent">The agent.</param>
     /// <param name="identity">Its identity, or the default when the broker knows none.</param>
     /// <returns><see langword="true"/> when the node named either.</returns>
-    private bool Can(AgentName agent, AgentIdentity identity) =>
+    internal bool Can(AgentName agent, AgentIdentity identity) =>
         Startable.Contains(agent.Role) || (identity.Known && StartableIdentities.Contains(identity.ToString()));
 
     /// <summary>Gets the commands waiting to go down the stream.</summary>

@@ -155,9 +155,10 @@ public sealed record CheckoutSetup
 
             return false;
         }
-        catch (IOException part) when (part.HResult == LockedInPart)
+        catch (Exception failed) when (failed is IOException or UnauthorizedAccessException)
         {
-            return true;
+            // Any other failure is the file being unreadable, which the caller says. One let out of here ended the node.
+            return failed.HResult == LockedInPart;
         }
     }
 }

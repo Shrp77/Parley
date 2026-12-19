@@ -1,5 +1,5 @@
 // Feature 065: billing's .mcp.json went back to the old format, so Parley cannot start it and it owes five answers.
-// orders is stopped and owes one, so Start everything has one it can start. inventory works, with a move nobody committed.
+// orders is stopped and owes one, so Start everything has one it can start. inventory works.
 // Every name and fact here is invented.
 {
   "project": "shop",

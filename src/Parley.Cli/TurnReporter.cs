@@ -221,10 +221,11 @@ internal sealed class TurnReporter(Wire.Nodes.NodesClient nodes, string machine,
 
     /// <summary>Reports whether an agent's checkout is set up (SPEC.md §11.6).</summary>
     /// <param name="agent">The agent, as this project names it.</param>
+    /// <param name="identity">Its identity, by which a broker finds one it still holds under an older name.</param>
     /// <param name="standing">What was read.</param>
     /// <returns>A task that completes when it has been reported, or could not be.</returns>
     /// <remarks>Retried whatever has been said since: the broker drops one older than it holds.</remarks>
-    internal Task SetupAsync(Parley.Core.AgentName agent, SetupStanding standing)
+    internal Task SetupAsync(Parley.Core.AgentName agent, Parley.Core.AgentIdentity identity, SetupStanding standing)
     {
         ArgumentNullException.ThrowIfNull(standing);
 
@@ -237,6 +238,7 @@ internal sealed class TurnReporter(Wire.Nodes.NodesClient nodes, string machine,
                 SetupProblem = standing.Problem is { } problem ? Said(problem) : null,
                 Sequence = standing.Sequence,
                 Starting = standing.Starting,
+                Identity = identity.ToString(),
             },
         });
     }

@@ -1973,14 +1973,14 @@ public static class NodeCommand
 
         if (asker?.Reporter is { } first)
         {
-            await first.SetupAsync(asker.Agent, standing).ConfigureAwait(false);
+            await first.SetupAsync(asker.Agent, identity, standing).ConfigureAwait(false);
         }
 
         foreach (var (reporter, role) in Boards.GetOrCreateValue(residents).Starting(identity))
         {
             if (AgentName.TryJoin(role, reporter.Machine, out var named))
             {
-                await reporter.SetupAsync(named, standing).ConfigureAwait(false);
+                await reporter.SetupAsync(named, identity, standing).ConfigureAwait(false);
             }
         }
     }
@@ -1998,7 +1998,7 @@ public static class NodeCommand
         {
             if (setups.Standing(identity) is { } standing && AgentName.TryJoin(role, machine, out var agent))
             {
-                await joined.SetupAsync(agent, standing).ConfigureAwait(false);
+                await joined.SetupAsync(agent, identity, standing).ConfigureAwait(false);
             }
         }
     }

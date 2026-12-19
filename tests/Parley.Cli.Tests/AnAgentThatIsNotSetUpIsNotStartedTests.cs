@@ -150,6 +150,17 @@ public sealed class AnAgentThatIsNotSetUpIsNotStartedTests : IDisposable
         }
     }
 
+    [Fact]
+    public void A_file_that_opens_and_cannot_be_read_is_a_reason_and_not_an_error()
+    {
+        Assert.SkipUnless(OperatingSystem.IsLinux(), "The file that opens and fails to be read is Linux's.");
+        Enrol();
+        File.CreateSymbolicLink(File_, "/proc/self/mem");
+
+        Assert.Equal(SetupProblemKind.FileUnreadable, CheckoutSetup.Read(Checkout, Registry).Wrong);
+        Assert.True(AdapterRefuses());
+    }
+
     private static ConcurrentDictionary<AgentIdentity, ResidentAgent> Nobody() => new();
 
     private async Task<string> StartAsync(ConcurrentDictionary<AgentIdentity, ResidentAgent> residents, NodeCatalogue catalogue, TurnReporter? reporter)

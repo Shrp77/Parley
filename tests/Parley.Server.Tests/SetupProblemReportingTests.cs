@@ -160,6 +160,43 @@ public sealed class SetupProblemReportingTests
     }
 
     [Fact]
+    public async Task One_renamed_on_its_machine_and_not_attached_since_is_said_and_started_under_the_name_held_here()
+    {
+        var identity = Parley.Core.AgentIdentity.Mint().ToString();
+        await using var broker = await LoopbackBroker.StartAsync(Ct);
+        await using (await AttachedClient.AttachAsync(broker, Agent, "C:/src/billing", Ct, identity: identity))
+        {
+        }
+
+        for (var tries = 0; tries < 100 && (await RowAsync(broker)).Connected; tries++)
+        {
+            await Task.Delay(50, Ct);
+        }
+
+        await using var node = await JoinedNodeClient.JoinAsync(broker, Here, ["invoicing"], Ct, reportsTurns: true, identities: [identity]);
+        await using var orders = await AttachedClient.AttachAsync(broker, "orders@m1", cancellationToken: Ct);
+        _ = await orders.Client.RequestAsync(
+            Requests.Open("orders@m1", Agent, "Which refunds put the item back in stock?"), cancellationToken: Ct);
+        Assert.Equal(1, await node.CountCommandsAsync(1, TimeSpan.Zero, TimeSpan.FromSeconds(10)));
+
+        Task NewNameAsync(long sequence, Wire.SetupProblem? problem) => node.Nodes.ReportTurnAsync(
+            new Wire.TurnReport
+            {
+                Machine = Here, Agent = "invoicing@m1",
+                Setup = new Wire.SetupStanding { SetupProblem = problem, Sequence = sequence, Identity = identity },
+            },
+            cancellationToken: Ct).ResponseAsync;
+
+        await NewNameAsync(1, Old());
+        Assert.Equal(Wire.SetupProblemKind.OldFormat, (await RowAsync(broker)).SetupProblem?.Kind);
+
+        await NewNameAsync(2, problem: null);
+        Assert.Null((await RowAsync(broker)).SetupProblem);
+        Assert.Equal(2, await node.CountCommandsAsync(2, TimeSpan.FromMilliseconds(300), TimeSpan.FromSeconds(10)));
+        Assert.Equal(identity, node.Commands[1].Start?.Identity);
+    }
+
+    [Fact]
     public async Task Once_it_is_right_the_agent_is_started_for_what_waits_and_not_when_the_node_starts_it_already()
     {
         await using var broker = await LoopbackBroker.StartAsync(Ct);

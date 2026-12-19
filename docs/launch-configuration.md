@@ -45,8 +45,8 @@ in one entry per project. The entries looked like `parley-acme` and `parley-beta
 set the agent's name and project in its `env`. This version keeps all of that in the machine's
 Agents registry instead, and it does not obey the old entries.
 
-So until a repository is moved, its agent is not enrolled. Its Parley tools start, but they attach
-to nothing and say that the repository needs the move. Nothing in your conversations is lost:
+So until a repository is moved, Parley does not start its agent, and says why and what to run. If you
+open a session there yourself, its Parley tools say that the repository needs the move. Nothing in your conversations is lost:
 the move only changes where the machine keeps the name and the projects.
 
 If this machine already has the agent, and only its `.mcp.json` went back to the old format (a

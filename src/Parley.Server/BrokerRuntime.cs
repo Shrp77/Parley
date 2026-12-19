@@ -1137,6 +1137,17 @@ public sealed class BrokerRuntime : IAsyncDisposable
             _lapseOnLeft[registration.Name.Value] = true;
         }
 
+        // And what its node read of its checkout, with a start still owed for it.
+        if (_setups.TryRemove(holder.Name, out var read))
+        {
+            _setups[registration.Name] = read;
+        }
+
+        if (_setupLeft.TryRemove(holder.Name, out _))
+        {
+            _setupLeft[registration.Name] = true;
+        }
+
         _ = _identities.TryRemove(holder.Name, out _);
     }
 
@@ -2602,8 +2613,8 @@ public sealed class BrokerRuntime : IAsyncDisposable
         && (_attached.TryGetValue(agent.Value, out var sessions) && !sessions.IsEmpty
             // Running: only as a process the node started, by its token (§11.7) — one opened outside is unknown.
             ? sessions.Any(session => session.StartedByParley)
-            // Not running: what the node last said about a process it could start again.
-            : node.Startable.Contains(agent.Role));
+            // Not running: what the node last said about a process it could start again, under this name or a newer one.
+            : node.Can(agent, IdentityOf(agent)));
 
     /// <summary>Checks a turn report and counts the agent's waiting work, or says no.</summary>
     /// <param name="machine">The reporting machine.</param>
