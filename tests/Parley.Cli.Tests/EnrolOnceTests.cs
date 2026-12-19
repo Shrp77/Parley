@@ -133,8 +133,9 @@ public sealed class EnrolOnceTests : IDisposable
         // And says so: told it was in no project, a person would add it to the one it never left.
         Assert.Contains("infra is still in acme.", said, StringComparison.Ordinal);
         Assert.Contains("Parley starts it by itself when work is waiting for it.", said, StringComparison.Ordinal);
-        Assert.Contains("There is nothing else to do here.", said, StringComparison.Ordinal);
-        Assert.DoesNotContain("in no project", said, StringComparison.Ordinal);
+        Assert.Contains("If `parley agents` says it is retired", said, StringComparison.Ordinal);
+        Assert.DoesNotContain("enrolled on this machine and in no project", said, StringComparison.Ordinal);
+        Assert.DoesNotContain("write-peers", said, StringComparison.Ordinal);
         Assert.DoesNotContain("--into", said, StringComparison.Ordinal);
         Assert.DoesNotContain("Next, in this order", said, StringComparison.Ordinal);
     }
@@ -165,9 +166,40 @@ public sealed class EnrolOnceTests : IDisposable
 
         Assert.True(code == 0, $"exit {code}\n{error}\n{said}");
         Assert.Contains("infra is still in acme, beta.", said, StringComparison.Ordinal);
-        Assert.Contains("orders is enrolled on this machine and in no project;", said, StringComparison.Ordinal);
-        Assert.Contains("1. Include each that is in none in a project", said, StringComparison.Ordinal);
-        Assert.DoesNotContain("There is nothing else to do here.", said, StringComparison.Ordinal);
+        Assert.Contains("orders is enrolled on this machine and in no project; include it with", said, StringComparison.Ordinal);
+        Assert.Contains("1. Include each of the others in a project", said, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task An_entry_the_node_cannot_use_is_not_said_to_be_in_its_projects()
+    {
+        var infra = Checkout("infra");
+        var (code, said, complained) = await EnrollAsync(infra, "--into", "acme");
+        Assert.True(code == 0, $"exit {code}\n{complained}\n{said}");
+
+        // Edited by hand: the node reads an inclusion that is not an object as an entry it cannot use, in no project.
+        var edited = JsonNode.Parse(await File.ReadAllTextAsync(Registry, Ct))!;
+        edited["agents"]![IdentityOf(infra).ToString()]!["projects"]!["acme"] = null;
+        await File.WriteAllTextAsync(Registry, edited.ToJsonString(), Ct);
+
+        (_, said, _) = await EnrollAsync(infra);
+
+        Assert.DoesNotContain("is still in", said, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task One_still_in_its_projects_that_was_given_a_Peers_block_is_told_to_fill_it_in()
+    {
+        var infra = Checkout("infra");
+        var (code, said, complained) = await EnrollAsync(infra, "--into", "acme");
+        Assert.True(code == 0, $"exit {code}\n{complained}\n{said}");
+        File.Delete(Path.Combine(infra, "CLAUDE.md"));
+
+        (code, said, complained) = await EnrollAsync(infra);
+
+        Assert.True(code == 0, $"exit {code}\n{complained}\n{said}");
+        Assert.Contains("infra is still in acme.", said, StringComparison.Ordinal);
+        Assert.Contains("Last, run /parley:write-peers", said, StringComparison.Ordinal);
     }
 
     [Fact]

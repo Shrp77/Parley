@@ -5172,7 +5172,8 @@ disk. The home disk cannot be swapped while the node runs, though the folders it
 them, or at the root of a drive, concludes nothing either. A repository missing from anywhere else is left for a
 person to retire.
 
-A start that fails for any other reason is reported rather than concluded from. The node names the
+A start that fails because the checkout is not set up is told to the broker, with why (§11.6). One that
+fails for any other reason is reported rather than concluded from. The node names the
 agent and the reason — an expired credential, a command that will not run — in its own output, which
 is where a person looks for why an agent could not be started; the broker is not told, and
 `agents()` does not show it. Work waiting on the agent is flagged like any other.

@@ -912,6 +912,15 @@ public static class EnrollCommand
                     + "now: Parley starts it by itself when work is waiting for it.").ConfigureAwait(false);
             }
 
+            // Only a broker knows either, and none is asked here: one whose folder was missing may have been retired meanwhile
+            // (SPEC.md §14), and then it starts for nobody.
+            if (already.Count > 0)
+            {
+                await output.WriteLineAsync(
+                    $"If `parley agents` says {(already.Count == 1 ? "it" : "one")} is retired, as it can be after its folder was missing, or frozen, reinstate or "
+                    + "unfreeze it first, in the terminal or the web console.").ConfigureAwait(false);
+            }
+
             var inNone = enrolled.Where(role => !already.ContainsKey(role)).ToList();
 
             if (project is not null || inNone.Count > 0)
@@ -922,7 +931,8 @@ public static class EnrollCommand
                           + "cannot be addressed until each has run once."
                         : $"\nNo project was named, so nothing was started. {(already.Count == 0 ? "These" : string.Join(", ", inNone.Select(Quoting.Flat)))} "
                           + $"{(already.Count > 0 && inNone.Count == 1 ? "is" : "are")} enrolled on this machine and in no "
-                          + "project; include each with --into <project>.").ConfigureAwait(false);
+                          + $"project; include {(already.Count > 0 && inNone.Count == 1 ? "it" : "each")} with --into <project>.")
+                    .ConfigureAwait(false);
             }
 
             foreach (var role in enrolled)
@@ -1257,8 +1267,9 @@ public static class EnrollCommand
         // yet include: the files first, the start last.
         var enrolled = new List<string>();
 
-        // Those of them that were in projects before this run, when it names none.
-        var already = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal);
+        // Who each of them is, and whether any was given a Peers block to fill in.
+        var identities = new List<(string Role, AgentIdentity Identity)>();
+        var peersWritten = false;
 
         // The registry, written once for every row whose files were written. Also reached when a later row stops the
         // run: the rows before it have their files and have printed "node.json: add", and since 034 the registry is the
@@ -1483,12 +1494,8 @@ public static class EnrollCommand
             }
 
             nodeChanged |= !string.Equals(before, listed.ToJsonString(), StringComparison.Ordinal);
-
-            // Enrolled again, such as from the folder it moved to, it keeps the projects it was in.
-            if (project is null && ProjectsIn(listed, plan.Identity) is { Count: > 0 } kept)
-            {
-                already[entry.Agent] = kept;
-            }
+            identities.Add((entry.Agent, plan.Identity));
+            peersWritten |= wrote.Contains(instructionsPath, StringComparer.Ordinal);
         }
 
         if (!write)
@@ -1513,6 +1520,21 @@ public static class EnrollCommand
         nodeLock.Dispose();
         gate?.Dispose();
 
+        // Enrolled again with no project named, such as from the folder it moved to, an agent keeps the projects it was in.
+        // Read as the node reads them, so one in an entry the node cannot use is not said to be in any.
+        var already = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal);
+
+        if (project is null && NodeCatalogue.TryReadFrom(nodePath, out var registry, out _))
+        {
+            foreach (var (role, identity) in identities)
+            {
+                if (registry.ProjectsOf(identity) is { Count: > 0 } kept)
+                {
+                    already[role] = [.. kept.Keys.Order(StringComparer.Ordinal)];
+                }
+            }
+        }
+
         // **Including is not finished until each agent has registered**, and it cannot register itself without
         // running once: §12.3 makes registration the adapter's own act on attach. Last, after the registry: a start
         // asks the broker to launch a role, and the node cannot launch what its registry does not include.
@@ -1523,8 +1545,9 @@ public static class EnrollCommand
         if (enrolled.Count > 0 && enrolled.TrueForAll(already.ContainsKey))
         {
             await output.WriteLineAsync(
-                $"\nEnrolled {entries.Length} {(entries.Length == 1 ? "repository" : "repositories")} ({written} files written). "
-                + "There is nothing else to do here.").ConfigureAwait(false);
+                $"\nEnrolled {entries.Length} {(entries.Length == 1 ? "repository" : "repositories")} ({written} files written)."
+                + (peersWritten ? " Last, run /parley:write-peers in each one whose instructions file was written." : string.Empty))
+                .ConfigureAwait(false);
 
             return 0;
         }
@@ -1537,7 +1560,7 @@ public static class EnrollCommand
 
         // There is one registry per machine, so no step points a project at one.
         var start = named is null
-            ? $"  1. Include each{(already.Count > 0 ? " that is in none" : string.Empty)} in a project, by picking it in the terminal or the web console, or with:\n" +
+            ? $"  1. Include {(already.Count > 0 ? "each of the others" : "each")} in a project, by picking it in the terminal or the web console, or with:\n" +
               "       parley enroll <folder> --into <project>\n"
             : $"  1. A broker{(nodeChanged ? " and this machine's node" : string.Empty)} for {named}.\n" + Serve;
 
@@ -1628,12 +1651,6 @@ public static class EnrollCommand
         && agents[identity.ToString()] is JsonObject agent
         && agent["projects"] is JsonObject projects
         && projects.ContainsKey(project.Value);
-
-    /// <summary>The projects the registry already includes an agent in, by name.</summary>
-    private static IReadOnlyList<string> ProjectsIn(JsonObject agents, AgentIdentity identity) =>
-        identity.Known && agents[identity.ToString()] is JsonObject agent && agent["projects"] is JsonObject projects
-            ? [.. projects.Select(project => project.Key).Order(StringComparer.Ordinal)]
-            : [];
 
     /// <summary>Takes this machine's agent out of one project, and changes nothing else.</summary>
     /// <param name="folder">The checkout.</param>

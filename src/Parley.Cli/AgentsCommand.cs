@@ -300,7 +300,8 @@ internal sealed class AgentsCommand(Func<BrokerDirectory> open, NodeCatalogue ca
         {
             if (SetupHolds.HeldAcross(agent.In.Select(i => i.Row)) is { } setup)
             {
-                var named = agent.In.First(i => i.Row.Status == AgentStatus.Active).Row.Name;
+                // The row the reason is on, which is never a retired one.
+                var named = agent.In.First(i => SetupHolds.HeldBy(i.Row) is not null).Row.Name;
 
                 await output.WriteLineAsync(
                     $"{Environment.NewLine}{agent.Name}: {SetupHolds.Reason(setup.Kind)}, so it can’t collect its messages. "
