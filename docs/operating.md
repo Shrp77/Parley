@@ -577,7 +577,9 @@ same typed name, because both run one implementation.
 ### Stopping and restarting an agent
 
 Press Enter on a running agent's row in the terminal, or open its page in the web console, and
-choose **Stop** or **Restart**.
+choose **Stop** or **Restart**. An agent whose repository you have just moved may still be finishing a
+turn in the old folder. It offers **Stop** then, in the project that asked for that turn, and no
+**Restart**: it starts in the new folder by itself the next time it is needed.
 
 - The node lets the current turn finish, for up to 20 minutes. An agent still in the same turn after
   that counts as stuck, and is ended in the middle of it. If messages reached it while it was stuck,
