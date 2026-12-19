@@ -913,12 +913,13 @@ public static class EnrollCommand
             }
 
             // Only a broker knows either, and none is asked here: one whose folder was missing may have been retired meanwhile
-            // (SPEC.md §14), and then it starts for nobody.
+            // (SPEC.md §14), and then it starts for nobody. An unfreeze wakes it for what waits; a reinstatement wakes nobody.
             if (already.Count > 0)
             {
                 await output.WriteLineAsync(
-                    $"If `parley agents` says {(already.Count == 1 ? "it" : "one")} is frozen, or retired in any project, as it can be after its folder was "
-                    + "missing, unfreeze or reinstate it first, in the terminal or the web console.").ConfigureAwait(false);
+                    $"If `parley agents` says {(already.Count == 1 ? "it" : "one")} is frozen, unfreeze it first. If it says it is retired in any "
+                    + "project, as it can be after its folder was missing, reinstate it and then start it, because work already "
+                    + "waiting does not start it then. The terminal and the web console do all three.").ConfigureAwait(false);
             }
 
             var inNone = enrolled.Where(role => !already.ContainsKey(role)).ToList();
@@ -1494,6 +1495,7 @@ public static class EnrollCommand
             }
 
             nodeChanged |= !string.Equals(before, listed.ToJsonString(), StringComparison.Ordinal);
+
             // Enrolled again, such as from the folder it moved to, it keeps the projects it was in. Read by the node's rule, so
             // one whose entry the node cannot use is not said to be in any.
             if (project is null && listed[plan.Identity.ToString()] is { } own
