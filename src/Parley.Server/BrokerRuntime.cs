@@ -3308,6 +3308,13 @@ public sealed class BrokerRuntime : IAsyncDisposable
         // note always holds the claim that is in the table, and a stop that reaches the node after the asking lets both go.
         lock (_claimAndNote)
         {
+            // Frozen since the look above: the freeze's own stop may be with the node already, which would make a start asked
+            // after it.
+            if (_frozen.ContainsKey(agent.Value))
+            {
+                return WakeOutcome.Frozen;
+            }
+
             if (!(running ? node.RequestTurn(agent, IdentityOf(agent), because) : node.RequestStart(agent, IdentityOf(agent), because)))
             {
                 // The node holds this machine but does not name the role among what it can launch, so
@@ -3344,6 +3351,11 @@ public sealed class BrokerRuntime : IAsyncDisposable
 
             lock (_claimAndNote)
             {
+                if (_frozen.ContainsKey(agent.Value))
+                {
+                    return WakeOutcome.Frozen;
+                }
+
                 if (!node.RequestStart(agent, IdentityOf(agent), because))
                 {
                     return WakeOutcome.Unreachable;
