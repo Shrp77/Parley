@@ -2963,7 +2963,7 @@ public sealed class BrokerRuntime : IAsyncDisposable
         // Only an agent its node holds for its runner is retried by the node, so only such an agent can be between two processes.
         var retried = !restart && _problems.TryGetValue(agent, out var held) && held.Problem is not null;
 
-        // Or one launched whose session has let go because its repository was moved (§4.1.2).
+        // Or one launched with no session attached: started without Parley's tools, refused, or not attached yet.
         var launched = !restart && _launches.ContainsKey(agent);
 
         if (!_attached.TryGetValue(agent.Value, out var sessions) || sessions.IsEmpty)
@@ -2978,14 +2978,14 @@ public sealed class BrokerRuntime : IAsyncDisposable
             // after the person said stop. Told anyway, the node's retry gives way to it (security pass on 3b742d64). Answered
             // not running, unless a turn is under way: what was running has gone, and the node says in its log what it did.
             //
-            // So is a process whose session has let go because its repository was moved: its node holds it still, and may
-            // be waiting for its turn to end to start the agent where it is now, after the person said stop or froze it.
+            // So is a process launched with no session attached: its node holds it still, and may be waiting for its turn to
+            // end to replace it (§11.1), after the person said stop or froze it.
             return TellWhatIsNotAttached() && launched && TurnRunningSince(agent) is not null ? StopOutcome.Sent : StopOutcome.NotRunning;
         }
 
         if (sessions.All(session => !session.StartedByParley))
         {
-            // The person may have opened it in its new folder while that process finishes its turn in the old one.
+            // Its node may hold a process of its own beside the one somebody opened, with no session attached.
             _ = TellWhatIsNotAttached();
 
             return StopOutcome.OpenOutside;

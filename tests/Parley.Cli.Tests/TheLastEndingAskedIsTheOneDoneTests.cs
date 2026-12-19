@@ -442,6 +442,128 @@ public sealed class TheLastEndingAskedIsTheOneDoneTests : IDisposable
         }
     }
 
+    // Its session keeps the agent until its process ends, so waiting for the next message would shut the new folder out.
+    [Fact]
+    public async Task A_moved_agent_nobody_asks_for_is_replaced_once_its_turn_is_over_and_given_a_turn()
+    {
+        var (_, identity, residents, old, turn, said) = await HoldingATurnAsync();
+        var registry = await MoveAsync(identity);
+
+        try
+        {
+            // As often as the registry is looked at while the turn runs.
+            await LookAsync();
+            await LookAsync();
+
+            Assert.True((await turn).Succeeded, "its turn was cut short");
+            await UntilAsync(() => residents.TryGetValue(identity, out var now) && !ReferenceEquals(now, old) && now.ResultsGiven > 0);
+
+            Assert.True(residents.TryGetValue(identity, out var replacement), said.Text);
+            Assert.Equal(Path.Combine(_workspace, "moved"), replacement.Workspace);
+            Assert.Equal(1, replacement.ResultsGiven);
+
+            // Where it belongs now, it is left alone.
+            await LookAsync();
+            await Task.Delay(1000, Ct);
+            Assert.True(residents.TryGetValue(identity, out var kept) && ReferenceEquals(kept, replacement) && kept.IsAlive, said.Text);
+        }
+        finally
+        {
+            await DisposeAllAsync(residents);
+        }
+
+        Task LookAsync() => NodeCommand.ReplaceMovedAsync(
+            NodeCatalogue.ReadFrom(registry), "alpha", residents, said.Writer, Ct, reporter: null, registry);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_moved_agent_nobody_asks_for_stays_stopped_when_it_was_frozen_meanwhile(bool frozenFirst)
+    {
+        var (catalogue, identity, residents, old, turn, said) = await HoldingATurnAsync();
+        var freeze = new Wire.StopAgent { Agent = Agent, Identity = identity.ToString(), Because = "asked", Freeze = true };
+        var registry = await MoveAsync(identity);
+
+        try
+        {
+            if (!frozenFirst)
+            {
+                await LookAsync();
+            }
+
+            await NodeCommand.StopAsync(freeze, catalogue, "alpha", residents, said.Writer, Ct, catalogueFile: registry);
+            await LookAsync();
+
+            _ = await turn;
+            await said.UntilAsync("stopped once its turn was over");
+            await LookAsync();
+            await Task.Delay(1000, Ct);
+
+            Assert.False(old.IsAlive);
+            Assert.True(residents.IsEmpty, $"something was started after the freeze. The node said: {said.Text}");
+        }
+        finally
+        {
+            await DisposeAllAsync(residents);
+        }
+
+        Task LookAsync() => NodeCommand.ReplaceMovedAsync(
+            NodeCatalogue.ReadFrom(registry), "alpha", residents, said.Writer, Ct, reporter: null, registry);
+    }
+
+    [Fact]
+    public async Task A_moved_agent_whose_new_folder_is_not_set_up_is_left_running()
+    {
+        var (_, identity, residents, old, turn, said) = await HoldingATurnAsync();
+        var registry = await MoveAsync(identity);
+        File.Delete(Path.Combine(_workspace, "moved", LaunchConfiguration.FileName));
+
+        try
+        {
+            await NodeCommand.ReplaceMovedAsync(
+                NodeCatalogue.ReadFrom(registry), "alpha", residents, said.Writer, Ct, reporter: null, registry);
+
+            _ = await turn;
+            await Task.Delay(1000, Ct);
+
+            Assert.True(old.IsAlive, said.Text);
+            Assert.Same(old, residents[identity]);
+        }
+        finally
+        {
+            await DisposeAllAsync(residents);
+        }
+    }
+
+    [Fact]
+    public async Task A_moved_agent_nobody_asks_for_is_replaced_by_the_nodes_own_look_at_the_registry()
+    {
+        var (_, identity, residents, old, turn, said) = await HoldingATurnAsync();
+        using var store = Parley.Store.ParleyDatabase.OpenInMemory();
+        await using var broker = LoopbackOperator.Start(store);
+        using var channel = GrpcChannel.ForAddress(broker.Address);
+        using var stopping = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+        var node = NodeCommand.RunAsync(
+            channel, broker.Address, Path.Combine(_workspace, "node.json"), said.Writer, "alpha", residents, stopping.Token);
+
+        try
+        {
+            _ = await turn;
+            _ = await MoveAsync(identity);
+            await UntilAsync(() => residents.TryGetValue(identity, out var now) && !ReferenceEquals(now, old));
+
+            Assert.True(residents.TryGetValue(identity, out var replacement), said.Text);
+            Assert.Equal(Path.Combine(_workspace, "moved"), replacement.Workspace);
+        }
+        finally
+        {
+            await stopping.CancelAsync();
+            _ = await node;
+            await DisposeAllAsync(residents);
+        }
+    }
+
     // The new process is started in the name of a project that asked for it, and given its turn by that project's loop.
     [Fact]
     public async Task A_moved_agent_two_projects_asked_for_gets_its_turn_though_the_second_ones_node_stops()

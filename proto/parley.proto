@@ -1122,7 +1122,7 @@ service Operators {
 
   // A person's stop or restart of an agent its node started (section 11.1). The node waits for the agent's current turn to
   // end, for no longer than its patience with a turn. Refused for an agent open outside Parley and for one whose machine has no node; changed is false when it is not
-  // running; one whose session let go because its repository was moved counts as running until its turn ends. A stopped agent is started again by the next work for it, as any agent is: only a freeze or retirement keeps
+  // running; one in a turn with no session attached, as one started without Parley's tools is, counts as running until that turn ends. A stopped agent is started again by the next work for it, as any agent is: only a freeze or retirement keeps
   // one from being started. Restart is refused for a frozen agent, and waits a few seconds for the node to say whether the
   // agent's checkout is set up: when it is not, changed is false and setup_problem says why it was not restarted.
   rpc Stop(StopRequest) returns (DidItReply);

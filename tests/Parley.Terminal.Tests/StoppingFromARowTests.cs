@@ -106,7 +106,7 @@ public sealed class StoppingFromARowTests
         Assert.Equal(Parley.Client.Rendering.StoppingWords.Outcome(Seated.Orders.Value, restart, asked: true), seated.Shell.Said);
     }
 
-    // Its repository was moved, so its session let go while its process works on (SPEC.md §4.1.2).
+    // Its process works on with no session attached (SPEC.md §10.2).
     [Fact]
     public async Task One_finishing_a_turn_with_no_session_attached_offers_stop_and_its_node_is_asked()
     {

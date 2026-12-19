@@ -392,8 +392,8 @@ refused while a session of that agent is still attached, because two folders wou
 new workspace is recorded for a retired one, which is refused as any attach of a retired agent is. A rename and a move may come
 in one attach. The broker cannot see whether the old folder is still there, so it cannot tell a moved repository from
 a copy that carries the same identifier. The machine can: its Agents registry names one folder for each identifier, and
-an adapter whose checkout is in any other MUST attach nothing, and one already attached when the registry comes to name
-another folder MUST let go (§4.1.2).
+an adapter whose checkout is in any other MUST attach nothing. One already attached when the registry comes to name
+another folder MUST let go, unless a node started its process, which then MUST replace it (§4.1.2).
 
 The same identifier on a different machine is a different agent, because the machine is part of the name. An
 attach that presents none registers by name alone.
@@ -536,12 +536,16 @@ started in, reads the identifier and looks it up. The entry's workspace must be 
 no name and says why, so a commit that changes the identifier cannot take another agent's name. **The name is taken
 once and kept for the session.** It is read before the agent's first turn, and a rename takes effect at the next
 start. A session that started with no name, because its checkout was not enrolled yet or its setup was wrong, takes
-the first name the registry gives it, within a minute and with no restart. A session whose agent the registry comes to
-have in another folder leaves every project within a minute, and its tools say that the agent was moved; it attaches
-again if the registry names its folder again. A process a node started in the old folder is such a session: the node
-gives it no more turns once the registry names another folder, and at the next start or turn asked for replaces it, once
-it is idle, with one in the new folder (§11.1). A person's stop or freeze asked before then reaches the node though no session is
-attached, or only one somebody opened in the new folder, is done instead, and leaves nothing running that a node started.
+the first name the registry gives it, within a minute and with no restart. A session somebody opened, whose agent the
+registry comes to have in another folder, leaves every project within a minute, and its tools say that the agent was
+moved; it attaches again if the registry names its folder again.
+
+**A process a node started keeps its session after a move, until its node replaces it.** It may be at work, and a session that
+let go in the middle of a turn could not send the Result it is working on. The node sees within seconds that the registry names
+another folder. It gives the process no new turn and, once it is idle, replaces it with one in the new folder, which is given a
+turn and so takes up what the agent still owes (§11.1). Until then a session in the new folder is refused, as §4.1.1 says, and
+tries again by itself. A person's stop or freeze asked before then is done instead, and leaves nothing running that a node
+started.
 
 **A bad setup starts the adapter anyway.** An old `.mcp.json`, one that cannot be read, a `parley` entry that sets any
 `PARLEY_` setting but `PARLEY_RESPONDER` (which says only which model answers, §11.3), a registry that cannot be read,
@@ -4059,7 +4063,7 @@ other could.
 | `unarchive(conversation)` | Reverse it. |
 | `destroy(conversation)` | Delete a conversation and every message, exchange and file belonging to it, and the record of who read those exchanges (§5.8), for every participant. Destroys its peers' side too and cannot be undone. Leaves the record of §14, which holds facts and no content. Named apart from `purge`, which takes an agent: two operations on different subjects sharing one name is how the wrong one gets bound. |
 | `start(agent, broker_run?)` | Ask a node that can resolve this agent's name to a checkout in its Agents registry (§12) to launch it now, rather than waiting for a question to arrive. Returns whether a node accepted the request, and, where the node read the agent's checkout and found it not set up (§11.6), why: then nothing was launched. The broker waits up to five seconds for that reading, and answers without it after that. The agent registers itself on attaching, exactly as §12.3 permits — this operation causes a launch and never a registration. Refused for the person seat: nothing starts a person. Refused for an agent open outside Parley (§11.7): a second process in one checkout is two models editing it. Refused for a frozen agent (§14), with a sentence saying to unfreeze it first. `registry()` says which run of the broker answered, a value new at each start of it, and a caller that acted on that answer may name the run here: any other run refuses, since an agent that outlived the last broker reads as not running until it attaches to this one. A broker that has begun to stop refuses both, because it no longer knows who is attached. |
-| `stop(agent)` | Ask the node that started this agent to stop it once its current turn is over (§11.1). Returns whether a node was asked: false when nothing is running under the name. One whose process is in a turn with no session attached (§4.1.2) is asked too, and a surface offers the stop, in the project that asked for that turn, though the agent reads as not running. It ends a process and never work: what the agent owes stays owed, and the next work for it starts it again unless it is frozen (§14): retirement gates routing, and a freeze gates starting. Refused for the person seat and the facilitator, for an agent open outside Parley (§11.7), which is not a process any node holds: an editor's session belongs to whoever opened it, and one a node that is gone left running is ended with `kill`; and for one whose machine has no node joined that can start it. |
+| `stop(agent)` | Ask the node that started this agent to stop it once its current turn is over (§11.1). Returns whether a node was asked: false when nothing is running under the name. One whose process is in a turn with no session attached (one started without Parley's tools, or not attached yet) is asked too, and a surface offers the stop, in the project that asked for that turn, though the agent reads as not running. It ends a process and never work: what the agent owes stays owed, and the next work for it starts it again unless it is frozen (§14): retirement gates routing, and a freeze gates starting. Refused for the person seat and the facilitator, for an agent open outside Parley (§11.7), which is not a process any node holds: an editor's session belongs to whoever opened it, and one a node that is gone left running is ended with `kill`; and for one whose machine has no node joined that can start it. |
 | `restart(agent)` | As `stop`, then started again with its launch configuration read afresh. False, and nothing started, when it is not running: that is `start`'s. Refused where `stop` is, and for a frozen agent (§14), which nothing starts again: a frozen agent whose turn has not ended is already being stopped. Not made, with the reason returned as `start` returns it, when the checkout is no longer set up (§11.6). |
 | `freeze(agent)` | Put a person's freeze on an agent in this project (§14). Recorded first, in the agent's row (`frozen_utc`, §9), then the node that started it is asked to stop it once its turn is over, however long that takes (§11.1). Returns whether it was newly frozen and what became of its process: asked to stop, not running, open outside Parley, left running by a node that is gone (which only `kill` ends), or no node joined. An agent a node had already been asked to start is not running yet; its node is told at once when it has launched it, and otherwise it is stopped when it attaches. While frozen, nothing starts the agent: not new work, not `start`, not `restart`, and for a freeze kept across a start of the broker not the restart wake (§14) either. What it owes stays open, and a message for it is stored and its sender told the receiver is frozen. Takes `keep_frozen`: without it, the next start of the broker lifts the freeze (§14). Never closes, moves or answers anything. Refused for the person seat and the facilitator, and for a name nothing has registered under. A freeze is the agent's, not a project's: it halts the agent in every project it is in, so it can be changed and then resumed (§14). A broker records it in this project only, so a surface that serves several projects freezes it in each project that lists the same agent, because the one process serves them all (§11.6), and names any it could not reach, where the agent is not frozen. The same agent is the same repository identifier on the same machine (§4.1.1), never the same name: each project is asked under its own name for the agent, and another repository that holds the name elsewhere is left alone. An agent registered with no identifier is matched by name, which is all there is. The person's alone: the `Agents` service carries no such operation. |
 | `unfreeze(agent)` | Clear a freeze. Returns whether there was one: a freeze that lapsed when the broker started is none, and the start it owes is left to it (§14). The agent is then asked to start if it owes open work and the resume policy allows (§14), as after a restart, or if anything is waiting for it that it has not collected (a message, or a closure poll waiting on its vote), whatever the policy: each of those had its wake declined while the agent was frozen. One with nothing to do stays as it is until work arrives. |
@@ -4275,8 +4279,9 @@ Five things end a resident agent, and nothing else may:
    for it may report the reason again, so a surface says a reason only for an agent that is running and not frozen: only
    such an agent is tried again, and one that is not is offered its Start.
 5. **It can do no work where it is, and a new process can**: its repository was moved and enrolled from the new folder
-   (§4.1.2), or it was started without Parley's tools and its setup has been put right since (§11.6). The node replaces it at
-   the next start or turn asked for, its turn waited for. A moved agent still at work is waited for as long as a freeze
+   (§4.1.2), or it was started without Parley's tools and its setup has been put right since (§11.6). The node waits for its
+   turn. It replaces a moved one as soon as it sees the move, whether or not anything is waiting for it, because its session
+   keeps one in the new folder out, and one started without Parley's tools at the next start or turn asked for. A moved agent still at work is waited for as long as a freeze
    waits, past the node's patience too, because nobody asked for it to end. One started without Parley's tools is waited for no
    longer than a person's stop waits. Either gives way to a person: a stop, a restart or a freeze asked meanwhile is done instead.
 

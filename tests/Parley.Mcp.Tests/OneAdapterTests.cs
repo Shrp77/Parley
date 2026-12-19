@@ -673,6 +673,39 @@ public sealed class OneAdapterTests : IDisposable
     }
 
     [Fact]
+    public async Task A_session_a_node_started_keeps_its_agent_after_a_move_until_the_node_ends_it()
+    {
+        // Letting go by itself, it did so in mid-turn: its Result was refused and nothing answered what it had collected.
+        await using var acme = await LoopbackBroker.StartAsync();
+        var options = Included(("acme", acme.Address, null)) with { LaunchToken = "started-by-a-node" };
+        var moved = _rig.Checkout("infra-moved").Folder;
+
+        File.Copy(
+            Path.Combine(options.Workspace!, LaunchConfiguration.FileName),
+            Path.Combine(moved, LaunchConfiguration.FileName),
+            overwrite: true);
+
+        await using (var old = await AdapterLinks.StartAsync(options, Look, Ct))
+        {
+            _rig.Move(options.Identity, moved);
+
+            for (var looks = 0; looks < 5; looks++)
+            {
+                _ = old.LookOnce();
+            }
+
+            Assert.Equal(LinkState.Attached, old.Projects.Single().State);
+            Assert.Null((await new ParleyTools(old).InboxAsync(cancellationToken: Ct))["refused"]);
+            Assert.Equal(1, acme.Runtime.SessionsFor(Infra));
+        }
+
+        await Eventually(() => acme.Runtime.SessionsFor(Infra) == 0);
+
+        await using var now = await AdapterLinks.StartAsync(ServerOptions.Read(_rig.Variables, moved), Look, Ct);
+        Assert.Equal(LinkState.Attached, now.Projects.Single().State);
+    }
+
+    [Fact]
     public async Task A_new_inclusion_connects_and_a_withdrawn_one_disconnects_without_a_restart()
     {
         // FR-012: within a minute; the look here is shortened so the test does not wait one.

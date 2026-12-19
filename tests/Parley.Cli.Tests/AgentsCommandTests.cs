@@ -416,7 +416,7 @@ public sealed class AgentsCommandTests : IDisposable
     [InlineData("--all")]
     public async Task One_finishing_a_turn_with_no_session_attached_is_asked_to_stop(string named)
     {
-        // Its repository was moved, so its session let go while its process works on, and its node would start it again after.
+        // Its process works on with no session attached, and its node may be about to replace it.
         var row = Alpha.Add("orders@pc", running: false, identity: One);
         row.TurnRunningSinceUtc = "2026-12-13T09:00:00.0000000Z";
 

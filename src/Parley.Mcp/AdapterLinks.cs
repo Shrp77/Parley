@@ -311,7 +311,7 @@ public sealed class AdapterLinks : IAsyncDisposable
         }
 
         // The agent was moved, and this session is in the folder it left: it lets go of every project, so the one in the new
-        // folder is let in and nothing takes the agent back here (SPEC.md §4.1.1).
+        // folder is let in and nothing takes the agent back here (SPEC.md §4.1.1). Not a process a node started.
         if (MovedAway(catalogue, options))
         {
             return targets;
@@ -360,12 +360,19 @@ public sealed class AdapterLinks : IAsyncDisposable
     /// <summary>Whether the registry has this session's agent in another folder than the session's.</summary>
     /// <param name="catalogue">The registry, read now.</param>
     /// <param name="options">Who, and the folder it was in when it took its name.</param>
-    /// <returns>True when the registry names another folder; false when either is not known.</returns>
+    /// <returns>True when the registry names another folder; false when either is not known, or a node started it.</returns>
     /// <remarks>
+    /// <para>
     /// Asked at every look and not only when the name is taken, because a folder can be moved under a running session.
+    /// </para>
+    /// <para>
+    /// <b>Never true of a session a node started.</b> Its node replaces it once it is idle (SPEC.md §4.1.2). Letting go by
+    /// itself, it did so in the middle of a turn: its Result was refused, and what it had collected was never answered.
+    /// </para>
     /// </remarks>
     private static bool MovedAway(NodeCatalogue catalogue, ServerOptions options) =>
-        options.Workspace is { Length: > 0 } here
+        options.LaunchToken is null
+        && options.Workspace is { Length: > 0 } here
         && catalogue.WorkspaceFor(options.Identity) is { Length: > 0 } now
         && !LocalFolder.Same(now, here);
 

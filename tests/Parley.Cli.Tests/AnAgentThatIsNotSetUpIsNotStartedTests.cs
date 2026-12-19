@@ -345,7 +345,7 @@ public sealed class AnAgentThatIsNotSetUpIsNotStartedTests : IDisposable
     [InlineData(true)]
     public async Task One_running_in_the_folder_it_moved_from_is_replaced_by_one_where_it_is_now(bool askedForATurn)
     {
-        // Its tools have let go of every project, so a turn given to it collects nothing, at every wake.
+        // A turn given to it would be work done in a folder the agent has left.
         Enrol();
         await File.WriteAllTextAsync(File_, Right, Ct);
         var before = NodeCatalogue.ReadFrom(Registry);

@@ -254,7 +254,10 @@ public static class NodeCommand
                 using var rejoining = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
 
                 var watcher = WatchAsync(
-                    catalogueFile, project, announceable.Names, output, rejoining, watching.Token, onlyAt, ownAddress);
+                    catalogueFile, project, announceable.Names, output, rejoining, watching.Token, onlyAt, ownAddress,
+                    now => ReplaceMovedAsync(
+                        now, project, residents, output, cancellationToken,
+                        new TurnReporter(nodes, request.Machine, output), catalogueFile));
                 var refused = false;
                 var lost = false;
 
@@ -478,6 +481,7 @@ public static class NodeCommand
     /// <param name="cancellationToken">Stops the watch.</param>
     /// <param name="onlyAt">The address a project was joined at by a person, whose view of the registry is kept, or null.</param>
     /// <param name="ownAddress">Where this machine's own description of the project says its broker is, or null.</param>
+    /// <param name="looked">What else is done with the registry each time it is read, or null.</param>
     /// <returns>The catalogue to rejoin with, or null when nothing asked for one.</returns>
     /// <remarks>
     /// <para>
@@ -501,7 +505,8 @@ public static class NodeCommand
         CancellationTokenSource rejoining,
         CancellationToken cancellationToken,
         string? onlyAt = null,
-        string? ownAddress = null)
+        string? ownAddress = null,
+        Func<NodeCatalogue, Task>? looked = null)
     {
         var complained = false;
 
@@ -535,6 +540,12 @@ public static class NodeCommand
             if (onlyAt is not null && project is not null)
             {
                 next = next.OnlyAt(project, onlyAt, ownAddress);
+            }
+
+            if (looked is not null)
+            {
+                // Observed and not awaited: a rejoin never waits for it.
+                _ = Observed(looked(next));
             }
 
             // **Compared on what would be announced, not on what the file holds.** The catalogue is keyed
@@ -805,7 +816,7 @@ public static class NodeCommand
 
             // **Read before anything is spent on it** (feature 065). One being stopped is read when it is started again, and one
             // that works took its name before the file changed, so it is given its turn whatever the file says now. One whose
-            // repository was moved works no longer: its tools have let go of every project (SPEC.md §4.1.2).
+            // repository was moved is replaced, and it is the new folder's setup that counts (SPEC.md §4.1.2).
             var moved = existing is { IsAlive: true }
                 && await MovedFromAsync(existing, identity, catalogueFile, residents).ConfigureAwait(false);
             var wrong = existing is { IsAlive: true } && (existing.IsStopping || (!moved && !LaunchedWithoutParley.TryGetValue(existing, out _)))
@@ -840,9 +851,8 @@ public static class NodeCommand
                     return;
                 }
 
-                // **Its repository was moved, so it is replaced by one in the new folder once it is idle.** Given the turn, its
-                // tools would answer only that the agent was moved, at every wake, and nothing would ever start where the
-                // agent is now. An ending asked already is left to do it, and keeps who wants the start.
+                // **Its repository was moved, so it is replaced by one in the new folder once it is idle.** Given the turn, it
+                // would work in a folder the agent has left. An ending asked already is left to do it, and keeps who wants the start.
                 if (existing.IsAlive && moved)
                 {
                     if (EndingsAsked.TryGetValue(existing, out var pending))
@@ -1416,8 +1426,7 @@ public static class NodeCommand
             return;
         }
 
-        // Asked for a turn because its session had not let go yet, and it may have by the time the turn is taken: a start
-        // replaces it with one in the folder its repository was moved to.
+        // A turn that begins now is for the process in the folder its repository was moved to: a start replaces this one.
         var asker = new Asker(agent, project, catalogue, output, reporter, cancellationToken, catalogueFile);
 
         if (await MovedFromAsync(resident, identity, catalogueFile, residents).ConfigureAwait(false))
@@ -1432,6 +1441,77 @@ public static class NodeCommand
         // Reported like any other turn once it is actually given. Only the "not mine" case is
         // silent; a turn that fails is a turn the operator needs to hear about.
         DispatchTurn(resident, identity, residents, asker);
+    }
+
+    /// <summary>Replaces each process whose repository was moved with one in the new folder, once it is idle.</summary>
+    /// <param name="catalogue">The registry, read now.</param>
+    /// <param name="project">The project whose node loop asks.</param>
+    /// <param name="residents">The agents running here.</param>
+    /// <param name="output">Where to report.</param>
+    /// <param name="cancellationToken">Ends with the node loop.</param>
+    /// <param name="reporter">What tells the project's broker.</param>
+    /// <param name="catalogueFile">The registry's file.</param>
+    /// <returns>A task that completes when each has been asked to end.</returns>
+    /// <remarks>
+    /// <para>
+    /// <b>Nothing else would ever end it.</b> Its session keeps the agent, so that the turn it is on can be finished and
+    /// answered (SPEC.md §4.1.2), and while it does the broker refuses a session in the new folder. Waiting for the next
+    /// message would shut a person out of their own agent until one came.
+    /// </para>
+    /// <para>
+    /// <b>It gives way to any ending asked already</b>, as the node's own retry does (<see cref="RetryAsync"/>), and is not
+    /// made as a start: one kept behind a freeze would start what the person had just frozen.
+    /// </para>
+    /// </remarks>
+    internal static async Task ReplaceMovedAsync(
+        NodeCatalogue catalogue,
+        string? project,
+        ConcurrentDictionary<AgentIdentity, ResidentAgent> residents,
+        TextWriter output,
+        CancellationToken cancellationToken,
+        TurnReporter? reporter,
+        string catalogueFile)
+    {
+        foreach (var (identity, role) in catalogue.NamesIn(project))
+        {
+            // One whose new folder is not set up right is left running until it is: the watch reads that again by itself.
+            if (!residents.TryGetValue(identity, out var resident)
+                || !Waits(resident)
+                || SetupsOf(residents).Standing(identity) is not null
+                || !AgentName.TryJoin(role, NodeCatalogue.Machine, out var agent)
+                || !await MovedFromAsync(resident, identity, catalogueFile, residents).ConfigureAwait(false))
+            {
+                continue;
+            }
+
+            var asker = new Asker(agent, project, catalogue, output, reporter, cancellationToken, catalogueFile);
+
+            if (await WrongAsync(identity, asker, residents, mayRetire: false).ConfigureAwait(false) is not null)
+            {
+                continue;
+            }
+
+            await Residency.WaitAsync(cancellationToken).ConfigureAwait(false);
+
+            try
+            {
+                if (!residents.TryGetValue(identity, out var held) || !ReferenceEquals(held, resident) || !Waits(resident))
+                {
+                    continue;
+                }
+
+                EndingsAsked.Add(resident, new EndingAsked(Ending.Moved, asker));
+            }
+            finally
+            {
+                _ = Residency.Release();
+            }
+
+            _ = Observed(EndWhenIdleAsync(identity, resident, Ending.Moved, asker, residents));
+        }
+
+        static bool Waits(ResidentAgent resident) =>
+            resident.IsAlive && !resident.IsStopping && !EndingsAsked.TryGetValue(resident, out _);
     }
 
     /// <summary>Whether the registry has an agent in another folder than the one its process was started in.</summary>

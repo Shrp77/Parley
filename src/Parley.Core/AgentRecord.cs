@@ -120,8 +120,8 @@ public sealed record AgentRecord(
 
     /// <summary>Whether its process is in a turn with no session attached, so it can be stopped though it reads as not running.</summary>
     /// <remarks>
-    /// Its repository was moved, so its session left its projects while the process works on (SPEC.md §4.1.2), or it has only just
-    /// been started. Its node holds it either way, and a stop reaches it (§10.2).
+    /// It was started without Parley's tools (SPEC.md §11.6), its session has been refused or lost, or it has only just been
+    /// started. Its node holds it either way, and a stop reaches it (§10.2).
     /// </remarks>
     public bool FinishingUnattached => Presence == AgentPresence.Startable && Turns is { RunningSince: not null };
 

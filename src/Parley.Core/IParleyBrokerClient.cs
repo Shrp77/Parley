@@ -335,8 +335,8 @@ public interface IParleyBrokerClient
     /// <param name="agent">The agent.</param>
     /// <param name="because">Why, for whoever reads the node's log.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
-    /// <returns>Whether its node was asked; false when nothing is running under the name. One whose repository was moved runs until
-    /// its turn ends, though its session has let go.</returns>
+    /// <returns>Whether its node was asked; false when nothing is running under the name. One in a turn with
+    /// no session attached runs until that turn ends.</returns>
     /// <remarks>
     /// <para>
     /// <b>It ends a process, not the agent.</b> What it owes stays owed, and the next work for it starts it again, as any
