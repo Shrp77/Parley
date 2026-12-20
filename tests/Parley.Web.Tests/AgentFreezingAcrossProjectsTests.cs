@@ -255,7 +255,7 @@ public sealed class AgentFreezingAcrossProjectsTests
         Assert.Equal("This reaches alpha, beta.", AgentFreezing.Reach(Orders, [new ServedIn("alpha", Orders), new ServedIn("beta", Orders)], []));
 
         Assert.Equal(
-            "This reaches alpha, beta. It cannot be reached in delta, epsilon, so it is not done there.",
+            "This reaches alpha, beta. It cannot be reached in delta and epsilon, so it is not done there.",
             AgentFreezing.Reach(Orders, [new ServedIn("alpha", Orders), new ServedIn("beta", Orders)], [("delta", "it did not answer"), ("epsilon", "refused")]));
     }
 

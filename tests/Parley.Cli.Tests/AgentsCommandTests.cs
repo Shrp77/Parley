@@ -244,6 +244,20 @@ public sealed class AgentsCommandTests : IDisposable
         Assert.Contains("its repository is being moved, so nothing was asked.", _error.ToString(), StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task Freezing_everyone_freezes_an_agent_in_the_project_its_move_has_not_reached()
+    {
+        // Review, lens 3 run 7 on 6e2a6286: it was left out, and work there could start it.
+        Alpha.Add("billing@devbox", running: false, frozen: true, identity: One).Move = Move(Wire.MoveStep.Safe);
+        _ = Beta.Add("billing@devbox", running: false, identity: One);
+
+        Assert.Equal(0, await RunAsync("freeze", AgentsCommand.Everyone));
+
+        Assert.Empty(Alpha.Frozen);
+        Assert.Single(Beta.Frozen);
+        Assert.Contains("In alpha the move of its repository keeps it stopped.", _output.ToString(), StringComparison.Ordinal);
+    }
+
     private static Wire.AgentMove Move(Wire.MoveStep step) =>
         new() { StartedUtc = "2026-12-20T09:14:00.0000000+00:00", From = "C:/src/billing", Step = step };
 

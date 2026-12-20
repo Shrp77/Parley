@@ -448,6 +448,16 @@ internal sealed class AgentsCommand(Func<BrokerDirectory> open, NodeCatalogue ca
         // A move keeps it stopped until it ends. An unfreeze would end that too, and start it in a folder the person may be moving.
         if (action != "stop" && active.Exists(i => i.Row.Move is not null))
         {
+            // Everyone is frozen in a project the move has not reached, as Freeze all has it: its work could start the agent.
+            if (action == "freeze" && everyone && active.Exists(i => i.Row.Move is null))
+            {
+                var there = await AgentFreezing.FreezeAmongAllAsync(directory, first.Project, first.Row.Name, cancellationToken).ConfigureAwait(false);
+                var moving = string.Join(", ", active.Where(i => i.Row.Move is not null).Select(i => i.Project));
+
+                return (there.Complete, AgentFreezing.Describe(there).Replace(BrokerDirectory.OfThePage, string.Empty, StringComparison.Ordinal)
+                    + $" In {moving} the move of its repository keeps it stopped.");
+            }
+
             return (false, "its repository is being moved, so nothing was asked. Finish the move, or cancel it in the terminal or the web console.");
         }
 

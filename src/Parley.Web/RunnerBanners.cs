@@ -25,8 +25,8 @@ namespace Parley.Web;
 /// working again are named, and with none, nothing is said: a banner also goes when the person stops or freezes an agent,
 /// when a node or broker goes, or when the reason changes, and none of those is Claude working again.
 /// </para>
+/// <para>Beside them, the moves of a repository that stand, and the ones that have just ended (SPEC.md §14, feature 067).</para>
 /// </remarks>
-/// <remarks>Beside them, the moves of a repository that stand, and the ones that have just ended (SPEC.md §14, feature 067).</remarks>
 public sealed class RunnerBanners(BrokerDirectory directory, TimeProvider? clock = null)
 {
     /// <summary>How long one read serves every page.</summary>

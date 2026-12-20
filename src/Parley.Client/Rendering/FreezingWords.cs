@@ -43,7 +43,7 @@ public static class FreezingWords
         $"Every agent in '{project}' that is not frozen will be frozen, each as freezing one is: one a node holds is stopped once its "
         + "turn ends; one a node that is gone left running keeps running until you end it with Kill; one open in an editor stays "
         + "open until whoever opened it closes it; one whose node is not joined runs until a node returns to stop it. None is started again until unfrozen. Each is frozen in every project that "
-        + "serves it, so this may stop work for other projects too. What they owe stays open.";
+        + "serves it, so this may stop work for other projects too. What they owe stays open. Where a move of its repository holds one, it is left as it is.";
 
     /// <summary>Says what unfreezing every frozen agent in a project does.</summary>
     /// <param name="project">The project.</param>

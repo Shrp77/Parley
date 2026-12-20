@@ -302,6 +302,28 @@ public static class AgentFreezing
             && registry.Any(a => a.Name == agent && !a.Frozen);
     }
 
+    /// <summary>Freezes one agent for a person who is freezing every agent, in each project that serves it and that no move stands in.</summary>
+    /// <param name="directory">The projects and their brokers.</param>
+    /// <param name="project">A project that lists it.</param>
+    /// <param name="agent">The agent, by its name in that project.</param>
+    /// <param name="cancellationToken">Cancels the acts.</param>
+    /// <returns>What happened in each of those projects; none where a move stands in all of them.</returns>
+    /// <remarks>A move that has not reached a project leaves its work able to start the agent, and a person who freezes everything may be
+    /// about to stop the broker.</remarks>
+    public static async Task<FreezeOutcome> FreezeAmongAllAsync(
+        BrokerDirectory directory, string project, AgentName agent, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(directory);
+
+        var served = await ServedByAsync(directory, project, agent, cancellationToken).ConfigureAwait(false);
+
+        return await ActAsync(directory, agent, (NotMoving(served.Serving), served.Unreachable), freeze: true, keepFrozen: false, cancellationToken)
+            .ConfigureAwait(false);
+    }
+
+    // What a move has stopped stays as it is: a freeze there would go with the move.
+    private static IReadOnlyList<ServedIn> NotMoving(IReadOnlyList<ServedIn> serving) => [.. serving.Where(at => !at.Moving)];
+
     private static async Task<FreezeOutcome> ActAsync(
         BrokerDirectory directory, string project, AgentName agent, bool freeze, bool keepFrozen, CancellationToken cancellationToken)
     {
@@ -405,7 +427,7 @@ public static class AgentFreezing
                 continue;
             }
 
-            outcomes.Add(await ActAsync(directory, row.Name, served, freeze, keepFrozen, cancellationToken).ConfigureAwait(false));
+            outcomes.Add(await ActAsync(directory, row.Name, (NotMoving(served.Serving), served.Unreachable), freeze, keepFrozen, cancellationToken).ConfigureAwait(false));
         }
 
         return new FreezeAllOutcome(outcomes, null) { Moving = moving };
