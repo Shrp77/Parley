@@ -1883,7 +1883,7 @@ enum WakeOutcome {
   // is started for the message once that process has gone, unless a person ends it with kill or freezes it first.
   WAKE_OUTCOME_LEFT_RUNNING = 8;
   // A person is moving the receiver's repository to another folder (section 14): nobody was asked to start it, and the work waits
-  // until the move ends.
+  // until the move ends. One the person had frozen before the move is answered as frozen, which the move does not end.
   WAKE_OUTCOME_BEING_MOVED = 9;
 }
 

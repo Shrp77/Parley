@@ -298,7 +298,7 @@ public sealed partial class MovingOnTheWebTests
         var after = WebUtility.HtmlDecode(await answer.Content.ReadAsStringAsync(Ct));
 
         Assert.Contains(said, after, StringComparison.Ordinal);
-        Assert.Contains("stays stopped until the move ends or you cancel it", after, StringComparison.Ordinal);
+        Assert.Contains("until the move ends or you cancel it", after, StringComparison.Ordinal);
         Assert.Empty(console.Shop.RepositoryMoves);
         Assert.Empty(console.Warehouse.RepositoryMoves);
     }

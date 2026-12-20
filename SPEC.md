@@ -1044,7 +1044,7 @@ the exchange identifier is what became of the receiver: started, already running
 seen to, not reachable from here, **open outside Parley** (§11.7) — it reads the message when somebody
 prompts it — **left running** by a node that is gone (§11.1) — it is started for the message once that process
 ends — **frozen** by the person (§14) — it reads the message once it is unfrozen — **being moved** (§14) — it
-reads the message once the person's move of its repository is over — or **with the person**. **None of these is a refusal.** The
+reads the message once the person's move of its repository is over, unless they had frozen it before, and then it is told that — or **with the person**. **None of these is a refusal.** The
 Request is stored before any of it is decided, and an unreachable receiver is flagged to the person
 running the deployment rather than written off (principle 2.8).
 
@@ -5297,7 +5297,8 @@ keeps the freeze in its own store, so a surface freezes the agent in each projec
 project's name for it, and says which before the person agrees (the command line, §10.2, asks for no agreement and says what was done after it); a project it cannot reach is named, and the agent is not frozen there
 until it is frozen again. An unfreeze is made the same way, in each. A sender whose message reaches a frozen agent is told
 it is frozen and that the work waits (`WAKE_OUTCOME_FROZEN`), and one whose message reaches an agent being moved, that it waits for
-the move to end (`WAKE_OUTCOME_BEING_MOVED`); nothing times out, and work waiting on a frozen agent is flagged
+the move to end (`WAKE_OUTCOME_BEING_MOVED`), unless the person had frozen it before the move: then it is told that it is frozen, since the end of the
+move does not start it. Nothing times out, and work waiting on a frozen agent is flagged
 to the person like any other waiting work (§6), the roster saying why: frozen.
 
 **Stopping a broker safely is freezing every agent, waiting, and then stopping it.** A person's tool that stops or restarts a

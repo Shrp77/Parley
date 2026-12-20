@@ -322,20 +322,28 @@ public sealed class MovingARepositoryTests : IDisposable
         Assert.Empty((await RowAsync(broker)).FrozenUtc);
     }
 
-    [Fact]
-    public async Task Work_for_it_and_a_start_of_it_are_told_of_the_move_and_never_to_unfreeze_it()
+    [Theory]
+    [InlineData(false, Wire.WakeOutcome.BeingMoved)]
+    [InlineData(true, Wire.WakeOutcome.Frozen)] // the move's end does not start it, so its sender is not told to wait for that
+    public async Task Work_for_it_and_a_start_of_it_are_told_of_the_move_and_never_to_unfreeze_it(bool frozenBefore, Wire.WakeOutcome told)
     {
         await using var broker = await LoopbackBroker.StartAsync(Ct);
         await RegisterAsync(broker);
         await using var node = await JoinAsync(broker);
         await PlaceAsync(node, 1, Old);
         var person = broker.ConnectAsOperator();
+
+        if (frozenBefore)
+        {
+            _ = await person.FreezeAsync(new Wire.FreezeRequest { Agent = Agent }, cancellationToken: Ct);
+        }
+
         _ = await person.StartMoveAsync(Billing, cancellationToken: Ct);
 
         await using var docs = await AttachedClient.AttachAsync(broker, "docs@alpha", cancellationToken: Ct);
         var sent = await docs.Client.RequestAsync(Requests.Open("docs@alpha", Agent, "while it is moved", "c1"), cancellationToken: Ct);
 
-        Assert.Equal(Wire.WakeOutcome.BeingMoved, Assert.Single(sent.Outcomes).Wake);
+        Assert.Equal(told, Assert.Single(sent.Outcomes).Wake);
 
         var refused = await Assert.ThrowsAsync<RpcException>(
             async () => await person.StartAsync(new Wire.StartRequest { Agent = Agent }, cancellationToken: Ct));

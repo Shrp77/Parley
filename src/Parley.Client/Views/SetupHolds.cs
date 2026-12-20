@@ -57,6 +57,19 @@ public sealed record SetupHold(
     }
 
     /// <inheritdoc/>
+    public override WorkHold Only(IReadOnlyList<HeldAgent> agents)
+    {
+        ArgumentNullException.ThrowIfNull(agents);
+
+        // Each agent has its own folder and file: the one said when it is the only one left must be its own.
+        var problems = agents.Select(agent => agent.Setup).OfType<SetupProblem>().ToList();
+
+        return problems.Count == 0
+            ? this with { Agents = agents }
+            : this with { Agents = agents, Since = problems.Min(problem => problem.Since), Problem = problems[0] };
+    }
+
+    /// <inheritdoc/>
     public override string Done() => SetupHolds.Done(this);
 }
 

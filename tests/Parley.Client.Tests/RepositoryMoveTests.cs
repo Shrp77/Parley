@@ -257,12 +257,52 @@ public sealed class RepositoryMoveTests
         Assert.StartsWith(
             frozen ? "billing works from D:/work/billing now, in project0. You froze" : "billing works from D:/work/billing now, in project0 and project1.",
             said[0], StringComparison.Ordinal);
+        Assert.Equal(
+            "Nothing was cancelled: the move had ended already.",
+            Moves.Cancelled(move.Role, new RepositoryMoveOutcome(move.Name, [new MovedIn("project0", false, null)]), move with { Wait = MoveWait.Gone }));
         Assert.Contains("can’t start", Moves.Cancelled(move.Role, done, move with { Wait = MoveWait.Gone, FrozenIn = [] }), StringComparison.Ordinal);
         Assert.Equal(!frozen, Moves.BannerBody(move with { Wait = MoveWait.Gone }).Contains("works again", StringComparison.Ordinal));
 
         // One whose part ended before the others' has no move any more, and is frozen on its row.
         Assert.Equal(
             ["project1"], One([], Agent(MoveStep.Safe), Agent(null, folder: "D:/work/billing") with { FrozenUtc = Now }).FrozenIn);
+    }
+
+    [Fact]
+    public void A_banner_kept_for_one_agent_says_nothing_of_another_that_was_put_right()
+    {
+        // Review, lens 1 run 6 on eb61fef2: "Parley looks for orders in C:/src/billing", and since when billing's was missing.
+        AgentRecord Missing(string name, string folder, int hour) => Agent(null, name: name, folder: folder, setup: SetupProblem.Create(
+            SetupProblemKind.FolderMissing, folder) with { Since = new DateTimeOffset(2025, 12, 20, hour, 0, 0, TimeSpan.Zero) });
+
+        var shown = SetupHolds.From(
+        [
+            ("shop", [Missing("billing@devbox", "C:/src/billing", 9)], []),
+            ("warehouse", [Missing("orders@devbox", "E:/code/orders", 11)], []),
+        ]);
+        Assert.Equal(2, Assert.Single(shown).Agents.Count);
+
+        var read = new RunnerRead([], new HashSet<string> { RunnerReading.SetUp("shop", "billing@devbox") }, Complete: false)
+        {
+            Unread = ["warehouse"], Listed = ["shop", "warehouse"],
+        };
+        var kept = Assert.Single(RunnerReading.Kept(read, shown));
+
+        Assert.Equal(Assert.Single(SetupHolds.From([("warehouse", [Missing("orders@devbox", "E:/code/orders", 11)], [])])).Body(TimeZoneInfo.Utc),
+            kept.Body(TimeZoneInfo.Utc));
+        Assert.Contains("E:/code/orders", kept.Why, StringComparison.Ordinal);
+
+        // Nor is it kept beside the reason it has now in a project that was read.
+        var now = new RunnerRead(
+            SetupHolds.From([("shop", [Agent(null, name: "orders@devbox", setup: SetupProblem.Create(SetupProblemKind.OldFormat, "E:/code/orders"))], [])]),
+            new HashSet<string>(), Complete: false) { Unread = ["warehouse"], Listed = ["shop", "warehouse"] };
+        var both = SetupHolds.From(
+        [
+            ("shop", [Missing("orders@devbox", "E:/code/orders", 11)], []),
+            ("warehouse", [Missing("orders@devbox", "E:/code/orders", 11)], []),
+        ]);
+
+        Assert.Equal(SetupProblemKind.OldFormat, Assert.IsType<SetupHold>(Assert.Single(RunnerReading.Kept(now, both))).Kind);
     }
 
     [Fact]

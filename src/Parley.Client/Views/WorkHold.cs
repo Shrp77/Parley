@@ -90,6 +90,11 @@ public abstract record WorkHold(string Machine, IReadOnlyList<HeldAgent> Agents,
     /// <returns>True when it is.</returns>
     public abstract bool PastIt(HeldAgent agent, IReadOnlySet<string> read);
 
+    /// <summary>The same banner for only some of its agents.</summary>
+    /// <param name="agents">Those of <see cref="Agents"/> it still names, at least one.</param>
+    /// <returns>The banner, saying nothing that is true only of one it no longer names.</returns>
+    public virtual WorkHold Only(IReadOnlyList<HeldAgent> agents) => this with { Agents = agents };
+
     /// <summary>The short line said once the banner has gone.</summary>
     /// <returns>The words.</returns>
     public abstract string Done();

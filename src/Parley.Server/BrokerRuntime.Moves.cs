@@ -121,8 +121,8 @@ public sealed partial class BrokerRuntime
         };
     }
 
-    // Why a frozen agent is not started: the person's freeze, or the move that made one.
-    private WakeOutcome Held(AgentName agent) => _moves.ContainsKey(agent) ? WakeOutcome.BeingMoved : WakeOutcome.Frozen;
+    // Why a frozen agent is not started: the person's freeze, which outlasts a move they start after it, or the move that made one.
+    private WakeOutcome Held(AgentName agent) => _moves.TryGetValue(agent, out var move) && !move.StaysFrozen ? WakeOutcome.BeingMoved : WakeOutcome.Frozen;
 
     private MoveStep StepOf(AgentName agent, HeldPlace? place)
     {

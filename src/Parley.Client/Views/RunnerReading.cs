@@ -166,16 +166,21 @@ public static class RunnerReading
 
         var keys = read.Holds.Select(hold => hold.Key).ToHashSet(StringComparer.Ordinal);
 
+        // One the read holds for another reason has that one now.
+        var held = read.Holds.SelectMany(hold => hold.Agents).SelectMany(agent => agent.Projects).ToHashSet();
+
         return
         [
             .. read.Holds,
             .. shown
                 .Where(hold => !keys.Contains(hold.Key))
-                .Select(hold => hold with
-                {
-                    Agents = [.. hold.Agents.Where(agent => agent.Projects.Any(at => read.MissedOut(at.Project)) && !hold.PastIt(agent, read.Working))],
-                })
-                .Where(hold => hold.Agents.Count > 0),
+                .Select(hold => (Hold: hold, Left: hold.Agents
+                    .Where(agent => agent.Projects.Any(at => read.MissedOut(at.Project))
+                        && !agent.Projects.Any(held.Contains)
+                        && !hold.PastIt(agent, read.Working))
+                    .ToList()))
+                .Where(one => one.Left.Count > 0)
+                .Select(one => one.Hold.Only(one.Left)),
         ];
     }
 

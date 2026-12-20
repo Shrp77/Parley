@@ -95,9 +95,9 @@ public sealed class RunnerBanners(BrokerDirectory directory, TimeProvider? clock
             var keys = holds.Select(hold => hold.Key).ToHashSet(StringComparer.Ordinal);
             var gone = shown.Holds
                 .Where(hold => !keys.Contains(hold.Key))
-                .Select(hold => hold with { Agents = [.. hold.Agents.Where(agent => hold.PastIt(agent, read.Working))] })
-                .Where(hold => hold.Agents.Count > 0)
-                .Select(hold => new RunnerCleared(hold, now));
+                .Select(hold => (Hold: hold, Past: hold.Agents.Where(agent => hold.PastIt(agent, read.Working)).ToList()))
+                .Where(one => one.Past.Count > 0)
+                .Select(one => new RunnerCleared(one.Hold.Only(one.Past), now));
             var cleared = shown.Cleared
                 .Where(line => !keys.Contains(line.Was.Key) && now - line.Cleared < SaidFor)
                 .Concat(gone)

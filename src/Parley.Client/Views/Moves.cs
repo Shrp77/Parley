@@ -47,7 +47,7 @@ public static class Moves
     public const string State = "moving";
 
     /// <summary>Why an agent being moved is neither frozen, unfrozen nor started.</summary>
-    public const string Held = "Its repository is being moved, so it stays stopped until the move ends or you cancel it.";
+    public const string Held = "Its repository is being moved, so nothing here starts, freezes or unfreezes it until the move ends or you cancel it.";
 
     /// <summary>What it is, before it is started.</summary>
     /// <param name="role">The agent's role.</param>
@@ -391,7 +391,8 @@ public static class Moves
             : was is { Wait: MoveWait.Gone } ? $"{role}’s folder is not where it was, so {role} can’t start. Put it back, or run `{Command}` in the folder where it is now."
             : $"{role} can start again.";
 
-        return outcome.Complete ? $"The move is cancelled. {after}"
+        return outcome.Complete && !outcome.Projects.Any(project => project.Changed) ? "Nothing was cancelled: the move had ended already."
+            : outcome.Complete ? $"The move is cancelled. {after}"
             : outcome.Any ? $"The move is cancelled, but not everywhere, so {role} stays stopped there. {outcome.NotDone}"
             : $"The move was not cancelled. {outcome.NotDone}".TrimEnd();
     }
