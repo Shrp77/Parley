@@ -343,6 +343,13 @@ internal sealed partial class Shell : IKeyTable<Shell>
             s => s.ToggleArchived(),
             KeyCommand.Always,
             Says: s => s._showArchived ? HideArchivedTitle : ShowArchivedTitle),
+        new(
+            KeyContext.Conversations,
+            'a',
+            ShowAgentOnlyTitle,
+            s => s.ToggleAgentOnly(),
+            KeyCommand.Always,
+            Says: s => s._showAgentOnly ? HideAgentOnlyTitle : ShowAgentOnlyTitle),
 
         // Starting one belongs here rather than in a transcript of a different one. **Offered whenever this terminal
         // can speak as the person at all.**

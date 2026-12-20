@@ -110,6 +110,65 @@ public sealed class ConversationActionsTests
     }
 
     [Fact]
+    public async Task The_agent_to_agent_toggle_says_which_way_it_goes()
+    {
+        using var driving = Driving.Open();
+        using var directory = Directory();
+        using var shell = await OnConversationsAsync(driving, directory, Conversation("alpha-talk"));
+
+        await shell.Actions().Single(a => a.Label == Shell.ShowAgentOnlyTitle).Run();
+        await shell.Settled;
+
+        Assert.Equal("Showing agent-to-agent conversations.", shell.Said);
+        Assert.Contains(shell.Actions(), a => a.Label == Shell.HideAgentOnlyTitle);
+        Assert.DoesNotContain(shell.Actions(), a => a.Label == Shell.ShowAgentOnlyTitle);
+    }
+
+    [Fact]
+    public async Task What_is_left_out_is_said_under_the_list_whole_with_the_key_for_each_kind()
+    {
+        using var driving = Driving.Open();
+        using var directory = Directory();
+        using var shell = await OnConversationsAsync(driving, directory, Conversation("alpha-talk"));
+
+        shell.Conversations.Show(
+            [Conversation("alpha-talk")], null, new ConversationsOmitted(6, 12, 3), keys: ("Show agent-to-agent (Alt+a)", "Show archived (Alt+v)"));
+
+        // Laid out, then made narrower: the words are broken to the pane it is in now, both times.
+        foreach (var across in new[] { 90, 44, 120 })
+        {
+            shell.Layout(new System.Drawing.Size(across, 30));
+
+            var rows = shell.Conversations.List.Source!.ToList().Cast<object>().Select(r => r.ToString()!).ToList();
+            var width = shell.Conversations.List.Viewport.Width;
+
+            Assert.Equal(
+                "18 conversations are not shown: 12 agent-to-agent, 6 archived. 3 have work still open. Show agent-to-agent (Alt+a) Show archived (Alt+v)",
+                System.Text.RegularExpressions.Regex.Replace(string.Join(' ', rows.Skip(2)), " +", " "));
+            Assert.True(width > 0, "the list was not laid out");
+            Assert.All(rows.Skip(1), row => Assert.True(row.Length <= width, $"'{row}' is wider than {width}"));
+            Assert.Equal("alpha-talk", shell.Conversations.Selected?.Id);
+        }
+    }
+
+    [Fact]
+    public async Task A_list_left_out_whole_says_so_in_place_of_nothing_here()
+    {
+        using var driving = Driving.Open();
+        using var directory = Directory();
+        using var shell = await OnConversationsAsync(driving, directory);
+
+        shell.Conversations.Show([], null, new ConversationsOmitted(0, 2, 0), keys: ("Show agent-to-agent (Alt+a)", "Show archived (Alt+v)"));
+
+        var said = string.Join(' ', shell.Conversations.List.Source!.ToList().Cast<object>().Select(r => r.ToString()!.Trim()));
+
+        Assert.Equal(
+            "2 conversations are here, but not shown. They are agent-to-agent: agents talking to each other, without you. Show agent-to-agent (Alt+a)",
+            said);
+        Assert.Null(shell.Conversations.Selected);
+    }
+
+    [Fact]
     public async Task Nothing_is_offered_for_a_conversation_when_there_are_none()
     {
         using var driving = Driving.Open();

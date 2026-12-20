@@ -81,11 +81,8 @@ public sealed class ListingStateTests
         var model = File.ReadAllText(Path.Combine(
             Root(), "src", "Parley.Web", "Pages", "Projects", "Agents.cshtml.cs"));
 
-        Assert.Contains("var omitted = listed.Value?.ArchivedOmitted ?? 0;", model, StringComparison.Ordinal);
-        Assert.Contains(
-            "ConversationsView.Hidden(omitted, ShowArchived, work)",
-            model,
-            StringComparison.Ordinal);
+        Assert.Contains("Omitted = listed.Value?.Omitted ?? ConversationsOmitted.None;", model, StringComparison.Ordinal);
+        Assert.Contains("ConversationsView.Hidden(Omitted, participant)", model, StringComparison.Ordinal);
     }
 
     private static string Root()

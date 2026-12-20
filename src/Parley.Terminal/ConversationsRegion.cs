@@ -48,6 +48,12 @@ internal sealed class ConversationsRegion : FrameView
 
     private List<ConversationSummary> _conversations = [];
 
+    /// <summary>Draws what was last shown again, for a pane whose width has changed; null before anything is shown.</summary>
+    private Action? _again;
+
+    /// <summary>The width the words under the rows were broken to.</summary>
+    private int _width;
+
     internal ConversationsRegion()
     {
         HotKeySpecifier = Plain.NoHotKey;
@@ -56,6 +62,16 @@ internal sealed class ConversationsRegion : FrameView
         SetScheme(Colours.Region(Colours.Conversations));
         Add(_list);
         Lists.Tint(_list, Tint);
+
+        // The words under the rows are broken to the pane, so they are broken again when it is first laid out or resized.
+        // The width alone: this is raised for a scroll too.
+        _list.ViewportChanged += (_, _) =>
+        {
+            if (_list.Viewport.Width != _width)
+            {
+                _again?.Invoke();
+            }
+        };
 
         // The list's own accept rather than a key handler on this region. Enter reaches the
         // focused view first and the list takes it, so a region-level handler never runs. A double click raises the same
@@ -93,40 +109,49 @@ internal sealed class ConversationsRegion : FrameView
     /// <summary>Draws a project's conversations.</summary>
     /// <param name="conversations">What the broker said, or null when it could not be asked.</param>
     /// <param name="problem">Why the broker could not be asked, or null when it could.</param>
-    /// <param name="archivedOmitted">How many archived conversations were left out.</param>
-    /// <param name="showingArchived">Whether the archived ones were asked for.</param>
+    /// <param name="omitted">What the broker left out, or null for nothing.</param>
     /// <param name="only">The agent the list is filtered to, or null when it is not filtered.</param>
-    /// <param name="archivedWork">What is known of the work open in the archived ones; null when it could not be read.</param>
+    /// <param name="keys">What shows each kind left out, with its key: those between agents, then the archived.</param>
     internal void Show(
         IReadOnlyList<ConversationSummary>? conversations,
         string? problem,
-        int archivedOmitted = 0,
-        bool showingArchived = false,
+        ConversationsOmitted? omitted = null,
         AgentName? only = null,
-        ArchivedWork? archivedWork = null)
+        (string AgentOnly, string Archived) keys = default)
     {
+        _width = _list.Viewport.Width;
+        _again = () => Show(conversations, problem, omitted, only, keys);
+
         var keep = Selected?.Id;
 
         // A local until it goes in with the rows: the colour of a row is read from this list while
         // the list is drawn, so the two must never be a draw apart.
         var summaries = problem is null ? [.. conversations ?? []] : new List<ConversationSummary>();
 
-        // **Said whenever anything is hidden, and that is what makes the archived state safe.**
-        // Archiving does not stop a conversation receiving messages, and a message does not
-        // un-archive it, so without this line a busy conversation somebody filed away last month is
-        // invisible with nothing saying so.
-        var hidden = ConversationsView.Hidden(archivedOmitted, showingArchived, archivedWork);
+        // **Said whenever anything is hidden, and that is what makes hiding safe.**
+        // Leaving a conversation out does not stop it receiving messages, so without this line a busy
+        // one is invisible with nothing saying so.
+        var left = omitted ?? ConversationsOmitted.None;
+        var hidden = summaries.Count == 0 ? [] : new[] { ConversationsView.Hidden(left, only) };
+        var instead = ConversationsView.AllHidden(left, only);
 
         var lines = problem is not null
             ? [Safe.Text(problem)]
             : summaries.Count == 0
-                ? archivedOmitted > 0 ? new List<string> { ConversationsView.AllArchived } : [.. Nothing]
+                ? instead.Count > 0 ? instead.SelectMany((line, i) => Fitted(i == 0 ? line + "." : line)).ToList() : [.. Nothing]
                 : [.. summaries.Select(Line)];
 
-        if (hidden.Length > 0 && problem is null)
+        if (left.Total > 0 && problem is null)
         {
-            lines.Add(string.Empty);
-            lines.Add(hidden);
+            if (hidden.Length > 0)
+            {
+                lines.Add(string.Empty);
+                lines.AddRange(hidden.SelectMany(Fitted));
+            }
+
+            var show = new[] { left.AgentOnly > 0 ? keys.AgentOnly : null, left.Archived > 0 ? keys.Archived : null };
+
+            lines.AddRange(Fitted(string.Join("   ", show.Where(key => key is { Length: > 0 }))));
         }
 
         // **A filter is said on screen whenever one is on** (FR-020), for the reason the archived line above is: rows left
@@ -148,6 +173,12 @@ internal sealed class ConversationsRegion : FrameView
             at >= 0 ? at : summaries.Count > 0 ? 0 : null,
             also: () => _conversations = summaries);
     }
+
+    /// <summary>A line broken at words to the width this list has now, because a list row does not wrap.</summary>
+    /// <param name="line">The line.</param>
+    /// <returns>Its rows; none for an empty line.</returns>
+    private IEnumerable<string> Fitted(string line) =>
+        line.Length == 0 ? [] : RunnerHelpView.Wrapped([line], _width);
 
     /// <summary>What colour a row earns from where its exchanges stand.</summary>
     /// <param name="row">Which row.</param>

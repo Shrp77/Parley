@@ -7,7 +7,7 @@ before changing protocol behaviour; open questions are in its §17. Design histo
 
 ## State
 
-- Version 0.73.0, protocol 0.29, schema 14. Nothing has been released, but **live stores hold work in flight and are kept**:
+- Version 0.74.0, protocol 0.30, schema 14. Nothing has been released, but **live stores hold work in flight and are kept**:
   schema 1 is fixed (`SchemaOneIsFrozenTests`), and every schema change is a new migration that upgrades a store in place and
   keeps its rows. The wire, enums and protocol still change freely. Install a new build with `install.ps1 -Force -Hidden`,
   never `-Reset`. `-Force` ends the broker and every `parley-mcp`, so other open sessions lose their Parley tools.
@@ -15,7 +15,7 @@ before changing protocol behaviour; open questions are in its §17. Design histo
   implementing it. UI work starts with high-fidelity mockups the owner approves.
 
 <!-- SPECKIT START -->
-Current plan: `specs/067-moved-folder/plan.md`
+Current plan: `specs/068-hide-agent-only/plan.md`
 <!-- SPECKIT END -->
 
 ## Read before you change

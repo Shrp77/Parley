@@ -493,6 +493,7 @@ public sealed class RoadmapBroker : HttpMessageHandler
                 "/parley.v1.Operators/DescribeWaiting" => new Wire.WaitingReply { Edges = { Edges } },
                 "/parley.v1.Operators/ListConversations" => Listed(Wire.ListConversationsRequest.Parser.ParseFrom(payload)),
                 "/parley.v1.Operators/Export" => Export(Wire.ExportRequest.Parser.ParseFrom(payload).ConversationId),
+                "/parley.v1.Operators/Archive" => new Wire.DidItReply { Changed = true },
                 "/parley.v1.Operators/Implements" => new Wire.ImplementsReply { ProtocolVersion = Parley.Core.ProtocolVersion.Current },
                 "/parley.v1.Operators/SpinOff" => Spun(Wire.SpinOffRequest.Parser.ParseFrom(payload)),
                 "/parley.v1.Operators/AbandonSpinOff" => Taken(Wire.SpinOffRequest.Parser.ParseFrom(payload)),
@@ -822,16 +823,31 @@ public sealed class RoadmapBroker : HttpMessageHandler
     /// <returns>The conversations, and a token when more follow.</returns>
     private Wire.ListConversationsReply Listed(Wire.ListConversationsRequest request)
     {
-        var listed = Conversations.Where(c => !OmitsArchived || request.IncludeArchived || !c.Archived).ToList();
-        var omitted = OmitsArchived && !request.IncludeArchived ? Conversations.Count(c => c.Archived) : 0;
+        // Narrowed to a participant for the Conversations list alone: the Inbox's fixtures name nobody in their conversations.
+        var matched = Conversations
+            .Where(c => !request.OmitAgentOnly || request.Participant.Length == 0 || c.Participants.Contains(request.Participant)).ToList();
+        bool Filed(Wire.ConversationSummary c) => OmitsArchived && !request.IncludeArchived && c.Archived;
+        bool AgentsOwn(Wire.ConversationSummary c) => request.OmitAgentOnly && c.Participants.Count > 0
+            && !c.Participants.Any(p => p.StartsWith("human-user@", StringComparison.Ordinal));
+
+        var listed = matched.Where(c => !Filed(c) && !AgentsOwn(c)).ToList();
+        var reply = new Wire.ListConversationsReply
+        {
+            ArchivedOmitted = matched.Count(Filed),
+            AgentOnlyOmitted = matched.Count(c => AgentsOwn(c) && !Filed(c)),
+            OpenOmitted = matched.Count(c => (Filed(c) || AgentsOwn(c)) && c.HasOpenExchange),
+        };
 
         if (ConversationPageSize <= 0)
         {
-            return new Wire.ListConversationsReply { Conversations = { listed }, ArchivedOmitted = omitted };
+            reply.Conversations.AddRange(listed);
+
+            return reply;
         }
 
         var from = int.TryParse(request.PageToken, NumberStyles.None, CultureInfo.InvariantCulture, out var at) ? at : 0;
-        var reply = new Wire.ListConversationsReply { Conversations = { listed.Skip(from).Take(ConversationPageSize) }, ArchivedOmitted = omitted };
+
+        reply.Conversations.AddRange(listed.Skip(from).Take(ConversationPageSize));
 
         if (from + ConversationPageSize < listed.Count)
         {

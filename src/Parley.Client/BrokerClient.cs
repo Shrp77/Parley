@@ -122,6 +122,7 @@ public sealed class BrokerClient(Wire.Operators.OperatorsClient operators) : IPa
         DateTimeOffset? untilUtc = null,
         string? pageToken = null,
         bool includeArchived = false,
+        bool omitAgentOnly = false,
         CancellationToken cancellationToken = default)
     {
         var request = new Wire.ListConversationsRequest
@@ -130,7 +131,8 @@ public sealed class BrokerClient(Wire.Operators.OperatorsClient operators) : IPa
             SinceUtc = Render(sinceUtc),
             UntilUtc = Render(untilUtc),
             PageToken = pageToken ?? string.Empty,
-            IncludeArchived = includeArchived
+            IncludeArchived = includeArchived,
+            OmitAgentOnly = omitAgentOnly
         };
 
         var reply = await _operators.ListConversationsAsync(request, cancellationToken: cancellationToken);
@@ -151,7 +153,7 @@ public sealed class BrokerClient(Wire.Operators.OperatorsClient operators) : IPa
         return new ConversationPage(
             [.. conversations],
             string.IsNullOrEmpty(reply.NextPageToken) ? null : reply.NextPageToken,
-            reply.ArchivedOmitted);
+            new ConversationsOmitted(reply.ArchivedOmitted, reply.AgentOnlyOmitted, reply.OpenOmitted));
     }
 
     /// <inheritdoc/>

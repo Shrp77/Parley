@@ -1,0 +1,266 @@
+// Feature 068 against its approved mockups (exchange #312).
+{
+  "theme": "light",
+  "scale": 1,
+  "maximumBytes": 0,
+  "shots": [
+    {
+      "file": "list-desktop-light.png",
+      "width": 1440,
+      "height": 900,
+      "theme": "light",
+      "path": "/Projects/Agents?project={project}",
+      "shows": "The list as it opens.",
+      "actions": [
+        {
+          "pause": 900
+        }
+      ]
+    },
+    {
+      "file": "shown-desktop-light.png",
+      "width": 1440,
+      "height": 900,
+      "theme": "light",
+      "path": "/Projects/Agents?project={project}&showAgentOnly=true",
+      "shows": "Those between agents shown.",
+      "actions": [
+        {
+          "pause": 900
+        }
+      ]
+    },
+    {
+      "file": "list-desktop-dark.png",
+      "width": 1440,
+      "height": 900,
+      "theme": "dark",
+      "path": "/Projects/Agents?project={project}",
+      "shows": "The list as it opens.",
+      "actions": [
+        {
+          "pause": 900
+        }
+      ]
+    },
+    {
+      "file": "shown-desktop-dark.png",
+      "width": 1440,
+      "height": 900,
+      "theme": "dark",
+      "path": "/Projects/Agents?project={project}&showAgentOnly=true",
+      "shows": "Those between agents shown.",
+      "actions": [
+        {
+          "pause": 900
+        }
+      ]
+    },
+    {
+      "file": "filter-desktop.png",
+      "width": 1440,
+      "height": 900,
+      "path": "/Projects/Agents?project={project}",
+      "shows": "The filter, opened.",
+      "actions": [
+        {
+          "pause": 600
+        },
+        {
+          "click": ".filters-fold > summary"
+        },
+        {
+          "pause": 400
+        }
+      ]
+    },
+    {
+      "file": "all-hidden-desktop.png",
+      "width": 1440,
+      "height": 900,
+      "path": "/Projects/Agents?project={project}&participant={agent:inventory}",
+      "shows": "Everything left out, for one agent.",
+      "actions": [
+        {
+          "pause": 900
+        }
+      ]
+    },
+    {
+      "file": "list-tablet-light.png",
+      "width": 800,
+      "height": 1280,
+      "theme": "light",
+      "path": "/Projects/Agents?project={project}",
+      "shows": "The list as it opens.",
+      "actions": [
+        {
+          "pause": 900
+        }
+      ]
+    },
+    {
+      "file": "shown-tablet-light.png",
+      "width": 800,
+      "height": 1280,
+      "theme": "light",
+      "path": "/Projects/Agents?project={project}&showAgentOnly=true",
+      "shows": "Those between agents shown.",
+      "actions": [
+        {
+          "pause": 900
+        }
+      ]
+    },
+    {
+      "file": "list-tablet-dark.png",
+      "width": 800,
+      "height": 1280,
+      "theme": "dark",
+      "path": "/Projects/Agents?project={project}",
+      "shows": "The list as it opens.",
+      "actions": [
+        {
+          "pause": 900
+        }
+      ]
+    },
+    {
+      "file": "shown-tablet-dark.png",
+      "width": 800,
+      "height": 1280,
+      "theme": "dark",
+      "path": "/Projects/Agents?project={project}&showAgentOnly=true",
+      "shows": "Those between agents shown.",
+      "actions": [
+        {
+          "pause": 900
+        }
+      ]
+    },
+    {
+      "file": "filter-tablet.png",
+      "width": 800,
+      "height": 1280,
+      "path": "/Projects/Agents?project={project}",
+      "shows": "The filter, opened.",
+      "actions": [
+        {
+          "pause": 600
+        },
+        {
+          "click": ".filters-fold > summary"
+        },
+        {
+          "pause": 400
+        }
+      ]
+    },
+    {
+      "file": "all-hidden-tablet.png",
+      "width": 800,
+      "height": 1280,
+      "path": "/Projects/Agents?project={project}&participant={agent:inventory}",
+      "shows": "Everything left out, for one agent.",
+      "actions": [
+        {
+          "pause": 900
+        }
+      ]
+    },
+    {
+      "file": "list-phone-light.png",
+      "width": 412,
+      "height": 915,
+      "theme": "light",
+      "path": "/Projects/Agents?project={project}",
+      "shows": "The list as it opens.",
+      "actions": [
+        {
+          "pause": 900
+        }
+      ]
+    },
+    {
+      "file": "shown-phone-light.png",
+      "width": 412,
+      "height": 915,
+      "theme": "light",
+      "path": "/Projects/Agents?project={project}&showAgentOnly=true",
+      "shows": "Those between agents shown.",
+      "actions": [
+        {
+          "pause": 900
+        }
+      ]
+    },
+    {
+      "file": "list-phone-dark.png",
+      "width": 412,
+      "height": 915,
+      "theme": "dark",
+      "path": "/Projects/Agents?project={project}",
+      "shows": "The list as it opens.",
+      "actions": [
+        {
+          "pause": 900
+        }
+      ]
+    },
+    {
+      "file": "shown-phone-dark.png",
+      "width": 412,
+      "height": 915,
+      "theme": "dark",
+      "path": "/Projects/Agents?project={project}&showAgentOnly=true",
+      "shows": "Those between agents shown.",
+      "actions": [
+        {
+          "pause": 900
+        }
+      ]
+    },
+    {
+      "file": "filter-phone.png",
+      "width": 412,
+      "height": 915,
+      "path": "/Projects/Agents?project={project}",
+      "shows": "The filter, opened.",
+      "actions": [
+        {
+          "pause": 600
+        },
+        {
+          "click": ".filters-fold > summary"
+        },
+        {
+          "pause": 400
+        }
+      ]
+    },
+    {
+      "file": "all-hidden-phone.png",
+      "width": 412,
+      "height": 915,
+      "path": "/Projects/Agents?project={project}&participant={agent:inventory}",
+      "shows": "Everything left out, for one agent.",
+      "actions": [
+        {
+          "pause": 900
+        }
+      ]
+    },
+    {
+      "file": "archived-all.png",
+      "width": 1440,
+      "height": 900,
+      "path": "/Projects/Agents?project={project}&did=archived&filed=3&filedAgentOnly=2",
+      "shows": "After Archive all closed.",
+      "actions": [
+        {
+          "pause": 900
+        }
+      ]
+    }
+  ]
+}

@@ -210,7 +210,7 @@ public sealed class ConversationListingMatchesTheGroupedQueryTests : IDisposable
                 while (true)
                 {
                     var page = await repository.ListAsync(
-                        participant is null ? null : AgentName.Create(participant), since, until, limit, before, beforeId, archived,
+                        participant is null ? null : AgentName.Create(participant), since, until, limit, before, beforeId, archived, cancellationToken:
                         TestContext.Current.CancellationToken);
 
                     if (page.Count == 0)
@@ -229,8 +229,8 @@ public sealed class ConversationListingMatchesTheGroupedQueryTests : IDisposable
 
                 var expectedArchived = _connection.ExecuteScalar<int>(
                     ReferenceArchived, new { Participant = participant, Since = Format(since), Until = Format(until) });
-                var actualArchived = await repository.CountArchivedAsync(
-                    participant is null ? null : AgentName.Create(participant), since, until, TestContext.Current.CancellationToken);
+                var actualArchived = (await repository.CountOmittedAsync(
+                    participant is null ? null : AgentName.Create(participant), since, until, cancellationToken: TestContext.Current.CancellationToken)).Archived;
 
                 Assert.Equal(expectedArchived, actualArchived);
                 compared += expected.Count;
