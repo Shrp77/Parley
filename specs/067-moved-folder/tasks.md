@@ -26,5 +26,5 @@
 ## Phase 6
 
 - [x] T015 SPEC.md §9.2, §10.2, §11.6, §14; `docs/operating.md`; the operator skill; version 0.73.0
-- [ ] T016 Review gate, CI, pull request
-- [ ] T017 Tell the website's agent what changed for its FAQ entry
+- [x] T016 Review gate, CI, pull request
+- [x] T017 Tell the website's agent what changed for its FAQ entry
