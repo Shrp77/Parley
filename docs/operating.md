@@ -708,7 +708,7 @@ is working in a folder, Windows won't let you move it, and a Mac or Linux lets y
 
 1. Open the agent's page in the web console and choose **Move this repository**. In the terminal, press Enter on the agent's row and choose
    the same. Parley says what will happen. Nothing starts until you choose **Start the move**.
-2. Wait until Parley says **It is safe to move the folder now**. The agent finishes its turn first, so this can take a while. You can close the page: once it
+2. Wait until Parley says **It is safe to move the folder now**. The agent finishes its turn first, so this can take a while. If it is stuck in a turn that never ends, run `parley agents stop <agent>`, which ends the turn. You can close the page: once it
    is safe, every page says so, and so does the line above the agents in the terminal. If you have the repository open in a session of your own, Parley asks you to close that one, because it won't.
    If the agent is also in a project on another computer's Parley, freeze it there first: this computer can't stop work that comes from there.
    `parley agents` names such a project.
