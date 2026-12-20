@@ -74,7 +74,10 @@ public sealed class BrokerClient(Wire.Operators.OperatorsClient operators) : IPa
             row.Unsupervised,
             Read(row.FrozenUtc),
             row.KeepFrozen,
-            Move(row.Move)))];
+            Move(row.Move))
+        {
+            NotStartedHere = row.NotStartedHere,
+        })];
     }
 
     /// <summary>Reads a move off a registry row.</summary>

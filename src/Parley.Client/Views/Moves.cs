@@ -98,6 +98,8 @@ public static class Moves
             : agent.Turns?.Setup is { Kind: SetupProblemKind.FolderMissing } ? $"{role}’s folder has moved already. Run `{Command}` in the folder where it is now."
             : agent.Presence == AgentPresence.Stranded
                 ? $"{machine} is not connected to Parley, so Parley can’t say when the folder is safe to move. Run `parley up` there first."
+            : agent.NotStartedHere
+                ? $"{machine} does not start {role} for this project. Start the move in a project it works in. If it has left this one for good, retire it here."
             : null;
     }
 

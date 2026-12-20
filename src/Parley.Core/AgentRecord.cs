@@ -120,6 +120,12 @@ public sealed record AgentRecord(
     /// <remarks>Derived from <see cref="FrozenUtc"/>, which is the one fact; a flag beside it would be a second one to disagree.</remarks>
     public bool Frozen => FrozenUtc is not null;
 
+    /// <summary>
+    /// Gets whether its machine's node is joined and does not start it for this project, with no session of it attached, so that work here
+    /// starts nothing (SPEC.md §14): it has left the project on its machine. False says nothing. On the operator's registry only.
+    /// </summary>
+    public bool NotStartedHere { get; init; }
+
     /// <summary>Whether its process is in a turn with no session attached, so it can be stopped though it reads as not running.</summary>
     /// <remarks>
     /// It was started without Parley's tools (SPEC.md §11.6), its session has been refused or lost, or it has only just been

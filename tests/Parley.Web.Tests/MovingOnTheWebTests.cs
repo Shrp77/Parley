@@ -79,6 +79,34 @@ public sealed partial class MovingOnTheWebTests
     }
 
     [Fact]
+    public async Task A_project_the_agent_has_left_on_its_machine_is_not_asked_and_does_not_keep_the_folder_from_being_safe()
+    {
+        using var console = new TwoProjects();
+        var left = Billing();
+        left.NotStartedHere = true;
+        Both(console, Billing(), left);
+        using var client = console.CreateClient();
+
+        Assert.DoesNotContain("warehouse", Regex.Match(
+            await GetAsync(client, "/Projects/Move?project=shop&agent=billing@devbox"), "Nothing starts it in[^.]*").Value, StringComparison.Ordinal);
+
+        using var answer = await PressAsync(client, "/Projects/Move?project=shop&agent=billing@devbox", "start");
+        Assert.True(answer.IsSuccessStatusCode);
+        Assert.Single(console.Shop.RepositoryMoves);
+        Assert.Empty(console.Warehouse.RepositoryMoves);
+
+        Both(console, Billing(Wire.MoveStep.Safe), left);
+        await console.ReadAgainAsync(Ct);
+        Assert.Contains(Safe, await GetAsync(client, Steps), StringComparison.Ordinal);
+
+        // Where it has gone from, there is nothing to move, and the page says what to do instead.
+        Both(console, Billing(), left);
+        await console.ReadAgainAsync(Ct);
+        Assert.DoesNotContain("/Projects/Move?", await GetAsync(client, "/Projects/Agent?project=warehouse&agent=billing@devbox"), StringComparison.Ordinal);
+        Assert.Contains("retire it here", await GetAsync(client, "/Projects/Move?project=warehouse&agent=billing@devbox"), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task One_project_that_refuses_is_named_and_the_folder_is_not_said_to_be_safe()
     {
         using var console = new TwoProjects();

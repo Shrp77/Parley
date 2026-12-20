@@ -24,6 +24,9 @@ public sealed record ServedIn(string Project, AgentName Agent)
 
     /// <summary>Gets whether the person has frozen it there, apart from a move that did.</summary>
     public bool Frozen { get; init; }
+
+    /// <summary>Gets whether its machine does not start it there (<see cref="AgentRecord.NotStartedHere"/>), so a move has nothing to stop there.</summary>
+    public bool NotStartedHere { get; init; }
 }
 
 /// <summary>What freezing or unfreezing one agent did across every project that serves it.</summary>
@@ -173,6 +176,7 @@ public static class AgentFreezing
                 {
                     Moving = match.Move is not null,
                     Frozen = match.Move?.StaysFrozen ?? match.Frozen,
+                    NotStartedHere = match.NotStartedHere,
                 });
             }
         }
@@ -425,8 +429,9 @@ public static class AgentFreezing
             }
 
             // Never unfrozen by an act on everybody: that would end its move. It is still frozen in each project the move has not
-            // reached, whichever the person acts in, since one who freezes everything may be about to stop the broker.
-            if (moving.Contains(row.Name) && (!freeze || NotMoving(served.Serving).Count == 0))
+            // reached, whichever the person acts in, since one who freezes everything may be about to stop the broker. One that can't
+            // be read may be such a project, so it is named.
+            if (moving.Contains(row.Name) && (!freeze || (NotMoving(served.Serving).Count == 0 && served.Unreachable.Count == 0)))
             {
                 continue;
             }

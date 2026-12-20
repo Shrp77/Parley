@@ -515,7 +515,7 @@ internal sealed class BrokerCommand(
         await output.WriteLineAsync(
             frozen.Count == 0
                 ? "No agent needed freezing."
-                : $"Frozen, so that no new work starts them: {string.Join(", ", frozen.Select(f => f.Agent.Value))}.")
+                : $"Frozen, so that no new work starts them: {string.Join(", ", frozen.Select(f => f.Agent.Value).Distinct(StringComparer.Ordinal))}.")
             .ConfigureAwait(false);
 
         return null;

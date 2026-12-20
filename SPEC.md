@@ -1899,6 +1899,7 @@ CREATE TABLE agents (
   frozen_utc        TEXT    CHECK (frozen_utc IS NULL OR unixepoch(frozen_utc) IS NOT NULL),
   -- The run of the broker the person froze it under, or that a move of its repository ended under when they had frozen it before (§14): a number the broker gives itself at every start, so a later start,
   -- which a logon, a reboot, an install or a crash brings, lets the freeze lapse unless `keep_frozen`.
+  -- NULL beside a `frozen_utc` once a move that made the freeze has ended and the start it owes has not been asked for: no freeze.
   frozen_run      TEXT    CHECK (frozen_run IS NULL OR (frozen_utc IS NOT NULL AND length(frozen_run) = 36)),
   -- The person's choice that this freeze outlasts a start of the broker; cleared with the freeze.
   keep_frozen     INTEGER NOT NULL DEFAULT 0 CHECK (keep_frozen IN (0, 1) AND (keep_frozen = 0 OR frozen_utc IS NOT NULL)),
@@ -4635,7 +4636,7 @@ agent it reads the agent's folder as the adapter would, by the same rule:
   asked again at its next join to start that agent, if it owes work: the setup may have been put right with no broker to hear it.
 - **Every project whose node starts the checkout is told**, numbered as background work is, so a late report changes nothing. The
   report carries the repository's identifier, so an agent renamed on its machine and not attached since is found by the name the
-  broker still holds (§4.1.1), and the name its machine has for it now, which the command the person copies uses. The broker holds it in memory with the node that said it, gives it on the registry row with when it first heard it, and never while a session of
+  broker still holds (§4.1.1), and the name its machine has for it now, which the command the person copies uses. The broker holds it in memory with the node that said it, gives it on the registry row with when it first heard it (since when a folder is missing, it stores: §14), and never while a session of
   the agent is attached. The row says apart from that when the node has read the checkout since it joined and found it right, and a
   surface says a setup was put right on that alone: a node that has only just joined has read nothing. A purge clears it, and a kind the broker does not know is ignored.
 - **Each surface says the reason where the person looks**, in the words and places a runner's is said: a banner a machine and
@@ -5217,13 +5218,17 @@ a freeze with a purpose. Parley never moves, copies or deletes the folder itself
   had taken every start asked of it before the move, with no session attached and the freeze in force. Silence is never safe. A start or a move whose node
   has left says *not connected*, never *safe*.
 - **One agent's move is made in every project that lists it**, as its freeze is, and a surface says *safe* only when every one of them does. One it cannot
-  reach keeps it from being said.
+  reach keeps it from being said. One where the agent's machine is connected and does not start it (`RegistryRow.not_started_here`) is left out,
+  since nothing there can start it: the agent left that project on its machine, and its row stays until the person retires it. A move that stands
+  there ends when its node joins without the agent, and lifts its freeze as any end does.
 - **It ends by itself.** Each node says which folder its machine's Agents registry names for each agent, and whether it has a process of it
   (`Nodes.ReportPlaces`): when it joins, when either changes, when it first finds the folder there, and when asked. For a few seconds after a node
   joins, while sessions are still connecting again, a move says that it waits for the agent to stop. What a node read of a checkout is filed by its identifier
   (§4.1.1), and never under a name that another checkout holds here, so a second one that takes the name on that machine ends nobody's move. A node says whether case is part of
   a path on its machine: where it is not, the same folder typed in another case has not moved, and neither has one whose name changed only in case. Once that folder is another than the move left, the move is over in
-  that project: the freeze it made is lifted, and the agent is asked to start if anything waits for it. No surface has to be open.
+  that project: the freeze it made is lifted, and the agent is asked to start if anything waits for it. That start waits the same few seconds after a node
+  joins, since a session open in the new folder may be connecting again, and is still owed when the machine is away or the broker starts
+  again first. No surface has to be open.
 - **The person may cancel it at any step** (`cancel_move`), which lifts the freeze the same way. An `unfreeze` cancels it too. A retirement and a purge end it, and a rename carries it
   to the new name. It never times out.
 - **A freeze the person had made before stays when the move ends.** `registry()` says so while the move stands (`AgentMove.stays_frozen`), and no

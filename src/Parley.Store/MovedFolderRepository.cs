@@ -85,14 +85,20 @@ public sealed class MovedFolderRepository(SqliteConnection connection)
         return froze is null ? null : new StoredMove(agent, nowUtc, from, StaysFrozen: froze == 0);
     }
 
-    /// <summary>Ends a move, finished or cancelled, and lifts the freeze it made.</summary>
+    /// <summary>Ends a move, finished or cancelled, and lets the freeze it made lapse.</summary>
     /// <param name="agent">The agent.</param>
     /// <param name="run">The run of the broker.</param>
     /// <param name="cancellationToken">Cancels the write.</param>
-    /// <returns>Whether one stood, and whether the agent is frozen now.</returns>
+    /// <returns>Whether one stood, and whether the person's own freeze of the agent stands now.</returns>
     /// <remarks>
+    /// <para>
+    /// The move's freeze is left as a lapse, under no run, which is no freeze: the store keeps it until the start it owes has been asked for
+    /// (<see cref="AgentRepository.ClearLapseAsync"/>), so a broker that stops in between still owes it.
+    /// </para>
+    /// <para>
     /// A freeze the person had made before stays, through a start of the broker in between too: they were told that it does. One they had
     /// not asked to keep is put under this run, so the broker's next start lifts it, as it would have (<see cref="AgentRepository.LapsedAsync"/>).
+    /// </para>
     /// </remarks>
     public async Task<(bool Ended, bool Frozen)> EndAsync(
         AgentName agent, string run, CancellationToken cancellationToken = default)
@@ -102,9 +108,8 @@ public sealed class MovedFolderRepository(SqliteConnection connection)
                 "UPDATE agents SET "
                 + "frozen_run = CASE WHEN moving_froze = 1 THEN NULL ELSE @Run END, "
                 + "keep_frozen = CASE WHEN moving_froze = 1 THEN 0 ELSE keep_frozen END, "
-                + "frozen_utc = CASE WHEN moving_froze = 1 THEN NULL ELSE frozen_utc END, "
                 + "moving_utc = NULL, moving_from = NULL, moving_froze = NULL "
-                + "WHERE name = @Name AND moving_utc IS NOT NULL RETURNING frozen_utc IS NOT NULL;",
+                + "WHERE name = @Name AND moving_utc IS NOT NULL RETURNING frozen_run IS NOT NULL;",
                 new { Run = run, Name = agent.Value },
                 cancellationToken: cancellationToken)).ConfigureAwait(false);
 

@@ -32,7 +32,7 @@ public enum MoveWait
 
 /// <summary>One person's move of one repository, over every project that lists its agent (SPEC.md §14).</summary>
 /// <param name="Name">The agent's name, as the first project that lists it has it.</param>
-/// <param name="Projects">Every project that was read and lists it, in name order, each with its name there.</param>
+/// <param name="Projects">Every project that was read and lists it, in name order, each with its name there; none where its machine does not start it.</param>
 /// <param name="Started">When the person started it, the earliest across the projects.</param>
 /// <param name="From">The folder it is leaving, on one neutralised line.</param>
 /// <param name="Wait">What it waits for.</param>
@@ -87,10 +87,19 @@ public sealed record RepositoryMove(
                     .Where(WorkNow.Counts)
                     .Select(agent => (p.Project, Agent: agent, Owes: WorkNow.Owes(p.Waiting, agent.Name))))
                 .GroupBy(row => WorkNow.Key(row.Agent), StringComparer.Ordinal)
+                .Select(rows => WhereStarted([.. rows]))
                 .Where(rows => rows.Any(row => row.Agent.Move is not null))
                 .Select(rows => Of([.. rows.OrderBy(row => row.Project, StringComparer.Ordinal)], unread))
                 .OrderBy(move => move.Name.Value, StringComparer.Ordinal),
         ];
+    }
+
+    // Without each project whose node is joined and does not start the agent: work there starts nothing, so it holds no folder.
+    private static List<(string Project, AgentRecord Agent, int Owes)> WhereStarted(List<(string Project, AgentRecord Agent, int Owes)> rows)
+    {
+        var started = rows.Where(row => !row.Agent.NotStartedHere).ToList();
+
+        return started.Exists(row => row.Agent.Move is not null) ? started : rows;
     }
 
     private static RepositoryMove Of(List<(string Project, AgentRecord Agent, int Owes)> rows, IReadOnlyList<string> unread)

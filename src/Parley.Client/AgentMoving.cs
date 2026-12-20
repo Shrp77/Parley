@@ -53,7 +53,7 @@ public static class AgentMoving
     /// <returns>What happened in each project.</returns>
     public static Task<RepositoryMoveOutcome> StartMoveAsync(
         BrokerDirectory directory, string project, AgentName agent, CancellationToken cancellationToken = default) =>
-        ActAsync(directory, project, agent, (broker, named, token) => broker.StartMoveAsync(named, token), cancellationToken);
+        ActAsync(directory, project, agent, (broker, named, token) => broker.StartMoveAsync(named, token), cancellationToken, WhereStarted);
 
     /// <summary>Cancels a move: the freeze it made is lifted, and the agent starts if work waits for it.</summary>
     /// <param name="directory">The projects and their brokers.</param>
@@ -77,7 +77,8 @@ public static class AgentMoving
         ArgumentNullException.ThrowIfNull(directory);
         ArgumentNullException.ThrowIfNull(agent);
 
-        var (serving, unreachable) = await AgentFreezing.ServedByAsync(directory, project, agent.Name, cancellationToken).ConfigureAwait(false);
+        var (listing, unreachable) = await AgentFreezing.ServedByAsync(directory, project, agent.Name, cancellationToken).ConfigureAwait(false);
+        var serving = WhereStarted(listing);
         var owes = await Task.WhenAll(serving.Select(async at => directory.Find(at.Project) is not { } settings
             ? 0
             : (await BrokerDirectory.ReadAsync(async () => WorkNow.Owes(
@@ -94,19 +95,24 @@ public static class AgentMoving
         };
     }
 
+    // Without each project whose node does not start it, where there is nothing to stop. When it is every one, each says so itself.
+    private static IReadOnlyList<ServedIn> WhereStarted(IReadOnlyList<ServedIn> serving) =>
+        serving.All(at => at.NotStartedHere) ? serving : [.. serving.Where(at => !at.NotStartedHere)];
+
     private static async Task<RepositoryMoveOutcome> ActAsync(
         BrokerDirectory directory,
         string project,
         AgentName agent,
         Func<BrokerClient, AgentName, CancellationToken, Task<bool>> act,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        Func<IReadOnlyList<ServedIn>, IReadOnlyList<ServedIn>>? among = null)
     {
         ArgumentNullException.ThrowIfNull(directory);
 
         var (serving, unreachable) = await AgentFreezing.ServedByAsync(directory, project, agent, cancellationToken).ConfigureAwait(false);
         var done = unreachable.Select(one => new MovedIn(one.Project, false, one.Problem)).ToList();
 
-        foreach (var (name, named) in serving)
+        foreach (var (name, named) in among?.Invoke(serving) ?? serving)
         {
             if (directory.Find(name) is not { } settings)
             {

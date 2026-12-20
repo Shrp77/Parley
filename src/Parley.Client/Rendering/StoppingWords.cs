@@ -50,7 +50,7 @@ public static class StoppingWords
         + "had learned. A process of it that the node here started is left alone. What it owes stays owed, and its "
         + "conversations are untouched. "
         + (frozen
-            ? "It stays frozen, so nothing starts it again until you unfreeze it."
+            ? "It stays frozen, so nothing starts it again until it is unfrozen."
             : "The next work for it starts it again, under the node that is here; to keep it from being started, freeze it, "
               + "or retire it for good.");
 

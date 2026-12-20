@@ -55,9 +55,29 @@ public sealed class MovedFolderTests : IDisposable
         Assert.Equal(new StoredMove(Orders, Then, Folder), Assert.Single(await _folders.AllAsync(Ct)));
 
         Assert.Equal((true, false), await _folders.EndAsync(Orders, NextRun, Ct));
-        Assert.False((await RowAsync()).Frozen);
         Assert.Empty(await _folders.AllAsync(Ct));
         Assert.Equal((false, false), await _folders.EndAsync(Orders, NextRun, Ct));
+
+        // No freeze any more: a lapse, in this run as in the next, until the start it owes has been asked for.
+        Assert.Equal([Orders], await _agents.LapsedAsync(NextRun, Ct));
+        Assert.Equal([Orders], await _agents.LapsedAsync("33333333-3333-3333-3333-333333333333", Ct));
+        Assert.Equal(1, await _agents.ClearLapseAsync(Orders, NextRun, Ct));
+        Assert.False((await RowAsync()).Frozen);
+    }
+
+    [Fact]
+    public async Task A_move_or_a_freeze_made_after_one_that_ended_is_not_taken_for_its_lapse()
+    {
+        _ = await _folders.BeginAsync(Orders, Folder, Then, Run, Ct);
+        _ = await _folders.EndAsync(Orders, Run, Ct);
+
+        Assert.False((await _folders.BeginAsync(Orders, Folder, Then.AddDays(1), Run, Ct))?.StaysFrozen);
+        Assert.Equal(0, await _agents.ClearLapseAsync(Orders, Run, Ct));
+        Assert.Equal((true, false), await _folders.EndAsync(Orders, Run, Ct));
+
+        Assert.Equal(1, await _agents.FreezeAsync(Orders, Then.AddDays(2), Run, cancellationToken: Ct));
+        Assert.Equal(0, await _agents.ClearLapseAsync(Orders, Run, Ct));
+        Assert.Equal(Then.AddDays(2), (await RowAsync()).FrozenUtc);
     }
 
     [Theory]

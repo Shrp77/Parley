@@ -121,6 +121,35 @@ public sealed partial class BrokerRuntime
         };
     }
 
+    /// <summary>Whether an agent's node is joined and does not start it for this project, with no session of it attached.</summary>
+    /// <param name="agent">The agent.</param>
+    /// <returns>False while that can't be told: no node, or one whose sessions may still be connecting again.</returns>
+    /// <remarks>It left the project on its machine (<c>parley enroll --leave</c>), and its row stays until a person retires it.</remarks>
+    public bool NotStartedHere(AgentName agent) =>
+        !PersonSeat.Is(agent)
+        && !Facilitation.Is(agent)
+        && SessionsFor(agent) == 0
+        && _nodes.TryGetValue(agent.Machine, out var node)
+        && !node.Can(agent, IdentityOf(agent))
+        && !MayBeReattaching(node);
+
+    /// <summary>Ends each move of an agent that its machine no longer starts for this project.</summary>
+    /// <remarks>Its node never says again where such an agent is, so nothing else would end it (review, lens 3 run 10 on 2269f9f0).</remarks>
+    private async Task EndMovesLeftBehindAsync(JoinedNode node)
+    {
+        foreach (var agent in _moves.Keys.Where(agent => agent.Machine == node.Machine && !node.Can(agent, IdentityOf(agent))))
+        {
+            try
+            {
+                _ = await EndMoveAsync(agent, "it left this project while its repository was being moved").ConfigureAwait(false);
+            }
+            catch (Exception)
+            {
+                // Asked again at the machine's next join. A join never fails for it.
+            }
+        }
+    }
+
     // Why a frozen agent is not started: the person's freeze, which outlasts a move they start after it, or the move that made one.
     private WakeOutcome Held(AgentName agent) => _moves.TryGetValue(agent, out var move) && !move.StaysFrozen ? WakeOutcome.BeingMoved : WakeOutcome.Frozen;
 
@@ -152,9 +181,8 @@ public sealed partial class BrokerRuntime
             return MoveStep.NoNode;
         }
 
-        // **Not safe while a session may only be on its way back** (SPEC.md §11.1): a broker that has just started, or a connection
-        // that dropped, has the node again before the adapters, and a session open in the folder reads as none until then.
-        return _placesAsked.ContainsKey(agent) || !IsFrozen(agent) || Clock.GetElapsedTime(node.Joined) < RestartWakeDelay
+        // **Not safe while a session may only be on its way back**: one open in the folder reads as none until then.
+        return _placesAsked.ContainsKey(agent) || !IsFrozen(agent) || MayBeReattaching(node)
             ? MoveStep.Stopping
             : MoveStep.Safe;
     }
@@ -211,7 +239,14 @@ public sealed partial class BrokerRuntime
     /// <param name="agent">The agent.</param>
     /// <param name="because">Why it is started, for the node's log.</param>
     /// <returns>Whether one stood.</returns>
-    /// <remarks>Not cancelled with the caller, as an unfreeze is not (<see cref="UnfrozenAsync"/>).</remarks>
+    /// <remarks>
+    /// <para>Not cancelled with the caller, as an unfreeze is not (<see cref="UnfrozenAsync"/>).</para>
+    /// <para>
+    /// <b>The start waits as a lapsed freeze's does</b> (<see cref="WakeOnceReattachedAsync"/>): a node says where its agents are as it joins,
+    /// and a session open in the new folder attaches after it, so one asked for at once put two sessions in one checkout (review, lens 1 run 10
+    /// on 2269f9f0). It is owed in the store until it is asked for, through a machine that is away and a start of the broker too.
+    /// </para>
+    /// </remarks>
     internal async Task<bool> EndMoveAsync(AgentName agent, string because)
     {
         var (ended, frozen) = await UseConnectionAsync(
@@ -224,6 +259,7 @@ public sealed partial class BrokerRuntime
                 if (outcome is { Ended: true, Frozen: false })
                 {
                     MarkFrozen(agent, false);
+                    _lapsed[agent.Value] = true;
                 }
 
                 return outcome;
@@ -232,11 +268,25 @@ public sealed partial class BrokerRuntime
 
         if (ended && !frozen)
         {
-            await UnfrozenAsync(agent, because).ConfigureAwait(false);
+            NoteUnfrozenWhileUp(agent);
+
+            if ((!_nodes.TryGetValue(agent.Machine, out var node) || !MayBeReattaching(node)) && _lapsed.TryRemove(agent.Value, out _))
+            {
+                await PayLapseAsync(agent, because).ConfigureAwait(false);
+            }
+
+            // Not asked for yet. With no node the next join asks for it. One that has just joined has had its look already.
+            if (_lapsed.ContainsKey(agent.Value) && _nodes.ContainsKey(agent.Machine))
+            {
+                ScheduleWake(agent.Machine, restart: false);
+            }
         }
 
         return ended;
     }
+
+    // A broker that has just started, or a connection that dropped, has the node again before the adapters (SPEC.md §11.1).
+    private bool MayBeReattaching(JoinedNode node) => Clock.GetElapsedTime(node.Joined) < RestartWakeDelay;
 
     /// <summary>Forgets a move the store no longer has: the agent was unfrozen, or purged.</summary>
     /// <param name="agent">The agent.</param>

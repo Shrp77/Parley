@@ -48,6 +48,20 @@ public sealed class RepositoryMoveTests
     }
 
     [Fact]
+    public void A_project_whose_connected_machine_does_not_start_the_agent_is_no_part_of_the_move()
+    {
+        var left = Agent(null) with { NotStartedHere = true };
+        var move = One([], left, Agent(MoveStep.Safe));
+
+        Assert.Equal(MoveWait.Safe, move.Wait);
+        Assert.Equal(["project1"], move.Projects.Select(at => at.Project));
+        Assert.Contains("for this project", Moves.CannotStart(left), StringComparison.Ordinal);
+
+        // Left out of nothing else: a move that stands nowhere but there is still shown.
+        Assert.Equal(MoveWait.NoNode, One([], Agent(MoveStep.NoNode) with { NotStartedHere = true }).Wait);
+    }
+
+    [Fact]
     public void A_project_that_has_ended_its_part_already_is_not_said_to_have_never_started_it() =>
         Assert.Empty(One([], Agent(MoveStep.Safe), Agent(null, folder: "D:/work/billing")).NotIn);
 

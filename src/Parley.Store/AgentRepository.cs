@@ -1180,7 +1180,7 @@ public sealed class AgentRepository(SqliteConnection connection)
     /// until its machine's node joins. Cleared here, a second start of the broker before that join found nothing lapsed and the
     /// debt was gone (review, lens 1 run A on 6257cf80). The row stays as it is until <see cref="ClearLapseAsync"/>.
     /// </para>
-    /// <para>One under a move that stands has not lapsed yet: it goes when the move ends (<see cref="MovedFolderRepository.EndAsync"/>).</para>
+    /// <para>One under a move that stands has not lapsed yet: what becomes of it is settled when the move ends (<see cref="MovedFolderRepository.EndAsync"/>).</para>
     /// </remarks>
     public async Task<IReadOnlyList<AgentName>> LapsedAsync(
         string currentRun, CancellationToken cancellationToken = default)

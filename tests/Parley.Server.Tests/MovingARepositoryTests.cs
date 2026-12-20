@@ -246,6 +246,151 @@ public sealed class MovingARepositoryTests : IDisposable
         Assert.False((await person.CancelMoveAsync(Billing, cancellationToken: Ct)).Changed);
     }
 
+    [Fact]
+    public async Task An_agent_that_left_the_project_on_its_machine_holds_no_move_there()
+    {
+        // Review, lens 3 run 10 on 2269f9f0: its node never says again where it is, so the move stood for good as "not connected".
+        await using var broker = await LoopbackBroker.StartAsync(Ct);
+        await RegisterAsync(broker);
+
+        await using (var node = await JoinAsync(broker))
+        {
+            await PlaceAsync(node, 1, Old);
+            Assert.False((await RowAsync(broker)).NotStartedHere);
+            _ = await broker.ConnectAsOperator().StartMoveAsync(Billing, cancellationToken: Ct);
+        }
+
+        for (var tries = 0; tries < 100 && (await RowAsync(broker)).Move.Step != Wire.MoveStep.NoNode; tries++)
+        {
+            await Task.Delay(50, Ct);
+        }
+
+        // A machine that is away has not said that it left.
+        Assert.False((await RowAsync(broker)).NotStartedHere);
+
+        await using var without = await JoinedNodeClient.JoinAsync(broker, Here, ["orders"], Ct, reportsTurns: true);
+
+        var row = await RowAsync(broker);
+        Assert.True(row.NotStartedHere);
+        Assert.Null(row.Move);
+        Assert.Empty(row.FrozenUtc);
+
+        var refused = await Assert.ThrowsAsync<RpcException>(
+            async () => await broker.ConnectAsOperator().StartMoveAsync(Billing, cancellationToken: Ct));
+        Assert.Contains("does not start 'billing@m1' for this project", refused.Status.Detail, StringComparison.Ordinal);
+
+        // A session of it there may have the folder open, whoever starts it.
+        await using var session = await AttachedClient.AttachAsync(broker, Agent, cancellationToken: Ct);
+        Assert.False((await RowAsync(broker)).NotStartedHere);
+    }
+
+    private static async Task OweAsync(LoopbackBroker broker)
+    {
+        await using var docs = await AttachedClient.AttachAsync(broker, "docs@m1", cancellationToken: Ct);
+        Assert.True(Assert.Single((await docs.Client.RequestAsync(
+            Requests.Open("docs@m1", Agent, "waits for the move", "c1"), cancellationToken: Ct)).Outcomes).Ok);
+    }
+
+    private static int Starts(JoinedNodeClient node) =>
+        node.Commands.Count(command => command.CommandCase == Wire.NodeCommand.CommandOneofCase.Start);
+
+    private static async Task StartedOnceAsync(JoinedNodeClient node)
+    {
+        for (var tries = 0; tries < 100 && Starts(node) == 0; tries++)
+        {
+            await Task.Delay(50, Ct);
+        }
+
+        Assert.Equal(1, Starts(node));
+    }
+
+    [Theory]
+    [InlineData("a session the person opened there", false)]
+    [InlineData("a process left running", false)]
+    [InlineData("nobody", true)]
+    public async Task One_that_ends_as_the_node_joins_starts_the_agent_only_once_an_open_session_has_had_time_to_come_back(string there, bool starts)
+    {
+        // Review, lens 1 run 10 on 2269f9f0: the start went out at once, and the session attached beside it, two in one checkout.
+        await using (var first = await LoopbackBroker.StartOnAsync(Store, Ct))
+        {
+            await RegisterAsync(first);
+            await using var node = await JoinAsync(first);
+            await PlaceAsync(node, 1, Old);
+            _ = await first.ConnectAsOperator().StartMoveAsync(Billing, cancellationToken: Ct);
+            await OweAsync(first);
+        }
+
+        await using var second = await LoopbackBroker.StartOnAsync(Store, Ct, restartWakeDelay: TimeSpan.FromSeconds(1.5));
+        await using var back = await JoinedNodeClient.JoinAsync(second, Here, ["billing"], Ct, reportsTurns: true, waitForRestartWake: false);
+        await PlaceAsync(back, 1, New, found: true);
+
+        var row = await RowAsync(second);
+        Assert.Null(row.Move);
+        Assert.Empty(row.FrozenUtc);
+        Assert.Equal(0, Starts(back));
+
+        await using var session = there switch
+        {
+            "nobody" => null,
+            "a process left running" => await AttachedClient.AttachAsync(
+                second, Agent, cancellationToken: Ct, launchToken: "from-a-node-that-is-gone", processId: 4242),
+            _ => await AttachedClient.AttachAsync(second, Agent, cancellationToken: Ct),
+        };
+
+        await second.Runtime.RestartWakeOf(Here).WaitAsync(Patience, Ct);
+
+        if (starts)
+        {
+            await StartedOnceAsync(back);
+        }
+        else
+        {
+            await Task.Delay(300, Ct);
+            Assert.Equal(0, Starts(back));
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Cancelled_while_its_machine_is_away_it_starts_the_agent_when_the_machine_is_back(bool brokerStartsAgain)
+    {
+        var broker = await LoopbackBroker.StartOnAsync(Store, Ct);
+
+        try
+        {
+            await RegisterAsync(broker);
+            await using (var node = await JoinAsync(broker))
+            {
+                await PlaceAsync(node, 1, Old);
+                _ = await broker.ConnectAsOperator().StartMoveAsync(Billing, cancellationToken: Ct);
+                await OweAsync(broker);
+            }
+
+            for (var tries = 0; tries < 100 && (await RowAsync(broker)).Move.Step != Wire.MoveStep.NoNode; tries++)
+            {
+                await Task.Delay(50, Ct);
+            }
+
+            Assert.True((await broker.ConnectAsOperator().CancelMoveAsync(Billing, cancellationToken: Ct)).Changed);
+            Assert.Empty((await RowAsync(broker)).FrozenUtc);
+
+            if (brokerStartsAgain)
+            {
+                await broker.DisposeAsync();
+                broker = await LoopbackBroker.StartOnAsync(Store, Ct);
+                Assert.Empty((await RowAsync(broker)).FrozenUtc);
+            }
+
+            await using var back = await JoinAsync(broker);
+            await StartedOnceAsync(back);
+        }
+        finally
+        {
+            await broker.DisposeAsync();
+        }
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]

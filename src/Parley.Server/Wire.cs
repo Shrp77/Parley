@@ -707,6 +707,7 @@ internal static class Conversions
             KeepFrozen = record.KeepFrozen,
             Identity = record.Identity.Known ? record.Identity.ToString() : string.Empty,
             Move = record.Move is { } move ? Out(move) : null,
+            NotStartedHere = record.NotStartedHere,
         };
     }
 

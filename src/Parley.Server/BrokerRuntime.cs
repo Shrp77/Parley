@@ -267,7 +267,7 @@ public sealed partial class BrokerRuntime : IAsyncDisposable
     /// <summary>Cancelled when the broker stops, which ends a restart wake still waiting.</summary>
     private readonly CancellationTokenSource _stopping = new();
 
-    /// <summary>The agents whose freeze lapsed when this broker started, until their machine's node first joins (SPEC.md §14).</summary>
+    /// <summary>The agents whose freeze ended with their start still owed: it lapsed when this broker started, or a move that made it ended (SPEC.md §14).</summary>
     /// <remarks>
     /// <para>
     /// A lapse is an unfreeze nobody was there to act on: no node had joined, so nothing could be started. The first join of the
@@ -1318,6 +1318,8 @@ public sealed partial class BrokerRuntime : IAsyncDisposable
             throw;
         }
 
+        await EndMovesLeftBehindAsync(joined).ConfigureAwait(false);
+
         // **Scheduled, not awaited**: both wakes wait for processes that outlived the broker to attach again, and the join's
         // reply must not wait with them. The agents whose freeze lapsed at this start are taken here, so a second join does
         // not take them twice. Recorded before the join returns, so a test can wait on it.
@@ -1327,10 +1329,7 @@ public sealed partial class BrokerRuntime : IAsyncDisposable
         // which is then the one paid (review, lens 1 run A on fc26cb8a).
         if (restart || LapsedOn(node.Machine).Count > 0 || SetupLeftOn(node.Machine).Count > 0)
         {
-            var machine = node.Machine;
-            var wake = Task.Run(() => WakeOnceReattachedAsync(machine, restart), CancellationToken.None);
-
-            _ = _restartWakes.AddOrUpdate(machine, wake, (_, earlier) => Task.WhenAll(earlier, wake));
+            ScheduleWake(node.Machine, restart);
         }
 
         return joined;
@@ -1368,23 +1367,34 @@ public sealed partial class BrokerRuntime : IAsyncDisposable
 
     /// <summary>Pays what a freeze put off, once a person has cleared it (SPEC.md §14).</summary>
     /// <param name="agent">The agent.</param>
-    /// <param name="because">Why it is asked, as the node's log says it.</param>
     /// <returns>A task that completes when it has been asked, or found to have nothing to do.</returns>
     /// <remarks>
     /// Not cancelled with the caller: the freeze is already cleared in the store, and a person who closes the page in between must
     /// not leave the agent unfrozen with its mail unasked for.
     /// </remarks>
-    internal async Task UnfrozenAsync(AgentName agent, string because = "a person unfroze it and work or mail is waiting for it")
+    internal async Task UnfrozenAsync(AgentName agent)
     {
-        // Still up as a process Parley started, so the freeze's stop has not taken it yet: remembered, and asked again when it goes.
+        NoteUnfrozenWhileUp(agent);
+
+        _ = await WakeIfOwingAsync(agent, CancellationToken.None).ConfigureAwait(false);
+    }
+
+    // Still up as a process Parley started, so the freeze's stop has not taken it yet: remembered, and asked again when it goes.
+    private void NoteUnfrozenWhileUp(AgentName agent)
+    {
         if (_attached.TryGetValue(agent.Value, out var sessions) && sessions.Any(session => session.StartedByParley))
         {
             _unfrozenWhileUp[agent.Value] = true;
         }
-
-        _ = await WakeIfOwingAsync(agent, CancellationToken.None, because).ConfigureAwait(false);
     }
 
+
+    private void ScheduleWake(string machine, bool restart)
+    {
+        var wake = Task.Run(() => WakeOnceReattachedAsync(machine, restart), CancellationToken.None);
+
+        _ = _restartWakes.AddOrUpdate(machine, wake, (_, earlier) => Task.WhenAll(earlier, wake));
+    }
 
     /// <summary>
     /// Waits for processes that outlived the broker to attach again, then wakes the machine's agents that owe work (§14).
@@ -1407,7 +1417,7 @@ public sealed partial class BrokerRuntime : IAsyncDisposable
     /// <para>
     /// <b>A lapsed freeze waits too</b>, whatever the resume policy: the broker lifted it at its start, and woken at the join
     /// it started an agent whose editor session or left process had not attached again yet, two sessions in one checkout
-    /// (review, lens 3 run B on d99806d9).
+    /// (review, lens 3 run B on d99806d9). So does the start that the end of a move owes (<see cref="EndMoveAsync"/>).
     /// </para>
     /// </remarks>
     private async Task WakeOnceReattachedAsync(string machine, bool restart)
@@ -1494,42 +1504,50 @@ public sealed partial class BrokerRuntime : IAsyncDisposable
 
         foreach (var agent in lapsed)
         {
-            try
+            await PayLapseAsync(agent, "its freeze ended while nothing could start it, and work or mail is waiting for it").ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>Asks for the start that a freeze which ended owes, and clears it from the store once it has been asked for (SPEC.md §14).</summary>
+    /// <param name="agent">The agent, already taken out of <see cref="_lapsed"/>.</param>
+    /// <param name="because">Why it is asked, as the node's log says it.</param>
+    /// <returns>A task that completes when it is paid, or put back to be paid later; it never faults.</returns>
+    private async Task PayLapseAsync(AgentName agent, string because)
+    {
+        try
+        {
+            // Nobody to ask after all (the node left as this asked): kept for the next join, never lost (review, lens 1
+            // run 2 on 6fde4ef3).
+            var outcome = await WakeIfOwingAsync(agent, _stopping.Token, because).ConfigureAwait(false);
+
+            if (outcome == WakeOutcome.Unreachable)
             {
-                // Nobody to ask after all (the node left as this asked): kept for the next join, never lost (review, lens 1
-                // run 2 on 6fde4ef3).
-                var outcome = await WakeIfOwingAsync(agent, _stopping.Token, "its freeze lapsed when the broker started, and work or mail is waiting for it")
-                    .ConfigureAwait(false);
-
-                if (outcome == WakeOutcome.Unreachable)
-                {
-                    _lapsed[agent.Value] = true;
-
-                    continue;
-                }
-
-                // **Passed over is not paid** (review, lens 2 run C on 5de89187): nothing was started, and the note the
-                // start now waits on is memory. The store keeps the lapse until the left process's detach asks for it.
-                if (outcome == WakeOutcome.LeftRunning)
-                {
-                    _lapseOnLeft[agent.Value] = true;
-
-                    continue;
-                }
-
-                // **Paid, so the stored freeze goes now and not before** (review, lens 1 run A on 6257cf80): until here a
-                // broker that started again read the same lapse and owed the same turn. Guarded on the lapse itself, so a
-                // person who froze the agent again meanwhile keeps that freeze. Not cancelled: the turn has been asked for.
-                _ = await UseConnectionAsync(
-                    (connection, _, ct) => new AgentRepository(connection).ClearLapseAsync(agent, RunId, ct),
-                    CancellationToken.None).ConfigureAwait(false);
-            }
-            catch (Exception)
-            {
-                // As the restart wake: asked for again at the machine's next join, and the store still holds the lapse for a
-                // broker that starts before it. A turn already asked may be asked again then, which is a turn, never a loss.
                 _lapsed[agent.Value] = true;
+
+                return;
             }
+
+            // **Passed over is not paid** (review, lens 2 run C on 5de89187): nothing was started, and the note the
+            // start now waits on is memory. The store keeps the lapse until the left process's detach asks for it.
+            if (outcome == WakeOutcome.LeftRunning)
+            {
+                _lapseOnLeft[agent.Value] = true;
+
+                return;
+            }
+
+            // **Paid, so the stored freeze goes now and not before** (review, lens 1 run A on 6257cf80): until here a
+            // broker that started again read the same lapse and owed the same turn. Guarded on the lapse itself, so a
+            // person who froze the agent again meanwhile keeps that freeze. Not cancelled: the turn has been asked for.
+            _ = await UseConnectionAsync(
+                (connection, _, ct) => new AgentRepository(connection).ClearLapseAsync(agent, RunId, ct),
+                CancellationToken.None).ConfigureAwait(false);
+        }
+        catch (Exception)
+        {
+            // As the restart wake: asked for again at the machine's next join, and the store still holds the lapse for a
+            // broker that starts before it. A turn already asked may be asked again then, which is a turn, never a loss.
+            _lapsed[agent.Value] = true;
         }
     }
 

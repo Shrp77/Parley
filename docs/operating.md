@@ -727,6 +727,8 @@ before the move, it is still frozen afterwards, until you unfreeze it or the bro
   new one for a copy and refuses it.
 - *A project can't be read*, with or without its name, or *devbox is not connected* means Parley can't tell whether the folder is free, so it does not say that it is. Start that broker,
   or run `parley up` on that machine.
+- If the agent has left one of its projects for good, retire it in that project. A move does not wait for a project that the machine no longer starts it in,
+  but it does wait while that project can't be read or its machine is not connected.
 - Other programs can have the folder open too, such as an editor or a file window. If the computer says the folder is in use, close them.
   A terminal standing in the folder counts too, so run `parley up` from somewhere else.
 

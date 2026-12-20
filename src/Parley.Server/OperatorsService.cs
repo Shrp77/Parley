@@ -553,8 +553,11 @@ public sealed class OperatorsService : Wire.Operators.OperatorsBase
         {
             throw new RpcException(new Status(
                 StatusCode.FailedPrecondition,
-                $"'{agent.Machine}' is not connected, or does not start '{agent.Value}', so Parley can't say when its folder is safe to move. "
-                + "Run `parley up` there first."));
+                _runtime.NotStartedHere(agent)
+                    ? $"'{agent.Machine}' does not start '{agent.Value}' for this project, so nothing here can say when its folder is safe to move. "
+                      + "Start the move in a project it works in. If it has left this one for good, retire it here."
+                    : $"'{agent.Machine}' is not connected, or has not said yet where '{agent.Value}' is, so Parley can't say when its folder is safe "
+                      + "to move. Run `parley up` there first."));
         }
 
         if (_runtime.Setup(agent) is { Kind: SetupProblemKind.FolderMissing })
@@ -847,6 +850,7 @@ public sealed class OperatorsService : Wire.Operators.OperatorsBase
             FrozenUtc = _runtime.IsFrozen(row.Name) ? row.FrozenUtc : null,
             KeepFrozen = _runtime.IsFrozen(row.Name) && row.KeepFrozen,
             Move = _runtime.Move(row.Name),
+            NotStartedHere = _runtime.NotStartedHere(row.Name),
 
             // Where its machine has it now, which is ahead of the store once it was moved and has not attached since. A session
             // that is attached works where it said.

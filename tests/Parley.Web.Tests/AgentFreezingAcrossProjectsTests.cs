@@ -363,6 +363,23 @@ public sealed class AgentFreezingAcrossProjectsTests
     }
 
     [Fact]
+    public async Task Freeze_all_names_a_project_it_could_not_read_for_an_agent_being_moved_everywhere_else()
+    {
+        using var deployment = new Deployment("alpha", "beta");
+        var moving = Row(Inv, frozen: true, identity: First);
+        moving.Move = new Wire.AgentMove { StartedUtc = "2026-12-20T09:14:00.0000000+00:00", From = "C:/src/inv", Step = Wire.MoveStep.Safe };
+        deployment["alpha"].Registry.Add(moving);
+        deployment["beta"].FailsOn = "DescribeRegistry";
+
+        var all = await AgentFreezing.AllAsync(deployment.Directory, "alpha", freeze: true, cancellationToken: Ct);
+
+        var lost = Assert.Single(Assert.Single(all.Agents).Projects);
+        Assert.Equal("beta", lost.Project);
+        Assert.NotNull(lost.Problem);
+        Assert.Empty(deployment["alpha"].Frozen);
+    }
+
+    [Fact]
     public async Task Unfreeze_all_in_one_project_leaves_a_freeze_on_another_projects_agent_of_the_same_name()
     {
         using var deployment = new Deployment("alpha", "beta");
