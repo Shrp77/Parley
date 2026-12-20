@@ -236,6 +236,10 @@ public sealed class ConversationActionsTests
         Assert.Contains(seated.Shell.Conversations.Conversations, c => c.Id == Seated.Conversation);
         Assert.DoesNotContain(seated.Shell.Conversations.Conversations, c => c.Id == "between-them");
 
+        // The key on the line is the one the command answers to, read off the screen and not handed in.
+        var said = string.Join(' ', seated.Shell.Conversations.List.Source!.ToList().Cast<object>().Select(r => r.ToString()!.Trim()));
+        Assert.Contains("In this list: Show agent-to-agent (Alt+a)", said, StringComparison.Ordinal);
+
         await seated.Shell.Actions().Single(a => a.Label == Shell.ShowAgentOnlyTitle).Run();
         await seated.Shell.Settled;
 

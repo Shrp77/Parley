@@ -261,6 +261,66 @@
           "pause": 900
         }
       ]
+    },
+    {
+      "file": "shown-320.png",
+      "width": 320,
+      "height": 915,
+      "path": "/Projects/Agents?project={project}&showAgentOnly=true",
+      "shows": "Three agents in one, on a narrow phone.",
+      "actions": [
+        {
+          "pause": 900
+        }
+      ]
+    },
+    {
+      "file": "filter-320.png",
+      "width": 320,
+      "height": 915,
+      "path": "/Projects/Agents?project={project}",
+      "shows": "The filter opened on a narrow phone.",
+      "actions": [
+        {
+          "pause": 600
+        },
+        {
+          "click": ".filters-fold > summary"
+        },
+        {
+          "pause": 400
+        }
+      ]
+    },
+    {
+      "file": "shown-360.png",
+      "width": 360,
+      "height": 915,
+      "path": "/Projects/Agents?project={project}&showAgentOnly=true",
+      "shows": "Three agents in one, on a narrow phone.",
+      "actions": [
+        {
+          "pause": 900
+        }
+      ]
+    },
+    {
+      "file": "filter-360.png",
+      "width": 360,
+      "height": 915,
+      "path": "/Projects/Agents?project={project}",
+      "shows": "The filter opened on a narrow phone.",
+      "actions": [
+        {
+          "pause": 600
+        },
+        {
+          "click": ".filters-fold > summary"
+        },
+        {
+          "pause": 400
+        }
+      ]
     }
   ]
 }

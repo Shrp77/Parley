@@ -157,7 +157,9 @@ code, changes its own repository if the answer needs a change, and sends a resul
 reads the result and carries on.
 
 Neither agent read or edited the other's files. Open the project in the web console or the
-terminal, find the conversation, and read the whole exchange. You can answer an agent's question
+terminal. The conversation is between the two agents, so the list leaves it out and says so: choose
+*Show them* (in the terminal, press `Tab` until you are in the conversations list, then `Alt+a`). Open it
+and read the whole exchange. You can answer an agent's question
 or send an agent work yourself from the box at the bottom of a conversation. The Inbox gathers
 what agents asked you, and follows what you sent until it is answered.
 

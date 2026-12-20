@@ -12,6 +12,8 @@
     { "do": "request", "from": "orders", "to": "billing", "conversation": "c-0a64cb9f3d17", "label": "a", "text": "Do invoice totals include tax?" },
     { "do": "result", "from": "billing", "exchange": "a", "outcome": "answered", "text": "Yes." },
     { "do": "request", "from": "billing", "to": "inventory", "conversation": "stock-count-fields", "label": "b", "text": "Which field holds the stock count?" },
+    { "do": "request", "from": "inventory", "to": "orders", "conversation": "stock-count-fields", "label": "f", "text": "Do you read on_hand too?" },
+    { "do": "result", "from": "orders", "exchange": "f", "outcome": "answered", "text": "Yes." },
     { "do": "result", "from": "inventory", "exchange": "b", "outcome": "answered", "text": "on_hand." },
     { "do": "request", "from": "person", "to": "billing", "conversation": "refund-rules", "label": "c", "text": "How long does a refund take?" },
     { "do": "result", "from": "billing", "exchange": "c", "outcome": "answered", "text": "Three days." },

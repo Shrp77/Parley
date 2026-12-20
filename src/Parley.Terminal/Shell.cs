@@ -1644,7 +1644,7 @@ internal sealed partial class Shell : Window
     /// <summary>The answer that leaves, and throws the line away.</summary>
     internal const string Discard = "Leave and discard the line";
 
-    /// <summary>The agent the conversations list is filtered to, or null when it shows every conversation.</summary>
+    /// <summary>The agent the conversations list is filtered to, or null when no agent is picked.</summary>
     internal AgentName? ConversationsOf { get; private set; }
 
     /// <summary>Shows only the conversations one agent is part of, in the project on screen.</summary>

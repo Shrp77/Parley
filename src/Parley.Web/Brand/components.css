@@ -4124,11 +4124,14 @@ html[data-commands] .page-commands.pc-main-more.page-commands .panel-strip { fle
 /* ---- The Conversations list: what it leaves out, and who is in one between agents (feature 068) ---- */
 .not-shown { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.15rem 1.25rem; margin: 0; }
 .not-shown a { font-weight: 600; }
-.grid .between-agents { grid-column: 2 / -1; grid-row: 2; display: flex; align-items: center; gap: 0.35rem; margin-top: -0.95rem; font-size: 0.85rem; font-weight: 400; color: var(--md-sys-color-on-surface-variant); }
+/* Short of the last column, whose button reaches down into this line. */
+.grid .between-agents { grid-column: 2 / -2; grid-row: 2; display: flex; align-items: center; gap: 0.35rem; margin-top: -0.95rem; font-size: 0.85rem; font-weight: 400; color: var(--md-sys-color-on-surface-variant); }
 .between-agents .icon { flex: none; font-size: 1.1rem; }
 @container grid (max-width: 40rem) {
     .select-grid .grid-row > summary:has(.between-agents) .when { grid-row: 3; margin-top: -0.4rem; }
 }
+/* The longest of the switches: a phone set to larger text is narrower than its words on one line. */
+.view .conversations .view-filters .toggle { max-width: 100%; white-space: normal; }
 .all-hidden { max-width: 40rem; padding: 1.25rem 1.5rem; }
 .all-hidden h2 { margin: 0 0 0.5rem; font: var(--md-sys-typescale-title-large); color: inherit; }
 .all-hidden p { margin: 0 0 0.35rem; }
