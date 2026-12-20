@@ -102,16 +102,14 @@ public sealed class MoveModel(BrokerDirectory directory, RunnerBanners banners) 
         switch (Do)
         {
             case "start":
+                var (startsFrom, starts, _) = await FromAsync(project, agent).ConfigureAwait(false);
+
                 notDone = Moves.NotStarted(
-                    await AgentMoving.StartMoveAsync(directory, project.Name.Value, agent, HttpContext.RequestAborted).ConfigureAwait(false));
+                    await AgentMoving.StartMoveAsync(directory, startsFrom, starts, HttpContext.RequestAborted).ConfigureAwait(false));
                 break;
 
             case "cancel":
-                _ = await banners.NowAsync(wait: true, HttpContext.RequestAborted).ConfigureAwait(false);
-                var was = banners.MoveOf(project.Name.Value, agent.Value);
-                var (from, name) = was?.ToActFrom(project.Name.Value).First() is { } at && AgentName.TryCreate(at.Name, out var there)
-                    ? (at.Project, there)
-                    : (project.Name.Value, agent);
+                var (from, name, was) = await FromAsync(project, agent).ConfigureAwait(false);
                 var cancelled = await AgentMoving.CancelMoveAsync(directory, from, name, HttpContext.RequestAborted).ConfigureAwait(false);
                 var said = Moves.Cancelled(HistoryText.Neutralised(agent.Role), cancelled, was);
 
@@ -141,6 +139,18 @@ public sealed class MoveModel(BrokerDirectory directory, RunnerBanners banners) 
         AsOf = DateTimeOffset.Now;
 
         return Page();
+    }
+
+    // Where to ask, and the move that stands: read now, since a project that went down since the last read reaches no other.
+    private async Task<(string Project, AgentName Agent, RepositoryMove? Stands)> FromAsync(ProjectSettings project, AgentName agent)
+    {
+        _ = await banners.NowAsync(wait: true, HttpContext.RequestAborted, again: true).ConfigureAwait(false);
+
+        var stands = banners.MoveOf(project.Name.Value, agent.Value);
+
+        return stands?.ToActFrom(project.Name.Value).First() is { } at && AgentName.TryCreate(at.Name, out var there)
+            ? (at.Project, there, stands)
+            : (project.Name.Value, agent, stands);
     }
 
     private async Task ReadAsync(ProjectSettings project, AgentName agent)

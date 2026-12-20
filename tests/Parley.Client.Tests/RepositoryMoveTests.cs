@@ -233,6 +233,20 @@ public sealed class RepositoryMoveTests
     }
 
     [Fact]
+    public void A_wait_that_only_the_person_ends_is_never_said_to_change_by_itself()
+    {
+        // Review, lens 3 run 15 on 08fed748: not started in one project, the steps said to wait for what never comes.
+        static string Since(RepositoryMove move) => Moves.Since(move, TimeZoneInfo.Utc);
+
+        Assert.EndsWith("This stays so until you start the move there too.", Since(One([], Agent(MoveStep.Safe), Agent(null))), StringComparison.Ordinal);
+        Assert.EndsWith("by itself once the session is closed.", Since(One([], Agent(MoveStep.OpenOutside))), StringComparison.Ordinal);
+        Assert.EndsWith("by itself once that process has ended.", Since(One([], Agent(MoveStep.LeftRunning))), StringComparison.Ordinal);
+        Assert.EndsWith("by itself once devbox is connected.", Since(One([], Agent(MoveStep.NoNode))), StringComparison.Ordinal);
+        Assert.EndsWith("This changes by itself.", Since(One([], Agent(MoveStep.Stopping))), StringComparison.Ordinal);
+        Assert.Empty(Since(One([], Agent(MoveStep.Safe))));
+    }
+
+    [Fact]
     public void A_project_the_move_never_started_in_never_keeps_it_and_stays_named_while_it_is_down()
     {
         // Review, lens 1 run 13 on 254f827d: cancelled while that project was down, the move was drawn on and the agent could not be started.

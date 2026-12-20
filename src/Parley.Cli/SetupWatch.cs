@@ -101,7 +101,10 @@ internal sealed class SetupWatch(
                 return (new SetupStanding(null, sequence, Starting: true) { Folder = folder }, false);
             }
 
-            var newly = !_held.TryGetValue(identity, out var was) || was.Problem.Kind != problem.Kind;
+            // The same reason at another path is new too: enrolled in a second folder that went missing, it would be told as the first.
+            var newly = !_held.TryGetValue(identity, out var was)
+                || was.Problem.Kind != problem.Kind
+                || !string.Equals(was.Problem.Path, problem.Path, StringComparison.Ordinal);
             _held[identity] = new Held(registry, folder, problem, sequence);
             Run();
 

@@ -158,7 +158,7 @@ public static class Moves
         };
     }
 
-    /// <summary>Since when it has waited, and that the page follows it; empty once it is safe.</summary>
+    /// <summary>Since when it has waited, and what ends the wait; empty once it is safe.</summary>
     /// <param name="move">The move.</param>
     /// <param name="zone">Where the time is said.</param>
     /// <returns>The words.</returns>
@@ -167,7 +167,14 @@ public static class Moves
         ArgumentNullException.ThrowIfNull(move);
 
         return CanMove(move) ? string.Empty
-            : $"Waiting since {When(move.Started, zone)}. This changes by itself{(move.Wait == MoveWait.OpenOutside ? " once the session is closed" : "")}.";
+            : $"Waiting since {When(move.Started, zone)}. " + move.Wait switch
+            {
+                MoveWait.NotEverywhere => "This stays so until you start the move there too.",
+                MoveWait.OpenOutside => "This changes by itself once the session is closed.",
+                MoveWait.LeftRunning => "This changes by itself once that process has ended.",
+                MoveWait.NoNode => $"This changes by itself once {move.Machine} is connected.",
+                _ => "This changes by itself.",
+            };
     }
 
     /// <summary>The three steps, as they stand.</summary>

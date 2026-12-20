@@ -286,10 +286,13 @@ public sealed partial class MovingOnTheWebTests
         Both(console, Billing(Wire.MoveStep.Safe), Billing(Wire.MoveStep.Safe));
         using var client = console.CreateClient();
         _ = await GetAsync(client, Steps);
-        console.Shop.FailsOn = "DescribeRegistry";
-        await console.ReadAgainAsync(Ct);
+        var token = Token().Match(await client.GetStringAsync(new Uri(Steps, UriKind.Relative), Ct)).Groups[1].Value;
 
-        using var answer = await PressAsync(client, Steps, "cancel");
+        // Down since the page was read, so only the press itself can find it so.
+        console.Shop.FailsOn = "DescribeRegistry";
+
+        using var answer = await client.PostAsync(
+            new Uri(Steps, UriKind.Relative), new FormUrlEncodedContent([new("__RequestVerificationToken", token), new("do", "cancel")]), Ct);
         var said = WebUtility.HtmlDecode(await answer.Content.ReadAsStringAsync(Ct));
 
         Assert.Equal([("cancel", "billing@devbox")], console.Warehouse.RepositoryMoves);

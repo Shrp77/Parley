@@ -262,6 +262,19 @@ public sealed class AMissingFolderHoldsItsAgentTests : IDisposable
 
         Assert.Equal(SetupProblemKind.FolderMissing, (await watch.LookForAsync(identity, registry, workspace, Ct))!.Problem!.Kind);
         Assert.False(watch.Found(identity, workspace));
+
+        // Enrolled elsewhere, and that went too: told, or a person would be shown the first folder (review, lens 1 run 15 on 08fed748).
+        var second = Path.Combine(_root, "second");
+        await File.WriteAllTextAsync(
+            registry,
+            (await File.ReadAllTextAsync(registry, Ct)).Replace(
+                System.Text.Json.JsonEncodedText.Encode(workspace).ToString(), System.Text.Json.JsonEncodedText.Encode(second).ToString(), StringComparison.Ordinal),
+            Ct);
+
+        var (standing, newly) = await watch.LookAsync(identity, registry, second, Ct);
+        Assert.True(newly);
+        Assert.Equal(second, standing.Problem!.Path);
+        Assert.False((await watch.LookAsync(identity, registry, second, Ct)).Newly);
     }
 
     private async Task<SqliteConnection> AgentAsync()
