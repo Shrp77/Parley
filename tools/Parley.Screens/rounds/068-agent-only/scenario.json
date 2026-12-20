@@ -1,4 +1,4 @@
-// A project where most conversations are between agents, one of them still open and one archived by the person (feature 068).
+// A project where most conversations are between agents, one of them still open and one among three agents (feature 068).
 {
   "project": "shop",
   "machine": "devbox",

@@ -185,6 +185,28 @@ public sealed partial class AgentOnlyConversationsTests
         AssertGoesBack(await client.GetStringAsync(new Uri(door, UriKind.Relative), Ct), "Keep it");
     }
 
+    [Fact]
+    public async Task Destroying_finds_the_conversation_however_many_of_the_agents_own_are_newer()
+    {
+        // The list shows the person's one first; the broker's listing of everything has it pages down.
+        using var console = Console();
+        using var client = console.CreateClient();
+
+        console.Broker.ConversationPageSize = 1;
+        console.Broker.Conversations.Add(Talk("mine-old", ["human-user@shop", "billing@devbox"]));
+
+        var page = await client.GetStringAsync(
+            new Uri($"/Conversations/Destroy?project={RoadmapConsole.Project}&id=mine-old", UriKind.Relative), Ct);
+
+        Assert.DoesNotContain("There is no conversation called", page, StringComparison.Ordinal);
+        Assert.Contains("Destroy it</button>", page, StringComparison.Ordinal);
+
+        var none = await client.GetStringAsync(
+            new Uri($"/Conversations/Destroy?project={RoadmapConsole.Project}&id=never-was", UriKind.Relative), Ct);
+
+        Assert.Contains("There is no conversation called never-was", none, StringComparison.Ordinal);
+    }
+
     private const string Looked = "&participant=orders%40devbox&showAgentOnly=true&showArchived=true&sort=name";
 
     private static async Task<string> PostedAsync(HttpClient client, string form, KeyValuePair<string, string>[] also)

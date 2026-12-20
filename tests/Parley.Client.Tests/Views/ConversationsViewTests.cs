@@ -124,6 +124,7 @@ public sealed class ConversationsViewTests
 
     [Theory]
     [InlineData("Between orders and billing", "orders@devbox", "billing@devbox")]
+    [InlineData("Between Parley and orders", "parley-facilitator@parley", "orders@devbox")]
     [InlineData("Between orders, billing and inventory", "orders@devbox", "billing@devbox", "inventory@devbox")]
     [InlineData("Between orders@devbox, orders@server-b and billing", "orders@devbox", "orders@server-b", "billing@devbox")]
     [InlineData("Only orders is in it", "orders@devbox")]

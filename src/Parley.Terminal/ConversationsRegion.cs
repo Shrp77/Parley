@@ -197,7 +197,7 @@ internal sealed class ConversationsRegion : FrameView
         if (only is { } agent && problem is null)
         {
             lines.Add(string.Empty);
-            lines.Add(FilteredTo(agent));
+            lines.AddRange(Fitted(FilteredTo(agent)));
         }
 
         // Something is always on, so that Enter has something to open the moment the region has

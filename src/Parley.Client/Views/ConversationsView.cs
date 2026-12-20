@@ -201,7 +201,7 @@ public static class ConversationsView
     /// <returns><c>Between orders and billing</c>.</returns>
     /// <remarks>
     /// Roles alone, which is how a person speaks of them, except where two share one: then those two are given whole, or
-    /// the row would read "Between orders and orders".
+    /// the row would read "Between orders and orders". Parley, which may ask an agent something itself, goes by its name.
     /// </remarks>
     public static string Between(IReadOnlyList<AgentName> participants)
     {
@@ -209,7 +209,7 @@ public static class ConversationsView
 
         string[] said =
         [
-            .. participants.Select(p =>
+            .. participants.Select(p => Facilitation.Is(p) ? Facilitation.DisplayName :
                 participants.Count(other => string.Equals(other.Role, p.Role, StringComparison.Ordinal)) > 1 ? p.Value : p.Role)
         ];
 

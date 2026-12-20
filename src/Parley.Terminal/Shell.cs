@@ -4968,10 +4968,10 @@ internal sealed partial class Shell : Window
             : null;
 
         // The broker narrows it, not this: what it left out is then counted for that agent too, over every page.
-        var only = ConversationsOf;
+        var asked = (Only: ConversationsOf, Archived: _showArchived, AgentOnly: _showAgentOnly);
         var conversations = await BrokerDirectory.ReadAsync(async () =>
             await client.ConversationsAsync(
-                only, includeArchived: _showArchived, omitAgentOnly: !_showAgentOnly, cancellationToken: cancellationToken)
+                asked.Only, includeArchived: asked.Archived, omitAgentOnly: !asked.AgentOnly, cancellationToken: cancellationToken)
                 .ConfigureAwait(false))
             .ConfigureAwait(false);
 
@@ -5035,7 +5035,11 @@ internal sealed partial class Shell : Window
         // Kept even when the read failed, so the count on screen is not quietly reset to zero by a
         // broker that stopped answering: a surface saying "nothing is left out" because it
         // could not ask is saying something it does not know. Set only for the project in view.
-        if (conversations.Value is { } page)
+        // Nor is a list asked for before the filter or a switch was changed drawn over the one asked for since: whatever
+        // changes one of them queues a read of its own.
+        var listAsAsked = asked == (ConversationsOf, _showArchived, _showAgentOnly);
+
+        if (listAsAsked && conversations.Value is { } page)
         {
             _omitted = page.Omitted;
         }
@@ -5043,13 +5047,17 @@ internal sealed partial class Shell : Window
         Agents.Coordinator = coordinator.Value;
         _ = ShowHolds(holds);
         Agents.Show(listed, Catalogue(), registry.Problem, project.Name.Value);
-        Conversations.Show(
-            Ordered(conversations.Value?.Items),
-            conversations.Problem,
-            _omitted,
-            only,
-            (KeyCommand.Label(ConversationsView.ShowAgentOnly, KeyCommand.Stroke(Registered, ShowAgentOnlyTitle)),
-                KeyCommand.Label(ConversationsView.ShowArchived, KeyCommand.Stroke(Registered, ShowArchivedTitle))));
+
+        if (listAsAsked)
+        {
+            Conversations.Show(
+                Ordered(conversations.Value?.Items),
+                conversations.Problem,
+                _omitted,
+                asked.Only,
+                (KeyCommand.Label(ConversationsView.ShowAgentOnly, KeyCommand.Stroke(Registered, ShowAgentOnlyTitle)),
+                    KeyCommand.Label(ConversationsView.ShowArchived, KeyCommand.Stroke(Registered, ShowArchivedTitle))));
+        }
 
         // **A project read never clears a conversation that is open.** Enter and Escape start this read off the work
         // queue, so on a slow broker it can land after the person has opened a conversation; clearing then left the
