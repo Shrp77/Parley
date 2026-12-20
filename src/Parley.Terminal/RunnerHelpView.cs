@@ -242,9 +242,9 @@ internal sealed class RunnerHelpView : TableDialog<RunnerHelpView>, IKeyTable<Ru
 
             if (answer.Retires)
             {
-                var projects = hold.Agents.SelectMany(agent => agent.Projects.Select(at => at.Project)).Distinct(StringComparer.Ordinal);
+                var projects = hold.Agents.SelectMany(agent => agent.Projects.Select(at => at.Project)).Distinct(StringComparer.Ordinal).ToList();
 
-                lines.Add($"    To do that, close this and choose {Withdrawing.Title} in the Agent menu, in {RunnerHolds.Names([.. projects])}.");
+                lines.Add($"    To do that, close this and choose {Withdrawing.Title} in the Agent menu{(projects.Count == 0 ? "" : $", in {RunnerHolds.Names(projects)}")}.");
             }
         }
     }
