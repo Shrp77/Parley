@@ -133,6 +133,150 @@ public sealed class AMessageThatArrivesAsTheStopIsPressedTests
         }
     }
 
+    // An agent launched and not attached, as one whose repository was moved while it works: the node undoes a start the stop came
+    // after, and says nothing of it to the project that asked for the stop.
+    [Fact]
+    public async Task A_start_that_reached_the_node_ahead_of_the_stop_is_not_still_taken_as_coming()
+    {
+        const int Rounds = 2000;
+        var agent = AgentName.Create($"worker@{Here}");
+
+        await using var broker = await LoopbackBroker.StartAsync(Ct);
+        await using var node = await JoinedNodeClient.JoinAsync(broker, Here, ["worker"], Ct, reportsTurns: true);
+        _ = await node.Nodes.ReportLaunchAsync(
+            new Wire.LaunchReport { Machine = Here, Agent = agent.Value, Token = "t-1" }, cancellationToken: Ct);
+
+        var read = new Read { Upto = node.Commands.Count };
+        var coming = new List<bool>();
+
+        // Every second phase ends a round, once both have asked.
+        using var barrier = new Barrier(2, phase =>
+        {
+            if (phase.CurrentPhaseNumber % 2 == 1)
+            {
+                coming.Add(broker.Runtime.AttentionPending(agent));
+                broker.Runtime.Collected(agent);
+            }
+        });
+
+        // One side holds back in a few rounds, so that both orders are seen even where one processor runs the two in turn.
+        void Race(int holdsBackAt, Action ask)
+        {
+            for (var round = 0; round < Rounds; round++)
+            {
+                if (!barrier.SignalAndWait(Patience))
+                {
+                    return;
+                }
+
+                if (round % 100 == holdsBackAt)
+                {
+                    Thread.Sleep(1);
+                }
+
+                ask();
+
+                if (!barrier.SignalAndWait(Patience))
+                {
+                    return;
+                }
+            }
+        }
+
+        var racing = new List<Thread>
+        {
+            new(() => Race(25, () => _ = broker.Runtime.RequestStop(agent, restart: false, "raced"))),
+            new(() => Race(75, () => _ = broker.Runtime.RequestAttentionForMail(agent, "raced"))),
+        };
+
+        racing.ForEach(thread => thread.Start());
+        racing.ForEach(thread => Assert.True(thread.Join(TimeSpan.FromSeconds(60)), "a racing thread did not finish"));
+
+        var asked = (await DrainAsync(node, expected: 2 * Rounds, read)).GetValueOrDefault(agent.Value, []);
+
+        Assert.Equal((Rounds, 2 * Rounds), (coming.Count, asked.Count));
+
+        var last = Enumerable.Range(0, Rounds).Select(round => asked[(2 * round) + 1]).ToList();
+
+        Assert.True(last.Distinct().Count() == 2, "the two never crossed, so nothing was tested");
+        Assert.Equal(0, Enumerable.Range(0, Rounds).Count(round => coming[round] != (last[round] == "Start")));
+    }
+
+    // The node makes a start asked after a stop, so one that reached it behind a freeze's stop would give a frozen agent a turn.
+    [Fact]
+    public async Task No_start_reaches_the_node_behind_the_stop_of_a_freeze()
+    {
+        const int Rounds = 10000;
+        var agent = AgentName.Create($"worker@{Here}");
+
+        await using var broker = await LoopbackBroker.StartAsync(Ct);
+        await using var node = await JoinedNodeClient.JoinAsync(broker, Here, ["worker"], Ct, reportsTurns: true);
+        _ = await node.Nodes.ReportLaunchAsync(
+            new Wire.LaunchReport { Machine = Here, Agent = agent.Value, Token = "t-1" }, cancellationToken: Ct);
+
+        var before = node.Commands.Count;
+
+        using var barrier = new Barrier(2, phase =>
+        {
+            if (phase.CurrentPhaseNumber % 2 == 1)
+            {
+                broker.Runtime.MarkFrozen(agent, frozen: false);
+                broker.Runtime.Collected(agent);
+            }
+        });
+
+        void Race(Action<string> ask)
+        {
+            for (var round = 0; round < Rounds; round++)
+            {
+                if (!barrier.SignalAndWait(Patience))
+                {
+                    return;
+                }
+
+                ask(round.ToString(System.Globalization.CultureInfo.InvariantCulture));
+
+                if (!barrier.SignalAndWait(Patience))
+                {
+                    return;
+                }
+            }
+        }
+
+        var racing = new List<Thread>
+        {
+            new(() => Race(round =>
+            {
+                broker.Runtime.MarkFrozen(agent, frozen: true);
+                _ = broker.Runtime.RequestStop(agent, restart: false, round, freeze: true);
+            })),
+            new(() => Race(round => _ = broker.Runtime.RequestAttentionForMail(agent, round))),
+        };
+
+        racing.ForEach(thread => thread.Start());
+        racing.ForEach(thread => Assert.True(thread.Join(TimeSpan.FromSeconds(60)), "a racing thread did not finish"));
+
+        _ = await DrainAsync(node, expected: Rounds, new Read { Upto = before });
+
+        var stopped = new HashSet<string>(StringComparer.Ordinal);
+        var behind = 0;
+
+        foreach (var command in node.Commands.Skip(before))
+        {
+            if (command.Stop is { } stop)
+            {
+                _ = stopped.Add(stop.Because);
+            }
+            else if (command.Start is { } start && stopped.Contains(start.Because))
+            {
+                behind++;
+            }
+        }
+
+        Assert.Equal(Rounds, stopped.Count);
+        Assert.Equal(0, behind);
+    }
+
     /// <summary>Reads what has reached the node since the last reading, once as many as expected have come and none follows.</summary>
     private static async Task<Dictionary<string, List<string>>> DrainAsync(JoinedNodeClient node, int expected, Read read)
     {

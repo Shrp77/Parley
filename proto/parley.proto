@@ -137,7 +137,8 @@ message AttachRequest {
   string launch_token = 9;       // what the node that started this process put in its environment; empty when none did (section 11.7)
 
   // The repository's identifier (`parleyAgentId`), empty when it has none. A label and never authority (section 4.1.1):
-  // presented under a name the project does not hold, from the workspace and machine that hold it, it renames the agent.
+  // presented on the machine that holds it, it renames the agent when the name is one the project does not hold, and
+  // records the new workspace when the repository was moved.
   string identity = 10;
 
   // The process that hosts this adapter -- the editor or `claude` that started it -- when the adapter can say, else 0. A
@@ -826,7 +827,8 @@ message TurnReport {
     // because it cannot, and once when it first answers or answers again (section 11.6).
     RunnerStanding runner = 6;
     // Whether the agent's checkout is set up, by the rule its own adapter takes its name by (sections 4.1.2 and 11.6). Said to
-    // every project that starts the agent: each time it is asked to start, and whenever what the node reads changes.
+    // every project that starts the agent: each time it is asked to start, unless a moved one goes on in its old folder and is
+    // given the turn; whenever what the node reads changes; and to a project whose start a stop undid.
     SetupStanding setup = 7;
   }
 }
@@ -836,7 +838,8 @@ message SetupStanding {
   SetupProblem setup_problem = 1;
   // When the node read it, as BackgroundWork.sequence: the broker keeps the highest from that node.
   int64 sequence = 2;
-  // The node is starting it now, so the broker asks for nothing when this clears a problem.
+  // The node is starting it now, so the broker asks for nothing when this clears a problem. False with no problem before or
+  // now: a start asked for was undone by a stop asked through another project, so the broker takes none as coming.
   bool starting = 3;
   // The repository's identifier, so one renamed on its machine and not attached since is still found by the name held here.
   string identity = 4;
@@ -1119,7 +1122,7 @@ service Operators {
 
   // A person's stop or restart of an agent its node started (section 11.1). The node waits for the agent's current turn to
   // end, for no longer than its patience with a turn. Refused for an agent open outside Parley and for one whose machine has no node; changed is false when it is not
-  // running. A stopped agent is started again by the next work for it, as any agent is: only a freeze or retirement keeps
+  // running; one in a turn with no session attached, as one started without Parley's tools is, counts as running until that turn ends. A stopped agent is started again by the next work for it, as any agent is: only a freeze or retirement keeps
   // one from being started. Restart is refused for a frozen agent, and waits a few seconds for the node to say whether the
   // agent's checkout is set up: when it is not, changed is false and setup_problem says why it was not restarted.
   rpc Stop(StopRequest) returns (DidItReply);

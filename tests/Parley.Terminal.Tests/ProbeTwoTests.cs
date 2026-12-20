@@ -191,6 +191,7 @@ public sealed class ProbeTwoTests
         // inclusions there that record that address, and `ElsewhereIn` names the agents it leaves out because theirs records
         // another (`parley up --project --broker`; PR #122, review round 3). `NameAt` is who is enrolled at a folder whose file
         // may have lost its identity, so a refusal names the agent `parley repair` takes (feature 065).
+        // `ProjectsIn` reads one entry's projects by the reader's own rule, so `parley enroll` names the ones a node would join.
         Assert.Equal(
             [
                 "AgentsNotAnObject",
@@ -211,6 +212,7 @@ public sealed class ProbeTwoTests
                 "PathVariable",
                 "Problem",
                 "ProblemOf",
+                "ProjectsIn",
                 "ProjectsOf",
                 "ReadFrom",
                 "StartableIn",

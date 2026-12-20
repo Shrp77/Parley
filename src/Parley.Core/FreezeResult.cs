@@ -6,7 +6,7 @@ public enum FreezeProcess
     /// <summary>Its node was asked to stop it once its current turn is over.</summary>
     Stopping,
 
-    /// <summary>Nothing was running under the name, so there was nothing to stop.</summary>
+    /// <summary>Nothing was attached under the name and no turn was running. A node that started its process is told all the same.</summary>
     NotRunning,
 
     /// <summary>It runs only as a process Parley did not start (§11.7), so no node can end it. It is frozen all the same: nothing will start it again.</summary>

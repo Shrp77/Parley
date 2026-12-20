@@ -83,13 +83,13 @@ public static class SetupHolds
     }
 
     /// <summary>Why one agent's setup holds it, across every project's row of it.</summary>
-    /// <param name="rows">Its rows.</param>
+    /// <param name="rows">Its rows. A retired one says nothing: a freeze made before it was retired stays on it.</param>
     /// <returns>The reason, or null while a session of it is attached in any of them, or a person froze it in one.</returns>
     public static SetupProblem? HeldAcross(IEnumerable<AgentRecord> rows)
     {
         ArgumentNullException.ThrowIfNull(rows);
 
-        var all = rows.ToList();
+        var all = rows.Where(row => row.Status != AgentStatus.Retired).ToList();
 
         return all.Any(row => row.Presence == AgentPresence.Running || row.Frozen)
             ? null

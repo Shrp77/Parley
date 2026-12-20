@@ -160,10 +160,11 @@ phone it is under *More*.
   usage limit), or not started because its setup is wrong. It is drawn first, in the error colors, with *OWES 3 · NOT BEING WORKED ON* and
   why. When Claude can't take its turns the tag names that instead: *OWES 3 · CAN'T SIGN IN*,
   *· OUT OF CREDIT* or *· USAGE LIMIT*. When its setup is wrong the tag is *OWES 3 · SEE WHAT TO DO*, and
-  choosing the agent shows the command that fixes it. The box at the top counts it as stalled.
+  choosing the agent shows the command that fixes it, or only *See all the steps* where a command alone
+  would not. The box at the top counts it as stalled.
 - Some agents owe work but are not stalled. One waiting on somebody else has done what it
   should, unless it is also frozen, stranded or stopped on a refused permission, which only you
-  can clear, or Claude can't take its turns for it, or work sent to it is still uncollected: then
+  can clear, or its setup is wrong, or Claude can't take its turns for it, or work sent to it is still uncollected: then
   it is stalled, and says why. Where not everything it owes could be read, waiting no longer
   counts, so an idle one is stalled; it says it owes N, not all read. For one open outside Parley, left running by a node that is gone, or whose turns
   nobody reports, Parley cannot see whether it is working, so it says so. That holds even when
@@ -259,7 +260,7 @@ The Inbox has three views. Every row opens in place, and each has a link to its 
   says where the agent stands: working, background work, idle, running (its turns are not
   reported), not running, cannot be started now, open outside Parley, left running, or unknown. When
   Claude can't work for that agent, the chip says why instead: can't sign in to Claude, Claude is out of
-  credit, or Claude's usage limit reached.
+  credit, or Claude's usage limit reached. When the agent's setup is wrong, the chip says what is wrong with it.
   Beside it is a warning when one applies: stalled, not collected yet, stopped on a refused
   permission, or retired.
 - **Closed** is what ended in the last 7 days, with how it ended. The number of days is a setting.
@@ -273,7 +274,7 @@ is already running, so that it collects what is waiting for it. Use it when an a
 picked something up. It writes no message and changes nothing the agent owes. It costs the agent
 a turn. If the agent is frozen, open in an editor Parley did not start, or left running by a node
 that is gone, the page says so instead. It is not offered while Claude cannot take turns on the
-agent's machine: the row says why, and the agent takes the work up once Claude works again.
+agent's machine, or while the agent's setup is wrong: the row says why, and the agent takes the work up once that is put right.
 
 **Ask which are still open** sends each agent that has questions waiting on you one request per
 conversation, listing them. The agent can then say which ones a later message already answered.
@@ -576,7 +577,10 @@ same typed name, because both run one implementation.
 ### Stopping and restarting an agent
 
 Press Enter on a running agent's row in the terminal, or open its page in the web console, and
-choose **Stop** or **Restart**.
+choose **Stop** or **Restart**. An agent whose repository you moved needs neither, once you have run
+`parley enroll .` in its new folder (see "If you moved the repository" below): it finishes the turn it is
+on and any work it left running in the background, and Parley then starts it in the new folder by itself. If it keeps
+something running for good, such as a server, restart it, after closing any session you opened yourself in the old folder.
 
 - The node lets the current turn finish, for up to 20 minutes. An agent still in the same turn after
   that counts as stuck, and is ended in the middle of it. If messages reached it while it was stuck,
@@ -677,8 +681,28 @@ connection; on another machine, run `parley up` there.
 **An agent whose repository is gone is retired for you.** When a node is asked to start an agent and
 finds its folder deleted, on the disk that holds your home folder, while the folder above it is still there
 and in use, it starts nothing and the broker retires the agent; the node's output says so. Put the repository
-back and reinstate the agent. A repository on any other disk is never retired this way, because another disk can
+back, reinstate the agent, and start it: work that was already waiting does not start it by itself then.
+A repository on any other disk is never retired this way, because another disk can
 answer at the same path; nor is one that is merely unreachable (an unmounted drive, a link to a disk that is off).
+
+**If you moved the repository**, do this in order:
+
+1. Freeze the agent (`parley agents freeze <agent>`, or **Freeze** on its page), unless it is already retired, and wait until
+   `parley agents` no longer says it is stopping. Nothing starts it again while you work, unless the broker
+   is restarted: that ends an ordinary freeze. Close any session of it you opened
+   yourself too: Parley cannot, and `parley agents` says it is open outside Parley until you do. Windows will not let you move or delete a folder while the agent or a session is open in it.
+2. If the old folder is still there, move out anything you need and delete it. While it exists, Parley takes the new folder for a
+   copy and refuses it.
+3. Run `parley enroll .` in the folder where the repository is now.
+4. Unfreeze the agent, if it is frozen. If it was retired in any project, reinstate it there too, and then start it.
+
+A Mac or Linux lets you move the folder while the agent is open in it, and then step 3 is enough. A session left open in the
+old folder leaves the agent's projects by itself within a minute, and only then is the agent let in from its new folder. An agent
+Parley started finishes what it is doing first, background work included, and is then started again in the new folder.
+One that keeps something running for good, such as a server, is not, until you close any session you opened in the old folder
+and restart the agent (`parley agents restart <agent>`), which ends what it was running. A session you open in the new folder meanwhile
+is let in once the old one has gone, within about a minute. If the agent is running for another project
+when you reinstate it, wait a minute before you start it.
 
 **Destructive actions all work this way:** a description, keeping offered first, and a deliberate
 act such as typing a name. Destroying a conversation works the same way, with the conversation's
@@ -1006,7 +1030,8 @@ answers, and with 69 otherwise, so a script can check it.
 
 ```
 parley agents                       every agent in this machine's projects: what it is doing,
-                                    how many exchanges wait on its next word, and its projects
+                                    how many exchanges wait on its next word, and its projects,
+                                    with (retired) beside one it is retired in while active elsewhere
 parley agents start <agent>...      start the agents named
 parley agents stop <agent>...       stop each one once its current turn is over
 parley agents restart <agent>...    stop each one once its turn is over, and start it again

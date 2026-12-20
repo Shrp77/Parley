@@ -113,6 +113,58 @@ public sealed class SetupProblemReportingTests
         Assert.Equal(Path, answer.SetupProblem?.Path);
     }
 
+    [Theory]
+    [InlineData(true, 2)]
+    [InlineData(false, 1)]
+    public async Task Work_that_crosses_a_stop_asked_through_another_project_is_asked_for_when_its_start_is_undone(bool crosses, int asked)
+    {
+        var clock = new StubClock(DateTimeOffset.UtcNow);
+        await using var broker = await LoopbackBroker.StartAsync(Ct, clock: clock);
+        await RegisteredAsync(broker);
+        await using var orders = await AttachedClient.AttachAsync(broker, "orders@m1", cancellationToken: Ct);
+        await using var node = await JoinedNodeClient.JoinAsync(broker, Here, ["billing"], Ct, reportsTurns: true);
+
+        _ = await orders.Client.RequestAsync(Requests.Open("orders@m1", Agent, "net or gross?"), cancellationToken: Ct);
+        Assert.Equal(1, await node.CountCommandsAsync(1, TimeSpan.Zero, TimeSpan.FromSeconds(10)));
+        clock.Advance(BrokerRuntime.StopCrossing * 2);
+
+        // Told that a turn is coming: the node's word that it is not arrives after this.
+        if (crosses)
+        {
+            _ = await orders.Client.RequestAsync(Requests.Open("orders@m1", Agent, "and the fee?"), cancellationToken: Ct);
+        }
+
+        await SayAsync(node, 1, problem: null, starting: false);
+        Assert.Equal(asked, await node.CountCommandsAsync(asked, TimeSpan.FromMilliseconds(300), TimeSpan.FromSeconds(10)));
+
+        // A second stop, with nothing new, leaves it stopped.
+        await SayAsync(node, 2, problem: null, starting: false);
+        Assert.Equal(asked, await node.CountCommandsAsync(asked, TimeSpan.FromMilliseconds(300), TimeSpan.FromSeconds(10)));
+    }
+
+    [Theory]
+    [InlineData(true, 1)]
+    [InlineData(false, 2)]
+    public async Task Work_asks_for_a_start_again_once_the_node_says_it_is_making_none(bool starting, int asked)
+    {
+        // A stop asked through another project undid the start this one had asked for.
+        var clock = new StubClock(DateTimeOffset.UtcNow);
+        await using var broker = await LoopbackBroker.StartAsync(Ct, clock: clock);
+        await RegisteredAsync(broker);
+        await using var orders = await AttachedClient.AttachAsync(broker, "orders@m1", cancellationToken: Ct);
+        await using var node = await JoinedNodeClient.JoinAsync(broker, Here, ["billing"], Ct, reportsTurns: true);
+
+        _ = await orders.Client.RequestAsync(Requests.Open("orders@m1", Agent, "net or gross?"), cancellationToken: Ct);
+        Assert.Equal(1, await node.CountCommandsAsync(1, TimeSpan.Zero, TimeSpan.FromSeconds(10)));
+
+        clock.Advance(BrokerRuntime.StopCrossing * 2);
+        await SayAsync(node, 1, problem: null, starting: true);
+        await SayAsync(node, 2, problem: null, starting);
+
+        _ = await orders.Client.RequestAsync(Requests.Open("orders@m1", Agent, "and the fee?"), cancellationToken: Ct);
+        Assert.Equal(asked, await node.CountCommandsAsync(asked, TimeSpan.FromMilliseconds(300), TimeSpan.FromSeconds(10)));
+    }
+
     [Fact]
     public async Task A_restart_the_node_will_not_make_is_answered_with_why()
     {
@@ -129,6 +181,27 @@ public sealed class SetupProblemReportingTests
         var answer = await asking;
         Assert.False(answer.Changed);
         Assert.Equal(Path, answer.SetupProblem?.Path);
+    }
+
+    [Theory]
+    [InlineData(true, 1)]
+    [InlineData(false, 2)]
+    public async Task Work_for_an_agent_its_node_has_running_costs_one_turn_however_its_setup_reads(bool running, int asked)
+    {
+        await using var broker = await LoopbackBroker.StartAsync(Ct);
+        await RegisteredAsync(broker);
+        await using var orders = await AttachedClient.AttachAsync(broker, "orders@m1", cancellationToken: Ct);
+        await using var node = await JoinedNodeClient.JoinAsync(broker, Here, ["billing"], Ct, reportsTurns: true);
+        _ = await node.Nodes.ReportLaunchAsync(new Wire.LaunchReport { Machine = Here, Agent = Agent, Token = "t-1" }, cancellationToken: Ct);
+        await using var agent = running ? await AttachedClient.AttachAsync(broker, Agent, cancellationToken: Ct, launchToken: "t-1") : null;
+
+        // The repository was moved, and its new folder is not set up: the node says so at each turn asked of it, and gives it.
+        _ = await orders.Client.RequestAsync(Requests.Open("orders@m1", Agent, "net or gross?"), cancellationToken: Ct);
+        Assert.Equal(1, await node.CountCommandsAsync(1, TimeSpan.Zero, TimeSpan.FromSeconds(10)));
+        await SayAsync(node, 1, Old());
+
+        _ = await orders.Client.RequestAsync(Requests.Open("orders@m1", Agent, "and the fee?"), cancellationToken: Ct);
+        Assert.Equal(asked, await node.CountCommandsAsync(asked, TimeSpan.FromMilliseconds(300), TimeSpan.FromSeconds(10)));
     }
 
     [Fact]

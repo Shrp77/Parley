@@ -535,6 +535,18 @@ public sealed class NodeCatalogue
     public IReadOnlyDictionary<string, Inclusion> ProjectsOf(AgentIdentity identity) =>
         _agents.TryGetValue(identity, out var entry) ? entry.Projects : NoProjects;
 
+    /// <summary>The projects one agent's entry includes it in, for a writer that holds the registry and not the file.</summary>
+    /// <param name="entry">The entry, as JSON.</param>
+    /// <returns>Their names in order. Empty when it is in none, or when no reader could use the entry.</returns>
+    public static IReadOnlyList<string> ProjectsIn(string entry)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+
+        using var document = StrictJson.Document(entry);
+
+        return [.. ReadEntry(document.RootElement).Projects.Keys.Order(StringComparer.Ordinal)];
+    }
+
     /// <summary>Every project an agent this machine can start is included in, and the addresses those inclusions give.</summary>
     /// <remarks>
     /// <para>

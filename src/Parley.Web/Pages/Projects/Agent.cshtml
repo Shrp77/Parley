@@ -201,6 +201,13 @@ else
             <a class="rail-link" href="/Projects/Act?project=@Model.Project&amp;action=stop&amp;subject=@agent.Name.Value"
                title="Stop it once its current turn is over. The next work for it starts it again."><span class="icon" aria-hidden="true">remove</span><span class="rail-label">Stop</span></a>
         }
+        else if (agent.FinishingUnattached && agent.Status != AgentStatus.Retired && !agent.Frozen)
+        {
+            @* No session of it is attached, but its node holds it in a turn (SPEC.md §10.2), and only a stop or a freeze keeps it
+               from being started again after. *@
+            <a class="rail-link" href="/Projects/Act?project=@Model.Project&amp;action=stop&amp;subject=@agent.Name.Value"
+               title="Stop it once its current turn is over. The next work for it starts it again."><span class="icon" aria-hidden="true">remove</span><span class="rail-label">Stop</span></a>
+        }
         else
         {
             <a class="rail-link" href="/Projects/Act?project=@Model.Project&amp;action=start&amp;subject=@agent.Name.Value" title="Start it now."><span class="icon" aria-hidden="true">chevron_right</span><span class="rail-label">Start</span></a>
