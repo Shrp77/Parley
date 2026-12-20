@@ -41,7 +41,7 @@ public sealed class MigrationDiscoveryTests
     /// change to the schema is migration 015**, and this number moving to 15 is how that is noticed.
     /// </para>
     /// </remarks>
-    private const int Expected = 14;
+    private const int Expected = 15;
 
     [Fact]
     public void Every_migration_in_the_folder_is_embedded_and_reachable()

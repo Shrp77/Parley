@@ -167,6 +167,35 @@ public sealed class ConversationRepository(SqliteConnection connection)
                 cancellationToken: cancellationToken));
     }
 
+    /// <summary>Makes the person a participant of a conversation they placed a file in, as an agent's placement does.</summary>
+    /// <param name="conversationId">The conversation.</param>
+    /// <param name="nowUtc">The instant of joining.</param>
+    /// <param name="transaction">The transaction recording the placement.</param>
+    /// <param name="cancellationToken">Cancels the write.</param>
+    /// <remarks>
+    /// A participant is anyone that placed a file in the conversation (SPEC.md §5.0), the person too. The person's file is
+    /// recorded with no placer, so the seat is found by its adapter; a store with no person seat yet joins nobody.
+    /// </remarks>
+    public Task JoinThePersonByPlacingAsync(
+        string conversationId,
+        DateTimeOffset nowUtc,
+        SqliteTransaction? transaction = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(conversationId);
+
+        return _connection.ExecuteAsync(
+            new CommandDefinition(
+                """
+                INSERT INTO conversation_participants (conversation_id, agent, joined_utc)
+                SELECT @Conversation, name, @When FROM agents WHERE adapter = @Adapter
+                ON CONFLICT (conversation_id, agent) DO NOTHING;
+                """,
+                new { Conversation = conversationId, When = ExchangeRow.FormatTimestamp(nowUtc), Adapter = PersonSeat.Adapter },
+                transaction,
+                cancellationToken: cancellationToken));
+    }
+
     /// <summary>Discards a poll in progress and every vote cast in it.</summary>
     /// <param name="conversationId">The conversation.</param>
     /// <param name="transaction">A transaction to write within, or <see langword="null"/>.</param>
