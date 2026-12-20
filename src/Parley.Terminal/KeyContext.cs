@@ -108,6 +108,9 @@ internal enum KeyContext
 
     /// <summary>A dialog: what to do when Claude cannot take turns on a machine, read-only (feature 049).</summary>
     RunnerHelpDialog,
+
+    /// <summary>A dialog: the steps of a move of a repository, as they stand (feature 067).</summary>
+    MoveDialog,
 }
 
 /// <summary>A place on the surface, and the layers that are live in it as well.</summary>

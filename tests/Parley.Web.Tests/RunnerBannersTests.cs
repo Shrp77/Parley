@@ -21,6 +21,9 @@ public sealed class RunnerBannersTests
 
     private static IReadOnlySet<string> Working(params string[] agents) => agents.Select(agent => RunnerBanners.Working("shop", agent)).ToHashSet(StringComparer.Ordinal);
 
+    private static void Take(RunnerBanners banners, IReadOnlyList<WorkHold> holds, IReadOnlySet<string> working, bool complete = true) =>
+        banners.Take(new RunnerRead(holds, working, complete));
+
     private static (RunnerBanners Banners, Clock Clock) Made()
     {
         var clock = new Clock(Start);
@@ -45,14 +48,14 @@ public sealed class RunnerBannersTests
     {
         var (banners, clock) = Made();
 
-        banners.Take([Hold("devbox", "billing@devbox", "orders@devbox")], None);
+        Take(banners, [Hold("devbox", "billing@devbox", "orders@devbox")], None);
 
         var (holds, cleared) = await banners.NowAsync(wait: false, CancellationToken.None);
         Assert.Single(holds);
         Assert.Empty(cleared);
 
         clock.Advance(TimeSpan.FromSeconds(30));
-        banners.Take([], Working("billing@devbox", "orders@devbox"));
+        Take(banners, [], Working("billing@devbox", "orders@devbox"));
 
         (holds, cleared) = await banners.NowAsync(wait: false, CancellationToken.None);
         Assert.Empty(holds);
@@ -71,8 +74,8 @@ public sealed class RunnerBannersTests
     {
         var (banners, _) = Made();
 
-        banners.Take([Hold("devbox", "billing@devbox")], None);
-        banners.Take([], Working("billing@devbox"), complete: false);
+        Take(banners, [Hold("devbox", "billing@devbox")], None);
+        Take(banners, [], Working("billing@devbox"), complete: false);
 
         var (holds, cleared) = await banners.NowAsync(wait: false, CancellationToken.None);
 
@@ -85,9 +88,9 @@ public sealed class RunnerBannersTests
     {
         var (banners, _) = Made();
 
-        banners.Take([Hold("devbox", "billing@devbox")], None);
-        banners.Take([], Working("billing@devbox"));
-        banners.Take([Hold("devbox", "billing@devbox")], None);
+        Take(banners, [Hold("devbox", "billing@devbox")], None);
+        Take(banners, [], Working("billing@devbox"));
+        Take(banners, [Hold("devbox", "billing@devbox")], None);
 
         var (holds, cleared) = await banners.NowAsync(wait: false, CancellationToken.None);
 
@@ -101,8 +104,8 @@ public sealed class RunnerBannersTests
         var (banners, _) = Made();
 
         // billing was stopped by the person, so it is not working; orders signed in and works again.
-        banners.Take([Hold("devbox", "billing@devbox", "orders@devbox")], None);
-        banners.Take([], Working("orders@devbox"));
+        Take(banners, [Hold("devbox", "billing@devbox", "orders@devbox")], None);
+        Take(banners, [], Working("orders@devbox"));
 
         var (_, cleared) = await banners.NowAsync(wait: false, CancellationToken.None);
 
@@ -111,8 +114,8 @@ public sealed class RunnerBannersTests
             Assert.Single(cleared).Was.Done());
 
         // And with nobody working again (a stop, a node that went, a reason that changed), nothing is said at all.
-        banners.Take([Hold("laptop", "inventory@laptop")], None);
-        banners.Take([], None);
+        Take(banners, [Hold("laptop", "inventory@laptop")], None);
+        Take(banners, [], None);
 
         (_, cleared) = await banners.NowAsync(wait: false, CancellationToken.None);
 

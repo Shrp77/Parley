@@ -225,6 +225,24 @@ public sealed class MovingARepositoryTests : IDisposable
         Assert.Empty((await RowAsync(broker)).FrozenUtc);
     }
 
+    [Theory]
+    [InlineData(New, New)]
+    [InlineData(null, Old)]
+    public async Task The_registry_gives_the_folder_a_session_gave_and_the_nodes_where_it_gave_none_or_has_gone(string? gave, string attached)
+    {
+        await using var broker = await LoopbackBroker.StartAsync(Ct);
+        await using var node = await JoinAsync(broker);
+
+        await using (await AttachedClient.AttachAsync(broker, Agent, workspace: gave, cancellationToken: Ct))
+        {
+            await PlaceAsync(node, 1, Old);
+            Assert.Equal(attached, (await RowAsync(broker)).Workspace);
+        }
+
+        await broker.WaitUntilDetachedAsync(Agent, Patience);
+        Assert.Equal(Old, (await RowAsync(broker)).Workspace);
+    }
+
     [Fact]
     public async Task A_missing_folder_retires_nobody_and_is_said_since_the_first_time_through_a_start_of_the_broker()
     {

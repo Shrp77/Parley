@@ -54,9 +54,15 @@
     // **Agents whose runner cannot take turns, on every page** (feature 049): a sign-in is the machine's, so every project
     // is read whatever page this is, a few seconds' read serving every page. A page that defers draws what was last read
     // rather than waiting for a broker, then asks for the region again once it has loaded (the home page's RunnerBanners). Not on an embedded page, whose frame says it already.
-    var (runnerHolds, runnerCleared) = embedded
-        ? ([], [])
+    var banners = embedded
+        ? new Parley.Web.BannersShown([], [])
         : await RunnerBanners.NowAsync(wait: !deferred, Context.RequestAborted);
+
+    // A move's own page says it all already.
+    if (ViewData["Move"] is string ownPage)
+    {
+        banners = banners with { Moves = [.. banners.Moves.Where(move => move.Key != ownPage)] };
+    }
 
     var here = Seats.Seats();
 }
@@ -260,7 +266,7 @@
             [
                 new($"/Projects/Agents?project={q}", "Conversations", "chat_bubble", path == "/Projects/Agents" || path.StartsWith("/Conversations", StringComparison.Ordinal), Bar: true, Short: "Chats"),
                 // One agent's page, its ownership and registering one are all reached from the agents list, so they light it.
-                new($"/?tab=agents&project={q}", "Agents", "group", agentsView || path is "/Projects/Agent" or "/Projects/Ownership" or "/Projects/Register" or "/Projects/Enrol", Bar: true),
+                new($"/?tab=agents&project={q}", "Agents", "group", agentsView || path is "/Projects/Agent" or "/Projects/Move" or "/Projects/Ownership" or "/Projects/Register" or "/Projects/Enrol", Bar: true),
                 new($"/Roadmaps?project={q}", "Roadmaps", "map", path.StartsWith("/Roadmaps", StringComparison.Ordinal)),
                 new($"/Projects/Files?project={q}", "Files", "description", path is "/Projects/Files" or "/Projects/FileProblems"),
                 new($"/Projects/Health?project={q}", "Health", "monitor_heart", path == "/Projects/Health"),
@@ -529,7 +535,7 @@
         @if (!embedded)
         {
             <div class="runner-banners" data-runner-banners>
-                <partial name="_RunnerBanners" model="(runnerHolds, runnerCleared)" />
+                <partial name="_RunnerBanners" model="banners" />
             </div>
             <dialog class="runner-dialog" data-runner-dialog aria-label="What to do"></dialog>
             <script>

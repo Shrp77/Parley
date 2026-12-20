@@ -1,0 +1,4 @@
+@model (string Text, string Strong)
+@* A sentence with the words it turns on stressed, where it has any. *@
+@{ var at = Model.Strong.Length > 0 ? Model.Text.IndexOf(Model.Strong, StringComparison.Ordinal) : -1; }
+@if (at < 0){<text>@Model.Text</text>}else{<text>@Model.Text[..at]<strong>@Model.Strong</strong>@Model.Text[(at + Model.Strong.Length)..]</text>}

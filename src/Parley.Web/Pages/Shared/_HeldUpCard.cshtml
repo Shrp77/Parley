@@ -34,6 +34,10 @@
                 @* Its checkout is not set up: Start it can't help until that is fixed (feature 065). *@
                 <partial name="_HoldAct" model="new HoldAct(SetupHolds.KeyFor(setup.Kind, StartEverything.Machine(agent)), SetupHolds.Act, agent.Name)" />
             }
+            else if (GraphMenus.Move(agent) is { } move)
+            {
+                <a class="button" href="@move.Href"><span class="icon" aria-hidden="true">@move.Icon</span>@move.Label<span class="visually-hidden">: @agent.Name</span></a>
+            }
             else if (GraphMenus.Start(agent) is { } start)
             {
                 <a class="button" href="@start.Href"><span class="icon" aria-hidden="true">@start.Icon</span>@start.Label<span class="visually-hidden">: @agent.Name</span></a>

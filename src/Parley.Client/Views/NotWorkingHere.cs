@@ -64,6 +64,9 @@ public sealed record NotWorkingHere(
     SetupProblem? Setup = null,
     int Uncollected = 0)
 {
+    /// <summary>Gets whether it is frozen because a person is moving its repository.</summary>
+    public bool Moving { get; init; }
+
     /// <summary>How long an agent is given between two turns, or between collecting a message and its turn being reported, before it
     /// is said not to be working.</summary>
     /// <remarks>The conversation, the wait-for graph and each registry are read one after another, so an agent that answers
@@ -175,7 +178,10 @@ public sealed record NotWorkingHere(
             found.Add(new NotWorkingHere(
                 agent, collected, reason, last?.LastPermissionDenials ?? 0, start, rest.Offers.Unknown, last?.LastEnded, key,
                 own.Frozen ? null : rows.FirstOrDefault(row => row.Agent.Frozen).Project,
-                reason == RestReason.Runner ? held : null));
+                reason == RestReason.Runner ? held : null)
+            {
+                Moving = rest.Offers.Moving,
+            });
         }
 
         return [.. found.OrderBy(entry => entry.Read).ThenBy(entry => entry.Agent.Value, StringComparer.Ordinal)];
@@ -241,6 +247,7 @@ public sealed record NotWorkingHere(
         var did = Reason switch
         {
             RestReason.Refused => "Allow it in that repository’s settings, then start it. ",
+            RestReason.Frozen when Moving => $"Its repository is being moved. {Agent.Role}’s page has the steps. ",
             RestReason.Frozen when FrozenIn is { } other => $"It is frozen in {other}. Unfreeze it in that project’s Agents list first. ",
             RestReason.Frozen => "It is frozen. Unfreeze it in this project’s Agents list first. ",
             RestReason.Unreachable => $"Parley is not running on its machine, {Agent.Machine}. Check that {Agent.Machine} is on and Parley is "

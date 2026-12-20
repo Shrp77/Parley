@@ -1,0 +1,176 @@
+using Parley.Client.Views;
+using Parley.Core;
+using Xunit;
+
+namespace Parley.Client.Tests;
+
+/// <summary>What a move of a repository waits for over every project, and what each surface says of it (SPEC.md §14, feature 067).</summary>
+/// <remarks><b>Safe is the word that must not be wrong</b>: a person who reads it moves the folder.</remarks>
+[Unit]
+public sealed class RepositoryMoveTests
+{
+    private static readonly DateTimeOffset Now = new(2025, 12, 20, 9, 14, 0, TimeSpan.Zero);
+
+    private static AgentRecord Agent(MoveStep? step, bool working = false, SetupProblem? setup = null, string folder = "C:/src/billing", string name = "billing@devbox") =>
+        new(AgentName.Create(name), "mcp", AgentTier.Full, folder, null, null, false, AgentStatus.Active,
+            Presence: AgentPresence.Startable,
+            Turns: new TurnStanding(true, working ? Now : null, Now.AddHours(-1), true, 0, Setup: setup, SetupRight: setup is null),
+            FrozenUtc: step is null ? null : Now,
+            Move: step is { } at ? new AgentMove(Now, "C:/src/billing", at, at == MoveStep.Safe ? Now.AddMinutes(17) : null) : null);
+
+    private static RepositoryMove One(string[] unread, params AgentRecord[] rows) => Assert.Single(RepositoryMove.Every(
+        rows.Select((row, at) => ($"project{at}", (IReadOnlyList<AgentRecord>)[row], (IReadOnlyList<WaitingEdge>)
+            [new WaitingEdge(AgentName.Create("orders@devbox"), row.Name, at + 1)])),
+        unread));
+
+    [Fact]
+    public void It_is_safe_only_when_every_project_that_lists_the_agent_says_so()
+    {
+        Assert.Equal(MoveWait.Safe, One([], Agent(MoveStep.Safe), Agent(MoveStep.Safe)).Wait);
+
+        Assert.Equal(MoveWait.Stopping, One([], Agent(MoveStep.Safe), Agent(MoveStep.Stopping)).Wait);
+        Assert.Equal(MoveWait.OpenOutside, One([], Agent(MoveStep.Safe), Agent(MoveStep.OpenOutside)).Wait);
+        Assert.Equal(MoveWait.LeftRunning, One([], Agent(MoveStep.Safe), Agent(MoveStep.LeftRunning)).Wait);
+        Assert.Equal(MoveWait.NoNode, One([], Agent(MoveStep.Safe), Agent(MoveStep.NoNode)).Wait);
+    }
+
+    [Fact]
+    public void A_project_the_move_never_started_in_or_that_cannot_be_read_keeps_it_from_being_safe()
+    {
+        var notIn = One([], Agent(MoveStep.Safe), Agent(null));
+
+        Assert.Equal(MoveWait.NotEverywhere, notIn.Wait);
+        Assert.Equal(["project1"], notIn.NotIn);
+        Assert.Equal(MoveWait.Unread, One(["warehouse"], Agent(MoveStep.Safe)).Wait);
+    }
+
+    [Fact]
+    public void A_project_that_has_ended_its_part_already_is_not_said_to_have_never_started_it() =>
+        Assert.Empty(One([], Agent(MoveStep.Safe), Agent(null, folder: "D:/work/billing")).NotIn);
+
+    [Fact]
+    public void A_folder_that_is_gone_is_said_to_have_moved_only_once_the_agent_has_stopped()
+    {
+        var missing = SetupProblem.Create(SetupProblemKind.FolderMissing, "C:/src/billing");
+
+        Assert.Equal(MoveWait.Gone, One([], Agent(MoveStep.Safe, setup: missing)).Wait);
+        Assert.Equal(MoveWait.Stopping, One([], Agent(MoveStep.Stopping, setup: missing)).Wait);
+    }
+
+    [Fact]
+    public void Only_safe_and_gone_say_that_the_folder_may_be_moved_and_give_the_command()
+    {
+        foreach (var wait in Enum.GetValues<MoveWait>())
+        {
+            var move = One([], Agent(MoveStep.Safe)) with { Wait = wait, NotIn = ["warehouse"], Unread = ["warehouse"] };
+            var may = wait is MoveWait.Safe or MoveWait.Gone;
+            string[] said =
+            [
+                Moves.Head(move), Moves.BannerTitle(move), Moves.BannerBody(move), Moves.InALine(move), Moves.Cancelling(move),
+                Moves.Why(move).Then, .. Moves.Steps(move, TimeZoneInfo.Utc).Select(step => step.Text),
+            ];
+
+            Assert.Equal(may, Moves.CanMove(move));
+            Assert.Equal(!may, Moves.Head(move).StartsWith("Don’t", StringComparison.Ordinal));
+            Assert.Equal(!may, Moves.InALine(move).StartsWith("don’t", StringComparison.Ordinal));
+            Assert.Equal(!may, Moves.BannerTitle(move).StartsWith("Don’t", StringComparison.Ordinal));
+            Assert.Equal(may, Moves.Steps(move, TimeZoneInfo.Utc).Any(step => step.Command is not null));
+            Assert.All(said, words =>
+            {
+                Assert.NotEmpty(words);
+                Assert.DoesNotContain("  ", words, StringComparison.Ordinal);
+                Assert.DoesNotContain("..", words, StringComparison.Ordinal);
+            });
+        }
+    }
+
+    [Fact]
+    public void Every_page_says_it_only_when_the_person_has_something_to_do()
+    {
+        var move = One([], Agent(MoveStep.Stopping, working: true));
+
+        Assert.False(Moves.NeedsThePerson(move));
+        Assert.False(Moves.NeedsThePerson(move with { Wait = MoveWait.Unread }));
+        Assert.True(Moves.NeedsThePerson(move with { Wait = MoveWait.Safe }));
+        Assert.True(Moves.NeedsThePerson(move with { Wait = MoveWait.OpenOutside }));
+    }
+
+    [Fact]
+    public void The_steps_read_as_the_person_approved_them()
+    {
+        var move = One([], Agent(MoveStep.Safe), Agent(MoveStep.Safe));
+        var steps = Moves.Steps(move, TimeZoneInfo.Utc);
+
+        Assert.Equal(["Done", "Now", "Then"], steps.Select(step => step.Chip));
+        Assert.Equal("It stopped at 09:31 on 20 Dec 2025. Nothing can start it in project0 or project1.", steps[0].Text);
+        Assert.Equal(
+            "Move C:/src/billing on devbox to where you want it. If the computer says it is in use, close any other program that has it open.",
+            steps[1].Text);
+        Assert.Equal("That’s all. The move ends by itself, and billing picks up its 2 messages there.", steps[2].After);
+        Assert.Contains(steps[2].Strong, steps[2].Text, StringComparison.Ordinal);
+
+        Assert.Equal(
+            "don’t move its folder yet: waiting for its turn to end · owes 1",
+            Moves.InALine(One([], Agent(MoveStep.Stopping, working: true))));
+    }
+
+    [Fact]
+    public void An_agent_being_moved_heads_every_list_as_moving_and_never_as_frozen()
+    {
+        var agent = Agent(MoveStep.Safe);
+
+        Assert.Equal($"{Activities.NotRunningMark} moving", Activities.Now(agent, Now).Words);
+        Assert.True(Activities.Now(Agent(MoveStep.Stopping, working: true), Now).Working);
+
+        var working = Assert.Single(WorkNow.Stalled(
+            [new WorkInput("shop", [agent], [], null, [new WaitingEdge(AgentName.Create("orders@devbox"), agent.Name, 1)])], Now));
+
+        Assert.Equal("its repository is being moved", working.Stalled!.Reason);
+        Assert.False(working.Stalled.Alarm);
+        Assert.True(working.Offers.Moving);
+        Assert.Null(working.Offers.Start);
+    }
+
+    [Theory]
+    [InlineData(AgentStatus.Retired, AgentPresence.Startable, "retired")]
+    [InlineData(AgentStatus.Active, AgentPresence.Stranded, "is not connected")]
+    public void Why_one_cannot_start_is_said_before_the_person_presses(AgentStatus status, AgentPresence presence, string why)
+    {
+        Assert.Null(Moves.CannotStart(Agent(null)));
+        Assert.Contains(why, Moves.CannotStart(Agent(null) with { Status = status, Presence = presence })!, StringComparison.Ordinal);
+        Assert.Contains(
+            "parley enroll .",
+            Moves.CannotStart(Agent(null, setup: SetupProblem.Create(SetupProblemKind.FolderMissing, "C:/src/billing")))!,
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_read_that_left_a_project_out_never_keeps_a_move_as_safe()
+    {
+        var shown = One([], Agent(MoveStep.Safe));
+        var read = new RunnerRead([], new HashSet<string>(), Complete: false) { Unread = ["project0"] };
+
+        var kept = Assert.Single(RunnerReading.KeptMoves(read, [shown]));
+
+        Assert.Equal(MoveWait.Unread, kept.Wait);
+        Assert.Equal(["project0"], kept.Unread);
+        Assert.Empty(RunnerReading.KeptMoves(read with { Complete = true }, [shown]));
+    }
+
+    [Fact]
+    public void A_move_that_has_gone_ended_in_a_new_folder_or_was_cancelled()
+    {
+        var move = One([], Agent(MoveStep.Safe));
+
+        RunnerRead Read(string folder) => new([], new HashSet<string>(), Complete: true)
+        {
+            Folders = new Dictionary<string, string> { [RunnerReading.Working("project0", "billing@devbox")] = folder },
+        };
+
+        Assert.Equal("D:/work/billing", Read("D:/work/billing").MovedTo(move));
+        Assert.Null(Read("C:/src/billing").MovedTo(move));
+        Assert.Equal(
+            "billing works from D:/work/billing now, in project0. It is picking up its 1 message.",
+            Moves.Done(new RepositoryMoved(move, "D:/work/billing")).Then);
+    }
+}

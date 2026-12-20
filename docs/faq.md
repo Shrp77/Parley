@@ -46,6 +46,14 @@ The request waits. If its machine has the repository listed as startable, a node
 agent and the request is there when it arrives. If it is not listed, the request waits until
 somebody opens that repository, and Parley flags it to you as not collected.
 
+## What if I move an agent's repository to another folder?
+
+Choose **Move this repository** on the agent's page first. Parley stops the agent and tells you when the folder is safe to move. Move
+it, then run `parley enroll .` in the new folder, and the agent works from there.
+
+If you have moved it already, run the same command in the new folder. Until you do, Parley says on every page that the folder is not where it
+was, and keeps the agent's messages. [Running a deployment](operating.md) has every step.
+
 ## What if an agent never answers?
 
 Nothing times out, so nothing is quietly dropped. Work that stops moving is flagged to you, and

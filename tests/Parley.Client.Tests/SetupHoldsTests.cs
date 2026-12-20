@@ -92,12 +92,13 @@ public sealed class SetupHoldsTests
     [Theory]
     [InlineData(SetupProblemKind.OldFormat, "Run one command on devbox, and Parley starts the work again.")]
     [InlineData(SetupProblemKind.FileUnreadable, "Put one file right on devbox, and Parley starts the work again.")]
-    [InlineData(SetupProblemKind.FolderMissing, "What to do says how to put it right on devbox. Parley starts the work again after that.")]
+    [InlineData(SetupProblemKind.FolderMissing, "If you moved the folder, one command puts this right.")]
+    [InlineData(SetupProblemKind.FolderUnreadable, "What to do says how to put it right on devbox. Parley starts the work again after that.")]
     [InlineData(SetupProblemKind.OtherFolder, "What to do says how to put it right on devbox. Parley starts the work again after that.")]
     public void The_banner_promises_only_what_its_command_does(SetupProblemKind kind, string ending) =>
         Assert.EndsWith(
             ending,
-            SetupHolds.Body(SetupHolds.Of(AgentName.Create("billing@devbox"), SetupProblem.Create(kind, File), owes: 0)),
+            SetupHolds.Body(SetupHolds.Of(AgentName.Create("billing@devbox"), SetupProblem.Create(kind, File), owes: 0), TimeZoneInfo.Utc),
             StringComparison.Ordinal);
 
     [Fact]
@@ -105,7 +106,7 @@ public sealed class SetupHoldsTests
     {
         var hold = SetupHolds.Of(AgentName.Create("billing@devbox"), SetupProblem.Create(SetupProblemKind.FileHeld, File), owes: 2);
         var (steps, command) = SetupHolds.Steps(hold);
-        var all = string.Join(' ', [SetupHolds.Title(hold), SetupHolds.Body(hold), SetupHolds.Why(hold), .. steps]);
+        var all = string.Join(' ', [SetupHolds.Title(hold), SetupHolds.Body(hold, TimeZoneInfo.Utc), SetupHolds.Why(hold), .. steps]);
 
         Assert.Null(command);
         Assert.StartsWith("billing’s setup is held open by another program on devbox", all, StringComparison.Ordinal);
@@ -217,6 +218,11 @@ public sealed class SetupHoldsTests
 
         Assert.Equal(StartWill.WaitsForSetup, line.Will);
         Assert.Equal("billing@devbox starts once its setup is fixed (5 waiting).", StartEverything.Says(line));
+
+        var missing = line.Agent.Stalled! with { Setup = SetupProblem.Create(SetupProblemKind.FolderMissing, "C:/src/billing") };
+        Assert.Equal(
+            "billing@devbox starts once its folder is found (5 waiting).",
+            StartEverything.Says(line with { Agent = line.Agent with { Stalled = missing } }));
 
         // Its file may have been put right since it was read, and the node reads it again.
         Assert.NotNull(line.StartIn);

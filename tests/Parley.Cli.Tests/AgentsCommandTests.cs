@@ -178,10 +178,63 @@ public sealed class AgentsCommandTests : IDisposable
         Assert.Equal(69, await RunAsync("start", "billing"));
 
         var said = _output.ToString() + _error;
-        Assert.Contains("The folder C:/src/billing is not there", said, StringComparison.Ordinal);
-        Assert.Contains("open a terminal on devbox, in the folder where it is now, and run this.", said, StringComparison.Ordinal);
+        Assert.Contains("Parley looks for billing in C:/src/billing on devbox. That folder is not there", said, StringComparison.Ordinal);
+        Assert.Contains("I moved it: On devbox, open a terminal in the folder where billing is now and run this.", said, StringComparison.Ordinal);
+        Assert.Contains(Environment.NewLine + "I deleted it on purpose: Retire billing", said, StringComparison.Ordinal);
         Assert.Contains(Environment.NewLine + "    parley enroll ." + Environment.NewLine, said, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public async Task A_list_says_whether_a_folder_being_moved_may_be_moved_and_gives_the_command_only_then()
+    {
+        foreach (var broker in new[] { Alpha, Beta })
+        {
+            broker.Add("billing@devbox", running: false, frozen: true, identity: One).Move = Move(Wire.MoveStep.Safe);
+        }
+
+        Assert.Equal(0, await RunAsync("list"));
+        Assert.Contains("moving", _output.ToString(), StringComparison.Ordinal);
+        Assert.Contains("billing@devbox: safe to move its folder now.", _output.ToString(), StringComparison.Ordinal);
+        Assert.Contains(Environment.NewLine + "    parley enroll ." + Environment.NewLine, _output.ToString(), StringComparison.Ordinal);
+
+        // One project whose broker has not heard it stop is enough to keep the folder where it is.
+        Beta.Rows[0].Move = Move(Wire.MoveStep.Stopping);
+        _output.GetStringBuilder().Clear();
+
+        Assert.Equal(0, await RunAsync("list"));
+        Assert.Contains("billing@devbox: don’t move its folder yet: waiting for it to stop.", _output.ToString(), StringComparison.Ordinal);
+        Assert.DoesNotContain("parley enroll", _output.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_folder_is_not_called_safe_to_move_while_a_project_did_not_answer()
+    {
+        Alpha.Add("billing@devbox", running: false, frozen: true, identity: One).Move = Move(Wire.MoveStep.Safe);
+        Beta.Down = true;
+
+        Assert.Equal(69, await RunAsync("list"));
+        Assert.Contains("billing@devbox: don’t move its folder yet: beta can’t be read just now.", _output.ToString(), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("start")]
+    [InlineData("restart")]
+    [InlineData("freeze")]
+    [InlineData("unfreeze")]
+    public async Task Nothing_starts_or_ends_the_move_of_one_whose_repository_is_being_moved(string action)
+    {
+        Alpha.Add("billing@devbox", running: false, frozen: true, identity: One).Move = Move(Wire.MoveStep.Safe);
+
+        Assert.Equal(69, await RunAsync(action, AgentsCommand.Everyone));
+
+        Assert.Empty(Alpha.Asked);
+        Assert.Empty(Alpha.Frozen);
+        Assert.Empty(Alpha.UnfreezesAsked);
+        Assert.Contains("its repository is being moved, so nothing was asked.", _error.ToString(), StringComparison.Ordinal);
+    }
+
+    private static Wire.AgentMove Move(Wire.MoveStep step) =>
+        new() { StartedUtc = "2026-12-20T09:14:00.0000000+00:00", From = "C:/src/billing", Step = step };
 
     [Theory]
     [InlineData("stop")]

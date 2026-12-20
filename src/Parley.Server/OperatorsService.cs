@@ -843,6 +843,12 @@ public sealed class OperatorsService : Wire.Operators.OperatorsBase
             FrozenUtc = _runtime.IsFrozen(row.Name) ? row.FrozenUtc : null,
             KeepFrozen = _runtime.IsFrozen(row.Name) && row.KeepFrozen,
             Move = _runtime.Move(row.Name),
+
+            // Where its machine has it now, which is ahead of the store once it was moved and has not attached since. A session
+            // that is attached works where it said.
+            Workspace = _runtime.SessionsFor(row.Name) > 0
+                ? row.Workspace ?? _runtime.PlaceOf(row.Name)
+                : _runtime.PlaceOf(row.Name) ?? row.Workspace,
         })));
 
         // After the rows, whose sessions are dropped as the broker stops: a running agent would be told as at rest.

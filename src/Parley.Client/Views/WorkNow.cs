@@ -141,6 +141,10 @@ public sealed record AgentOffers(
     bool StartWithheld = false,
     ActIn? Turn = null)
 {
+    /// <summary>Gets whether a person is moving its repository in any project it serves (SPEC.md §14), so that its steps, and not
+    /// Unfreeze, are what moves it on.</summary>
+    public bool Moving { get; init; }
+
     /// <summary>Why Start or Restart is withheld, in one plain line, or null where nothing was withheld.</summary>
     public string? Unknown => Withheld && Missing is { } missing ? missing + ", so a freeze there is not known" : null;
 
@@ -182,7 +186,7 @@ public sealed record AgentOffers(
 
 /// <summary>Why an agent that owes work is drawn though nothing runs for it (feature 044).</summary>
 /// <param name="Owes">How many open exchanges wait on it, across the projects drawn.</param>
-/// <param name="Reason">Why nothing is doing them, as the console says it, in the order they are tried: <c>left running by a
+/// <param name="Reason">Why nothing is doing them, as the console says it, in the order they are tried: <c>its repository is being moved</c>, <c>left running by a
 /// node that is gone, Parley cannot tell whether it is working</c> and <c>open outside Parley, Parley cannot tell whether it is
 /// working</c> (each led by <c>frozen, </c> where a row is frozen), <c>frozen</c>, <c>stranded, its machine's node is gone</c>,
 /// a runner that cannot take turns in <see cref="RunnerHolds.State"/>'s words (feature 049),
@@ -191,7 +195,7 @@ public sealed record AgentOffers(
 /// Alarmed: frozen, stranded, a runner that cannot take turns, stopped, idle and not running.</param>
 /// <param name="Mark">The console's mark for that state.</param>
 /// <param name="Alarm">Whether nothing will move the work on its own, so it is drawn as a stall and first. False for an agent
-/// waiting on somebody else, which is doing what it should, and for one whose turns nobody reports, which is not known.</param>
+/// waiting on somebody else, which is doing what it should, for one whose repository the person is moving, and for one whose turns nobody reports, which is not known.</param>
 /// <param name="Partial">Whether fewer of the exchanges it owes were read than it owes, a read bounded or failed, so what was
 /// sent to it is not all known.</param>
 public sealed record AgentStall(int Owes, string Reason, string Mark, bool Alarm, bool Partial = false)
@@ -918,7 +922,10 @@ public static class WorkNow
             unlisted,
             withheld,
             !known && mayStart is not null,
-            known ? mayTurn : null));
+            known ? mayTurn : null)
+        {
+            Moving = rows.Any(r => r.Agent.Move is not null),
+        });
     }
 
     /// <summary>Why an agent is at rest though it owes an answer, and what it may be offered, for one agent and whomever it waits
@@ -1035,11 +1042,17 @@ public static class WorkNow
     private static bool TurnsOnTheRead(IReadOnlyList<(AgentRecord Agent, IReadOnlyList<WaitingEdge> Waiting)> rows) =>
         Decided(rows, 0, partial: false) is null && WaitsOn(rows).Count > 0;
 
-    /// <summary>The reasons that come before waiting, which nothing read of the agent's owed work can change: left running,
+    /// <summary>The reasons that come before waiting, which nothing read of the agent's owed work can change: being moved, left running,
     /// open outside Parley, frozen, stranded, a checkout that is not set up, a runner that cannot take turns, refused permissions. Null where none holds.</summary>
     private static AgentStall? Decided(
         IReadOnlyList<(AgentRecord Agent, IReadOnlyList<WaitingEdge> Waiting)> rows, int owes, bool partial)
     {
+        // A person is moving its folder: what that waits for is on its own page, and nothing is wrong.
+        if (rows.Any(r => r.Agent.Move is not null))
+        {
+            return new AgentStall(owes, "its repository is being moved", Activities.NotRunningMark, Alarm: false, partial);
+        }
+
         var frozen = rows.Any(r => r.Agent.Frozen) ? "frozen, " : "";
 
         if (rows.Any(r => r.Agent.Unsupervised))

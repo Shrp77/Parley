@@ -1,0 +1,134 @@
+using Parley.Core;
+
+namespace Parley.Client.Views;
+
+/// <summary>What a move of a repository waits for, over every project that lists the agent.</summary>
+public enum MoveWait
+{
+    /// <summary>The agent has not stopped yet: it finishes its turn first.</summary>
+    Stopping,
+
+    /// <summary>A session the person opened themselves, which only they can close.</summary>
+    OpenOutside,
+
+    /// <summary>A process a node that is gone left running, which only the person's kill ends.</summary>
+    LeftRunning,
+
+    /// <summary>The agent's machine is not connected, so nothing can say that its process has gone.</summary>
+    NoNode,
+
+    /// <summary>A project lists the agent and is not part of the move, so its work can start the agent.</summary>
+    NotEverywhere,
+
+    /// <summary>A project could not be read, so whether its work can start the agent is not known.</summary>
+    Unread,
+
+    /// <summary>Nothing of Parley's has the folder open: it can be moved.</summary>
+    Safe,
+
+    /// <summary>The folder is not there any more. Only the command is left.</summary>
+    Gone,
+}
+
+/// <summary>One person's move of one repository, over every project that lists its agent (SPEC.md §14).</summary>
+/// <param name="Name">The agent's name, as the first project that lists it has it.</param>
+/// <param name="Projects">Every project that was read and lists it, in name order, each with its name there.</param>
+/// <param name="Started">When the person started it, the earliest across the projects.</param>
+/// <param name="From">The folder it is leaving, on one neutralised line.</param>
+/// <param name="Wait">What it waits for.</param>
+/// <param name="Stopped">When the agent's process was heard to go, the latest across the projects, or null when none heard it.</param>
+/// <param name="Owes">How many open exchanges wait on the agent, across the projects read.</param>
+/// <remarks>Derived at each read, never kept: each project's broker holds its own part.</remarks>
+public sealed record RepositoryMove(
+    AgentName Name, IReadOnlyList<ActIn> Projects, DateTimeOffset Started, string From, MoveWait Wait, DateTimeOffset? Stopped, int Owes)
+{
+    /// <summary>Gets the projects that list the agent and are not part of the move.</summary>
+    public IReadOnlyList<string> NotIn { get; init; } = [];
+
+    /// <summary>Gets the projects that could not be read.</summary>
+    public IReadOnlyList<string> Unread { get; init; } = [];
+
+    /// <summary>Gets whether a turn of the agent is running, so what is waited for is its end.</summary>
+    public bool InATurn { get; init; }
+
+    /// <summary>Gets the agent's role, neutralised: the part of its name a person says.</summary>
+    public string Role => HistoryText.Neutralised(Name.Role);
+
+    /// <summary>Gets the machine its folder is on, neutralised.</summary>
+    public string Machine => HistoryText.Neutralised(Name.Machine);
+
+    /// <summary>Gets what names it on a page: the agent, whole.</summary>
+    public string Key => $"moving@{HistoryText.Neutralised(Name.Value)}";
+
+    /// <summary>Whether a project's agent is the one being moved.</summary>
+    /// <param name="project">The project.</param>
+    /// <param name="agent">The agent's name there.</param>
+    /// <returns>True when it is.</returns>
+    public bool Is(string project, string agent) => Projects.Contains(new ActIn(project, agent));
+
+    /// <summary>Every move that stands in the projects read.</summary>
+    /// <param name="projects">Each project read: its registry and its wait-for graph.</param>
+    /// <param name="unread">The projects that could not be read. While there is one, no move is safe.</param>
+    /// <returns>The moves, by agent.</returns>
+    public static IReadOnlyList<RepositoryMove> Every(
+        IEnumerable<(string Project, IReadOnlyList<AgentRecord> Agents, IReadOnlyList<WaitingEdge> Waiting)> projects,
+        IReadOnlyList<string> unread)
+    {
+        ArgumentNullException.ThrowIfNull(projects);
+        ArgumentNullException.ThrowIfNull(unread);
+
+        return
+        [
+            .. projects
+                .SelectMany(p => p.Agents
+                    .Where(WorkNow.Counts)
+                    .Select(agent => (p.Project, Agent: agent, Owes: WorkNow.Owes(p.Waiting, agent.Name))))
+                .GroupBy(row => WorkNow.Key(row.Agent), StringComparer.Ordinal)
+                .Where(rows => rows.Any(row => row.Agent.Move is not null))
+                .Select(rows => Of([.. rows.OrderBy(row => row.Project, StringComparer.Ordinal)], unread))
+                .OrderBy(move => move.Name.Value, StringComparer.Ordinal),
+        ];
+    }
+
+    private static RepositoryMove Of(List<(string Project, AgentRecord Agent, int Owes)> rows, IReadOnlyList<string> unread)
+    {
+        var moves = rows.Select(row => row.Agent.Move).OfType<AgentMove>().ToList();
+
+        // A project that already reads it in another folder has ended its part, so it is not one the move never started in.
+        var notIn = rows
+            .Where(row => row.Agent.Move is null
+                && (row.Agent.Workspace is not { Length: > 0 } folder || WorkspacePath.SameRepository(folder, moves[0].From)))
+            .Select(row => row.Project)
+            .ToList();
+
+        return new RepositoryMove(
+            rows[0].Agent.Name,
+            [.. rows.Select(row => new ActIn(row.Project, row.Agent.Name.Value))],
+            moves.Min(move => move.Started),
+            moves[0].From,
+            WaitOf([.. moves.Select(move => move.Step)], notIn, unread, rows.Any(row => row.Agent.Turns?.Setup is { Kind: SetupProblemKind.FolderMissing })),
+            moves.Max(move => move.Stopped),
+            rows.Sum(row => row.Owes))
+        {
+            NotIn = notIn,
+            Unread = unread,
+            InATurn = rows.Any(row => row.Agent.Turns?.RunningSince is not null),
+        };
+    }
+
+    // What has the folder open first, then what could open it, then what is not known. Safe only when every one of them says it.
+    private static MoveWait WaitOf(IReadOnlyList<MoveStep> steps, List<string> notIn, IReadOnlyList<string> unread, bool gone) =>
+        steps.Contains(MoveStep.Stopping) ? MoveWait.Stopping
+        : steps.Contains(MoveStep.OpenOutside) ? MoveWait.OpenOutside
+        : steps.Contains(MoveStep.LeftRunning) ? MoveWait.LeftRunning
+        : gone ? MoveWait.Gone
+        : steps.Contains(MoveStep.NoNode) ? MoveWait.NoNode
+        : notIn.Count > 0 ? MoveWait.NotEverywhere
+        : unread.Count > 0 ? MoveWait.Unread
+        : MoveWait.Safe;
+}
+
+/// <summary>A move that ended because the agent was found in another folder.</summary>
+/// <param name="Was">The move as it last stood.</param>
+/// <param name="Folder">Where the agent works now.</param>
+public sealed record RepositoryMoved(RepositoryMove Was, string Folder);

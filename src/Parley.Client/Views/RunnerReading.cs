@@ -8,7 +8,32 @@ namespace Parley.Client.Views;
 /// <see cref="RunnerReading.Working"/>, and each whose setup is right, named by <see cref="RunnerReading.SetUp"/>.</param>
 /// <param name="Complete">Whether every project was read: a banner missing from a read that left one out may only have been
 /// in that project.</param>
-public sealed record RunnerRead(IReadOnlyList<WorkHold> Holds, IReadOnlySet<string> Working, bool Complete);
+public sealed record RunnerRead(IReadOnlyList<WorkHold> Holds, IReadOnlySet<string> Working, bool Complete)
+{
+    /// <summary>Gets the projects that could not be read.</summary>
+    public IReadOnlyList<string> Unread { get; init; } = [];
+
+    /// <summary>Gets the moves of a repository that stand (SPEC.md §14).</summary>
+    public IReadOnlyList<RepositoryMove> Moves { get; init; } = [];
+
+    /// <summary>Gets the folder each agent read works in, by <see cref="RunnerReading.Working"/>, so a move that has gone is told
+    /// apart: finished in another folder, or cancelled.</summary>
+    public IReadOnlyDictionary<string, string> Folders { get; init; } = new Dictionary<string, string>(StringComparer.Ordinal);
+
+    /// <summary>Where a move that has gone ended.</summary>
+    /// <param name="move">The move, as it last stood.</param>
+    /// <returns>The agent's folder now, on one neutralised line, or null when it is the one it was leaving or is not known.</returns>
+    public string? MovedTo(RepositoryMove move)
+    {
+        ArgumentNullException.ThrowIfNull(move);
+
+        return move.Projects
+            .Select(at => Folders.GetValueOrDefault(RunnerReading.Working(at.Project, at.Name)))
+            .FirstOrDefault(folder => folder is { Length: > 0 } && !WorkspacePath.SameRepository(folder, move.From)) is { } folder
+                ? HistoryText.Neutralised(folder)
+                : null;
+    }
+}
 
 /// <summary>
 /// Reads every project for the banners saying Claude cannot take turns (feature 049, FR-005), for the web console and the
@@ -71,7 +96,7 @@ public static class RunnerReading
 
                 // The wait-for graph is a second call, only made where there is a banner to count for.
                 IReadOnlyList<WaitingEdge> waiting = agents.Any(
-                        agent => RunnerHolds.HeldBy(agent) is not null || SetupHolds.HeldBy(agent) is not null)
+                        agent => RunnerHolds.HeldBy(agent) is not null || SetupHolds.HeldBy(agent) is not null || agent.Move is not null)
                     ? await client.WaitingAsync(token).ConfigureAwait(false)
                     : [];
 
@@ -83,13 +108,23 @@ public static class RunnerReading
 
         var read = reads.Where(one => one.Read).ToList();
         var projects = read.Select(one => (one.Project, one.Agents, one.Waiting)).ToList();
+        IReadOnlyList<string> unread = [.. reads.Where(one => !one.Read).Select(one => one.Project)];
 
         return new RunnerRead(
             [.. RunnerHolds.From(projects), .. SetupHolds.From(projects)],
             read.SelectMany(one => one.Agents.Where(RunnerHolds.WorksAgain).Select(agent => Working(one.Project, agent.Name.Value))
                     .Concat(one.Agents.Where(SetupHolds.IsRight).Select(agent => SetUp(one.Project, agent.Name.Value))))
                 .ToHashSet(StringComparer.Ordinal),
-            reads.All(one => one.Read));
+            unread.Count == 0)
+        {
+            Unread = unread,
+            Moves = RepositoryMove.Every(projects, unread),
+            Folders = read
+                .SelectMany(one => one.Agents.Where(agent => agent.Workspace is { Length: > 0 })
+                    .Select(agent => (Key: Working(one.Project, agent.Name.Value), agent.Workspace)))
+                .GroupBy(one => one.Key, StringComparer.Ordinal)
+                .ToDictionary(one => one.Key, one => one.First().Workspace!, StringComparer.Ordinal),
+        };
     }
 
     /// <summary>A read's banners, with those a read that left a project out may only have missed kept as they were.</summary>
@@ -109,5 +144,32 @@ public static class RunnerReading
         var keys = read.Holds.Select(hold => hold.Key).ToHashSet(StringComparer.Ordinal);
 
         return [.. read.Holds, .. shown.Where(hold => !keys.Contains(hold.Key))];
+    }
+
+    /// <summary>A read's moves, with those a read that left a project out may only have missed kept, as <see cref="Kept"/> keeps banners.</summary>
+    /// <param name="read">The read.</param>
+    /// <param name="shown">The moves last shown.</param>
+    /// <returns>The moves to show.</returns>
+    /// <remarks>One kept says its project can't be read: what it last said of the folder may be untrue by now, and safe above all.</remarks>
+    public static IReadOnlyList<RepositoryMove> KeptMoves(RunnerRead read, IReadOnlyList<RepositoryMove> shown)
+    {
+        ArgumentNullException.ThrowIfNull(read);
+        ArgumentNullException.ThrowIfNull(shown);
+
+        if (read.Complete)
+        {
+            return read.Moves;
+        }
+
+        var keys = read.Moves.Select(move => move.Key).ToHashSet(StringComparer.Ordinal);
+
+        return
+        [
+            .. read.Moves,
+            .. shown.Where(move => !keys.Contains(move.Key)).Select(move => move with
+            {
+                Wait = MoveWait.Unread, Unread = move.Unread.Count > 0 ? move.Unread : read.Unread,
+            }),
+        ];
     }
 }

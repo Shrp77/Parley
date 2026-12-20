@@ -2646,12 +2646,25 @@ internal sealed partial class Shell : Window
             {
                 var frozen = Standing.IsFrozen(freezable.Standing);
 
-                entries.Add(((frozen ? UnfreezeThisTitle : FreezeThisTitle) + name.Value, () => FreezeSelected(freeze: !frozen)));
-
-                // The second way to freeze: one a logon does not lift, so the person has to unfreeze it themselves.
-                if (!frozen)
+                // A move's stop is ended by the move, never by an unfreeze that would start the agent in a folder being moved.
+                if (Agents.SelectedMove is { } moving)
                 {
-                    entries.Add((FreezeThisTitle + name.Value + KeepFrozenSuffix, () => FreezeSelected(freeze: true, keepFrozen: true)));
+                    entries.Add((MoveView.Heading, () => ShowMove(moving)));
+                }
+                else if (freezable.Standing != Standing.Moving)
+                {
+                    entries.Add(((frozen ? UnfreezeThisTitle : FreezeThisTitle) + name.Value, () => FreezeSelected(freeze: !frozen)));
+
+                    // The second way to freeze: one a logon does not lift, so the person has to unfreeze it themselves.
+                    if (!frozen)
+                    {
+                        entries.Add((FreezeThisTitle + name.Value + KeepFrozenSuffix, () => FreezeSelected(freeze: true, keepFrozen: true)));
+                    }
+
+                    if (SelectedRecord is { } record && Moves.CannotStart(record) is null)
+                    {
+                        entries.Add((Moves.Act, MoveSelected));
+                    }
                 }
             }
 
@@ -4126,7 +4139,7 @@ internal sealed partial class Shell : Window
 
         Agents.Holds = next;
 
-        return changed;
+        return ShowMoves(read) || changed;
 
         // What the lines and Alt+l say, since each read builds new lines.
         static string Said(IReadOnlyList<WorkHold> lines) => string.Join(
@@ -4259,9 +4272,50 @@ internal sealed partial class Shell : Window
     /// <summary>The dialog's session, while it is open.</summary>
     internal SessionToken? RunnerHelpSession { get; private set; }
 
-    /// <summary>Opens what to do when Claude cannot take turns on a machine, from what the pane last read.</summary>
+    /// <summary>The moves the key opens the steps of: the selected agent's, then those that need the person.</summary>
+    private IReadOnlyList<RepositoryMove> MovesToOpen() =>
+        [.. new[] { Agents.SelectedMove }.OfType<RepositoryMove>().Concat(Agents.Moves.Where(Moves.NeedsThePerson)).DistinctBy(move => move.Key)];
+
+    /// <summary>Opens what to do about what the lines above the agents say: the one thing there is, or a choice between them.</summary>
     /// <returns>A completed task.</returns>
-    private Task SignInAgain() => ShowWhatToDo(Agents.Holds);
+    /// <remarks>Every such line names this one key, so with several the person says which: opening one of them would make the
+    /// other lines untrue.</remarks>
+    private Task OpenWhatToDo()
+    {
+        var holds = Agents.Holds;
+        var open = MovesToOpen()
+            .Select(move => (Label: $"{Moves.Title(move)} on {move.Machine}", Run: (Func<Task>)(() => ShowMove(move))))
+            .ToList();
+
+        if (holds.Count > 0)
+        {
+            open.Add((holds.Count == 1 ? holds[0].DialogTitle : RunnerHelpView.Several, () => ShowWhatToDo(holds)));
+        }
+
+        if (open.Count == 1)
+        {
+            return open[0].Run();
+        }
+
+        if (App is { } app && open.Count > 0)
+        {
+            var labels = open.Select(one => Safe.Text(one.Label)).ToList();
+            var menu = Prompting.Choose(RunnerHelpView.Heading, "Which of these do you want to see?", labels);
+            var token = Prompting.Open(app, menu);
+
+            menu.Done += (_, chosen) =>
+            {
+                Prompting.Close(app, token);
+
+                if (chosen is not null && labels.IndexOf(chosen) is >= 0 and var at)
+                {
+                    _ = open[at].Run();
+                }
+            };
+        }
+
+        return Task.CompletedTask;
+    }
 
     /// <summary>The key for what to do, in a conversation, where <c>l</c> goes to a linked one: <c>y</c>, as in why.</summary>
     /// <remarks>Not <c>h</c>, which starts everything held up on the agents pane: a key that only reads there must not act here.</remarks>

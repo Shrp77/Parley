@@ -78,6 +78,13 @@ harness never pumps a loop and leaves `Marshal` unset (only the `OwnsTheMarshal`
 alone), so a driven test must not press a key that starts queued work that opens a view and then draw on
 its own thread in the same breath: call the handler and `await shell.Settled`.
 
+## The lines above the agents
+
+- **Every line names one key, `Alt+l`**, so with more than one thing to open it asks which (`Shell.OpenWhatToDo`). Opening one of them
+  would make the other lines untrue.
+- **The steps of a move follow it while they are open** (`MoveView.Follow`, from every read of the projects): the person is waiting for
+  them to say that the folder is safe. They redraw only when a line changed.
+
 ## Reads, screens and text
 
 - **A read can land after the person has moved on.** Enter and Escape read a project off the work queue, so

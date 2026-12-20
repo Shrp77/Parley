@@ -113,7 +113,7 @@ internal sealed class AgentsCommand(Func<BrokerDirectory> open, NodeCatalogue ca
 
         if (action == "list")
         {
-            var listed = await ListAsync(directory, agents, unreachable.Count > 0, cancellationToken).ConfigureAwait(false);
+            var listed = await ListAsync(directory, agents, [.. unreachable.Select(one => one.Project)], cancellationToken).ConfigureAwait(false);
 
             foreach (var project in catalogue.Identities.SelectMany(identity => Elsewhere(here, identity)).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal))
             {
@@ -240,8 +240,10 @@ internal sealed class AgentsCommand(Func<BrokerDirectory> open, NodeCatalogue ca
     }
 
     private async Task<int> ListAsync(
-        BrokerDirectory directory, IReadOnlyList<Agent> agents, bool partly, CancellationToken cancellationToken)
+        BrokerDirectory directory, IReadOnlyList<Agent> agents, IReadOnlyList<string> unread, CancellationToken cancellationToken)
     {
+        var partly = unread.Count > 0;
+
         if (agents.Count == 0)
         {
             await output.WriteLineAsync(partly ? "No project that answered has an agent." : "No agents registered.")
@@ -299,6 +301,22 @@ internal sealed class AgentsCommand(Func<BrokerDirectory> open, NodeCatalogue ca
                 .ConfigureAwait(false);
         }
 
+        // A repository the person is moving: whether its folder may be moved yet, and the command once it may (feature 067).
+        var moves = RepositoryMove.Every(
+            agents.SelectMany(a => a.In.Select(i => (i.Project, i.Row)))
+                .GroupBy(i => i.Project, i => i.Row, StringComparer.Ordinal)
+                .Select(rows => (rows.Key, (IReadOnlyList<AgentRecord>)[.. rows], waiting.GetValueOrDefault(rows.Key, []))),
+            unread);
+
+        foreach (var move in moves)
+        {
+            await output.WriteLineAsync(
+                $"{Environment.NewLine}{move.Name.Value}: {Moves.InALine(move)}."
+                + (Moves.CanMove(move)
+                    ? $" {Moves.Steps(move, TimeZoneInfo.Local)[^1].Text}{Environment.NewLine}    {Moves.Command}"
+                    : string.Empty)).ConfigureAwait(false);
+        }
+
         // Under the table, since a command has to stand on its own line to be copied (feature 065).
         foreach (var agent in agents.Where(a => !a.Retired).OrderBy(a => a.Name, StringComparer.Ordinal))
         {
@@ -322,6 +340,7 @@ internal sealed class AgentsCommand(Func<BrokerDirectory> open, NodeCatalogue ca
     {
         var (project, row, _) = agent.In
             .OrderByDescending(i => i.Row.Status == AgentStatus.Active)
+            .ThenByDescending(i => i.Row.Move is not null)
             .ThenByDescending(i => i.Row.Turns?.RunningSince is not null)
             .ThenByDescending(i => i.Row.Frozen)
             .ThenByDescending(i => i.Row is { Connected: true, Turns: { LastEnded: not null, LastPermissionDenials: > 0 } })
@@ -416,6 +435,12 @@ internal sealed class AgentsCommand(Func<BrokerDirectory> open, NodeCatalogue ca
 
         var active = agent.In.Where(i => i.Row.Status == AgentStatus.Active).ToList();
         var first = active[0];
+
+        // A move keeps it stopped until it ends. An unfreeze would end that too, and start it in a folder the person may be moving.
+        if (action != "stop" && active.Exists(i => i.Row.Move is not null))
+        {
+            return (false, "its repository is being moved, so nothing was asked. Finish the move, or cancel it in the terminal or the web console.");
+        }
 
         if (action is "freeze" or "unfreeze")
         {
@@ -554,6 +579,20 @@ internal sealed class AgentsCommand(Func<BrokerDirectory> open, NodeCatalogue ca
     // whole first step where the command alone is not it.
     private static string HowTo(SetupHold hold)
     {
+        // Where a missing folder went is the person's to say, so the likeliest answer is given with the others' first words.
+        if (hold.Question(TimeZoneInfo.Local) is { } question)
+        {
+            var moved = question.Answers[0];
+
+            return string.Join(
+                Environment.NewLine,
+                [
+                    string.Join(' ', [hold.Why, .. question.FirstMissing, $"{moved.Title}: {moved.Text}"]),
+                    "    " + moved.Command,
+                    .. question.Answers.Skip(1).Select(other => $"{other.Title}: {other.Text}"),
+                ]);
+        }
+
         var (steps, command) = SetupHolds.Steps(hold);
         var renamed = SetupHolds.Renamed(hold);
         var first = SetupHolds.Mends(hold.Kind) ? renamed.Length > 0 ? $"On {hold.Machine}, run this. {renamed}" : $"On {hold.Machine}, run:" : $"{hold.Why} {steps[0]}";

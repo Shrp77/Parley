@@ -26,6 +26,7 @@ namespace Parley.Web;
 /// when a node or broker goes, or when the reason changes, and none of those is Claude working again.
 /// </para>
 /// </remarks>
+/// <remarks>Beside them, the moves of a repository that stand, and the ones that have just ended (SPEC.md §14, feature 067).</remarks>
 public sealed class RunnerBanners(BrokerDirectory directory, TimeProvider? clock = null)
 {
     /// <summary>How long one read serves every page.</summary>
@@ -37,19 +38,22 @@ public sealed class RunnerBanners(BrokerDirectory directory, TimeProvider? clock
     /// <summary>How long the line after a banner goes is said.</summary>
     public static readonly TimeSpan SaidFor = TimeSpan.FromMinutes(2);
 
+    /// <summary>How long an agent's page says that its move is done: the person may come back to it later than a glance.</summary>
+    public static readonly TimeSpan MovedFor = TimeSpan.FromHours(1);
+
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
     private readonly SemaphoreSlim _reading = new(1, 1);
     private readonly Lock _lock = new();
-    private Shown _shown = new([], [], DateTimeOffset.MinValue);
+    private Shown _shown = new(new BannersShown([], []), [], DateTimeOffset.MinValue);
 
     /// <summary>What to draw now.</summary>
     /// <param name="wait">Whether the page may wait for brokers; false takes what was last read.</param>
     /// <param name="cancellationToken">Cancels the wait.</param>
-    /// <returns>The banners, and the lines for banners that went.</returns>
-    public async Task<(IReadOnlyList<WorkHold> Holds, IReadOnlyList<RunnerCleared> Cleared)> NowAsync(
-        bool wait, CancellationToken cancellationToken)
+    /// <param name="again">Whether to read whatever is known, for a page whose own act has just changed it.</param>
+    /// <returns>The banners, the moves, and the lines for banners that went.</returns>
+    public async Task<BannersShown> NowAsync(bool wait, CancellationToken cancellationToken, bool again = false)
     {
-        if (!wait || _clock.GetUtcNow() - Current.At < Fresh)
+        if (!wait || (!again && _clock.GetUtcNow() - Current.At < Fresh))
         {
             return Said(Current);
         }
@@ -59,11 +63,9 @@ public sealed class RunnerBanners(BrokerDirectory directory, TimeProvider? clock
         try
         {
             // Another page may have read while this one waited.
-            if (_clock.GetUtcNow() - Current.At >= Fresh)
+            if (again || _clock.GetUtcNow() - Current.At >= Fresh)
             {
-                var read = await RunnerReading.ReadAsync(directory, cancellationToken).ConfigureAwait(false);
-
-                Take(read.Holds, read.Working, read.Complete);
+                Take(await RunnerReading.ReadAsync(directory, cancellationToken).ConfigureAwait(false));
             }
         }
         finally
@@ -75,34 +77,42 @@ public sealed class RunnerBanners(BrokerDirectory directory, TimeProvider? clock
     }
 
     /// <summary>Takes a read, keeping a line for each banner it no longer has.</summary>
-    /// <param name="holds">The banners as read now.</param>
-    /// <param name="working">Each agent that works again (<see cref="RunnerHolds.WorksAgain"/>), as <see cref="Working"/>
-    /// names it in its project: the only ones a line may say were restarted.</param>
-    /// <param name="complete">Whether every project was read. A banner missing from a read that left a project out may only
-    /// have been in that project, so it is kept as it was rather than said to have gone.</param>
-    public void Take(IReadOnlyList<WorkHold> holds, IReadOnlySet<string> working, bool complete = true)
+    /// <param name="read">What was read. Only the agents it names as working again may be said to have been restarted, and a
+    /// banner or a move missing from one that left a project out may only have been in that project, so it is kept as it was
+    /// rather than said to have gone.</param>
+    public void Take(RunnerRead read)
     {
-        ArgumentNullException.ThrowIfNull(holds);
-        ArgumentNullException.ThrowIfNull(working);
+        ArgumentNullException.ThrowIfNull(read);
 
         var now = _clock.GetUtcNow();
 
         lock (_lock)
         {
-            holds = RunnerReading.Kept(new RunnerRead(holds, working, complete), _shown.Holds);
-
+            var shown = _shown.Banners;
+            var holds = RunnerReading.Kept(read, shown.Holds);
+            var moves = RunnerReading.KeptMoves(read, shown.Moves);
+            var moving = moves.Select(move => move.Key).ToHashSet(StringComparer.Ordinal);
             var keys = holds.Select(hold => hold.Key).ToHashSet(StringComparer.Ordinal);
-            var gone = _shown.Holds
+            var gone = shown.Holds
                 .Where(hold => !keys.Contains(hold.Key))
-                .Select(hold => hold with { Agents = [.. hold.Agents.Where(agent => hold.PastIt(agent, working))] })
+                .Select(hold => hold with { Agents = [.. hold.Agents.Where(agent => hold.PastIt(agent, read.Working))] })
                 .Where(hold => hold.Agents.Count > 0)
                 .Select(hold => new RunnerCleared(hold, now));
-            var cleared = _shown.Cleared
+            var cleared = shown.Cleared
                 .Where(line => !keys.Contains(line.Was.Key) && now - line.Cleared < SaidFor)
                 .Concat(gone)
                 .ToList();
 
-            _shown = new Shown(holds, cleared, now);
+            var moved = _shown.Moved
+                .Where(one => !moving.Contains(one.Move.Was.Key) && now - one.At < MovedFor)
+                .Concat(shown.Moves
+                    .Where(move => !moving.Contains(move.Key))
+                    .Select(move => read.MovedTo(move) is { } folder ? new RepositoryMoved(move, folder) : null)
+                    .OfType<RepositoryMoved>()
+                    .Select(done => (done, now)))
+                .ToList();
+
+            _shown = new Shown(new BannersShown(holds, cleared) { Moves = moves }, moved, now);
         }
     }
 
@@ -117,9 +127,27 @@ public sealed class RunnerBanners(BrokerDirectory directory, TimeProvider? clock
     /// <param name="agent">Its name there.</param>
     /// <returns>The agent as its banner names it, or null when the last read had none.</returns>
     public HeldAgent? Unready(string project, string agent) =>
-        Current.Holds.OfType<SetupHold>()
+        Current.Banners.Holds.OfType<SetupHold>()
             .SelectMany(hold => hold.Agents)
             .FirstOrDefault(held => held.Projects.Contains(new ActIn(project, agent)));
+
+    /// <summary>The move of an agent's repository that stood at the last read.</summary>
+    /// <param name="project">A project it is in.</param>
+    /// <param name="agent">Its name there.</param>
+    /// <returns>The move, or null when none stands.</returns>
+    public RepositoryMove? MoveOf(string project, string agent) =>
+        Current.Banners.Moves.FirstOrDefault(move => move.Is(project, agent));
+
+    /// <summary>The move of an agent's repository that has just ended in another folder.</summary>
+    /// <param name="project">A project it is in.</param>
+    /// <param name="agent">Its name there.</param>
+    /// <returns>What to say it did, or null when there is nothing to say any more.</returns>
+    public RepositoryMoved? MovedOf(string project, string agent)
+    {
+        var now = _clock.GetUtcNow();
+
+        return Current.Moved.Where(one => now - one.At < MovedFor && one.Move.Was.Is(project, agent)).Select(one => one.Move).FirstOrDefault();
+    }
 
     private Shown Current
     {
@@ -132,12 +160,22 @@ public sealed class RunnerBanners(BrokerDirectory directory, TimeProvider? clock
         }
     }
 
-    private (IReadOnlyList<WorkHold>, IReadOnlyList<RunnerCleared>) Said(Shown shown)
+    private BannersShown Said(Shown shown)
     {
         var now = _clock.GetUtcNow();
 
-        return (shown.Holds, [.. shown.Cleared.Where(line => now - line.Cleared < SaidFor)]);
+        return shown.Banners with { Cleared = [.. shown.Banners.Cleared.Where(line => now - line.Cleared < SaidFor)] };
     }
 
-    private sealed record Shown(IReadOnlyList<WorkHold> Holds, IReadOnlyList<RunnerCleared> Cleared, DateTimeOffset At);
+    private sealed record Shown(
+        BannersShown Banners, IReadOnlyList<(RepositoryMoved Move, DateTimeOffset At)> Moved, DateTimeOffset At);
+}
+
+/// <summary>What the frame draws at the top of every page.</summary>
+/// <param name="Holds">A banner for each machine and reason where agents cannot work.</param>
+/// <param name="Cleared">A line for each that has just gone.</param>
+public sealed record BannersShown(IReadOnlyList<WorkHold> Holds, IReadOnlyList<RunnerCleared> Cleared)
+{
+    /// <summary>Gets the moves of a repository that stand. One is a banner only while the person has something to do.</summary>
+    public IReadOnlyList<RepositoryMove> Moves { get; init; } = [];
 }

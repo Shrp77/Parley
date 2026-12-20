@@ -203,7 +203,14 @@ internal sealed partial class Shell : IKeyTable<Shell>
             Says: s => StartEveryTitle(s.NeverRegistered().Count)),
 
         // **Claude cannot take turns on a machine** (feature 049): what to do, read-only, offered while the pane says so.
-        new(KeyContext.Agents, AgentsRegion.SignInKey, RunnerHelpView.Heading, s => s.SignInAgain(), s => s.Agents.Holds.Count > 0),
+        // The same key opens the steps of a repository's move (feature 067), named for them when that is all it opens.
+        new(
+            KeyContext.Agents,
+            AgentsRegion.SignInKey,
+            RunnerHelpView.Heading,
+            s => s.OpenWhatToDo(),
+            s => s.Agents.Holds.Count > 0 || s.MovesToOpen().Count > 0,
+            Says: s => s.Agents.Holds.Count > 0 ? RunnerHelpView.Heading : MoveView.Heading),
 
         // **Start everything that is held up** (feature 049, exchange #196): each held-up agent's own Start, for every one
         // that can start when pressed, in every project, and what became of the rest said. Always offered on the pane: what

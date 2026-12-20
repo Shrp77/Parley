@@ -1,0 +1,35 @@
+// Feature 067: billing's folder is not where it was and three messages wait. The person is moving three others: orders is
+// still in a turn, inventory has stopped and its folder can be moved, and returns is open in the person's own window.
+// Every name and fact here is invented.
+{
+  "project": "shop",
+  "machine": "devbox",
+  "description": "The online shop: checkout, billing and stock.",
+  "agents": [
+    { "role": "billing", "owns": "Invoices, tax, refunds and the payment provider.", "started": "node", "model": "claude-opus-5-5" },
+    { "role": "orders", "owns": "Order flow and pricing rules for checkout.", "started": "node", "model": "claude-opus-5-5" },
+    { "role": "inventory", "owns": "Stock levels and the supplier price feed.", "started": "node", "model": "claude-opus-5-5" },
+    { "role": "returns", "owns": "Return labels and what happens to what comes back.", "started": "outside" },
+    { "role": "catalog", "owns": "Product pages and their pictures.", "started": "node", "model": "claude-opus-5-5" }
+  ],
+  "steps": [
+    { "do": "leave", "agent": "billing" },
+    { "do": "request", "from": "person", "to": "billing", "conversation": "invoice-rounding",
+      "text": "Round every invoice line to the cent before adding them up, not after." },
+    { "do": "request", "from": "person", "to": "billing", "conversation": "refunds",
+      "text": "Refund order 1042 to store credit, as decided for expired cards." },
+    { "do": "request", "from": "catalog", "to": "billing", "conversation": "basket-tax",
+      "text": "Should the basket page show the tax on its own line, or only inside each price?" },
+    { "do": "turn", "agent": "billing", "phase": "folder-missing", "name": "C:/src/billing" },
+    { "do": "request", "from": "person", "to": "orders", "conversation": "checkout-repricing",
+      "text": "Can checkout re-price a basket when the supplier feed changes mid-session?" },
+    { "do": "turn", "agent": "orders", "phase": "working" },
+    { "do": "move", "agent": "orders" },
+    { "do": "request", "from": "person", "to": "inventory", "conversation": "stock-count",
+      "text": "Count the returned stock as sellable again." },
+    { "do": "leave", "agent": "inventory" },
+    { "do": "move", "agent": "inventory" },
+    { "do": "move", "agent": "returns" },
+    { "do": "turn", "agent": "catalog", "phase": "working" }
+  ]
+}

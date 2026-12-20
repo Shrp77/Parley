@@ -1,7 +1,9 @@
-@model (IReadOnlyList<Parley.Client.Views.WorkHold> Holds, IReadOnlyList<Parley.Client.Views.RunnerCleared> Cleared)
+@model Parley.Web.BannersShown
+@using Parley.Client.Views
 @*
     One banner a machine and reason where agents cannot work, because Claude cannot take turns (feature 049) or their checkout
-    is not set up (feature 065), and a line for each that has just cleared.
+    is not set up (feature 065), one for each repository a person is moving while they have something to do (feature 067), and a
+    line for each that has just cleared.
     Drawn by the frame on every page, and asked for again by a page that does not wait for brokers (the home page), which
     draws this region from its own handler so a sign-out shows there too.
 *@
@@ -23,6 +25,19 @@
                 <p class="runner-help-acts"><button type="button" class="button text" data-runner-close>Close</button></p>
             </div>
         </details>
+    </section>
+}
+@foreach (var move in Model.Moves.Where(Moves.NeedsThePerson))
+{
+    @* Nothing is wrong, so it is calm, and its one act goes to the move's own page. *@
+    var moveId = $"move-title-{move.Key}";
+    <section class="runner-banner move-banner" role="status" aria-labelledby="@moveId" data-move-banner="@move.Key">
+        <span class="icon runner-banner-mark" aria-hidden="true">@(Moves.CanMove(move) ? "check" : "warning")</span>
+        <div class="runner-banner-text">
+            <p class="runner-banner-title" id="@moveId">@Moves.BannerTitle(move)</p>
+            <p class="runner-banner-body">@Moves.BannerBody(move)</p>
+        </div>
+        <a class="button runner-banner-act" href="@Parley.Web.Pages.Projects.MoveModel.Steps(move.Projects[0])">@Moves.See</a>
     </section>
 }
 @foreach (var line in Model.Cleared)

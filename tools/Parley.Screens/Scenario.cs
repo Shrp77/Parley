@@ -148,10 +148,10 @@ internal sealed record Scenario(
                 }
             }
 
-            if (step.Agent is { } subject && step.Do is StepKind.Freeze or StepKind.Collect or StepKind.Turn or StepKind.Leave or StepKind.Coordinate
+            if (step.Agent is { } subject && step.Do is StepKind.Freeze or StepKind.Collect or StepKind.Turn or StepKind.Leave or StepKind.Coordinate or StepKind.Move
                 && string.Equals(subject, Person, StringComparison.Ordinal))
             {
-                yield return $"{at}: the person cannot be frozen, made to collect, given turns, made to leave or named coordinator";
+                yield return $"{at}: the person cannot be frozen, made to collect, given turns, made to leave, named coordinator or moved";
             }
 
             if (step.Exchange is { } reference && !exchanges.Contains(reference) && !long.TryParse(reference, out _))
@@ -262,6 +262,9 @@ internal static class StepKind
     /// <summary>An agent describing one of its background tasks (parley_describe_background).</summary>
     public const string Describe = "describe";
 
+    /// <summary>The person starting a move of an agent's repository (SPEC.md §14).</summary>
+    public const string Move = "move";
+
     /// <summary>The person naming an agent the project's coordinator (SPEC.md §5.7).</summary>
     public const string Coordinate = "coordinate";
 
@@ -358,9 +361,9 @@ internal sealed record ScenarioStep(
                                Render is not null && (Width is <= 0 or > 4000 || Height is <= 0 or > 4000) ? "render needs width and height, 1 to 4000" : null],
             StepKind.Propose => [Need(By, "by"), Need(Title, "title"), Items is { Count: > 0 } ? null : "needs items", Need(Label, "label")],
             StepKind.Confirm => [Need(Proposal, "proposal")],
-            StepKind.Freeze or StepKind.Collect or StepKind.Leave => [Need(Agent, "agent")],
-            StepKind.Turn => [Need(Agent, "agent"), Phase is "working" or "ended" or "background" or "signed-out" or "not-set-up" ? null
-                                  : "phase must be working, ended, background, signed-out or not-set-up",
+            StepKind.Freeze or StepKind.Collect or StepKind.Leave or StepKind.Move => [Need(Agent, "agent")],
+            StepKind.Turn => [Need(Agent, "agent"), Phase is "working" or "ended" or "background" or "signed-out" or "not-set-up" or "folder-missing" ? null
+                                  : "phase must be working, ended, background, signed-out, not-set-up or folder-missing",
                               Labels is { Count: > 0 } && Labels.Count > Tasks ? "labels cannot outnumber tasks" : null],
             StepKind.Describe => [Need(Agent, "agent"), Need(Task, "task"), Need(Name, "name")],
             StepKind.Coordinate => [Need(Agent, "agent")],

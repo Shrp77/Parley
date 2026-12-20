@@ -578,7 +578,7 @@ same typed name, because both run one implementation.
 
 Press Enter on a running agent's row in the terminal, or open its page in the web console, and
 choose **Stop** or **Restart**. An agent whose repository you moved needs neither, once you have run
-`parley enroll .` in its new folder (see "If you moved the repository" below): it finishes the turn it is
+`parley enroll .` in its new folder (see "Moving a repository" below): it finishes the turn it is
 on and any work it left running in the background, and Parley then starts it in the new folder by itself. If it keeps
 something running for good, such as a server, restart it, after closing any session you opened yourself in the old folder.
 
@@ -678,31 +678,55 @@ An agent reads as *stranded* when nothing has it open and its machine's node is 
 nothing can start it. Its work waits. The broker's own node rejoins by itself after a dropped
 connection; on another machine, run `parley up` there.
 
-**An agent whose repository is gone is retired for you.** When a node is asked to start an agent and
-finds its folder deleted, on the disk that holds your home folder, while the folder above it is still there
-and in use, it starts nothing and the broker retires the agent; the node's output says so. Put the repository
-back, reinstate the agent, and start it: work that was already waiting does not start it by itself then.
-A repository on any other disk is never retired this way, because another disk can
-answer at the same path; nor is one that is merely unreachable (an unmounted drive, a link to a disk that is off).
+**When an agent's folder is not where it was, Parley says so and keeps its work.** Say you tidied up your projects one
+evening and moved the *billing* folder, and three weeks later you wonder why *billing* never answers. Open Parley: the top of every page,
+and the line above the agents in the terminal, says *billing's folder on devbox is not where it was*, the folder Parley looked in, when it first found it missing, and how many
+messages wait. Parley looks every 30 seconds, so it says this before any work comes for the agent. Nothing is lost and nothing is retired.
 
-**If you moved the repository**, do this in order:
+*What to do* (`Alt+l` in the terminal) asks where the folder is now:
 
-1. Freeze the agent (`parley agents freeze <agent>`, or **Freeze** on its page), unless it is already retired, and wait until
-   `parley agents` no longer says it is stopping. Nothing starts it again while you work, unless the broker
-   is restarted: that ends an ordinary freeze. Close any session of it you opened
-   yourself too: Parley cannot, and `parley agents` says it is open outside Parley until you do. Windows will not let you move or delete a folder while the agent or a session is open in it.
-2. If the old folder is still there, move out anything you need and delete it. While it exists, Parley takes the new folder for a
-   copy and refuses it.
-3. Run `parley enroll .` in the folder where the repository is now.
-4. Unfreeze the agent, if it is frozen. If it was retired in any project, reinstate it there too, and then start it.
+- **I moved it.** On the machine it names, open a terminal in the folder where the repository is now and run this. The dot means "this folder".
 
-A Mac or Linux lets you move the folder while the agent is open in it, and then step 3 is enough. A session left open in the
-old folder leaves the agent's projects by itself within a minute, and only then is the agent let in from its new folder. An agent
-Parley started finishes what it is doing first, background work included, and is then started again in the new folder.
-One that keeps something running for good, such as a server, is not, until you close any session you opened in the old folder
-and restart the agent (`parley agents restart <agent>`), which ends what it was running. A session you open in the new folder meanwhile
-is let in once the old one has gone, within about a minute. If the agent is running for another project
-when you reinstate it, wait a minute before you start it.
+  ```
+  parley enroll .
+  ```
+
+  That is all. The agent starts there by itself and picks up what waits for it, in every project.
+- **It is on a drive that is not connected.** Connect the drive. Parley sees the folder again and the agent works.
+- **I deleted it on purpose.** Retire the agent, in each project it is in. Its history stays, and you can reinstate it.
+- **I moved it to another computer.** The command would make a new agent on that computer. It can't bring this one there.
+
+`parley agents` lists it as *its folder is not where it was* and prints the same steps.
+
+### Moving a repository
+
+You can move the folder first and run the command after, as above. It is easier to tell Parley before you move it. While an agent
+is working in a folder, Windows won't let you move it, and a Mac or Linux lets you but leaves the agent working in the old one.
+
+1. Open the agent's page in the web console and choose **Move this repository**. In the terminal, press Enter on the agent's row and choose
+   the same. Parley says what will happen. Nothing starts until you choose **Start the move**.
+2. Wait until Parley says **It is safe to move the folder now**. The agent finishes its turn first, so this can take a while. You can close the page: once it
+   is safe, every page says so, and so does the line above the agents in the terminal. If you have the repository open in a session of your own, Parley asks you to close that one, because it won't.
+3. Move the folder to where you want it. Parley does not move it for you.
+4. Open a terminal in the new folder and run this:
+
+   ```
+   parley enroll .
+   ```
+
+The move ends by itself, and the agent picks up what came for it meanwhile. It works in every project the agent is in.
+
+- There is no hurry. The move stays as it is for days, and when the machine or the broker restarts.
+- **Cancel the move** puts the agent back as it was, at any step. If you have already moved the folder, put it back first.
+- If you copied the folder instead of moving it, delete the old one before you run the command. While both are there, Parley takes the
+  new one for a copy and refuses it.
+- *A project can't be read* or *devbox is not connected* means Parley can't tell whether the folder is free, so it does not say that it is. Start that broker,
+  or run `parley up` on that machine.
+- Other programs can have the folder open too, such as an editor or a file window. If the computer says the folder is in use, close them.
+
+If you moved the folder of a running agent without telling Parley, on a Mac or Linux, run the same command in the new folder. An agent
+Parley started finishes what it is doing, background work included, and is then started again in the new folder. One that keeps something running for good, such as a server,
+is not, until you restart it. A session you opened yourself in the old folder leaves the agent's projects by itself within a minute, and only then is one in the new folder let in.
 
 **Destructive actions all work this way:** a description, keeping offered first, and a deliberate
 act such as typing a name. Destroying a conversation works the same way, with the conversation's

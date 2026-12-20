@@ -76,6 +76,7 @@
         var best = line.Best;
         var (mark, words) = AgentStateMark.Split(best.Now);
         var setup = SetupHolds.HeldAcross(line.Rows.Select(row => row.Agent));
+        var moving = line.Rows.FirstOrDefault(row => row.Agent.Move is not null);
 
         <details class="dgrid-row slot-@Palette.SlotFor(who)" role="row" data-agent="@who.Value">
         <summary class="dgrid-line">
@@ -88,7 +89,7 @@
             <span role="cell">
                 @foreach (var row in line.Rows)
                 {
-                    <a class="project-chip" href="/Projects/Agent?project=@row.Project&amp;agent=@who.Value">@row.Project@if (row.Agent.Frozen)
+                    <a class="project-chip" href="/Projects/Agent?project=@row.Project&amp;agent=@who.Value">@row.Project@if (row.Agent.Frozen && row.Agent.Move is null)
                         {<span class="chip-mark" title="Frozen by you: nothing starts it" aria-hidden="true">❄</span><span class="visually-hidden">, frozen</span>}
                         else if (row.Agent.Status == Parley.Core.AgentStatus.Retired)
                         {<span class="visually-hidden">, retired</span><span aria-hidden="true"> (retired)</span>}@if (row.Coordinates)
@@ -102,7 +103,20 @@
             {
                 Coordinator(who, line.Rows.FirstOrDefault(row => string.Equals(row.Project, project, StringComparison.Ordinal)), project);
             }
-            @if (setup is not null)
+            @if (moving is not null)
+            {
+                // Read first, as below: the line says what the move waits for over every project.
+                _ = await Banners.NowAsync(wait: true, Context.RequestAborted);
+
+                @if (Banners.MoveOf(moving.Project, who.Value) is { } move)
+                {
+                    <span role="cell" class="setup-line">
+                        <span class="move-why"><span class="icon" aria-hidden="true">@(Moves.CanMove(move) ? "check" : "schedule")</span>@Moves.InALine(move)</span>
+                        <a class="button tonal" href="@Parley.Web.Pages.Projects.MoveModel.Steps(new ActIn(moving.Project, who.Value))">@Moves.See<span class="visually-hidden">: @who.Value</span></a>
+                    </span>
+                }
+            }
+            else if (setup is not null)
             {
                 @* Why, in words at every width: on a tablet the state is only its mark (feature 065). *@
                 // Read first: a list drawn before any banner would otherwise leave the count out.
@@ -117,7 +131,7 @@
         <div class="dgrid-detail">
             <dl class="facts">
                 <dt>State</dt>
-                <dd>@words@(line.Rows.Any(r => r.Agent.Frozen) ? ", frozen by you" : "")</dd>
+                <dd>@words@(line.Rows.Any(r => r.Agent.Frozen && r.Agent.Move is null) ? ", frozen by you" : "")</dd>
                 <dt>Owns</dt>
                 <dd>@(line.Owns is { Length: > 0 } owns ? owns : "None stated.")</dd>
                 @if (line.Rows.Count > 1)
@@ -126,7 +140,7 @@
                     <dd>
                         @foreach (var row in line.Rows)
                         {
-                            <div><a href="/Projects/Agent?project=@row.Project&amp;agent=@who.Value">@row.Project</a>: @row.Now.Words@(row.Agent.Frozen ? ", frozen" : "")</div>
+                            <div><a href="/Projects/Agent?project=@row.Project&amp;agent=@who.Value">@row.Project</a>: @row.Now.Words@(row.Agent.Frozen && row.Agent.Move is null ? ", frozen" : "")</div>
                         }
                     </dd>
                 }

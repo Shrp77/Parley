@@ -35,7 +35,11 @@ public sealed record SetupHold(
     public override string? Keep => SetupHolds.Keep(this);
 
     /// <inheritdoc/>
-    public override string Body(TimeZoneInfo zone) => SetupHolds.Body(this);
+    public override string Body(TimeZoneInfo zone) => SetupHolds.Body(this, zone);
+
+    /// <inheritdoc/>
+    public override FolderQuestion? Question(TimeZoneInfo zone) =>
+        Kind == SetupProblemKind.FolderMissing ? MissingFolders.Question(this, zone) : null;
 
     /// <inheritdoc/>
     public override string Standing(TimeZoneInfo zone) => SetupHolds.Standing(this, zone);
@@ -138,7 +142,7 @@ public static class SetupHolds
                 .Select(group =>
                 {
                     var held = group
-                        .Select(one => (Problem: one.Problem!, Agent: Held(one.Rows) with { CalledThere = one.Problem!.CalledThere }))
+                        .Select(one => (Problem: one.Problem!, Agent: Held(one.Rows) with { CalledThere = one.Problem!.CalledThere, Setup = one.Problem }))
                         .OrderBy(one => one.Agent.Name, StringComparer.Ordinal)
                         .ToList();
 
@@ -166,7 +170,7 @@ public static class SetupHolds
         return new SetupHold(
             HistoryText.Neutralised(agent.Machine),
             problem.Kind,
-            [new HeldAgent(HistoryText.Neutralised(agent.Value), owes, []) { CalledThere = problem.CalledThere }],
+            [new HeldAgent(HistoryText.Neutralised(agent.Value), owes, []) { CalledThere = problem.CalledThere, Setup = problem }],
             problem.Since,
             problem);
     }
@@ -191,6 +195,11 @@ public static class SetupHolds
             return $"The list of agents on {hold.Machine} can’t be read";
         }
 
+        if (hold.Kind == SetupProblemKind.FolderMissing)
+        {
+            return MissingFolders.Title(hold);
+        }
+
         var subject = One(hold) ? Whose(hold, Subject(hold.Kind)) : $"The {Subject(hold.Kind)} of {Who(hold)}";
 
         return $"{subject} {Predicate(hold.Kind)} on {hold.Machine}";
@@ -198,10 +207,16 @@ public static class SetupHolds
 
     /// <summary>The banner's line: who cannot work, what waits, that nothing is lost, and what to do.</summary>
     /// <param name="hold">The banner.</param>
+    /// <param name="zone">Where a time is said.</param>
     /// <returns>The words.</returns>
-    public static string Body(SetupHold hold)
+    public static string Body(SetupHold hold, TimeZoneInfo zone)
     {
         ArgumentNullException.ThrowIfNull(hold);
+
+        if (hold.Kind == SetupProblemKind.FolderMissing)
+        {
+            return MissingFolders.Body(hold, zone);
+        }
 
         var them = One(hold) ? "it" : "them";
         var waiting = hold.Waiting switch
@@ -228,6 +243,7 @@ public static class SetupHolds
         ArgumentNullException.ThrowIfNull(hold);
 
         return hold.Kind == SetupProblemKind.RegistryUnreadable ? $"Fix the list of agents on {hold.Machine}"
+            : hold.Kind == SetupProblemKind.FolderMissing ? MissingFolders.DialogTitle(hold)
             : One(hold) ? $"Fix {Whose(hold, "setup")} on {hold.Machine}"
             : $"Fix the setup of {Who(hold)} on {hold.Machine}";
     }
@@ -238,6 +254,11 @@ public static class SetupHolds
     public static string Why(SetupHold hold)
     {
         ArgumentNullException.ThrowIfNull(hold);
+
+        if (hold.Kind == SetupProblemKind.FolderMissing)
+        {
+            return MissingFolders.Why(hold);
+        }
 
         var one = One(hold);
         var detail = one || hold.Kind == SetupProblemKind.RegistryUnreadable ? hold.Problem.Detail.TrimEnd('.') : "";
@@ -256,7 +277,7 @@ public static class SetupHolds
             SetupProblemKind.FileHeld => one
                 ? $"Another program has the file {hold.Problem.Path} open, and Parley can’t read it"
                 : $"Another program has a file open that Parley needs for these agents, such as {hold.Problem.Path}",
-            SetupProblemKind.FolderMissing => $"{folder} is not there, or can’t be opened from {hold.Machine}",
+            SetupProblemKind.FolderUnreadable => $"{folder} can’t be opened from {hold.Machine}",
             _ => $"{file} says it is another agent",
         };
 
@@ -290,6 +311,12 @@ public static class SetupHolds
     {
         ArgumentNullException.ThrowIfNull(hold);
 
+        // Asked, not told: what to do depends on what happened to the folder (Question).
+        if (hold.Kind == SetupProblemKind.FolderMissing)
+        {
+            return ([], Command(hold));
+        }
+
         var who = Who(hold);
         var one = One(hold);
         var first = hold.Kind switch
@@ -300,9 +327,10 @@ public static class SetupHolds
             SetupProblemKind.NotEnrolled or SetupProblemKind.OtherFolder =>
                 $"On {hold.Machine}, open a terminal and run this. It says what {(one ? "the file" : "each file")} should hold. "
                 + $"Change that, and Parley starts {who}.",
-            SetupProblemKind.FolderMissing =>
-                "If the folder is on a drive that is not connected, connect the drive, and that is all. If the folder has moved, "
-                + $"open a terminal on {hold.Machine}, in the folder where {(one ? "it is" : "each one is")} now, and run this.",
+            SetupProblemKind.FolderUnreadable =>
+                $"On {hold.Machine}, see whether you can open {(one ? "that folder" : "each folder")}. Its drive may have to be unlocked, or your "
+                + "account may have lost the right to read it. Once it opens, that is all. If the agent works in another folder now, open a "
+                + "terminal there and run this.",
             SetupProblemKind.RegistryUnreadable => $"On {hold.Machine}, fix that file, or put back a copy that works.",
             SetupProblemKind.FileHeld =>
                 $"On {hold.Machine}, close the program that has {(one ? "that file" : "the file")} open. It may be an editor, a backup or a virus scan. "
@@ -329,7 +357,7 @@ public static class SetupHolds
         return hold.Kind switch
         {
             SetupProblemKind.RegistryUnreadable or SetupProblemKind.FileHeld => null,
-            SetupProblemKind.FolderMissing => "parley enroll .",
+            SetupProblemKind.FolderMissing or SetupProblemKind.FolderUnreadable => Moves.Command,
             _ => "parley repair " + string.Join(' ', hold.Agents.Select(agent => agent.CalledThere)),
         };
     }
@@ -343,7 +371,7 @@ public static class SetupHolds
 
         var renamed = hold.Agents.Where(agent => agent.CalledThere != agent.Role).ToList();
 
-        return renamed.Count == 0 || hold.Kind == SetupProblemKind.FolderMissing || Command(hold) is null
+        return renamed.Count == 0 || hold.Kind is SetupProblemKind.FolderMissing or SetupProblemKind.FolderUnreadable || Command(hold) is null
             ? string.Empty
             : string.Join(", and ", renamed.Select(agent => $"{agent.Role} is now called {agent.CalledThere} there")) + ".";
     }
@@ -388,6 +416,8 @@ public static class SetupHolds
         var one = One(hold);
         var opening = hold.Kind == SetupProblemKind.RegistryUnreadable
             ? $"The list of agents on {hold.Machine} can be read again."
+            : hold.Kind is SetupProblemKind.FolderMissing
+            ? $"Parley found {(one ? Whose(hold, "folder") : "the folders of " + Who(hold))} again on {hold.Machine}."
             : $"{(one ? Whose(hold, "setup") : "The setup of " + Who(hold))} is right again on {hold.Machine}.";
         var collect = hold.Waiting switch
         {
@@ -436,6 +466,7 @@ public static class SetupHolds
                 $"run `{Command(hold)}`, which says what the file {problem.Path} should hold, and change that",
             SetupProblemKind.FolderMissing =>
                 $"connect the drive that holds {problem.Path}, or run `{Command(hold)}` in the folder where it is now",
+            SetupProblemKind.FolderUnreadable => $"see why the folder {problem.Path} can’t be opened, or run `{Command(hold)}` in the folder where it is now",
             SetupProblemKind.FileHeld => $"close the program that has the file {problem.Path} open",
             SetupProblemKind.RegistryUnreadable => $"fix the file {problem.Path}, or put back a copy that works",
             _ => $"run `{Command(hold)}`",
@@ -453,6 +484,7 @@ public static class SetupHolds
 
         var found = hold.Kind == SetupProblemKind.OldFormat
             ? "Parley read the file again just now, and it is still the old one."
+            : hold.Kind == SetupProblemKind.FolderMissing ? "Parley looked again just now, and the folder is still not there."
             : "Parley looked again just now, and it is still not right.";
 
         return $"{found} No turn was used, and nothing {Who(hold)} owes has changed.";
@@ -466,7 +498,7 @@ public static class SetupHolds
     private static string Subject(SetupProblemKind kind) => kind switch
     {
         SetupProblemKind.OldFormat or SetupProblemKind.FileHeld => "setup",
-        SetupProblemKind.FolderMissing => "folder",
+        SetupProblemKind.FolderMissing or SetupProblemKind.FolderUnreadable => "folder",
         _ => "setup file",
     };
 
@@ -478,7 +510,8 @@ public static class SetupHolds
         SetupProblemKind.RefusedSetting => "holds a setting Parley refuses",
         SetupProblemKind.SettingTwice => "sets one thing twice",
         SetupProblemKind.NoIdentity => "doesn’t say which agent it is",
-        SetupProblemKind.FolderMissing => "can’t be found",
+        SetupProblemKind.FolderMissing => "is not where it was",
+        SetupProblemKind.FolderUnreadable => "can’t be opened",
         SetupProblemKind.FileHeld => "is held open by another program",
         _ => "names another agent",
     };

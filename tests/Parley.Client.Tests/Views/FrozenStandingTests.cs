@@ -41,7 +41,7 @@ public sealed class FrozenStandingTests
     public void Only_the_frozen_phrases_read_as_frozen(string name, string phrase)
     {
         var frozen = name is nameof(Standing.Frozen) or nameof(Standing.FrozenKept) or nameof(Standing.Freezing)
-            or nameof(Standing.FrozenLeft) or nameof(Standing.FrozenOutside);
+            or nameof(Standing.FrozenLeft) or nameof(Standing.FrozenOutside) or nameof(Standing.Moving);
 
         Assert.Equal(frozen, Standing.IsFrozen(phrase));
     }
