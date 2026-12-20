@@ -719,7 +719,7 @@ is working in a folder, Windows won't let you move it, and a Mac or Linux lets y
    ```
 
 The move ends by itself, and the agent picks up what came for it meanwhile. It works in every project the agent is in. If you had frozen the agent
-before the move, it is still frozen afterwards, until you unfreeze it or the broker next starts, as after any freeze.
+before the move, it is still frozen afterwards, until you unfreeze it or the broker next starts. A start does not lift a freeze you made with *Do not unfreeze on logon*.
 
 - There is no hurry. The move stays as it is for days, and when the machine or the broker restarts.
 - **Cancel the move** puts the agent back as it was, at any step. If you have already moved the folder, put it back first.

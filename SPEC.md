@@ -1897,7 +1897,7 @@ CREATE TABLE agents (
   -- agent's row rather than a table of its own, so a purge removes it with
   -- the row and a rename carries it to the new name.
   frozen_utc        TEXT    CHECK (frozen_utc IS NULL OR unixepoch(frozen_utc) IS NOT NULL),
-  -- The run of the broker the person froze it under (§14): a number the broker gives itself at every start, so a later start,
+  -- The run of the broker the person froze it under, or that a move of its repository ended under when they had frozen it before (§14): a number the broker gives itself at every start, so a later start,
   -- which a logon, a reboot, an install or a crash brings, lets the freeze lapse unless `keep_frozen`.
   frozen_run      TEXT    CHECK (frozen_run IS NULL OR (frozen_utc IS NOT NULL AND length(frozen_run) = 36)),
   -- The person's choice that this freeze outlasts a start of the broker; cleared with the freeze.

@@ -44,7 +44,7 @@ set up in another folder.
 - **Safe means three things in every project at once**: the node is joined and says no process of the agent is left, no
   session is attached, and the freeze is in force. One project that can't be read keeps it from being said.
 - **A move needs the agent's machine to be connected.** Otherwise nothing can say that the process has gone, so it is not
-  offered, and the screen says why.
+  offered; the Move page, opened all the same, says why.
 
 ## Phases
 
