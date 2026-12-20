@@ -32,7 +32,7 @@ public enum MoveWait
 
 /// <summary>One person's move of one repository, over every project that lists its agent (SPEC.md §14).</summary>
 /// <param name="Name">The agent's name, as the first project that lists it has it.</param>
-/// <param name="Projects">Every project that was read and lists it, in name order, each with its name there; none where its machine does not start it.</param>
+/// <param name="Projects">Every project that was read and lists it, in name order, each with its name there; none where its machine does not start it. Last, those only an earlier read saw (<see cref="RunnerReading.KeptMoves"/>).</param>
 /// <param name="Started">When the person started it, the earliest across the projects.</param>
 /// <param name="From">The folder it is leaving, on one neutralised line.</param>
 /// <param name="Wait">What it waits for.</param>
@@ -68,6 +68,23 @@ public sealed record RepositoryMove(
     /// <param name="agent">The agent's name there.</param>
     /// <returns>True when it is.</returns>
     public bool Is(string project, string agent) => Projects.Contains(new ActIn(project, agent));
+
+    /// <summary>Gets what the agent is, whatever it is called (<see cref="WorkNow.Key"/>).</summary>
+    internal string Agent { get; init; } = string.Empty;
+
+    /// <summary>Whether another read's move is this one: the same repository, or the same name in any project.</summary>
+    /// <param name="other">The other.</param>
+    /// <returns>True when it is.</returns>
+    /// <remarks>
+    /// Never by <see cref="Key"/>, which is the agent's name in the first project read: a read that misses that one has another, and so has
+    /// an agent renamed since.
+    /// </remarks>
+    public bool Same(RepositoryMove other)
+    {
+        ArgumentNullException.ThrowIfNull(other);
+
+        return (Agent.Length > 0 && string.Equals(Agent, other.Agent, StringComparison.Ordinal)) || Projects.Any(other.Projects.Contains);
+    }
 
     /// <summary>Every move that stands in the projects read.</summary>
     /// <param name="projects">Each project read: its registry and its wait-for graph.</param>
@@ -121,6 +138,7 @@ public sealed record RepositoryMove(
             moves.Max(move => move.Stopped),
             rows.Sum(row => row.Owes))
         {
+            Agent = WorkNow.Key(rows[0].Agent),
             NotIn = notIn,
             Unread = unread,
             FrozenIn = [.. rows.Where(row => row.Agent.Move?.StaysFrozen ?? row.Agent.Frozen).Select(row => row.Project)],

@@ -4079,7 +4079,9 @@ internal sealed partial class Shell : Window
     /// <remarks>
     /// On the mail watch's interval rather than a timer of its own: a seat is held whenever a project is open. Drawn only
     /// when what the list says has changed, and never over a list from a failed read, so a broker restarting does not
-    /// empty the pane. Checks the project is still in view after the read, as anything drawing from a read does.
+    /// empty the pane. What is said of every project is drawn all the same: a folder is called safe to move nowhere while a
+    /// project can't be read (SPEC.md §14), the one in view above all (review, lens 1 run 12 on 82d80ecc). Checks the project
+    /// is still in view after the read, as anything drawing from a read does.
     /// </remarks>
     private async Task AgentsOnceAsync(CancellationToken cancellationToken)
     {
@@ -4096,6 +4098,13 @@ internal sealed partial class Shell : Window
 
             if (registry.Value is not { } own)
             {
+                var others = await RunnerReading.ReadAsync(_directory, cancellationToken, project.Name).ConfigureAwait(false);
+
+                if (Current?.Name == project.Name && ShowHolds(others))
+                {
+                    Agents.Redraw(Catalogue());
+                }
+
                 return;
             }
 

@@ -369,10 +369,10 @@ public static class Moves
     /// <returns>The words.</returns>
     public static string Started(string role) => $"The move of {role}’s repository has started. Don’t move the folder until Parley says it is safe.";
 
-    /// <summary>What is said of a move that is gone and left the agent's folder where it was.</summary>
+    /// <summary>What is said of a move that is gone, when it is not known to have ended in another folder.</summary>
     /// <param name="role">The agent's role.</param>
     /// <returns>The words.</returns>
-    public static string Over(string role) => $"This move is over. {role}’s folder is where it was.";
+    public static string Over(string role) => $"The move of {role}’s repository is over.";
 
     /// <summary>What is said before one is started while a project can't be read.</summary>
     /// <param name="unread">The projects.</param>

@@ -207,8 +207,12 @@ internal sealed class AgentsRegion : FrameView
             }
         }
 
-        Show(Registry, catalogue, _problem, _project);
+        Redraw(catalogue);
     }
+
+    /// <summary>Draws the rows last shown again, with what is said above and on them as it stands now.</summary>
+    /// <param name="catalogue">What this machine can start now.</param>
+    internal void Redraw(NodeCatalogue catalogue) => Show(Registry, catalogue, _problem, _project);
 
     /// <summary>Takes every activity off the rows, once whatever was working has finished.</summary>
     /// <remarks>

@@ -203,17 +203,27 @@ public static class RunnerReading
             return read.Moves;
         }
 
-        // By the agent in any project and not by its key, which is its name in the first one read.
-        var standing = read.Moves.SelectMany(move => move.Projects).ToHashSet();
-
         return
         [
-            .. read.Moves,
+            .. read.Moves.Select(move => WithMissed(move, [.. shown.Where(move.Same)])),
             .. shown
-                .Where(move => !move.Projects.Any(standing.Contains)
+                .Where(move => !read.Moves.Any(move.Same)
                     && move.Projects.Any(at => read.MissedOut(at.Project))
                     && read.MovedTo(move) is null)
                 .Select(move => move with { Wait = MoveWait.Unread, Unread = read.Unread }),
         ];
+
+        // With the projects of its own that this read missed, after those it read: the agent is still being moved there, so a list of
+        // such a project goes on saying so.
+        RepositoryMove WithMissed(RepositoryMove move, IReadOnlyList<RepositoryMove> before)
+        {
+            IReadOnlyList<ActIn> missed = [.. before.SelectMany(was => was.Projects).Where(at => read.MissedOut(at.Project)).Distinct()];
+
+            return missed.Count == 0 ? move : move with
+            {
+                Projects = [.. move.Projects, .. missed],
+                FrozenIn = [.. move.FrozenIn, .. before.SelectMany(was => was.FrozenIn).Where(read.MissedOut).Distinct(StringComparer.Ordinal)],
+            };
+        }
     }
 }

@@ -41,7 +41,6 @@ internal sealed class MoveView : TableDialog<MoveView>, IKeyTable<MoveView>
         Title = Safe.Text(Moves.Title(move));
         Width = Dim.Percent(90);
         Height = Dim.Percent(80);
-        Key = move.Key;
 
         _copy = Choice(CopyName, () => Copying?.Invoke(this, EventArgs.Empty));
         _startThere = Choice(Moves.StartThere, () => StartingThere?.Invoke(this, EventArgs.Empty));
@@ -73,9 +72,6 @@ internal sealed class MoveView : TableDialog<MoveView>, IKeyTable<MoveView>
 
     /// <summary>Raised when the person is done reading.</summary>
     internal event EventHandler? Closing;
-
-    /// <summary>Which move it shows (<see cref="RepositoryMove.Key"/>).</summary>
-    internal string Key { get; }
 
     /// <summary>The move as it last stood.</summary>
     internal RepositoryMove? Shows => _move;

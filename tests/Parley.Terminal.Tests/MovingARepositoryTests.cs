@@ -1,3 +1,4 @@
+using Parley.Client;
 using Parley.Client.Views;
 using Grpc.Core;
 using Grpc.Net.Client;
@@ -75,11 +76,139 @@ public sealed class MovingARepositoryTests
         view.End(Moves.Over("billing"));
         driving.App.LayoutAndDraw(true);
 
-        Assert.Equal(["  This move is over. billing’s folder is where it was."], view.Shown);
+        Assert.Equal(["  The move of billing’s repository is over."], view.Shown);
         Assert.DoesNotContain("Cancel the move", driving.Text(), StringComparison.Ordinal);
         Assert.Contains("Close", driving.Text(), StringComparison.Ordinal);
 
         Prompting.Close(driving.App, token);
+    }
+
+    [Fact]
+    public async Task While_the_broker_of_the_project_in_view_is_down_no_folder_is_said_to_be_safe()
+    {
+        // Review, lens 1 run 12 on 82d80ecc: the read on a timer gave up there, so "safe" stood while another project could start the agent.
+        var (here, there) = (new Registry(), new Registry());
+        here.Reply = there.Reply = Safe("billing@test");
+        using var driving = Driving.Open(120, 40);
+        using var directory = new BrokerDirectory(
+            [
+                new ProjectSettings(ProjectName.Create("alpha"), string.Empty, "http://127.0.0.1:1", null),
+                new ProjectSettings(ProjectName.Create("beta"), string.Empty, "http://127.0.0.1:2", null),
+            ],
+            address => GrpcChannel.ForAddress(
+                address, new GrpcChannelOptions { HttpHandler = address.EndsWith('1') ? here : there, DisposeHttpClient = false }));
+        using var shell = new Shell(directory) { MailEvery = null, FollowEvery = null };
+
+        driving.Show(shell);
+        await Walking.GoAsync(shell, Viewing.Project);
+        await AgentsOnceAsync(shell);
+        Assert.Contains(Tests.Drawn.Rows(shell.Agents.List), row => row.Contains("safe to move its folder now", StringComparison.Ordinal));
+
+        here.Reply = null;
+        await AgentsOnceAsync(shell);
+
+        var rows = Tests.Drawn.Rows(shell.Agents.List).ToList();
+        Assert.Contains(rows, row => row.Contains("billing@test", StringComparison.Ordinal) && row.Contains("alpha can’t be read just now", StringComparison.Ordinal));
+        Assert.DoesNotContain(rows, row => row.Contains("afe to move", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Open_steps_follow_a_move_whose_agent_another_project_names_otherwise_or_that_was_renamed()
+    {
+        // Review, lens 3 runs 11 and 12 on 82d80ecc: matched by name, the steps said that a move still standing was over.
+        var (here, there) = (new Registry { Reply = Safe("accounts@test") }, new Registry { Reply = Safe("billing@test") });
+        using var driving = Driving.Open(120, 40);
+        using var directory = new BrokerDirectory(
+            [
+                new ProjectSettings(ProjectName.Create("alpha"), string.Empty, "http://127.0.0.1:1", null),
+                new ProjectSettings(ProjectName.Create("beta"), string.Empty, "http://127.0.0.1:2", null),
+            ],
+            address => GrpcChannel.ForAddress(
+                address, new GrpcChannelOptions { HttpHandler = address.EndsWith('1') ? here : there, DisposeHttpClient = false }));
+        using var shell = new Shell(directory) { MailEvery = null, FollowEvery = null };
+
+        driving.Show(shell);
+        await Walking.GoAsync(shell, Viewing.Project);
+        await AgentsOnceAsync(shell);
+        driving.Press(Key.L.WithAlt);
+        var steps = Assert.IsType<MoveView>(driving.App.TopRunnableView);
+
+        here.Reply = null;
+        await AgentsOnceAsync(shell);
+        Assert.False(steps.Ended);
+        Assert.Equal("  DON’T MOVE THE FOLDER YET", steps.Shown[0]);
+
+        here.Reply = there.Reply = Safe("invoices@test");
+        await AgentsOnceAsync(shell);
+        Assert.False(steps.Ended);
+        Assert.Equal("  IT IS SAFE TO MOVE THE FOLDER NOW", steps.Shown[0]);
+
+        driving.Escape();
+    }
+
+    private static Wire.RegistryReply Safe(string name)
+    {
+        var now = DateTimeOffset.UtcNow.UtcDateTime.ToString("O", System.Globalization.CultureInfo.InvariantCulture);
+
+        return new Wire.RegistryReply
+        {
+            Rows =
+            {
+                new Wire.RegistryRow
+                {
+                    Name = name, Adapter = "mcp", Tier = Wire.AgentTier.Full, Status = Wire.AgentStatus.Active, Workspace = "C:/src/billing",
+                    Presence = Wire.AgentPresence.Startable, TurnsReported = true, FrozenUtc = now, Identity = "0c8f8a5e-7d0e-4c55-9d5c-3a1c5f1f2b11",
+                    Move = new Wire.AgentMove { StartedUtc = now, From = "C:/src/billing", Step = Wire.MoveStep.Safe },
+                },
+            },
+        };
+    }
+
+    // Reached by no key: it runs from the mail watch, once a seat is held.
+    private static async Task AgentsOnceAsync(Shell shell)
+    {
+        var once = typeof(Shell).GetMethod("AgentsOnceAsync", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)
+            ?? throw new InvalidOperationException("Shell.AgentsOnceAsync is gone; this test must find the pane's refresh again.");
+
+        await (Task)once.Invoke(shell, [Ct])!;
+    }
+
+    /// <summary>Answers DescribeRegistry and an empty wait-for graph, or nothing at all while it has no reply.</summary>
+    private sealed class Registry : HttpMessageHandler
+    {
+        public Wire.RegistryReply? Reply { get; set; }
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            _ = request.Content is null ? [] : await request.Content.ReadAsByteArrayAsync(cancellationToken);
+
+            Google.Protobuf.IMessage? reply = Reply is null ? null : request.RequestUri!.AbsolutePath switch
+            {
+                "/parley.v1.Operators/DescribeRegistry" => Reply,
+                "/parley.v1.Operators/DescribeWaiting" => new Wire.WaitingReply(),
+                _ => null,
+            };
+            var bytes = reply is null ? [] : Google.Protobuf.MessageExtensions.ToByteArray(reply);
+            var framed = new byte[reply is null ? 0 : 5 + bytes.Length];
+
+            if (reply is not null)
+            {
+                System.Buffers.Binary.BinaryPrimitives.WriteUInt32BigEndian(framed.AsSpan(1, 4), (uint)bytes.Length);
+                bytes.CopyTo(framed, 5);
+            }
+
+            var response = new HttpResponseMessage(System.Net.HttpStatusCode.OK)
+            {
+                Version = System.Net.HttpVersion.Version20, RequestMessage = request, Content = new ByteArrayContent(framed),
+            };
+
+            response.Content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/grpc");
+
+            // 14 is UNAVAILABLE.
+            response.TrailingHeaders.Add("grpc-status", reply is null ? "14" : "0");
+
+            return response;
+        }
     }
 
     [Fact]

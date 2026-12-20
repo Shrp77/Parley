@@ -225,9 +225,11 @@ public sealed class RepositoryMoveTests
         Assert.Single(RunnerReading.KeptMoves(read with { Unread = ["project1"] }, [shown]));
         Assert.Empty(RunnerReading.KeptMoves(Ended("D:/work/billing") with { Complete = false, Unread = ["project1"] }, [shown]));
 
-        // Named by another project while its first is down: one move, not two.
+        // Named by another project while its first is down: one move, not two, and it stands in both.
         var renamed = shown with { Name = AgentName.Create("invoices@devbox"), Projects = [shown.Projects[1]], Unread = ["project0"] };
-        Assert.Equal([renamed], RunnerReading.KeptMoves(read with { Unread = ["project0"], Moves = [renamed] }, [shown]));
+        var kept = Assert.Single(RunnerReading.KeptMoves(read with { Unread = ["project0"], Moves = [renamed] }, [shown]));
+        Assert.Equal(renamed.Name, kept.Name);
+        Assert.Equal([shown.Projects[1], shown.Projects[0]], kept.Projects);
     }
 
     [Fact]

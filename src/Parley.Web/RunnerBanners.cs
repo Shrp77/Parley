@@ -91,7 +91,6 @@ public sealed class RunnerBanners(BrokerDirectory directory, TimeProvider? clock
             var shown = _shown.Banners;
             var holds = RunnerReading.Kept(read, shown.Holds);
             var moves = RunnerReading.KeptMoves(read, shown.Moves);
-            var moving = moves.Select(move => move.Key).ToHashSet(StringComparer.Ordinal);
             var keys = holds.Select(hold => hold.Key).ToHashSet(StringComparer.Ordinal);
             var gone = shown.Holds
                 .Where(hold => !keys.Contains(hold.Key))
@@ -104,9 +103,9 @@ public sealed class RunnerBanners(BrokerDirectory directory, TimeProvider? clock
                 .ToList();
 
             var moved = _shown.Moved
-                .Where(one => !moving.Contains(one.Move.Was.Key) && now - one.At < MovedFor)
+                .Where(one => !moves.Any(one.Move.Was.Same) && now - one.At < MovedFor)
                 .Concat(shown.Moves
-                    .Where(move => !moving.Contains(move.Key))
+                    .Where(move => !moves.Any(move.Same))
                     .Select(move => read.MovedTo(move) is { } folder ? new RepositoryMoved(move, folder) : null)
                     .OfType<RepositoryMoved>()
                     .Select(done => (done, now)))

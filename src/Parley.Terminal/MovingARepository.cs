@@ -133,9 +133,10 @@ internal sealed partial class Shell
         return Task.CompletedTask;
     }
 
-    /// <summary>The project a move is acted on from, and the agent's name there: the one in view when it lists the agent.</summary>
+    /// <summary>The project a move is acted on from, and the agent's name there: one that can be read, and the one in view first.</summary>
     private (ProjectSettings Project, AgentName Agent)? ActsIn(RepositoryMove move) =>
-        move.Projects.OrderByDescending(at => at.Project == Current?.Name.Value)
+        move.Projects.OrderBy(at => move.Unread.Contains(at.Project, StringComparer.Ordinal))
+            .ThenByDescending(at => at.Project == Current?.Name.Value)
             .Select(at => _directory.Find(at.Project) is { } project && AgentName.TryCreate(at.Name, out var agent)
                 ? (project, agent)
                 : ((ProjectSettings, AgentName)?)null)
@@ -151,7 +152,7 @@ internal sealed partial class Shell
 
         Agents.Moves = next;
 
-        foreach (var gone in before.Where(move => next.All(stands => stands.Key != move.Key)))
+        foreach (var gone in before.Where(move => !next.Any(move.Same)))
         {
             if (read.MovedTo(gone) is { } folder)
             {
@@ -166,7 +167,7 @@ internal sealed partial class Shell
             }
         }
 
-        if (MoveShown is { Ended: false } open && next.FirstOrDefault(move => move.Key == open.Key) is { } now)
+        if (MoveShown is { Ended: false, Shows: { } last } open && next.FirstOrDefault(last.Same) is { } now)
         {
             Prompting.OnTheLoop(() => open.Follow(now));
         }
@@ -175,7 +176,7 @@ internal sealed partial class Shell
 
         void Ended(RepositoryMove move, string said)
         {
-            if (MoveShown is { Ended: false } shown && shown.Key == move.Key)
+            if (MoveShown is { Ended: false, Shows: { } last } shown && last.Same(move))
             {
                 Prompting.OnTheLoop(() => shown.End(said));
             }
