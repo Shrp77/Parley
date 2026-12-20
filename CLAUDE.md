@@ -15,7 +15,7 @@ before changing protocol behaviour; open questions are in its §17. Design histo
   implementing it. UI work starts with high-fidelity mockups the owner approves.
 
 <!-- SPECKIT START -->
-Current plan: `specs/065-says-why-not-set-up/plan.md`
+Current plan: `specs/067-moved-folder/plan.md`
 <!-- SPECKIT END -->
 
 ## Read before you change
