@@ -170,15 +170,13 @@ public sealed partial class BrokerRuntime
         var started = await UseConnectionAsync(
             async (connection, now, ct) =>
             {
-                var moves = new MovedFolderRepository(connection);
-
-                if (await moves.BeginAsync(agent, from, now, RunId, ct).ConfigureAwait(false) == 0)
+                if (await new MovedFolderRepository(connection).BeginAsync(agent, from, now, RunId, ct).ConfigureAwait(false) is not { } begun)
                 {
                     return false;
                 }
 
                 MarkFrozen(agent, true);
-                _moves[agent] = (await moves.AllAsync(RunId, ct).ConfigureAwait(false)).Single(move => move.Agent == agent);
+                _moves[agent] = begun;
 
                 return true;
             },

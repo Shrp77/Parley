@@ -65,11 +65,15 @@ public sealed class MovedFolderRepository(SqliteConnection connection)
     /// <param name="nowUtc">Now.</param>
     /// <param name="run">The run of the broker, as for a freeze (<see cref="AgentRepository.FreezeAsync"/>).</param>
     /// <param name="cancellationToken">Cancels the write.</param>
-    /// <returns>One if it was started, zero if one stands already or the agent is retired, unknown or no agent of a node's.</returns>
-    /// <remarks>The move's freeze is kept through a start of the broker: the person may well restart the machine between the two.</remarks>
-    public Task<int> BeginAsync(
-        AgentName agent, string from, DateTimeOffset nowUtc, string run, CancellationToken cancellationToken = default) =>
-        _connection.ExecuteAsync(
+    /// <returns>The move, or null if one stands already or the agent is retired, unknown or no agent of a node's.</returns>
+    /// <remarks>
+    /// The move's freeze is kept through a start of the broker: the person may well restart the machine between the two. Written and
+    /// answered by one statement, so a caller that gives up can't leave a move written that the broker never heard of.
+    /// </remarks>
+    public async Task<StoredMove?> BeginAsync(
+        AgentName agent, string from, DateTimeOffset nowUtc, string run, CancellationToken cancellationToken = default)
+    {
+        var froze = await _connection.ExecuteScalarAsync<long?>(
             new CommandDefinition(
                 "UPDATE agents SET moving_utc = @Now, moving_from = @From, "
                 + "moving_froze = CASE WHEN " + NotFrozen + " THEN 1 ELSE 0 END, "
@@ -77,9 +81,12 @@ public sealed class MovedFolderRepository(SqliteConnection connection)
                 + "keep_frozen = CASE WHEN " + NotFrozen + " THEN 1 ELSE keep_frozen END, "
                 + "frozen_utc = CASE WHEN " + NotFrozen + " THEN @Now ELSE frozen_utc END "
                 + "WHERE name = @Name AND moving_utc IS NULL AND status <> 'retired' "
-                + "AND adapter NOT IN ('parley-console', 'parley-facilitator');",
+                + "AND adapter NOT IN ('parley-console', 'parley-facilitator') RETURNING moving_froze;",
                 new { Now = Stamp(nowUtc), From = from, Run = run, Name = agent.Value },
-                cancellationToken: cancellationToken));
+                cancellationToken: cancellationToken)).ConfigureAwait(false);
+
+        return froze is null ? null : new StoredMove(agent, nowUtc, from, StaysFrozen: froze == 0);
+    }
 
     /// <summary>Ends a move, finished or cancelled, and lifts the freeze it made.</summary>
     /// <param name="agent">The agent.</param>

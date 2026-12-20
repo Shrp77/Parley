@@ -150,6 +150,10 @@ public static class RunnerReading
     /// <param name="read">The read.</param>
     /// <param name="shown">The banners last shown.</param>
     /// <returns>The banners to show.</returns>
+    /// <remarks>
+    /// Kept only for an agent that a project not read lists, and that no project read has found past it: another that cannot be read says
+    /// nothing of it, and an agent put right would be called broken for as long as that one is.
+    /// </remarks>
     public static IReadOnlyList<WorkHold> Kept(RunnerRead read, IReadOnlyList<WorkHold> shown)
     {
         ArgumentNullException.ThrowIfNull(read);
@@ -162,7 +166,17 @@ public static class RunnerReading
 
         var keys = read.Holds.Select(hold => hold.Key).ToHashSet(StringComparer.Ordinal);
 
-        return [.. read.Holds, .. shown.Where(hold => !keys.Contains(hold.Key))];
+        return
+        [
+            .. read.Holds,
+            .. shown
+                .Where(hold => !keys.Contains(hold.Key))
+                .Select(hold => hold with
+                {
+                    Agents = [.. hold.Agents.Where(agent => agent.Projects.Any(at => read.MissedOut(at.Project)) && !hold.PastIt(agent, read.Working))],
+                })
+                .Where(hold => hold.Agents.Count > 0),
+        ];
     }
 
     /// <summary>A read's moves, with those a read that left a project out may only have missed kept, as <see cref="Kept"/> keeps banners.</summary>

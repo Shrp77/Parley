@@ -47,8 +47,8 @@ public sealed class MovedFolderTests : IDisposable
     [Fact]
     public async Task A_move_freezes_the_agent_through_a_start_of_the_broker_and_its_end_lifts_that()
     {
-        Assert.Equal(1, await _folders.BeginAsync(Orders, Folder, Then, Run, Ct));
-        Assert.Equal(0, await _folders.BeginAsync(Orders, "D:/elsewhere", Then.AddDays(1), Run, Ct));
+        Assert.Equal(new StoredMove(Orders, Then, Folder), await _folders.BeginAsync(Orders, Folder, Then, Run, Ct));
+        Assert.Null(await _folders.BeginAsync(Orders, "D:/elsewhere", Then.AddDays(1), Run, Ct));
 
         Assert.True((await RowAsync()).KeepFrozen);
         Assert.Empty(await _agents.LapsedAsync(NextRun, Ct));
@@ -67,7 +67,9 @@ public sealed class MovedFolderTests : IDisposable
     public async Task A_freeze_the_person_had_made_before_is_not_the_moves(bool kept, string endedUnder, bool stays)
     {
         _ = await _agents.FreezeAsync(Orders, Then.AddDays(-1), Run, kept, Ct);
-        _ = await _folders.BeginAsync(Orders, Folder, Then, Run, Ct);
+
+        // Answered by the write itself: a second read could be given up on, with the move written and the broker never told of it.
+        Assert.True((await _folders.BeginAsync(Orders, Folder, Then, Run, Ct))?.StaysFrozen);
 
         Assert.Equal(kept, (await RowAsync()).KeepFrozen);
         Assert.Equal(Then.AddDays(-1), (await RowAsync()).FrozenUtc);
@@ -95,7 +97,7 @@ public sealed class MovedFolderTests : IDisposable
     {
         _ = await _agents.RetireAsync(Orders, Ct);
 
-        Assert.Equal(0, await _folders.BeginAsync(Orders, Folder, Then, Run, Ct));
+        Assert.Null(await _folders.BeginAsync(Orders, Folder, Then, Run, Ct));
     }
 
     [Fact]

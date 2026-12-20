@@ -111,7 +111,7 @@ internal sealed partial class Shell
                 return;
             }
 
-            var frozenIn = (view.Shows ?? move).FrozenIn;
+            var was = view.Shows ?? move;
 
             Close();
 
@@ -119,7 +119,7 @@ internal sealed partial class Shell
             {
                 var outcome = await AgentMoving.CancelMoveAsync(_directory, project.Name.Value, agent, token).ConfigureAwait(false);
 
-                Said = Safe.Text(Moves.Cancelled(move.Role, outcome, frozenIn));
+                Said = Safe.Text(Moves.Cancelled(move.Role, outcome, was));
 
                 if (Current is { } here)
                 {

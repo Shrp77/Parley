@@ -508,7 +508,7 @@ internal sealed class BrokerCommand(
 
             if (all.Agents.SelectMany(agent => agent.Projects).FirstOrDefault(p => p.Problem is not null) is { } lost)
             {
-                return $"Nobody can say whether the agents in {lost.Project} are working: {Said(lost.Problem!)}";
+                return $"Nobody can say whether the agents in {AgentFreezing.Named([lost.Project])} are working: {Said(lost.Problem!)}";
             }
         }
 

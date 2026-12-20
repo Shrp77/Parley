@@ -52,7 +52,7 @@ Choose **Move this repository** on the agent's page first. Parley stops the agen
 it, then run `parley enroll .` in the new folder, and the agent works from there.
 
 If you have moved it already, run the same command in the new folder. Until you do, Parley says on every page that the folder is not where it
-was, and keeps the agent's messages. [Running a deployment](operating.md) has every step.
+was, unless you have frozen the agent, and keeps the agent's messages. [Running a deployment](operating.md) has every step.
 
 ## What if an agent never answers?
 

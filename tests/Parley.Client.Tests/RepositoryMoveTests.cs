@@ -241,7 +241,7 @@ public sealed class RepositoryMoveTests
         string[] said =
         [
             Moves.Done(new RepositoryMoved(move, "D:/work/billing")).Then,
-            Moves.Cancelled(move.Role, done, move.FrozenIn),
+            Moves.Cancelled(move.Role, done, move),
             Moves.Steps(move, TimeZoneInfo.Utc)[2].After,
             Moves.Before(move.Role, ["project0", "project1"], working: false, move.FrozenIn)[3].Then,
         ];
@@ -250,7 +250,14 @@ public sealed class RepositoryMoveTests
         Assert.All(said, words => Assert.Equal(frozen, words.EndsWith(Still, StringComparison.Ordinal)));
         Assert.All(
             [Moves.Why(move).Then, Moves.Why(move with { Wait = MoveWait.Gone }).Then],
-            words => Assert.Equal(!frozen, words.Contains("until you run the command", StringComparison.Ordinal)));
+            words => Assert.Contains("until you run the command", words, StringComparison.Ordinal));
+        Assert.DoesNotContain("until", Moves.Why(move with { FrozenIn = ["project0", "project1"] }).Then, StringComparison.Ordinal);
+
+        // It works where it was not frozen, and only there.
+        Assert.StartsWith(
+            frozen ? "billing works from D:/work/billing now, in project0. You froze" : "billing works from D:/work/billing now, in project0 and project1.",
+            said[0], StringComparison.Ordinal);
+        Assert.Contains("can’t start", Moves.Cancelled(move.Role, done, move with { Wait = MoveWait.Gone, FrozenIn = [] }), StringComparison.Ordinal);
         Assert.Equal(!frozen, Moves.BannerBody(move with { Wait = MoveWait.Gone }).Contains("works again", StringComparison.Ordinal));
 
         // One whose part ended before the others' has no move any more, and is frozen on its row.

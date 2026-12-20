@@ -148,6 +148,29 @@ public sealed partial class MovingOnTheWebTests
         Assert.DoesNotContain(Safe, steps, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task An_agent_put_right_is_no_longer_said_to_be_missing_its_folder_while_another_project_cannot_be_read(bool warehouseUnlisted)
+    {
+        // Review, lenses 1 and 3 run 5 on 026b427e: every banner stayed for as long as any other project's file could not be read.
+        using var console = new TwoProjects { WarehouseUnlisted = warehouseUnlisted ? "projects/warehouse/project.json is not valid JSON." : null };
+        var gone = Billing();
+        gone.SetupProblem = new Wire.SetupProblem { Kind = Wire.SetupProblemKind.FolderMissing, Path = "C:/src/billing" };
+        console.Shop.Registry.Add(gone);
+        using var client = console.CreateClient();
+
+        Assert.Contains("is not where it was", await GetAsync(client, Page), StringComparison.Ordinal);
+
+        var right = Billing(folder: "D:/work/billing");
+        right.SetupRight = true;
+        console.Shop.Registry.Clear();
+        console.Shop.Registry.Add(right);
+        await console.ReadAgainAsync(Ct);
+
+        Assert.DoesNotContain("is not where it was", await GetAsync(client, Page), StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task Cancelling_the_move_of_an_agent_frozen_before_it_says_that_it_is_still_frozen()
     {

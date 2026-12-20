@@ -134,7 +134,7 @@ public static class Moves
         ArgumentNullException.ThrowIfNull(move);
 
         var role = move.Role;
-        var until = move.FrozenIn.Count > 0 ? "" : " until you run the command or cancel";
+        var until = move.FrozenIn.Count == move.Projects.Count ? "" : " until you run the command or cancel";
 
         return move.Wait switch
         {
@@ -346,7 +346,11 @@ public static class Moves
     {
         ArgumentNullException.ThrowIfNull(moved);
 
-        var projects = RunnerHolds.Names([.. moved.Was.Projects.Select(at => at.Project)]);
+        // Never said to work in a project where it is still frozen.
+        var working = moved.Was.Projects.Select(at => at.Project).Except(moved.Was.FrozenIn, StringComparer.Ordinal).ToList();
+        var where = working.Count > 0
+            ? $"{moved.Was.Role} works from {moved.Folder} now, in {RunnerHolds.Names(working)}."
+            : $"{moved.Was.Role}’s folder is {moved.Folder} now.";
         var waiting = moved.Was.Owes switch
         {
             _ when moved.Was.FrozenIn.Count > 0 => " " + StillFrozen(moved.Was.Role, moved.Was.FrozenIn),
@@ -355,7 +359,7 @@ public static class Moves
             var n => $" It is picking up its {Number(n)} messages.",
         };
 
-        return ("The move is done.", $"{moved.Was.Role} works from {moved.Folder} now, in {projects}.{waiting}");
+        return ("The move is done.", where + waiting);
     }
 
     /// <summary>What is said once it has been started in every project.</summary>
@@ -377,14 +381,17 @@ public static class Moves
     /// <summary>What is said once the person has cancelled.</summary>
     /// <param name="role">The agent's role.</param>
     /// <param name="outcome">What the cancel did.</param>
-    /// <param name="frozenIn">The projects where the person had frozen it before the move (<see cref="RepositoryMove.FrozenIn"/>).</param>
+    /// <param name="was">The move as it last stood, or null when it is not known.</param>
     /// <returns>The words.</returns>
-    public static string Cancelled(string role, RepositoryMoveOutcome outcome, IReadOnlyList<string> frozenIn)
+    public static string Cancelled(string role, RepositoryMoveOutcome outcome, RepositoryMove? was)
     {
         ArgumentNullException.ThrowIfNull(outcome);
-        ArgumentNullException.ThrowIfNull(frozenIn);
 
-        return outcome.Complete ? $"The move is cancelled. {(frozenIn.Count > 0 ? StillFrozen(role, frozenIn) : $"{role} can start again.")}"
+        var after = was is { FrozenIn.Count: > 0 } ? StillFrozen(role, was.FrozenIn)
+            : was is { Wait: MoveWait.Gone } ? $"{role}’s folder is not where it was, so {role} can’t start. Put it back, or run `{Command}` in the folder where it is now."
+            : $"{role} can start again.";
+
+        return outcome.Complete ? $"The move is cancelled. {after}"
             : outcome.Any ? $"The move is cancelled, but not everywhere, so {role} stays stopped there. {outcome.NotDone}"
             : $"The move was not cancelled. {outcome.NotDone}".TrimEnd();
     }

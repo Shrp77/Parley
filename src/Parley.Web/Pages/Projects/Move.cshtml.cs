@@ -108,9 +108,9 @@ public sealed class MoveModel(BrokerDirectory directory, RunnerBanners banners) 
 
             case "cancel":
                 _ = await banners.NowAsync(wait: true, HttpContext.RequestAborted).ConfigureAwait(false);
-                var frozenIn = banners.MoveOf(project.Name.Value, agent.Value)?.FrozenIn ?? [];
+                var was = banners.MoveOf(project.Name.Value, agent.Value);
                 var cancelled = await AgentMoving.CancelMoveAsync(directory, project.Name.Value, agent, HttpContext.RequestAborted).ConfigureAwait(false);
-                var said = Moves.Cancelled(HistoryText.Neutralised(agent.Role), cancelled, frozenIn);
+                var said = Moves.Cancelled(HistoryText.Neutralised(agent.Role), cancelled, was);
 
                 Outcome = cancelled.Complete ? said : null;
                 notDone = cancelled.Complete ? null : said;
