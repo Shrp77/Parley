@@ -86,6 +86,16 @@ internal sealed partial class Shell
             return Task.CompletedTask;
         }
 
+        // Chosen from a menu, it can have ended, or come further, while that stood open.
+        if (Agents.Moves.FirstOrDefault(move.Same) is not { } standing)
+        {
+            Said = Safe.Text(Moves.Over(move.Role));
+
+            return Task.CompletedTask;
+        }
+
+        move = standing;
+
         var view = new MoveView(move);
         var session = Prompting.Open(app, view);
 
@@ -135,8 +145,7 @@ internal sealed partial class Shell
 
     /// <summary>The project a move is acted on from, and the agent's name there: one that can be read, and the one in view first.</summary>
     private (ProjectSettings Project, AgentName Agent)? ActsIn(RepositoryMove move) =>
-        move.Projects.OrderBy(at => move.Unread.Contains(at.Project, StringComparer.Ordinal))
-            .ThenByDescending(at => at.Project == Current?.Name.Value)
+        move.ToActFrom(Current?.Name.Value)
             .Select(at => _directory.Find(at.Project) is { } project && AgentName.TryCreate(at.Name, out var agent)
                 ? (project, agent)
                 : ((ProjectSettings, AgentName)?)null)
@@ -154,32 +163,40 @@ internal sealed partial class Shell
 
         foreach (var gone in before.Where(move => !next.Any(move.Same)))
         {
-            if (read.MovedTo(gone) is { } folder)
+            if (Done(gone) is { } done)
             {
-                var (strong, then) = Moves.Done(new RepositoryMoved(gone, folder));
-
-                Said = Safe.Text($"{strong} {then}");
-                Ended(gone, $"{strong} {then}");
-            }
-            else
-            {
-                Ended(gone, Moves.Over(gone.Role));
+                Said = Safe.Text(done);
             }
         }
 
-        if (MoveShown is { Ended: false, Shows: { } last } open && next.FirstOrDefault(last.Same) is { } now)
+        // By this read alone, whatever the one before held: steps opened as their move ended would otherwise say for good that it stands.
+        if (MoveShown is { Ended: false, Shows: { } last } open)
         {
-            Prompting.OnTheLoop(() => open.Follow(now));
+            if (next.FirstOrDefault(last.Same) is { } now)
+            {
+                Prompting.OnTheLoop(() => open.Follow(now));
+            }
+            else
+            {
+                var said = Done(last) ?? Moves.Over(last.Role);
+
+                Prompting.OnTheLoop(() => open.End(said));
+            }
         }
 
         return !string.Equals(Words(before), Words(next), StringComparison.Ordinal);
 
-        void Ended(RepositoryMove move, string said)
+        // Null when the agent is not known to be in another folder.
+        string? Done(RepositoryMove move)
         {
-            if (MoveShown is { Ended: false, Shows: { } last } shown && last.Same(move))
+            if (read.MovedTo(move) is not { } folder)
             {
-                Prompting.OnTheLoop(() => shown.End(said));
+                return null;
             }
+
+            var (strong, then) = Moves.Done(new RepositoryMoved(move, folder));
+
+            return $"{strong} {then}";
         }
 
         static string Words(IReadOnlyList<RepositoryMove> moves) =>

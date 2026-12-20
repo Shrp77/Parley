@@ -279,6 +279,25 @@ public sealed partial class MovingOnTheWebTests
     }
 
     [Fact]
+    public async Task Cancelling_from_a_project_that_cannot_be_read_cancels_it_in_the_others_and_names_that_one()
+    {
+        // Review, lenses 1 and 3 run 14 on 4ec4b92e: asked in a project that is down, the cancel reached none.
+        using var console = new TwoProjects();
+        Both(console, Billing(Wire.MoveStep.Safe), Billing(Wire.MoveStep.Safe));
+        using var client = console.CreateClient();
+        _ = await GetAsync(client, Steps);
+        console.Shop.FailsOn = "DescribeRegistry";
+        await console.ReadAgainAsync(Ct);
+
+        using var answer = await PressAsync(client, Steps, "cancel");
+        var said = WebUtility.HtmlDecode(await answer.Content.ReadAsStringAsync(Ct));
+
+        Assert.Equal([("cancel", "billing@devbox")], console.Warehouse.RepositoryMoves);
+        Assert.Contains("cancelled, but not everywhere", said, StringComparison.Ordinal);
+        Assert.Contains("shop:", said, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task A_missing_folder_asks_where_it_is_and_offers_to_retire_the_agent_in_each_project()
     {
         using var console = new TwoProjects();

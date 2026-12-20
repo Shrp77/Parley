@@ -164,6 +164,49 @@ public sealed class MovingARepositoryTests
         };
     }
 
+    [Fact]
+    public async Task Steps_opened_for_a_move_that_has_ended_never_say_that_the_folder_is_safe()
+    {
+        // Review, lens 1 run 14 on 4ec4b92e: chosen from a menu left open while the move ended, they said "safe" for good.
+        var here = new Registry { Reply = Safe("billing@test") };
+        var orders = Safe("orders@test").Rows[0];
+        orders.Identity = "5b0f3c1e-2d64-4f0a-8f9b-6a1f0a4e7c22";
+        here.Reply.Rows.Add(orders);
+        using var driving = Driving.Open(120, 40);
+        using var directory = new BrokerDirectory(
+            [new ProjectSettings(ProjectName.Create("alpha"), string.Empty, "http://127.0.0.1:1", null)],
+            address => GrpcChannel.ForAddress(address, new GrpcChannelOptions { HttpHandler = here, DisposeHttpClient = false }));
+        using var shell = new Shell(directory) { MailEvery = null, FollowEvery = null };
+
+        driving.Show(shell);
+        await Walking.GoAsync(shell, Viewing.Project);
+        await AgentsOnceAsync(shell);
+        var both = shell.Agents.Moves;
+
+        // The menu stands open while billing's move ends.
+        driving.Press(Key.L.WithAlt);
+        var menu = Assert.IsType<ChoiceDialog>(driving.App.TopRunnableView);
+        here.Reply.Rows[0].Move = null;
+        here.Reply.Rows[0].FrozenUtc = string.Empty;
+        await AgentsOnceAsync(shell);
+        driving.Row(menu.Choices, "billing");
+        driving.Enter();
+        Assert.Null(shell.MoveShown);
+        Assert.Equal("The move of billing’s repository is over.", shell.Said);
+
+        // And steps already open on a move the last read no longer had are ended by the next.
+        shell.Agents.Moves = both;
+        driving.Press(Key.L.WithAlt);
+        driving.Row(Assert.IsType<ChoiceDialog>(driving.App.TopRunnableView).Choices, "billing");
+        driving.Enter();
+        var steps = Assert.IsType<MoveView>(driving.App.TopRunnableView);
+        shell.Agents.Moves = [both.Single(move => move.Role == "orders")];
+        await AgentsOnceAsync(shell);
+        Assert.True(steps.Ended);
+
+        driving.Escape();
+    }
+
     // Reached by no key: it runs from the mail watch, once a seat is held.
     private static async Task AgentsOnceAsync(Shell shell)
     {

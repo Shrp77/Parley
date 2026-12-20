@@ -37,7 +37,7 @@ operations are not available to an agent at any level. They are separate service
 absent from the type an adapter is handed, and not compiled into `parley-mcp`.
 
 **You.** The person holds the operator operations: export, retire, purge, destroy, close and
-prune, and starting, stopping, restarting and freezing agents. Destructive ones need a description and a deliberate act, usually typing a name back.
+prune, starting, stopping, restarting and freezing agents, and moving a repository. Destructive ones need a description and a deliberate act, usually typing a name back.
 
 **The facilitator.** Parley's own participant may ask a question, relay a reply you wrote, and
 agree that its own conversation is done. It

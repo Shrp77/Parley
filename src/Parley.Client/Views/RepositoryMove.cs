@@ -86,6 +86,13 @@ public sealed record RepositoryMove(
         return (Agent.Length > 0 && string.Equals(Agent, other.Agent, StringComparison.Ordinal)) || Projects.Any(other.Projects.Contains);
     }
 
+    /// <summary>The projects the move can be acted on from, the best first: one that was read, and the one in view.</summary>
+    /// <param name="inView">The project in view, or null.</param>
+    /// <returns>Each project, with the agent's name there.</returns>
+    /// <remarks>An act finds the other projects from the one it is asked in, so asked in one that can't be read it reaches none.</remarks>
+    public IEnumerable<ActIn> ToActFrom(string? inView) =>
+        Projects.OrderBy(at => Unread.Contains(at.Project, StringComparer.Ordinal)).ThenByDescending(at => at.Project == inView);
+
     /// <summary>Every move that stands in the projects read.</summary>
     /// <param name="projects">Each project read: its registry and its wait-for graph.</param>
     /// <param name="unread">The projects that could not be read. While there is one, no move is safe.</param>
