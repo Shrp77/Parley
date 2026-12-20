@@ -4299,8 +4299,13 @@ internal sealed partial class Shell : Window
     private Task OpenWhatToDo()
     {
         var holds = Agents.Holds;
-        var open = MovesToOpen()
-            .Select(move => (Label: $"{Moves.Title(move)} on {move.Machine}", Run: (Func<Task>)(() => ShowMove(move))))
+        var moves = MovesToOpen();
+
+        // Two repositories whose agents have one name are told apart by their folders: the choice is found again by its words.
+        var open = moves
+            .Select(move => (
+                Label: $"{Moves.Title(move)} on {move.Machine}" + (moves.Count(other => other.Name == move.Name) > 1 ? $", from {move.From}" : string.Empty),
+                Run: (Func<Task>)(() => ShowMove(move))))
             .ToList();
 
         if (holds.Count > 0)

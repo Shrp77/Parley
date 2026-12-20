@@ -102,7 +102,13 @@ public sealed class MoveModel(BrokerDirectory directory, RunnerBanners banners) 
         switch (Do)
         {
             case "start":
-                var (startsFrom, starts, _) = await FromAsync(project, agent).ConfigureAwait(false);
+                var (startsFrom, starts, stands) = await FromAsync(project, agent).ConfigureAwait(false);
+
+                // "There too", of a move that has ended since the page was read: starting one now would stop an agent that is done moving.
+                if (Shown && stands is null)
+                {
+                    return Redirect(AgentPage);
+                }
 
                 notDone = Moves.NotStarted(
                     await AgentMoving.StartMoveAsync(directory, startsFrom, starts, HttpContext.RequestAborted).ConfigureAwait(false));

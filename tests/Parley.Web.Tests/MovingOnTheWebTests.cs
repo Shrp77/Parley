@@ -301,6 +301,24 @@ public sealed partial class MovingOnTheWebTests
     }
 
     [Fact]
+    public async Task Starting_it_there_too_once_the_move_has_ended_starts_nothing()
+    {
+        // Review, lens 3 run 16 on 823a7b41: it started a new move of an agent that had just been moved.
+        using var console = new TwoProjects();
+        Both(console, Billing(Wire.MoveStep.Safe), Billing());
+        using var client = console.CreateClient();
+        var token = Token().Match(await client.GetStringAsync(new Uri(Steps, UriKind.Relative), Ct)).Groups[1].Value;
+        Both(console, Billing(folder: "D:/work/billing"), Billing(folder: "D:/work/billing"));
+
+        using var answer = await client.PostAsync(
+            new Uri(Steps, UriKind.Relative), new FormUrlEncodedContent([new("__RequestVerificationToken", token), new("do", "start")]), Ct);
+
+        Assert.Equal("/Projects/Agent", answer.RequestMessage!.RequestUri!.AbsolutePath);
+        Assert.Empty(console.Shop.RepositoryMoves);
+        Assert.Empty(console.Warehouse.RepositoryMoves);
+    }
+
+    [Fact]
     public async Task A_missing_folder_asks_where_it_is_and_offers_to_retire_the_agent_in_each_project()
     {
         using var console = new TwoProjects();

@@ -242,6 +242,12 @@ public sealed class RepositoryMoveTests
         Assert.EndsWith("by itself once the session is closed.", Since(One([], Agent(MoveStep.OpenOutside))), StringComparison.Ordinal);
         Assert.EndsWith("by itself once that process has ended.", Since(One([], Agent(MoveStep.LeftRunning))), StringComparison.Ordinal);
         Assert.EndsWith("by itself once devbox is connected.", Since(One([], Agent(MoveStep.NoNode))), StringComparison.Ordinal);
+        Assert.EndsWith(
+            "by itself once alpha can be read. If that takes long, make sure that Parley’s broker is running there.",
+            Since(One(["alpha"], Agent(MoveStep.Safe))), StringComparison.Ordinal);
+        Assert.EndsWith(
+            "by itself once a project can be read. If that takes long, a project’s file on this computer may be damaged.",
+            Since(One([AgentFreezing.Unlisted], Agent(MoveStep.Safe))), StringComparison.Ordinal);
         Assert.EndsWith("This changes by itself.", Since(One([], Agent(MoveStep.Stopping))), StringComparison.Ordinal);
         Assert.Empty(Since(One([], Agent(MoveStep.Safe))));
     }

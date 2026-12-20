@@ -165,6 +165,35 @@ public sealed class MovingARepositoryTests
     }
 
     [Fact]
+    public async Task Two_repositories_whose_agents_have_one_name_are_told_apart_by_their_folders()
+    {
+        // Review, lens 1 run 16 on 823a7b41: both choices had the same words, and either opened the first.
+        var (here, there) = (new Registry { Reply = Safe("billing@test") }, new Registry { Reply = Safe("billing@test") });
+        there.Reply.Rows[0].Identity = "5b0f3c1e-2d64-4f0a-8f9b-6a1f0a4e7c22";
+        there.Reply.Rows[0].Workspace = there.Reply.Rows[0].Move.From = "C:/work/other";
+        using var driving = Driving.Open(120, 40);
+        using var directory = new BrokerDirectory(
+            [
+                new ProjectSettings(ProjectName.Create("alpha"), string.Empty, "http://127.0.0.1:1", null),
+                new ProjectSettings(ProjectName.Create("beta"), string.Empty, "http://127.0.0.1:2", null),
+            ],
+            address => GrpcChannel.ForAddress(
+                address, new GrpcChannelOptions { HttpHandler = address.EndsWith('1') ? here : there, DisposeHttpClient = false }));
+        using var shell = new Shell(directory) { MailEvery = null, FollowEvery = null };
+
+        driving.Show(shell);
+        await Walking.GoAsync(shell, Viewing.Project);
+        await AgentsOnceAsync(shell);
+        driving.Press(Key.L.WithAlt);
+        driving.Row(Assert.IsType<ChoiceDialog>(driving.App.TopRunnableView).Choices, "C:/work/other");
+        driving.Enter();
+
+        Assert.Equal("C:/work/other", Assert.IsType<MoveView>(driving.App.TopRunnableView).Shows!.From);
+
+        driving.Escape();
+    }
+
+    [Fact]
     public async Task Steps_opened_for_a_move_that_has_ended_never_say_that_the_folder_is_safe()
     {
         // Review, lens 1 run 14 on 4ec4b92e: chosen from a menu left open while the move ended, they said "safe" for good.

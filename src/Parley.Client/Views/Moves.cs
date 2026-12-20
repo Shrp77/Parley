@@ -173,6 +173,10 @@ public static class Moves
                 MoveWait.OpenOutside => "This changes by itself once the session is closed.",
                 MoveWait.LeftRunning => "This changes by itself once that process has ended.",
                 MoveWait.NoNode => $"This changes by itself once {move.Machine} is connected.",
+                MoveWait.Unread => $"This changes by itself once {AgentFreezing.Named(move.Unread)} can be read. If that takes long, "
+                    + (move.Unread.Contains(AgentFreezing.Unlisted, StringComparer.Ordinal)
+                        ? "a project’s file on this computer may be damaged."
+                        : "make sure that Parley’s broker is running there."),
                 _ => "This changes by itself.",
             };
     }
