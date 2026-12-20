@@ -5219,7 +5219,9 @@ a freeze with a purpose. Parley never moves, copies or deletes the folder itself
 - **One agent's move is made in every project that lists it**, as its freeze is, and a surface says *safe* only when every one of them does. One it cannot
   reach keeps it from being said.
 - **It ends by itself.** Each node says which folder its machine's Agents registry names for each agent, and whether it has a process of it
-  (`Nodes.ReportPlaces`): when it joins, when either changes, and when asked. Once that folder is another than the move left, the move is over in
+  (`Nodes.ReportPlaces`): when it joins, when either changes, when it first finds the folder there, and when asked. For a few seconds after a node
+  joins, while sessions are still connecting again, a move says that it waits for the agent to stop. What a node read of a checkout is filed by its identifier
+  (§4.1.1), and never under a name that another checkout holds here, so a second one that takes the name on that machine ends nobody's move. Once that folder is another than the move left, the move is over in
   that project: the freeze it made is lifted, and the agent is asked to start if anything waits for it. No surface has to be open.
 - **The person may cancel it at any step** (`cancel_move`), which lifts the freeze the same way. An `unfreeze` cancels it too. A retirement and a purge end it, and a rename carries it
   to the new name. It never times out.
@@ -5228,8 +5230,13 @@ a freeze with a purpose. Parley never moves, copies or deletes the folder itself
 or pane says it as well only while the person has something to do: the folder is safe to move, or has gone and the command is left, or a
 session is theirs to close, a process theirs to kill, or a project has not started the move. A folder is called safe nowhere while one
 project that lists the agent, or might, says otherwise or cannot be read. The command is shown only once the folder may be moved. While a
-move stands no surface offers to start, freeze or unfreeze the agent: it offers the move's steps, and to cancel it. An act on every agent of a project
-leaves it as it is, and says so.
+move stands no surface offers to start, restart, freeze or unfreeze the agent, in any project that lists it: it offers the move's steps, and to
+cancel it. An act on every agent of a project leaves it as it is, and says so; one that freezes every agent still freezes it in a project the
+move has not reached.
+
+**A surface answers for the projects its machine holds.** One the agent is in by address is another broker's (§10.2), which a move does not
+reach, as a freeze does not, and work from there can still start the agent. The command line names it beside the word *safe*. The person freezes
+the agent there first.
 
 It is refused for an agent whose folder is missing already, which has nothing left to wait for, and for one whose machine is not
 connected, because nothing could say when it is safe.

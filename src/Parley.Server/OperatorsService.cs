@@ -369,7 +369,9 @@ public sealed class OperatorsService : Wire.Operators.OperatorsBase
         {
             throw new RpcException(new Status(
                 StatusCode.FailedPrecondition,
-                $"'{agent.Value}' is frozen, so nothing starts it again. Unfreeze it first."));
+                _runtime.Move(agent) is null
+                    ? $"'{agent.Value}' is frozen, so nothing starts it again. Unfreeze it first."
+                    : $"'{agent.Value}' is stopped while its repository is moved, so nothing starts it again. Finish the move, or cancel it first."));
         }
 
         var (asked, setup) = restart

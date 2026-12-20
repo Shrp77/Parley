@@ -10,6 +10,7 @@ using Parley.Headless;
 using Parley.Headless.Tests;
 using Parley.Store;
 using Xunit;
+using Wire = Parley.Transport;
 
 namespace Parley.Cli.Tests;
 
@@ -116,8 +117,7 @@ public sealed class ARepositoryIsMovedForRealTests : IAsyncDisposable
                 await UntilAsync(() => Task.FromResult(!first.IsAlive), "it was never stopped");
             }
 
-            _ = Directory.CreateDirectory(Path.GetDirectoryName(New)!);
-            Directory.Move(Old, New);
+            await MoveFolderAsync();
 
             if (!toldFirst)
             {
@@ -196,8 +196,7 @@ public sealed class ARepositoryIsMovedForRealTests : IAsyncDisposable
         {
             await UntilAsync(() => Task.FromResult(_brokers[0].Runtime.Nodes.Contains(NodeCatalogue.Machine)), "the node never joined");
 
-            _ = Directory.CreateDirectory(Path.GetDirectoryName(New)!);
-            Directory.Move(Old, New);
+            await MoveFolderAsync();
             await EnrolAsync(New);
             await UntilAsync(async () => _brokers[0].Runtime.PlaceOf(Billing) is { } at && WorkspacePath.SameRepository(at, New)
                 && await person.StartMoveAsync(Billing, Ct), "the second move never started");
@@ -233,6 +232,107 @@ public sealed class ARepositoryIsMovedForRealTests : IAsyncDisposable
         }
     }
 
+    [Fact]
+    public async Task A_folder_that_changed_with_the_names_is_told_on_the_next_join_and_never_on_the_one_that_ends()
+    {
+        // Review, lens 1 run 2 on 5a24f95d: the report that ended the move went out as the node left to join again, so the start asked for
+        // then went down with the connection, and nothing asked again. A rename, or another agent enrolled, within one look of the folder.
+        const string OnlyAlpha = """{ "alpha": {} }""";
+        _ = Directory.CreateDirectory(Old);
+        await EnrolAsync(Old, OnlyAlpha);
+
+        var heard = new ToldWhere();
+        var builder = Microsoft.AspNetCore.Builder.WebApplication.CreateSlimBuilder();
+        _ = Microsoft.Extensions.DependencyInjection.GrpcServicesExtensions.AddGrpc(builder.Services);
+        _ = Microsoft.Extensions.DependencyInjection.ServiceCollectionServiceExtensions.AddSingleton(builder.Services, heard);
+        _ = Microsoft.AspNetCore.Hosting.WebHostBuilderKestrelExtensions.ConfigureKestrel(
+            builder.WebHost,
+            options => options.Listen(
+                System.Net.IPAddress.Loopback, 0, listen => listen.Protocols = Microsoft.AspNetCore.Server.Kestrel.Core.HttpProtocols.Http2));
+        await using var broker = builder.Build();
+        _ = Microsoft.AspNetCore.Builder.GrpcEndpointRouteBuilderExtensions.MapGrpcService<ToldWhere>(broker);
+        await broker.StartAsync(Ct);
+
+        var address = broker.Urls.Single();
+        using var stopping = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+        using var channel = GrpcChannel.ForAddress(address);
+        var node = NodeCommand.RunAsync(channel, address, Registry, _output, "alpha", _residents, stopping.Token);
+
+        try
+        {
+            await UntilAsync(() => Task.FromResult(heard.Told(Old).Length > 0), "the node never said where it is");
+            await MoveFolderAsync();
+            await EnrolAsync(
+                New, OnlyAlpha,
+                $$""", "{{AgentIdentity.Mint()}}": { "name": "inventory", "command": "none", "workspace": {{JsonSerializer.Serialize(_root)}}, "projects": { "alpha": {} } }""");
+            await UntilAsync(() => Task.FromResult(heard.Told(New).Contains(2)), "the new folder was never told on the next join");
+
+            Assert.DoesNotContain(1, heard.Told(New));
+        }
+        finally
+        {
+            await stopping.CancelAsync();
+
+            try
+            {
+                _ = await node;
+            }
+            catch (Exception ex) when (ex is OperationCanceledException || ex is RpcException { StatusCode: StatusCode.Cancelled })
+            {
+            }
+        }
+    }
+
+    /// <summary>A broker that takes joins and keeps, of each place it is told, how many joins there had been.</summary>
+    private sealed class ToldWhere : Wire.Nodes.NodesBase
+    {
+        private readonly ConcurrentQueue<(int Join, string Folder)> _told = new();
+        private int _joins;
+
+        public int[] Told(string folder) => [.. _told.Where(one => one.Folder == folder).Select(one => one.Join)];
+
+        public override async Task Join(Wire.JoinRequest request, IServerStreamWriter<Wire.NodeCommand> responseStream, ServerCallContext context)
+        {
+            _ = Interlocked.Increment(ref _joins);
+            await responseStream.WriteAsync(new Wire.NodeCommand { Joined = new Wire.Joined { Machine = request.Machine } }).ConfigureAwait(false);
+            await Task.Delay(Timeout.Infinite, context.CancellationToken).ConfigureAwait(false);
+        }
+
+        public override Task<Wire.Empty> ReportPlaces(Wire.PlacesReport request, ServerCallContext context)
+        {
+            foreach (var place in request.Places)
+            {
+                _told.Enqueue((Volatile.Read(ref _joins), place.Folder));
+            }
+
+            return Task.FromResult(new Wire.Empty());
+        }
+
+        public override Task<Wire.Empty> ReportTurn(Wire.TurnReport request, ServerCallContext context) => Task.FromResult(new Wire.Empty());
+    }
+
+    /// <summary>Moves the folder as a person does: tried again while Windows is still letting go of what the ended process had open.</summary>
+    private Task MoveFolderAsync()
+    {
+        _ = Directory.CreateDirectory(Path.GetDirectoryName(New)!);
+
+        return UntilAsync(
+            () =>
+            {
+                try
+                {
+                    Directory.Move(Old, New);
+
+                    return Task.FromResult(true);
+                }
+                catch (IOException)
+                {
+                    return Task.FromResult(false);
+                }
+            },
+            "the folder could not be moved");
+    }
+
     /// <summary>A checkout in two projects, owing one exchange in each.</summary>
     private async Task LayAsync()
     {
@@ -258,7 +358,7 @@ public sealed class ARepositoryIsMovedForRealTests : IAsyncDisposable
         }
     }
 
-    private Task EnrolAsync(string folder)
+    private Task EnrolAsync(string folder, string projects = """{ "alpha": {}, "beta": {} }""", string beside = "")
     {
         var command = StubRunner.Scripted(Path.Combine(_root, "runner"), [Started, StubRunner.Pause(300)]);
 
@@ -267,7 +367,7 @@ public sealed class ARepositoryIsMovedForRealTests : IAsyncDisposable
             $$"""
             { "agents": { "{{_identity}}": {
               "name": "billing", "command": {{JsonSerializer.Serialize(command)}}, "workspace": {{JsonSerializer.Serialize(folder)}},
-              "projects": { "alpha": {}, "beta": {} } } } }
+              "projects": {{projects}} }{{beside}} } }
             """,
             Ct);
     }

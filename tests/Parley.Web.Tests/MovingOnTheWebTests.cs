@@ -233,6 +233,42 @@ public sealed partial class MovingOnTheWebTests
         Assert.Empty(console.Warehouse.RepositoryMoves);
     }
 
+    [Fact]
+    public async Task A_project_the_move_has_not_reached_offers_no_start_and_a_pressed_one_asks_nothing()
+    {
+        // Review, lens 3 run 2 on 5a24f95d: its own broker knows of no move, so it would start the agent in the folder.
+        using var console = new TwoProjects();
+        Both(console, Billing(Wire.MoveStep.Safe), Billing());
+        using var client = console.CreateClient();
+        var page = await GetAsync(client, "/Projects/Agent?project=warehouse&agent=billing@devbox");
+
+        Assert.Contains("See the steps", page, StringComparison.Ordinal);
+        Assert.DoesNotContain("action=start", page, StringComparison.Ordinal);
+        Assert.DoesNotContain("action=freeze", page, StringComparison.Ordinal);
+        Assert.DoesNotContain("title=\"Stop it, hear when", page, StringComparison.Ordinal);
+
+        var token = Token().Match(await client.GetStringAsync(new Uri(Steps, UriKind.Relative), Ct)).Groups[1].Value;
+
+        foreach (var act in new[] { "start", "restart" })
+        {
+            var address = $"/Projects/Act?project=warehouse&action={act}&subject=billing@devbox";
+
+            Assert.Contains("being moved", await GetAsync(client, address), StringComparison.Ordinal);
+
+            using var answer = await client.PostAsync(
+                new Uri(address, UriKind.Relative), new FormUrlEncodedContent([new("__RequestVerificationToken", token)]), Ct);
+
+            Assert.Contains("Nothing was asked.", WebUtility.HtmlDecode(await answer.Content.ReadAsStringAsync(Ct)), StringComparison.Ordinal);
+        }
+
+        using var nudged = await client.PostAsync(
+            new Uri("/Inbox?handler=Nudge", UriKind.Relative),
+            new FormUrlEncodedContent([new("__RequestVerificationToken", token), new("for", "warehouse"), new("agent", "billing@devbox")]),
+            Ct);
+
+        Assert.Contains("Nothing was asked.", WebUtility.HtmlDecode(await nudged.Content.ReadAsStringAsync(Ct)), StringComparison.Ordinal);
+    }
+
     [GeneratedRegex("name=\"__RequestVerificationToken\" type=\"hidden\" value=\"([^\"]+)\"")]
     private static partial Regex Token();
 

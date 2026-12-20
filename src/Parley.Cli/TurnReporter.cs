@@ -239,6 +239,7 @@ internal sealed class TurnReporter(Wire.Nodes.NodesClient nodes, string machine,
                 Sequence = standing.Sequence,
                 Starting = standing.Starting,
                 Identity = identity.ToString(),
+                Folder = standing.Folder,
             },
         });
     }

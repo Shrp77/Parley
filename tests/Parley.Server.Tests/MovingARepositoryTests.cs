@@ -128,6 +128,58 @@ public sealed class MovingARepositoryTests : IDisposable
     }
 
     [Fact]
+    public async Task Another_checkout_that_took_its_name_on_the_machine_neither_ends_the_move_nor_is_taken_for_it()
+    {
+        // Review, lens 2 run 2 on 5a24f95d: renamed on its machine while frozen, its row keeps the old name, which a new clone then had.
+        var (mine, other) = (Guid.NewGuid().ToString(), Guid.NewGuid().ToString());
+        await using var broker = await LoopbackBroker.StartAsync(Ct);
+
+        await using (await AttachedClient.AttachAsync(broker, Agent, Old, Ct, identity: mine))
+        {
+        }
+
+        await broker.WaitUntilDetachedAsync(Agent, Patience);
+        await using var node = await JoinAsync(broker);
+        await PlaceAsync(node, 1, Old);
+        _ = await broker.ConnectAsOperator().StartMoveAsync(Billing, cancellationToken: Ct);
+
+        async Task TellAsync(long sequence, params Wire.AgentPlace[] places) =>
+            _ = await node.Nodes.ReportPlacesAsync(
+                new Wire.PlacesReport { Machine = Here, Sequence = sequence, Answers = await AskedAsync(node), Places = { places } },
+                cancellationToken: Ct);
+
+        Wire.AgentPlace renamed = new() { Agent = "billing-old@m1", Identity = mine, Folder = Old };
+        Wire.AgentPlace clone = new() { Agent = Agent, Identity = other, Folder = "C:/src/new-clone", Found = true };
+
+        await TellAsync(2, renamed, clone);
+        await TellAsync(3, clone, renamed);
+
+        var row = await RowAsync(broker);
+
+        Assert.Equal(Wire.MoveStep.Safe, row.Move?.Step);
+        Assert.Equal(Old, row.Workspace);
+
+        // Nor is what is wrong with the clone said of it.
+        _ = await node.Nodes.ReportTurnAsync(
+            new Wire.TurnReport
+            {
+                Machine = Here, Agent = Agent,
+                Setup = new Wire.SetupStanding
+                {
+                    Sequence = 4, Identity = other, Folder = clone.Folder,
+                    SetupProblem = new Wire.SetupProblem { Kind = Wire.SetupProblemKind.FolderMissing, Path = clone.Folder },
+                },
+            },
+            cancellationToken: Ct);
+        Assert.Null((await RowAsync(broker)).SetupProblem);
+
+        // The repository itself, moved: found by its identifier, whatever it is called there.
+        await TellAsync(5, clone, new Wire.AgentPlace { Agent = "billing-old@m1", Identity = mine, Folder = New });
+        Assert.Null((await RowAsync(broker)).Move);
+        Assert.Equal(New, (await RowAsync(broker)).Workspace);
+    }
+
+    [Fact]
     public async Task A_session_the_person_opened_is_theirs_to_close_before_it_is_safe()
     {
         await using var broker = await LoopbackBroker.StartAsync(Ct);

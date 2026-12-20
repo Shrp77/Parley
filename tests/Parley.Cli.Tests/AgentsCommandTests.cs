@@ -207,6 +207,17 @@ public sealed class AgentsCommandTests : IDisposable
     }
 
     [Fact]
+    public async Task A_folder_safe_to_move_names_a_project_on_another_broker_that_can_still_start_the_agent()
+    {
+        // Review, lens 3 run 2 on 5a24f95d.
+        await IncludeAsync("""{ "alpha": {}, "gamma": { "broker": "http://127.0.0.1:1" } }""");
+        Alpha.Add($"orders@{NodeCatalogue.Machine}", running: false, frozen: true, identity: One).Move = Move(Wire.MoveStep.Safe);
+
+        Assert.Equal(0, await RunAsync("list"));
+        Assert.Contains("orders is also in gamma, on another broker: work from there can still start it.", _output.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task A_folder_is_not_called_safe_to_move_while_a_project_did_not_answer()
     {
         Alpha.Add("billing@devbox", running: false, frozen: true, identity: One).Move = Move(Wire.MoveStep.Safe);

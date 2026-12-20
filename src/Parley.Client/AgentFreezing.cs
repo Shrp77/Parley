@@ -253,6 +253,12 @@ public static class AgentFreezing
     private static async Task<bool> LiftedAsync(
         BrokerDirectory directory, ProjectSettings project, AgentName agent, CancellationToken cancellationToken)
     {
+        // Being moved since: an unfreeze would end the move, and the freeze is kept for when it ends (SPEC.md §14), so it is still there.
+        if ((await RegistryAsync(directory, project, cancellationToken).ConfigureAwait(false)).Value?.Any(a => a.Name == agent && a.Move is not null) == true)
+        {
+            return false;
+        }
+
         var lifted = await BrokerDirectory.ReadAsync(async () =>
             await new BrokerClient(directory.ClientFor(project)).UnfreezeAsync(agent, cancellationToken).ConfigureAwait(false))
             .ConfigureAwait(false);

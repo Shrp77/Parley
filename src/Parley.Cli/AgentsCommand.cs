@@ -310,10 +310,18 @@ internal sealed class AgentsCommand(Func<BrokerDirectory> open, NodeCatalogue ca
 
         foreach (var move in moves)
         {
+            // A project on another broker is not read from here, so what it may start is said beside the word safe.
+            var away = agents.Where(a => a.In.Any(i => move.Is(i.Project, i.Row.Name.Value)))
+                .SelectMany(a => Elsewhere(directory.Projects, a)).Distinct(StringComparer.Ordinal).ToList();
+
             await output.WriteLineAsync(
                 $"{Environment.NewLine}{move.Name.Value}: {Moves.InALine(move)}."
                 + (Moves.CanMove(move)
                     ? $" {Moves.Steps(move, TimeZoneInfo.Local)[^1].Text}{Environment.NewLine}    {Moves.Command}"
+                    : string.Empty)
+                + (away.Count > 0
+                    ? $"{Environment.NewLine}{move.Role} is also in {string.Join(", ", away)}, on another broker: work from there can still start it. "
+                        + "Freeze it there before you move the folder."
                     : string.Empty)).ConfigureAwait(false);
         }
 

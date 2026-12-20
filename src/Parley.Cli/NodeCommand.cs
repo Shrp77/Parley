@@ -265,11 +265,14 @@ public static class NodeCommand
 
                 var watcher = WatchAsync(
                     catalogueFile, project, announceable.Names, output, rejoining, watching.Token, onlyAt, ownAddress,
-                    now => Task.WhenAll(
+                    (now, staying) => Task.WhenAll(
                         ReplaceMovedAsync(
                             now, project, residents, output, cancellationToken,
                             new TurnReporter(nodes, request.Machine, output), catalogueFile),
-                        TellPlacesAsync(places, now, residents, string.Empty, watching.Token),
+
+                        // Told on the next join when this one is about to end: a place can end a move, and the start asked for then would
+                        // go down with this stream, which nothing asks again.
+                        staying ? TellPlacesAsync(places, now, residents, string.Empty, watching.Token) : Task.CompletedTask,
                         LookForFoldersAsync(now, project, residents, output, catalogueFile, watching.Token)));
                 var refused = false;
                 var lost = false;
@@ -501,7 +504,7 @@ public static class NodeCommand
     /// <param name="cancellationToken">Stops the watch.</param>
     /// <param name="onlyAt">The address a project was joined at by a person, whose view of the registry is kept, or null.</param>
     /// <param name="ownAddress">Where this machine's own description of the project says its broker is, or null.</param>
-    /// <param name="looked">What else is done with the registry each time it is read, or null.</param>
+    /// <param name="looked">What else is done with the registry each time it is read, told whether this join goes on with it, or null.</param>
     /// <returns>The catalogue to rejoin with, or null when nothing asked for one.</returns>
     /// <remarks>
     /// <para>
@@ -526,7 +529,7 @@ public static class NodeCommand
         CancellationToken cancellationToken,
         string? onlyAt = null,
         string? ownAddress = null,
-        Func<NodeCatalogue, Task>? looked = null)
+        Func<NodeCatalogue, bool, Task>? looked = null)
     {
         var complained = false;
 
@@ -562,18 +565,20 @@ public static class NodeCommand
                 next = next.OnlyAt(project, onlyAt, ownAddress);
             }
 
-            if (looked is not null)
-            {
-                // Observed and not awaited: a rejoin never waits for it.
-                _ = Observed(looked(next));
-            }
-
             // **Compared on what would be announced, not on what the file holds.** The catalogue is keyed
             // by identity and the names come from the repositories, so an entry repointed at a different
             // checkout changes nothing here and a repository renaming itself changes everything — which is
             // the comparison that actually decides whether the broker's picture is stale.
-            if (next.Announceable(project).Names.Order(StringComparer.Ordinal)
-                .SequenceEqual(announced.Order(StringComparer.Ordinal), StringComparer.Ordinal))
+            var staying = next.Announceable(project).Names.Order(StringComparer.Ordinal)
+                .SequenceEqual(announced.Order(StringComparer.Ordinal), StringComparer.Ordinal);
+
+            if (looked is not null)
+            {
+                // Observed and not awaited: a rejoin never waits for it.
+                _ = Observed(looked(next, staying));
+            }
+
+            if (staying)
             {
                 continue;
             }
@@ -1194,8 +1199,8 @@ public static class NodeCommand
         /// <summary>The registry as last read since the join, or null when it could not be read yet.</summary>
         public NodeCatalogue? Catalogue { get; set; }
 
-        /// <summary>The token of a question not answered yet, or empty.</summary>
-        public string Asked { get; set; } = string.Empty;
+        /// <summary>The tokens of the questions not answered yet: one for each agent being moved may wait at once.</summary>
+        public List<string> Asked { get; } = [];
 
         /// <summary>Whether the broker has taken the join: until then it ignores a report.</summary>
         public bool Joined { get; set; }
@@ -1225,7 +1230,10 @@ public static class NodeCommand
             places.Catalogue = now ?? places.Catalogue;
 
             // Kept until it is answered: the broker says nothing is safe while it waits.
-            places.Asked = answers.Length > 0 ? answers : places.Asked;
+            if (answers.Length > 0)
+            {
+                places.Asked.Add(answers);
+            }
 
             if (!places.Joined || places.Catalogue is not { } catalogue)
             {
@@ -1258,15 +1266,26 @@ public static class NodeCommand
                 _ = Residency.Release();
             }
 
-            if (places.Asked.Length == 0 && places.Told is { } told && told.SequenceEqual(found))
+            if (places.Asked.Count == 0 && places.Told is { } told && told.SequenceEqual(found))
             {
                 return;
             }
 
-            var heard = await places.Reporter.PlacesAsync(found, sequence, places.Asked).ConfigureAwait(false);
+            // One answer to each question, all of what was read once, and no more once one was not heard.
+            bool heard;
+
+            do
+            {
+                heard = await places.Reporter.PlacesAsync(found, sequence, places.Asked.FirstOrDefault() ?? string.Empty).ConfigureAwait(false);
+
+                if (heard && places.Asked.Count > 0)
+                {
+                    places.Asked.RemoveAt(0);
+                }
+            }
+            while (heard && places.Asked.Count > 0);
 
             places.Told = heard ? found : null;
-            places.Asked = heard ? string.Empty : places.Asked;
         }
         finally
         {

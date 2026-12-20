@@ -95,11 +95,15 @@ public sealed class NodesService : Wire.Nodes.NodesBase
             }
 
             // Under the name held here, as a setup is: one renamed on its machine is renamed here when it next attaches.
-            var held = AgentIdentity.TryRead(place.Identity, out var checkout)
-                ? await _runtime.NameOfAsync(checkout, machine, agent, string.Empty, context.CancellationToken).ConfigureAwait(false) ?? agent
+            // And never under a name another checkout holds: its folder would end that one's move with nothing moved.
+            var named = AgentIdentity.TryRead(place.Identity, out var checkout)
+                ? await _runtime.NameOfCheckoutAsync(checkout, machine, agent, place.Folder, context.CancellationToken).ConfigureAwait(false)
                 : agent;
 
-            places.Add(new AgentPlace(held, place.Folder, place.Running, place.Found));
+            if (named is { } held)
+            {
+                places.Add(new AgentPlace(held, place.Folder, place.Running, place.Found));
+            }
         }
 
         _ = await _runtime.PlacesReportedAsync(machine, request.Sequence, request.Answers, places).ConfigureAwait(false);
@@ -190,9 +194,15 @@ public sealed class NodesService : Wire.Nodes.NodesBase
 
                 // Under the name held here, as a launch is: one renamed on its machine is renamed here when it next attaches,
                 // and an agent whose setup is wrong does not attach.
-                var held = AgentIdentity.TryRead(request.Setup.Identity, out var checkout)
-                    ? await _runtime.NameOfAsync(checkout, machine, agent, string.Empty, context.CancellationToken).ConfigureAwait(false) ?? agent
+                var named = AgentIdentity.TryRead(request.Setup.Identity, out var checkout)
+                    ? await _runtime.NameOfCheckoutAsync(checkout, machine, agent, request.Setup.Folder, context.CancellationToken)
+                        .ConfigureAwait(false)
                     : agent;
+
+                if (named is not { } held)
+                {
+                    break;
+                }
 
                 _ = await _runtime.SetupReportedAsync(
                     machine,

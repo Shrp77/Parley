@@ -955,7 +955,11 @@ public static class WorkNow
 
         var stall = Stall([.. rows.Select(r => (r.Agent, (IReadOnlyList<WaitingEdge>)[]))], 1, uncollected: false, partial: false);
 
-        return stall.Alarm
+        // A move is calm and still nothing running, so a conversation it owes an answer says so. Not beside a process nobody gives
+        // turns to: whether that one is working is not known.
+        var moving = rows.Any(r => r.Agent.Move is not null) && !rows.Any(r => r.Agent.OpenOutside || r.Agent.Unsupervised);
+
+        return stall.Alarm || moving
             ? (stall, Offer(rows, home, [home], stalled: true, unread, unlisted).Offers)
             : null;
     }

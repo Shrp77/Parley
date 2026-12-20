@@ -2561,6 +2561,39 @@ public sealed partial class BrokerRuntime : IAsyncDisposable
             },
             cancellationToken).ConfigureAwait(false);
 
+    /// <summary>The name a checkout is registered as, for what a node read of its folder (SPEC.md §14).</summary>
+    /// <param name="identity">The repository's identifier.</param>
+    /// <param name="machine">The machine the node runs on.</param>
+    /// <param name="fallback">The name the node gave it, used when no name holds the identity.</param>
+    /// <param name="folder">The checkout's folder, or empty when the node did not say.</param>
+    /// <param name="cancellationToken">Cancels the read.</param>
+    /// <returns>The name, or <see langword="null"/> when <paramref name="fallback"/> is another checkout's here: one that was renamed on its
+    /// machine keeps its old name in this store until it attaches, and another may have taken that name there since.</returns>
+    /// <remarks>
+    /// Unlike <see cref="NameOfAsync"/>, a name whose row holds no identity is taken whatever its folder: that checkout may be the one that
+    /// moved, which is what the report is for. One with another identity in the very same folder was enrolled afresh there.
+    /// </remarks>
+    internal async Task<AgentName?> NameOfCheckoutAsync(
+        AgentIdentity identity, string machine, AgentName fallback, string folder, CancellationToken cancellationToken) =>
+        await UseConnectionAsync<AgentName?>(
+            async (connection, _, ct) =>
+            {
+                var agents = new AgentRepository(connection);
+
+                if (await agents.HolderOfIdentityAsync(identity, machine, ct).ConfigureAwait(false) is { } holder)
+                {
+                    return holder.Name;
+                }
+
+                return folder is { Length: > 0 }
+                    && await agents.HoldsAnIdentityAsync(fallback, ct).ConfigureAwait(false)
+                    && await agents.WorkspaceOfAsync(fallback, ct).ConfigureAwait(false) is { Length: > 0 } held
+                    && !WorkspacePath.SameRepository(folder, held)
+                        ? null
+                        : fallback;
+            },
+            cancellationToken).ConfigureAwait(false);
+
     /// <summary>Whether a token is the one an agent's node reported for its latest launch (SPEC.md §11.7).</summary>
     /// <param name="agent">The agent.</param>
     /// <param name="token">The token an attachment presented, or <see langword="null"/>.</param>

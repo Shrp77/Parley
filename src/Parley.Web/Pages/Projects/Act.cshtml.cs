@@ -211,6 +211,11 @@ public sealed class ActModel(BrokerDirectory directory, RunnerBanners banners) :
             }
         }
 
+        if (Verb is "start" or "restart" && AgentName.TryCreate(Subject, out var starting))
+        {
+            Offered = !await MovingAsync(project, starting).ConfigureAwait(false);
+        }
+
         // What it owes, as the terminal's dialog says it: the debt is what makes the difference between retiring and
         // purging concrete, and a purge of an agent that still owes work asks for an acceptance first.
         if (Verb is "retire" or "purge" && AgentName.TryCreate(Subject, out var leaving))
@@ -239,6 +244,8 @@ public sealed class ActModel(BrokerDirectory directory, RunnerBanners banners) :
                        + ThisProjectOnly, false),
 
             "reinstate" => ($"'{Subject}' will be routed to again. " + AgentWithdrawal.Reinstated, false),
+
+            "start" or "restart" when !Offered => (Parley.Client.Views.Moves.Held, false),
 
             "start" => ($"The node on '{Subject}'s machine is asked to start it. It costs no turn. A retired agent is "
                       + "not started, and nothing can be asked of a machine whose node is not running.", false),
@@ -389,6 +396,9 @@ public sealed class ActModel(BrokerDirectory directory, RunnerBanners banners) :
 
                 "retire" or "reinstate" or "purge" => Withdraw(project, broker, agent, token),
 
+                "start" or "restart" when await MovingAsync(project, agent).ConfigureAwait(false) =>
+                    Task.FromResult($"Nothing was asked. {Parley.Client.Views.Moves.Held}"),
+
                 "start" => StartedAsync(project, broker, agent, token),
 
                 "freeze" => FreezeOne(project, agent, freeze: true, token),
@@ -440,6 +450,14 @@ public sealed class ActModel(BrokerDirectory directory, RunnerBanners banners) :
 
     private static async Task<string> Said(Task<(string Said, bool Refused)> act) =>
         (await act.ConfigureAwait(false)).Said;
+
+    // In any project: the broker of one the move has not reached knows nothing of it, and would start the agent in the folder.
+    private async Task<bool> MovingAsync(ProjectSettings project, AgentName agent)
+    {
+        _ = await banners.NowAsync(wait: true, HttpContext.RequestAborted).ConfigureAwait(false);
+
+        return banners.MoveOf(project.Name.Value, agent.Value) is not null;
+    }
 
     private async Task<string> StartedAsync(ProjectSettings project, BrokerClient broker, AgentName agent, CancellationToken token)
     {

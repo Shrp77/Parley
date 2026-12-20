@@ -40,13 +40,15 @@ public sealed record Pending(
 /// <param name="seats">The seats this console is holding.</param>
 /// <param name="notices">What the console tells the person, which the bell lists.</param>
 /// <param name="stillOpen">What the page last asked about which questions are still open.</param>
+/// <param name="banners">The moves of a repository that stand, so nothing is asked of an agent being moved.</param>
 [RequestSizeLimit(Parley.Web.Pages.Projects.FilesModel.PlaceLimitBytes)]
 [RequestFormLimits(MultipartBodyLengthLimit = Parley.Web.Pages.Projects.FilesModel.PlaceLimitBytes)]
 public sealed class InboxModel(
     BrokerDirectory directory,
     SeatBook seats,
     Parley.Web.Notifications.NotificationLog notices,
-    StillOpenAsks stillOpen) : PageModel
+    StillOpenAsks stillOpen,
+    RunnerBanners banners) : PageModel
 {
     /// <summary>Takes the person's seats back before any post acts on them.</summary>
     /// <param name="context">The handler about to run.</param>
@@ -497,7 +499,12 @@ public sealed class InboxModel(
         }
         else
         {
-            Outcome = await NudgeAsync(new BrokerClient(directory.ClientFor(settings)), agent).ConfigureAwait(false);
+            // In any project: the broker of one a move has not reached would start the agent in the folder being moved.
+            _ = await banners.NowAsync(wait: true, HttpContext.RequestAborted).ConfigureAwait(false);
+
+            Outcome = banners.MoveOf(settings.Name.Value, agent.Value) is not null
+                ? $"Nothing was asked. {Parley.Client.Views.Moves.Held}"
+                : await NudgeAsync(new BrokerClient(directory.ClientFor(settings)), agent).ConfigureAwait(false);
         }
 
         Me = seats.Seats().FirstOrDefault()?.Seat;

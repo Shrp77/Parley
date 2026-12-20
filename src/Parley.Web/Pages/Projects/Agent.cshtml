@@ -188,13 +188,16 @@ else
     }
     else if (Model.Problem is not { Length: > 0 } && Model.Record is { } agent)
     {
+        // In any project, as the State row reads it: one the move has not reached would start it as well.
+        var isMoving = agent.Move is not null || Banners.MoveOf(Model.Project ?? string.Empty, agent.Name.Value) is not null;
+
         @* This agent's commands, drawn in the side menu like every page's and placed by the person's choice (features 042, 050), each named in a word or two (the person's
            feedback: "Owns", not "What this agent is responsible for"). Each still opens a page that describes the act before
            anything happens; Retire and Purge say there that they reach this project only. Owns sits first because it costs
            nothing and is what somebody is most often here for: one statement per agent, which the agent proposes and the
            person may override, both on the ownership page. *@
         <a class="rail-link" href="/Projects/Ownership?project=@Model.Project#agent-@agent.Name.Value" title="What this agent is responsible for"><span class="icon" aria-hidden="true">description</span><span class="rail-label">Owns</span></a>
-        @if (agent.Move is not null)
+        @if (isMoving)
         {
             @* The steps say what it waits for and how to cancel it; neither Start nor Unfreeze belongs beside them. *@
             <a class="rail-link" href="@MoveModel.Steps(new Parley.Client.Views.ActIn(Model.Project ?? string.Empty, agent.Name.Value))" title="Where the move of its repository is, and how to cancel it"><span class="icon" aria-hidden="true">open_in_new</span><span class="rail-label">@Parley.Client.Views.Moves.See</span></a>
@@ -207,7 +210,7 @@ else
             <a class="rail-link" href="/Projects/Act?project=@Model.Project&amp;action=kill&amp;subject=@agent.Name.Value"
                title="End its process now. What it is part-way through is lost. Unless it is frozen, the next work for it starts it again."><span class="icon" aria-hidden="true">close</span><span class="rail-label">Kill process</span></a>
         }
-        else if (agent.Move is not null || (agent.Presence == AgentPresence.Running && !agent.OpenOutside && agent.Frozen))
+        else if (isMoving || (agent.Presence == AgentPresence.Running && !agent.OpenOutside && agent.Frozen))
         {
             @* Frozen, so its node already stops it once its turn ends, and the broker refuses a restart: neither is offered, as
                in the terminal. Unfreeze is below, and a stuck one is unfrozen and then stopped. *@
@@ -231,7 +234,7 @@ else
         {
             <a class="rail-link" href="/Projects/Act?project=@Model.Project&amp;action=start&amp;subject=@agent.Name.Value" title="Start it now."><span class="icon" aria-hidden="true">chevron_right</span><span class="rail-label">Start</span></a>
         }
-        @if (agent.Move is not null)
+        @if (isMoving)
         {
             @* Cancelling the move is what unfreezes it, on the page that says what to do with the folder first. *@
         }
@@ -245,7 +248,7 @@ else
             <a class="rail-link" href="/Projects/Act?project=@Model.Project&amp;action=freeze&amp;subject=@agent.Name.Value"
                title="Stop it once its turn ends and keep anything from starting it until you unfreeze it, or until the broker next starts (a logon, a reboot, installing a new build, or a crash) unless you ask it to stay frozen through one. What it owes stays open."><span class="icon" aria-hidden="true">warning</span><span class="rail-label">Freeze</span></a>
         }
-        @if (agent.Move is null && Parley.Client.Views.Moves.CannotStart(agent) is null)
+        @if (!isMoving && Parley.Client.Views.Moves.CannotStart(agent) is null)
         {
             <a class="rail-link" href="/Projects/Move?project=@Uri.EscapeDataString(Model.Project ?? string.Empty)&amp;agent=@Uri.EscapeDataString(agent.Name.Value)"
                title="Stop it, hear when its folder is safe to move, and what to run afterwards."><span class="icon" aria-hidden="true">open_in_new</span><span class="rail-label">@Parley.Client.Views.Moves.Act</span></a>

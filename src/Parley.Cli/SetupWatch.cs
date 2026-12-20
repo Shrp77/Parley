@@ -8,7 +8,11 @@ namespace Parley.Cli;
 /// <param name="Problem">Why the agent's tools would have no name, or null when they would.</param>
 /// <param name="Sequence">When it was read, in the order every reading of this node is numbered.</param>
 /// <param name="Starting">Whether the agent is being started now.</param>
-internal sealed record SetupStanding(SetupProblem? Problem, long Sequence, bool Starting);
+internal sealed record SetupStanding(SetupProblem? Problem, long Sequence, bool Starting)
+{
+    /// <summary>Gets the folder that was read, or empty when this says nothing of one.</summary>
+    public string Folder { get; init; } = string.Empty;
+}
 
 /// <summary>
 /// The checkouts of one node whose setup is wrong, read again until each is right (feature 065, SPEC.md §11.6).
@@ -94,14 +98,14 @@ internal sealed class SetupWatch(
             {
                 _ = _held.Remove(identity);
 
-                return (new SetupStanding(null, sequence, Starting: true), false);
+                return (new SetupStanding(null, sequence, Starting: true) { Folder = folder }, false);
             }
 
             var newly = !_held.TryGetValue(identity, out var was) || was.Problem.Kind != problem.Kind;
             _held[identity] = new Held(registry, folder, problem, sequence);
             Run();
 
-            return (new SetupStanding(problem, sequence, Starting: false), newly);
+            return (new SetupStanding(problem, sequence, Starting: false) { Folder = folder }, newly);
         }
     }
 
@@ -177,7 +181,9 @@ internal sealed class SetupWatch(
     {
         lock (_lock)
         {
-            return _held.TryGetValue(identity, out var held) ? new SetupStanding(held.Problem, held.Sequence, Starting: false) : null;
+            return _held.TryGetValue(identity, out var held)
+                ? new SetupStanding(held.Problem, held.Sequence, Starting: false) { Folder = held.Folder }
+                : null;
         }
     }
 
@@ -238,7 +244,7 @@ internal sealed class SetupWatch(
             }
         }
 
-        await tell(identity, new SetupStanding(problem, sequence, Starting: false)).ConfigureAwait(false);
+        await tell(identity, new SetupStanding(problem, sequence, Starting: false) { Folder = was.Folder }).ConfigureAwait(false);
     }
 
     /// <summary>Reads the registry, for no longer than <see cref="Patience"/>.</summary>

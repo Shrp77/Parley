@@ -217,6 +217,22 @@ public sealed class NotWorkingHereTests
     }
 
     [Fact]
+    public void One_whose_repository_is_being_moved_is_said_with_where_its_steps_are()
+    {
+        // Review, lens 3 run 2 on 5a24f95d: a move raises no alarm, so the conversation said nothing at all.
+        var move = new AgentMove(Now.AddMinutes(-5), "C:/src/billing", MoveStep.Safe);
+        var said = Assert.Single(Said(Alone(Row(Ended, AgentPresence.Startable, frozen: true) with { Move = move })));
+
+        Assert.True(said.Moving);
+        Assert.Null(said.Start);
+        Assert.Equal("billing@server-b is not working, and can’t be started now.", said.Head());
+        Assert.StartsWith("Its repository is being moved. billing’s page has the steps. It read this", said.Why(Now), StringComparison.Ordinal);
+
+        // Open in the person's own window, where whether it works is not known.
+        Assert.Empty(Said(Alone(Row(Ended, outside: true, frozen: true) with { Move = move with { Step = MoveStep.OpenOutside } })));
+    }
+
+    [Fact]
     public void An_attached_agent_may_not_be_working_while_a_project_that_may_be_running_its_turn_could_not_be_read()
     {
         // Frozen or not: a freeze does not end the turn under way.

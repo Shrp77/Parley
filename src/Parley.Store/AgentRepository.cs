@@ -191,6 +191,17 @@ public sealed class AgentRepository(SqliteConnection connection)
         return row is null ? null : new IdentityHolder(AgentName.Create(row.Name), row.Workspace);
     }
 
+    /// <summary>Whether a name's row holds a repository's identifier.</summary>
+    /// <param name="name">The agent.</param>
+    /// <param name="cancellationToken">Cancels the read.</param>
+    /// <returns>True when it does; false when it holds none, or no agent has the name.</returns>
+    public async Task<bool> HoldsAnIdentityAsync(AgentName name, CancellationToken cancellationToken = default) =>
+        await _connection.ExecuteScalarAsync<bool>(
+            new CommandDefinition(
+                "SELECT EXISTS (SELECT 1 FROM agents WHERE name = @Name AND identity IS NOT NULL);",
+                new { Name = name.Value },
+                cancellationToken: cancellationToken)).ConfigureAwait(false);
+
     /// <summary>
     /// Records the identity an agent presented, when the row has none or a different one.
     /// </summary>

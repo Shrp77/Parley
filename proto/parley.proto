@@ -767,7 +767,7 @@ service Nodes {
   rpc ReportLaunch(LaunchReport) returns (Empty);
 
   // Where each agent this node can start for the project is now, and whether its process runs (section 14): on joining, when either
-  // changes, and when the broker asks (NodeCommand.places). Ignored for an agent that is not on this node's machine, and when the
+  // changes, when it first finds the folder there, and when the broker asks (NodeCommand.places). Ignored for an agent that is not on this node's machine, and when the
   // node is not joined.
   rpc ReportPlaces(PlacesReport) returns (Empty);
 }
@@ -851,6 +851,8 @@ message SetupStanding {
   bool starting = 3;
   // The repository's identifier, so one renamed on its machine and not attached since is still found by the name held here.
   string identity = 4;
+  // The folder that was read, so a checkout that has taken another's name since is not read as that other. Empty when not known.
+  string folder = 5;
 }
 
 message SetupProblem {
