@@ -813,9 +813,11 @@ public sealed class RoadmapBroker : HttpMessageHandler
     /// <returns>The conversations, and a token when more follow.</returns>
     private Wire.ListConversationsReply Listed(Wire.ListConversationsRequest request)
     {
-        // Narrowed to a participant only when it omits the agents' own: the Inbox's fixtures name nobody in their conversations.
+        // Narrowed to a participant whichever way the switch is, as the real broker does; a conversation that names nobody
+        // is kept, because the Inbox's fixtures name nobody in theirs.
         var matched = Conversations
-            .Where(c => !request.OmitAgentOnly || request.Participant.Length == 0 || c.Participants.Contains(request.Participant)).ToList();
+            .Where(c => request.Participant.Length == 0 || c.Participants.Count == 0 || c.Participants.Contains(request.Participant))
+            .ToList();
         bool Filed(Wire.ConversationSummary c) => OmitsArchived && !request.IncludeArchived && c.Archived;
         bool AgentsOwn(Wire.ConversationSummary c) => request.OmitAgentOnly && c.Participants.Count > 0
             && !c.Participants.Any(p => p.StartsWith("human-user@", StringComparison.Ordinal));

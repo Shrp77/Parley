@@ -69,7 +69,7 @@ The person opens a project's conversations and sees the ones they are in. One li
 
 ## Success Criteria
 
-- **SC-001**: Opening a project shows no conversation the person is not in.
+- **SC-001**: Opening a project shows no conversation that only agents are in.
 - **SC-002**: The shown and left-out counts always add up to every conversation the filter matches.
 - **SC-003**: Any hidden conversation is at most two presses away.
 

@@ -6,10 +6,7 @@ using Wire = Parley.Transport;
 namespace Parley.Web.Tests;
 
 /// <summary>That the Conversations page leaves out what is between agents only, says so, and brings it back (feature 068).</summary>
-/// <remarks>
-/// Driven through the real page, against a broker that omits and counts as the real one does. It narrows to an agent only
-/// when it omits, so a test that shows the agents' own cannot say whose are listed.
-/// </remarks>
+/// <remarks>Driven through the real page, against a broker that narrows, omits and counts as the real one does.</remarks>
 [Integration]
 public sealed partial class AgentOnlyConversationsTests
 {
@@ -74,6 +71,18 @@ public sealed partial class AgentOnlyConversationsTests
         Assert.Equal(2, Regex.Count(page, "class=\"between-agents\""));
         Assert.Contains("1 archived conversation is not shown.", page, StringComparison.Ordinal);
         Assert.Contains("Agent-to-agent included", page, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Shown_with_an_agent_picked_the_list_is_still_only_that_agents()
+    {
+        using var console = Console();
+
+        var page = await PageAsync(console, "&showAgentOnly=true&participant=inventory%40devbox");
+
+        Assert.Contains("c-1b90e27d5c44", page, StringComparison.Ordinal);
+        Assert.DoesNotContain("c-ff339a783a70", page, StringComparison.Ordinal);
+        Assert.DoesNotContain("refund-rules", page, StringComparison.Ordinal);
     }
 
     [Fact]
