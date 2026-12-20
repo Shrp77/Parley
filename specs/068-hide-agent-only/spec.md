@@ -44,8 +44,8 @@ The person opens a project's conversations and sees the ones they are in. One li
 
 - Two agents of one role on different machines: the row gives both whole names.
 - A conversation the person joins is listed from then on, because the rule is who is in it.
-- A file the person places does not put them in a conversation; an agent's does. So a conversation that holds only the
-  person's file is listed, and it is left out once an agent places a file in it too.
+- A file the person places puts them in the conversation, as an agent's does (SPEC.md §5.0; fixed after this feature, in
+  0.74.1), so a conversation they started with a file stays listed when an agent places one too.
 - The last page of a long list, or an address with an old page token, never shows the "everything is hidden" card.
 - A narrow terminal: the line is wrapped, never cut.
 

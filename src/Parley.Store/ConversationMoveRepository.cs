@@ -344,9 +344,17 @@ public sealed partial class ConversationMoveRepository(SqliteConnection connecti
                                        OR e.receiver = conversation_participants.agent))
                AND NOT EXISTS (SELECT 1 FROM shared_files f
                                 WHERE f.conversation_id = @Source
-                                  AND f.placed_by = conversation_participants.agent);
+                                  AND (f.placed_by = conversation_participants.agent
+                                       OR (f.placed_by IS NULL
+                                           AND conversation_participants.agent IN
+                                               (SELECT name FROM agents WHERE adapter = @PersonAdapter))));
             """,
-            new { Source = source, Parties = rows.SelectMany(r => new[] { r.Requester, r.Receiver }).Distinct().ToList() })
+            new
+            {
+                Source = source,
+                Parties = rows.SelectMany(r => new[] { r.Requester, r.Receiver }).Distinct().ToList(),
+                PersonAdapter = PersonSeat.Adapter,
+            })
             .ConfigureAwait(false);
 
         var stamp = ExchangeRow.FormatTimestamp(nowUtc);

@@ -793,8 +793,8 @@ where it would have to for a Request, a closed conversation is refused, and an a
 that names none, or names one that does not yet exist, starts a new conversation holding the file.
 **No agent starts a conversation under a name reserved for a roadmap item** (§5.7), by Request or by
 file: that conversation is opened by the person, and naming it is refused at assignment.
-Placing makes the placer a participant: a conversation started by a file has no exchange for membership
-to be derived from, and the agent that started it must be able to add to it and take part in closing it.
+Placing makes the placer a participant, the person as much as an agent: a conversation started by a file has no exchange for
+membership to be derived from, and whoever started it must be able to add to it and take part in closing it.
 
 **A new conversation may be named by whoever starts it.** A person starting work from a
 surface names what it is about; a sender that names nothing is given an identifier by the
@@ -807,7 +807,7 @@ because something went wrong, and a join through the very table under suspicion 
 answer.
 
 **Membership is derived.** A participant is anyone party to an exchange in the conversation, or that
-placed a file in it. After a move, an agent with neither left in a conversation stops being its participant.
+placed a file in it. After a move, a participant with neither left in a conversation stops being one.
 `orders` asks `billing` to stop recomputing a price; `billing` asks `inventory` which price
 it reports; `inventory` asks `orders` a question back. Three participants, one conversation.
 
@@ -4083,7 +4083,7 @@ other could.
 | `start_move(agent)` | Start a move of the agent's repository (§14): freeze it, kept through a start of the broker, record the move and the folder it leaves, and have its node stop it once its turn is over. Returns whether one was started; asked again while one stands, it changes nothing in the store and asks the node again. Refused for a name nothing has registered under, a retired agent, one whose node has not said where it is, and one whose folder is missing already. Made in every project that lists the agent, as a freeze is. While it stands, `registry()` says when it began, the folder it leaves, what it waits for (its process, a session the person opened, a process left running, its machine, or nothing: *safe*), when its process was heard to go, and whether the person had frozen it before, so that it is still frozen when the move ends. The person's alone. |
 | `cancel_move(agent)` | End a move with the folder where it was: the freeze the move made is lifted as `unfreeze` lifts one, and a freeze the person had made before stays. Returns whether one stood. The person's alone. |
 | `kill(agent)` | Ask the node on this agent's machine to end, now, the process a node that is gone left running (§11.1). Returns whether a node was asked. Only for an agent whose attachment presented a launch token no node now holds (§11.7). Refused, with a sentence, for one open in somebody's editor, which has no token, for one a node holds, which `stop` ends once its turn is over, for an adapter that did not say which process hosts it, for the person seat and the facilitator, and where its machine has no node joined. It does not wait for a turn, so what the process was part-way through is lost; what the agent owes stays owed and the next work for it starts it again unless it is frozen (§14): retirement gates routing, and a freeze gates starting. The node checks what it is told to end and ends only a running process named for an agent's own kind (`claude`), never itself and never one it hosts. |
-| `place_persons_file(conversation_id, name, bytes)` | Place a file as the person, into a conversation that exists, under §9.5's rules for a placement: renamed for its characters, refused when the name already holds other content or a file nothing placed, and already current when it is the person's own with the same content. The file is the person's. Named apart from §10.1's `file_place`, which is an agent's. |
+| `place_persons_file(conversation_id, name, bytes)` | Place a file as the person, into a conversation that exists, under §9.5's rules for a placement: renamed for its characters, refused when the name already holds other content or a file nothing placed, and already current when it is the person's own with the same content. The file is the person's, and the person becomes a participant of the conversation (§5.0). Named apart from §10.1's `file_place`, which is an agent's. |
 | `list_shared_files(conversation_id?, page)` | Every file in the location, with its conversation, size, content hash, placer and when, totals per conversation and overall, how many placements and bytes each agent has made, and how many files in the folders listed are not listed because nothing placed them, which the next sweep deletes (§9.5). Paged, and the broker bounds the page whatever is asked for. Named apart from §10.1's `file_list`, which does not report placement counts. |
 | `remove_files(files)` | Remove any files, whichever agent placed them (§9.5). A name held by several conversations must name one; names not present are reported without preventing the rest. Named apart from §10.1's `file_remove`, which removes only the caller's own. |
 | `prune_files()` | Remove every file in the location, in every conversation. Conversations, exchanges, messages and agents are untouched. Not available to agents, because it removes files other agents placed; named apart from `prune`, which applies retention to messages and never touches a file. |
@@ -5850,7 +5850,7 @@ decided is removed and its number is not reused, so the list has gaps.
 
 ## 18. Protocol version
 
-The protocol version is **0.30** and the storage schema version is **14**.
+The protocol version is **0.30** and the storage schema version is **15**.
 
 The version is `major.minor` and has no patch level, because a protocol change is either visible
 across the boundary or is not a protocol change at all. **While the major is zero, the minor

@@ -75,7 +75,7 @@ internal sealed class FileWork(BrokerRuntime runtime)
     /// <returns>A task that completes when the reply has been sent and the client's stream has ended.</returns>
     /// <remarks>
     /// The person's file is recorded with no placer, which is what "the person's" is in the store, and is counted
-    /// against nobody. It joins nobody to the conversation: the person reads every conversation already.
+    /// against nobody. It makes the person a participant, as an agent's placement makes the agent one (SPEC.md §5.0).
     /// </remarks>
     public async Task PlaceAsPersonAsync(
         IAsyncStreamReader<Wire.PlaceFileFrame> frames,
@@ -1061,10 +1061,13 @@ internal sealed class FileWork(BrokerRuntime runtime)
             await files.RecordPlacedTimeAsync(stored!, ticks, transaction, cancellationToken).ConfigureAwait(false);
         }
 
-        if (placer is { } agent && placed.Outcome is PlaceOutcome.Placed or PlaceOutcome.AlreadyCurrent)
+        if (placed.Outcome is PlaceOutcome.Placed or PlaceOutcome.AlreadyCurrent)
         {
-            await new ConversationRepository(connection).JoinByPlacingAsync(conversation, agent, nowUtc, transaction, cancellationToken)
-                .ConfigureAwait(false);
+            var conversations = new ConversationRepository(connection);
+
+            await (placer is { } agent
+                ? conversations.JoinByPlacingAsync(conversation, agent, nowUtc, transaction, cancellationToken)
+                : conversations.JoinThePersonByPlacingAsync(conversation, nowUtc, transaction, cancellationToken)).ConfigureAwait(false);
         }
 
         transaction.Commit();
