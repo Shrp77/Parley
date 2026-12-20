@@ -22,9 +22,6 @@ public sealed class MovedFolderRepository(SqliteConnection connection)
     /// <summary>Whether the freeze that stands is none, or one an earlier run of the broker made and did not keep, which has lapsed.</summary>
     private const string NotFrozen = "(frozen_utc IS NULL OR (keep_frozen = 0 AND frozen_run IS NOT @Run))";
 
-    /// <summary>Whether the freeze that stands goes when the move ends: the move made it, or it has lapsed.</summary>
-    private const string Goes = "(moving_froze = 1 OR " + NotFrozen + ")";
-
     private readonly SqliteConnection _connection = connection ?? throw new ArgumentNullException(nameof(connection));
 
     /// <summary>Records that an agent's folder is missing, and answers when it was first found so.</summary>
@@ -94,8 +91,8 @@ public sealed class MovedFolderRepository(SqliteConnection connection)
     /// <param name="cancellationToken">Cancels the write.</param>
     /// <returns>Whether one stood, and whether the agent is frozen now.</returns>
     /// <remarks>
-    /// A freeze the person had made before stays. One they had not asked to keep, made under an earlier run, would have lapsed at
-    /// the broker's start had the move not stood (<see cref="AgentRepository.LapsedAsync"/>), so it goes with the move.
+    /// A freeze the person had made before stays, through a start of the broker in between too: they were told that it does. One they had
+    /// not asked to keep is put under this run, so the broker's next start lifts it, as it would have (<see cref="AgentRepository.LapsedAsync"/>).
     /// </remarks>
     public async Task<(bool Ended, bool Frozen)> EndAsync(
         AgentName agent, string run, CancellationToken cancellationToken = default)
@@ -103,9 +100,9 @@ public sealed class MovedFolderRepository(SqliteConnection connection)
         var frozen = await _connection.ExecuteScalarAsync<long?>(
             new CommandDefinition(
                 "UPDATE agents SET "
-                + "frozen_run = CASE WHEN " + Goes + " THEN NULL ELSE frozen_run END, "
-                + "keep_frozen = CASE WHEN " + Goes + " THEN 0 ELSE keep_frozen END, "
-                + "frozen_utc = CASE WHEN " + Goes + " THEN NULL ELSE frozen_utc END, "
+                + "frozen_run = CASE WHEN moving_froze = 1 THEN NULL ELSE @Run END, "
+                + "keep_frozen = CASE WHEN moving_froze = 1 THEN 0 ELSE keep_frozen END, "
+                + "frozen_utc = CASE WHEN moving_froze = 1 THEN NULL ELSE frozen_utc END, "
                 + "moving_utc = NULL, moving_from = NULL, moving_froze = NULL "
                 + "WHERE name = @Name AND moving_utc IS NOT NULL RETURNING frozen_utc IS NOT NULL;",
                 new { Run = run, Name = agent.Value },
@@ -115,18 +112,16 @@ public sealed class MovedFolderRepository(SqliteConnection connection)
     }
 
     /// <summary>Every move that stands.</summary>
-    /// <param name="run">The run of the broker.</param>
     /// <param name="cancellationToken">Cancels the read.</param>
     /// <returns>The moves.</returns>
-    public async Task<IReadOnlyList<StoredMove>> AllAsync(string run, CancellationToken cancellationToken = default)
+    public async Task<IReadOnlyList<StoredMove>> AllAsync(CancellationToken cancellationToken = default)
     {
-        var rows = await _connection.QueryAsync<(string Name, string Started, string From, bool Goes)>(
+        var rows = await _connection.QueryAsync<(string Name, string Started, string From, bool Froze)>(
             new CommandDefinition(
-                "SELECT name, moving_utc, moving_from, " + Goes + " FROM agents WHERE moving_utc IS NOT NULL ORDER BY name;",
-                new { Run = run },
+                "SELECT name, moving_utc, moving_from, moving_froze FROM agents WHERE moving_utc IS NOT NULL ORDER BY name;",
                 cancellationToken: cancellationToken)).ConfigureAwait(false);
 
-        return [.. rows.Select(row => new StoredMove(AgentName.Create(row.Name), Read(row.Started)!.Value, row.From, !row.Goes))];
+        return [.. rows.Select(row => new StoredMove(AgentName.Create(row.Name), Read(row.Started)!.Value, row.From, !row.Froze))];
     }
 
     private static string Stamp(DateTimeOffset at) =>

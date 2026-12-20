@@ -5210,7 +5210,7 @@ a freeze with a purpose. Parley never moves, copies or deletes the folder itself
 
 - **It freezes the agent**, kept through a start of the broker, and has its node stop it once its turn is over, never mid-turn. It is
   recorded beside the freeze in the agent's row: when it began and the folder the agent is leaving. An agent the person had frozen before
-  keeps that freeze when the move ends; until then no start of the broker lifts it.
+  keeps that freeze when the move ends; until then no start of the broker lifts it, and the first one after the move does, unless they asked to keep it.
 - **It says what it waits for**: the agent's process, which is still stopping; a session the person opened themselves, which only they can close;
   a process a node that is gone left running, which only a `kill` ends; or the agent's machine, which is not connected. When it waits for
   none of them, the folder is *safe to move*. That takes the word of the node joined now that it has no process of the agent, given after it

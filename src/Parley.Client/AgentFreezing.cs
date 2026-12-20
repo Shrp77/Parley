@@ -47,7 +47,8 @@ public sealed record FreezeOutcome(AgentName Agent, IReadOnlyList<FrozenIn> Proj
 /// </remarks>
 public sealed record FreezeAllOutcome(IReadOnlyList<FreezeOutcome> Agents, string? Problem)
 {
-    /// <summary>Gets the agents left as they are, because a move of their repository keeps them stopped (SPEC.md §14).</summary>
+    /// <summary>Gets the agents left as they are in the project, because a move of their repository keeps them stopped (SPEC.md §14). A freeze
+    /// has one in <see cref="Agents"/> too when there is a project that its move has not reached.</summary>
     public IReadOnlyList<AgentName> Moving { get; init; } = [];
 
     /// <summary>How many agents it worked for in every project that serves them.</summary>
@@ -418,12 +419,15 @@ public static class AgentFreezing
         {
             var served = await ServedByAsync(directory, settings, registry, row, cancellationToken).ConfigureAwait(false);
 
-            // Never unfrozen by an act on everybody: that would end its move. One the move has not reached here is still frozen,
-            // since a person who freezes everything may be about to stop the broker.
             if (row.Move is not null || (!freeze && served.Serving.Any(at => at.Moving)))
             {
                 moving.Add(row.Name);
+            }
 
+            // Never unfrozen by an act on everybody: that would end its move. It is still frozen in each project the move has not
+            // reached, whichever the person acts in, since one who freezes everything may be about to stop the broker.
+            if (moving.Contains(row.Name) && (!freeze || NotMoving(served.Serving).Count == 0))
+            {
                 continue;
             }
 
@@ -440,7 +444,7 @@ public static class AgentFreezing
     {
         ArgumentNullException.ThrowIfNull(all);
 
-        return string.Concat(all.Moving.Select(agent => $" '{agent.Value}' was left as it is. {Moves.Held}"));
+        return string.Concat(all.Moving.Select(agent => $" '{agent.Value}' was left as it is in this project. {Moves.Held}"));
     }
 
     /// <summary>Names, for a freeze or unfreeze of every agent in one project, each agent it also changed in another project.</summary>

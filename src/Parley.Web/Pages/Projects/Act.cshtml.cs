@@ -505,11 +505,16 @@ public sealed class ActModel(BrokerDirectory directory, RunnerBanners banners) :
             return $"'{Project}' could not be read, so nothing was {(freeze ? "frozen" : "unfrozen")}. {problem}";
         }
 
-        if (all.Agents.Count == 0)
+        // One a move holds here is not one of those to freeze here, though it may have been frozen in another project.
+        var tried = all.Agents.Count(agent => !all.Moving.Contains(agent.Agent));
+
+        if (tried == 0)
         {
             return (freeze
                     ? $"Nothing to freeze: every agent in '{Project}' is already frozen, or none is registered."
                     : $"Nothing to unfreeze: no {(all.Moving.Count > 0 ? "other " : string.Empty)}agent in '{Project}' is frozen.")
+                + string.Concat(all.Agents.Where(o => !o.Complete).Select(o => $" '{o.Agent.Value}': {AgentFreezing.Describe(o)}"))
+                + AgentFreezing.Elsewhere(all, Project ?? string.Empty, freeze)
                 + AgentFreezing.StillMoving(all);
         }
 
@@ -519,7 +524,7 @@ public sealed class ActModel(BrokerDirectory directory, RunnerBanners banners) :
             done => done.Problem is null && string.Equals(done.Project, Project, StringComparison.Ordinal)));
         var incomplete = all.Agents.Count - all.Done;
 
-        return $"{here} of {all.Agents.Count} {(all.Agents.Count == 1 ? "agent" : "agents")} {(freeze ? "frozen" : "unfrozen")} in '{Project}'."
+        return $"{here} of {tried} {(tried == 1 ? "agent" : "agents")} {(freeze ? "frozen" : "unfrozen")} in '{Project}'."
             + (incomplete > 0
                 ? $" {incomplete} {(incomplete == 1 ? "was" : "were")} not {(freeze ? "frozen" : "unfrozen")} in every project that serves {(incomplete == 1 ? "it" : "them")}: "
                   + string.Join(' ', all.Agents.Where(o => !o.Complete).Select(o => $"'{o.Agent.Value}': {AgentFreezing.Describe(o)}"))

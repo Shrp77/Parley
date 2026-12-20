@@ -463,7 +463,7 @@ public sealed partial class BrokerRuntime : IAsyncDisposable
             _frozen[frozen.Name.Value] = true;
         }
 
-        foreach (var move in new MovedFolderRepository(connection).AllAsync(RunId).GetAwaiter().GetResult())
+        foreach (var move in new MovedFolderRepository(connection).AllAsync().GetAwaiter().GetResult())
         {
             _moves[move.Agent] = move;
         }

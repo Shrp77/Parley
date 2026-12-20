@@ -52,19 +52,19 @@ public sealed class MovedFolderTests : IDisposable
 
         Assert.True((await RowAsync()).KeepFrozen);
         Assert.Empty(await _agents.LapsedAsync(NextRun, Ct));
-        Assert.Equal(new StoredMove(Orders, Then, Folder), Assert.Single(await _folders.AllAsync(Run, Ct)));
+        Assert.Equal(new StoredMove(Orders, Then, Folder), Assert.Single(await _folders.AllAsync(Ct)));
 
         Assert.Equal((true, false), await _folders.EndAsync(Orders, NextRun, Ct));
         Assert.False((await RowAsync()).Frozen);
-        Assert.Empty(await _folders.AllAsync(Run, Ct));
+        Assert.Empty(await _folders.AllAsync(Ct));
         Assert.Equal((false, false), await _folders.EndAsync(Orders, NextRun, Ct));
     }
 
     [Theory]
-    [InlineData(false, Run, true)]      // the person's freeze, made under this run: it stays
-    [InlineData(true, NextRun, true)]   // one they asked to keep stays through a start too
-    [InlineData(false, NextRun, false)] // one they did not would have lapsed at that start, and goes with the move
-    public async Task A_freeze_the_person_had_made_before_is_not_the_moves(bool kept, string endedUnder, bool stays)
+    [InlineData(false, Run)]
+    [InlineData(false, NextRun)] // one they did not ask to keep is put off until the start after the move, as they were told
+    [InlineData(true, NextRun)]
+    public async Task A_freeze_the_person_had_made_before_is_not_the_moves(bool kept, string endedUnder)
     {
         _ = await _agents.FreezeAsync(Orders, Then.AddDays(-1), Run, kept, Ct);
 
@@ -78,9 +78,11 @@ public sealed class MovedFolderTests : IDisposable
         Assert.Empty(await _agents.LapsedAsync(NextRun, Ct));
 
         // Known while it stands, so nobody is told that the agent works again when it does not.
-        Assert.Equal(stays, Assert.Single(await _folders.AllAsync(endedUnder, Ct)).StaysFrozen);
-        Assert.Equal((true, stays), await _folders.EndAsync(Orders, endedUnder, Ct));
-        Assert.Equal(stays, (await RowAsync()).Frozen);
+        Assert.True(Assert.Single(await _folders.AllAsync(Ct)).StaysFrozen);
+        Assert.Equal((true, true), await _folders.EndAsync(Orders, endedUnder, Ct));
+        Assert.True((await RowAsync()).Frozen);
+        Assert.Empty(await _agents.LapsedAsync(endedUnder, Ct));
+        Assert.Equal(kept ? 0 : 1, (await _agents.LapsedAsync("33333333-3333-3333-3333-333333333333", Ct)).Count);
     }
 
     [Fact]
@@ -89,7 +91,7 @@ public sealed class MovedFolderTests : IDisposable
         _ = await _folders.BeginAsync(Orders, Folder, Then, Run, Ct);
 
         Assert.Equal(1, await _agents.UnfreezeAsync(Orders, Ct));
-        Assert.Empty(await _folders.AllAsync(Run, Ct));
+        Assert.Empty(await _folders.AllAsync(Ct));
     }
 
     [Fact]
@@ -109,7 +111,7 @@ public sealed class MovedFolderTests : IDisposable
         var renamed = AgentName.Create("shipping@test");
         _ = await _agents.RenameAsync(Orders, renamed, cancellationToken: Ct);
 
-        Assert.Equal(renamed, Assert.Single(await _folders.AllAsync(Run, Ct)).Agent);
+        Assert.Equal(renamed, Assert.Single(await _folders.AllAsync(Ct)).Agent);
         Assert.Equal(Then, await _folders.MissingAsync(renamed, Folder, Then.AddDays(2), Ct));
     }
 }

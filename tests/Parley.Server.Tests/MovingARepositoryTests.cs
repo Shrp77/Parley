@@ -269,6 +269,32 @@ public sealed class MovingARepositoryTests : IDisposable
         Assert.Equal(frozenBefore, (await RowAsync(broker)).FrozenUtc.Length > 0);
     }
 
+    [Fact]
+    public async Task A_freeze_made_before_it_stands_when_it_ends_after_the_broker_started_again_and_nothing_starts_the_agent()
+    {
+        // Review, lens 3 run 8 on 33a8428b: told that it stays frozen, the person restarted the machine, and the end of the move started it.
+        await using (var first = await LoopbackBroker.StartOnAsync(Store, Ct))
+        {
+            await RegisterAsync(first);
+            await using var node = await JoinAsync(first);
+            await PlaceAsync(node, 1, Old);
+            _ = await first.ConnectAsOperator().FreezeAsync(new Wire.FreezeRequest { Agent = Agent }, cancellationToken: Ct);
+            _ = await first.ConnectAsOperator().StartMoveAsync(Billing, cancellationToken: Ct);
+        }
+
+        await using var second = await LoopbackBroker.StartOnAsync(Store, Ct);
+        await using var again = await JoinAsync(second);
+        await PlaceAsync(again, 1, Old);
+        Assert.True((await RowAsync(second)).Move.StaysFrozen);
+
+        await PlaceAsync(again, 2, New, found: true);
+
+        Assert.Null((await RowAsync(second)).Move);
+        Assert.NotEmpty((await RowAsync(second)).FrozenUtc);
+        _ = await Assert.ThrowsAsync<RpcException>(
+            async () => await second.ConnectAsOperator().StartAsync(new Wire.StartRequest { Agent = Agent }, cancellationToken: Ct));
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]

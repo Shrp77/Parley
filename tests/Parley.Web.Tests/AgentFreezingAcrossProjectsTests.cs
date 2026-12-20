@@ -342,6 +342,26 @@ public sealed class AgentFreezingAcrossProjectsTests
         Assert.Equal(" 'inv@test' was frozen in 'beta' (as 'stock@test') too.", AgentFreezing.Elsewhere(all, "alpha", freeze: true));
     }
 
+    [Theory]
+    [InlineData("alpha")]
+    [InlineData("beta")]
+    public async Task Freeze_all_freezes_an_agent_being_moved_where_its_move_has_not_started_whichever_project_it_is_asked_in(string acting)
+    {
+        // Review, lens 3 run 8 on 33a8428b: from the project the move had reached, nothing was frozen, and work in the other could start it.
+        using var deployment = new Deployment("alpha", "beta");
+        var moving = Row(Inv, frozen: true, identity: First);
+        moving.Move = new Wire.AgentMove { StartedUtc = "2026-12-20T09:14:00.0000000+00:00", From = "C:/src/inv", Step = Wire.MoveStep.Safe };
+        deployment["alpha"].Registry.Add(moving);
+        deployment["beta"].Registry.Add(Row(Inv, identity: First));
+
+        var all = await AgentFreezing.AllAsync(deployment.Directory, acting, freeze: true, cancellationToken: Ct);
+
+        Assert.Empty(deployment["alpha"].Frozen);
+        Assert.Single(deployment["beta"].Frozen);
+        Assert.Equal("beta", Assert.Single(Assert.Single(all.Agents).Projects).Project);
+        Assert.Equal(acting == "alpha" ? [Inv] : [], all.Moving);
+    }
+
     [Fact]
     public async Task Unfreeze_all_in_one_project_leaves_a_freeze_on_another_projects_agent_of_the_same_name()
     {

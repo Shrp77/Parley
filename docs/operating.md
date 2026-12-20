@@ -719,7 +719,7 @@ is working in a folder, Windows won't let you move it, and a Mac or Linux lets y
    ```
 
 The move ends by itself, and the agent picks up what came for it meanwhile. It works in every project the agent is in. If you had frozen the agent
-before the move, it is still frozen afterwards: unfreeze it when you want it to work.
+before the move, it is still frozen afterwards, until you unfreeze it or the broker next starts, as after any freeze.
 
 - There is no hurry. The move stays as it is for days, and when the machine or the broker restarts.
 - **Cancel the move** puts the agent back as it was, at any step. If you have already moved the folder, put it back first.
@@ -728,6 +728,7 @@ before the move, it is still frozen afterwards: unfreeze it when you want it to 
 - *A project can't be read*, with or without its name, or *devbox is not connected* means Parley can't tell whether the folder is free, so it does not say that it is. Start that broker,
   or run `parley up` on that machine.
 - Other programs can have the folder open too, such as an editor or a file window. If the computer says the folder is in use, close them.
+  A terminal standing in the folder counts too, so run `parley up` from somewhere else.
 
 If you moved the folder of a running agent without telling Parley, on a Mac or Linux, run the same command in the new folder. An agent
 Parley started finishes what it is doing, background work included, and is then started again in the new folder. One that keeps something running for good, such as a server,
