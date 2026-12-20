@@ -30,8 +30,8 @@ The person opens a project's conversations and sees the ones they are in. One li
 1. **Given** they are hidden, **When** the person chooses *Show agent-to-agent*, **Then** they are listed, each with
    "Between orders and billing" under its name in the web console, and the line counts only what is still left out.
 2. **Given** one that is also archived, **When** only one of the two switches is on, **Then** it stays hidden.
-3. **Given** an agent picked in the filter, a sort order and either switch, **When** the person uses any link or button of
-   the page, **Then** the others stay as they were.
+3. **Given** an agent picked in the filter, a sort order and either switch, **When** the person uses any link or button that
+   changes the list or acts on a row, **Then** the others stay as they were.
 
 ### User Story 3 - Clear away finished ones (Priority: P2)
 
@@ -56,12 +56,13 @@ The person opens a project's conversations and sees the ones they are in. One li
 - **FR-005**: One line says how many are left out, of which kind, and how many of those have work still open. One that is both
   archived and agent-to-agent counts once, as archived, while archived ones are hidden.
 - **FR-006**: The words are decided once and are the same on both surfaces.
-- **FR-007**: The web console's switch is in the address. The terminal's lasts while it is open, on `Alt+a`.
+- **FR-007**: The web console's switch is in the address. The terminal's lasts while it is open, on `Alt+a` in
+  the conversations list, and the line that names the key says it is that list's.
 - **FR-008**: With an agent picked, the counts are of that agent's conversations, and the line names the agent.
 - **FR-009**: When everything is left out, a card (the terminal: the same words) takes the place of the list.
 - **FR-010**: *Archive all closed* acts on the whole project as before, and says how many were agent-to-agent.
-- **FR-011**: Every link and form on the page carries the agent picked, the sort and both switches, and so does the way
-  back from *End selected* and *Destroy*.
+- **FR-011**: Every link and form that changes the list or acts on its rows carries the agent picked, the sort and both
+  switches, and so does the way back from *End selected* and *Destroy*. *Clear* drops them all, on purpose.
 - **FR-012**: The controls this feature adds, and the filter, bulk and row buttons beside them, are at least 48px high on a
   tablet and a phone, and work without a script. The sort links, tick boxes and *Destroy* keep the size they had.
 - **FR-013**: Nothing else about a conversation changes: delivery, exchanges, the Inbox and the bell are as before.

@@ -143,7 +143,7 @@ public sealed class ConversationActionsTests
             var width = shell.Conversations.List.Viewport.Width;
 
             Assert.Equal(
-                "18 conversations are not shown: 12 agent-to-agent, 6 archived. 3 have work still open. Show agent-to-agent (Alt+a) Show archived (Alt+v)",
+                "18 conversations are not shown: 12 agent-to-agent, 6 archived. 3 have work still open. In this list: Show agent-to-agent (Alt+a) Show archived (Alt+v)",
                 System.Text.RegularExpressions.Regex.Replace(string.Join(' ', rows.Skip(2)), " +", " "));
             Assert.True(width > 0, "the list was not laid out");
             Assert.All(rows.Skip(1), row => Assert.True(row.Length <= width, $"'{row}' is wider than {width}"));
@@ -165,6 +165,60 @@ public sealed class ConversationActionsTests
         Assert.False(shell.Conversations.Draw(resizing, anew: false));
         Assert.Equal("newer", Assert.Single(shell.Conversations.Conversations).Id);
         Assert.Contains("newer", shell.Conversations.List.Source!.ToList().Cast<object>().First().ToString()!, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void The_highlighted_row_is_read_before_the_rows_it_is_a_number_in_are_swapped()
+    {
+        // A resize landing in a read moved the highlight to another conversation, which the next key then archived.
+        using var list = new GuardedList();
+        var asked = new List<string>();
+
+        int? Pick()
+        {
+            asked.Add("pick");
+
+            return 1;
+        }
+
+        Assert.True(list.Replace(["a", "b"], Pick, () => asked.Add("also"), () => true));
+        Assert.Equal(["pick", "also"], asked);
+        Assert.Equal(1, list.SelectedItem);
+
+        Assert.False(list.Replace(["c"], Pick, () => asked.Add("also"), () => false));
+        Assert.Equal(["pick", "also"], asked);
+        Assert.Equal(2, list.Source!.Count);
+    }
+
+    [Fact]
+    public async Task A_resize_landing_in_a_read_keeps_the_highlight_on_the_same_conversation()
+    {
+        using var driving = Driving.Open();
+        using var directory = Directory();
+        ConversationSummary[] before = [.. Enumerable.Range(0, 30).Select(i => Conversation($"c{i}"))];
+        ConversationSummary[] after = [Conversation("new-1"), Conversation("new-2"), .. before];
+        using var shell = await OnConversationsAsync(driving, directory, before);
+        var left = new ConversationsOmitted(1, 2, 1);
+
+        for (var round = 0; round < 400; round++)
+        {
+            shell.Conversations.Show(before, null, left);
+            shell.Conversations.List.SelectedItem = 28;
+
+            using var together = new Barrier(2);
+            var read = Task.Run(() =>
+            {
+                together.SignalAndWait(TestContext.Current.CancellationToken);
+                shell.Conversations.Show(after, null, left);
+            }, TestContext.Current.CancellationToken);
+
+            together.SignalAndWait(TestContext.Current.CancellationToken);
+            shell.Layout(new System.Drawing.Size(round % 2 == 0 ? 70 : 110, 30));
+            await read;
+
+            Assert.Equal("c28", shell.Conversations.Selected?.Id);
+            Assert.Equal(32, shell.Conversations.Conversations.Count);
+        }
     }
 
     [Fact]
@@ -200,7 +254,7 @@ public sealed class ConversationActionsTests
         var said = string.Join(' ', shell.Conversations.List.Source!.ToList().Cast<object>().Select(r => r.ToString()!.Trim()));
 
         Assert.Equal(
-            "2 conversations are here, but not shown. They are agent-to-agent: agents talking to each other, without you. Show agent-to-agent (Alt+a)",
+            "2 conversations are here, but not shown. They are agent-to-agent: agents talking to each other, without you. In this list: Show agent-to-agent (Alt+a)",
             said);
         Assert.Null(shell.Conversations.Selected);
     }

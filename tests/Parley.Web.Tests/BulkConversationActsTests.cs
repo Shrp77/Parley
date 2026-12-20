@@ -174,6 +174,20 @@ public sealed partial class BulkConversationActsTests
         Assert.Contains("2 of them were agent-to-agent.", page, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("filed=23&filedAgentOnly=9&failed=2", "</strong> 9 of them were agent-to-agent. 2 could not be changed;")]
+    [InlineData("filed=1&filedAgentOnly=1", "<strong>1 conversation archived.</strong> It was agent-to-agent.")]
+    public async Task What_was_agent_to_agent_is_said_of_the_archived_ones_and_not_of_those_that_failed(string done, string said)
+    {
+        using var console = Console();
+        using var client = console.CreateClient();
+
+        Assert.Contains(
+            said,
+            await client.GetStringAsync(new Uri($"/Projects/Agents?project={RoadmapConsole.Project}&did=archived&{done}", UriKind.Relative), Ct),
+            StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task Archiving_all_closed_never_takes_a_closed_conversation_that_holds_open_work()
     {

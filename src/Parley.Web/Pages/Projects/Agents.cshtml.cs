@@ -1,5 +1,7 @@
-﻿using Microsoft.AspNetCore.Mvc;
+﻿using System.Globalization;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
+using Microsoft.AspNetCore.WebUtilities;
 using Parley.Core;
 using Parley.Client;
 using Parley.Client.Views;
@@ -114,15 +116,17 @@ public sealed class AgentsModel(BrokerDirectory directory) : PageModel
     /// <param name="sort">The order, or null to leave it.</param>
     /// <param name="pageToken">The page to resume at, or null for the first.</param>
     /// <returns>An address on this console.</returns>
-    /// <remarks>Every link to this list is made here, so none can drop the agent picked, the order or a switch.</remarks>
-    public string Here(bool? archived = null, bool? agentOnly = null, string? sort = null, string? pageToken = null) =>
-        new ConversationsPlace
-        {
-            Participant = Participant,
-            ShowAgentOnly = agentOnly ?? ShowAgentOnly,
-            ShowArchived = archived ?? ShowArchived,
-            Sort = sort ?? Sort,
-        }.List(Project, pageToken);
+    /// <remarks>For the links that change one thing. The filter's own chips and <i>Clear</i> take things off instead.</remarks>
+    public string Here(bool? archived = null, bool? agentOnly = null, string? sort = null, string? pageToken = null)
+    {
+        var place = Place;
+
+        place.ShowAgentOnly = agentOnly ?? place.ShowAgentOnly;
+        place.ShowArchived = archived ?? place.ShowArchived;
+        place.Sort = sort ?? place.Sort;
+
+        return place.List(Project, pageToken);
+    }
 
     /// <summary>How the list is being looked at now, for the forms and pages that come back to it.</summary>
     public ConversationsPlace Place => new()
@@ -256,7 +260,7 @@ public sealed class AgentsModel(BrokerDirectory directory) : PageModel
             ? await broker.UnarchiveAsync(id, token).ConfigureAwait(false)
             : await broker.ArchiveAsync(id, token).ConfigureAwait(false)).ConfigureAwait(false);
 
-        return RedirectToPage(new { project = Project, participant = Participant, showAgentOnly = ShowAgentOnly, showArchived = ShowArchived, sort = Sort });
+        return LocalRedirect(Place.List(Project));
     }
 
     /// <summary>The most conversations one bulk act takes, so a forged form cannot hold the broker for minutes.</summary>
@@ -320,7 +324,7 @@ public sealed class AgentsModel(BrokerDirectory directory) : PageModel
         }
         else
         {
-            return RedirectToPage(new { project = Project, participant = Participant, showAgentOnly = ShowAgentOnly, showArchived = ShowArchived, sort = Sort });
+            return LocalRedirect(Place.List(Project));
         }
 
         var restore = string.Equals(op, "unarchive", StringComparison.Ordinal);
@@ -343,17 +347,12 @@ public sealed class AgentsModel(BrokerDirectory directory) : PageModel
             }
         }
 
-        return RedirectToPage(new
+        return LocalRedirect(QueryHelpers.AddQueryString(Place.List(Project), new Dictionary<string, string?>
         {
-            project = Project,
-            participant = Participant,
-            showAgentOnly = ShowAgentOnly,
-            showArchived = ShowArchived,
-            sort = Sort,
-            filed = done,
-            filedAgentOnly = doneAgentOnly,
-            failed,
-            did = restore ? "restored" : "archived"
-        });
+            ["filed"] = done.ToString(CultureInfo.InvariantCulture),
+            ["filedAgentOnly"] = doneAgentOnly.ToString(CultureInfo.InvariantCulture),
+            ["failed"] = failed.ToString(CultureInfo.InvariantCulture),
+            ["did"] = restore ? "restored" : "archived",
+        }));
     }
 }

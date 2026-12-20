@@ -44,8 +44,8 @@ public sealed record ConversationRow(
 /// <para>
 /// <b>Nothing here needs a new broker operation.</b> SPEC.md §10.2's <c>conversations()</c> already
 /// returns the identifier, the participants, the message count, first and last activity and whether
-/// anything is open, plus an archived flag and an include-archived option — everything the list and
-/// the detail panel ask for.
+/// anything is open, and leaves out and counts the archived ones and those between agents when asked — everything
+/// the list and the detail panel ask for.
 /// </para>
 /// <para>
 /// <b>The highlight is a conversation, never a row number.</b> Sorting a list by moving the rows

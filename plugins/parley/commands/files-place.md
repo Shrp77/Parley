@@ -18,7 +18,8 @@ parley files place $ARGUMENTS
 
 The conversation must already exist. If the person did not say which, ask; `/parley:files-list` shows the conversations
 that hold files, and the terminal or web console lists the rest. A conversation only between agents is
-listed there once the person chooses *Show agent-to-agent* (`Alt+a` in the terminal). Do not choose one for them.
+listed there once the person chooses *Show agent-to-agent* or *Show them* above the list
+(in the terminal, `Alt+a` with the cursor in the conversations list). Do not choose one for them.
 
 Show the person what it says. It says the file was placed, with its size and the first twelve characters of its sha256,
 or that the same content was already there, or why it was refused. Only `.md`, `.txt`, `.png`, `.jpg`, `.jpeg`, `.gif` and `.webp` can be placed, and characters

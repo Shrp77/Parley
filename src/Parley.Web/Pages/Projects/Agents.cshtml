@@ -83,7 +83,7 @@
         @* Above the list rather than in it: archiving can leave nothing to list, and what was done is still said. *@
         @if (Model.DidWords is { } did)
         {
-            <p role="status"><strong>@Model.FiledShown @(Model.FiledShown == 1 ? "conversation" : "conversations") @did.</strong>@(Model.FailedShown > 0 ? $" {Model.FailedShown} could not be changed; they may have been destroyed since this page was drawn." : "")@(Model.FiledAgentOnlyShown > 0 ? $" {Model.FiledAgentOnlyShown} of them {(Model.FiledAgentOnlyShown == 1 ? "was" : "were")} agent-to-agent." : "")</p>
+            <p role="status"><strong>@Model.FiledShown @(Model.FiledShown == 1 ? "conversation" : "conversations") @did.</strong>@(Model.FiledAgentOnlyShown > 0 ? Model.FiledShown == 1 ? " It was agent-to-agent." : $" {Model.FiledAgentOnlyShown} of them {(Model.FiledAgentOnlyShown == 1 ? "was" : "were")} agent-to-agent." : "")@(Model.FailedShown > 0 ? $" {Model.FailedShown} could not be changed; they may have been destroyed since this page was drawn." : "")</p>
         }
 
         @if (Model.Hidden is { Length: > 0 } hidden && Model.AllHidden.Count == 0)

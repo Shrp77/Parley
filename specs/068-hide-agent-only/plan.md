@@ -13,7 +13,9 @@ Version 0.74.0, protocol 0.30. No schema change.
    the same thing, and a test holds the two together.
 4. **One place for the words**: `ConversationsView`, for the line, the card and "Between ...".
 5. **The terminal asks the broker for the agent picked**, rather than filtering one page itself, so its counts are that agent's.
-6. **The page's links come from one method**, so none can drop a switch.
+6. **How the list is being looked at is one type**, `ConversationsPlace`. The page's links, its forms, its redirects and the
+   *End selected* and *Destroy* pages all carry it, so none can drop a switch.
+7. **A resize never undoes a newer read** in the terminal: the swap of the rows drops a redraw of what is no longer shown.
 
 ## Constitution and constraints
 

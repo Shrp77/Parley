@@ -44,6 +44,9 @@ internal sealed class ConversationsRegion : FrameView
         "To start one, press Alt+k.",
     ];
 
+    /// <summary>What comes before the keys under the rows: they are this pane's, and act only when it has the focus.</summary>
+    private const string InThisList = "In this list: ";
+
     private readonly GuardedList _list = Lists.Filling(Colours.Conversations);
 
     private List<ConversationSummary> _conversations = [];
@@ -155,8 +158,6 @@ internal sealed class ConversationsRegion : FrameView
 
         IEnumerable<string> Fitted(string line) => line.Length == 0 ? [] : RunnerHelpView.Wrapped([line], width);
 
-        var keep = Selected?.Id;
-
         // A local until it goes in with the rows: the colour of a row is read from this list while
         // the list is drawn, so the two must never be a draw apart.
         var summaries = problem is null ? [.. conversations ?? []] : new List<ConversationSummary>();
@@ -182,9 +183,12 @@ internal sealed class ConversationsRegion : FrameView
                 lines.AddRange(hidden.SelectMany(Fitted));
             }
 
-            var show = new[] { left.AgentOnly > 0 ? keys.AgentOnly : null, left.Archived > 0 ? keys.Archived : null };
+            var show = new[] { left.AgentOnly > 0 ? keys.AgentOnly : null, left.Archived > 0 ? keys.Archived : null }
+                .Where(key => key is { Length: > 0 })
+                .ToList();
 
-            lines.AddRange(Fitted(string.Join("   ", show.Where(key => key is { Length: > 0 }))));
+            // Where the keys work is said with them: a project opens on its agents, where the same letters do something else.
+            lines.AddRange(show.Count > 0 ? Fitted(InThisList + string.Join("   ", show)) : []);
         }
 
         // **A filter is said on screen whenever one is on** (FR-020), for the reason the archived line above is: rows left
@@ -196,14 +200,14 @@ internal sealed class ConversationsRegion : FrameView
             lines.Add(FilteredTo(agent));
         }
 
-        var at = keep is null ? -1 : summaries.FindIndex(c => c.Id == keep);
-
         // Something is always on, so that Enter has something to open the moment the region has
         // focus. A list whose selection is null until somebody presses an arrow makes the first
         // Enter do nothing at all, which reads as a surface that has not finished loading.
         return _list.Replace(
             [.. lines],
-            at >= 0 ? at : summaries.Count > 0 ? 0 : null,
+            pick: () => Selected is { } on && summaries.FindIndex(c => c.Id == on.Id) is >= 0 and var at
+                ? at
+                : summaries.Count > 0 ? 0 : null,
             also: () =>
             {
                 _conversations = summaries;

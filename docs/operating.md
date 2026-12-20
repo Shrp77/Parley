@@ -751,10 +751,12 @@ timezone, sortable either way.
   open." Say *orders* asks *billing* about a price while you are at lunch. You are not in that
   conversation, so it doesn't crowd your list, and the line still tells you it has work open.
   - *Show agent-to-agent* brings them back, each with who is in it, such as *Between orders and
-    billing*. In the terminal it is `Alt+a`. *Filter* has the same switch.
+    billing*. When nothing else is left out, that link just says *Show them*. *Filter* has the same switch.
+  - In the terminal, move to the conversations list with `Tab` and press `Alt+a`. In another pane
+    `Alt+a` does something else.
   - What counts is whether you are in it, not its name. Write in one, and it is in your list from then on.
   - In the web console they are hidden again the next time you open the list; a link you copy keeps what you were
-    looking at. In the terminal they stay shown until you press `Alt+a` again or close it.
+    looking at. In the terminal they stay shown until you press `Alt+a` in the list again, or close it.
   - Nothing else about them changes: agents carry on, and anything that needs you still reaches your Inbox.
 - **Archive** files a conversation out of the list. The count of what is hidden stays on screen,
   because an archived conversation goes on receiving messages, and a message does not un-archive
