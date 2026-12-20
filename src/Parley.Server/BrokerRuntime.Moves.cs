@@ -8,7 +8,8 @@ namespace Parley.Server;
 /// <param name="Agent">The agent, by the name held here.</param>
 /// <param name="Folder">Its folder in its machine's Agents registry.</param>
 /// <param name="Running">Whether the node has a process of it, attached or not.</param>
-public sealed record AgentPlace(AgentName Agent, string Folder, bool Running);
+/// <param name="Found">Whether the node has looked for the folder and found it; false says nothing.</param>
+public sealed record AgentPlace(AgentName Agent, string Folder, bool Running, bool Found = false);
 
 /// <content>A repository that moved, or is being moved (SPEC.md §14).</content>
 public sealed partial class BrokerRuntime
@@ -28,6 +29,10 @@ public sealed partial class BrokerRuntime
     /// runs. The node does its commands in order, so once it has answered one sent after the start, its word counts the start too.
     /// </remarks>
     private readonly ConcurrentDictionary<AgentName, (JoinedNode Node, string Token)> _placesAsked = new();
+
+    /// <summary>The last reading of each agent's folder that reached the store, by the node that made it.</summary>
+    /// <remarks>Two readings come in two calls, which may land in the other order: the earlier one changes nothing then.</remarks>
+    private readonly ConcurrentDictionary<AgentName, (JoinedNode Node, long Sequence)> _foldersRead = new();
 
     /// <summary>Records where a node's agents are, and ends each move whose agent is in another folder now.</summary>
     /// <param name="machine">The reporting node's machine.</param>
@@ -55,6 +60,12 @@ public sealed partial class BrokerRuntime
                     : new HeldPlace(
                         reporter, sequence, place.Folder, place.Running,
                         place.Running ? null : was.Running ? Clock.GetUtcNow() : was.Stopped));
+
+            // There now, whatever a run of the node before this one found: the next time it goes is the first.
+            if (place.Found)
+            {
+                _ = await FolderReadAsync(place.Agent, null, reporter, sequence, CancellationToken.None).ConfigureAwait(false);
+            }
 
             if (held.Sequence == sequence
                 && _moves.TryGetValue(place.Agent, out var move)
@@ -104,9 +115,12 @@ public sealed partial class BrokerRuntime
             move.Started, SetupProblem.Create(SetupProblemKind.FolderMissing, move.From).Path, StepOf(agent, place), place?.Stopped);
     }
 
+    // Why a frozen agent is not started: the person's freeze, or the move that made one.
+    private WakeOutcome Held(AgentName agent) => _moves.ContainsKey(agent) ? WakeOutcome.BeingMoved : WakeOutcome.Frozen;
+
     private MoveStep StepOf(AgentName agent, HeldPlace? place)
     {
-        if (!_nodes.ContainsKey(agent.Machine))
+        if (!_nodes.TryGetValue(agent.Machine, out var node))
         {
             return MoveStep.NoNode;
         }
@@ -132,7 +146,11 @@ public sealed partial class BrokerRuntime
             return MoveStep.NoNode;
         }
 
-        return _placesAsked.ContainsKey(agent) || !IsFrozen(agent) ? MoveStep.Stopping : MoveStep.Safe;
+        // **Not safe while a session may only be on its way back** (SPEC.md §11.1): a broker that has just started, or a connection
+        // that dropped, has the node again before the adapters, and a session open in the folder reads as none until then.
+        return _placesAsked.ContainsKey(agent) || !IsFrozen(agent) || Clock.GetElapsedTime(node.Joined) < RestartWakeDelay
+            ? MoveStep.Stopping
+            : MoveStep.Safe;
     }
 
     /// <summary>Starts a move: freezes the agent, kept through a start of the broker, and has its node stop it once its turn ends.</summary>
@@ -165,17 +183,22 @@ public sealed partial class BrokerRuntime
 
             if (_nodes.TryGetValue(agent.Machine, out var node))
             {
-                var token = Guid.NewGuid().ToString("N");
-                _placesAsked[agent] = (node, token);
-
-                if (!node.AskPlaces(token))
-                {
-                    _ = _placesAsked.TryRemove(agent, out _);
-                }
+                AskWhereItIs(agent, node);
             }
         }
 
         return started;
+    }
+
+    private void AskWhereItIs(AgentName agent, JoinedNode node)
+    {
+        var token = Guid.NewGuid().ToString("N");
+        _placesAsked[agent] = (node, token);
+
+        if (!node.AskPlaces(token))
+        {
+            _ = _placesAsked.TryRemove(agent, out _);
+        }
     }
 
     /// <summary>Ends a move, finished or cancelled: lifts the freeze it made, and asks the agent to start if anything waits for it.</summary>
@@ -220,9 +243,12 @@ public sealed partial class BrokerRuntime
     /// <summary>Records when an agent's folder was first found missing, or that it is there.</summary>
     /// <param name="agent">The agent.</param>
     /// <param name="problem">What its node read of its checkout, or null when nothing is wrong.</param>
+    /// <param name="reader">The node's connection.</param>
+    /// <param name="sequence">When the node read it, against its other readings.</param>
     /// <param name="cancellationToken">Cancels the write.</param>
     /// <returns>When that folder was first found missing, or null when it is not missing.</returns>
-    private async Task<DateTimeOffset?> FolderReadAsync(AgentName agent, SetupProblem? problem, CancellationToken cancellationToken)
+    private async Task<DateTimeOffset?> FolderReadAsync(
+        AgentName agent, SetupProblem? problem, JoinedNode reader, long sequence, CancellationToken cancellationToken)
     {
         // Neither says anything of the folder, which was not looked at.
         if (problem is { Kind: SetupProblemKind.RegistryUnreadable or SetupProblemKind.FileHeld })
@@ -233,6 +259,14 @@ public sealed partial class BrokerRuntime
         return await UseConnectionAsync(
             async (connection, now, ct) =>
             {
+                // Asked and noted in the store's turn, which is one call's at a time.
+                if (_foldersRead.TryGetValue(agent, out var last) && ReferenceEquals(last.Node, reader) && last.Sequence > sequence)
+                {
+                    return null;
+                }
+
+                _foldersRead[agent] = (reader, sequence);
+
                 var folders = new MovedFolderRepository(connection);
 
                 if (problem is { Kind: SetupProblemKind.FolderMissing })
@@ -248,11 +282,20 @@ public sealed partial class BrokerRuntime
     }
 
     /// <summary>Takes a node's launch into account at once: its next word of where its agents are comes after.</summary>
+    /// <remarks>
+    /// That word is asked for while a move waits for it. The node says where its agents are when that changes, and a process that
+    /// ended between two of its looks changed nothing it could see, so the agent would be said to be stopping for good.
+    /// </remarks>
     private void PlaceRuns(AgentName agent, JoinedNode reporter, long sequence)
     {
         if (_places.TryGetValue(agent, out var was) && ReferenceEquals(was.Node, reporter) && was.Sequence <= sequence)
         {
             _ = _places.TryUpdate(agent, was with { Sequence = sequence, Running = true, Stopped = null }, was);
+        }
+
+        if (_moves.ContainsKey(agent))
+        {
+            AskWhereItIs(agent, reporter);
         }
     }
 
@@ -273,6 +316,11 @@ public sealed partial class BrokerRuntime
         {
             _placesAsked[to] = asked;
         }
+
+        if (_foldersRead.TryRemove(from, out var read))
+        {
+            _foldersRead[to] = read;
+        }
     }
 
     private void ForgetPlacesOf(JoinedNode node)
@@ -285,6 +333,11 @@ public sealed partial class BrokerRuntime
         foreach (var asked in _placesAsked.Where(entry => ReferenceEquals(entry.Value.Node, node)))
         {
             _ = _placesAsked.TryRemove(asked);
+        }
+
+        foreach (var read in _foldersRead.Where(entry => ReferenceEquals(entry.Value.Node, node)))
+        {
+            _ = _foldersRead.TryRemove(read);
         }
     }
 

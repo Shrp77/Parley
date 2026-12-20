@@ -145,6 +145,27 @@ public sealed class MovingARepositoryTests
     }
 
     [Fact]
+    public async Task A_row_offers_to_start_an_agent_this_machine_can_start_and_not_while_it_is_being_moved()
+    {
+        // Review, lens 3 run 1 on 7271a279: only an agent in this machine's registry is offered a start, which no test of a move had.
+        using var machine = Catalogued.Offering("billing");
+        await using var seated = await Seated.OpenAsync(Ct);
+        var moving = Record(MoveStep.Safe) with { Name = AgentName.Create("billing@" + NodeCatalogue.Machine) };
+        var start = "Start " + moving.Name.Value;
+
+        await Walking.GoAsync(seated.Shell, Viewing.Project);
+        seated.Focus<AgentsRegion>();
+
+        seated.Shell.Agents.Moves = [];
+        seated.Shell.Agents.Show([moving with { Move = null, FrozenUtc = null }], machine.Catalogue, null, "alpha");
+        Assert.Contains(start, Menu(seated, moving.Name.Value));
+
+        seated.Shell.Agents.Moves = [Move(moving)];
+        seated.Shell.Agents.Show([moving], machine.Catalogue, null, "alpha");
+        Assert.DoesNotContain(start, Menu(seated, moving.Name.Value));
+    }
+
+    [Fact]
     public async Task A_move_is_started_from_the_row_followed_to_its_end_and_said_to_be_done()
     {
         await using var seated = await Seated.OpenAsync(Ct);
@@ -158,7 +179,14 @@ public sealed class MovingARepositoryTests
         Assert.Equal("  DON’T MOVE THE FOLDER YET", steps.Shown[0]);
 
         await PlaceAsync(node, 2, "C:/src/billing", await AskedAsync(joined));
-        await ReadAsync(seated);
+
+        // A few seconds after the node joined: a session may only have been on its way back.
+        for (var tries = 0; steps.Shown[0] != "  IT IS SAFE TO MOVE THE FOLDER NOW" && tries < 150; tries++)
+        {
+            await Task.Delay(100, Ct);
+            await ReadAsync(seated);
+        }
+
         Assert.Equal("  IT IS SAFE TO MOVE THE FOLDER NOW", steps.Shown[0]);
 
         seated.Session.Press(Key.C.WithAlt);
@@ -260,9 +288,9 @@ public sealed class MovingARepositoryTests
         throw new InvalidOperationException("The node was never asked where its agents are.");
     }
 
-    private static List<string> Menu(Seated seated)
+    private static List<string> Menu(Seated seated, string agent = Agent)
     {
-        seated.Session.Row(seated.Shell.Agents.List, Agent);
+        seated.Session.Row(seated.Shell.Agents.List, agent);
         seated.Session.Enter();
 
         var menu = Assert.IsType<ChoiceDialog>(seated.Session.App.TopRunnableView);

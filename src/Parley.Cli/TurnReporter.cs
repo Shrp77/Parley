@@ -498,6 +498,7 @@ internal sealed class TurnReporter(Wire.Nodes.NodesClient nodes, string machine,
                 report.Places.Add(new Wire.AgentPlace
                 {
                     Agent = named.Value, Identity = agent.Identity.ToString(), Folder = agent.Folder, Running = agent.Running,
+                    Found = agent.Found,
                 });
             }
         }

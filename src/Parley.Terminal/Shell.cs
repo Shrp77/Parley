@@ -2629,7 +2629,9 @@ internal sealed partial class Shell : Window
                 .Where(action => action.Key is 'n')
                 .Select(action => (action.Label, action.Run)));
 
-            if (Agents.SelectedStanding is { Running: false, Retired: false, StartableHere: true })
+            // Nothing starts one being moved: its steps, below, are what is offered instead.
+            if (Agents.SelectedStanding is { Running: false, Retired: false, StartableHere: true, Standing: not Standing.Moving }
+                && Agents.SelectedMove is null)
             {
                 entries.Add((StartThisTitle + name.Value, StartSelected));
             }

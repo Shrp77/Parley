@@ -50,6 +50,7 @@ internal sealed class SetupWatch(
     private readonly Dictionary<AgentIdentity, Held> _held = [];
     private readonly Dictionary<string, Task> _stuck = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<AgentIdentity, DateTimeOffset> _lookedFor = [];
+    private readonly Dictionary<AgentIdentity, string> _found = [];
     private bool _running;
 
     /// <summary>Reads a checkout the node is about to start, and holds it when it is wrong.</summary>
@@ -62,6 +63,12 @@ internal sealed class SetupWatch(
     public async Task<(SetupStanding Standing, bool Newly)> LookAsync(
         AgentIdentity identity, string registry, string folder, CancellationToken cancellationToken)
     {
+        // Let go before this reading is numbered, so nothing numbered after it says the folder is there because it was before.
+        lock (_lock)
+        {
+            _ = _found.Remove(identity);
+        }
+
         var sequence = BackgroundSnapshot.NextSequence();
         var reading = await ReadAsync(identity, registry, folder).ConfigureAwait(false);
 
@@ -129,6 +136,17 @@ internal sealed class SetupWatch(
             isHeld => isHeld(folder) ? LocalOpenStatus.Busy : LocalOpen.Folder(folder),
             static _ => LocalOpenStatus.Busy).ConfigureAwait(false);
 
+        if (found == LocalOpenStatus.Opened)
+        {
+            lock (_lock)
+            {
+                if (!_held.ContainsKey(identity))
+                {
+                    _found[identity] = folder;
+                }
+            }
+        }
+
         if (found != LocalOpenStatus.Missing)
         {
             return null;
@@ -138,6 +156,18 @@ internal sealed class SetupWatch(
         var (standing, newly) = await LookAsync(identity, registry, folder, cancellationToken).ConfigureAwait(false);
 
         return newly ? standing : null;
+    }
+
+    /// <summary>Whether a checkout's folder was there when it was last looked for, so a broker forgets that it was missing before this node ran.</summary>
+    /// <param name="identity">The checkout.</param>
+    /// <param name="folder">Its folder in the registry now.</param>
+    /// <returns>True when it was; false when it was not, or has not been looked for yet.</returns>
+    public bool Found(AgentIdentity identity, string folder)
+    {
+        lock (_lock)
+        {
+            return _found.TryGetValue(identity, out var at) && string.Equals(at, folder, StringComparison.Ordinal);
+        }
     }
 
     /// <summary>What this holds of a checkout, for a project that has just joined and heard none of it.</summary>

@@ -99,7 +99,7 @@ public sealed class NodesService : Wire.Nodes.NodesBase
                 ? await _runtime.NameOfAsync(checkout, machine, agent, string.Empty, context.CancellationToken).ConfigureAwait(false) ?? agent
                 : agent;
 
-            places.Add(new AgentPlace(held, place.Folder, place.Running));
+            places.Add(new AgentPlace(held, place.Folder, place.Running, place.Found));
         }
 
         _ = await _runtime.PlacesReportedAsync(machine, request.Sequence, request.Answers, places).ConfigureAwait(false);
@@ -418,6 +418,7 @@ public sealed class JoinedNode : IAsyncDisposable
     {
         _runtime = runtime;
         Machine = machine;
+        Joined = runtime.Clock.GetTimestamp();
         Startable = startable;
         ReportsTurns = reportsTurns;
         StartableIdentities = startableIdentities ?? new HashSet<string>(StringComparer.Ordinal);
@@ -429,6 +430,9 @@ public sealed class JoinedNode : IAsyncDisposable
     /// must not read as stopped.
     /// </remarks>
     public bool ReportsTurns { get; }
+
+    /// <summary>Gets when it joined, as a timestamp of the broker's clock.</summary>
+    internal long Joined { get; }
 
     /// <summary>Gets the machine this stream belongs to.</summary>
     public string Machine { get; }

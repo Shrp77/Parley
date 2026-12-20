@@ -2750,6 +2750,8 @@ public sealed class ParleyTools
             "open in a session Parley did not start; it reads your request when somebody there prompts it",
         Wire.WakeOutcome.Frozen =>
             "frozen by the person: it is not started, and it gets your request when it is unfrozen. Nothing is lost",
+        Wire.WakeOutcome.BeingMoved =>
+            "stopped while the person moves its repository to another folder: it gets your request once that is done. Nothing is lost",
 
         // SPEC.md §11.1: nobody has a left process open, so nobody will prompt it; it is started once it has gone.
         Wire.WakeOutcome.LeftRunning =>

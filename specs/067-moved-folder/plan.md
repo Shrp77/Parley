@@ -39,7 +39,8 @@ set up in another folder.
   and does not lapse while the move stands.
 - **Each broker ends its own part.** The node tells every project what it read and in which folder. Set up, in another folder
   than the move left: the move ends there and the agent is asked to start if work waits. No surface has to be open.
-- **Unfreezing an agent that is being moved cancels the move**, so that the command line needs no new verb to get out of one.
+- **An `unfreeze` at the broker cancels a move.** No surface sends one: each refuses to unfreeze an agent being moved, one or all
+  at once, and points to the move's own cancel.
 - **Safe means three things in every project at once**: the node is joined and says no process of the agent is left, no
   session is attached, and the freeze is in force. One project that can't be read keeps it from being said.
 - **A move needs the agent's machine to be connected.** Otherwise nothing can say that the process has gone, so it is not

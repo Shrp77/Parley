@@ -301,7 +301,9 @@ public sealed class OperatorsService : Wire.Operators.OperatorsBase
         {
             throw new RpcException(new Status(
                 StatusCode.FailedPrecondition,
-                $"'{agent.Value}' is frozen, so nothing starts it. Unfreeze it first."));
+                _runtime.Move(agent) is null
+                    ? $"'{agent.Value}' is frozen, so nothing starts it. Unfreeze it first."
+                    : $"'{agent.Value}' is stopped while its repository is moved, so nothing starts it. Finish the move, or cancel it first."));
         }
 
         // Asked by whoever read another run's registry: an agent that outlived that broker may not have attached to this one yet,

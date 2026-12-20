@@ -162,6 +162,7 @@ public sealed class SeatVoice(Wire.Agents.AgentsClient agents, Seat seat)
         Wire.WakeOutcome.OpenOutside => "Open outside Parley; reads it when prompted there",
         Wire.WakeOutcome.WithThePerson => "With the person",
         Wire.WakeOutcome.Frozen => "Frozen; reads it when unfrozen",
+        Wire.WakeOutcome.BeingMoved => "Being moved; reads it when the move is over",
         Wire.WakeOutcome.LeftRunning => "Left running; started for it once that process ends",
         _ => "Not reported",
     };
@@ -379,6 +380,12 @@ public sealed class SeatVoice(Wire.Agents.AgentsClient agents, Seat seat)
             parts.Add($"{frozen} frozen, reading it once unfrozen");
         }
 
+        // SPEC.md §14: stopped by a move of its repository, which ends by itself in the new folder.
+        if (counted.GetValueOrDefault(Wire.WakeOutcome.BeingMoved) is > 0 and var moved)
+        {
+            parts.Add($"{moved} being moved, reading it once the move is over");
+        }
+
         if (parts.Count > 0)
         {
             _ = said.Append(' ').Append(string.Join(", ", parts)).Append('.');
@@ -540,6 +547,7 @@ public sealed class SeatVoice(Wire.Agents.AgentsClient agents, Seat seat)
     private const string NothingCanStart = "Nothing can start ";
     private const string OpenOutsideParley = " is open outside Parley";
     private const string FrozenByYou = " is frozen, so nothing starts it";
+    private const string MovedByYou = " is stopped while its repository is moved";
 
     /// <summary>Whether a send's sentence says it went and the receiver will get to it without anybody doing anything.</summary>
     /// <param name="said">The sentence a send returned.</param>
@@ -556,7 +564,8 @@ public sealed class SeatVoice(Wire.Agents.AgentsClient agents, Seat seat)
         return said.StartsWith("Sent.", StringComparison.Ordinal)
             && !said.Contains(NothingCanStart, StringComparison.Ordinal)
             && !said.Contains(OpenOutsideParley, StringComparison.Ordinal)
-            && !said.Contains(FrozenByYou, StringComparison.Ordinal);
+            && !said.Contains(FrozenByYou, StringComparison.Ordinal)
+            && !said.Contains(MovedByYou, StringComparison.Ordinal);
     }
 
     /// <summary>What became of the receiver, in words.</summary>
@@ -591,6 +600,7 @@ public sealed class SeatVoice(Wire.Agents.AgentsClient agents, Seat seat)
         // SPEC.md §5, §14: the person froze it, so no answer comes until they unfreeze it. Said, never "not reported", and
         // kept in front of them rather than put out of the way (review, lens 3 run B on 5de89187).
         Wire.WakeOutcome.Frozen => $"{to.Value}{FrozenByYou}; it reads this once you unfreeze it.",
+        Wire.WakeOutcome.BeingMoved => $"{to.Value}{MovedByYou}; it reads this once the move is over.",
         _ => $"What became of {to.Value} was not reported.",
     };
 

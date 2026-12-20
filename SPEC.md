@@ -5228,7 +5228,8 @@ a freeze with a purpose. Parley never moves, copies or deletes the folder itself
 or pane says it as well only while the person has something to do: the folder is safe to move, or has gone and the command is left, or a
 session is theirs to close, a process theirs to kill, or a project has not started the move. A folder is called safe nowhere while one
 project that lists the agent, or might, says otherwise or cannot be read. The command is shown only once the folder may be moved. While a
-move stands no surface offers to start, freeze or unfreeze the agent: it offers the move's steps, and to cancel it.
+move stands no surface offers to start, freeze or unfreeze the agent: it offers the move's steps, and to cancel it. An act on every agent of a project
+leaves it as it is, and says so.
 
 It is refused for an agent whose folder is missing already, which has nothing left to wait for, and for one whose machine is not
 connected, because nothing could say when it is safe.
@@ -5284,7 +5285,8 @@ is in on its machine (§4.1.2, §11.6), and nothing from any of them may start i
 keeps the freeze in its own store, so a surface freezes the agent in each project that lists it by its identifier (§4.1.1), under that
 project's name for it, and says which before the person agrees (the command line, §10.2, asks for no agreement and says what was done after it); a project it cannot reach is named, and the agent is not frozen there
 until it is frozen again. An unfreeze is made the same way, in each. A sender whose message reaches a frozen agent is told
-it is frozen and that the work waits (`WAKE_OUTCOME_FROZEN`); nothing times out, and work waiting on a frozen agent is flagged
+it is frozen and that the work waits (`WAKE_OUTCOME_FROZEN`), and one whose message reaches an agent being moved, that it waits for
+the move to end (`WAKE_OUTCOME_BEING_MOVED`); nothing times out, and work waiting on a frozen agent is flagged
 to the person like any other waiting work (§6), the roster saying why: frozen.
 
 **Stopping a broker safely is freezing every agent, waiting, and then stopping it.** A person's tool that stops or restarts a

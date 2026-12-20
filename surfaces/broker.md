@@ -71,7 +71,7 @@ The broker provides two participants in every project, neither with a machine:
 - **A person's stop or restart of an agent** its node started (SPEC.md §11.1): the node waits for the turn; it ends a
   process, never work.
 - **A freeze** (SPEC.md §14) is kept per agent in each project that serves it, honoured at the one place the broker asks a
-  node to start an agent (`BrokerRuntime.Ask`), and cleared by a person's `unfreeze` or, unless the person asked it to outlast
+  node to start an agent (`BrokerRuntime.Ask`), and cleared by a person's `unfreeze`, by the end of the move that made it, or, unless the person asked it to outlast
   one, by the broker's next start, which lets it lapse and clears it once the start it owes has been asked.
 - **Background work** is held in the broker's memory, names beside the count, and nothing is stored (SPEC.md §11.6).
 - **Agents read the exchange history** with `read_exchange` and `search_history`. A read is a bounded, framed record that

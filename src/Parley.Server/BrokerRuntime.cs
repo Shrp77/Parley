@@ -1,4 +1,4 @@
-﻿using System.Collections.Concurrent;
+using System.Collections.Concurrent;
 using System.Collections.Immutable;
 using System.Globalization;
 using Microsoft.Data.Sqlite;
@@ -1904,7 +1904,7 @@ public sealed partial class BrokerRuntime : IAsyncDisposable
         }
 
         // A missing folder's time is the store's, which outlives the node and this broker; any other reason's is when it was heard.
-        var missing = await FolderReadAsync(agent, problem, cancellationToken).ConfigureAwait(false);
+        var missing = await FolderReadAsync(agent, problem, reporter, sequence, cancellationToken).ConfigureAwait(false);
 
         SetupProblem? before = null;
         var said = new HeldSetup(reporter, sequence, problem is null ? null : problem with { Since = missing ?? Clock.GetUtcNow() });
@@ -3095,7 +3095,7 @@ public sealed partial class BrokerRuntime : IAsyncDisposable
 
         // Open outside Parley is among them: nobody was asked, so a claim left behind told every wake for the next two minutes
         // that a turn was coming when none was, the unfreeze's own wake included.
-        if (outcome is WakeOutcome.Unreachable or WakeOutcome.Frozen or WakeOutcome.OpenOutside or WakeOutcome.LeftRunning)
+        if (outcome is WakeOutcome.Unreachable or WakeOutcome.Frozen or WakeOutcome.BeingMoved or WakeOutcome.OpenOutside or WakeOutcome.LeftRunning)
         {
             // Nothing is coming after all, so the claim is given back rather than left to expire.
             // Holding it would suppress every wake for the next two minutes on the strength
@@ -3303,7 +3303,7 @@ public sealed partial class BrokerRuntime : IAsyncDisposable
         // marked as coming.
         if (_frozen.ContainsKey(agent.Value))
         {
-            return WakeOutcome.Frozen;
+            return Held(agent);
         }
 
         if (!_nodes.TryGetValue(agent.Machine, out var node))
@@ -3338,7 +3338,7 @@ public sealed partial class BrokerRuntime : IAsyncDisposable
             // after it.
             if (_frozen.ContainsKey(agent.Value))
             {
-                return WakeOutcome.Frozen;
+                return Held(agent);
             }
 
             if (!(running ? node.RequestTurn(agent, IdentityOf(agent), because) : node.RequestStart(agent, IdentityOf(agent), because)))
@@ -3379,7 +3379,7 @@ public sealed partial class BrokerRuntime : IAsyncDisposable
             {
                 if (_frozen.ContainsKey(agent.Value))
                 {
-                    return WakeOutcome.Frozen;
+                    return Held(agent);
                 }
 
                 if (!node.RequestStart(agent, IdentityOf(agent), because))

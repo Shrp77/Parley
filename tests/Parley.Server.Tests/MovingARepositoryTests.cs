@@ -48,12 +48,13 @@ public sealed class MovingARepositoryTests : IDisposable
     private static Task<JoinedNodeClient> JoinAsync(LoopbackBroker broker) =>
         JoinedNodeClient.JoinAsync(broker, Here, ["billing"], Ct, reportsTurns: true);
 
-    private static async Task PlaceAsync(JoinedNodeClient node, long sequence, string folder, bool running = false, string answers = "") =>
+    private static async Task PlaceAsync(
+        JoinedNodeClient node, long sequence, string folder, bool running = false, string answers = "", bool found = false) =>
         _ = await node.Nodes.ReportPlacesAsync(
             new Wire.PlacesReport
             {
                 Machine = node.Machine, Sequence = sequence, Answers = answers,
-                Places = { new Wire.AgentPlace { Agent = Agent, Folder = folder, Running = running } },
+                Places = { new Wire.AgentPlace { Agent = Agent, Folder = folder, Running = running, Found = found } },
             },
             cancellationToken: Ct);
 
@@ -76,11 +77,11 @@ public sealed class MovingARepositoryTests : IDisposable
     private static Wire.AgentRequest Billing => new() { Agent = Agent };
 
     /// <summary>The broker's question to the node, whose commands come in order.</summary>
-    private static async Task<string> AskedAsync(JoinedNodeClient node)
+    private static async Task<string> AskedAsync(JoinedNodeClient node, string but = "")
     {
         for (var tries = 0; tries < 100; tries++)
         {
-            if (node.Commands.LastOrDefault(command => command.CommandCase == Wire.NodeCommand.CommandOneofCase.Places) is { } asked)
+            if (node.Commands.LastOrDefault(command => command.CommandCase == Wire.NodeCommand.CommandOneofCase.Places && command.Places.Token != but) is { } asked)
             {
                 return asked.Places.Token;
             }
@@ -210,6 +211,66 @@ public sealed class MovingARepositoryTests : IDisposable
     }
 
     [Fact]
+    public async Task Work_for_it_and_a_start_of_it_are_told_of_the_move_and_never_to_unfreeze_it()
+    {
+        await using var broker = await LoopbackBroker.StartAsync(Ct);
+        await RegisterAsync(broker);
+        await using var node = await JoinAsync(broker);
+        await PlaceAsync(node, 1, Old);
+        var person = broker.ConnectAsOperator();
+        _ = await person.StartMoveAsync(Billing, cancellationToken: Ct);
+
+        await using var docs = await AttachedClient.AttachAsync(broker, "docs@alpha", cancellationToken: Ct);
+        var sent = await docs.Client.RequestAsync(Requests.Open("docs@alpha", Agent, "while it is moved", "c1"), cancellationToken: Ct);
+
+        Assert.Equal(Wire.WakeOutcome.BeingMoved, Assert.Single(sent.Outcomes).Wake);
+
+        var refused = await Assert.ThrowsAsync<RpcException>(
+            async () => await person.StartAsync(new Wire.StartRequest { Agent = Agent }, cancellationToken: Ct));
+
+        Assert.Contains("its repository is moved", refused.Status.Detail, StringComparison.Ordinal);
+        Assert.DoesNotContain("nfreeze", refused.Status.Detail, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_start_that_dies_before_its_node_looks_again_does_not_leave_it_stopping_for_good()
+    {
+        // Review, lens 1 run 1 on 7271a279: another project's work started it, the process ended between two of the node's looks, and
+        // the node, for which nothing had changed, said nothing more.
+        await using var broker = await LoopbackBroker.StartAsync(Ct);
+        await RegisterAsync(broker);
+        await using var node = await JoinAsync(broker);
+        await PlaceAsync(node, 1, Old);
+        _ = await broker.ConnectAsOperator().StartMoveAsync(Billing, cancellationToken: Ct);
+        var first = await AskedAsync(node);
+        await PlaceAsync(node, 2, Old, answers: first);
+        Assert.Equal(Wire.MoveStep.Safe, (await RowAsync(broker)).Move.Step);
+
+        _ = await node.Nodes.ReportLaunchAsync(
+            new Wire.LaunchReport { Machine = Here, Agent = Agent, Token = "one-launch", Sequence = 3 }, cancellationToken: Ct);
+        Assert.Equal(Wire.MoveStep.Stopping, (await RowAsync(broker)).Move.Step);
+
+        await PlaceAsync(node, 4, Old, answers: await AskedAsync(node, but: first));
+        Assert.Equal(Wire.MoveStep.Safe, (await RowAsync(broker)).Move.Step);
+    }
+
+    [Fact]
+    public async Task It_is_not_safe_while_a_session_may_only_be_on_its_way_back()
+    {
+        await using var broker = await LoopbackBroker.StartAsync(Ct, restartWakeDelay: TimeSpan.FromHours(1));
+        await RegisterAsync(broker);
+        await using var node = await JoinAsync(broker);
+        await PlaceAsync(node, 1, Old);
+        _ = await broker.ConnectAsOperator().StartMoveAsync(Billing, cancellationToken: Ct);
+        await PlaceAsync(node, 2, Old, answers: await AskedAsync(node));
+
+        Assert.Equal(Wire.MoveStep.Stopping, (await RowAsync(broker)).Move.Step);
+
+        broker.Runtime.RestartWakeDelay = TimeSpan.Zero;
+        Assert.Equal(Wire.MoveStep.Safe, (await RowAsync(broker)).Move.Step);
+    }
+
+    [Fact]
     public async Task A_retirement_ends_it()
     {
         await using var broker = await LoopbackBroker.StartAsync(Ct);
@@ -270,5 +331,36 @@ public sealed class MovingARepositoryTests : IDisposable
         await Task.Delay(50, Ct);
         await MissingAsync(back, 3);
         Assert.NotEqual(since, (await RowAsync(second)).SetupProblem.SinceUtc);
+    }
+
+    [Fact]
+    public async Task A_folder_a_new_run_of_the_node_finds_there_is_missing_since_the_next_time_it_goes()
+    {
+        // Review, lens 1 run 1 on 7271a279: it went, the node stopped, it came back, the node started and found it, and said nothing.
+        await using var broker = await LoopbackBroker.StartAsync(Ct);
+        await RegisterAsync(broker);
+        string since;
+
+        await using (var first = await JoinAsync(broker))
+        {
+            await MissingAsync(first, 5);
+            since = (await RowAsync(broker)).SetupProblem.SinceUtc;
+
+            // Read before that and landed after it: it changes nothing.
+            await PlaceAsync(first, 4, Old, found: true);
+            await Task.Delay(50, Ct);
+            await MissingAsync(first, 6);
+            Assert.Equal(since, (await RowAsync(broker)).SetupProblem.SinceUtc);
+        }
+
+        for (var tries = 0; broker.Runtime.Nodes.Contains(Here) && tries < 100; tries++)
+        {
+            await Task.Delay(50, Ct);
+        }
+
+        await using var next = await JoinAsync(broker);
+        await PlaceAsync(next, 1, Old, found: true);
+        await MissingAsync(next, 2);
+        Assert.NotEqual(since, (await RowAsync(broker)).SetupProblem.SinceUtc);
     }
 }

@@ -490,6 +490,7 @@ internal static class Conversions
         Core.WakeOutcome.OpenOutside => Wire.WakeOutcome.OpenOutside,
         Core.WakeOutcome.Frozen => Wire.WakeOutcome.Frozen,
         Core.WakeOutcome.LeftRunning => Wire.WakeOutcome.LeftRunning,
+        Core.WakeOutcome.BeingMoved => Wire.WakeOutcome.BeingMoved,
         _ => throw new ArgumentOutOfRangeException(nameof(outcome), outcome, "Not a defined wake outcome.")
     };
 

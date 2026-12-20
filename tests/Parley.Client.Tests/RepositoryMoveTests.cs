@@ -48,6 +48,43 @@ public sealed class RepositoryMoveTests
     public void A_project_that_has_ended_its_part_already_is_not_said_to_have_never_started_it() =>
         Assert.Empty(One([], Agent(MoveStep.Safe), Agent(null, folder: "D:/work/billing")).NotIn);
 
+    [Theory]
+    [InlineData("C:/work\u3000files/billing")]
+    [InlineData("C:/work\u00A0files/billing")]
+    [InlineData("C:/work\u200Dfiles/billing")]
+    public void A_folder_whose_name_a_screen_cannot_draw_is_still_the_folder_being_left(string folder)
+    {
+        // Review, lens 2 run 1 on 7271a279: the move's folder comes neutralised and was compared with the row's as it is, so a
+        // project that never joined the move read as one that had ended it, and the folder as safe to move.
+        var shown = SetupProblem.Create(SetupProblemKind.FolderMissing, folder).Path;
+        var moving = Agent(MoveStep.Safe, folder: folder) with { Move = new AgentMove(Now, shown, MoveStep.Safe) };
+
+        var move = One([], moving, Agent(null, folder: folder));
+
+        Assert.NotEqual(folder, shown);
+        Assert.Equal(MoveWait.NotEverywhere, move.Wait);
+        Assert.Equal(["project1"], move.NotIn);
+        Assert.Null(Ended(folder).MovedTo(move));
+    }
+
+    [Fact]
+    public void A_folder_last_stored_by_a_project_whose_machine_is_not_connected_does_not_say_that_its_part_is_over()
+    {
+        var away = Agent(null, folder: "C:/old/billing") with { Presence = AgentPresence.Stranded };
+
+        Assert.Equal(["project1"], One([], Agent(MoveStep.Safe), away).NotIn);
+        Assert.Null(RepositoryMove.FolderNow(away));
+    }
+
+    [Fact]
+    public void A_drive_named_in_the_other_case_is_the_same_folder() =>
+        Assert.Null(Ended("c:/src/billing").MovedTo(One([], Agent(MoveStep.Safe))));
+
+    private static RunnerRead Ended(string folder) => new([], new HashSet<string>(), Complete: true)
+    {
+        Folders = new Dictionary<string, string> { [RunnerReading.Working("project0", "billing@devbox")] = folder },
+    };
+
     [Fact]
     public void A_folder_that_is_gone_is_said_to_have_moved_only_once_the_agent_has_stopped()
     {
@@ -162,13 +199,8 @@ public sealed class RepositoryMoveTests
     {
         var move = One([], Agent(MoveStep.Safe));
 
-        RunnerRead Read(string folder) => new([], new HashSet<string>(), Complete: true)
-        {
-            Folders = new Dictionary<string, string> { [RunnerReading.Working("project0", "billing@devbox")] = folder },
-        };
-
-        Assert.Equal("D:/work/billing", Read("D:/work/billing").MovedTo(move));
-        Assert.Null(Read("C:/src/billing").MovedTo(move));
+        Assert.Equal("D:/work/billing", Ended("D:/work/billing").MovedTo(move));
+        Assert.Null(Ended("C:/src/billing").MovedTo(move));
         Assert.Equal(
             "billing works from D:/work/billing now, in project0. It is picking up its 1 message.",
             Moves.Done(new RepositoryMoved(move, "D:/work/billing")).Then);

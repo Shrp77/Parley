@@ -166,6 +166,73 @@ public sealed class ARepositoryIsMovedForRealTests : IAsyncDisposable
         }
     }
 
+    [Fact]
+    public async Task A_connection_that_drops_does_not_end_a_move_in_the_folder_an_earlier_one_left()
+    {
+        // Review, lens 1 run 1 on 7271a279: the node joined again with the registry it had started with, which had the agent in the
+        // folder it was in before. The broker took that for the end of the move and started the agent in the folder being moved.
+        await LayAsync();
+        var sockets = new ConcurrentBag<System.Net.Sockets.Socket>();
+        var handler = new SocketsHttpHandler
+        {
+            ConnectCallback = async (asked, token) =>
+            {
+                var socket = new System.Net.Sockets.Socket(System.Net.Sockets.SocketType.Stream, System.Net.Sockets.ProtocolType.Tcp) { NoDelay = true };
+                await socket.ConnectAsync(asked.DnsEndPoint, token);
+                sockets.Add(socket);
+
+                return new System.Net.Sockets.NetworkStream(socket, ownsSocket: true);
+            },
+        };
+        using var channel = GrpcChannel.ForAddress(_brokers[0].Address, new GrpcChannelOptions { HttpHandler = handler, DisposeHttpClient = true });
+        using var stopping = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+        var node = NodeCommand.RunAsync(
+            channel, _brokers[0].Address, Registry, _output, "alpha", _residents, stopping.Token, keepTrying: true);
+        var person = new BrokerClient(_brokers[0].Operators);
+
+        async Task<AgentRecord> RowAsync() => (await person.RegistryAsync(Ct)).Single(row => row.Name == Billing);
+
+        try
+        {
+            await UntilAsync(() => Task.FromResult(_brokers[0].Runtime.Nodes.Contains(NodeCatalogue.Machine)), "the node never joined");
+
+            _ = Directory.CreateDirectory(Path.GetDirectoryName(New)!);
+            Directory.Move(Old, New);
+            await EnrolAsync(New);
+            await UntilAsync(async () => _brokers[0].Runtime.PlaceOf(Billing) is { } at && WorkspacePath.SameRepository(at, New)
+                && await person.StartMoveAsync(Billing, Ct), "the second move never started");
+            await UntilAsync(async () => (await RowAsync()).Move is { Step: MoveStep.Safe }, "it was never safe to move");
+
+            foreach (var socket in sockets)
+            {
+                socket.Dispose();
+            }
+
+            await UntilAsync(async () => (await RowAsync()).Move is not { Step: MoveStep.Safe }, "the broker never saw the connection go");
+            await UntilAsync(async () => (await RowAsync()).Move is { Step: MoveStep.Safe }, "the move did not outlast the connection");
+
+            Assert.True((await RowAsync()).Frozen);
+            Assert.DoesNotContain(_residents.Values, resident => resident.IsAlive);
+        }
+        finally
+        {
+            await stopping.CancelAsync();
+
+            try
+            {
+                _ = await node;
+            }
+            catch (Exception ex) when (ex is OperationCanceledException || ex is RpcException { StatusCode: StatusCode.Cancelled })
+            {
+            }
+
+            foreach (var resident in _residents.Values)
+            {
+                await resident.DisposeAsync();
+            }
+        }
+    }
+
     /// <summary>A checkout in two projects, owing one exchange in each.</summary>
     private async Task LayAsync()
     {

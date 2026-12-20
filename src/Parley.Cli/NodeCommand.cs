@@ -254,7 +254,14 @@ public static class NodeCommand
                 using var rejoining = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
 
                 // Where this project's agents are and which run, told again only when that changes (SPEC.md §14).
-                var places = new PlacesTold(new TurnReporter(nodes, request.Machine, output), project, catalogue);
+                var places = new PlacesTold(new TurnReporter(nodes, request.Machine, output), project);
+
+                // **Read for each telling, never the registry this loop joined with**: that one is kept until the names change, so
+                // after an earlier move it still has the folder the agent was in then, which would end a move that stands.
+                NodeCatalogue? ReadNow() =>
+                    !NodeCatalogue.TryReadFrom(catalogueFile, out var read, out _) ? null
+                    : onlyAt is not null && project is not null ? read.OnlyAt(project, onlyAt, ownAddress)
+                    : read;
 
                 var watcher = WatchAsync(
                     catalogueFile, project, announceable.Names, output, rejoining, watching.Token, onlyAt, ownAddress,
@@ -324,11 +331,11 @@ public static class NodeCommand
                                 await AnnounceSetupsAsync(residents, named, request.Machine, joined)
                                     .ConfigureAwait(false);
                                 places.Joined = true;
-                                await TellPlacesAsync(places, null, residents, string.Empty, cancellationToken).ConfigureAwait(false);
+                                await TellPlacesAsync(places, ReadNow(), residents, string.Empty, cancellationToken).ConfigureAwait(false);
                                 break;
 
                             case Wire.NodeCommand.CommandOneofCase.Places:
-                                await TellPlacesAsync(places, null, residents, command.Places.Token, cancellationToken)
+                                await TellPlacesAsync(places, ReadNow(), residents, command.Places.Token, cancellationToken)
                                     .ConfigureAwait(false);
                                 break;
 
@@ -1175,8 +1182,7 @@ public static class NodeCommand
     /// <summary>What one join has told its broker of where its agents are.</summary>
     /// <param name="Reporter">What tells it.</param>
     /// <param name="Project">The project.</param>
-    /// <param name="catalogue">The registry as the join read it.</param>
-    private sealed class PlacesTold(TurnReporter Reporter, string? Project, NodeCatalogue catalogue)
+    private sealed class PlacesTold(TurnReporter Reporter, string? Project)
     {
         public TurnReporter Reporter { get; } = Reporter;
 
@@ -1185,8 +1191,11 @@ public static class NodeCommand
         /// <summary>One report at a time, so an earlier one never lands after a later one.</summary>
         public SemaphoreSlim Gate { get; } = new(1, 1);
 
-        /// <summary>The registry as last read.</summary>
-        public NodeCatalogue Catalogue { get; set; } = catalogue;
+        /// <summary>The registry as last read since the join, or null when it could not be read yet.</summary>
+        public NodeCatalogue? Catalogue { get; set; }
+
+        /// <summary>The token of a question not answered yet, or empty.</summary>
+        public string Asked { get; set; } = string.Empty;
 
         /// <summary>Whether the broker has taken the join: until then it ignores a report.</summary>
         public bool Joined { get; set; }
@@ -1215,7 +1224,10 @@ public static class NodeCommand
         {
             places.Catalogue = now ?? places.Catalogue;
 
-            if (!places.Joined)
+            // Kept until it is answered: the broker says nothing is safe while it waits.
+            places.Asked = answers.Length > 0 ? answers : places.Asked;
+
+            if (!places.Joined || places.Catalogue is not { } catalogue)
             {
                 return;
             }
@@ -1230,12 +1242,14 @@ public static class NodeCommand
             try
             {
                 sequence = BackgroundSnapshot.NextSequence();
-                found = [.. places.Catalogue.NamesIn(places.Project)
+                found = [.. catalogue.NamesIn(places.Project)
+                    .Select(named => (named.Key, named.Value, Folder: catalogue.WorkspaceFor(named.Key) ?? string.Empty))
                     .Select(named => new AgentIs(
                         named.Key,
                         named.Value,
-                        places.Catalogue.WorkspaceFor(named.Key) ?? string.Empty,
-                        residents.TryGetValue(named.Key, out var resident) && resident.IsAlive))
+                        named.Folder,
+                        residents.TryGetValue(named.Key, out var resident) && resident.IsAlive,
+                        SetupsOf(residents).Found(named.Key, named.Folder)))
                     .Where(agent => agent.Folder.Length > 0)
                     .OrderBy(agent => agent.Identity.ToString(), StringComparer.Ordinal)];
             }
@@ -1244,12 +1258,15 @@ public static class NodeCommand
                 _ = Residency.Release();
             }
 
-            if (answers.Length == 0 && places.Told is { } told && told.SequenceEqual(found))
+            if (places.Asked.Length == 0 && places.Told is { } told && told.SequenceEqual(found))
             {
                 return;
             }
 
-            places.Told = await places.Reporter.PlacesAsync(found, sequence, answers).ConfigureAwait(false) ? found : null;
+            var heard = await places.Reporter.PlacesAsync(found, sequence, places.Asked).ConfigureAwait(false);
+
+            places.Told = heard ? found : null;
+            places.Asked = heard ? string.Empty : places.Asked;
         }
         finally
         {

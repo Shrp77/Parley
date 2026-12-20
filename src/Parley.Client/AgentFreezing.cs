@@ -1,3 +1,4 @@
+using Parley.Client.Views;
 using Parley.Core;
 
 namespace Parley.Client;
@@ -16,7 +17,11 @@ public sealed record FrozenIn(string Project, bool Changed, FreezeProcess? Proce
 /// <summary>A project that serves an agent, and the agent's name there.</summary>
 /// <param name="Project">The project.</param>
 /// <param name="Agent">The agent's name in that project, which need not be the name it has where the person acted (SPEC.md §4.1.1).</param>
-public sealed record ServedIn(string Project, AgentName Agent);
+public sealed record ServedIn(string Project, AgentName Agent)
+{
+    /// <summary>Gets whether a person's move of its repository stands there (SPEC.md §14).</summary>
+    public bool Moving { get; init; }
+}
 
 /// <summary>What freezing or unfreezing one agent did across every project that serves it.</summary>
 /// <param name="Agent">The agent, by its name in the project the person acted in.</param>
@@ -39,6 +44,9 @@ public sealed record FreezeOutcome(AgentName Agent, IReadOnlyList<FrozenIn> Proj
 /// </remarks>
 public sealed record FreezeAllOutcome(IReadOnlyList<FreezeOutcome> Agents, string? Problem)
 {
+    /// <summary>Gets the agents left as they are, because a move of their repository keeps them stopped (SPEC.md §14).</summary>
+    public IReadOnlyList<AgentName> Moving { get; init; } = [];
+
     /// <summary>How many agents it worked for in every project that serves them.</summary>
     public int Done => Agents.Count(agent => agent.Complete);
 }
@@ -135,7 +143,7 @@ public static class AgentFreezing
             }
             else if (registry.FirstOrDefault(a => a.Status == AgentStatus.Active && IsTheSameAgent(row, a)) is { } match)
             {
-                serving.Add(new ServedIn(project.Name.Value, match.Name));
+                serving.Add(new ServedIn(project.Name.Value, match.Name) { Moving = match.Move is not null });
             }
         }
 
@@ -266,7 +274,11 @@ public static class AgentFreezing
 
         var served = await ServedByAsync(directory, project, agent, cancellationToken).ConfigureAwait(false);
 
-        return await ActAsync(directory, agent, served, freeze, keepFrozen, cancellationToken).ConfigureAwait(false);
+        // A move keeps it stopped until it ends. A broker ends the move on an unfreeze, which would start the agent in a folder
+        // the person may be moving, and a freeze made meanwhile would go with the move.
+        return served.Serving.Any(at => at.Moving)
+            ? new FreezeOutcome(agent, [.. served.Serving.Select(at => new FrozenIn(at.Project, false, null, Moves.Held, at.Agent))])
+            : await ActAsync(directory, agent, served, freeze, keepFrozen, cancellationToken).ConfigureAwait(false);
     }
 
     private static async Task<FreezeOutcome> ActAsync(
@@ -341,17 +353,37 @@ public static class AgentFreezing
         }
 
         var outcomes = new List<FreezeOutcome>();
+        var moving = new List<AgentName>();
 
         foreach (var row in registry
             .Where(a => a.Status == AgentStatus.Active && !a.Facilitator && !PersonSeat.Is(a.Name))
-            .Where(a => freeze ? !a.Frozen : a.Frozen))
+            .Where(a => a.Move is not null || (freeze ? !a.Frozen : a.Frozen)))
         {
             var served = await ServedByAsync(directory, settings, registry, row, cancellationToken).ConfigureAwait(false);
+
+            // Never unfrozen by an act on everybody: that would end its move. One the move has not reached here is still frozen,
+            // since a person who freezes everything may be about to stop the broker.
+            if (row.Move is not null || (!freeze && served.Serving.Any(at => at.Moving)))
+            {
+                moving.Add(row.Name);
+
+                continue;
+            }
 
             outcomes.Add(await ActAsync(directory, row.Name, served, freeze, keepFrozen, cancellationToken).ConfigureAwait(false));
         }
 
-        return new FreezeAllOutcome(outcomes, null);
+        return new FreezeAllOutcome(outcomes, null) { Moving = moving };
+    }
+
+    /// <summary>Names, for a freeze or unfreeze of every agent in one project, each left as it is because its repository is being moved.</summary>
+    /// <param name="all">What the act did.</param>
+    /// <returns>A sentence per agent, each starting with a space, or empty.</returns>
+    public static string StillMoving(FreezeAllOutcome all)
+    {
+        ArgumentNullException.ThrowIfNull(all);
+
+        return string.Concat(all.Moving.Select(agent => $" '{agent.Value}' was left as it is. {Moves.Held}"));
     }
 
     /// <summary>Names, for a freeze or unfreeze of every agent in one project, each agent it also changed in another project.</summary>

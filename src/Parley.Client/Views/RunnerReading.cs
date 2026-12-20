@@ -29,7 +29,7 @@ public sealed record RunnerRead(IReadOnlyList<WorkHold> Holds, IReadOnlySet<stri
 
         return move.Projects
             .Select(at => Folders.GetValueOrDefault(RunnerReading.Working(at.Project, at.Name)))
-            .FirstOrDefault(folder => folder is { Length: > 0 } && !WorkspacePath.SameRepository(folder, move.From)) is { } folder
+            .FirstOrDefault(folder => RepositoryMove.IsElsewhere(folder, move.From)) is { } folder
                 ? HistoryText.Neutralised(folder)
                 : null;
     }
@@ -120,10 +120,11 @@ public static class RunnerReading
             Unread = unread,
             Moves = RepositoryMove.Every(projects, unread),
             Folders = read
-                .SelectMany(one => one.Agents.Where(agent => agent.Workspace is { Length: > 0 })
-                    .Select(agent => (Key: Working(one.Project, agent.Name.Value), agent.Workspace)))
+                .SelectMany(one => one.Agents
+                    .Select(agent => (Key: Working(one.Project, agent.Name.Value), Folder: RepositoryMove.FolderNow(agent)))
+                    .Where(agent => agent.Folder is not null))
                 .GroupBy(one => one.Key, StringComparer.Ordinal)
-                .ToDictionary(one => one.Key, one => one.First().Workspace!, StringComparer.Ordinal),
+                .ToDictionary(one => one.Key, one => one.First().Folder!, StringComparer.Ordinal),
         };
     }
 

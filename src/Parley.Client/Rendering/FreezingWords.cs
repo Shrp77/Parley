@@ -51,5 +51,5 @@ public static class FreezingWords
     public static string UnfreezingAll(string project) =>
         $"Every frozen agent in '{project}' can be started again, and those that owe open work, or have anything waiting, are asked to start now. "
         + "Each is unfrozen in every project that serves it, because one process serves them all, so work for other projects may "
-        + "start it too.";
+        + "start it too. One whose repository is being moved is left as it is.";
 }

@@ -243,6 +243,27 @@ public sealed class AMissingFolderHoldsItsAgentTests : IDisposable
         Assert.True(identity.Known);
     }
 
+    [Fact]
+    public async Task A_folder_is_said_to_be_there_only_after_it_was_looked_for_and_not_once_it_has_gone()
+    {
+        var workspace = Path.Combine(_root, "checkout");
+        var (_, identity) = await CatalogueAsync(workspace);
+        var registry = Path.Combine(_root, NodeCatalogue.DefaultFileName);
+        var clock = new StubClock(DateTimeOffset.UtcNow);
+        var watch = new SetupWatch(clock, (_, _) => Task.CompletedTask, () => false);
+
+        Assert.False(watch.Found(identity, workspace));
+        Assert.Null(await watch.LookForAsync(identity, registry, workspace, Ct));
+        Assert.True(watch.Found(identity, workspace));
+        Assert.False(watch.Found(identity, workspace + "-elsewhere"));
+
+        Directory.Delete(workspace, recursive: true);
+        clock.Advance(SetupWatch.LookForFolderEvery);
+
+        Assert.Equal(SetupProblemKind.FolderMissing, (await watch.LookForAsync(identity, registry, workspace, Ct))!.Problem!.Kind);
+        Assert.False(watch.Found(identity, workspace));
+    }
+
     private async Task<SqliteConnection> AgentAsync()
     {
         var connection = ParleyDatabase.OpenInMemory();

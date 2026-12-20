@@ -196,6 +196,9 @@ public sealed class ActModel(BrokerDirectory directory, RunnerBanners banners) :
 
             Reaches = AgentFreezing.Reach(reached, serving, unreachable);
 
+            // A move keeps it stopped, so neither is offered: an unfreeze would end the move.
+            Offered = !serving.Any(at => at.Moving);
+
             // What holds its process, so the words before a freeze promise only the stop that can happen.
             var held = await BrokerDirectory.ReadAsync(async () =>
                 await new BrokerClient(directory.ClientFor(project)).RegistryAsync(HttpContext.RequestAborted)
@@ -247,6 +250,8 @@ public sealed class ActModel(BrokerDirectory directory, RunnerBanners banners) :
 
             // Not destructive: nothing it owes is closed, moved or answered, and Unfreeze undoes it. What is lost is only what its
             // process was doing once its turn has ended, which is said.
+            "freeze" or "unfreeze" when !Offered => (Parley.Client.Views.Moves.Held, false),
+
             "freeze" => (Parley.Client.Rendering.FreezingWords.Freezing(Subject, leftRunning: FreezingLeft, openOutside: FreezingOutside) + " " + FreezeReach(), false),
 
             "unfreeze" => (Parley.Client.Rendering.FreezingWords.Unfreezing(Subject) + " " + FreezeReach(), false),
@@ -484,9 +489,10 @@ public sealed class ActModel(BrokerDirectory directory, RunnerBanners banners) :
 
         if (all.Agents.Count == 0)
         {
-            return freeze
-                ? $"Nothing to freeze: every agent in '{Project}' is already frozen, or none is registered."
-                : $"Nothing to unfreeze: no agent in '{Project}' is frozen.";
+            return (freeze
+                    ? $"Nothing to freeze: every agent in '{Project}' is already frozen, or none is registered."
+                    : $"Nothing to unfreeze: no {(all.Moving.Count > 0 ? "other " : string.Empty)}agent in '{Project}' is frozen.")
+                + AgentFreezing.StillMoving(all);
         }
 
         // Counted by what was done, never by what was tried, and by what was done in this project: an agent frozen here whose
@@ -507,7 +513,8 @@ public sealed class ActModel(BrokerDirectory directory, RunnerBanners banners) :
                 .Select(o => $" '{o.Agent.Value}': {AgentFreezing.Describe(o)}"))
             // One process serves every project an agent is in, so the act reached the others too: said by name, so the person
             // knows an agent frozen for another project's sake was released there (review, lens 2 run B on 44c8e1e6).
-            + AgentFreezing.Elsewhere(all, Project ?? string.Empty, freeze);
+            + AgentFreezing.Elsewhere(all, Project ?? string.Empty, freeze)
+            + AgentFreezing.StillMoving(all);
     }
 
     // A refusal is said as the act that was refused, never as a read that failed, which is what the containment around every

@@ -96,8 +96,7 @@ public sealed record RepositoryMove(
 
         // A project that already reads it in another folder has ended its part, so it is not one the move never started in.
         var notIn = rows
-            .Where(row => row.Agent.Move is null
-                && (row.Agent.Workspace is not { Length: > 0 } folder || WorkspacePath.SameRepository(folder, moves[0].From)))
+            .Where(row => row.Agent.Move is null && !IsElsewhere(FolderNow(row.Agent), moves[0].From))
             .Select(row => row.Project)
             .ToList();
 
@@ -115,6 +114,30 @@ public sealed record RepositoryMove(
             InATurn = rows.Any(row => row.Agent.Turns?.RunningSince is not null),
         };
     }
+
+    /// <summary>The folder an agent's machine has it in now, or null while nothing connected says.</summary>
+    /// <param name="agent">Its row in a project.</param>
+    /// <returns>The folder, as it was reported.</returns>
+    /// <remarks>With its machine not connected the row holds the folder last stored, which an earlier move may have left behind.</remarks>
+    internal static string? FolderNow(AgentRecord agent) =>
+        agent.Presence != AgentPresence.Stranded && agent.Workspace is { Length: > 0 } folder ? folder : null;
+
+    /// <summary>Whether a folder is known to be another than the one a move leaves.</summary>
+    /// <param name="folder">The folder, as it was reported, or null when it is not known.</param>
+    /// <param name="from">The folder the move leaves (<see cref="AgentMove.From"/>), bounded and neutralised for a screen.</param>
+    /// <returns>True when it is another.</returns>
+    /// <remarks>
+    /// Both are compared as a screen shows them: a path with a character a screen does not draw would otherwise never be the
+    /// folder it is, and the person would be told that it is safe to move, or has moved, when neither is so. Two folders that
+    /// differ only in such a character read as one, which says too little and never that it is safe. An editor's session may
+    /// spell the drive's letter in the other case.
+    /// </remarks>
+    internal static bool IsElsewhere(string? folder, string from) =>
+        folder is { Length: > 0 }
+        && !WorkspacePath.SameRepository(Drive(SetupProblem.Create(SetupProblemKind.FolderMissing, folder).Path), Drive(from));
+
+    private static string Drive(string path) =>
+        path is [var letter, ':', ..] && char.IsAsciiLetter(letter) ? char.ToUpperInvariant(letter) + path[1..] : path;
 
     // What has the folder open first, then what could open it, then what is not known. Safe only when every one of them says it.
     private static MoveWait WaitOf(IReadOnlyList<MoveStep> steps, List<string> notIn, IReadOnlyList<string> unread, bool gone) =>

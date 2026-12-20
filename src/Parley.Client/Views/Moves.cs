@@ -46,6 +46,9 @@ public static class Moves
     /// <summary>The state a list heads the agent with.</summary>
     public const string State = "moving";
 
+    /// <summary>Why an agent being moved is neither frozen, unfrozen nor started.</summary>
+    public const string Held = "Its repository is being moved, so it stays stopped until the move ends or you cancel it.";
+
     /// <summary>What it is, before it is started.</summary>
     /// <param name="role">The agent's role.</param>
     /// <returns>The words.</returns>

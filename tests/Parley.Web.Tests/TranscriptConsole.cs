@@ -74,7 +74,7 @@ public sealed class ScriptedExport : HttpMessageHandler
     /// <summary>What an agent's node says is wrong with its checkout when a start is asked, or null when it is set up.</summary>
     public Wire.SetupProblem? NotSetUp { get; set; }
 
-    /// <summary>The moves of a repository asked for and cancelled, each <c>start</c> or <c>cancel</c> and the agent.</summary>
+    /// <summary>The moves of a repository asked for and cancelled, each <c>start</c> or <c>cancel</c> and the agent, and the freezes and unfreezes, which end one.</summary>
     public List<(string Act, string Agent)> RepositoryMoves { get; } = [];
 
     /// <summary>The folder a started move leaves.</summary>
@@ -285,6 +285,8 @@ public sealed class ScriptedExport : HttpMessageHandler
                 "/parley.v1.Operators/Start" => Asked(Wire.StartRequest.Parser.ParseFrom(sent.AsSpan(5))),
                 "/parley.v1.Operators/StartMove" => RepositoryMove("start", Wire.AgentRequest.Parser.ParseFrom(sent.AsSpan(5))),
                 "/parley.v1.Operators/CancelMove" => RepositoryMove("cancel", Wire.AgentRequest.Parser.ParseFrom(sent.AsSpan(5))),
+                "/parley.v1.Operators/Freeze" => RepositoryMove("freeze", Wire.AgentRequest.Parser.ParseFrom(sent.AsSpan(5))),
+                "/parley.v1.Operators/Unfreeze" => RepositoryMove("unfreeze", Wire.AgentRequest.Parser.ParseFrom(sent.AsSpan(5))),
                 _ => null
             };
         }

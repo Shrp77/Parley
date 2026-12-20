@@ -786,6 +786,7 @@ message AgentPlace {
   string identity = 2;   // the repository's identifier, so one renamed on its machine is found by the name held here
   string folder = 3;     // as the machine's Agents registry has it
   bool running = 4;      // the node has a process of it, attached or not
+  bool found = 5;        // the node has looked for the folder and it is there; false says nothing
 }
 
 message LaunchReport {
@@ -1876,6 +1877,9 @@ enum WakeOutcome {
   // The receiver is running only as a process a node that is gone left running (section 11.1): nobody was asked, and it
   // is started for the message once that process has gone, unless a person ends it with kill or freezes it first.
   WAKE_OUTCOME_LEFT_RUNNING = 8;
+  // A person is moving the receiver's repository to another folder (section 14): nobody was asked to start it, and the work waits
+  // until the move ends.
+  WAKE_OUTCOME_BEING_MOVED = 9;
 }
 
 enum ClosureError {

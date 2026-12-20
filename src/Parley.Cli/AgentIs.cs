@@ -7,4 +7,5 @@ namespace Parley.Cli;
 /// <param name="Role">The name its machine has for it.</param>
 /// <param name="Folder">Its folder in the Agents registry.</param>
 /// <param name="Running">Whether this node has a process of it.</param>
-internal sealed record AgentIs(AgentIdentity Identity, string Role, string Folder, bool Running);
+/// <param name="Found">Whether this node has looked for that folder and found it, so a time it was missing is over.</param>
+internal sealed record AgentIs(AgentIdentity Identity, string Role, string Folder, bool Running, bool Found);

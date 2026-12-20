@@ -207,6 +207,32 @@ public sealed partial class MovingOnTheWebTests
         Assert.DoesNotContain("/Projects/Move?", page, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("unfreezeall", "shop", "Nothing to unfreeze: no other agent in 'shop' is frozen.")]
+    [InlineData("unfreeze", "billing@devbox", "shop: not done.")]
+    [InlineData("freeze", "billing@devbox", "shop: not done.")]
+    public async Task Nothing_here_freezes_or_unfreezes_an_agent_being_moved(string act, string subject, string said)
+    {
+        // Review, lens 3 run 1 on 7271a279: Unfreeze all took it for any frozen agent, which ended its move without a word.
+        using var console = new TwoProjects();
+        Both(console, Billing(Wire.MoveStep.Safe), Billing(Wire.MoveStep.Safe));
+        using var client = console.CreateClient();
+        var page = $"/Projects/Act?project=shop&action={act}&subject={subject}";
+
+        Assert.Contains("being moved", await GetAsync(client, page), StringComparison.Ordinal);
+
+        // An old page, or an address typed in: the steps' form lends its token, as this page has none when it offers nothing.
+        var token = Token().Match(await client.GetStringAsync(new Uri(Steps, UriKind.Relative), Ct)).Groups[1].Value;
+        using var answer = await client.PostAsync(
+            new Uri(page, UriKind.Relative), new FormUrlEncodedContent([new("__RequestVerificationToken", token)]), Ct);
+        var after = WebUtility.HtmlDecode(await answer.Content.ReadAsStringAsync(Ct));
+
+        Assert.Contains(said, after, StringComparison.Ordinal);
+        Assert.Contains("stays stopped until the move ends or you cancel it", after, StringComparison.Ordinal);
+        Assert.Empty(console.Shop.RepositoryMoves);
+        Assert.Empty(console.Warehouse.RepositoryMoves);
+    }
+
     [GeneratedRegex("name=\"__RequestVerificationToken\" type=\"hidden\" value=\"([^\"]+)\"")]
     private static partial Regex Token();
 
