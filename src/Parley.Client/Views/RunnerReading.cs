@@ -189,8 +189,8 @@ public static class RunnerReading
     /// <param name="shown">The moves last shown.</param>
     /// <returns>The moves to show.</returns>
     /// <remarks>
-    /// Kept only while a project that lists its agent was not read: another that is down says nothing of it, and a move that is over
-    /// would be drawn, and the agent not started, for as long as that one is. Nor one whose agent is in another folder now, which is over
+    /// Kept only while a project it stood in was not read: another that is down, or one it never started in, says nothing of it, and a
+    /// move that is over would be drawn, and the agent not started, for as long as that one is. Nor one whose agent is in another folder now, which is over
     /// wherever it stood. One kept says its project can't be read: what it last said of the folder may be untrue by now, and safe above all.
     /// </remarks>
     public static IReadOnlyList<RepositoryMove> KeptMoves(RunnerRead read, IReadOnlyList<RepositoryMove> shown)
@@ -208,7 +208,7 @@ public static class RunnerReading
             .. read.Moves.Select(move => WithMissed(move, [.. shown.Where(move.Same)])),
             .. shown
                 .Where(move => !read.Moves.Any(move.Same)
-                    && move.Projects.Any(at => read.MissedOut(at.Project))
+                    && move.Projects.Any(at => read.MissedOut(at.Project) && !move.NotIn.Contains(at.Project, StringComparer.Ordinal))
                     && read.MovedTo(move) is null)
                 .Select(move => move with { Wait = MoveWait.Unread, Unread = read.Unread }),
         ];
@@ -222,8 +222,12 @@ public static class RunnerReading
             return missed.Count == 0 ? move : move with
             {
                 Projects = [.. move.Projects, .. missed],
-                FrozenIn = [.. move.FrozenIn, .. before.SelectMany(was => was.FrozenIn).Where(read.MissedOut).Distinct(StringComparer.Ordinal)],
+                NotIn = [.. move.NotIn, .. Missed(was => was.NotIn)],
+                FrozenIn = [.. move.FrozenIn, .. Missed(was => was.FrozenIn)],
             };
+
+            IEnumerable<string> Missed(Func<RepositoryMove, IReadOnlyList<string>> of) =>
+                before.SelectMany(of).Where(read.MissedOut).Distinct(StringComparer.Ordinal);
         }
     }
 }

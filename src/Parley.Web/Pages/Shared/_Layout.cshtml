@@ -59,9 +59,9 @@
         : await RunnerBanners.NowAsync(wait: !deferred, Context.RequestAborted);
 
     // A move's own page says it all already.
-    if (ViewData["Move"] is string ownPage)
+    if (ViewData["Move"] is Parley.Client.Views.RepositoryMove ownPage)
     {
-        banners = banners with { Moves = [.. banners.Moves.Where(move => move.Key != ownPage)] };
+        banners = banners with { Moves = [.. banners.Moves.Where(move => !ownPage.Same(move))] };
     }
 
     var here = Seats.Seats();

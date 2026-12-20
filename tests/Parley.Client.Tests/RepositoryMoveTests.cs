@@ -233,6 +233,22 @@ public sealed class RepositoryMoveTests
     }
 
     [Fact]
+    public void A_project_the_move_never_started_in_never_keeps_it_and_stays_named_while_it_is_down()
+    {
+        // Review, lens 1 run 13 on 254f827d: cancelled while that project was down, the move was drawn on and the agent could not be started.
+        var shown = One([], Agent(MoveStep.Stopping), Agent(null));
+        var read = new RunnerRead([], new HashSet<string>(), Complete: false) { Unread = ["project1"] };
+
+        var standing = Assert.Single(RunnerReading.KeptMoves(read with { Moves = [One(["project1"], Agent(MoveStep.Stopping))] }, [shown]));
+        Assert.Equal(["project1"], standing.NotIn);
+        Assert.Equal(shown.Projects, standing.Projects);
+        Assert.Contains("Nothing new can start it in project0.", Moves.Steps(standing, TimeZoneInfo.Utc)[0].Text, StringComparison.Ordinal);
+
+        Assert.Empty(RunnerReading.KeptMoves(read, [standing]));
+        Assert.Empty(RunnerReading.KeptMoves(read, [shown]));
+    }
+
+    [Fact]
     public void A_project_that_could_not_be_listed_keeps_a_move_that_may_stand_there_and_one_taken_off_the_machine_does_not()
     {
         // Review, lens 2 run 4 on fa026562: a project whose file is half written was left out of the list, and so counted as read.

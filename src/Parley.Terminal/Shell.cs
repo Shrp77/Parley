@@ -4290,7 +4290,7 @@ internal sealed partial class Shell : Window
 
     /// <summary>The moves the key opens the steps of: the selected agent's, then those that need the person.</summary>
     private IReadOnlyList<RepositoryMove> MovesToOpen() =>
-        [.. new[] { Agents.SelectedMove }.OfType<RepositoryMove>().Concat(Agents.Moves.Where(Moves.NeedsThePerson)).DistinctBy(move => move.Key)];
+        [.. new[] { Agents.SelectedMove }.OfType<RepositoryMove>().Concat(Agents.Moves.Where(Moves.NeedsThePerson)).Distinct()];
 
     /// <summary>Opens what to do about what the lines above the agents say: the one thing there is, or a choice between them.</summary>
     /// <returns>A completed task.</returns>

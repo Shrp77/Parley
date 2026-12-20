@@ -8,7 +8,7 @@
     var role = AgentName.TryCreate(Model.Agent, out var named) ? HistoryText.Neutralised(named.Role) : "the agent";
     ViewData["Title"] = Model.Move is { } titled ? Moves.Title(titled) : Moves.Heading(role);
     ViewData["AsOf"] = Model.AsOf.ToString("HH:mm:ss");
-    ViewData["Move"] = Model.Move?.Key;
+    ViewData["Move"] = Model.Move;
 
     if (Model.Move is not null)
     {

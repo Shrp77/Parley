@@ -208,7 +208,8 @@ phone it is under *More*.
   be read, or a project could not be listed, because a freeze there would not be known; the menu
   of an agent that would otherwise have them then says why and points to the agent's page. It
   names a project whose registry could not be read, and where a project could not be listed it
-  says "a project, or more than one", since an unlisted project has no name to give. Freeze or Unfreeze is offered once for each project. Where it serves more
+  says "a project, or more than one", since an unlisted project has no name to give. Freeze or Unfreeze is offered once for each project. While its
+  repository is being moved, Start, Restart, Freeze and Unfreeze are not offered, and the menu has *See the steps* instead. Where it serves more
   than one project, each link says which project it opens in. For a piece of work it is its
   conversation at that exchange, moving it, or a new conversation spun off from it. A background
   task offers the link the agent gave and the agent's page; Parley's own box offers the Inbox
