@@ -6,7 +6,10 @@ using Wire = Parley.Transport;
 namespace Parley.Web.Tests;
 
 /// <summary>That the Conversations page leaves out what is between agents only, says so, and brings it back (feature 068).</summary>
-/// <remarks>Driven through the real page, against a broker that omits and counts as the real one does.</remarks>
+/// <remarks>
+/// Driven through the real page, against a broker that omits and counts as the real one does. It narrows to an agent only
+/// when it omits, so a test that shows the agents' own cannot say whose are listed.
+/// </remarks>
 [Integration]
 public sealed partial class AgentOnlyConversationsTests
 {
@@ -84,6 +87,16 @@ public sealed partial class AgentOnlyConversationsTests
         Assert.Contains("2 are agent-to-agent: agents talking to each other, without you. 1 is archived.", page, StringComparison.Ordinal);
         Assert.DoesNotContain("No conversations match", page, StringComparison.Ordinal);
         Assert.DoesNotContain("are not shown:", page, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task With_an_agent_picked_the_card_names_it()
+    {
+        using var console = Console(mine: false);
+
+        Assert.Contains(
+            "<h2>1 conversation with inventory@devbox is here, but not shown</h2>",
+            await PageAsync(console, "&participant=inventory%40devbox"), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -188,7 +201,7 @@ public sealed partial class AgentOnlyConversationsTests
     [Fact]
     public async Task Destroying_finds_the_conversation_however_many_of_the_agents_own_are_newer()
     {
-        // The list shows the person's one first; the broker's listing of everything has it pages down.
+        // Added last and listed one to a page, so it is on the broker's last page.
         using var console = Console();
         using var client = console.CreateClient();
 

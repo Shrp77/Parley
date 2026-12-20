@@ -9,4 +9,4 @@
 - [x] T007 SPEC.md §10.2, docs/operating.md, the plugin's `files-place` and operator skill, version 0.74.0, CLAUDE.md
 - [x] T008 Unit and smoke tests; pictures of the built pages against the drawings
 - [ ] T009 Pull request and the 3x Green review
-- [ ] T010 Tell the website's agent
+- [x] T010 Tell the website's agent (exchange #313: nothing on the site changes)

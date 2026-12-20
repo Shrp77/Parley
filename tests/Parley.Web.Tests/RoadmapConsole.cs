@@ -305,9 +305,6 @@ public sealed class RoadmapBroker : HttpMessageHandler
     /// <summary>Every operation asked of this broker, by its path.</summary>
     public System.Collections.Concurrent.ConcurrentQueue<string> Paths { get; } = new();
 
-    /// <summary>How many listings answer before every later one fails; negative, the default, never fails.</summary>
-    public int ListingsBeforeFailure { get; set; } = -1;
-
     /// <summary>Every conversation the broker was asked to archive, in order.</summary>
     public System.Collections.Concurrent.ConcurrentQueue<string> ArchiveAsked { get; } = new();
 
@@ -388,13 +385,6 @@ public sealed class RoadmapBroker : HttpMessageHandler
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
         Paths.Enqueue(request.RequestUri!.AbsolutePath);
-
-        if (ListingsBeforeFailure >= 0
-            && request.RequestUri!.AbsolutePath == "/parley.v1.Operators/ListConversations"
-            && Paths.Count(p => p == "/parley.v1.Operators/ListConversations") > ListingsBeforeFailure)
-        {
-            throw new HttpRequestException("The scripted broker stopped answering listings.");
-        }
 
         if (FailsOn.Length > 0 && request.RequestUri!.AbsolutePath.EndsWith(FailsOn, StringComparison.Ordinal))
         {
@@ -823,7 +813,7 @@ public sealed class RoadmapBroker : HttpMessageHandler
     /// <returns>The conversations, and a token when more follow.</returns>
     private Wire.ListConversationsReply Listed(Wire.ListConversationsRequest request)
     {
-        // Narrowed to a participant for the Conversations list alone: the Inbox's fixtures name nobody in their conversations.
+        // Narrowed to a participant only when it omits the agents' own: the Inbox's fixtures name nobody in their conversations.
         var matched = Conversations
             .Where(c => !request.OmitAgentOnly || request.Participant.Length == 0 || c.Participants.Contains(request.Participant)).ToList();
         bool Filed(Wire.ConversationSummary c) => OmitsArchived && !request.IncludeArchived && c.Archived;
