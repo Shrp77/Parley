@@ -746,6 +746,19 @@ identifier typed back.
 A conversation list shows each by name, with the time of the last thing said in your own
 timezone, sortable either way.
 
+- **Your conversations come first.** The list leaves out the ones that are only between agents, and
+  one line says so: "18 conversations are not shown: 12 agent-to-agent, 6 archived. 3 have work still
+  open." Say *orders* asks *billing* about a price while you are at lunch. You are not in that
+  conversation, so it doesn't crowd your list, and the line still tells you it has work open.
+  - *Show agent-to-agent* brings them back, each with who is in it, such as *Between orders and
+    billing*. When nothing else is left out, that link just says *Show them*. *Filter* has the same switch.
+  - In the terminal, move to the conversations list with `Tab` and press `Alt+a`. In another pane
+    `Alt+a` does something else.
+  - What counts is whether you are in it, not its name. Write in one, or place a file in it, and it is in your list from
+    then on.
+  - In the web console they are hidden again the next time you open the list; a link you copy keeps what you were
+    looking at. In the terminal they stay shown until you press `Alt+a` in the list again, or close it.
+  - Nothing else about them changes: agents carry on, and anything that needs you still reaches your Inbox.
 - **Archive** files a conversation out of the list. The count of what is hidden stays on screen,
   because an archived conversation goes on receiving messages, and a message does not un-archive
   it.
@@ -755,11 +768,13 @@ timezone, sortable either way.
     is not yet archived, whatever is ticked or filtered: the ones that ended and the ones that have
     only gone quiet. It leaves out every one with work still open when you press it. A quiet one can
     take new work later. Work that involves you reaches your Inbox and the bell; work between two
-    agents does not, so the line that counts archived conversations counts it too (above the list in the
+    agents does not, so the line that counts what is not shown counts it too (above the list in the
     web console, below it in the terminal):
-    "11 archived conversations are not shown, 2 with work still open." When it could not look at
-    them all, it says so rather than leave it out. *Show them* in the web console, or *Show archived
-    conversations* in the terminal, lists them again without un-archiving them.
+    "11 archived conversations are not shown, 2 with work still open." *Show them* or *Show archived*
+    in the web console, or *Show archived conversations* in the terminal, lists them again without
+    un-archiving them. The ones between agents are archived too, listed or not, and the page says how
+    many they were: "23 conversations archived. 9 of them were agent-to-agent." When everything is left
+    out there is no list and no button; show one of the two kinds first.
   - *End selected* closes the ticked conversations for everybody, and that cannot be undone. So it
     opens a page that lists them, asks why, and does nothing until you type `end`. Each
     participant holding open work is told your reason.

@@ -77,62 +77,64 @@ public sealed class ConversationsViewTests
         Assert.Equal(once, again);
     }
 
+    [Theory]
+    [InlineData(2, 0, 0, "2 archived conversations are not shown.")]
+    [InlineData(1, 0, 0, "1 archived conversation is not shown.")]
+    [InlineData(11, 0, 2, "11 archived conversations are not shown, 2 with work still open.")]
+    [InlineData(1, 0, 1, "1 archived conversation is not shown, and it has work still open.")]
+    [InlineData(0, 12, 2, "12 agent-to-agent conversations are not shown, 2 with work still open.")]
+    [InlineData(0, 1, 1, "1 agent-to-agent conversation is not shown, and it has work still open.")]
+    [InlineData(6, 12, 3, "18 conversations are not shown: 12 agent-to-agent, 6 archived. 3 have work still open.")]
+    [InlineData(1, 1, 1, "2 conversations are not shown: 1 agent-to-agent, 1 archived. 1 has work still open.")]
+    [InlineData(6, 12, 0, "18 conversations are not shown: 12 agent-to-agent, 6 archived.")]
+    public void The_hidden_line_says_how_many_of_which_kind_and_how_many_hold_work(int archived, int agentOnly, int open, string says) =>
+        Assert.Equal(says, ConversationsView.Hidden(new ConversationsOmitted(archived, agentOnly, open)));
+
     [Fact]
-    public void The_hidden_line_says_how_many_are_out_of_sight()
+    public void The_hidden_line_names_the_agent_the_list_is_narrowed_to()
     {
-        Assert.Equal(
-            "2 archived conversations are not shown.",
-            ConversationsView.Hidden(2, showingArchived: false, new ArchivedWork(0, CountedAll: true)));
+        var billing = AgentName.Create("billing@devbox");
 
         Assert.Equal(
-            "1 archived conversation is not shown.",
-            ConversationsView.Hidden(1, showingArchived: false, new ArchivedWork(0, CountedAll: true)));
+            "9 conversations with billing@devbox are not shown: 7 agent-to-agent, 2 archived. 2 have work still open.",
+            ConversationsView.Hidden(new ConversationsOmitted(2, 7, 2), billing));
+        Assert.Equal(
+            "7 agent-to-agent conversations with billing@devbox are not shown.",
+            ConversationsView.Hidden(new ConversationsOmitted(0, 7, 0), billing));
     }
 
     [Fact]
-    public void The_hidden_line_says_how_many_of_them_hold_work_still_open()
+    public void A_list_left_out_whole_says_what_is_there_why_and_what_is_open()
     {
-        // Work two agents start in a filed conversation reaches nobody's Inbox but theirs: this line is where the person sees it.
         Assert.Equal(
-            "11 archived conversations are not shown, 2 with work still open.",
-            ConversationsView.Hidden(11, showingArchived: false, new ArchivedWork(2, CountedAll: true)));
-
+            [
+                "18 conversations are here, but not shown",
+                "12 are agent-to-agent: agents talking to each other, without you. 6 are archived.",
+                "3 have work still open.",
+            ],
+            ConversationsView.AllHidden(new ConversationsOmitted(6, 12, 3)));
         Assert.Equal(
-            "1 archived conversation is not shown, and it has work still open.",
-            ConversationsView.Hidden(1, showingArchived: false, new ArchivedWork(1, CountedAll: true)));
-
+            ["12 conversations are here, but not shown", "They are agent-to-agent: agents talking to each other, without you."],
+            ConversationsView.AllHidden(new ConversationsOmitted(0, 12, 0)));
         Assert.Equal(
-            "600 archived conversations are not shown, at least 3 with work still open.",
-            ConversationsView.Hidden(600, showingArchived: false, new ArchivedWork(3, CountedAll: false)));
-
-        // A count raced by a message can come out above what is hidden; the line never says more than is hidden.
-        Assert.Equal(
-            "2 archived conversations are not shown, 2 with work still open.",
-            ConversationsView.Hidden(2, showingArchived: false, new ArchivedWork(3, CountedAll: true)));
+            ["1 conversation is here, but not shown", "It is archived.", "It has work still open."],
+            ConversationsView.AllHidden(new ConversationsOmitted(1, 0, 1)));
+        Assert.Empty(ConversationsView.AllHidden(ConversationsOmitted.None));
     }
 
-    [Fact]
-    public void The_hidden_line_never_reads_as_none_when_not_every_one_was_checked()
-    {
-        // The bare count means every archived one was seen and none holds work; anything less is said.
-        Assert.Equal(
-            "600 archived conversations are not shown; not all were checked for work still open.",
-            ConversationsView.Hidden(600, showingArchived: false, new ArchivedWork(0, CountedAll: false)));
-
-        Assert.Equal(
-            "2 archived conversations are not shown; they could not be checked for work still open.",
-            ConversationsView.Hidden(2, showingArchived: false, null));
-
-        Assert.Equal(
-            "1 archived conversation is not shown; it could not be checked for work still open.",
-            ConversationsView.Hidden(1, showingArchived: false, null));
-    }
+    [Theory]
+    [InlineData("Between orders and billing", "orders@devbox", "billing@devbox")]
+    [InlineData("Between Parley and orders", "parley-facilitator@parley", "orders@devbox")]
+    [InlineData("Between orders, billing and inventory", "orders@devbox", "billing@devbox", "inventory@devbox")]
+    [InlineData("Between orders@devbox, orders@server-b and billing", "orders@devbox", "orders@server-b", "billing@devbox")]
+    [InlineData("Only orders is in it", "orders@devbox")]
+    public void A_row_between_agents_says_who_they_are(string says, params string[] names) =>
+        Assert.Equal(says, ConversationsView.Between([.. names.Select(AgentName.Create)]));
 
     [Fact]
     public void The_hidden_line_is_absent_when_nothing_is_hidden()
     {
-        Assert.Equal(string.Empty, ConversationsView.Hidden(0, showingArchived: false, null));
-        Assert.Equal(string.Empty, ConversationsView.Hidden(4, showingArchived: true, null));
+        Assert.Equal(string.Empty, ConversationsView.Hidden(ConversationsOmitted.None));
     }
 
     [Fact]
@@ -171,10 +173,10 @@ public sealed class ConversationsViewTests
     }
 
     [Fact]
-    public void An_empty_project_and_an_all_archived_one_say_different_things()
+    public void An_empty_project_and_one_left_out_whole_say_different_things()
     {
         // "No conversations" to somebody who archived six would read as having lost them.
-        Assert.NotEqual(ConversationsView.Nothing, ConversationsView.AllArchived);
+        Assert.DoesNotContain(ConversationsView.Nothing, ConversationsView.AllHidden(new ConversationsOmitted(6, 0, 0)));
     }
 
     [Fact]

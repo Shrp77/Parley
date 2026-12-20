@@ -154,6 +154,18 @@ public sealed class ArchiveBoundaryTests
 
         Assert.Single(showing.Conversations);
         Assert.Equal(0, showing.ArchivedOmitted);
+
+        // Between two agents, so it is both: counted once, as archived, until archived ones are asked for.
+        var mine = await broker.ConnectAsOperator().ListConversationsAsync(new Wire.ListConversationsRequest { OmitAgentOnly = true }, cancellationToken: token);
+
+        Assert.Empty(mine.Conversations);
+        Assert.Equal((1, 0, 1), (mine.ArchivedOmitted, mine.AgentOnlyOmitted, mine.OpenOmitted));
+
+        var filed = await broker.ConnectAsOperator().ListConversationsAsync(
+            new Wire.ListConversationsRequest { OmitAgentOnly = true, IncludeArchived = true }, cancellationToken: token);
+
+        Assert.Empty(filed.Conversations);
+        Assert.Equal((0, 1, 1), (filed.ArchivedOmitted, filed.AgentOnlyOmitted, filed.OpenOmitted));
     }
 
     [Fact]

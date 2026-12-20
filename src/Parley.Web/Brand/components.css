@@ -4120,3 +4120,31 @@ html[data-commands] .page-commands.pc-main-more.page-commands .panel-strip { fle
 /* A quiet pill and number still show on a dark card, and a phone keeps the mark beside its words. */
 .move-steps :is(.chip-state, .state-mark):not(.state-working) { background: var(--md-sys-color-surface-container-highest); }
 .setup-state > :is(.setup-why, .move-why) { flex: 0 1 auto; max-width: calc(100% - 2.75rem); }
+
+/* ---- The Conversations list: what it leaves out, and who is in one between agents (feature 068) ---- */
+.not-shown { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.15rem 1.25rem; margin: 0; }
+.not-shown a { font-weight: 600; }
+/* Short of the last column, whose button reaches down into this line. */
+.grid .between-agents { grid-column: 2 / -2; grid-row: 2; display: flex; align-items: center; gap: 0.35rem; margin-top: -0.95rem; font-size: 0.85rem; font-weight: 400; color: var(--md-sys-color-on-surface-variant); }
+.between-agents .icon { flex: none; font-size: 1.1rem; }
+@container grid (max-width: 40rem) {
+    .select-grid .grid-row > summary:has(.between-agents) .when { grid-row: 3; margin-top: -0.4rem; }
+}
+/* The longest of the switches: a phone set to larger text is narrower than its words on one line. */
+.view .conversations .view-filters .toggle { max-width: 100%; white-space: normal; }
+.all-hidden { max-width: 40rem; padding: 1.25rem 1.5rem; }
+.all-hidden h2 { margin: 0 0 0.5rem; font: var(--md-sys-typescale-title-large); color: inherit; }
+.all-hidden p { margin: 0 0 0.35rem; }
+.all-hidden .acts { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 1rem 0 0; }
+@media (hover: none), (max-width: 64rem) {
+    .not-shown { align-items: center; gap: 0 1.25rem; }
+    .not-shown > span { flex: 1 1 100%; }
+    .not-shown a { display: inline-flex; align-items: center; min-height: 3rem; }
+    .all-hidden .button { min-height: 3rem; }
+    .conversations :is(.filters-fold > summary, .view-filters button, .view-filters .button, .bulk-bar button, .row-act button, .filter-chips .chip),
+    html[data-commands] main:has(.conversations) .page-commands.page-commands .rail-act > summary { min-height: 3rem; }
+    .conversations .view-filters .toggle { min-height: 3rem; }
+    .conversations .select-grid .grid-row .name { padding-block: 0.875rem; }
+    .grid .between-agents { margin-top: -1.35rem; }
+}
+@media (max-width: 37.5rem) { .view .conversations .view-filters .toggle { flex: 1 1 100%; } }

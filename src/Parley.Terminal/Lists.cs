@@ -127,7 +127,7 @@ internal sealed class GuardedList : ListView
     /// Held while the list is drawn, and while its rows are replaced.
     /// </summary>
     /// <remarks>
-    /// Private, because <see cref="Replace"/> is the only way anything needs to take it: a region
+    /// Private, because <see cref="Replace(IReadOnlyList{string}, int?, Action?)"/> is the only way anything needs to take it: a region
     /// swaps the fields a row's colour is derived from through that method's <c>also</c>, in the
     /// same breath as the rows themselves. Handing the lock out instead would let a caller take it
     /// for one of the two and not the other, which is the same race one level up.
@@ -180,17 +180,42 @@ internal sealed class GuardedList : ListView
     /// <param name="rows">The lines to show.</param>
     /// <param name="selected">Which row to highlight, or null for none.</param>
     /// <param name="also">Anything the rows' appearance is derived from, swapped with them.</param>
-    internal void Replace(IReadOnlyList<string> rows, int? selected, Action? also = null)
+    internal void Replace(IReadOnlyList<string> rows, int? selected, Action? also = null) =>
+        _ = Replace(rows, () => selected, also, static () => true);
+
+    /// <summary>Replaces everything the list shows, deciding under the guard whether to and which row stays highlighted.</summary>
+    /// <param name="rows">The lines to show.</param>
+    /// <param name="pick">Which row to highlight, or null for none. Asked before <paramref name="also"/> runs.</param>
+    /// <param name="also">Anything the rows' appearance is derived from, swapped with them.</param>
+    /// <param name="when">Whether to replace them at all.</param>
+    /// <returns>Whether they were replaced.</returns>
+    /// <remarks>
+    /// For a list drawn from more than one thread. <b>The highlighted row is a number until it is read against the rows it
+    /// is a number in</b>: picked outside the guard, or after <paramref name="also"/>, it can be an old number read
+    /// against new rows, and the highlight lands on something the person never chose.
+    /// </remarks>
+    internal bool Replace(IReadOnlyList<string> rows, Func<int?> pick, Action? also, Func<bool> when)
     {
         ArgumentNullException.ThrowIfNull(rows);
+        ArgumentNullException.ThrowIfNull(pick);
+        ArgumentNullException.ThrowIfNull(when);
 
         lock (_guard)
         {
+            if (!when())
+            {
+                return false;
+            }
+
+            var selected = pick();
+
             also?.Invoke();
 
             SetSource(new ObservableCollection<string>([.. rows]));
 
             SelectedItem = selected;
+
+            return true;
         }
     }
 

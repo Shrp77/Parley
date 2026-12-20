@@ -134,7 +134,7 @@ public sealed class DestroyIntegrityTests : IDisposable
         await _conversations.DestroyAsync("alpha", Now, cancellationToken: Ct);
 
         Assert.Equal(0L, Count("SELECT count(*) FROM conversations WHERE id = 'alpha'"));
-        Assert.Equal(0, await _conversations.CountArchivedAsync(cancellationToken: Ct));
+        Assert.Equal(0, (await _conversations.CountOmittedAsync(cancellationToken: Ct)).Archived);
         Assert.Equal(1L, Count("SELECT count(*) FROM destroyed_conversations WHERE id = 'alpha'"));
     }
 

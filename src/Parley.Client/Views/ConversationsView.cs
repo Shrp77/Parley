@@ -44,8 +44,8 @@ public sealed record ConversationRow(
 /// <para>
 /// <b>Nothing here needs a new broker operation.</b> SPEC.md §10.2's <c>conversations()</c> already
 /// returns the identifier, the participants, the message count, first and last activity and whether
-/// anything is open, plus an archived flag and an include-archived option — everything the list and
-/// the detail panel ask for.
+/// anything is open, and leaves out and counts the archived ones and those between agents when asked — everything
+/// the list and the detail panel ask for.
 /// </para>
 /// <para>
 /// <b>The highlight is a conversation, never a row number.</b> Sorting a list by moving the rows
@@ -57,14 +57,6 @@ public static class ConversationsView
 {
     /// <summary>What to say when a project holds no conversations.</summary>
     public const string Nothing = "No conversations here yet.";
-
-    /// <summary>What to say when every conversation there is has been archived.</summary>
-    /// <remarks>
-    /// A different fact from a project nothing has ever discussed, and the difference is one a
-    /// person can act on: turning the toggle on brings them back. Saying "no conversations" to
-    /// somebody who archived six would read as having lost them.
-    /// </remarks>
-    public const string AllArchived = "Every conversation here is archived.";
 
     /// <summary>Orders a page of conversations.</summary>
     /// <param name="rows">The conversations.</param>
@@ -114,43 +106,118 @@ public static class ConversationsView
         ];
     }
 
-    /// <summary>What the list says under the rows, about what it is not showing.</summary>
-    /// <param name="archivedOmitted">How many archived conversations were left out.</param>
-    /// <param name="showingArchived">Whether the toggle is on.</param>
-    /// <param name="work">What is known of the work still open in them; null when it could not be read.</param>
-    /// <returns>The line, or empty when there is nothing to say.</returns>
+    /// <summary>What brings back the conversations between agents only, where both kinds are left out.</summary>
+    public const string ShowAgentOnly = "Show agent-to-agent";
+
+    /// <summary>What brings back the archived ones, where both kinds are left out.</summary>
+    public const string ShowArchived = "Show archived";
+
+    /// <summary>What the list says about what it is not showing.</summary>
+    /// <param name="omitted">What the broker left out.</param>
+    /// <param name="with">The agent the list is narrowed to, or null.</param>
+    /// <returns>The line, or empty when nothing was left out.</returns>
     /// <remarks>
-    /// <b>Always present when anything is hidden.</b> Archiving does not stop a conversation
-    /// receiving messages, and an operator's decision not to un-archive on a message (SPEC.md
-    /// §10.2) is only safe because this line exists: without it, a busy conversation somebody filed
-    /// away last month is invisible with nothing saying so. Work between two agents in an archived
-    /// conversation reaches nobody's Inbox but theirs, so the line also says how many hold work still open
-    /// (<see cref="ArchivedWork"/>). The bare count means only that every one was seen and none holds work: when
-    /// they could not all be seen, it says so, because a line that left it out would read as "none".
+    /// <b>Always present when anything is hidden.</b> Leaving a conversation out does not stop it receiving messages, and
+    /// work between two agents reaches nobody's Inbox but theirs, so without this line a busy conversation is invisible
+    /// with nothing saying so. That is also why it says how many hold work still open. The counts are the broker's, over
+    /// every page, so they are exact.
     /// </remarks>
-    public static string Hidden(int archivedOmitted, bool showingArchived, ArchivedWork? work)
+    public static string Hidden(ConversationsOmitted omitted, AgentName? with = null)
     {
-        if (showingArchived || archivedOmitted <= 0)
+        ArgumentNullException.ThrowIfNull(omitted);
+
+        var total = omitted.Total;
+
+        if (total <= 0)
         {
             return string.Empty;
         }
 
-        // A message during the count can move a conversation the list already passed, so the count can come out above
-        // what is hidden; it never says more than that.
-        work = work is null ? null : work with { Open = Math.Min(work.Open, archivedOmitted) };
-        var one = archivedOmitted == 1;
-        var count = one ? "1 archived conversation is not shown" : $"{archivedOmitted} archived conversations are not shown";
+        var named = With(with);
 
-        return work switch
+        if (omitted is { Archived: > 0, AgentOnly: > 0 })
         {
-            null => one
-                ? $"{count}; it could not be checked for work still open."
-                : $"{count}; they could not be checked for work still open.",
-            { Open: > 0 } when one => $"{count}, and it has work still open.",
-            { Open: > 0, CountedAll: true } => $"{count}, {work.Open} with work still open.",
-            { Open: > 0 } => $"{count}, at least {work.Open} with work still open.",
-            { CountedAll: true } => $"{count}.",
-            _ => $"{count}; not all were checked for work still open.",
+            var work = omitted.Open > 0 ? $" {omitted.Open} {(omitted.Open == 1 ? "has" : "have")} work still open." : string.Empty;
+
+            return $"{total} conversations{named} are not shown: {omitted.AgentOnly} agent-to-agent, {omitted.Archived} archived.{work}";
+        }
+
+        var kind = omitted.Archived > 0 ? "archived" : "agent-to-agent";
+
+        return total == 1
+            ? $"1 {kind} conversation{named} is not shown{(omitted.Open > 0 ? ", and it has work still open" : string.Empty)}."
+            : $"{total} {kind} conversations{named} are not shown{(omitted.Open > 0 ? $", {omitted.Open} with work still open" : string.Empty)}.";
+    }
+
+    /// <summary>What takes the place of the list when everything in it was left out, a line at a time.</summary>
+    /// <param name="omitted">What the broker left out.</param>
+    /// <param name="with">The agent the list is narrowed to, or null.</param>
+    /// <returns>The heading first, then why, then the work still open; empty when nothing was left out.</returns>
+    /// <remarks>
+    /// A different fact from a project nothing has ever discussed, and one a person can act on: saying "no conversations"
+    /// to somebody whose agents have had twelve would read as having lost them.
+    /// </remarks>
+    public static IReadOnlyList<string> AllHidden(ConversationsOmitted omitted, AgentName? with = null)
+    {
+        ArgumentNullException.ThrowIfNull(omitted);
+
+        const string Meaning = "agent-to-agent: agents talking to each other, without you.";
+        var total = omitted.Total;
+
+        if (total <= 0)
+        {
+            return [];
+        }
+
+        var one = total == 1;
+        var they = one ? "It is" : "They are";
+
+        var lines = new List<string>
+        {
+            $"{total} {(one ? "conversation" : "conversations")}{With(with)} {(one ? "is" : "are")} here, but not shown",
+            omitted switch
+            {
+                { Archived: > 0, AgentOnly: > 0 } =>
+                    $"{omitted.AgentOnly} {Are(omitted.AgentOnly)} {Meaning} {omitted.Archived} {Are(omitted.Archived)} archived.",
+                { Archived: > 0 } => $"{they} archived.",
+                _ => $"{they} {Meaning}",
+            },
+        };
+
+        if (omitted.Open > 0)
+        {
+            lines.Add(one ? "It has work still open." : $"{omitted.Open} {(omitted.Open == 1 ? "has" : "have")} work still open.");
+        }
+
+        return lines;
+
+        static string Are(int count) => count == 1 ? "is" : "are";
+    }
+
+    private static string With(AgentName? agent) => agent is { } named ? $" with {named.Value}" : string.Empty;
+
+    /// <summary>Who is in a conversation between agents, for its row.</summary>
+    /// <param name="participants">Who is in it.</param>
+    /// <returns><c>Between orders and billing</c>.</returns>
+    /// <remarks>
+    /// Roles alone, which is how a person speaks of them, except where two share one: then those two are given whole, or
+    /// the row would read "Between orders and orders". Parley, which may ask an agent something itself, goes by its name.
+    /// </remarks>
+    public static string Between(IReadOnlyList<AgentName> participants)
+    {
+        ArgumentNullException.ThrowIfNull(participants);
+
+        string[] said =
+        [
+            .. participants.Select(p => Facilitation.Is(p) ? Facilitation.DisplayName :
+                participants.Count(other => string.Equals(other.Role, p.Role, StringComparison.Ordinal)) > 1 ? p.Value : p.Role)
+        ];
+
+        return said.Length switch
+        {
+            0 => string.Empty,
+            1 => $"Only {said[0]} is in it",
+            _ => $"Between {string.Join(", ", said[..^1])} and {said[^1]}",
         };
     }
 

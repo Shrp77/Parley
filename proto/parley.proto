@@ -1680,15 +1680,22 @@ message ListConversationsRequest {
   int32 page_size = 4;                // the broker bounds this whatever is asked for
   string page_token = 5;              // empty for the first page
   bool include_archived = 6;          // false omits them, and says how many were omitted
+
+  // True omits every conversation that has participants and none of them the person, and says how many. False
+  // lists them, so a caller that does not know the field loses nothing.
+  bool omit_agent_only = 7;
 }
 
 message ListConversationsReply {
   repeated ConversationSummary conversations = 1;
   string next_page_token = 2;         // empty at the end
 
-  // Part of the contract: archiving does not stop a conversation receiving messages, so a caller that
-  // could not tell they existed would be hiding traffic rather than filing it.
+  // Part of the contract: a conversation left out goes on receiving messages, so a caller that could not
+  // tell it existed would be hiding traffic rather than filing it. Over the whole filtered listing, not the
+  // page. One that is both archived and the agents' own counts once, as archived, while those are omitted.
   int32 archived_omitted = 3;
+  int32 agent_only_omitted = 4;
+  int32 open_omitted = 5;             // how many of both kinds hold an open exchange
 }
 
 message ConversationSummary {

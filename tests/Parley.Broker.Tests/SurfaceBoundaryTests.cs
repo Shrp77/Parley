@@ -181,7 +181,7 @@ public sealed class SurfaceBoundaryTests
             // once — the authority Principle II says no agent has. It changes nothing an agent can
             // observe: delivery, exchanges and the closure poll are all untouched.
             nameof(OperatorConsole.SetConversationArchivedAsync),
-            nameof(OperatorConsole.CountArchivedConversationsAsync),
+            nameof(OperatorConsole.CountOmittedConversationsAsync),
 
             // A person's freeze on an agent (§14), and clearing it. An operator operation because an agent able to freeze a peer
             // would be deciding that nothing starts it, and one able to unfreeze a frozen agent would undo a person's decision:

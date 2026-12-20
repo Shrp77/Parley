@@ -1115,7 +1115,7 @@ public sealed class MovingExchangesTests : IDisposable
         Assert.True(await _console.SetConversationArchivedAsync("pricing", true, T0.AddMinutes(9), Ct));
 
         Assert.Contains((await _console.ListConversationsAsync(includeArchived: true, cancellationToken: Ct)), c => c.Id == "pricing");
-        Assert.Equal(1, await _console.CountArchivedConversationsAsync(cancellationToken: Ct));
+        Assert.Equal(1, (await _console.CountOmittedConversationsAsync(cancellationToken: Ct)).Archived);
     }
 
     [Fact]
