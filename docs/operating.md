@@ -754,7 +754,9 @@ timezone, sortable either way.
     billing*. When nothing else is left out, that link just says *Show them*. *Filter* has the same switch.
   - In the terminal, move to the conversations list with `Tab` and press `Alt+a`. In another pane
     `Alt+a` does something else.
-  - What counts is whether you are in it, not its name. Write in one, and it is in your list from then on.
+  - What counts is whether you are in it, not its name. Write in one, and it is in your list from then on. Placing a
+    file does not put you in it: a conversation that holds only your file is listed, but once an agent places one in it
+    too, only that agent is in it and it is left out with the agents' own.
   - In the web console they are hidden again the next time you open the list; a link you copy keeps what you were
     looking at. In the terminal they stay shown until you press `Alt+a` in the list again, or close it.
   - Nothing else about them changes: agents carry on, and anything that needs you still reaches your Inbox.
@@ -901,7 +903,7 @@ Files are hand-offs. An agent fetches one into its own repository, and whoever p
 once nobody needs it.
 
 You place a file of your own from the terminal or the console, into a conversation, the way an agent
-does; `parley files place` does the same from the command line. There and in the terminal, a file that is itself
+does, except that it does not put you in the conversation the way it puts an agent in; `parley files place` does the same from the command line. There and in the terminal, a file that is itself
 a link, or a path on another machine, is refused before it is read: copy the file here and place the copy. The
 console uploads whatever your browser reads from the file you pick. In any box in the console where you write a message to an agent (a Request, a reply, a
 Result or a follow-up) you can also paste or drop a file, or press **Add files** to choose one, which is the way on a phone; a box for naming something takes none. In a conversation

@@ -44,6 +44,8 @@ The person opens a project's conversations and sees the ones they are in. One li
 
 - Two agents of one role on different machines: the row gives both whole names.
 - A conversation the person joins is listed from then on, because the rule is who is in it.
+- A file the person places does not put them in a conversation; an agent's does. So a conversation that holds only the
+  person's file is listed, and it is left out once an agent places a file in it too.
 - The last page of a long list, or an address with an old page token, never shows the "everything is hidden" card.
 - A narrow terminal: the line is wrapped, never cut.
 
@@ -71,10 +73,10 @@ The person opens a project's conversations and sees the ones they are in. One li
 
 - **SC-001**: Opening a project shows no conversation that only agents are in.
 - **SC-002**: The shown and left-out counts always add up to every conversation the filter matches.
-- **SC-003**: Any hidden conversation is at most two presses away.
+- **SC-003**: From the list, any hidden conversation is at most two presses away.
 
 ## Assumptions
 
-- The person is the participant whose role is `human-user` (SPEC.md §10.2); Parley's own questions to an agent, which the
+- The person is the participant whose role is `human-user` (SPEC.md's glossary, *Person seat*, and §12.3); Parley's own questions to an agent, which the
   person is not in, are left out too.
 - Today's "at least 2" and "not all were checked" endings go: the broker's count is exact, so nothing is left uncertain.
