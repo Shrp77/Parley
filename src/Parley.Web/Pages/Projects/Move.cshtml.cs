@@ -80,8 +80,11 @@ public sealed class MoveModel(BrokerDirectory directory, RunnerBanners banners) 
         await ReadAsync(project, agent).ConfigureAwait(false);
 
         // The address of the steps and of the start are told apart, so a page left open lands in the right place when it reads again.
-        return Move is not null && !Shown ? Redirect(Steps(new ActIn(project.Name.Value, agent.Value)))
-            : Move is null && Shown && Problem is null ? Redirect(AgentPage)
+        // Still the timer's reload where it lands, and nobody at the console (PersonSeats).
+        var byTimer = Request.Query.ContainsKey(Seating.PersonSeats.Reloaded) ? $"&{Seating.PersonSeats.Reloaded}=1" : string.Empty;
+
+        return Move is not null && !Shown ? Redirect(Steps(new ActIn(project.Name.Value, agent.Value)) + byTimer)
+            : Move is null && Shown && Problem is null ? Redirect(AgentPage + byTimer)
             : Page();
     }
 

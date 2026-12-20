@@ -166,6 +166,30 @@ public sealed class MovingARepositoryTests
     }
 
     [Fact]
+    public async Task A_row_offers_what_the_steps_of_a_move_send_the_person_there_for_and_nothing_that_starts_the_agent_again()
+    {
+        // Review, lens 3 run 3 on 1012f55b: a process a node that is gone left running had no Kill once the move stood, and a project the
+        // move had not reached offered to restart the agent in the folder.
+        await using var seated = await Seated.OpenAsync(Ct);
+        var left = Record(MoveStep.LeftRunning) with { Presence = AgentPresence.Running, Unsupervised = true };
+        var running = Record(MoveStep.Stopping) with { Presence = AgentPresence.Running };
+
+        await Walking.GoAsync(seated.Shell, Viewing.Project);
+        seated.Focus<AgentsRegion>();
+
+        seated.Shell.Agents.Moves = [Move(left)];
+        seated.Shell.Agents.Show([left], NodeCatalogue.Empty, null, "alpha");
+        Assert.Contains("Kill process of " + Agent, Menu(seated));
+
+        seated.Shell.Agents.Moves = [Move(running)];
+        seated.Shell.Agents.Show([running with { Move = null, FrozenUtc = null }], NodeCatalogue.Empty, null, "alpha");
+        var offered = Menu(seated);
+
+        Assert.Contains("Steps of the move", offered);
+        Assert.DoesNotContain(offered, act => act.StartsWith("Restart ", StringComparison.Ordinal) || act.StartsWith("Kill ", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public async Task A_move_is_started_from_the_row_followed_to_its_end_and_said_to_be_done()
     {
         await using var seated = await Seated.OpenAsync(Ct);

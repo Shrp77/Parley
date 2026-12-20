@@ -5221,7 +5221,8 @@ a freeze with a purpose. Parley never moves, copies or deletes the folder itself
 - **It ends by itself.** Each node says which folder its machine's Agents registry names for each agent, and whether it has a process of it
   (`Nodes.ReportPlaces`): when it joins, when either changes, when it first finds the folder there, and when asked. For a few seconds after a node
   joins, while sessions are still connecting again, a move says that it waits for the agent to stop. What a node read of a checkout is filed by its identifier
-  (§4.1.1), and never under a name that another checkout holds here, so a second one that takes the name on that machine ends nobody's move. Once that folder is another than the move left, the move is over in
+  (§4.1.1), and never under a name that another checkout holds here, so a second one that takes the name on that machine ends nobody's move. A node says whether case is part of
+  a path on its machine: where it is not, the same folder typed in another case has not moved, and neither has one whose name changed only in case. Once that folder is another than the move left, the move is over in
   that project: the freeze it made is lifted, and the agent is asked to start if anything waits for it. No surface has to be open.
 - **The person may cancel it at any step** (`cancel_move`), which lifts the freeze the same way. An `unfreeze` cancels it too. A retirement and a purge end it, and a rename carries it
   to the new name. It never times out.

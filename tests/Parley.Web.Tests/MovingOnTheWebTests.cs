@@ -160,6 +160,10 @@ public sealed partial class MovingOnTheWebTests
             "<strong>The move is done.</strong> billing works from D:/work/billing now, in shop and warehouse.",
             WebUtility.HtmlDecode(await answer.Content.ReadAsStringAsync(Ct)),
             StringComparison.Ordinal);
+
+        // Sent on by the page's own timer, nobody came to the console.
+        using var byTimer = await client.GetAsync(new Uri(Steps + "&reloaded=1", UriKind.Relative), Ct);
+        Assert.Contains("reloaded=1", byTimer.RequestMessage!.RequestUri!.Query, StringComparison.Ordinal);
     }
 
     [Fact]

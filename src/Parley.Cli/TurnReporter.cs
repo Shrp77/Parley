@@ -490,7 +490,10 @@ internal sealed class TurnReporter(Wire.Nodes.NodesClient nodes, string machine,
     /// <returns>Whether it was told.</returns>
     internal async Task<bool> PlacesAsync(IReadOnlyCollection<AgentIs> agents, long sequence, string answers)
     {
-        var report = new Wire.PlacesReport { Machine = machine, Sequence = sequence, Answers = answers };
+        var report = new Wire.PlacesReport
+        {
+            Machine = machine, Sequence = sequence, Answers = answers, AnyCase = Parley.Configuration.LocalFolder.AnyCase,
+        };
 
         foreach (var agent in agents)
         {

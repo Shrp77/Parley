@@ -39,8 +39,11 @@ public sealed partial class BrokerRuntime
     /// <param name="sequence">When the node read them, against its other readings.</param>
     /// <param name="answers">The token of the question this answers, or empty.</param>
     /// <param name="places">What it said, under the names held here.</param>
+    /// <param name="anyCase">Whether two folders that differ only in case are one on that machine: an agent enrolled again from the same
+    /// folder typed another way has not moved.</param>
     /// <returns>Whether the node is joined, so its word was taken.</returns>
-    public async Task<bool> PlacesReportedAsync(string machine, long sequence, string answers, IReadOnlyCollection<AgentPlace> places)
+    public async Task<bool> PlacesReportedAsync(
+        string machine, long sequence, string answers, IReadOnlyCollection<AgentPlace> places, bool anyCase = false)
     {
         ArgumentNullException.ThrowIfNull(places);
 
@@ -69,7 +72,7 @@ public sealed partial class BrokerRuntime
 
             if (held.Sequence == sequence
                 && _moves.TryGetValue(place.Agent, out var move)
-                && !WorkspacePath.SameRepository(move.From, place.Folder))
+                && !WorkspacePath.SameRepository(move.From, place.Folder, anyCase))
             {
                 _ = await EndMoveAsync(place.Agent, "its repository was moved, and work or mail is waiting for it").ConfigureAwait(false);
             }

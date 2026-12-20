@@ -106,7 +106,7 @@ public sealed class NodesService : Wire.Nodes.NodesBase
             }
         }
 
-        _ = await _runtime.PlacesReportedAsync(machine, request.Sequence, request.Answers, places).ConfigureAwait(false);
+        _ = await _runtime.PlacesReportedAsync(machine, request.Sequence, request.Answers, places, request.AnyCase).ConfigureAwait(false);
 
         return new Wire.Empty();
     }

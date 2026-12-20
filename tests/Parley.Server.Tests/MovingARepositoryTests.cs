@@ -49,11 +49,11 @@ public sealed class MovingARepositoryTests : IDisposable
         JoinedNodeClient.JoinAsync(broker, Here, ["billing"], Ct, reportsTurns: true);
 
     private static async Task PlaceAsync(
-        JoinedNodeClient node, long sequence, string folder, bool running = false, string answers = "", bool found = false) =>
+        JoinedNodeClient node, long sequence, string folder, bool running = false, string answers = "", bool found = false, bool anyCase = false) =>
         _ = await node.Nodes.ReportPlacesAsync(
             new Wire.PlacesReport
             {
-                Machine = node.Machine, Sequence = sequence, Answers = answers,
+                Machine = node.Machine, Sequence = sequence, Answers = answers, AnyCase = anyCase,
                 Places = { new Wire.AgentPlace { Agent = Agent, Folder = folder, Running = running, Found = found } },
             },
             cancellationToken: Ct);
@@ -117,9 +117,12 @@ public sealed class MovingARepositoryTests : IDisposable
         Assert.Equal(Wire.MoveStep.Safe, safe.Step);
         Assert.NotEmpty(safe.StoppedUtc);
 
-        // The same folder spelled another way is the same folder.
+        // The same folder spelled another way is the same folder, in another case too where its machine says that case is no part of a path
+        // (review, lens 2 run 3 on 1012f55b: enrolling it again from a folder typed so ended the move).
         await PlaceAsync(node, 4, @"C:\src\billing\");
         Assert.Equal(Wire.MoveStep.Safe, (await RowAsync(broker)).Move.Step);
+        await PlaceAsync(node, 4, "c:/SRC/Billing", anyCase: true);
+        Assert.Equal(Wire.MoveStep.Safe, (await RowAsync(broker)).Move?.Step);
 
         await PlaceAsync(node, 5, New);
         var ended = await RowAsync(broker);

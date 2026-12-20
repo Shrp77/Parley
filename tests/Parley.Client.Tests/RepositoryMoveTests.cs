@@ -41,6 +41,9 @@ public sealed class RepositoryMoveTests
 
         Assert.Equal(MoveWait.NotEverywhere, notIn.Wait);
         Assert.Equal(["project1"], notIn.NotIn);
+
+        // Nor is it said to be covered while the agent has yet to stop.
+        Assert.Contains("start it in project0.", Moves.Steps(One([], Agent(MoveStep.Stopping), Agent(null)), TimeZoneInfo.Utc)[0].Text, StringComparison.Ordinal);
         Assert.Equal(MoveWait.Unread, One(["warehouse"], Agent(MoveStep.Safe)).Wait);
     }
 
@@ -77,8 +80,8 @@ public sealed class RepositoryMoveTests
     }
 
     [Fact]
-    public void A_drive_named_in_the_other_case_is_the_same_folder() =>
-        Assert.Null(Ended("c:/src/billing").MovedTo(One([], Agent(MoveStep.Safe))));
+    public void A_folder_named_in_another_case_is_not_said_to_be_another() =>
+        Assert.Null(Ended("c:/SRC/Billing").MovedTo(One([], Agent(MoveStep.Safe))));
 
     private static RunnerRead Ended(string folder) => new([], new HashSet<string>(), Complete: true)
     {
@@ -192,6 +195,25 @@ public sealed class RepositoryMoveTests
         Assert.Equal(MoveWait.Unread, kept.Wait);
         Assert.Equal(["project0"], kept.Unread);
         Assert.Empty(RunnerReading.KeptMoves(read with { Complete = true }, [shown]));
+    }
+
+    [Fact]
+    public void A_move_that_is_over_is_not_kept_because_another_project_is_down()
+    {
+        // Review, lens 1 run 3 on 1012f55b: a project that does not list the agent was down, so a move cancelled or finished was drawn on,
+        // and its agent could not be started, until that one came back.
+        var shown = One([], Agent(MoveStep.Safe), Agent(MoveStep.Safe));
+        var read = new RunnerRead([], new HashSet<string>(), Complete: false) { Unread = ["elsewhere"] };
+
+        Assert.Empty(RunnerReading.KeptMoves(read, [shown]));
+
+        // One of its own is down: it may stand there still, unless the agent is known to be in another folder.
+        Assert.Single(RunnerReading.KeptMoves(read with { Unread = ["project1"] }, [shown]));
+        Assert.Empty(RunnerReading.KeptMoves(Ended("D:/work/billing") with { Complete = false, Unread = ["project1"] }, [shown]));
+
+        // Named by another project while its first is down: one move, not two.
+        var renamed = shown with { Name = AgentName.Create("invoices@devbox"), Projects = [shown.Projects[1]], Unread = ["project0"] };
+        Assert.Equal([renamed], RunnerReading.KeptMoves(read with { Unread = ["project0"], Moves = [renamed] }, [shown]));
     }
 
     [Fact]

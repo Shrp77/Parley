@@ -129,15 +129,12 @@ public sealed record RepositoryMove(
     /// <remarks>
     /// Both are compared as a screen shows them: a path with a character a screen does not draw would otherwise never be the
     /// folder it is, and the person would be told that it is safe to move, or has moved, when neither is so. Two folders that
-    /// differ only in such a character read as one, which says too little and never that it is safe. An editor's session may
-    /// spell the drive's letter in the other case.
+    /// differ only in such a character read as one, which says too little and never that it is safe. So do two that differ only in
+    /// case, which on some machines are one folder typed two ways and which nothing here can tell.
     /// </remarks>
     internal static bool IsElsewhere(string? folder, string from) =>
         folder is { Length: > 0 }
-        && !WorkspacePath.SameRepository(Drive(SetupProblem.Create(SetupProblemKind.FolderMissing, folder).Path), Drive(from));
-
-    private static string Drive(string path) =>
-        path is [var letter, ':', ..] && char.IsAsciiLetter(letter) ? char.ToUpperInvariant(letter) + path[1..] : path;
+        && !WorkspacePath.SameRepository(SetupProblem.Create(SetupProblemKind.FolderMissing, folder).Path, from, anyCase: true);
 
     // What has the folder open first, then what could open it, then what is not known. Safe only when every one of them says it.
     private static MoveWait WaitOf(IReadOnlyList<MoveStep> steps, List<string> notIn, IReadOnlyList<string> unread, bool gone) =>

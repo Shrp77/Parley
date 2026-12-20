@@ -173,7 +173,7 @@ public static class Moves
         ArgumentNullException.ThrowIfNull(move);
 
         var role = move.Role;
-        var projects = AnyOf([.. move.Projects.Select(at => at.Project)]);
+        var projects = AnyOf([.. move.Projects.Select(at => at.Project).Except(move.NotIn, StringComparer.Ordinal)]);
         var stop = $"Stop {role}";
         const string Folder = "Move the folder";
         const string Run = "Run one command in the new folder";

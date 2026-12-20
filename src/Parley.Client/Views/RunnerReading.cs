@@ -151,7 +151,11 @@ public static class RunnerReading
     /// <param name="read">The read.</param>
     /// <param name="shown">The moves last shown.</param>
     /// <returns>The moves to show.</returns>
-    /// <remarks>One kept says its project can't be read: what it last said of the folder may be untrue by now, and safe above all.</remarks>
+    /// <remarks>
+    /// Kept only while a project that lists its agent was not read: another that is down says nothing of it, and a move that is over
+    /// would be drawn, and the agent not started, for as long as that one is. Nor one whose agent is in another folder now, which is over
+    /// wherever it stood. One kept says its project can't be read: what it last said of the folder may be untrue by now, and safe above all.
+    /// </remarks>
     public static IReadOnlyList<RepositoryMove> KeptMoves(RunnerRead read, IReadOnlyList<RepositoryMove> shown)
     {
         ArgumentNullException.ThrowIfNull(read);
@@ -162,15 +166,17 @@ public static class RunnerReading
             return read.Moves;
         }
 
-        var keys = read.Moves.Select(move => move.Key).ToHashSet(StringComparer.Ordinal);
+        // By the agent in any project and not by its key, which is its name in the first one read.
+        var standing = read.Moves.SelectMany(move => move.Projects).ToHashSet();
 
         return
         [
             .. read.Moves,
-            .. shown.Where(move => !keys.Contains(move.Key)).Select(move => move with
-            {
-                Wait = MoveWait.Unread, Unread = move.Unread.Count > 0 ? move.Unread : read.Unread,
-            }),
+            .. shown
+                .Where(move => !move.Projects.Any(standing.Contains)
+                    && move.Projects.Any(at => read.Unread.Contains(at.Project, StringComparer.Ordinal))
+                    && read.MovedTo(move) is null)
+                .Select(move => move with { Wait = MoveWait.Unread, Unread = read.Unread }),
         ];
     }
 }

@@ -2673,14 +2673,19 @@ internal sealed partial class Shell : Window
             // One a node that is gone left running can be ended, not stopped: nothing holds it to wait for its turn.
             // Frozen or not: a freeze does not make a left process anybody's to stop (review, lens 3 run B on d99806d9).
             if (Agents.SelectedStanding is { Running: true } left
-                && left.Standing is Standing.Left or Standing.FrozenLeft)
+                && (left.Standing is Standing.Left or Standing.FrozenLeft
+
+                    // Being moved is said before either, and its steps send the person here for this.
+                    || (Agents.SelectedMove is not null && SelectedRecord is { Presence: AgentPresence.Running, Unsupervised: true })))
             {
                 entries.Add((KillThisTitle + name.Value, KillSelected));
             }
 
             // Only a process Parley started: one open outside Parley is whoever opened it's, and no node holds it. A frozen
-            // one is neither restarted (the broker refuses it) nor stopped (the freeze already stops it at its turn's end).
+            // one is neither restarted (the broker refuses it) nor stopped (the freeze already stops it at its turn's end). Nor is
+            // one being moved, in a project the move has not reached either: its broker would start it again in the folder.
             else if (Agents.SelectedStanding is { Running: true } running
+                && Agents.SelectedMove is null
                 && running.Standing is not (Standing.Outside or Standing.FrozenOutside)
                 && !Standing.IsFrozen(running.Standing))
             {
@@ -4249,8 +4254,8 @@ internal sealed partial class Shell : Window
     /// need one keystroke per agent.
     /// </para>
     /// <para>
-    /// Retired agents are left out, as they are from a broadcast: a person retired them, or their node found their
-    /// workspace gone, and starting them would be this screen undoing that quietly.
+    /// Retired agents are left out, as they are from a broadcast: a person retired them, and starting them would be this
+    /// screen undoing that quietly.
     /// </para>
     /// </remarks>
     internal IReadOnlyList<AgentName> NeverRegistered() =>
