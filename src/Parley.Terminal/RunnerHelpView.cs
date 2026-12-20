@@ -26,6 +26,9 @@ internal sealed class RunnerHelpView : TableDialog<RunnerHelpView>, IKeyTable<Ru
     /// <summary>What the command that opens it is called.</summary>
     internal const string Heading = "What to do";
 
+    /// <summary>What it is called when it says more than one thing.</summary>
+    internal const string Several = "What to do so work can go on";
+
     private const string CopyName = "Copy the command";
     private const string CloseName = "Close";
 
@@ -100,18 +103,31 @@ internal sealed class RunnerHelpView : TableDialog<RunnerHelpView>, IKeyTable<Ru
         _wrappedTo = width;
         _lines.Clear();
 
-        foreach (var line in _whole)
+        foreach (var line in Wrapped(_whole, width))
+        {
+            _lines.Add(line);
+        }
+    }
+
+    /// <summary>Lines broken to a width, what follows a step's number standing under its words.</summary>
+    /// <param name="lines">The lines.</param>
+    /// <param name="width">The width.</param>
+    /// <returns>The lines as drawn.</returns>
+    internal static IEnumerable<string> Wrapped(IReadOnlyList<string> lines, int width)
+    {
+        ArgumentNullException.ThrowIfNull(lines);
+
+        foreach (var line in lines)
         {
             var said = line.TrimStart(' ');
             var lead = line.Length - said.Length;
 
-            // What follows a step's number stands under its words.
             var under = lead + (said is [>= '1' and <= '9', '.', ' ', ..] ? 3 : 0);
             var pieces = width - under > 0 ? TranscriptRegion.Wrap(said, width - under) : [said];
 
             for (var i = 0; i < pieces.Count; i++)
             {
-                _lines.Add(new string(' ', i == 0 ? lead : under) + pieces[i]);
+                yield return new string(' ', i == 0 ? lead : under) + pieces[i];
             }
         }
     }
@@ -158,6 +174,14 @@ internal sealed class RunnerHelpView : TableDialog<RunnerHelpView>, IKeyTable<Ru
             }
 
             lines.Add("  " + hold.Why);
+
+            if (hold.Question(zone) is { } question)
+            {
+                Ask(lines, hold, question);
+
+                continue;
+            }
+
             lines.Add("  Waiting:");
             lines.AddRange(hold.Agents.Select(agent => $"    {agent.Role}: {RunnerHolds.Owes(agent)}"));
 
@@ -197,6 +221,34 @@ internal sealed class RunnerHelpView : TableDialog<RunnerHelpView>, IKeyTable<Ru
         return lines;
     }
 
+    /// <summary>A missing folder's question: what waits, then each answer to where the folder is, with what to do.</summary>
+    private static void Ask(List<string> lines, WorkHold hold, FolderQuestion question)
+    {
+        lines.Add(string.Empty);
+        lines.Add($"  {question.Waiting} {question.Kept}");
+        lines.AddRange(question.FirstMissing.Select(line => "  " + line));
+
+        foreach (var answer in question.Answers)
+        {
+            lines.Add(string.Empty);
+            lines.Add("  " + answer.Title);
+            lines.Add("    " + answer.Text);
+
+            if (answer.Command is { } command)
+            {
+                lines.Add("       " + command);
+                lines.Add("    " + answer.After);
+            }
+
+            if (answer.Retires)
+            {
+                var projects = hold.Agents.SelectMany(agent => agent.Projects.Select(at => at.Project)).Distinct(StringComparer.Ordinal).ToList();
+
+                lines.Add($"    To do that, close this and choose {Withdrawing.Title} in the Agent menu{(projects.Count == 0 ? "" : $", in {RunnerHolds.Names(projects)}")}.");
+            }
+        }
+    }
+
     /// <inheritdoc/>
     /// <remarks>Read-only: one command copies and one closes; the lines take their own keys first.</remarks>
     static CommandManager<RunnerHelpView> IKeyTable<RunnerHelpView>.BuildTable() => new(
@@ -222,7 +274,7 @@ internal sealed class RunnerHelpView : TableDialog<RunnerHelpView>, IKeyTable<Ru
         ArgumentNullException.ThrowIfNull(holds);
 
         var view = new RunnerHelpView(
-            holds.Count == 1 ? holds[0].DialogTitle : "What to do so work can go on",
+            holds.Count == 1 ? holds[0].DialogTitle : Several,
             Lines(holds, TimeZoneInfo.Local),
             OnlyCommand(holds));
         var session = Prompting.Open(app, view);

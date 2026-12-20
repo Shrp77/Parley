@@ -21,6 +21,9 @@ public sealed class RunnerBannersTests
 
     private static IReadOnlySet<string> Working(params string[] agents) => agents.Select(agent => RunnerBanners.Working("shop", agent)).ToHashSet(StringComparer.Ordinal);
 
+    private static void Take(RunnerBanners banners, IReadOnlyList<WorkHold> holds, IReadOnlySet<string> working, string? unread = null) =>
+        banners.Take(new RunnerRead(holds, working, Complete: unread is null) { Unread = unread is null ? [] : [unread], Listed = ["shop", "warehouse"] });
+
     private static (RunnerBanners Banners, Clock Clock) Made()
     {
         var clock = new Clock(Start);
@@ -45,14 +48,14 @@ public sealed class RunnerBannersTests
     {
         var (banners, clock) = Made();
 
-        banners.Take([Hold("devbox", "billing@devbox", "orders@devbox")], None);
+        Take(banners, [Hold("devbox", "billing@devbox", "orders@devbox")], None);
 
         var (holds, cleared) = await banners.NowAsync(wait: false, CancellationToken.None);
         Assert.Single(holds);
         Assert.Empty(cleared);
 
         clock.Advance(TimeSpan.FromSeconds(30));
-        banners.Take([], Working("billing@devbox", "orders@devbox"));
+        Take(banners, [], Working("billing@devbox", "orders@devbox"));
 
         (holds, cleared) = await banners.NowAsync(wait: false, CancellationToken.None);
         Assert.Empty(holds);
@@ -71,8 +74,8 @@ public sealed class RunnerBannersTests
     {
         var (banners, _) = Made();
 
-        banners.Take([Hold("devbox", "billing@devbox")], None);
-        banners.Take([], Working("billing@devbox"), complete: false);
+        Take(banners, [Hold("devbox", "billing@devbox")], None);
+        Take(banners, [], None, unread: "shop");
 
         var (holds, cleared) = await banners.NowAsync(wait: false, CancellationToken.None);
 
@@ -81,13 +84,28 @@ public sealed class RunnerBannersTests
     }
 
     [Fact]
+    public async Task A_banner_goes_though_another_project_could_not_be_read()
+    {
+        // Review, lenses 1 and 3 run 5 on 026b427e: it stayed for as long as any project could not be read.
+        var (banners, _) = Made();
+
+        Take(banners, [Hold("devbox", "billing@devbox")], None);
+        Take(banners, [], Working("billing@devbox"), unread: "warehouse");
+
+        var (holds, cleared) = await banners.NowAsync(wait: false, CancellationToken.None);
+
+        Assert.Empty(holds);
+        Assert.Single(cleared);
+    }
+
+    [Fact]
     public async Task A_banner_that_comes_back_is_no_longer_said_to_have_gone()
     {
         var (banners, _) = Made();
 
-        banners.Take([Hold("devbox", "billing@devbox")], None);
-        banners.Take([], Working("billing@devbox"));
-        banners.Take([Hold("devbox", "billing@devbox")], None);
+        Take(banners, [Hold("devbox", "billing@devbox")], None);
+        Take(banners, [], Working("billing@devbox"));
+        Take(banners, [Hold("devbox", "billing@devbox")], None);
 
         var (holds, cleared) = await banners.NowAsync(wait: false, CancellationToken.None);
 
@@ -101,8 +119,8 @@ public sealed class RunnerBannersTests
         var (banners, _) = Made();
 
         // billing was stopped by the person, so it is not working; orders signed in and works again.
-        banners.Take([Hold("devbox", "billing@devbox", "orders@devbox")], None);
-        banners.Take([], Working("orders@devbox"));
+        Take(banners, [Hold("devbox", "billing@devbox", "orders@devbox")], None);
+        Take(banners, [], Working("orders@devbox"));
 
         var (_, cleared) = await banners.NowAsync(wait: false, CancellationToken.None);
 
@@ -111,8 +129,8 @@ public sealed class RunnerBannersTests
             Assert.Single(cleared).Was.Done());
 
         // And with nobody working again (a stop, a node that went, a reason that changed), nothing is said at all.
-        banners.Take([Hold("laptop", "inventory@laptop")], None);
-        banners.Take([], None);
+        Take(banners, [Hold("laptop", "inventory@laptop")], None);
+        Take(banners, [], None);
 
         (_, cleared) = await banners.NowAsync(wait: false, CancellationToken.None);
 

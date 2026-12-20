@@ -91,6 +91,6 @@ public sealed class ALapseGoesWithARenameTests : IDisposable
 
         Assert.Equal(Wire.NodeCommand.CommandOneofCase.Start, command.CommandCase);
         Assert.Equal(Sales, command.Start.Agent);
-        Assert.Contains("freeze lapsed", command.Start.Because, StringComparison.Ordinal);
+        Assert.Contains("freeze ended", command.Start.Because, StringComparison.Ordinal);
     }
 }

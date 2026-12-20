@@ -508,14 +508,14 @@ internal sealed class BrokerCommand(
 
             if (all.Agents.SelectMany(agent => agent.Projects).FirstOrDefault(p => p.Problem is not null) is { } lost)
             {
-                return $"Nobody can say whether the agents in {lost.Project} are working: {Said(lost.Problem!)}";
+                return $"Nobody can say whether the agents in {AgentFreezing.Named([lost.Project])} are working: {Said(lost.Problem!)}";
             }
         }
 
         await output.WriteLineAsync(
             frozen.Count == 0
                 ? "No agent needed freezing."
-                : $"Frozen, so that no new work starts them: {string.Join(", ", frozen.Select(f => f.Agent.Value))}.")
+                : $"Frozen, so that no new work starts them: {string.Join(", ", frozen.Select(f => f.Agent.Value).Distinct(StringComparer.Ordinal))}.")
             .ConfigureAwait(false);
 
         return null;

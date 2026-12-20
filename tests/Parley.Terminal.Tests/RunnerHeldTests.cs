@@ -131,7 +131,7 @@ public sealed class RunnerHeldTests
 
         var drawn = string.Join(' ', driving.Text().Split('\n').Select(row => row.Trim().Trim('│', '║', '┃', ' ')));
         Assert.Contains(
-            "in the folder where it is now, and run this.",
+            "in the folder where billing is now and run this.",
             string.Join(' ', drawn.Split(' ', StringSplitOptions.RemoveEmptyEntries)),
             StringComparison.Ordinal);
         Assert.Contains("       parley enroll .", view.Shown);

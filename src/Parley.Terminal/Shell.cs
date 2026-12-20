@@ -2629,7 +2629,9 @@ internal sealed partial class Shell : Window
                 .Where(action => action.Key is 'n')
                 .Select(action => (action.Label, action.Run)));
 
-            if (Agents.SelectedStanding is { Running: false, Retired: false, StartableHere: true })
+            // Nothing starts one being moved: its steps, below, are what is offered instead.
+            if (Agents.SelectedStanding is { Running: false, Retired: false, StartableHere: true, Standing: not Standing.Moving }
+                && Agents.SelectedMove is null)
             {
                 entries.Add((StartThisTitle + name.Value, StartSelected));
             }
@@ -2646,26 +2648,44 @@ internal sealed partial class Shell : Window
             {
                 var frozen = Standing.IsFrozen(freezable.Standing);
 
-                entries.Add(((frozen ? UnfreezeThisTitle : FreezeThisTitle) + name.Value, () => FreezeSelected(freeze: !frozen)));
-
-                // The second way to freeze: one a logon does not lift, so the person has to unfreeze it themselves.
-                if (!frozen)
+                // A move's stop is ended by the move, never by an unfreeze that would start the agent in a folder being moved.
+                if (Agents.SelectedMove is { } moving)
                 {
-                    entries.Add((FreezeThisTitle + name.Value + KeepFrozenSuffix, () => FreezeSelected(freeze: true, keepFrozen: true)));
+                    entries.Add((MoveView.Heading, () => ShowMove(moving)));
+                }
+                else if (freezable.Standing != Standing.Moving)
+                {
+                    entries.Add(((frozen ? UnfreezeThisTitle : FreezeThisTitle) + name.Value, () => FreezeSelected(freeze: !frozen)));
+
+                    // The second way to freeze: one a logon does not lift, so the person has to unfreeze it themselves.
+                    if (!frozen)
+                    {
+                        entries.Add((FreezeThisTitle + name.Value + KeepFrozenSuffix, () => FreezeSelected(freeze: true, keepFrozen: true)));
+                    }
+
+                    if (SelectedRecord is { } record && Moves.CannotStart(record) is null)
+                    {
+                        entries.Add((Moves.Act, MoveSelected));
+                    }
                 }
             }
 
             // One a node that is gone left running can be ended, not stopped: nothing holds it to wait for its turn.
             // Frozen or not: a freeze does not make a left process anybody's to stop (review, lens 3 run B on d99806d9).
             if (Agents.SelectedStanding is { Running: true } left
-                && left.Standing is Standing.Left or Standing.FrozenLeft)
+                && (left.Standing is Standing.Left or Standing.FrozenLeft
+
+                    // Being moved is said before either, and its steps send the person here for this.
+                    || (Agents.SelectedMove is not null && SelectedRecord is { Presence: AgentPresence.Running, Unsupervised: true })))
             {
                 entries.Add((KillThisTitle + name.Value, KillSelected));
             }
 
             // Only a process Parley started: one open outside Parley is whoever opened it's, and no node holds it. A frozen
-            // one is neither restarted (the broker refuses it) nor stopped (the freeze already stops it at its turn's end).
+            // one is neither restarted (the broker refuses it) nor stopped (the freeze already stops it at its turn's end). Nor is
+            // one being moved, in a project the move has not reached either: its broker would start it again in the folder.
             else if (Agents.SelectedStanding is { Running: true } running
+                && Agents.SelectedMove is null
                 && running.Standing is not (Standing.Outside or Standing.FrozenOutside)
                 && !Standing.IsFrozen(running.Standing))
             {
@@ -4059,7 +4079,9 @@ internal sealed partial class Shell : Window
     /// <remarks>
     /// On the mail watch's interval rather than a timer of its own: a seat is held whenever a project is open. Drawn only
     /// when what the list says has changed, and never over a list from a failed read, so a broker restarting does not
-    /// empty the pane. Checks the project is still in view after the read, as anything drawing from a read does.
+    /// empty the pane. What is said of every project is drawn all the same: a folder is called safe to move nowhere while a
+    /// project can't be read (SPEC.md §14), the one in view above all (review, lens 1 run 12 on 82d80ecc). Checks the project
+    /// is still in view after the read, as anything drawing from a read does.
     /// </remarks>
     private async Task AgentsOnceAsync(CancellationToken cancellationToken)
     {
@@ -4076,6 +4098,13 @@ internal sealed partial class Shell : Window
 
             if (registry.Value is not { } own)
             {
+                var others = await RunnerReading.ReadAsync(_directory, cancellationToken, project.Name).ConfigureAwait(false);
+
+                if (Current?.Name == project.Name && ShowHolds(others))
+                {
+                    Agents.Redraw(Catalogue());
+                }
+
                 return;
             }
 
@@ -4126,7 +4155,7 @@ internal sealed partial class Shell : Window
 
         Agents.Holds = next;
 
-        return changed;
+        return ShowMoves(read) || changed;
 
         // What the lines and Alt+l say, since each read builds new lines.
         static string Said(IReadOnlyList<WorkHold> lines) => string.Join(
@@ -4234,8 +4263,8 @@ internal sealed partial class Shell : Window
     /// need one keystroke per agent.
     /// </para>
     /// <para>
-    /// Retired agents are left out, as they are from a broadcast: a person retired them, or their node found their
-    /// workspace gone, and starting them would be this screen undoing that quietly.
+    /// Retired agents are left out, as they are from a broadcast: a person retired them, and starting them would be this
+    /// screen undoing that quietly.
     /// </para>
     /// </remarks>
     internal IReadOnlyList<AgentName> NeverRegistered() =>
@@ -4259,9 +4288,55 @@ internal sealed partial class Shell : Window
     /// <summary>The dialog's session, while it is open.</summary>
     internal SessionToken? RunnerHelpSession { get; private set; }
 
-    /// <summary>Opens what to do when Claude cannot take turns on a machine, from what the pane last read.</summary>
+    /// <summary>The moves the key opens the steps of: the selected agent's, then those that need the person.</summary>
+    private IReadOnlyList<RepositoryMove> MovesToOpen() =>
+        [.. new[] { Agents.SelectedMove }.OfType<RepositoryMove>().Concat(Agents.Moves.Where(Moves.NeedsThePerson)).Distinct()];
+
+    /// <summary>Opens what to do about what the lines above the agents say: the one thing there is, or a choice between them.</summary>
     /// <returns>A completed task.</returns>
-    private Task SignInAgain() => ShowWhatToDo(Agents.Holds);
+    /// <remarks>Every such line names this one key, so with several the person says which: opening one of them would make the
+    /// other lines untrue.</remarks>
+    private Task OpenWhatToDo()
+    {
+        var holds = Agents.Holds;
+        var moves = MovesToOpen();
+
+        // Two repositories whose agents have one name are told apart by their folders: the choice is found again by its words.
+        var open = moves
+            .Select(move => (
+                Label: $"{Moves.Title(move)} on {move.Machine}" + (moves.Count(other => other.Name == move.Name) > 1 ? $", from {move.From}" : string.Empty),
+                Run: (Func<Task>)(() => ShowMove(move))))
+            .ToList();
+
+        if (holds.Count > 0)
+        {
+            open.Add((holds.Count == 1 ? holds[0].DialogTitle : RunnerHelpView.Several, () => ShowWhatToDo(holds)));
+        }
+
+        if (open.Count == 1)
+        {
+            return open[0].Run();
+        }
+
+        if (App is { } app && open.Count > 0)
+        {
+            var labels = open.Select(one => Safe.Text(one.Label)).ToList();
+            var menu = Prompting.Choose(RunnerHelpView.Heading, "Which of these do you want to see?", labels);
+            var token = Prompting.Open(app, menu);
+
+            menu.Done += (_, chosen) =>
+            {
+                Prompting.Close(app, token);
+
+                if (chosen is not null && labels.IndexOf(chosen) is >= 0 and var at)
+                {
+                    _ = open[at].Run();
+                }
+            };
+        }
+
+        return Task.CompletedTask;
+    }
 
     /// <summary>The key for what to do, in a conversation, where <c>l</c> goes to a linked one: <c>y</c>, as in why.</summary>
     /// <remarks>Not <c>h</c>, which starts everything held up on the agents pane: a key that only reads there must not act here.</remarks>

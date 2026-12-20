@@ -21,6 +21,15 @@ else if (Model.Record is not { } agent)
 }
 else
 {
+    // This page is drawn before the layout reads its banners, and the two must say one thing.
+    _ = await Banners.NowAsync(wait: true, HttpContext.RequestAborted);
+
+    @if (Banners.MovedOf(Model.Project ?? string.Empty, agent.Name.Value) is { } moved && agent.Move is null)
+    {
+        var (done, works) = Parley.Client.Views.Moves.Done(moved);
+        <p class="runner-done" role="status" data-moved><span class="icon" aria-hidden="true">check</span><span><strong>@done</strong> @works</span></p>
+    }
+
     <h1 class="slot-@Palette.SlotFor(agent.Name)">
         <span class="who" aria-hidden="true">@Palette.BadgeFor(agent.Name)</span>
         @agent.Name.Value
@@ -44,11 +53,15 @@ else
         <caption class="registry-caption">Registry entry</caption>
         <tbody>
             <tr>
-                <th scope="row" abbr="State">State <details class="info-tip"><summary aria-label="What State means" title="What State means"><span class="icon" aria-hidden="true">info</span></summary><div class="info-text">What it is doing now. <b>Working</b>: a turn is running. <b>Background work running</b>: its turn ended while work it started still runs. <b>Stopped</b>: its last turn ended with work still owed. <b>Can't sign in to Claude</b>, <b>Claude is out of credit</b> or <b>Claude's usage limit reached</b>: Claude can't take its turns on its machine, and the banner at the top of the page says what to do. <b>Its setup is out of date</b>, or another line about its setup: Parley can't start it until that is fixed, and the banner says how. <b>Running</b> or <b>idle</b>: attached, with no turn running. <b>Startable</b>: nobody has it open, and its machine can start it. <b>Stranded</b>: its machine cannot be reached, so nothing can start it. <b>Open outside Parley</b>: somebody opened it themselves, so Parley cannot give it turns.</div></details></th>
-                @if (Parley.Client.Views.SetupHolds.HeldBy(agent) is { } setup)
+                <th scope="row" abbr="State">State <details class="info-tip"><summary aria-label="What State means" title="What State means"><span class="icon" aria-hidden="true">info</span></summary><div class="info-text">What it is doing now. <b>Working</b>: a turn is running. <b>Background work running</b>: its turn ended while work it started still runs. <b>Stopped</b>: its last turn ended with work still owed. <b>Can't sign in to Claude</b>, <b>Claude is out of credit</b> or <b>Claude's usage limit reached</b>: Claude can't take its turns on its machine, and the banner at the top of the page says what to do. <b>Its setup is out of date</b>, or another line about its setup: Parley can't start it until that is fixed, and the banner says how. <b>Running</b> or <b>idle</b>: attached, with no turn running. <b>Startable</b>: nobody has it open, and its machine can start it. <b>Moving</b>: you are moving its repository, and its steps say when the folder can be moved. <b>Stranded</b>: its machine cannot be reached, so nothing can start it. <b>Open outside Parley</b>: somebody opened it themselves, so Parley cannot give it turns.</div></details></th>
+                @if (Banners.MoveOf(Model.Project ?? string.Empty, agent.Name.Value) is { } move)
                 {
-                    // This page is drawn before the layout reads its banners, and the two must say one count.
-                    _ = await Banners.NowAsync(wait: true, HttpContext.RequestAborted);
+                    <td><span class="setup-state"><span class="state-mark @(move.InATurn ? "state-working" : null)" aria-hidden="true">@(move.InATurn ? Parley.Client.Views.Activities.WorkingMark : Parley.Client.Views.Activities.NotRunningMark)</span>
+                        <span class="move-why"><span class="icon" aria-hidden="true">@(Parley.Client.Views.Moves.CanMove(move) ? "check" : "schedule")</span>@Parley.Client.Views.Moves.OnItsPage(move)</span>
+                        <a class="button tonal" href="@MoveModel.Steps(new Parley.Client.Views.ActIn(Model.Project ?? string.Empty, agent.Name.Value))">@Parley.Client.Views.Moves.See</a></span></td>
+                }
+                else if (Parley.Client.Views.SetupHolds.HeldBy(agent) is { } setup)
+                {
                     var banner = Banners.Unready(Model.Project ?? string.Empty, agent.Name.Value);
                     var owes = banner?.Owes ?? 0;
                     <td><span class="setup-state"><span class="state-mark state-stopped" aria-hidden="true">@Parley.Client.Views.Activities.StoppedMark</span> <span class="setup-why">@Parley.Client.Views.SetupHolds.Reason(setup.Kind)@(owes > 0 ? $" · owes {owes}" : "")</span>
@@ -76,7 +89,8 @@ else
                 <th scope="row" abbr="Workspace">Workspace <details class="info-tip"><summary aria-label="What Workspace means" title="What Workspace means"><span class="icon" aria-hidden="true">info</span></summary><div class="info-text">The repository folder it works in, on its machine. Only you see this; other agents are never told it.</div></details></th>
                 @* The operator's view, and only the operator's: §10.1's agents() withholds this
                    from a peer on purpose. *@
-                <td>@(agent.Workspace is { Length: > 0 } where ? where : "not recorded")</td>
+                <td>@(agent.Workspace is { Length: > 0 } where ? where : "not recorded")@if (agent.Turns?.Setup is { Kind: SetupProblemKind.FolderMissing } missing)
+                    {<span class="workspace-gone">Not there.@(missing.Since is { } first ? $" First found missing at {Parley.Client.Views.Moves.When(first, TimeZoneInfo.Local)}." : "")</span>}</td>
             </tr>
             <tr>
                 <th scope="row" abbr="Connected">Connected <details class="info-tip"><summary aria-label="What Connected means" title="What Connected means"><span class="icon" aria-hidden="true">info</span></summary><div class="info-text">Whether its program is attached to Parley right now. <b>no</b> is the usual state of an agent nobody has open: messages for it wait until it next connects.</div></details></th>
@@ -174,12 +188,20 @@ else
     }
     else if (Model.Problem is not { Length: > 0 } && Model.Record is { } agent)
     {
+        // In any project, as the State row reads it: one the move has not reached would start it as well.
+        var isMoving = agent.Move is not null || Banners.MoveOf(Model.Project ?? string.Empty, agent.Name.Value) is not null;
+
         @* This agent's commands, drawn in the side menu like every page's and placed by the person's choice (features 042, 050), each named in a word or two (the person's
            feedback: "Owns", not "What this agent is responsible for"). Each still opens a page that describes the act before
            anything happens; Retire and Purge say there that they reach this project only. Owns sits first because it costs
            nothing and is what somebody is most often here for: one statement per agent, which the agent proposes and the
            person may override, both on the ownership page. *@
         <a class="rail-link" href="/Projects/Ownership?project=@Model.Project#agent-@agent.Name.Value" title="What this agent is responsible for"><span class="icon" aria-hidden="true">description</span><span class="rail-label">Owns</span></a>
+        @if (isMoving)
+        {
+            @* The steps say what it waits for and how to cancel it; neither Start nor Unfreeze belongs beside them. *@
+            <a class="rail-link" href="@MoveModel.Steps(new Parley.Client.Views.ActIn(Model.Project ?? string.Empty, agent.Name.Value))" title="Where the move of its repository is, and how to cancel it"><span class="icon" aria-hidden="true">open_in_new</span><span class="rail-label">@Parley.Client.Views.Moves.See</span></a>
+        }
         @if (agent.Presence == AgentPresence.Running && agent.Unsupervised)
         {
             @* A node that is gone started it, so nothing holds it: it cannot be stopped at the end of its turn, and it is
@@ -188,7 +210,7 @@ else
             <a class="rail-link" href="/Projects/Act?project=@Model.Project&amp;action=kill&amp;subject=@agent.Name.Value"
                title="End its process now. What it is part-way through is lost. Unless it is frozen, the next work for it starts it again."><span class="icon" aria-hidden="true">close</span><span class="rail-label">Kill process</span></a>
         }
-        else if (agent.Presence == AgentPresence.Running && !agent.OpenOutside && agent.Frozen)
+        else if (isMoving || (agent.Presence == AgentPresence.Running && !agent.OpenOutside && agent.Frozen))
         {
             @* Frozen, so its node already stops it once its turn ends, and the broker refuses a restart: neither is offered, as
                in the terminal. Unfreeze is below, and a stuck one is unfrozen and then stopped. *@
@@ -212,7 +234,11 @@ else
         {
             <a class="rail-link" href="/Projects/Act?project=@Model.Project&amp;action=start&amp;subject=@agent.Name.Value" title="Start it now."><span class="icon" aria-hidden="true">chevron_right</span><span class="rail-label">Start</span></a>
         }
-        @if (agent.Status != AgentStatus.Retired && agent.Frozen)
+        @if (isMoving)
+        {
+            @* Cancelling the move is what unfreezes it, on the page that says what to do with the folder first. *@
+        }
+        else if (agent.Status != AgentStatus.Retired && agent.Frozen)
         {
             <a class="rail-link" href="/Projects/Act?project=@Model.Project&amp;action=unfreeze&amp;subject=@agent.Name.Value"
                title="Let it be started again, by work waiting for it or by you."><span class="icon" aria-hidden="true">check</span><span class="rail-label">Unfreeze</span></a>
@@ -221,6 +247,11 @@ else
         {
             <a class="rail-link" href="/Projects/Act?project=@Model.Project&amp;action=freeze&amp;subject=@agent.Name.Value"
                title="Stop it once its turn ends and keep anything from starting it until you unfreeze it, or until the broker next starts (a logon, a reboot, installing a new build, or a crash) unless you ask it to stay frozen through one. What it owes stays open."><span class="icon" aria-hidden="true">warning</span><span class="rail-label">Freeze</span></a>
+        }
+        @if (!isMoving && Parley.Client.Views.Moves.CannotStart(agent) is null)
+        {
+            <a class="rail-link" href="/Projects/Move?project=@Uri.EscapeDataString(Model.Project ?? string.Empty)&amp;agent=@Uri.EscapeDataString(agent.Name.Value)"
+               title="Stop it, hear when its folder is safe to move, and what to run afterwards."><span class="icon" aria-hidden="true">open_in_new</span><span class="rail-label">@Parley.Client.Views.Moves.Act</span></a>
         }
         <a class="rail-link" href="/Projects/Agents?project=@Model.Project&amp;participant=@agent.Name.Value" title="The conversations this agent is party to"><span class="icon" aria-hidden="true">chat_bubble</span><span class="rail-label">Conversations</span></a>
         @* The coordinator merges roadmap check answers and nothing else (SPEC.md §5.7). Parley receives nobody's work, and a

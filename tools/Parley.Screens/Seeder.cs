@@ -27,7 +27,7 @@ internal sealed class Seeder : IAsyncDisposable
     private readonly Wire.Operators.OperatorsClient _operators;
     private readonly Wire.Nodes.NodesClient _nodes;
     private readonly CancellationTokenSource _hold = new();
-    private readonly Dictionary<string, AsyncServerStreamingCall<Wire.Event>> _attached = new(StringComparer.Ordinal);
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, AsyncServerStreamingCall<Wire.Event>> _attached = new(StringComparer.Ordinal);
     private readonly Dictionary<string, long> _labels = new(StringComparer.Ordinal);
     private readonly Dictionary<string, (long Id, Wire.RoadmapContent Content)> _proposals = new(StringComparer.Ordinal);
 
@@ -78,6 +78,8 @@ internal sealed class Seeder : IAsyncDisposable
 
             await AttachAsync(agent.Role, token, cancellationToken, agent.Owns).ConfigureAwait(false);
         }
+
+        await TellPlacesAsync(answers: string.Empty, cancellationToken).ConfigureAwait(false);
 
         for (var i = 0; i < _scenario.Steps.Count; i++)
         {
@@ -232,6 +234,11 @@ internal sealed class Seeder : IAsyncDisposable
                     throw new InvalidOperationException("the broker did not record the check: " + begun.Refused);
                 }
 
+                break;
+
+            case StepKind.Move:
+                _ = await _operators.StartMoveAsync(
+                    new Wire.AgentRequest { Agent = _scenario.NameOf(step.Agent!) }, cancellationToken: cancellationToken).ConfigureAwait(false);
                 break;
 
             case StepKind.Freeze:
@@ -401,15 +408,15 @@ internal sealed class Seeder : IAsyncDisposable
                 report.Runner = new Wire.RunnerStanding
                 {
                     RunnerProblem = new Wire.RunnerProblem { Kind = Wire.RunnerProblemKind.SignedOut, Message = step.Text ?? string.Empty },
-                    Sequence = ++_runnerSequence,
+                    Sequence = Interlocked.Increment(ref _runnerSequence),
                 };
                 break;
 
-            case "not-set-up":
-                // What the node read of the checkout: its file is in the old format.
+            case "not-set-up" or "folder-missing":
+                // What the node read of the checkout: its file is in the old format, or its folder is not there.
                 report.Setup = new Wire.SetupStanding
                 {
-                    SetupProblem = new Wire.SetupProblem { Kind = Wire.SetupProblemKind.OldFormat, Path = step.Name ?? string.Empty },
+                    SetupProblem = new Wire.SetupProblem { Kind = step.Phase is "not-set-up" ? Wire.SetupProblemKind.OldFormat : Wire.SetupProblemKind.FolderMissing, Path = step.Name ?? string.Empty },
                     Sequence = Interlocked.Increment(ref _runnerSequence),
                 };
 
@@ -512,7 +519,7 @@ internal sealed class Seeder : IAsyncDisposable
     /// </remarks>
     private async Task LeaveAsync(string who, CancellationToken cancellationToken)
     {
-        if (!_attached.Remove(who, out var call))
+        if (!_attached.TryRemove(who, out var call))
         {
             return;
         }
@@ -527,6 +534,8 @@ internal sealed class Seeder : IAsyncDisposable
 
             if (!registry.Rows.Any(r => string.Equals(r.Name, name, StringComparison.Ordinal) && r.Connected))
             {
+                await TellPlacesAsync(answers: string.Empty, cancellationToken).ConfigureAwait(false);
+
                 return;
             }
 
@@ -547,13 +556,32 @@ internal sealed class Seeder : IAsyncDisposable
         }
     }
 
+    // Where the node has each agent, and whether it runs one: what a move waits on (SPEC.md §14). An agent somebody opened is not its process.
+    private async Task TellPlacesAsync(string answers, CancellationToken cancellationToken)
+    {
+        var report = new Wire.PlacesReport { Machine = _scenario.Machine, Sequence = Interlocked.Increment(ref _runnerSequence), Answers = answers };
+
+        report.Places.AddRange(_scenario.Agents.Select(agent => new Wire.AgentPlace
+        {
+            Agent = _scenario.NameOf(agent.Role),
+            Folder = "C:/src/" + agent.Role,
+            Running = string.Equals(agent.Started, AgentStart.Node, StringComparison.Ordinal) && _attached.ContainsKey(agent.Role),
+        }));
+
+        _ = await _nodes.ReportPlacesAsync(report, cancellationToken: cancellationToken).ConfigureAwait(false);
+    }
+
     private async Task AnswerAsync(IAsyncStreamReader<Wire.NodeCommand> commands)
     {
         try
         {
             while (await commands.MoveNext(CancellationToken.None).ConfigureAwait(false))
             {
-                if (commands.Current.Start is { } start && _notSetUp.TryGetValue(start.Agent, out var problem))
+                if (commands.Current.Places is { } places)
+                {
+                    await TellPlacesAsync(places.Token, _hold.Token).ConfigureAwait(false);
+                }
+                else if (commands.Current.Start is { } start && _notSetUp.TryGetValue(start.Agent, out var problem))
                 {
                     _ = await _nodes.ReportTurnAsync(
                         new Wire.TurnReport

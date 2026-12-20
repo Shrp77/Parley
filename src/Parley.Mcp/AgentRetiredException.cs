@@ -3,7 +3,7 @@ using Parley.Core;
 namespace Parley.Mcp;
 
 /// <summary>
-/// Thrown when the agent a server was launched for has been retired, by a person or by its node finding its workspace gone.
+/// Thrown when the agent a server was launched for has been retired by a person.
 /// </summary>
 /// <remarks>
 /// <para>

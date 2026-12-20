@@ -766,19 +766,29 @@ service Nodes {
   // holds, under a name registered from another folder. A failure here never stops the launch.
   rpc ReportLaunch(LaunchReport) returns (Empty);
 
-  // An agent this node was asked to start has no workspace, it is on the disk holding the person's home folder, with the folder above it still there, in use, no mount folder and reached through no link (section 14).
-  // The broker retires it. Ignored unless the agent is on this node's machine and the node is joined; never the person or
-  // Parley, whom no node starts.
-  rpc ReportWorkspaceGone(WorkspaceGoneReport) returns (WorkspaceGoneReply);
+  // Where each agent this node can start for the project is now, and whether its process runs (section 14): on joining, when either
+  // changes, when it first finds the folder there, and when the broker asks (NodeCommand.places). Ignored for an agent that is not on this node's machine, and when the
+  // node is not joined.
+  rpc ReportPlaces(PlacesReport) returns (Empty);
 }
 
-message WorkspaceGoneReport {
+message PlacesReport {
   string machine = 1;
-  string agent = 2;
+  // When the node read them, as BackgroundWork.sequence: for each agent the broker keeps the highest from that node.
+  int64 sequence = 2;
+  repeated AgentPlace places = 3;
+  // The token of the question this answers, every command before it having been done; empty when nobody asked.
+  string answers = 4;
+  // On this machine two folders that differ only in the case of their letters are one, so one spelled the other way has not moved.
+  bool any_case = 5;
 }
 
-message WorkspaceGoneReply {
-  bool retired = 1;   // false when the report was ignored or the agent was already retired
+message AgentPlace {
+  string agent = 1;
+  string identity = 2;   // the repository's identifier, so one renamed on its machine is found by the name held here
+  string folder = 3;     // as the machine's Agents registry has it
+  bool running = 4;      // the node has a process of it, attached or not
+  bool found = 5;        // the node has looked for the folder and it is there; false says nothing
 }
 
 message LaunchReport {
@@ -843,6 +853,8 @@ message SetupStanding {
   bool starting = 3;
   // The repository's identifier, so one renamed on its machine and not attached since is still found by the name held here.
   string identity = 4;
+  // The folder that was read, so a checkout that has taken another's name since is not read as that other. Empty when not known.
+  string folder = 5;
 }
 
 message SetupProblem {
@@ -866,8 +878,9 @@ enum SetupProblemKind {
   SETUP_PROBLEM_KIND_REGISTRY_UNREADABLE = 7; // this machine's Agents registry cannot be read
   SETUP_PROBLEM_KIND_NOT_ENROLLED = 8;        // .mcp.json names an agent this machine does not have
   SETUP_PROBLEM_KIND_OTHER_FOLDER = 9;        // .mcp.json names an agent this machine has in another folder
-  SETUP_PROBLEM_KIND_FOLDER_MISSING = 10;     // the folder is not there, or cannot be opened from this machine
+  SETUP_PROBLEM_KIND_FOLDER_MISSING = 10;     // the folder is not there
   SETUP_PROBLEM_KIND_FILE_HELD = 11;          // another program has .mcp.json or the registry open, so it cannot be read
+  SETUP_PROBLEM_KIND_FOLDER_UNREADABLE = 12;  // the folder cannot be opened from this machine, or leads to another
 }
 
 message RunnerStanding {
@@ -957,7 +970,15 @@ message NodeCommand {
     // A person's end of a process left running by a node that is gone (section 11.1): not one this node started, so
     // there is no turn to wait for. The node checks what it is told to end before it does.
     KillProcess kill = 6;
+
+    // Say where its agents are and which run (Nodes.ReportPlaces), once every command before this one is done. What lets a broker
+    // know that a start it asked for earlier is not still on its way.
+    TellPlaces places = 7;
   }
+}
+
+message TellPlaces {
+  string token = 1;              // given back in PlacesReport.answers
 }
 
 message KillProcess {
@@ -1138,6 +1159,13 @@ service Operators {
   // person's alone: the Agents service carries neither.
   rpc Freeze(FreezeRequest) returns (FreezeReply);
   rpc Unfreeze(AgentRequest) returns (DidItReply);
+
+  // A person's move of an agent's repository to another folder (section 14). Starting one freezes the agent, kept through a start of
+  // this broker, and stops it as a freeze does; registry() says what it waits for and when the folder can be moved. It ends by itself
+  // once the agent's node reads the agent in another folder, or when cancelled, and an unfreeze cancels it. Refused while the node of
+  // the agent's machine has not said where its folder is, and while that folder is missing. The person's alone, as a freeze is.
+  rpc StartMove(AgentRequest) returns (DidItReply);
+  rpc CancelMove(AgentRequest) returns (DidItReply);
 
   // The file location (section 9.5). Placing as the person, removing any file and pruning them all are the person's:
   // no agent places as somebody else or removes another's files. Describing where a file is lets a surface on that
@@ -1435,6 +1463,30 @@ message RegistryRow {
   // Its node has read the checkout since it joined and found it set up. False says only that nothing has been read yet, or that
   // setup_problem says why not: a surface says a setup was put right on this alone.
   bool setup_right = 26;
+
+  // The person's move of its repository that stands in this project (section 14); absent when there is none.
+  AgentMove move = 27;
+
+  // Its machine's node is joined and does not start it for this project, and no session of it is attached: work here starts nothing.
+  // An agent that has left the project on its machine reads so until a person retires it here. False says nothing.
+  bool not_started_here = 28;
+}
+
+message AgentMove {
+  string started_utc = 1;
+  string from = 2;                 // the folder it is leaving, one line, at most 400 characters
+  MoveStep step = 3;
+  string stopped_utc = 4;          // when this broker heard the agent's process go; empty when it did not hear it
+  bool stays_frozen = 5;           // the person had frozen it before, so it is still frozen when the move ends
+}
+
+enum MoveStep {
+  MOVE_STEP_UNSPECIFIED = 0;       // drawn as waiting, never as safe
+  MOVE_STEP_STOPPING = 1;          // its process has not gone yet
+  MOVE_STEP_OPEN_OUTSIDE = 2;      // a session the person opened is attached
+  MOVE_STEP_LEFT_RUNNING = 3;      // a process a departed node left running is attached
+  MOVE_STEP_NO_NODE = 4;           // its machine is not connected, so nothing can say
+  MOVE_STEP_SAFE = 5;              // the folder can be moved
 }
 
 message BackgroundTaskRow {
@@ -1834,6 +1886,9 @@ enum WakeOutcome {
   // The receiver is running only as a process a node that is gone left running (section 11.1): nobody was asked, and it
   // is started for the message once that process has gone, unless a person ends it with kill or freezes it first.
   WAKE_OUTCOME_LEFT_RUNNING = 8;
+  // A person is moving the receiver's repository to another folder (section 14): nobody was asked to start it, and the work waits
+  // until the move ends. One the person had frozen before the move is answered as frozen, which the move does not end.
+  WAKE_OUTCOME_BEING_MOVED = 9;
 }
 
 enum ClosureError {

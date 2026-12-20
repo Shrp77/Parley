@@ -302,6 +302,14 @@ public static class Activities
             return new AgentNow("retired", 3);
         }
 
+        // Ahead of what holds its process: the person is moving its folder, and the steps say what that waits for (SPEC.md §14).
+        if (agent.Move is not null)
+        {
+            return turns is { Reported: true, RunningSince: not null }
+                ? new AgentNow($"{WorkingMark} {Moves.State}", 0, Working: true, Mark: WorkingMark)
+                : new AgentNow($"{NotRunningMark} {Moves.State}", 1);
+        }
+
         if (agent.Unsupervised)
         {
             return new AgentNow("left running by a node that is gone", 2, Mark: OutsideMark);

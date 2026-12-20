@@ -168,6 +168,7 @@ public static class StartEverything
                 RunnerProblemKind.OutOfCredit => $"{name} starts once Claude has credit on {Machine(agent)} {waiting}.",
                 _ => $"{name} starts once Claude's usage limit resets {waiting}.",
             },
+            StartWill.WaitsForSetup when stall.Setup is { Kind: SetupProblemKind.FolderMissing } => $"{name} starts once its folder is found {waiting}.",
             StartWill.WaitsForSetup => $"{name} starts once its setup is fixed {waiting}.",
             StartWill.StaysFrozen => $"{name} stays frozen, as you asked. Unfreeze it on its own card.",
             StartWill.Outside => $"{name} is left alone: no node here runs its process {waiting}.",

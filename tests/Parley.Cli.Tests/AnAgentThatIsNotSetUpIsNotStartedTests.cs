@@ -121,9 +121,9 @@ public sealed class AnAgentThatIsNotSetUpIsNotStartedTests : IDisposable
         }
     }
 
-    // FolderMissing the adapter cannot have, with no folder to start in; FileHeld is tried where a file can be held.
+    // FolderMissing and FolderUnreadable the adapter cannot have, with no folder to start in; FileHeld is tried where a file can be held.
     public static TheoryData<SetupProblemKind> Kinds =>
-        [.. Enum.GetValues<SetupProblemKind>().Where(kind => kind is not (SetupProblemKind.FolderMissing or SetupProblemKind.FileHeld))];
+        [.. Enum.GetValues<SetupProblemKind>().Where(kind => kind is not (SetupProblemKind.FolderMissing or SetupProblemKind.FolderUnreadable or SetupProblemKind.FileHeld))];
 
     [Theory]
     [MemberData(nameof(Kinds))]
@@ -675,7 +675,7 @@ public sealed class AnAgentThatIsNotSetUpIsNotStartedTests : IDisposable
         Assert.True(SetupWatch.Patience + SetupWatch.ReadAgain + TimeSpan.FromSeconds(1) < Parley.Server.BrokerRuntime.SetupPatience);
 
     /// <summary>Takes a batch lock on a file, so the next open of it waits until this is disposed.</summary>
-    private static Microsoft.Win32.SafeHandles.SafeFileHandle Holding(string path)
+    internal static Microsoft.Win32.SafeHandles.SafeFileHandle Holding(string path)
     {
         // Opened by Windows and not by .NET, which would take the lock's breaking for an operation of its own.
         const uint Read = 0x80000000, ShareAll = 7, OpenExisting = 3, Overlapped = 0x40000000;

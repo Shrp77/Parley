@@ -85,6 +85,10 @@ Read this before adding or changing a page, a box or a handler in the web consol
   an agent that is not attached, where a runner's hold is said of one that is (`SetupHolds.HeldAcross`: attached in any project, it
   took its name there and works). Every place that would offer *Start it* (never *Start* on the agent's own page, which reads the setup again) offers *What to do*, which opens the banner's steps
   (`_HoldAct`). A start that is pressed all the same is asked, since the file may be right by now, and answered with the node's reading of it.
+- **A missing folder has no steps but a question** (`WorkHold.Question`, its words in `MissingFolders`): Parley can't tell moved from deleted, so it gives
+  an answer for each. **A move of a repository has one page and one address** (`/Projects/Move`, `specs/067-moved-folder/`), read from the
+  banners' shared read (`RunnerBanners.MoveOf`); `steps=true` in the address is how a page left open knows that its move has ended. Its words are
+  `Moves`', for every surface, and whether the folder is safe is `RepositoryMove`'s alone: a read that missed a project is never safe.
 - **The graph says what its filter leaves out at work** (`WorkPicture.Outside`), so an empty picture is never taken for nothing happening.
 - **What counts as held up has one rule**, `WorkNow.Stalled`, for the graph and All Agents' Held-up work. Nothing on the
   graph posts anything new: every entry is a page that already asks (`specs/044-graph-actions/`).

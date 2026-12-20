@@ -191,6 +191,17 @@ public sealed class AgentRepository(SqliteConnection connection)
         return row is null ? null : new IdentityHolder(AgentName.Create(row.Name), row.Workspace);
     }
 
+    /// <summary>Whether a name's row holds a repository's identifier.</summary>
+    /// <param name="name">The agent.</param>
+    /// <param name="cancellationToken">Cancels the read.</param>
+    /// <returns>True when it does; false when it holds none, or no agent has the name.</returns>
+    public async Task<bool> HoldsAnIdentityAsync(AgentName name, CancellationToken cancellationToken = default) =>
+        await _connection.ExecuteScalarAsync<bool>(
+            new CommandDefinition(
+                "SELECT EXISTS (SELECT 1 FROM agents WHERE name = @Name AND identity IS NOT NULL);",
+                new { Name = name.Value },
+                cancellationToken: cancellationToken)).ConfigureAwait(false);
+
     /// <summary>
     /// Records the identity an agent presented, when the row has none or a different one.
     /// </summary>
@@ -1143,14 +1154,15 @@ public sealed class AgentRepository(SqliteConnection connection)
                 },
                 cancellationToken: cancellationToken)).ConfigureAwait(false);
 
-    /// <summary>Clears a freeze.</summary>
+    /// <summary>Clears a freeze, and cancels a move that stands on it (SPEC.md §14): unfrozen, the agent could start in a folder being moved.</summary>
     /// <param name="name">The agent.</param>
     /// <param name="cancellationToken">Cancels the write.</param>
     /// <returns>One if it was frozen, zero otherwise.</returns>
     public async Task<int> UnfreezeAsync(AgentName name, CancellationToken cancellationToken = default) =>
         await _connection.ExecuteAsync(
             new CommandDefinition(
-                "UPDATE agents SET frozen_utc = NULL, frozen_run = NULL, keep_frozen = 0 WHERE name = @Name AND frozen_utc IS NOT NULL;",
+                "UPDATE agents SET frozen_utc = NULL, frozen_run = NULL, keep_frozen = 0, "
+                + "moving_utc = NULL, moving_from = NULL, moving_froze = NULL WHERE name = @Name AND frozen_utc IS NOT NULL;",
                 new { Name = name.Value },
                 cancellationToken: cancellationToken)).ConfigureAwait(false);
 
@@ -1168,6 +1180,7 @@ public sealed class AgentRepository(SqliteConnection connection)
     /// until its machine's node joins. Cleared here, a second start of the broker before that join found nothing lapsed and the
     /// debt was gone (review, lens 1 run A on 6257cf80). The row stays as it is until <see cref="ClearLapseAsync"/>.
     /// </para>
+    /// <para>One under a move that stands has not lapsed yet: what becomes of it is settled when the move ends (<see cref="MovedFolderRepository.EndAsync"/>).</para>
     /// </remarks>
     public async Task<IReadOnlyList<AgentName>> LapsedAsync(
         string currentRun, CancellationToken cancellationToken = default)
@@ -1175,7 +1188,7 @@ public sealed class AgentRepository(SqliteConnection connection)
         var names = await _connection.QueryAsync<string>(
             new CommandDefinition(
                 "SELECT name FROM agents "
-                + "WHERE frozen_utc IS NOT NULL AND keep_frozen = 0 AND frozen_run IS NOT @Run;",
+                + "WHERE frozen_utc IS NOT NULL AND keep_frozen = 0 AND frozen_run IS NOT @Run AND moving_utc IS NULL;",
                 new { Run = currentRun },
                 cancellationToken: cancellationToken)).ConfigureAwait(false);
 

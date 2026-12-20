@@ -1,3 +1,5 @@
+using Parley.Core;
+
 namespace Parley.Client.Views;
 
 /// <summary>One agent a banner names, which cannot work.</summary>
@@ -16,6 +18,9 @@ public sealed record HeldAgent(string Name, int Owes, IReadOnlyList<ActIn> Proje
         get => field is { Length: > 0 } ? field : Role;
         init;
     }
+
+    /// <summary>Gets what is wrong with its own checkout, or null where that is not the reason.</summary>
+    public SetupProblem? Setup { get; init; }
 }
 
 /// <summary>Every agent on one machine that cannot work for one reason, and what a person does about it (SPEC.md §11.6).</summary>
@@ -74,11 +79,21 @@ public abstract record WorkHold(string Machine, IReadOnlyList<HeldAgent> Agents,
     /// <returns>The steps.</returns>
     public abstract (IReadOnlyList<string> Steps, string? Command) Steps(TimeZoneInfo zone);
 
+    /// <summary>What to ask in place of steps, where the person has to say what happened first; null for every other reason.</summary>
+    /// <param name="zone">Where a time is said.</param>
+    /// <returns>The question, or null.</returns>
+    public virtual FolderQuestion? Question(TimeZoneInfo zone) => null;
+
     /// <summary>Whether one of its agents is seen to be past it, so a line may say so once the banner has gone.</summary>
     /// <param name="agent">One of <see cref="Agents"/>.</param>
     /// <param name="read">What the read that no longer has the banner found (<see cref="RunnerRead.Working"/>).</param>
     /// <returns>True when it is.</returns>
     public abstract bool PastIt(HeldAgent agent, IReadOnlySet<string> read);
+
+    /// <summary>The same banner for only some of its agents.</summary>
+    /// <param name="agents">Those of <see cref="Agents"/> it still names, at least one.</param>
+    /// <returns>The banner, saying nothing that is true only of one it no longer names.</returns>
+    public virtual WorkHold Only(IReadOnlyList<HeldAgent> agents) => this with { Agents = agents };
 
     /// <summary>The short line said once the banner has gone.</summary>
     /// <returns>The words.</returns>

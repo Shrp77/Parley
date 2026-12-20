@@ -4060,3 +4060,63 @@ html[data-commands] .page-commands.pc-main-more.page-commands .panel-strip { fle
 .start-everything { padding: 1.1rem 1.25rem 0.6rem; }
 .start-everything h2, .start-everything h3 { margin-top: 0; }
 .start-everything ul > li { padding: 0; background: none; border: 0; box-shadow: none; align-items: center; }
+
+/* ---- A folder that is missing, and a repository on the move (feature 067) ---- */
+/* Where is the folder now? The likeliest answer first, in its own card; the others quiet, below. */
+.where-main { margin: 0 0 1rem; padding: 1rem; border: 2px solid var(--md-sys-color-primary); border-radius: var(--md-sys-shape-corner-medium); }
+.where-main > h3 { font: var(--md-sys-typescale-title-large); margin: 0 0 0.5rem; }
+.where-main > p { margin: 0 0 0.5rem; }
+.where-main > p:last-child { margin: 0.75rem 0 0; }
+.where-other { display: grid; gap: 0.75rem; margin: 0; }
+.where-other > div { padding-top: 0.75rem; border-top: 1px solid var(--md-sys-color-outline-variant); }
+.where-other dt { font: var(--md-sys-typescale-title-small); }
+.where-other dd { margin: 0.15rem 0 0; }
+.where-acts { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0.5rem 0 0; }
+.runner-dialog:has(.where-main) { width: min(40rem, 94vw); max-height: 94dvh; }
+.runner-help-body:has(.where-main) .runner-waiting { margin: 0.75rem 0 1rem; }
+.runner-help-body:has(.where-main) .runner-waiting p { margin: 0; }
+.workspace-gone { display: block; color: var(--md-sys-color-error); font-weight: 600; }
+/* A move is not a problem, so nothing about it is in the error colour. */
+.move, .move-lede { max-width: 48rem; }
+.move-lede { margin: 0 0 1rem; }
+.move-now { display: flex; gap: 1rem; align-items: flex-start; padding: 1.1rem 1.25rem; margin: 0 0 1rem; box-shadow: inset 4px 0 0 var(--md-sys-color-primary), var(--md-sys-elevation-1); }
+.move-now > .icon { flex: none; font-size: 1.75rem; color: var(--md-sys-color-primary); }
+.move-now h2 { margin: 0 0 0.35rem; font: var(--md-sys-typescale-title-large); color: inherit; }
+.move-now p { margin: 0 0 0.35rem; }
+.move-now p:last-child { margin: 0; }
+.move-now.move-safe { background: var(--md-sys-color-tertiary-container); color: var(--md-sys-color-on-tertiary-container); border: 2px solid var(--md-ext-color-present); box-shadow: none; padding: 1.35rem 1.25rem; align-items: center; }
+.move-now.move-safe > .icon { display: grid; place-items: center; width: 3.5rem; height: 3.5rem; border-radius: 50%; font-size: 2.25rem; background: var(--md-ext-color-present); color: var(--md-sys-color-surface); }
+.move-now.move-safe h2 { font: var(--md-sys-typescale-headline-small); font-size: 1.75rem; line-height: 2.1rem; font-weight: 600; }
+.move-steps { list-style: none; margin: 0 0 1rem; padding: 0.5rem 1.25rem; }
+.move-steps > li { display: grid; grid-template-columns: 1.75rem minmax(0, 1fr); gap: 0 1rem; padding: 0.9rem 0; }
+.move-steps > li + li { border-top: 1px solid var(--md-sys-color-outline-variant); }
+.move-steps h3 { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.75rem; min-height: 1.75rem; margin: 0; font: var(--md-sys-typescale-title-medium); }
+.move-steps p { margin: 0.25rem 0 0; }
+.move-steps .runner-command { margin: 0.6rem 0; border: 1px solid var(--md-sys-color-outline-variant); }
+.move-steps .state-mark { font-weight: 700; }
+.move-steps .state-mark .icon { font-size: 1.1rem; }
+.move-steps .step-next :is(h3, p) { color: var(--md-sys-color-on-surface-variant); }
+.move-steps .chip-state { font: var(--md-sys-typescale-label-medium); }
+.move-tip { display: flex; gap: 0.5rem; }
+.move-tip > .icon { flex: none; font-size: 1.25rem; }
+.move-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1rem; margin: 0 0 1rem; }
+.move-foot > div { flex: 1 1 18rem; }
+.move-foot p { margin: 0; color: var(--md-sys-color-on-surface-variant); }
+.move-why { font-weight: 600; color: var(--md-sys-color-on-surface); display: inline-flex; align-items: center; gap: 0.35rem; }
+.move-why .icon { font-size: 1.2rem; flex: none; }
+/* The same banner, calm: it is drawn only when the move waits for the person. */
+.runner-banner.move-banner { background: var(--md-sys-color-tertiary-container); color: var(--md-sys-color-on-tertiary-container); }
+.move-banner .runner-banner-act { background: var(--md-sys-color-primary); color: var(--md-sys-color-on-primary); }
+.move-what { margin: 0 0 1rem; padding: 1rem 1.25rem 1rem 2.5rem; }
+.move-what li { margin: 0 0 0.6rem; padding-left: 0.25rem; }
+.move-what li:last-child { margin: 0; }
+.move .facts { margin: 0 0 1rem; }
+@media (hover: none), (max-width: 64rem) {
+  .runner-banner-act, .runner-command .button, .where-acts .button, .runner-help-acts .button, .move-foot .button, .setup-state .button, .setup-line .button { min-height: 3rem; }
+  html[data-commands] .page-commands.page-commands :is(.rail-link, .pc-more > summary), main nav.page-links a { min-height: 3rem; }
+  .info-tip > summary { position: relative; }
+  .info-tip > summary::after { content: ""; position: absolute; inset: -0.625rem; }
+}
+/* A quiet pill and number still show on a dark card, and a phone keeps the mark beside its words. */
+.move-steps :is(.chip-state, .state-mark):not(.state-working) { background: var(--md-sys-color-surface-container-highest); }
+.setup-state > :is(.setup-why, .move-why) { flex: 0 1 auto; max-width: calc(100% - 2.75rem); }

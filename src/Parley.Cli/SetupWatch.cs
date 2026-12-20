@@ -8,7 +8,11 @@ namespace Parley.Cli;
 /// <param name="Problem">Why the agent's tools would have no name, or null when they would.</param>
 /// <param name="Sequence">When it was read, in the order every reading of this node is numbered.</param>
 /// <param name="Starting">Whether the agent is being started now.</param>
-internal sealed record SetupStanding(SetupProblem? Problem, long Sequence, bool Starting);
+internal sealed record SetupStanding(SetupProblem? Problem, long Sequence, bool Starting)
+{
+    /// <summary>Gets the folder that was read, or empty when this says nothing of one.</summary>
+    public string Folder { get; init; } = string.Empty;
+}
 
 /// <summary>
 /// The checkouts of one node whose setup is wrong, read again until each is right (feature 065, SPEC.md §11.6).
@@ -35,6 +39,9 @@ internal sealed class SetupWatch(
     /// <summary>How often a wrong setup is read again.</summary>
     internal static readonly TimeSpan LookEvery = TimeSpan.FromSeconds(10);
 
+    /// <summary>How often a folder nothing was found wrong with is looked for, so a person hears that it went before any work comes for its agent.</summary>
+    internal static readonly TimeSpan LookForFolderEvery = TimeSpan.FromSeconds(30);
+
     /// <summary>How long a file caught part-way through being written is given before it is read once more.</summary>
     internal static readonly TimeSpan ReadAgain = TimeSpan.FromMilliseconds(400);
 
@@ -46,6 +53,8 @@ internal sealed class SetupWatch(
     private readonly Lock _lock = new();
     private readonly Dictionary<AgentIdentity, Held> _held = [];
     private readonly Dictionary<string, Task> _stuck = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<AgentIdentity, DateTimeOffset> _lookedFor = [];
+    private readonly Dictionary<AgentIdentity, string> _found = [];
     private bool _running;
 
     /// <summary>Reads a checkout the node is about to start, and holds it when it is wrong.</summary>
@@ -55,9 +64,19 @@ internal sealed class SetupWatch(
     /// <param name="cancellationToken">Cancels the wait before a second read.</param>
     /// <returns>What to tell, and whether this holds it for a reason it was not held for before.</returns>
     /// <remarks>One failed read is not a reason: an editor or git may be part-way through writing the file.</remarks>
-    public async Task<(SetupStanding Standing, bool Newly)> LookAsync(
-        AgentIdentity identity, string registry, string folder, CancellationToken cancellationToken)
+    public Task<(SetupStanding Standing, bool Newly)> LookAsync(
+        AgentIdentity identity, string registry, string folder, CancellationToken cancellationToken) =>
+        LookAsync(identity, registry, folder, starts: true, cancellationToken);
+
+    private async Task<(SetupStanding Standing, bool Newly)> LookAsync(
+        AgentIdentity identity, string registry, string folder, bool starts, CancellationToken cancellationToken)
     {
+        // Let go before this reading is numbered, so nothing numbered after it says the folder is there because it was before.
+        lock (_lock)
+        {
+            _ = _found.Remove(identity);
+        }
+
         var sequence = BackgroundSnapshot.NextSequence();
         var reading = await ReadAsync(identity, registry, folder).ConfigureAwait(false);
 
@@ -81,16 +100,89 @@ internal sealed class SetupWatch(
 
             if (problem is null)
             {
-                _ = _held.Remove(identity);
+                // Only a start tells that all is right. Anything else leaves what a start holds meanwhile to the loop, which tells it:
+                // let go without a word, it would stand at the broker, and what waits for the agent with it.
+                if (starts)
+                {
+                    _ = _held.Remove(identity);
+                }
 
-                return (new SetupStanding(null, sequence, Starting: true), false);
+                return (new SetupStanding(null, sequence, Starting: true) { Folder = folder }, false);
             }
 
-            var newly = !_held.TryGetValue(identity, out var was) || was.Problem.Kind != problem.Kind;
+            // The same reason at another path is new too: enrolled in a second folder that went missing, it would be told as the first.
+            var newly = !_held.TryGetValue(identity, out var was)
+                || was.Problem.Kind != problem.Kind
+                || !string.Equals(was.Problem.Path, problem.Path, StringComparison.Ordinal);
             _held[identity] = new Held(registry, folder, problem, sequence);
             Run();
 
-            return (new SetupStanding(problem, sequence, Starting: false), newly);
+            return (new SetupStanding(problem, sequence, Starting: false) { Folder = folder }, newly);
+        }
+    }
+
+    /// <summary>Looks whether a checkout's folder is there, when it is time to, and holds the agent when it is not.</summary>
+    /// <param name="identity">The checkout.</param>
+    /// <param name="registry">Where this machine's Agents registry is.</param>
+    /// <param name="folder">Its folder, as the registry last gave it.</param>
+    /// <param name="cancellationToken">Cancels the wait before a second read.</param>
+    /// <returns>What to tell, or null when the folder is there, could not be looked at, or was looked for a moment ago.</returns>
+    /// <remarks>
+    /// Only whether it is there: the rest of a setup is read before a start, which is when it matters. Nothing is kept open after the
+    /// look, so it never keeps the person from moving the folder.
+    /// </remarks>
+    public async Task<SetupStanding?> LookForAsync(
+        AgentIdentity identity, string registry, string folder, CancellationToken cancellationToken)
+    {
+        lock (_lock)
+        {
+            var now = clock.GetUtcNow();
+
+            if (_held.ContainsKey(identity)
+                || (_lookedFor.TryGetValue(identity, out var last) && (now - last).Duration() < LookForFolderEvery))
+            {
+                return null;
+            }
+
+            _lookedFor[identity] = now;
+        }
+
+        var found = await BoundedAsync(
+            folder,
+            isHeld => isHeld(folder) ? LocalOpenStatus.Busy : LocalOpen.Folder(folder),
+            static _ => LocalOpenStatus.Busy).ConfigureAwait(false);
+
+        if (found == LocalOpenStatus.Opened)
+        {
+            lock (_lock)
+            {
+                if (!_held.ContainsKey(identity))
+                {
+                    _found[identity] = folder;
+                }
+            }
+        }
+
+        if (found != LocalOpenStatus.Missing)
+        {
+            return null;
+        }
+
+        // Read again, and once more a moment later, before anything is said: a checkout being replaced is missing for an instant.
+        var (standing, newly) = await LookAsync(identity, registry, folder, starts: false, cancellationToken).ConfigureAwait(false);
+
+        return newly ? standing : null;
+    }
+
+    /// <summary>Whether a checkout's folder was there when it was last looked for, so a broker forgets that it was missing before this node ran.</summary>
+    /// <param name="identity">The checkout.</param>
+    /// <param name="folder">Its folder in the registry now.</param>
+    /// <returns>True when it was; false when it was not, or has not been looked for yet.</returns>
+    public bool Found(AgentIdentity identity, string folder)
+    {
+        lock (_lock)
+        {
+            return _found.TryGetValue(identity, out var at) && string.Equals(at, folder, StringComparison.Ordinal);
         }
     }
 
@@ -101,7 +193,9 @@ internal sealed class SetupWatch(
     {
         lock (_lock)
         {
-            return _held.TryGetValue(identity, out var held) ? new SetupStanding(held.Problem, held.Sequence, Starting: false) : null;
+            return _held.TryGetValue(identity, out var held)
+                ? new SetupStanding(held.Problem, held.Sequence, Starting: false) { Folder = held.Folder }
+                : null;
         }
     }
 
@@ -162,7 +256,7 @@ internal sealed class SetupWatch(
             }
         }
 
-        await tell(identity, new SetupStanding(problem, sequence, Starting: false)).ConfigureAwait(false);
+        await tell(identity, new SetupStanding(problem, sequence, Starting: false) { Folder = was.Folder }).ConfigureAwait(false);
     }
 
     /// <summary>Reads the registry, for no longer than <see cref="Patience"/>.</summary>
@@ -282,9 +376,15 @@ internal sealed class SetupWatch(
             return HeldOpen(file) with { InNoProject = inNoProject };
         }
 
-        if (LocalOpen.Folder(folder) != LocalOpenStatus.Opened)
+        var opened = LocalOpen.Folder(folder);
+
+        if (opened != LocalOpenStatus.Opened)
         {
-            return new(SetupProblem.Create(SetupProblemKind.FolderMissing, folder), inNoProject);
+            // Only one that is not there may be said to have moved.
+            return new(
+                SetupProblem.Create(
+                    opened == LocalOpenStatus.Missing ? SetupProblemKind.FolderMissing : SetupProblemKind.FolderUnreadable, folder),
+                inNoProject);
         }
 
         var setup = CheckoutSetup.Read(folder, registry);

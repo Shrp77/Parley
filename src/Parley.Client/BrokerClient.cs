@@ -73,8 +73,31 @@ public sealed class BrokerClient(Wire.Operators.OperatorsClient operators) : IPa
             AgentIdentity.TryRead(row.Identity, out var identity) ? identity : default,
             row.Unsupervised,
             Read(row.FrozenUtc),
-            row.KeepFrozen))];
+            row.KeepFrozen,
+            Move(row.Move))
+        {
+            NotStartedHere = row.NotStartedHere,
+        })];
     }
+
+    /// <summary>Reads a move off a registry row.</summary>
+    /// <param name="move">The wire value.</param>
+    /// <returns>The move, or null when none stands. A step this build does not know is read as waiting, never as safe.</returns>
+    private static AgentMove? Move(Wire.AgentMove? move) => move is null || Read(move.StartedUtc) is not { } started ? null : new(
+        started,
+        SetupProblem.Create(SetupProblemKind.FolderMissing, move.From).Path,
+        move.Step switch
+        {
+            Wire.MoveStep.OpenOutside => MoveStep.OpenOutside,
+            Wire.MoveStep.LeftRunning => MoveStep.LeftRunning,
+            Wire.MoveStep.NoNode => MoveStep.NoNode,
+            Wire.MoveStep.Safe => MoveStep.Safe,
+            _ => MoveStep.Stopping,
+        },
+        Read(move.StoppedUtc))
+    {
+        StaysFrozen = move.StaysFrozen,
+    };
 
     /// <summary>Reads how an accepted line was arrived at, off a registry row.</summary>
     /// <param name="source">The wire value.</param>
@@ -218,6 +241,24 @@ public sealed class BrokerClient(Wire.Operators.OperatorsClient operators) : IPa
             "no_node" => FreezeProcess.NoNode,
             _ => FreezeProcess.NotRunning
         });
+    }
+
+    /// <inheritdoc/>
+    public async Task<bool> StartMoveAsync(AgentName agent, CancellationToken cancellationToken = default)
+    {
+        var reply = await _operators.StartMoveAsync(
+            new Wire.AgentRequest { Agent = agent.Value }, cancellationToken: cancellationToken);
+
+        return reply.Changed;
+    }
+
+    /// <inheritdoc/>
+    public async Task<bool> CancelMoveAsync(AgentName agent, CancellationToken cancellationToken = default)
+    {
+        var reply = await _operators.CancelMoveAsync(
+            new Wire.AgentRequest { Agent = agent.Value }, cancellationToken: cancellationToken);
+
+        return reply.Changed;
     }
 
     /// <inheritdoc/>
@@ -949,6 +990,7 @@ public sealed class BrokerClient(Wire.Operators.OperatorsClient operators) : IPa
             Wire.SetupProblemKind.OtherFolder => SetupProblemKind.OtherFolder,
             Wire.SetupProblemKind.FolderMissing => SetupProblemKind.FolderMissing,
             Wire.SetupProblemKind.FileHeld => SetupProblemKind.FileHeld,
+            Wire.SetupProblemKind.FolderUnreadable => SetupProblemKind.FolderUnreadable,
             _ => null,
         };
 

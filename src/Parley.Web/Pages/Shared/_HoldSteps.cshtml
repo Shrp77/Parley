@@ -8,6 +8,50 @@
     var standing = Model.Standing(zone);
 }
 <p><partial name="_HoldText" model="HoldText.Split(Model.Why, Model.Paths)" /></p>
+@if (Model.Question(zone) is { } question)
+{
+    @* Parley can't tell where a missing folder went, so it asks: the likeliest answer first, in its own card (feature 067). *@
+    <div class="runner-waiting">
+        <p><strong>@question.Waiting</strong> @question.Kept</p>
+        @foreach (var found in question.FirstMissing)
+        {
+            <p>@found</p>
+        }
+    </div>
+    var likeliest = question.Answers[0];
+    <section class="where-main">
+        <h3>@likeliest.Title</h3>
+        <p><partial name="_Stressed" model="(likeliest.Text, likeliest.Strong)" /></p>
+        @if (likeliest.Command is { } inTheFolder)
+        {
+            <partial name="_HoldCommand" model="inTheFolder" />
+        }
+        <p>@likeliest.After</p>
+    </section>
+    <dl class="where-other">
+        @foreach (var answer in question.Answers.Skip(1))
+        {
+            <div>
+                <dt>@answer.Title</dt>
+                <dd>@answer.Text
+                    @if (answer.Retires)
+                    {
+                        <span class="where-acts">
+                            @foreach (var held in Model.Agents)
+                            {
+                                @foreach (var at in held.Projects)
+                                {
+                                    <a class="button quiet" href="/Projects/Act?project=@Uri.EscapeDataString(at.Project)&amp;action=retire&amp;subject=@Uri.EscapeDataString(at.Name)">Retire @(Model.Agents.Count > 1 ? held.Role + " " : "")in @at.Project</a>
+                                }
+                            }
+                        </span>
+                    }
+                </dd>
+            </div>
+        }
+    </dl>
+    return;
+}
 <div class="runner-waiting">
     <p class="runner-waiting-head">Waiting</p>
     <ul>

@@ -37,8 +37,8 @@ reports the identity when it attaches, so an agent can be renamed and keep every
 to: `parley enroll --rename <folder> --name <role>` changes the name in this machine's registry, and
 each project sees the new name the next time the agent starts. A repository that was moved keeps its
 agent the same way: run `parley enroll .` in its new folder, and each project records that folder the
-next time the agent attaches. Every step is in [Running a deployment](operating.md), under "If you moved
-the repository". The identity is a label and not a credential. It is how Parley knows an agent again when its name or its folder has changed, and it proves nothing about who is attaching.
+next time the agent attaches. Every step is in [Running a deployment](operating.md), under "Moving
+a repository". The identity is a label and not a credential. It is how Parley knows an agent again when its name or its folder has changed, and it proves nothing about who is attaching.
 
 ## Upgrading from an older build
 

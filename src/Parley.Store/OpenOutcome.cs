@@ -30,7 +30,7 @@ public enum RequestRejection
     /// </remarks>
     ReceiverNotRegistered,
 
-    /// <summary>The receiver is retired, by a person or because its workspace was found gone, so the work has to go to whoever owns it now (§14).</summary>
+    /// <summary>A person retired the receiver, so the work has to go to whoever owns it now (§14).</summary>
     ReceiverRetired,
 
     /// <summary>The sender is retired, and may not open new work.</summary>

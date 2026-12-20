@@ -9,7 +9,7 @@ namespace Parley.Client.Views;
 /// <param name="Running">Whether the broker holds an open connection for it right now.</param>
 /// <param name="EverRun">Whether anything has ever registered under this name.</param>
 /// <param name="StartableHere">Whether this project's catalogue permits starting it.</param>
-/// <param name="Retired">Whether it is retired, by a person or because its workspace was found gone.</param>
+/// <param name="Retired">Whether a person retired it.</param>
 /// <param name="Tier">Its tier, or a mark when only the catalogue knows it.</param>
 /// <param name="Owns">What it says it is for, or that it has said nothing.</param>
 /// <param name="Workspace">Where it runs, as the registry or the catalogue records it.</param>
@@ -72,7 +72,7 @@ public static class Standing
     /// <summary>Running as a process a node that is gone started, so Parley cannot give it turns or stop it (SPEC.md §11.1).</summary>
     public const string Left = "left running by a node that is gone, so Parley cannot give it turns";
 
-    /// <summary>It is retired, by a person or because its workspace was found gone.</summary>
+    /// <summary>A person retired it.</summary>
     public const string Retired = "retired";
 
     /// <summary>
@@ -96,11 +96,14 @@ public static class Standing
     /// <summary>A person has frozen it and a session opened outside Parley is still attached, which Parley cannot end (§11.7).</summary>
     public const string FrozenOutside = "frozen by you; open outside Parley, so Parley cannot end it";
 
-    /// <summary>Whether a standing phrase says the agent is frozen, in any of its ways.</summary>
+    /// <summary>A person is moving its repository, so it is frozen until that is over (SPEC.md §14).</summary>
+    public const string Moving = Moves.State;
+
+    /// <summary>Whether a standing phrase says the agent is frozen, in any of its ways. One being moved is: the move is a freeze.</summary>
     /// <param name="standing">The phrase.</param>
     /// <returns><see langword="true"/> for a frozen agent.</returns>
     public static bool IsFrozen(string standing) =>
-        standing is Frozen or FrozenKept or Freezing or FrozenLeft or FrozenOutside;
+        standing is Frozen or FrozenKept or Freezing or FrozenLeft or FrozenOutside or Moving;
 
     /// <summary>A turn is running for it now (SPEC.md §11.6).</summary>
     public const string Working = "working";
@@ -199,6 +202,8 @@ public static class Standing
             // The person reads here or away and nothing else: whether anybody is there is the one fact a
             // peer asking them needs.
             var standing = seat ? (agent.Presence == AgentPresence.Here ? Here : Away)
+                    : agent.Move is not null && !retired ? Moving
+
                     // A freeze outranks what the turns say, but not what holds the process: "stopping once its turn ends"
                     // is true only of a process a node holds (review, lens 3 run B on d99806d9).
                     : agent.Frozen && !retired

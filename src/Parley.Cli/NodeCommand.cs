@@ -253,11 +253,28 @@ public static class NodeCommand
                 using var watching = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
                 using var rejoining = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
 
+                // Where this project's agents are and which run, told again only when that changes (SPEC.md §14).
+                var places = new PlacesTold(new TurnReporter(nodes, request.Machine, output), project);
+
+                // **Read for each telling, never the registry this loop joined with**: that one is kept until the names change, so
+                // after an earlier move it still has the folder the agent was in then, which would end a move that stands. For a bounded
+                // time, as at a start (SPEC.md §11.6): this loop waits for it, and every agent's starts and stops wait for this loop.
+                async Task<NodeCatalogue?> ReadNowAsync() =>
+                    await SetupsOf(residents).RegistryAsync(catalogueFile).ConfigureAwait(false) is not { } read ? null
+                    : onlyAt is not null && project is not null ? read.OnlyAt(project, onlyAt, ownAddress)
+                    : read;
+
                 var watcher = WatchAsync(
                     catalogueFile, project, announceable.Names, output, rejoining, watching.Token, onlyAt, ownAddress,
-                    now => ReplaceMovedAsync(
-                        now, project, residents, output, cancellationToken,
-                        new TurnReporter(nodes, request.Machine, output), catalogueFile));
+                    (now, staying) => Task.WhenAll(
+                        ReplaceMovedAsync(
+                            now, project, residents, output, cancellationToken,
+                            new TurnReporter(nodes, request.Machine, output), catalogueFile),
+
+                        // Told on the next join when this one is about to end: a place can end a move, and the start asked for then would
+                        // go down with this stream, which nothing asks again.
+                        staying ? TellPlacesAsync(places, now, residents, string.Empty, watching.Token) : Task.CompletedTask,
+                        LookForFoldersAsync(now, project, residents, output, catalogueFile, watching.Token)));
                 var refused = false;
                 var lost = false;
 
@@ -316,6 +333,14 @@ public static class NodeCommand
                                     .ConfigureAwait(false);
 
                                 await AnnounceSetupsAsync(residents, named, request.Machine, joined)
+                                    .ConfigureAwait(false);
+                                places.Joined = true;
+                                await TellPlacesAsync(places, await ReadNowAsync().ConfigureAwait(false), residents, string.Empty, cancellationToken)
+                                    .ConfigureAwait(false);
+                                break;
+
+                            case Wire.NodeCommand.CommandOneofCase.Places:
+                                await TellPlacesAsync(places, await ReadNowAsync().ConfigureAwait(false), residents, command.Places.Token, cancellationToken)
                                     .ConfigureAwait(false);
                                 break;
 
@@ -481,7 +506,7 @@ public static class NodeCommand
     /// <param name="cancellationToken">Stops the watch.</param>
     /// <param name="onlyAt">The address a project was joined at by a person, whose view of the registry is kept, or null.</param>
     /// <param name="ownAddress">Where this machine's own description of the project says its broker is, or null.</param>
-    /// <param name="looked">What else is done with the registry each time it is read, or null.</param>
+    /// <param name="looked">What else is done with the registry each time it is read, told whether this join goes on with it, or null.</param>
     /// <returns>The catalogue to rejoin with, or null when nothing asked for one.</returns>
     /// <remarks>
     /// <para>
@@ -506,7 +531,7 @@ public static class NodeCommand
         CancellationToken cancellationToken,
         string? onlyAt = null,
         string? ownAddress = null,
-        Func<NodeCatalogue, Task>? looked = null)
+        Func<NodeCatalogue, bool, Task>? looked = null)
     {
         var complained = false;
 
@@ -542,18 +567,20 @@ public static class NodeCommand
                 next = next.OnlyAt(project, onlyAt, ownAddress);
             }
 
-            if (looked is not null)
-            {
-                // Observed and not awaited: a rejoin never waits for it.
-                _ = Observed(looked(next));
-            }
-
             // **Compared on what would be announced, not on what the file holds.** The catalogue is keyed
             // by identity and the names come from the repositories, so an entry repointed at a different
             // checkout changes nothing here and a repository renaming itself changes everything — which is
             // the comparison that actually decides whether the broker's picture is stale.
-            if (next.Announceable(project).Names.Order(StringComparer.Ordinal)
-                .SequenceEqual(announced.Order(StringComparer.Ordinal), StringComparer.Ordinal))
+            var staying = next.Announceable(project).Names.Order(StringComparer.Ordinal)
+                .SequenceEqual(announced.Order(StringComparer.Ordinal), StringComparer.Ordinal);
+
+            if (looked is not null)
+            {
+                // Observed and not awaited: a rejoin never waits for it.
+                _ = Observed(looked(next, staying));
+            }
+
+            if (staying)
             {
                 continue;
             }
@@ -827,8 +854,7 @@ public static class NodeCommand
             var wrong = existing is { IsAlive: true } && (existing.IsStopping || (!moved && hasTools))
                 ? null
                 : await WrongAsync(
-                    identity, asker, residents, mayRetire: existing?.IsAlive != true,
-                    goesOn: moved && hasTools).ConfigureAwait(false);
+                    identity, asker, residents, goesOn: moved && hasTools).ConfigureAwait(false);
 
             // Its new folder is not set up right, so it is not replaced yet and works on where it is: this is a turn for it, as
             // before the move. Dropped, it waited with nothing said, since a running agent shows no such reason.
@@ -839,7 +865,7 @@ public static class NodeCommand
                 (moved, wrong) = (false, null);
             }
 
-            if (wrong is { Kind: not SetupProblemKind.FolderMissing } || (wrong is not null && existing?.IsAlive == true))
+            if (wrong is not null)
             {
                 // It ended while the folder was read, and was to go on until then, so no broker was told (WrongAsync).
                 if (moved && hasTools)
@@ -974,19 +1000,14 @@ public static class NodeCommand
                 return;
             }
 
-            // **A workspace that is gone retires its agent, only where that can be told from a disk absent or replaced**
-            // (SPEC.md §14; WorkspaceGoneAsync): a deleted repository is worth a judgement, a drive briefly unmounted or swapped
-            // is not, and one unavailable volume must not retire every agent on it at once. The node looks because the broker
-            // never reads this disk.
+            // Held and said above where a registry is read, and here for a node that reads none. Never retired for it: only a person
+            // can tell a folder that moved, or a drive that is off, from a repository that is finished with (SPEC.md §14).
             if (catalogue.WorkspaceFor(identity) is { } catalogued
                 && !string.IsNullOrWhiteSpace(catalogued)
                 && !Directory.Exists(catalogued))
             {
-                // Told after, so an agent retired for it is not also said to need setting up.
-                if (!await WorkspaceGoneAsync(agent, catalogued, output, reporter).ConfigureAwait(false) && wrong is not null)
-                {
-                    await TellSetupAsync(residents, identity, asker, SetupsOf(residents).Standing(identity)).ConfigureAwait(false);
-                }
+                await output.WriteLineAsync($"  {agent.Value}: not started — its workspace {Inert.Line(catalogued)} is not there.")
+                    .ConfigureAwait(false);
 
                 return;
             }
@@ -994,18 +1015,13 @@ public static class NodeCommand
             // **Never started in a folder that leads off this machine.** The agent can make its own folder a link to a share
             // after it was enrolled, and starting a process there makes Windows offer the person's sign-in to that host
             // (review, lens 2 round 15). Asked by opening each part as itself (LocalOpen), so a link is not followed to
-            // judge it either. Said and not retired: the folder is not gone, it is somewhere this node will not go.
+            // judge it either.
             if (catalogue.WorkspaceFor(identity) is { Length: > 0 } elsewhere
                 && LocalOpen.Folder(elsewhere) != LocalOpenStatus.Opened)
             {
                 await output.WriteLineAsync(
                     $"  {agent.Value}: not started — its workspace {Inert.Line(elsewhere)} leads to another machine or could not be checked.")
                     .ConfigureAwait(false);
-
-                if (wrong is not null)
-                {
-                    await TellSetupAsync(residents, identity, asker, SetupsOf(residents).Standing(identity)).ConfigureAwait(false);
-                }
 
                 return;
             }
@@ -1054,308 +1070,6 @@ public static class NodeCommand
         {
             _ = Residency.Release();
         }
-    }
-
-    /// <summary>Says an agent's workspace is missing, and asks the broker to retire it when it is on the disk holding the person's home folder, with the folder above it still there, in use, no mount folder and reached through no link.</summary>
-    /// <param name="agent">The agent.</param>
-    /// <param name="workspace">Its catalogued workspace, which does not exist.</param>
-    /// <param name="output">Where to report.</param>
-    /// <param name="reporter">The broker's ear, or null when there is none.</param>
-    /// <returns>Whether the broker was asked to retire it; false when nothing was concluded.</returns>
-    private static async Task<bool> WorkspaceGoneAsync(AgentName agent, string workspace, TextWriter output, TurnReporter? reporter)
-    {
-        string full;
-
-        try
-        {
-            full = Path.TrimEndingDirectorySeparator(OffMachineLinks.FullPath(workspace));
-        }
-        catch (Exception unreadable) when (unreadable is ArgumentException or NotSupportedException or PathTooLongException)
-        {
-            await output.WriteLineAsync(
-                $"  {agent.Value}: not started — its workspace '{Inert.Line(workspace)}' is not a path this machine can read, so "
-                + "nothing is concluded.").ConfigureAwait(false);
-
-            return false;
-        }
-
-        var parent = Path.GetDirectoryName(full);
-
-        if (parent is null || !Directory.Exists(parent))
-        {
-            await output.WriteLineAsync(
-                $"  {agent.Value}: not started — its workspace {Inert.Line(workspace)} and the folder above it are both missing, "
-                + "so nothing is concluded (a drive may be unmounted); it is tried again when next asked for.")
-                .ConfigureAwait(false);
-
-            return false;
-        }
-
-        if (ThroughALink(full))
-        {
-            await output.WriteLineAsync(
-                $"  {agent.Value}: not started — its workspace {Inert.Line(workspace)} is missing, and its path runs through a link, "
-                + "whose far side may be a drive not mounted, so nothing is concluded; it is tried again when next asked for.")
-                .ConfigureAwait(false);
-
-            return false;
-        }
-
-        // **Only on the disk that holds the person's home folder, and never at the root of a volume** (the owner's calls,
-        // 2026-10-30). Elsewhere another disk can answer at the same path — a swapped removable drive, a disk with the same
-        // label, a backup laid out the same way — and a folder that is there and in use says nothing about whether it is
-        // the same disk (lens 1 run 89). The home disk cannot be swapped while the node runs, but its mount folders can
-        // hold whichever disk is plugged in (lens 1 run 88). A repository missing from anywhere else is left for a person.
-        if (!MayRetireUnder(parent))
-        {
-            await output.WriteLineAsync(
-                $"  {agent.Value}: not started — its workspace {Inert.Line(workspace)} is missing where a disk that is absent or replaced "
-                + "cannot be told from a deletion (a disk other than your home folder's, a drive's root, a folder removable "
-                + "disks are mounted in, a mount table that cannot be read, or no home folder), so nothing is concluded; it is "
-                + "tried again when next asked for.")
-                .ConfigureAwait(false);
-
-            return false;
-        }
-
-        // **The folder above must be one somebody is using, not one a volume left behind.** An unmounted Linux volume leaves
-        // its mount folder in place and empty, and a mount point is no link, so an empty parent concludes nothing (lens 1
-        // run 87); a repository that was the only thing in its folder is then left for a person to retire.
-        if (HoldsNothing(parent))
-        {
-            await output.WriteLineAsync(
-                $"  {agent.Value}: not started — its workspace {Inert.Line(workspace)} is missing and the folder above it holds "
-                + "nothing else, as a volume not mounted leaves it, so nothing is concluded; it is tried again when next "
-                + "asked for.")
-                .ConfigureAwait(false);
-
-            return false;
-        }
-
-        // Looked at once more: a volume that came back while the checks ran shows its workspace again (lens 1 run 88).
-        if (Directory.Exists(full))
-        {
-            await output.WriteLineAsync(
-                $"  {agent.Value}: not started — its workspace {Inert.Line(workspace)} came back while it was being looked at; it is "
-                + "started when next asked for.").ConfigureAwait(false);
-
-            return false;
-        }
-
-        var retired = reporter is null ? null : await reporter.WorkspaceGoneAsync(agent).ConfigureAwait(false);
-
-        await output.WriteLineAsync(
-            retired == true
-                ? $"  {agent.Value}: not started — its workspace {Inert.Line(workspace)} is gone, so the broker retired it. Reinstate "
-                  + "it in the terminal once the repository is back."
-                : $"  {agent.Value}: not started — its workspace {Inert.Line(workspace)} is gone.")
-            .ConfigureAwait(false);
-
-        return retired == true;
-    }
-
-    /// <summary>Whether a missing workspace directly in this folder may retire its agent, as far as disks go.</summary>
-    /// <param name="folder">The folder above the workspace, which exists.</param>
-    /// <returns>True only on the home volume, and not at a volume's root or in a folder removable disks are mounted in.</returns>
-    internal static bool MayRetireUnder(string folder) => OnTheHomeVolume(folder) && !AtAVolumeRoot(folder);
-
-    /// <summary>Whether a folder that is there is on the volume holding the person's home folder.</summary>
-    /// <param name="folder">A full path to a folder that exists.</param>
-    /// <returns>True when it is; false when it is not, or when that cannot be told.</returns>
-    /// <remarks>
-    /// Windows compares drive roots with the profile's. Linux finds each path's mount point in the process's mount table, so
-    /// a disk mounted anywhere is told from the one under the home folder. macOS asks the mounted volumes for their roots
-    /// (<see cref="OnTheSameMacVolume"/>). A process with no home folder concludes nothing.
-    /// </remarks>
-    internal static bool OnTheHomeVolume(string folder)
-    {
-        var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-
-        if (string.IsNullOrEmpty(home))
-        {
-            return false;
-        }
-
-        if (OperatingSystem.IsWindows())
-        {
-            return string.Equals(
-                Path.GetPathRoot(OffMachineLinks.FullPath(folder)),
-                Path.GetPathRoot(OffMachineLinks.FullPath(home)),
-                StringComparison.OrdinalIgnoreCase);
-        }
-
-        if (OperatingSystem.IsMacOS())
-        {
-            string[] roots;
-
-            try
-            {
-                roots = [.. DriveInfo.GetDrives().Select(drive => drive.RootDirectory.FullName)];
-            }
-            catch (Exception unreadable) when (unreadable is IOException or UnauthorizedAccessException)
-            {
-                return false;
-            }
-
-            return OnTheSameMacVolume(folder, home, roots);
-        }
-
-        string[] mounts;
-
-        try
-        {
-            mounts = File.ReadAllLines("/proc/self/mountinfo");
-        }
-        catch (Exception unreadable) when (unreadable is IOException or UnauthorizedAccessException)
-        {
-            return false;
-        }
-
-        return MountPointOf(folder, mounts) is { } here
-               && string.Equals(here, MountPointOf(home, mounts), StringComparison.Ordinal);
-    }
-
-    /// <summary>The mount point a path lies under, from the lines of a Linux mount table.</summary>
-    /// <param name="path">A full path.</param>
-    /// <param name="mountInfo">The lines of <c>/proc/self/mountinfo</c>.</param>
-    /// <returns>The longest mount point the path lies under, or null when none is listed.</returns>
-    /// <remarks>The fifth field is the mount point, with a space, tab, newline or backslash written as an octal escape.</remarks>
-    internal static string? MountPointOf(string path, IEnumerable<string> mountInfo) =>
-        LongestUnder(
-            path,
-            mountInfo.Select(line => line.Split(' ')).Where(fields => fields.Length >= 5).Select(fields => Unescape(fields[4])),
-            StringComparison.Ordinal);
-
-    /// <summary>The macOS rule: whether a folder is on the same mounted volume as the home folder.</summary>
-    /// <param name="folder">A full path.</param>
-    /// <param name="home">The home folder.</param>
-    /// <param name="roots">The roots of the mounted volumes.</param>
-    /// <returns>True when neither is in /Volumes and both lie under the same longest root.</returns>
-    /// <remarks>
-    /// Disks ignore case unless formatted otherwise, so /volumes is /Volumes; and a disk can be mounted at any folder, so the
-    /// mounted volumes are asked for their roots rather than /Volumes taken as the only place (lens 2 run 92). Its own
-    /// function, with its inputs passed in, so it runs as a unit test on every platform: CI runs only unit tests on macOS
-    /// (lens 3 run 102).
-    /// </remarks>
-    internal static bool OnTheSameMacVolume(string folder, string home, IEnumerable<string> roots)
-    {
-        if (IsUnder(folder, "/Volumes", StringComparison.OrdinalIgnoreCase)
-            || IsUnder(home, "/Volumes", StringComparison.OrdinalIgnoreCase))
-        {
-            return false;
-        }
-
-        var listed = roots as IReadOnlyCollection<string> ?? [.. roots];
-
-        return LongestUnder(folder, listed, StringComparison.OrdinalIgnoreCase) is { } mounted
-               && string.Equals(
-                   mounted, LongestUnder(home, listed, StringComparison.OrdinalIgnoreCase), StringComparison.OrdinalIgnoreCase);
-    }
-
-    /// <summary>The longest of some mount points that a path lies under.</summary>
-    /// <param name="path">A full path.</param>
-    /// <param name="points">Mount points.</param>
-    /// <param name="comparison">How names compare: ignoring case where the disks do.</param>
-    /// <returns>The longest point the path lies under, or null when none.</returns>
-    internal static string? LongestUnder(string path, IEnumerable<string> points, StringComparison comparison)
-    {
-        string? best = null;
-
-        foreach (var point in points)
-        {
-            if (IsUnder(path, point, comparison) && (best is null || point.Length > best.Length))
-            {
-                best = point;
-            }
-        }
-
-        return best;
-    }
-
-    private static bool IsUnder(string path, string point, StringComparison comparison = StringComparison.Ordinal) =>
-        point == "/"
-        || string.Equals(path, point.TrimEnd('/'), comparison)
-        || path.StartsWith(point.TrimEnd('/') + "/", comparison);
-
-    private static string Unescape(string field) =>
-        System.Text.RegularExpressions.Regex.Replace(
-            field,
-            @"\\([0-7]{3})",
-            match => ((char)Convert.ToInt32(match.Groups[1].Value, 8)).ToString(),
-            System.Text.RegularExpressions.RegexOptions.None,
-            TimeSpan.FromSeconds(1));
-
-    /// <summary>Whether a folder is a drive's root, or a folder removable volumes are mounted directly in.</summary>
-    /// <param name="folder">The folder above a workspace, as a full path.</param>
-    /// <returns>True when a workspace directly in it may be a volume's root, or sit on a volume another disk can replace.</returns>
-    /// <remarks>
-    /// A drive's root (<c>E:\</c>, <c>/</c>, a share's root); <c>/Volumes</c> on macOS; <c>/mnt</c>, <c>/media</c>, and a
-    /// user's folder in <c>/media</c> or <c>/run/media</c>, where a desktop mounts each removable disk under its label.
-    /// </remarks>
-    internal static bool AtAVolumeRoot(string folder)
-    {
-        var trimmed = Path.TrimEndingDirectorySeparator(folder);
-
-        if (string.Equals(trimmed, Path.TrimEndingDirectorySeparator(Path.GetPathRoot(folder) ?? string.Empty), StringComparison.OrdinalIgnoreCase))
-        {
-            return true;
-        }
-
-        var unix = trimmed.Replace(Path.DirectorySeparatorChar, '/');
-        var above = unix.LastIndexOf('/') is var cut and > 0 ? unix[..cut] : null;
-
-        // Ignoring case: a macOS disk does, and on Linux a folder these names only fail safe.
-        return new[] { "/Volumes", "/mnt", "/media", "/run/media" }.Contains(unix, StringComparer.OrdinalIgnoreCase)
-               || new[] { "/media", "/run/media" }.Contains(above, StringComparer.OrdinalIgnoreCase);
-    }
-
-    /// <summary>Whether a folder holds nothing, or cannot be listed.</summary>
-    /// <param name="folder">The folder.</param>
-    /// <returns>True when it is empty or unreadable; either way it is no evidence a repository was deleted from it.</returns>
-    private static bool HoldsNothing(string folder)
-    {
-        try
-        {
-            return !Directory.EnumerateFileSystemEntries(folder).Any();
-        }
-        catch (Exception unreadable) when (unreadable is IOException or UnauthorizedAccessException)
-        {
-            return true;
-        }
-    }
-
-    /// <summary>Whether any part of a path that is there, from its root down, is a link: a junction or a symbolic link.</summary>
-    /// <param name="path">A full path.</param>
-    /// <returns>True when a link is on the way, including the path itself as a link whose target is gone.</returns>
-    /// <remarks>
-    /// <b>A link outlives what it leads to.</b> A folder above the workspace that is a junction to a second disk still exists
-    /// when that disk is gone, so the parent check alone would retire every agent on the disk at once (found by review,
-    /// lens 2 run 89), and a workspace that is itself a link to an unmounted drive reads as missing beside a parent that is
-    /// there. Either way the path says nothing about whether the repository was deleted, so nothing is concluded from it.
-    /// </remarks>
-    private static bool ThroughALink(string path)
-    {
-        var root = Path.GetPathRoot(path) ?? string.Empty;
-        var at = root;
-
-        foreach (var part in path[root.Length..].Split(
-                     [Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar], StringSplitOptions.RemoveEmptyEntries))
-        {
-            at = Path.Combine(at, part);
-            var entry = new DirectoryInfo(at);
-
-            if (entry.LinkTarget is not null)
-            {
-                return true;
-            }
-
-            if (!entry.Exists)
-            {
-                return false;
-            }
-        }
-
-        return false;
     }
 
     /// <summary>Serialises every change to who lives in the resident table.</summary>
@@ -1472,6 +1186,152 @@ public static class NodeCommand
         DispatchTurn(resident, identity, residents, asker);
     }
 
+    /// <summary>What one join has told its broker of where its agents are.</summary>
+    /// <param name="Reporter">What tells it.</param>
+    /// <param name="Project">The project.</param>
+    private sealed class PlacesTold(TurnReporter Reporter, string? Project)
+    {
+        public TurnReporter Reporter { get; } = Reporter;
+
+        public string? Project { get; } = Project;
+
+        /// <summary>One report at a time, so an earlier one never lands after a later one.</summary>
+        public SemaphoreSlim Gate { get; } = new(1, 1);
+
+        /// <summary>The registry as last read since the join, or null when it could not be read yet.</summary>
+        public NodeCatalogue? Catalogue { get; set; }
+
+        /// <summary>The tokens of the questions not answered yet: one for each agent being moved may wait at once.</summary>
+        public List<string> Asked { get; } = [];
+
+        /// <summary>Whether the broker has taken the join: until then it ignores a report.</summary>
+        public bool Joined { get; set; }
+
+        /// <summary>What the broker has now, or null when nothing reached it.</summary>
+        public IReadOnlyList<AgentIs>? Told { get; set; }
+    }
+
+    /// <summary>Tells a project's broker where each agent it starts is and whether it runs, when that is not what it was told last.</summary>
+    /// <param name="places">The join.</param>
+    /// <param name="now">The registry, read now, or null for the one read last.</param>
+    /// <param name="residents">The agents running here.</param>
+    /// <param name="answers">The token of the broker's question, which is always answered, or empty.</param>
+    /// <param name="cancellationToken">Ends with the join.</param>
+    /// <returns>A task that completes when it has been told, or could not be; it is then told at the next look.</returns>
+    private static async Task TellPlacesAsync(
+        PlacesTold places,
+        NodeCatalogue? now,
+        ConcurrentDictionary<AgentIdentity, ResidentAgent> residents,
+        string answers,
+        CancellationToken cancellationToken)
+    {
+        await places.Gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+
+        try
+        {
+            places.Catalogue = now ?? places.Catalogue;
+
+            // Kept until it is answered: the broker says nothing is safe while it waits.
+            if (answers.Length > 0)
+            {
+                places.Asked.Add(answers);
+            }
+
+            if (!places.Joined || places.Catalogue is not { } catalogue)
+            {
+                return;
+            }
+
+            long sequence;
+            List<AgentIs> found;
+
+            // **With the table held still**: a start has looked for its process and put it in the table as one act, so what is read
+            // here is never of an agent half started (Residency).
+            await Residency.WaitAsync(cancellationToken).ConfigureAwait(false);
+
+            try
+            {
+                sequence = BackgroundSnapshot.NextSequence();
+                found = [.. catalogue.NamesIn(places.Project)
+                    .Select(named => (named.Key, named.Value, Folder: catalogue.WorkspaceFor(named.Key) ?? string.Empty))
+                    .Select(named => new AgentIs(
+                        named.Key,
+                        named.Value,
+                        named.Folder,
+                        residents.TryGetValue(named.Key, out var resident) && resident.IsAlive,
+                        SetupsOf(residents).Found(named.Key, named.Folder)))
+                    .Where(agent => agent.Folder.Length > 0)
+                    .OrderBy(agent => agent.Identity.ToString(), StringComparer.Ordinal)];
+            }
+            finally
+            {
+                _ = Residency.Release();
+            }
+
+            if (places.Asked.Count == 0 && places.Told is { } told && told.SequenceEqual(found))
+            {
+                return;
+            }
+
+            // One answer to each question, all of what was read once, and no more once one was not heard.
+            bool heard;
+
+            do
+            {
+                heard = await places.Reporter.PlacesAsync(found, sequence, places.Asked.FirstOrDefault() ?? string.Empty).ConfigureAwait(false);
+
+                if (heard && places.Asked.Count > 0)
+                {
+                    places.Asked.RemoveAt(0);
+                }
+            }
+            while (heard && places.Asked.Count > 0);
+
+            places.Told = heard ? found : null;
+        }
+        finally
+        {
+            _ = places.Gate.Release();
+        }
+    }
+
+    /// <summary>Looks for the folder of each agent that is not running, and holds and tells of one that is missing (SPEC.md §14).</summary>
+    /// <param name="catalogue">The registry, read now.</param>
+    /// <param name="project">The project whose node loop asks.</param>
+    /// <param name="residents">The agents running here, which every loop of this process shares, so each folder is looked for once for all.</param>
+    /// <param name="output">Where to report.</param>
+    /// <param name="catalogueFile">The registry's file.</param>
+    /// <param name="cancellationToken">Ends with the join.</param>
+    /// <returns>A task that completes when each has been looked for.</returns>
+    /// <remarks>A person who moved a folder may not write to its agent for weeks, and nothing else would look until then.</remarks>
+    internal static Task LookForFoldersAsync(
+        NodeCatalogue catalogue,
+        string? project,
+        ConcurrentDictionary<AgentIdentity, ResidentAgent> residents,
+        TextWriter output,
+        string catalogueFile,
+        CancellationToken cancellationToken)
+    {
+        return Task.WhenAll(catalogue.NamesIn(project).Select(LookAsync));
+
+        async Task LookAsync(KeyValuePair<AgentIdentity, string> named)
+        {
+            // One that runs is working, in a folder its system let the person move under it. It is looked for once it has ended.
+            if ((residents.TryGetValue(named.Key, out var resident) && resident.IsAlive)
+                || catalogue.WorkspaceFor(named.Key) is not { Length: > 0 } folder
+                || await SetupsOf(residents).LookForAsync(named.Key, catalogueFile, folder, cancellationToken).ConfigureAwait(false)
+                    is not { Problem: { } problem } standing)
+            {
+                return;
+            }
+
+            await output.WriteLineAsync(
+                $"  {named.Value}: {Inert.Line(SetupHolds.Reason(problem.Kind))} ({Inert.Line(problem.Path)}). It is looked for again every "
+                + $"{SetupWatch.LookEvery.TotalSeconds:0} seconds, and nothing it owes is lost.").ConfigureAwait(false);
+            await TellSetupAsync(residents, named.Key, null, standing).ConfigureAwait(false);
+        }
+    }
+
     /// <summary>Replaces each process whose repository was moved with one in the new folder, once it is idle.</summary>
     /// <param name="catalogue">The registry, read now.</param>
     /// <param name="project">The project whose node loop asks.</param>
@@ -1515,7 +1375,7 @@ public static class NodeCommand
 
             var asker = new Asker(agent, project, catalogue, output, reporter, cancellationToken, catalogueFile);
 
-            if (await WrongAsync(identity, asker, residents, mayRetire: false, goesOn: true).ConfigureAwait(false) is not null)
+            if (await WrongAsync(identity, asker, residents, goesOn: true).ConfigureAwait(false) is not null)
             {
                 continue;
             }
@@ -1896,7 +1756,7 @@ public static class NodeCommand
             && residents.TryGetValue(identity, out var working)
             && working.IsAlive
             && !EndingsAsked.TryGetValue(working, out _)
-            && await WrongAsync(identity, await asker.AfreshAsync(SetupsOf(residents)).ConfigureAwait(false), residents, mayRetire: false, running: true)
+            && await WrongAsync(identity, await asker.AfreshAsync(SetupsOf(residents)).ConfigureAwait(false), residents, running: true)
                 .ConfigureAwait(false) is { } wrong)
         {
             await output.WriteLineAsync(
@@ -2195,8 +2055,6 @@ public static class NodeCommand
     /// <param name="identity">The checkout.</param>
     /// <param name="asker">Who asked for the start.</param>
     /// <param name="residents">The agents running here.</param>
-    /// <param name="mayRetire">Whether the caller looks at a missing folder itself, and may retire the agent for it: that reason
-    /// is then left to it to tell.</param>
     /// <param name="running">Whether its process is running and stays so, where the caller says what came of the restart.</param>
     /// <param name="goesOn">Whether it was moved, and its process goes on in the old folder until this is put right.</param>
     /// <returns>Why its tools would have no name, or null when it may start.</returns>
@@ -2212,7 +2070,6 @@ public static class NodeCommand
         AgentIdentity identity,
         Asker asker,
         ConcurrentDictionary<AgentIdentity, ResidentAgent> residents,
-        bool mayRetire,
         bool running = false,
         bool goesOn = false)
     {
@@ -2222,11 +2079,6 @@ public static class NodeCommand
         }
 
         var (standing, newly) = await SetupsOf(residents).LookAsync(identity, registry, folder, asker.Token).ConfigureAwait(false);
-
-        if (standing.Problem is { Kind: SetupProblemKind.FolderMissing } && mayRetire)
-        {
-            return standing.Problem;
-        }
 
         if (newly && !running)
         {
@@ -2322,7 +2174,7 @@ public static class NodeCommand
         // As a person's restart (ReplaceWhenIdleAsync): tried again in its turn, once its setup is right.
         var afresh = await asker.AfreshAsync(SetupsOf(residents)).ConfigureAwait(false);
 
-        if (await WrongAsync(identity, afresh, residents, mayRetire: false, running: true).ConfigureAwait(false) is not null)
+        if (await WrongAsync(identity, afresh, residents, running: true).ConfigureAwait(false) is not null)
         {
             return TryOutcome.Later;
         }
@@ -2635,7 +2487,7 @@ public static class NodeCommand
             }
 
             // As at a start (feature 065): the new process would have no name, where the one that has gone had.
-            if (await WrongAsync(identity, asker with { Catalogue = catalogue }, residents, mayRetire: false).ConfigureAwait(false)
+            if (await WrongAsync(identity, asker with { Catalogue = catalogue }, residents).ConfigureAwait(false)
                 is not null)
             {
                 return;

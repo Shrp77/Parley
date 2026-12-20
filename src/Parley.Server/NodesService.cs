@@ -78,21 +78,37 @@ public sealed class NodesService : Wire.Nodes.NodesBase
     }
 
     /// <inheritdoc/>
-    /// <remarks>
-    /// Answered with whether it retired anybody rather than refused when it does not check out, as a launch report is:
-    /// the node says what it did in its own output either way (SPEC.md §14).
-    /// </remarks>
-    public override async Task<Wire.WorkspaceGoneReply> ReportWorkspaceGone(
-        Wire.WorkspaceGoneReport request, ServerCallContext context)
+    /// <remarks>Ignored rather than refused when it does not check out, as every report of a node's is.</remarks>
+    public override async Task<Wire.Empty> ReportPlaces(Wire.PlacesReport request, ServerCallContext context)
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
 
-        var retired = AgentName.TryCreate(request.Agent, out var agent)
-            && await _runtime.WorkspaceGoneAsync(Machine(request.Machine), agent, context.CancellationToken)
-                .ConfigureAwait(false);
+        var machine = Machine(request.Machine);
+        var places = new List<AgentPlace>();
 
-        return new Wire.WorkspaceGoneReply { Retired = retired };
+        foreach (var place in request.Places)
+        {
+            if (!AgentName.TryCreate(place.Agent, out var agent))
+            {
+                continue;
+            }
+
+            // Under the name held here, as a setup is: one renamed on its machine is renamed here when it next attaches.
+            // And never under a name another checkout holds: its folder would end that one's move with nothing moved.
+            var named = AgentIdentity.TryRead(place.Identity, out var checkout)
+                ? await _runtime.NameOfCheckoutAsync(checkout, machine, agent, place.Folder, request.AnyCase, context.CancellationToken).ConfigureAwait(false)
+                : agent;
+
+            if (named is { } held)
+            {
+                places.Add(new AgentPlace(held, place.Folder, place.Running, place.Found));
+            }
+        }
+
+        _ = await _runtime.PlacesReportedAsync(machine, request.Sequence, request.Answers, places, request.AnyCase).ConfigureAwait(false);
+
+        return new Wire.Empty();
     }
 
     /// <inheritdoc/>
@@ -177,10 +193,17 @@ public sealed class NodesService : Wire.Nodes.NodesBase
                 var setup = request.Setup.SetupProblem;
 
                 // Under the name held here, as a launch is: one renamed on its machine is renamed here when it next attaches,
-                // and an agent whose setup is wrong does not attach.
-                var held = AgentIdentity.TryRead(request.Setup.Identity, out var checkout)
-                    ? await _runtime.NameOfAsync(checkout, machine, agent, string.Empty, context.CancellationToken).ConfigureAwait(false) ?? agent
+                // and an agent whose setup is wrong does not attach. A setup does not say whether its machine tells case apart, so the
+                // folder is compared as the stricter of the two would.
+                var named = AgentIdentity.TryRead(request.Setup.Identity, out var checkout)
+                    ? await _runtime.NameOfCheckoutAsync(checkout, machine, agent, request.Setup.Folder, anyCase: false, context.CancellationToken)
+                        .ConfigureAwait(false)
                     : agent;
+
+                if (named is not { } held)
+                {
+                    break;
+                }
 
                 _ = await _runtime.SetupReportedAsync(
                     machine,
@@ -406,6 +429,7 @@ public sealed class JoinedNode : IAsyncDisposable
     {
         _runtime = runtime;
         Machine = machine;
+        Joined = runtime.Clock.GetTimestamp();
         Startable = startable;
         ReportsTurns = reportsTurns;
         StartableIdentities = startableIdentities ?? new HashSet<string>(StringComparer.Ordinal);
@@ -417,6 +441,9 @@ public sealed class JoinedNode : IAsyncDisposable
     /// must not read as stopped.
     /// </remarks>
     public bool ReportsTurns { get; }
+
+    /// <summary>Gets when it joined, as a timestamp of the broker's clock.</summary>
+    internal long Joined { get; }
 
     /// <summary>Gets the machine this stream belongs to.</summary>
     public string Machine { get; }
@@ -463,6 +490,12 @@ public sealed class JoinedNode : IAsyncDisposable
             Start = new Wire.StartAgent { Agent = agent.Value, Because = because, Identity = IdentityText(identity) }
         });
     }
+
+    /// <summary>Asks the node where its agents are and which run, once it has done every command sent before this.</summary>
+    /// <param name="token">What its answer gives back.</param>
+    /// <returns><see langword="true"/> if the command was queued.</returns>
+    internal bool AskPlaces(string token) =>
+        _commands.Writer.TryWrite(new Wire.NodeCommand { Places = new Wire.TellPlaces { Token = token } });
 
     /// <summary>Asks the node to give an agent it already holds a turn.</summary>
     /// <param name="agent">The agent.</param>

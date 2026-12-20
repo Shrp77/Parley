@@ -149,6 +149,17 @@ internal sealed class AgentsRegion : FrameView
     /// draws it: one line each above the rows, as the console's banner, saying the key that opens what to do.</remarks>
     internal IReadOnlyList<WorkHold> Holds { get; set; } = [];
 
+    /// <summary>Every move of a repository that stands (feature 067), in every project: the folder is the machine's.</summary>
+    /// <remarks>Set with <see cref="Holds"/>. A line above the rows says one only while the person has something to do for it; the
+    /// agent's own row always does.</remarks>
+    internal IReadOnlyList<RepositoryMove> Moves { get; set; } = [];
+
+    /// <summary>The move of the agent under the cursor, or null.</summary>
+    internal RepositoryMove? SelectedMove => Selected is { } row ? MoveOf(row) : null;
+
+    private RepositoryMove? MoveOf(AgentRow row) =>
+        _project is { } project ? Moves.FirstOrDefault(move => move.Is(project, row.Name)) : null;
+
     /// <summary>The key for what to do when Claude cannot take turns, which the line names: <c>l</c>, as in log in.</summary>
     internal const char SignInKey = 'l';
 
@@ -196,8 +207,12 @@ internal sealed class AgentsRegion : FrameView
             }
         }
 
-        Show(Registry, catalogue, _problem, _project);
+        Redraw(catalogue);
     }
+
+    /// <summary>Draws the rows last shown again, with what is said above and on them as it stands now.</summary>
+    /// <param name="catalogue">What this machine can start now.</param>
+    internal void Redraw(NodeCatalogue catalogue) => Show(Registry, catalogue, _problem, _project);
 
     /// <summary>Takes every activity off the rows, once whatever was working has finished.</summary>
     /// <remarks>
@@ -398,6 +413,14 @@ internal sealed class AgentsRegion : FrameView
             tone.Add(Colours.Bad);
         }
 
+        // A repository being moved, only while the person has something to do for it: good news once the folder may be moved.
+        foreach (var move in Moves.Where(Client.Views.Moves.NeedsThePerson))
+        {
+            lines.Add(Safe.Text($"{Client.Views.Moves.BannerTitle(move)}. {MoveView.Heading} (Alt+{SignInKey})"));
+            map.Add(null);
+            tone.Add(Client.Views.Moves.CanMove(move) ? Colours.Good : Colours.Warn);
+        }
+
         // **An agent being added is on this pane while it is added.** A line above the rows, not a row: it has no
         // name the broker knows yet, so nothing can be done to it, and it is gone as soon as the add is over.
         if (Enrolling is { } enrolling)
@@ -532,7 +555,7 @@ internal sealed class AgentsRegion : FrameView
         return standing is null ? null
             : standing.Seat ? Colours.Seated
             : standing.Retired ? Colours.Bad
-            : standing.Held ? Colours.Warn
+            : standing.Held || standing.Standing == Standing.Moving ? Colours.Warn
             : standing.Running ? Colours.Good
             : standing.StartableHere ? Colours.Warn
             : Colours.Quiet;
@@ -552,6 +575,7 @@ internal sealed class AgentsRegion : FrameView
         Seats => 0,
         Standing.Working => 1,
         Standing.StoppedRefused => 1,
+        Standing.Moving => 1,
         RunnerHolds.SignedOutReason or RunnerHolds.OutOfCreditReason or RunnerHolds.UsageLimitReason => 1,
         Standing.Ready => 2,
         Standing.Running => 2,
@@ -616,6 +640,12 @@ internal sealed class AgentsRegion : FrameView
         // How long, on the row, because the heading already says what.
         var record = Registry.FirstOrDefault(record => record.Name.Value == row.Name);
         var turns = record?.Turns;
+
+        // A person is moving its repository: whether its folder may be moved yet comes before anything else about it.
+        if (MoveOf(row) is { } move)
+        {
+            return "  — " + Safe.Text(Client.Views.Moves.InALine(move));
+        }
 
         // Its runner cannot take turns (feature 049): the reason, by the one rule every surface uses, after a running turn.
         if (turns is not { RunningSince: not null } && record is not null && RunnerHolds.HeldBy(record) is { } held)

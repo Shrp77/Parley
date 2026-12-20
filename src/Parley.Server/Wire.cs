@@ -130,8 +130,35 @@ internal static class Conversions
         Wire.SetupProblemKind.OtherFolder => SetupProblemKind.OtherFolder,
         Wire.SetupProblemKind.FolderMissing => SetupProblemKind.FolderMissing,
         Wire.SetupProblemKind.FileHeld => SetupProblemKind.FileHeld,
+        Wire.SetupProblemKind.FolderUnreadable => SetupProblemKind.FolderUnreadable,
         _ => null,
     };
+
+    /// <summary>Converts a move that stands for the registry row.</summary>
+    /// <param name="move">The move.</param>
+    /// <returns>The wire message.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">The step is not a defined member.</exception>
+    public static Wire.AgentMove Out(AgentMove move)
+    {
+        ArgumentNullException.ThrowIfNull(move);
+
+        return new Wire.AgentMove
+        {
+            StartedUtc = Stamp(move.Started),
+            From = move.From,
+            Step = move.Step switch
+            {
+                MoveStep.Stopping => Wire.MoveStep.Stopping,
+                MoveStep.OpenOutside => Wire.MoveStep.OpenOutside,
+                MoveStep.LeftRunning => Wire.MoveStep.LeftRunning,
+                MoveStep.NoNode => Wire.MoveStep.NoNode,
+                MoveStep.Safe => Wire.MoveStep.Safe,
+                _ => throw new ArgumentOutOfRangeException(nameof(move), move.Step, "Not a defined step."),
+            },
+            StoppedUtc = move.Stopped is { } stopped ? Stamp(stopped) : string.Empty,
+            StaysFrozen = move.StaysFrozen,
+        };
+    }
 
     /// <summary>Converts why a checkout is not set up for the registry row and a start's reply.</summary>
     /// <param name="problem">The problem, already held to its rules.</param>
@@ -156,6 +183,7 @@ internal static class Conversions
                 SetupProblemKind.OtherFolder => Wire.SetupProblemKind.OtherFolder,
                 SetupProblemKind.FolderMissing => Wire.SetupProblemKind.FolderMissing,
                 SetupProblemKind.FileHeld => Wire.SetupProblemKind.FileHeld,
+                SetupProblemKind.FolderUnreadable => Wire.SetupProblemKind.FolderUnreadable,
                 _ => throw new ArgumentOutOfRangeException(nameof(problem), problem.Kind, "Not a defined reason."),
             },
             Path = problem.Path,
@@ -463,6 +491,7 @@ internal static class Conversions
         Core.WakeOutcome.OpenOutside => Wire.WakeOutcome.OpenOutside,
         Core.WakeOutcome.Frozen => Wire.WakeOutcome.Frozen,
         Core.WakeOutcome.LeftRunning => Wire.WakeOutcome.LeftRunning,
+        Core.WakeOutcome.BeingMoved => Wire.WakeOutcome.BeingMoved,
         _ => throw new ArgumentOutOfRangeException(nameof(outcome), outcome, "Not a defined wake outcome.")
     };
 
@@ -677,6 +706,8 @@ internal static class Conversions
             FrozenUtc = record.FrozenUtc is { } frozenUtc ? Stamp(frozenUtc) : string.Empty,
             KeepFrozen = record.KeepFrozen,
             Identity = record.Identity.Known ? record.Identity.ToString() : string.Empty,
+            Move = record.Move is { } move ? Out(move) : null,
+            NotStartedHere = record.NotStartedHere,
         };
     }
 
