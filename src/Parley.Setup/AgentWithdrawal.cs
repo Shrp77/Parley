@@ -60,7 +60,7 @@ public static class AgentWithdrawal
     public const string NotAnAgent = "That is a seat, not an agent. A person leaves a seat; they are not retired.";
 
     /// <summary>What is said after reinstating, because reinstating adds nothing back to this machine's registry and starts nothing.</summary>
-    /// <remarks>One the broker retired because its folder was gone was never taken out of the registry (SPEC.md §14).</remarks>
+    /// <remarks>One retired from another machine was never taken out of its own machine's registry.</remarks>
     public const string Reinstated =
         "Nothing was added back to this machine's Agents registry: if retiring it took it out of this project there, add it to the "
         + "project again. Otherwise start it: work that was already waiting does not start it by itself. "

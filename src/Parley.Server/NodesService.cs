@@ -78,21 +78,33 @@ public sealed class NodesService : Wire.Nodes.NodesBase
     }
 
     /// <inheritdoc/>
-    /// <remarks>
-    /// Answered with whether it retired anybody rather than refused when it does not check out, as a launch report is:
-    /// the node says what it did in its own output either way (SPEC.md §14).
-    /// </remarks>
-    public override async Task<Wire.WorkspaceGoneReply> ReportWorkspaceGone(
-        Wire.WorkspaceGoneReport request, ServerCallContext context)
+    /// <remarks>Ignored rather than refused when it does not check out, as every report of a node's is.</remarks>
+    public override async Task<Wire.Empty> ReportPlaces(Wire.PlacesReport request, ServerCallContext context)
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
 
-        var retired = AgentName.TryCreate(request.Agent, out var agent)
-            && await _runtime.WorkspaceGoneAsync(Machine(request.Machine), agent, context.CancellationToken)
-                .ConfigureAwait(false);
+        var machine = Machine(request.Machine);
+        var places = new List<AgentPlace>();
 
-        return new Wire.WorkspaceGoneReply { Retired = retired };
+        foreach (var place in request.Places)
+        {
+            if (!AgentName.TryCreate(place.Agent, out var agent))
+            {
+                continue;
+            }
+
+            // Under the name held here, as a setup is: one renamed on its machine is renamed here when it next attaches.
+            var held = AgentIdentity.TryRead(place.Identity, out var checkout)
+                ? await _runtime.NameOfAsync(checkout, machine, agent, string.Empty, context.CancellationToken).ConfigureAwait(false) ?? agent
+                : agent;
+
+            places.Add(new AgentPlace(held, place.Folder, place.Running));
+        }
+
+        _ = await _runtime.PlacesReportedAsync(machine, request.Sequence, request.Answers, places).ConfigureAwait(false);
+
+        return new Wire.Empty();
     }
 
     /// <inheritdoc/>
@@ -463,6 +475,12 @@ public sealed class JoinedNode : IAsyncDisposable
             Start = new Wire.StartAgent { Agent = agent.Value, Because = because, Identity = IdentityText(identity) }
         });
     }
+
+    /// <summary>Asks the node where its agents are and which run, once it has done every command sent before this.</summary>
+    /// <param name="token">What its answer gives back.</param>
+    /// <returns><see langword="true"/> if the command was queued.</returns>
+    internal bool AskPlaces(string token) =>
+        _commands.Writer.TryWrite(new Wire.NodeCommand { Places = new Wire.TellPlaces { Token = token } });
 
     /// <summary>Asks the node to give an agent it already holds a turn.</summary>
     /// <param name="agent">The agent.</param>

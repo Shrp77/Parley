@@ -23,7 +23,7 @@ set up in another folder.
 - **No authority between agents.** A move is an operator call, refused to an agent as a freeze is. Pass.
 - **Project membership belongs to the machine.** Parley moves, copies, enrols and writes nothing in a repository. Pass.
 - **A store has one broker.** Each broker keeps its own agents' state; the surface loops over projects, as for a freeze. Pass.
-- **UI work starts with mockups the owner approves.** Waiting. Phases 4 and 5 don't start before that.
+- **UI work starts with mockups the owner approves.** Approved as drawn, 2026-12-20 (exchange #303). Pass.
 
 ## Decisions
 

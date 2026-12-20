@@ -31,11 +31,14 @@ public enum SetupProblemKind
     /// <summary>The <c>.mcp.json</c> names an agent this machine has in another folder.</summary>
     OtherFolder,
 
-    /// <summary>The checkout's folder is not there, or cannot be opened from this machine.</summary>
+    /// <summary>The checkout's folder is not there.</summary>
     FolderMissing,
 
     /// <summary>Another program has the <c>.mcp.json</c>, or the registry, open so that it cannot be read: nothing in it is known to be wrong.</summary>
     FileHeld,
+
+    /// <summary>The checkout's folder cannot be opened from this machine, or leads to another: not known to be gone.</summary>
+    FolderUnreadable,
 }
 
 /// <summary>What is wrong with an agent's setup on its machine, as its node read it (SPEC.md §11.6).</summary>

@@ -1,4 +1,4 @@
-using System.Collections.Concurrent;
+﻿using System.Collections.Concurrent;
 using System.Collections.Immutable;
 using System.Globalization;
 using Microsoft.Data.Sqlite;
@@ -40,7 +40,7 @@ namespace Parley.Server;
 /// to interpret.
 /// </para>
 /// </remarks>
-public sealed class BrokerRuntime : IAsyncDisposable
+public sealed partial class BrokerRuntime : IAsyncDisposable
 {
     private readonly SemaphoreSlim _gate = new(1, 1);
 
@@ -461,6 +461,11 @@ public sealed class BrokerRuntime : IAsyncDisposable
                      .Where(a => a.Frozen && !lapsedAtStart.Contains(a.Name)))
         {
             _frozen[frozen.Name.Value] = true;
+        }
+
+        foreach (var move in new MovedFolderRepository(connection).AllAsync().GetAwaiter().GetResult())
+        {
+            _moves[move.Agent] = move;
         }
 
         // The two rows the broker writes itself (SPEC.md §12.3), before anything could want to send as, or to, either:
@@ -1217,6 +1222,8 @@ public sealed class BrokerRuntime : IAsyncDisposable
             _setupLeft[registration.Name] = true;
         }
 
+        RenameMove(holder.Name, registration.Name);
+
         _ = _identities.TryRemove(holder.Name, out _);
     }
 
@@ -1361,12 +1368,13 @@ public sealed class BrokerRuntime : IAsyncDisposable
 
     /// <summary>Pays what a freeze put off, once a person has cleared it (SPEC.md §14).</summary>
     /// <param name="agent">The agent.</param>
+    /// <param name="because">Why it is asked, as the node's log says it.</param>
     /// <returns>A task that completes when it has been asked, or found to have nothing to do.</returns>
     /// <remarks>
     /// Not cancelled with the caller: the freeze is already cleared in the store, and a person who closes the page in between must
     /// not leave the agent unfrozen with its mail unasked for.
     /// </remarks>
-    internal async Task UnfrozenAsync(AgentName agent)
+    internal async Task UnfrozenAsync(AgentName agent, string because = "a person unfroze it and work or mail is waiting for it")
     {
         // Still up as a process Parley started, so the freeze's stop has not taken it yet: remembered, and asked again when it goes.
         if (_attached.TryGetValue(agent.Value, out var sessions) && sessions.Any(session => session.StartedByParley))
@@ -1374,7 +1382,7 @@ public sealed class BrokerRuntime : IAsyncDisposable
             _unfrozenWhileUp[agent.Value] = true;
         }
 
-        _ = await WakeIfOwingAsync(agent, CancellationToken.None).ConfigureAwait(false);
+        _ = await WakeIfOwingAsync(agent, CancellationToken.None, because).ConfigureAwait(false);
     }
 
 
@@ -1889,8 +1897,17 @@ public sealed class BrokerRuntime : IAsyncDisposable
             return false;
         }
 
+        // Read before one already held: it changes nothing here or in the store.
+        if (_setups.TryGetValue(agent, out var later) && later.Sequence > sequence)
+        {
+            return false;
+        }
+
+        // A missing folder's time is the store's, which outlives the node and this broker; any other reason's is when it was heard.
+        var missing = await FolderReadAsync(agent, problem, cancellationToken).ConfigureAwait(false);
+
         SetupProblem? before = null;
-        var said = new HeldSetup(reporter, sequence, problem is null ? null : problem with { Since = Clock.GetUtcNow() });
+        var said = new HeldSetup(reporter, sequence, problem is null ? null : problem with { Since = missing ?? Clock.GetUtcNow() });
         var held = _setups.AddOrUpdate(
             agent,
             _ =>
@@ -1905,7 +1922,7 @@ public sealed class BrokerRuntime : IAsyncDisposable
 
                 return was.Sequence > sequence
                     ? was
-                    : said.Problem is { } now && was.Problem is { } then && then.Kind == now.Kind
+                    : missing is null && said.Problem is { } now && was.Problem is { } then && then.Kind == now.Kind
                         ? said with { Problem = now with { Since = then.Since } }
                         : said;
             });
@@ -2049,38 +2066,6 @@ public sealed class BrokerRuntime : IAsyncDisposable
     public DateTimeOffset? TurnRunningSince(AgentName agent) =>
         _turns.TryGetValue(agent, out var running) ? running.Started : null;
 
-    /// <summary>Retires an agent whose node found its workspace gone where that can be told (SPEC.md §14): on the home disk, beside a folder in use.</summary>
-    /// <param name="machine">The reporting node's machine.</param>
-    /// <param name="agent">The agent it was asked to start.</param>
-    /// <param name="cancellationToken">Cancels the write.</param>
-    /// <returns>Whether the agent was retired by this report.</returns>
-    /// <remarks>
-    /// <para>
-    /// <b>The node looks and the broker decides</b>: the broker never reads an agent's disk, which may be on a machine
-    /// it is not on, so the observation comes from the one process that can make it. The parent-folder check is the
-    /// node's too, so an unmounted drive retires nobody.
-    /// </para>
-    /// <para>
-    /// Only from the node joined for the agent's machine, and never for the person or Parley, whom no node starts — the
-    /// checks a launch report meets. A hostile client on the loopback port could claim a node and retire that machine's
-    /// agents; that is §16's concession, and a person reinstates them.
-    /// </para>
-    /// </remarks>
-    public async Task<bool> WorkspaceGoneAsync(string machine, AgentName agent, CancellationToken cancellationToken = default)
-    {
-        if (PersonSeat.Is(agent)
-            || Facilitation.Is(agent)
-            || !_nodes.ContainsKey(machine)
-            || !string.Equals(agent.Machine, machine, StringComparison.Ordinal))
-        {
-            return false;
-        }
-
-        return await UseConnectionAsync(
-            async (connection, _, ct) => await new AgentRepository(connection).RetireAsync(agent, ct).ConfigureAwait(false) > 0,
-            cancellationToken).ConfigureAwait(false);
-    }
-
     /// <summary>Records that a node is about to start an agent with a token in its environment (SPEC.md §11.7).</summary>
     /// <param name="machine">The reporting node's machine.</param>
     /// <param name="agent">The agent it is starting.</param>
@@ -2113,6 +2098,7 @@ public sealed class BrokerRuntime : IAsyncDisposable
         // (ReleaseNodeAsync), and a node that rejoins and announces the process again puts it back. Recorded before the
         // old words are forgotten, so a describe landing in between is said under this launch, not the last.
         _launches[agent] = (token, reporter);
+        PlaceRuns(agent, reporter, sequence);
 
         if (fresh)
         {
@@ -2813,6 +2799,8 @@ public sealed class BrokerRuntime : IAsyncDisposable
         {
             _ = _setups.TryRemove(setup);
         }
+
+        ForgetPlacesOf(joined);
 
         ForgetLaunchesOf(joined);
 

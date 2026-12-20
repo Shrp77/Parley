@@ -89,6 +89,7 @@ namespace Parley.Core;
 /// </param>
 /// <param name="KeepFrozen">Whether the person asked that the freeze outlast a logon (SPEC.md §14); false when it is not frozen.</param>
 /// <param name="FrozenUtc">When a person froze it in this project, or null when it is not frozen (SPEC.md §14).</param>
+/// <param name="Move">A person's move of its repository that stands in this project, or null (SPEC.md §14); on the operator's registry only.</param>
 /// <remarks>
 /// Credentials are deliberately not a field here, and should not become one. The broker
 /// persists no credential reference or value for any agent (SPEC.md §12); a field on this
@@ -112,7 +113,8 @@ public sealed record AgentRecord(
     AgentIdentity Identity = default,
     bool Unsupervised = false,
     DateTimeOffset? FrozenUtc = null,
-    bool KeepFrozen = false)
+    bool KeepFrozen = false,
+    AgentMove? Move = null)
 {
     /// <summary>Whether a person has frozen the agent in this project (SPEC.md §14), so nothing starts it until they unfreeze it or, unless <see cref="KeepFrozen"/>, the broker next starts.</summary>
     /// <remarks>Derived from <see cref="FrozenUtc"/>, which is the one fact; a flag beside it would be a second one to disagree.</remarks>

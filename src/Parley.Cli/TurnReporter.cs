@@ -258,6 +258,7 @@ internal sealed class TurnReporter(Wire.Nodes.NodesClient nodes, string machine,
             Parley.Core.SetupProblemKind.OtherFolder => Wire.SetupProblemKind.OtherFolder,
             Parley.Core.SetupProblemKind.FolderMissing => Wire.SetupProblemKind.FolderMissing,
             Parley.Core.SetupProblemKind.FileHeld => Wire.SetupProblemKind.FileHeld,
+            Parley.Core.SetupProblemKind.FolderUnreadable => Wire.SetupProblemKind.FolderUnreadable,
             _ => Wire.SetupProblemKind.Unspecified,
         },
         Path = problem.Path,
@@ -481,20 +482,32 @@ internal sealed class TurnReporter(Wire.Nodes.NodesClient nodes, string machine,
     internal static bool Current(Parley.Headless.ResidentAgent resident, string token) =>
         resident.IsAlive && string.Equals(resident.IssuedToken, token, StringComparison.Ordinal);
 
-    /// <summary>Tells the broker an agent's workspace is gone, it is on the disk holding the person's home folder, with the folder above it still there, in use, no mount folder and reached through no link (SPEC.md §14).</summary>
-    /// <param name="agent">The agent it was asked to start.</param>
-    /// <returns>Whether the broker retired it, or null when it could not be told.</returns>
-    internal async Task<bool?> WorkspaceGoneAsync(Parley.Core.AgentName agent)
+    /// <summary>Tells the broker where each agent of the project is and whether it runs (SPEC.md §14).</summary>
+    /// <param name="agents">The agents.</param>
+    /// <param name="sequence">When they were read, in the order every reading of this node is numbered.</param>
+    /// <param name="answers">The token of the question this answers, or empty.</param>
+    /// <returns>Whether it was told.</returns>
+    internal async Task<bool> PlacesAsync(IReadOnlyCollection<AgentIs> agents, long sequence, string answers)
     {
+        var report = new Wire.PlacesReport { Machine = machine, Sequence = sequence, Answers = answers };
+
+        foreach (var agent in agents)
+        {
+            if (Parley.Core.AgentName.TryJoin(agent.Role, machine, out var named))
+            {
+                report.Places.Add(new Wire.AgentPlace
+                {
+                    Agent = named.Value, Identity = agent.Identity.ToString(), Folder = agent.Folder, Running = agent.Running,
+                });
+            }
+        }
+
 #pragma warning disable CA1031 // A report that cannot be sent is noted, as every report from a node is.
         try
         {
-            var reply = await PatientlyAsync(async deadline => await nodes.ReportWorkspaceGoneAsync(
-                    new Wire.WorkspaceGoneReport { Machine = machine, Agent = agent.Value },
-                    deadline: deadline))
-                .ConfigureAwait(false);
+            _ = await PatientlyAsync(async deadline => await nodes.ReportPlacesAsync(report, deadline: deadline)).ConfigureAwait(false);
 
-            return reply.Retired;
+            return true;
         }
         catch (Exception failure)
         {
@@ -502,10 +515,9 @@ internal sealed class TurnReporter(Wire.Nodes.NodesClient nodes, string machine,
                 ? rpc.Status.Detail is { Length: > 0 } detail ? detail : rpc.StatusCode.ToString()
                 : failure.Message;
 
-            await output.WriteLineAsync($"  {agent.Value}: could not tell the broker its workspace is gone — {Inert.Line(why)}")
-                .ConfigureAwait(false);
+            await output.WriteLineAsync($"  could not tell the broker where its agents are — {Inert.Line(why)}").ConfigureAwait(false);
 
-            return null;
+            return false;
         }
 #pragma warning restore CA1031
     }

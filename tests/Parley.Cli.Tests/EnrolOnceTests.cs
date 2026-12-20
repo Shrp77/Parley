@@ -133,7 +133,7 @@ public sealed class EnrolOnceTests : IDisposable
         // And says so: told it was in no project, a person would add it to the one it never left.
         Assert.Contains("infra is still in acme.", said, StringComparison.Ordinal);
         Assert.Contains("Parley starts it by itself when work is waiting for it.", said, StringComparison.Ordinal);
-        Assert.Contains("If `parley agents` says it is frozen, unfreeze it first.", said, StringComparison.Ordinal);
+        Assert.Contains("If `parley agents` says it is still frozen in a minute, unfreeze it.", said, StringComparison.Ordinal);
         Assert.Contains("reinstate it and then start it", said, StringComparison.Ordinal);
         Assert.Contains("wait a minute before you start it", said, StringComparison.Ordinal);
         Assert.DoesNotContain("enrolled on this machine and in no project", said, StringComparison.Ordinal);

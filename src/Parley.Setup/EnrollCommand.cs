@@ -912,13 +912,13 @@ public static class EnrollCommand
                     + "now: Parley starts it by itself when work is waiting for it.").ConfigureAwait(false);
             }
 
-            // Only a broker knows either, and none is asked here: one whose folder was missing may have been retired meanwhile
-            // (SPEC.md §14), and then it starts for nobody. An unfreeze wakes it for what waits; a reinstatement wakes nobody.
+            // Only a broker knows either, and none is asked here. An unfreeze wakes it for what waits, and a move the person started
+            // in Parley ends by itself (SPEC.md §14); a reinstatement wakes nobody.
             if (already.Count > 0)
             {
                 await output.WriteLineAsync(
-                    $"If `parley agents` says {(already.Count == 1 ? "it" : "one")} is frozen, unfreeze it first. If it says it is retired in any "
-                    + "project, as it can be after its folder was missing, reinstate it and then start it, because work already "
+                    $"If `parley agents` says {(already.Count == 1 ? "it" : "one")} is still frozen in a minute, unfreeze it. If it says it is "
+                    + "retired in any project, reinstate it and then start it, because work already "
                     + "waiting does not start it then. If it is running for another project, wait a minute before you start it. "
                     + "The terminal and the web console do all three.").ConfigureAwait(false);
             }

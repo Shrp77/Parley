@@ -1,0 +1,256 @@
+using Grpc.Core;
+using Xunit;
+using Wire = Parley.Transport;
+
+namespace Parley.Server.Tests;
+
+/// <summary>
+/// A person's move of an agent's repository, and a folder found missing, from the node's word to the registry (SPEC.md §14, the owner in
+/// exchange #295).
+/// </summary>
+[Integration]
+public sealed class MovingARepositoryTests : IDisposable
+{
+    private const string Here = "m1";
+    private const string Agent = "billing@m1";
+    private const string Old = "C:/src/billing";
+    private const string New = "D:/work/billing";
+
+    private static readonly TimeSpan Patience = TimeSpan.FromSeconds(5);
+
+    private readonly string _folder = Directory.CreateTempSubdirectory("parley-move").FullName;
+
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    private string Store => Path.Combine(_folder, "parley.db");
+
+    public void Dispose()
+    {
+        try
+        {
+            Directory.Delete(_folder, recursive: true);
+        }
+        catch (IOException)
+        {
+            // A folder that cannot be removed is the temp directory's to clean.
+        }
+    }
+
+    private static async Task RegisterAsync(LoopbackBroker broker)
+    {
+        await using (await AttachedClient.AttachAsync(broker, Agent, cancellationToken: Ct))
+        {
+        }
+
+        await broker.WaitUntilDetachedAsync(Agent, Patience);
+    }
+
+    private static Task<JoinedNodeClient> JoinAsync(LoopbackBroker broker) =>
+        JoinedNodeClient.JoinAsync(broker, Here, ["billing"], Ct, reportsTurns: true);
+
+    private static async Task PlaceAsync(JoinedNodeClient node, long sequence, string folder, bool running = false, string answers = "") =>
+        _ = await node.Nodes.ReportPlacesAsync(
+            new Wire.PlacesReport
+            {
+                Machine = node.Machine, Sequence = sequence, Answers = answers,
+                Places = { new Wire.AgentPlace { Agent = Agent, Folder = folder, Running = running } },
+            },
+            cancellationToken: Ct);
+
+    private static async Task MissingAsync(JoinedNodeClient node, long sequence, bool missing = true) =>
+        _ = await node.Nodes.ReportTurnAsync(
+            new Wire.TurnReport
+            {
+                Machine = Here, Agent = Agent,
+                Setup = new Wire.SetupStanding
+                {
+                    Sequence = sequence,
+                    SetupProblem = missing ? new Wire.SetupProblem { Kind = Wire.SetupProblemKind.FolderMissing, Path = Old } : null,
+                },
+            },
+            cancellationToken: Ct);
+
+    private static async Task<Wire.RegistryRow> RowAsync(LoopbackBroker broker) =>
+        (await broker.ConnectAsOperator().DescribeRegistryAsync(new Wire.Empty(), cancellationToken: Ct)).Rows.Single(row => row.Name == Agent);
+
+    private static Wire.AgentRequest Billing => new() { Agent = Agent };
+
+    /// <summary>The broker's question to the node, whose commands come in order.</summary>
+    private static async Task<string> AskedAsync(JoinedNodeClient node)
+    {
+        for (var tries = 0; tries < 100; tries++)
+        {
+            if (node.Commands.LastOrDefault(command => command.CommandCase == Wire.NodeCommand.CommandOneofCase.Places) is { } asked)
+            {
+                return asked.Places.Token;
+            }
+
+            await Task.Delay(50, Ct);
+        }
+
+        throw new TimeoutException("The node was not asked where its agents are.");
+    }
+
+    [Fact]
+    public async Task It_is_safe_only_once_the_node_has_answered_and_it_ends_by_itself_in_the_new_folder()
+    {
+        await using var broker = await LoopbackBroker.StartAsync(Ct);
+        await RegisterAsync(broker);
+        await using var node = await JoinAsync(broker);
+        await PlaceAsync(node, 1, Old);
+
+        Assert.True((await broker.ConnectAsOperator().StartMoveAsync(Billing, cancellationToken: Ct)).Changed);
+
+        // The node's last word is that nothing runs, and a start asked for just before may still be on its way to it.
+        var started = await RowAsync(broker);
+        Assert.Equal(Wire.MoveStep.Stopping, started.Move.Step);
+        Assert.Equal(Old, started.Move.From);
+        Assert.True(started.KeepFrozen);
+
+        // That start arrived, and the process has not gone.
+        await PlaceAsync(node, 2, Old, running: true, answers: await AskedAsync(node));
+        Assert.Equal(Wire.MoveStep.Stopping, (await RowAsync(broker)).Move.Step);
+
+        await PlaceAsync(node, 3, Old);
+        var safe = (await RowAsync(broker)).Move;
+        Assert.Equal(Wire.MoveStep.Safe, safe.Step);
+        Assert.NotEmpty(safe.StoppedUtc);
+
+        // The same folder spelled another way is the same folder.
+        await PlaceAsync(node, 4, @"C:\src\billing\");
+        Assert.Equal(Wire.MoveStep.Safe, (await RowAsync(broker)).Move.Step);
+
+        await PlaceAsync(node, 5, New);
+        var ended = await RowAsync(broker);
+        Assert.Null(ended.Move);
+        Assert.Empty(ended.FrozenUtc);
+    }
+
+    [Fact]
+    public async Task A_session_the_person_opened_is_theirs_to_close_before_it_is_safe()
+    {
+        await using var broker = await LoopbackBroker.StartAsync(Ct);
+        await RegisterAsync(broker);
+        await using var node = await JoinAsync(broker);
+        await PlaceAsync(node, 1, Old);
+
+        await using (await AttachedClient.AttachAsync(broker, Agent, cancellationToken: Ct))
+        {
+            _ = await broker.ConnectAsOperator().StartMoveAsync(Billing, cancellationToken: Ct);
+            await PlaceAsync(node, 2, Old, answers: await AskedAsync(node));
+
+            Assert.Equal(Wire.MoveStep.OpenOutside, (await RowAsync(broker)).Move.Step);
+        }
+
+        await broker.WaitUntilDetachedAsync(Agent, Patience);
+        Assert.Equal(Wire.MoveStep.Safe, (await RowAsync(broker)).Move.Step);
+    }
+
+    [Fact]
+    public async Task It_outlasts_the_broker_and_is_never_safe_with_no_node_to_say_so()
+    {
+        await using (var first = await LoopbackBroker.StartOnAsync(Store, Ct))
+        {
+            await RegisterAsync(first);
+            await using var node = await JoinAsync(first);
+            await PlaceAsync(node, 1, Old);
+            _ = await first.ConnectAsOperator().StartMoveAsync(Billing, cancellationToken: Ct);
+        }
+
+        await using var second = await LoopbackBroker.StartOnAsync(Store, Ct);
+        Assert.Equal(Wire.MoveStep.NoNode, (await RowAsync(second)).Move.Step);
+        Assert.NotEmpty((await RowAsync(second)).FrozenUtc);
+
+        // The machine comes back with the folder moved and enrolled meanwhile.
+        await using var back = await JoinAsync(second);
+        await PlaceAsync(back, 1, New);
+        Assert.Null((await RowAsync(second)).Move);
+        Assert.Empty((await RowAsync(second)).FrozenUtc);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Cancelling_it_or_unfreezing_the_agent_ends_it(bool cancel)
+    {
+        await using var broker = await LoopbackBroker.StartAsync(Ct);
+        await RegisterAsync(broker);
+        await using var node = await JoinAsync(broker);
+        await PlaceAsync(node, 1, Old);
+        var person = broker.ConnectAsOperator();
+        _ = await person.StartMoveAsync(Billing, cancellationToken: Ct);
+
+        Assert.True((cancel
+            ? await person.CancelMoveAsync(Billing, cancellationToken: Ct)
+            : await person.UnfreezeAsync(Billing, cancellationToken: Ct)).Changed);
+
+        var row = await RowAsync(broker);
+        Assert.Null(row.Move);
+        Assert.Empty(row.FrozenUtc);
+        Assert.False((await person.CancelMoveAsync(Billing, cancellationToken: Ct)).Changed);
+    }
+
+    [Fact]
+    public async Task It_is_refused_where_nothing_could_say_the_folder_is_free()
+    {
+        await using var broker = await LoopbackBroker.StartAsync(Ct);
+        await RegisterAsync(broker);
+        var person = broker.ConnectAsOperator();
+
+        var away = await Assert.ThrowsAsync<RpcException>(async () => await person.StartMoveAsync(Billing, cancellationToken: Ct));
+        Assert.Contains("is not connected", away.Status.Detail, StringComparison.Ordinal);
+
+        await using var node = await JoinAsync(broker);
+        await PlaceAsync(node, 1, Old);
+        await MissingAsync(node, 2);
+
+        var gone = await Assert.ThrowsAsync<RpcException>(async () => await person.StartMoveAsync(Billing, cancellationToken: Ct));
+        Assert.Contains("parley enroll .", gone.Status.Detail, StringComparison.Ordinal);
+        Assert.Empty((await RowAsync(broker)).FrozenUtc);
+    }
+
+    [Fact]
+    public async Task A_retirement_ends_it()
+    {
+        await using var broker = await LoopbackBroker.StartAsync(Ct);
+        await RegisterAsync(broker);
+        await using var node = await JoinAsync(broker);
+        await PlaceAsync(node, 1, Old);
+        var person = broker.ConnectAsOperator();
+        _ = await person.StartMoveAsync(Billing, cancellationToken: Ct);
+
+        _ = await person.RetireAsync(Billing, cancellationToken: Ct);
+
+        Assert.Null((await RowAsync(broker)).Move);
+        Assert.Empty((await RowAsync(broker)).FrozenUtc);
+    }
+
+    [Fact]
+    public async Task A_missing_folder_retires_nobody_and_is_said_since_the_first_time_through_a_start_of_the_broker()
+    {
+        string since;
+
+        await using (var first = await LoopbackBroker.StartOnAsync(Store, Ct))
+        {
+            await RegisterAsync(first);
+            await using var node = await JoinAsync(first);
+            await MissingAsync(node, 1);
+
+            var row = await RowAsync(first);
+            Assert.Equal(Wire.AgentStatus.Active, row.Status);
+            since = row.SetupProblem.SinceUtc;
+        }
+
+        await Task.Delay(50, Ct);
+        await using var second = await LoopbackBroker.StartOnAsync(Store, Ct);
+        await using var back = await JoinAsync(second);
+        await MissingAsync(back, 1);
+        Assert.Equal(since, (await RowAsync(second)).SetupProblem.SinceUtc);
+
+        // Found, and gone again: that is another time.
+        await MissingAsync(back, 2, missing: false);
+        await Task.Delay(50, Ct);
+        await MissingAsync(back, 3);
+        Assert.NotEqual(since, (await RowAsync(second)).SetupProblem.SinceUtc);
+    }
+}

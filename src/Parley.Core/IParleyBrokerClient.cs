@@ -409,6 +409,19 @@ public interface IParleyBrokerClient
     /// <returns><see langword="true"/> if it was frozen. It is then asked to start, as after a restart, if it owes work.</returns>
     Task<bool> UnfreezeAsync(AgentName agent, CancellationToken cancellationToken = default);
 
+    /// <summary>Starts a person's move of an agent's repository: freezes it, has it stopped once its turn ends, and watches for it elsewhere (SPEC.md §14).</summary>
+    /// <param name="agent">The agent.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>Whether it was started; false when one stands already.</returns>
+    /// <remarks>The registry says what it waits for, and when the folder can be moved. It ends by itself once the agent is enrolled from another folder.</remarks>
+    Task<bool> StartMoveAsync(AgentName agent, CancellationToken cancellationToken = default);
+
+    /// <summary>Cancels a move, and lifts the freeze it made.</summary>
+    /// <param name="agent">The agent.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>Whether one stood.</returns>
+    Task<bool> CancelMoveAsync(AgentName agent, CancellationToken cancellationToken = default);
+
     /// <summary>Place a file as the person, into a conversation that exists (SPEC.md §10.2 <c>place_persons_file</c>).</summary>
     /// <param name="conversationId">The conversation.</param>
     /// <param name="name">The name to place it under; characters outside the set become <c>_</c> (§9.5).</param>

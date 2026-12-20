@@ -9,7 +9,7 @@ namespace Parley.Client.Views;
 /// <param name="Running">Whether the broker holds an open connection for it right now.</param>
 /// <param name="EverRun">Whether anything has ever registered under this name.</param>
 /// <param name="StartableHere">Whether this project's catalogue permits starting it.</param>
-/// <param name="Retired">Whether it is retired, by a person or because its workspace was found gone.</param>
+/// <param name="Retired">Whether a person retired it.</param>
 /// <param name="Tier">Its tier, or a mark when only the catalogue knows it.</param>
 /// <param name="Owns">What it says it is for, or that it has said nothing.</param>
 /// <param name="Workspace">Where it runs, as the registry or the catalogue records it.</param>
@@ -72,7 +72,7 @@ public static class Standing
     /// <summary>Running as a process a node that is gone started, so Parley cannot give it turns or stop it (SPEC.md §11.1).</summary>
     public const string Left = "left running by a node that is gone, so Parley cannot give it turns";
 
-    /// <summary>It is retired, by a person or because its workspace was found gone.</summary>
+    /// <summary>A person retired it.</summary>
     public const string Retired = "retired";
 
     /// <summary>

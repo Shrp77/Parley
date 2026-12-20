@@ -1,6 +1,6 @@
 ﻿# Parley Protocol Specification
 
-**Version:** 0.28
+**Version:** 0.29
 **Status:** Unstable. Breaking changes expected before 1.0.
 **License:** Apache-2.0
 
@@ -1633,7 +1633,7 @@ the sender can act on immediately:
 | Conversation not assignable (§5.0) | The conversations the sender may name, so it sends into the right one. |
 | Conversation closed (§5.0) | That the conversation is closed and by whom, so the sender starts new work rather than reviving a settled line. |
 | Request cap reached (§7.1) | The open exchanges it already holds with that participant, so it can see what it is waiting on and whether this Request is among them. |
-| Receiver retired (§14) | That the receiver is retired — by a person, or because its workspace was found gone — so the sender finds who now owns that work. |
+| Receiver retired (§14) | That the receiver is retired — by a person — so the sender finds who now owns that work. |
 | Sender retired (§14) | That the sender may not open new work. |
 | Receiver not registered | That nothing is registered under that name, so the sender looks it up in the roster. |
 | Receiver is the facilitator | That Parley asks questions and does no work, so the sender finds who owns the work. |
@@ -1902,6 +1902,16 @@ CREATE TABLE agents (
   frozen_run      TEXT    CHECK (frozen_run IS NULL OR (frozen_utc IS NOT NULL AND length(frozen_run) = 36)),
   -- The person's choice that this freeze outlasts a start of the broker; cleared with the freeze.
   keep_frozen     INTEGER NOT NULL DEFAULT 0 CHECK (keep_frozen IN (0, 1) AND (keep_frozen = 0 OR frozen_utc IS NOT NULL)),
+  -- When the agent's folder was first found missing by its node, and which folder that was (§14); NULL while it is there. Stored
+  -- because a person may come back weeks and many starts of the broker later.
+  folder_missing_utc  TEXT  CHECK (folder_missing_utc IS NULL OR unixepoch(folder_missing_utc) IS NOT NULL),
+  folder_missing_path TEXT  CHECK ((folder_missing_path IS NULL) = (folder_missing_utc IS NULL)),
+  -- A person's move of the agent's repository (§14), from its start until the node reads the agent in another folder or the person
+  -- cancels it, and the folder it is moving from; NULL for no move.
+  moving_utc      TEXT    CHECK (moving_utc IS NULL OR unixepoch(moving_utc) IS NOT NULL),
+  moving_from     TEXT    CHECK ((moving_from IS NULL) = (moving_utc IS NULL)),
+  -- 1 when the freeze that stands is the move's own and goes with it; 0 when the person had frozen the agent before.
+  moving_froze    INTEGER CHECK ((moving_froze IS NULL) = (moving_utc IS NULL) AND (moving_froze IS NULL OR moving_froze IN (0, 1))),
 
   CHECK (adapter_config IS NULL
          OR (json_valid(adapter_config) AND length(adapter_config) <= 4000)),
@@ -4068,7 +4078,9 @@ other could.
 | `stop(agent)` | Ask the node that started this agent to stop it once its current turn is over (§11.1). Returns whether a node was asked: false when nothing is running under the name. One whose process is in a turn with no session attached (one started without Parley's tools, or not attached yet) is asked too, and a surface offers the stop, in the project that asked for that turn, though the agent reads as not running. It ends a process and never work: what the agent owes stays owed, and the next work for it starts it again unless it is frozen (§14): retirement gates routing, and a freeze gates starting. Refused for the person seat and the facilitator, for an agent open outside Parley (§11.7), which is not a process any node holds: an editor's session belongs to whoever opened it, and one a node that is gone left running is ended with `kill`; and for one whose machine has no node joined that can start it. |
 | `restart(agent)` | As `stop`, then started again with its launch configuration read afresh. False, and nothing started, when it is not running: that is `start`'s. Refused where `stop` is, and for a frozen agent (§14), which nothing starts again: a frozen agent whose turn has not ended is already being stopped. Not made, with the reason returned as `start` returns it, when the checkout is no longer set up (§11.6). |
 | `freeze(agent)` | Put a person's freeze on an agent in this project (§14). Recorded first, in the agent's row (`frozen_utc`, §9), then the node that started it is asked to stop it once its turn is over, however long that takes (§11.1). Returns whether it was newly frozen and what became of its process: asked to stop, not running, open outside Parley, left running by a node that is gone (which only `kill` ends), or no node joined. An agent a node had already been asked to start is not running yet; its node is told at once when it has launched it, and otherwise it is stopped when it attaches. While frozen, nothing starts the agent: not new work, not `start`, not `restart`, and for a freeze kept across a start of the broker not the restart wake (§14) either. What it owes stays open, and a message for it is stored and its sender told the receiver is frozen. Takes `keep_frozen`: without it, the next start of the broker lifts the freeze (§14). Never closes, moves or answers anything. Refused for the person seat and the facilitator, and for a name nothing has registered under. A freeze is the agent's, not a project's: it halts the agent in every project it is in, so it can be changed and then resumed (§14). A broker records it in this project only, so a surface that serves several projects freezes it in each project that lists the same agent, because the one process serves them all (§11.6), and names any it could not reach, where the agent is not frozen. The same agent is the same repository identifier on the same machine (§4.1.1), never the same name: each project is asked under its own name for the agent, and another repository that holds the name elsewhere is left alone. An agent registered with no identifier is matched by name, which is all there is. The person's alone: the `Agents` service carries no such operation. |
-| `unfreeze(agent)` | Clear a freeze. Returns whether there was one: a freeze that lapsed when the broker started is none, and the start it owes is left to it (§14). The agent is then asked to start if it owes open work and the resume policy allows (§14), as after a restart, or if anything is waiting for it that it has not collected (a message, or a closure poll waiting on its vote), whatever the policy: each of those had its wake declined while the agent was frozen. One with nothing to do stays as it is until work arrives. |
+| `unfreeze(agent)` | Clear a freeze, and with it any move of the agent's repository (§14). Returns whether there was one: a freeze that lapsed when the broker started is none, and the start it owes is left to it (§14). The agent is then asked to start if it owes open work and the resume policy allows (§14), as after a restart, or if anything is waiting for it that it has not collected (a message, or a closure poll waiting on its vote), whatever the policy: each of those had its wake declined while the agent was frozen. One with nothing to do stays as it is until work arrives. |
+| `start_move(agent)` | Start a move of the agent's repository (§14): freeze it, kept through a start of the broker, record the move and the folder it leaves, and have its node stop it once its turn is over. Returns whether one was started; asked again while one stands, it changes nothing in the store and asks the node again. Refused for a name nothing has registered under, a retired agent, one whose node has not said where it is, and one whose folder is missing already. Made in every project that lists the agent, as a freeze is. While it stands, `registry()` says when it began, the folder it leaves, what it waits for (its process, a session the person opened, a process left running, its machine, or nothing: *safe*), and when its process was heard to go. The person's alone. |
+| `cancel_move(agent)` | End a move with the folder where it was: the freeze the move made is lifted as `unfreeze` lifts one, and a freeze the person had made before stays. Returns whether one stood. The person's alone. |
 | `kill(agent)` | Ask the node on this agent's machine to end, now, the process a node that is gone left running (§11.1). Returns whether a node was asked. Only for an agent whose attachment presented a launch token no node now holds (§11.7). Refused, with a sentence, for one open in somebody's editor, which has no token, for one a node holds, which `stop` ends once its turn is over, for an adapter that did not say which process hosts it, for the person seat and the facilitator, and where its machine has no node joined. It does not wait for a turn, so what the process was part-way through is lost; what the agent owes stays owed and the next work for it starts it again unless it is frozen (§14): retirement gates routing, and a freeze gates starting. The node checks what it is told to end and ends only a running process named for an agent's own kind (`claude`), never itself and never one it hosts. |
 | `place_persons_file(conversation_id, name, bytes)` | Place a file as the person, into a conversation that exists, under §9.5's rules for a placement: renamed for its characters, refused when the name already holds other content or a file nothing placed, and already current when it is the person's own with the same content. The file is the person's. Named apart from §10.1's `file_place`, which is an agent's. |
 | `list_shared_files(conversation_id?, page)` | Every file in the location, with its conversation, size, content hash, placer and when, totals per conversation and overall, how many placements and bytes each agent has made, and how many files in the folders listed are not listed because nothing placed them, which the next sweep deletes (§9.5). Paged, and the broker bounds the page whatever is asked for. Named apart from §10.1's `file_list`, which does not report placement counts. |
@@ -4604,9 +4616,9 @@ The node then gets the work going again without being asked (§11.1).
 so it reads as one with nothing to do, at every wake, for as long as nobody reads its transcript. So before a node launches an
 agent it reads the agent's folder as the adapter would, by the same rule:
 
-- **Eleven reasons are told apart**: the `.mcp.json` is in the *old format*, *missing*, *unreadable*, holds a *refused setting*,
+- **Twelve reasons are told apart**: the `.mcp.json` is in the *old format*, *missing*, *unreadable*, holds a *refused setting*,
   sets *one thing twice*, gives *no identity*, gives one this machine has *not enrolled*, or one enrolled at *another folder*;
-  the *Agents registry cannot be read*; either file is *held open* by another program; or the *folder cannot be found*, where that does not retire the agent (§14). A
+  the *Agents registry cannot be read*; either file is *held open* by another program; the *folder is not there* (§14); or it is there and *cannot be opened*. A
   `.mcp.json` with no `parley` entry is none of them: the adapter may be configured elsewhere, and takes its name all the same.
 - **The reason is the node's own reading, never an agent's words.** It travels with the path it is about, at most 400
   characters, and the setting's name (only when it is letters, digits and underscores, at most 64) or the reader's complaint, at most 200, each held to one neutralised line by the node and again by the broker.
@@ -5120,7 +5132,7 @@ connections, and both are things some process knows for certain rather than infe
 | `running` | — | yes | the agent is up; route to it now |
 | `startable` | yes | no | nobody has it open; the node can start it when needed |
 | `stranded` | no | no | nobody has it open and the machine's node is gone; nothing can start it |
-| `retired` | — | — | a person's word, or a node's that the workspace is gone; stored, and outranks the rest |
+| `retired` | — | — | a person's word; stored, and outranks the rest |
 | `here` | — | yes | the person seat only: a surface is open and in use |
 | `away` | — | no | the person seat only: nobody is at a screen; the seat is still there and still asked |
 
@@ -5173,36 +5185,47 @@ down precisely so that the missing part of the work is flagged rather than silen
 
 **Only retirement gates routing.** A person saying an agent is finished is the one statement about
 reachability that is a judgement rather than an observation, and the only one durable enough to
-route on; the one other way in is the observation below, a workspace its node found gone.
+route on. Nothing else enters it.
 
-**The broker may retire an agent whose workspace is gone**, and the cost of that is recorded rather
-than argued away. A missing directory is frequently temporary — a re-clone, a moved worktree, an
-unmounted drive — and a repository that comes back needs `reinstate`, and will not recover on its
-own. What it buys is a registry that stops describing repositories that are not there, and a
-supervisor that stops trying to start them once per pass for ever. A missing directory is an
-observation, which is what distinguishes it from silence — but one only the agent's node can make,
-because the broker never reads an agent's disk, which may be on a machine it is not on. So the node
-looks when it is asked to start the agent, and reports what it found (`Nodes.ReportWorkspaceGone`);
-the broker retires the agent only on the word of the node joined for that agent's machine.
+**An agent whose folder is missing is held, never retired** (the owner, 2026-12-20). A missing directory says nothing of why: it
+was moved, its drive is not connected, it is being cloned again, or it was deleted on purpose. Only the last is a judgement that
+the agent is finished, and only a person can make it. They may be away for weeks, and a retirement made for them hides the work
+that waits behind an undo they have to find. So a missing folder is one more reason an agent's checkout is not set up (§11.6): nothing starts
+the agent, its work stays open and waits, and the person is told where Parley looked, since when, what waits, and what to do for each
+of those causes.
 
-**The directory above it decides whether that observation means anything.** `Directory.Exists` is
-false for a repository somebody deleted and for a drive that is briefly unmounted, and only the
-first is a judgement worth making. Absent the discriminator, one unavailable volume would retire
-every agent on it in a single pass, each needing a person to reinstate it. So the node reports, and
-the broker retires, only when the workspace is gone *and its parent is still there*; when both are
-missing the node concludes nothing, says so in its own output, and tries again when next asked. A link
-outlives what it leads to — a folder that is a junction to a second disk is still there when the disk is
-gone — so a workspace whose path runs through a link concludes nothing either. Nor does one whose parent
-holds nothing else: an unmounted volume leaves its mount folder behind, empty, and a mount point is no link,
-so a repository that was the only thing in its folder is left for a person to retire. On macOS a volume's
-root sits directly in `/Volumes`, which is always there, so a workspace there concludes nothing either. More
-generally, **only the disk that holds the person's home folder counts**: on any other disk a different volume can
-answer at the same path — a removable drive swapped for another that took its letter, a disk with the same label, a
-backup laid out the same way — and a folder there that exists and is in use says nothing about whether it is the same
-disk. The home disk cannot be swapped while the node runs, though the folders its desktop mounts removable disks in
-(`/media`, `/media/<user>`, `/run/media`, `/run/media/<user>`, `/mnt`) can hold whichever disk is plugged in, so a workspace directly in one of
-them, or at the root of a drive, concludes nothing either. A repository missing from anywhere else is left for a
-person to retire.
+- **The node looks by itself**, every 30 seconds, at the folder of every agent it starts and has no process of, so it is known before
+  any work comes. It asks only whether the folder is there and holds nothing open afterwards. A folder is missing only after two looks in a row
+  found nothing, and *missing* means not there: one that is there and cannot be opened, or that a link leads out of, is a reason of its own.
+- **The broker stores when it was first missing, and which folder** (§9.2), the one part of a setup reason that outlives the node
+  that said it, since a person comes back after any number of logons. It forgets both once the node reads any
+  other thing of that agent's folder, and starts the time afresh for another folder that is missing.
+- **It ends with no act in Parley.** The folder is back, or the person ran `parley enroll .` where it is now (§4.1.2), and the node reads it as
+  set up: the agent is started if it owes work, as after any other reason. A person whose repository is gone for good retires the
+  agent in each project.
+
+**A person may move a repository with Parley's help.** On some systems a folder cannot be moved while a process works in it, and on the others a
+process would go on working in the folder it left. So a person starts a *move* (`start_move`, §10.2) before they move the folder, and a move is
+a freeze with a purpose. Parley never moves, copies or deletes the folder itself.
+
+- **It freezes the agent**, kept through a start of the broker, and has its node stop it once its turn is over, never mid-turn. It is
+  recorded beside the freeze in the agent's row: when it began and the folder the agent is leaving. An agent the person had frozen before
+  keeps that freeze when the move ends; until then no start of the broker lifts it.
+- **It says what it waits for**: the agent's process, which is still stopping; a session the person opened themselves, which only they can close;
+  a process a node that is gone left running, which only a `kill` ends; or the agent's machine, which is not connected. When it waits for
+  none of them, the folder is *safe to move*. That takes the word of the node joined now that it has no process of the agent, given after it
+  had taken every start asked of it before the move, with no session attached and the freeze in force. Silence is never safe. A start or a move whose node
+  has left says *not connected*, never *safe*.
+- **One agent's move is made in every project that lists it**, as its freeze is, and a surface says *safe* only when every one of them does. One it cannot
+  reach keeps it from being said.
+- **It ends by itself.** Each node says which folder its machine's Agents registry names for each agent, and whether it has a process of it
+  (`Nodes.ReportPlaces`): when it joins, when either changes, and when asked. Once that folder is another than the move left, the move is over in
+  that project: the freeze it made is lifted, and the agent is asked to start if anything waits for it. No surface has to be open.
+- **The person may cancel it at any step** (`cancel_move`), which lifts the freeze the same way. An `unfreeze` cancels it too. A retirement and a purge end it, and a rename carries it
+  to the new name. It never times out.
+
+It is refused for an agent whose folder is missing already, which has nothing left to wait for, and for one whose machine is not
+connected, because nothing could say when it is safe.
 
 A start that fails because the checkout is not set up is told to the broker, with why (§11.6). One that
 fails for any other reason is reported rather than concluded from. The node names the
@@ -5295,8 +5318,8 @@ requester, told the agent was retired, finds another way to get the work done (p
 attaches, and so registers, again every time it starts, so retirement undone by an attach would be
 undone on the next start and every start after it. An operator who retires an agent and finds it
 live again the following morning has been given a control that does not hold. `reinstate(agent)` is
-therefore the counterpart to `retire`: whoever entered a retirement — a person, or a node that found the
-workspace gone — it is withdrawn by a person, not by an agent attaching again.
+therefore the counterpart to `retire`: a person withdraws what a person entered, and an agent attaching again
+does not.
 
 **Retiring does not delete.** The schema does not permit it and should not: `exchanges` and
 `messages` both reference `agents(name)`, and §9.4 keeps exchange rows after pruning the message text
@@ -5800,7 +5823,7 @@ decided is removed and its number is not reused, so the list has gaps.
 
 ## 18. Protocol version
 
-The protocol version is **0.28** and the storage schema version is **13**.
+The protocol version is **0.29** and the storage schema version is **14**.
 
 The version is `major.minor` and has no patch level, because a protocol change is either visible
 across the boundary or is not a protocol change at all. **While the major is zero, the minor

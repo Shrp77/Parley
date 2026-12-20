@@ -2,7 +2,7 @@
 
 **Feature Branch**: `067-moved-folder`
 **Created**: 2026-12-20
-**Status**: Draft. Mockups come first, and the person approves them before anything is built
+**Status**: Mockups approved as drawn, 2026-12-20. Being built
 **Input**: The person, 2026-12-19: "You describe a preemptive move starting in Parley. If that is the case, we should
 freeze and make the move as fast / feasible as possible, including notifying the user when it's safe to move the folder.
 The most likely scenario is that the user moves the folder and then comes back to parley (maybe days or weeks later) and

@@ -264,7 +264,7 @@ public sealed class OperatorsService : Wire.Operators.OperatorsBase
     /// the launched adapter registers the one agent it attaches, by §12.3's ordinary route.
     /// </para>
     /// <para>
-    /// A retired agent is not started: retirement — a person's, or a node's on finding the workspace gone — means nothing is routed to it, and
+    /// A retired agent is not started: retirement means nothing is routed to it, and
     /// <c>reinstate</c> is the route that undoes it. An agent the registry does not hold is started, because
     /// nothing about it has been retired.
     /// </para>
@@ -506,6 +506,7 @@ public sealed class OperatorsService : Wire.Operators.OperatorsBase
                 var lifted = await console.UnfreezeAgentAsync(agent, ct).ConfigureAwait(false);
 
                 _runtime.MarkFrozen(agent, false);
+                _runtime.ForgetMove(agent);
 
                 return lifted;
             },
@@ -517,6 +518,64 @@ public sealed class OperatorsService : Wire.Operators.OperatorsBase
         }
 
         return new Wire.DidItReply { Changed = changed };
+    }
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// Refused where nothing could say that the folder is free (SPEC.md §14), since a person told nothing would move it under a running
+    /// agent: the node of the agent's machine has not said where it is, or that folder is not there.
+    /// </remarks>
+    public override async Task<Wire.DidItReply> StartMove(Wire.AgentRequest request, ServerCallContext context)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(context);
+
+        var agent = Acted(request.Agent);
+        var registry = await Console((console, _, ct) => console.DescribeRegistryAsync(ct), context).ConfigureAwait(false);
+
+        if (registry.FirstOrDefault(row => row.Name == agent) is not { } row)
+        {
+            throw new RpcException(new Status(
+                StatusCode.NotFound, $"Nothing has registered under '{agent.Value}', so there is nothing to move."));
+        }
+
+        if (row.Status == AgentStatus.Retired)
+        {
+            throw new RpcException(new Status(
+                StatusCode.FailedPrecondition, $"'{agent.Value}' is retired here, so nothing in this project starts it."));
+        }
+
+        if (_runtime.PlaceOf(agent) is not { } folder)
+        {
+            throw new RpcException(new Status(
+                StatusCode.FailedPrecondition,
+                $"'{agent.Machine}' is not connected, or does not start '{agent.Value}', so Parley can't say when its folder is safe to move. "
+                + "Run `parley up` there first."));
+        }
+
+        if (_runtime.Setup(agent) is { Kind: SetupProblemKind.FolderMissing })
+        {
+            throw new RpcException(new Status(
+                StatusCode.FailedPrecondition,
+                $"The folder of '{agent.Value}' is not where it was already. Run `parley enroll .` in the folder where it is now."));
+        }
+
+        return new Wire.DidItReply { Changed = await _runtime.StartMoveAsync(agent, folder, context.CancellationToken).ConfigureAwait(false) };
+    }
+
+    /// <inheritdoc/>
+    public override async Task<Wire.DidItReply> CancelMove(Wire.AgentRequest request, ServerCallContext context)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(context);
+
+        var agent = Acted(request.Agent);
+
+        return new Wire.DidItReply
+        {
+            Changed = await _runtime.EndMoveAsync(agent, "a person cancelled the move of its repository, and work or mail is waiting for it")
+                .ConfigureAwait(false),
+        };
     }
 
     /// <inheritdoc/>
@@ -532,6 +591,9 @@ public sealed class OperatorsService : Wire.Operators.OperatorsBase
         if (changed)
         {
             _runtime.ForgetProblem(agent);
+
+            // Nothing is left to move: its freeze goes too, so that a reinstated agent is not found frozen by a move nobody sees.
+            _ = await _runtime.EndMoveAsync(agent, "it was retired").ConfigureAwait(false);
         }
 
         return new Wire.DidItReply { Changed = changed };
@@ -717,6 +779,7 @@ public sealed class OperatorsService : Wire.Operators.OperatorsBase
             // Nor why it could not work, which would otherwise be shown for a new agent of that name.
             _runtime.ForgetProblem(agent);
             _runtime.ForgetSetup(agent);
+            _runtime.ForgetMove(agent);
         }
 
         // Not cancelled from here: the rows have gone, so their folders go whatever the caller does.
@@ -779,6 +842,7 @@ public sealed class OperatorsService : Wire.Operators.OperatorsBase
             // start it owes has been asked for, and it is not a freeze meanwhile, so it is not shown as one.
             FrozenUtc = _runtime.IsFrozen(row.Name) ? row.FrozenUtc : null,
             KeepFrozen = _runtime.IsFrozen(row.Name) && row.KeepFrozen,
+            Move = _runtime.Move(row.Name),
         })));
 
         // After the rows, whose sessions are dropped as the broker stops: a running agent would be told as at rest.

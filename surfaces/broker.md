@@ -64,7 +64,7 @@ The broker provides two participants in every project, neither with a machine:
 
 - Schema 1 is fixed and every change is a new migration; the files and their names are in `src/Parley.Store`.
 - Feature 027, session-owned delivery, is not committed yet. Its plan predates that rule and must move its schema change into
-  migration 014.
+  migration 015.
 
 ## What a person may do to an agent, and what an agent may read
 
