@@ -1370,22 +1370,24 @@ public sealed partial class BrokerRuntime : IAsyncDisposable
 
     /// <summary>Pays what a freeze put off, once a person has cleared it (SPEC.md §14).</summary>
     /// <param name="agent">The agent.</param>
+    /// <param name="spared">Whether the freeze was a move's that had left the agent's process alone (<see cref="ForgetMove"/>).</param>
     /// <returns>A task that completes when it has been asked, or found to have nothing to do.</returns>
     /// <remarks>
     /// Not cancelled with the caller: the freeze is already cleared in the store, and a person who closes the page in between must
     /// not leave the agent unfrozen with its mail unasked for.
     /// </remarks>
-    internal async Task UnfrozenAsync(AgentName agent)
+    internal async Task UnfrozenAsync(AgentName agent, bool spared)
     {
-        NoteUnfrozenWhileUp(agent);
+        NoteUnfrozenWhileUp(agent, spared);
 
         _ = await WakeIfOwingAsync(agent, CancellationToken.None).ConfigureAwait(false);
     }
 
     // Still up as a process Parley started, so the freeze's stop has not taken it yet: remembered, and asked again when it goes.
-    private void NoteUnfrozenWhileUp(AgentName agent)
+    // Not one the freeze spared: no stop waits for it, and the note would undo the person's next one (review, lens 1 run 22 on ef3ad74f).
+    private void NoteUnfrozenWhileUp(AgentName agent, bool spared)
     {
-        if (_attached.TryGetValue(agent.Value, out var sessions) && sessions.Any(session => session.StartedByParley))
+        if (!spared && _attached.TryGetValue(agent.Value, out var sessions) && sessions.Any(session => session.StartedByParley))
         {
             _unfrozenWhileUp[agent.Value] = true;
         }
@@ -2145,9 +2147,10 @@ public sealed partial class BrokerRuntime : IAsyncDisposable
         // to stop now, as the freeze would have (SPEC.md §14). Otherwise it ran on, frozen and given no turns, read on every
         // surface as stopping once its turn ends (review, lens 1 run 3 on 6fde4ef3). Not when this connection already holds a stop
         // for this very process, and said plainly, because the freeze may have been made while the node was here.
-        if (_frozen.ContainsKey(agent.Value)
-            && _attached.TryGetValue(agent.Value, out var sessions)
+        // The freeze is looked at after its move, which is forgotten after the freeze is lifted: one ending now stops nothing.
+        if (_attached.TryGetValue(agent.Value, out var sessions)
             && sessions.Any(FreezeStops)
+            && _frozen.ContainsKey(agent.Value)
             && !(_stopAsked.TryGetValue(agent.Value, out var asked)
                  && string.Equals(asked.Launch, token, StringComparison.Ordinal)
                  && _nodes.TryGetValue(machine, out var current)

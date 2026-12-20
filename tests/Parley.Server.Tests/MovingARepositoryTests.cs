@@ -614,6 +614,60 @@ public sealed class MovingARepositoryTests : IDisposable
         Assert.Equal(stops, Stopped());
     }
 
+    [Theory]
+    [InlineData(New, false, 0)]
+    [InlineData(New, true, 0)]
+    [InlineData(Old, false, 1)]
+    [InlineData(Old, true, 1)]
+    public async Task Its_end_has_an_agent_started_again_only_when_its_freeze_was_stopping_it(string folder, bool unfreeze, int starts)
+    {
+        // Review, lens 1 run 22 on ef3ad74f: a process the freeze had left alone was noted as one its stop waited for, so the person's next
+        // stop of it was followed by a start.
+        var identity = Guid.NewGuid().ToString();
+        await using var broker = await LoopbackBroker.StartAsync(Ct);
+        await using (await AttachedClient.AttachAsync(broker, Agent, Old, Ct, identity: identity))
+        {
+        }
+
+        await broker.WaitUntilDetachedAsync(Agent, Patience);
+        await OweAsync(broker);
+        await using var node = await JoinAsync(broker);
+        await PlaceAsync(node, 1, Old);
+        Assert.True((await broker.ConnectAsOperator().StartMoveAsync(Billing, cancellationToken: Ct)).Changed);
+        _ = await node.Nodes.ReportLaunchAsync(
+            new Wire.LaunchReport { Machine = Here, Agent = Agent, Token = "t-1", Sequence = 2 }, cancellationToken: Ct);
+
+        await using (await AttachedClient.AttachAsync(broker, Agent, folder, Ct, identity: identity, launchToken: "t-1"))
+        {
+            if (unfreeze)
+            {
+                Assert.True((await broker.ConnectAsOperator().UnfreezeAsync(Billing, cancellationToken: Ct)).Changed);
+            }
+            else
+            {
+                await PlaceAsync(node, 3, New, running: true);
+            }
+
+            Assert.Null((await RowAsync(broker)).Move);
+
+            // The freeze's own stop is on its way to what works in the old folder. What works in the new one the person stops, later.
+            if (folder == New)
+            {
+                await broker.Runtime.RestartWakeOf(Here).WaitAsync(Patience, Ct);
+                Assert.True((await broker.ConnectAsOperator().StopAsync(new Wire.StopRequest { Agent = Agent }, cancellationToken: Ct)).Changed);
+            }
+        }
+
+        await broker.WaitUntilDetachedAsync(Agent, Patience);
+
+        for (var tries = 0; tries < (starts > 0 ? 100 : 10) && Starts(node) == 0; tries++)
+        {
+            await Task.Delay(50, Ct);
+        }
+
+        Assert.Equal(starts, Starts(node));
+    }
+
     [Fact]
     public async Task A_retirement_ends_it()
     {

@@ -263,18 +263,20 @@ public sealed partial class BrokerRuntime
     /// </remarks>
     internal async Task<bool> EndMoveAsync(AgentName agent, string because)
     {
+        var spared = false;
         var (ended, frozen) = await UseConnectionAsync(
             async (connection, _, ct) =>
             {
                 var outcome = await new MovedFolderRepository(connection).EndAsync(agent, RunId, ct).ConfigureAwait(false);
 
-                ForgetMove(agent);
-
+                // The freeze first: without its move it would read as the person's, which stops the agent wherever it works.
                 if (outcome is { Ended: true, Frozen: false })
                 {
                     MarkFrozen(agent, false);
                     _lapsed[agent.Value] = true;
                 }
+
+                spared = ForgetMove(agent);
 
                 return outcome;
             },
@@ -282,7 +284,7 @@ public sealed partial class BrokerRuntime
 
         if (ended && !frozen)
         {
-            NoteUnfrozenWhileUp(agent);
+            NoteUnfrozenWhileUp(agent, spared);
 
             if ((!_nodes.TryGetValue(agent.Machine, out var node) || !MayBeReattaching(node)) && _lapsed.TryRemove(agent.Value, out _))
             {
@@ -304,10 +306,18 @@ public sealed partial class BrokerRuntime
 
     /// <summary>Forgets a move the store no longer has: the agent was unfrozen, or purged.</summary>
     /// <param name="agent">The agent.</param>
-    internal void ForgetMove(AgentName agent)
+    /// <returns>Whether its freeze left the agent's process alone, which nobody has asked to stop either (<see cref="FreezeStops"/>).</returns>
+    internal bool ForgetMove(AgentName agent)
     {
+        var spared = _attached.TryGetValue(agent.Value, out var sessions)
+            && sessions.Any(static session => session.StartedByParley)
+            && !sessions.Any(FreezeStops)
+            && !(_stopAsked.TryGetValue(agent.Value, out var asked) && IsCurrentLaunch(agent, asked.Launch));
+
         _ = _moves.TryRemove(agent, out _);
         _ = _placesAsked.TryRemove(agent, out _);
+
+        return spared;
     }
 
     /// <summary>Records when an agent's folder was first found missing, or that it is there.</summary>

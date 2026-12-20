@@ -496,6 +496,8 @@ public sealed class OperatorsService : Wire.Operators.OperatorsBase
         ArgumentNullException.ThrowIfNull(context);
 
         var agent = Acted(request.Agent);
+        var spared = false;
+
         // Cleared in the same turn at the store as the write, for the reason Freeze marks there.
         var changed = await Console(
             async (console, _, ct) =>
@@ -510,7 +512,7 @@ public sealed class OperatorsService : Wire.Operators.OperatorsBase
                 var lifted = await console.UnfreezeAgentAsync(agent, ct).ConfigureAwait(false);
 
                 _runtime.MarkFrozen(agent, false);
-                _runtime.ForgetMove(agent);
+                spared = _runtime.ForgetMove(agent);
 
                 return lifted;
             },
@@ -518,7 +520,7 @@ public sealed class OperatorsService : Wire.Operators.OperatorsBase
 
         if (changed)
         {
-            await _runtime.UnfrozenAsync(agent).ConfigureAwait(false);
+            await _runtime.UnfrozenAsync(agent, spared).ConfigureAwait(false);
         }
 
         return new Wire.DidItReply { Changed = changed };
@@ -786,7 +788,7 @@ public sealed class OperatorsService : Wire.Operators.OperatorsBase
             // Nor why it could not work, which would otherwise be shown for a new agent of that name.
             _runtime.ForgetProblem(agent);
             _runtime.ForgetSetup(agent);
-            _runtime.ForgetMove(agent);
+            _ = _runtime.ForgetMove(agent);
         }
 
         // Not cancelled from here: the rows have gone, so their folders go whatever the caller does.
