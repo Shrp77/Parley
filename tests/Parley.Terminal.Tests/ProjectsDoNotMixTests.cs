@@ -21,6 +21,7 @@ namespace Parley.Terminal.Tests;
 [Slow]
 public sealed class ProjectsDoNotMixTests : IAsyncDisposable
 {
+    private static readonly AgentName Person = AgentName.Create("human-user@test");
     private static readonly AgentName Orders = AgentName.Create("orders@test");
     private static readonly AgentName Billing = AgentName.Create("billing@test");
     private static readonly ProjectName AlphaName = ProjectName.Create("alpha");
@@ -247,8 +248,9 @@ public sealed class ProjectsDoNotMixTests : IAsyncDisposable
         // Must fail against the late read drawing alpha's conversations in beta's view.
         var ct = TestContext.Current.CancellationToken;
 
-        await SeedAsync(_alpha, Billing, "only-alpha", "alpha question");
-        await SeedAsync(_beta, Billing, "only-beta", "beta question");
+        // To the person in each: the list opens on the person's own conversations.
+        await SeedAsync(_alpha, Person, "only-alpha", "alpha question");
+        await SeedAsync(_beta, Person, "only-beta", "beta question");
 
         var gate = new HoldOne("/Roadmaps");
         using var hold = gate;

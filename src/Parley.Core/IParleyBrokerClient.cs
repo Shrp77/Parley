@@ -63,12 +63,16 @@ public interface IParleyBrokerClient
     /// Whether to list archived conversations as well. False omits them and reports how many were
     /// omitted, because an archived conversation goes on receiving messages.
     /// </param>
+    /// <param name="omitAgentOnly">
+    /// Whether to leave out, and count, the conversations the person is not in (<see cref="ConversationSummary.AgentOnly"/>).
+    /// </param>
     Task<ConversationPage> ConversationsAsync(
         AgentName? participant = null,
         DateTimeOffset? sinceUtc = null,
         DateTimeOffset? untilUtc = null,
         string? pageToken = null,
         bool includeArchived = false,
+        bool omitAgentOnly = false,
         CancellationToken cancellationToken = default);
 
     /// <summary>Every message in a conversation, and the state of every exchange they belong to.</summary>
@@ -275,7 +279,7 @@ public interface IParleyBrokerClient
     /// <b>A message into an archived conversation does not un-archive it.</b> That was decided
     /// rather than left to fall out: the alternative lets any agent reverse an operator's decision
     /// by sending something, which is the one direction of authority this protocol does not have.
-    /// What stops a busy conversation hiding is <see cref="ConversationPage.ArchivedOmitted"/>,
+    /// What stops a busy conversation hiding is <see cref="ConversationPage.Omitted"/>,
     /// not the state changing underneath somebody.
     /// </para>
     /// </remarks>

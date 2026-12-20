@@ -91,7 +91,8 @@ its own thread in the same breath: call the handler and `await shell.Settled`.
   `SelectAsync` draws only while its project is still in view, and never clears an open conversation. A conversation's
   id is unique only within a project, so the follow loop compares the project too (`Transcript.OpenIn`). The
   terminal's box belongs to one project and conversation (`_lineFor`). Anything new that draws from a read checks the
-  same.
+  same. The list of conversations is drawn only if the agent picked and both switches are still as they were when it was
+  asked for, so whatever changes one of them queues a read of its own.
 - **Hold screens to what is drawn, not what is held in memory.** Read the laid-out screen or
   `Driver.Contents`, not a field, and press a key rather than calling its seam.
 - **Anything drawing somebody else's text** (a payload, a broker detail, a path, a log line)

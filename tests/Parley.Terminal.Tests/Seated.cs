@@ -103,6 +103,7 @@ internal sealed class Seated : IAsyncDisposable
     /// <param name="followEvery">How often the open conversation is read again, or null (the default) not to follow.</param>
     /// <param name="withBeta">Whether to add a second project, beta, on its own broker, for what must not cross projects.</param>
     /// <param name="root">A deployment folder to follow, so what the terminal reads there (settings.json) is real; none by default.</param>
+    /// <param name="through">What every call to the broker goes through, so a test can hold an answer back; nothing by default.</param>
     /// <returns>The fixture.</returns>
     internal static async Task<Seated> OpenAsync(
         CancellationToken cancellationToken,
@@ -112,7 +113,8 @@ internal sealed class Seated : IAsyncDisposable
         TimeSpan? mailEvery = null,
         TimeSpan? followEvery = null,
         bool withBeta = false,
-        string? root = null)
+        string? root = null,
+        HttpMessageHandler? through = null)
     {
         var connection = ParleyDatabase.OpenInMemory();
         var agents = new AgentRepository(connection);
@@ -154,7 +156,9 @@ internal sealed class Seated : IAsyncDisposable
         }
 
         var directory = root is null
-            ? new BrokerDirectory(projects, address => GrpcChannel.ForAddress(address))
+            ? new BrokerDirectory(projects, address => through is null
+                ? GrpcChannel.ForAddress(address)
+                : GrpcChannel.ForAddress(address, new GrpcChannelOptions { HttpHandler = through }))
             : BrokerDirectory.FollowingRoot(root, address => GrpcChannel.ForAddress(address));
 
         var seats = new SeatBook(directory.AgentsFor);

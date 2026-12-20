@@ -1,5 +1,4 @@
 using Parley.Cli.Tests;
-using Parley.Client.Views;
 using Parley.Core;
 using Terminal.Gui.Input;
 using Xunit;
@@ -255,8 +254,7 @@ public sealed class FilesPlacingTests : IAsyncDisposable
 
     private static async Task ConversationFilesAsync(Driving.Session driving, Shell shell)
     {
-        await shell.GoAsync(ViewPlace.Into(ProjectName.Create(FilesOnScreen.Project)));
-        await shell.Settled;
+        await FilesOnScreen.IntoTheProjectAsync(shell);
 
         driving.Row(shell.Conversations.List, "pricing");
 

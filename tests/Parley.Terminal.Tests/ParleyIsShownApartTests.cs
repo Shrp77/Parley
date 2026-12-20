@@ -69,7 +69,7 @@ public sealed class ParleyIsShownApartTests
     [Fact]
     public void A_project_with_only_Parley_counts_no_agents()
     {
-        var figures = ProjectFigures.Of([Parley], new ConversationPage([], null, 0));
+        var figures = ProjectFigures.Of([Parley], new ConversationPage([], null, ConversationsOmitted.None));
 
         Assert.Equal(0, figures.Agents);
     }

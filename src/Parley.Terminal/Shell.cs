@@ -715,7 +715,7 @@ internal sealed partial class Shell : Window
     private bool _closed;
     private ViewPlace _place = ViewPlace.Top;
 
-    /// <summary>How the conversations list is ordered, and whether archived ones are in it.</summary>
+    /// <summary>How the conversations list is ordered, and which kinds are in it.</summary>
     /// <remarks>
     /// View state, remembered for the session and never sent to the broker. It is a preference
     /// about looking rather than a fact about the deployment, so two people reading the same
@@ -723,10 +723,9 @@ internal sealed partial class Shell : Window
     /// </remarks>
     private SortBy _sort = SortBy.Activity;
     private bool _showArchived;
-    private int _archivedOmitted;
+    private bool _showAgentOnly;
+    private ConversationsOmitted _omitted = ConversationsOmitted.None;
 
-    /// <summary>What is known of the work open in the archived conversations not shown; kept, like the count, when a read fails.</summary>
-    private ArchivedWork? _archivedWork = new(0, CountedAll: true);
     private readonly Lock _chain = new();
 
     /// <summary>Guards the view tree, which two threads can reach.</summary>
@@ -1592,7 +1591,7 @@ internal sealed partial class Shell : Window
     internal Task BackAsync()
     {
         // **A filter is cleared before anything is left**: Esc on a list showing only one
-        // agent's conversations shows them all again, which is what the note under the list promises. Going back a view
+        // agent's conversations shows every agent's again, which is what the note under the list promises. Going back a view
         // with the filter still set would bring somebody back to a list quietly missing most of its rows.
         if (ConversationsOf is not null)
         {
@@ -1645,15 +1644,15 @@ internal sealed partial class Shell : Window
     /// <summary>The answer that leaves, and throws the line away.</summary>
     internal const string Discard = "Leave and discard the line";
 
-    /// <summary>The agent the conversations list is filtered to, or null when it shows every conversation.</summary>
+    /// <summary>The agent the conversations list is filtered to, or null when no agent is picked.</summary>
     internal AgentName? ConversationsOf { get; private set; }
 
     /// <summary>Shows only the conversations one agent is part of, in the project on screen.</summary>
     /// <param name="agent">The agent.</param>
     /// <returns>When the list has been redrawn.</returns>
     /// <remarks>
-    /// A filter on what the list already reads rather than a new broker call: a conversation's participants come with
-    /// the page, so asking again for a narrower page would be a second answer to one question.
+    /// The broker is asked for that agent's conversations. Narrowing the page already read would miss the ones on later
+    /// pages, and would count what is left out of the whole project beside one agent's list.
     /// </remarks>
     private Task ShowConversationsOf(AgentName agent)
     {
@@ -3510,6 +3509,12 @@ internal sealed partial class Shell : Window
     /// <summary>What hiding them again is called.</summary>
     internal const string HideArchivedTitle = "Hide archived conversations";
 
+    /// <summary>What revealing the ones between agents only is called.</summary>
+    internal const string ShowAgentOnlyTitle = "Show agent-to-agent conversations";
+
+    /// <summary>What hiding those again is called.</summary>
+    internal const string HideAgentOnlyTitle = "Hide agent-to-agent conversations";
+
     /// <summary>What is said while the broker rewrites its store (SPEC.md §9.1).</summary>
     internal const string TidyingSaid =
         "Parley is rewriting its store to clear removed text. Anything sent waits and goes through when it finishes.";
@@ -4962,17 +4967,13 @@ internal sealed partial class Shell : Window
             ? await TurnsElsewhere.AddAsync(_directory, project, own, cancellationToken).ConfigureAwait(false)
             : null;
 
+        // The broker narrows it, not this: what it left out is then counted for that agent too, over every page.
+        var asked = (Only: ConversationsOf, Archived: _showArchived, AgentOnly: _showAgentOnly);
         var conversations = await BrokerDirectory.ReadAsync(async () =>
             await client.ConversationsAsync(
-                includeArchived: _showArchived, cancellationToken: cancellationToken)
+                asked.Only, includeArchived: asked.Archived, omitAgentOnly: !asked.AgentOnly, cancellationToken: cancellationToken)
                 .ConfigureAwait(false))
             .ConfigureAwait(false);
-
-        // Work two agents start in an archived conversation reaches nobody's Inbox but theirs, so the line that counts
-        // the archived ones says how many hold work, counted as the web console counts it.
-        var archivedWork = conversations.Value is { ArchivedOmitted: > 0 } hiding && !_showArchived
-            ? await ArchivedWork.CountAsync(client, null, hiding.ArchivedOmitted, cancellationToken).ConfigureAwait(false)
-            : new ArchivedWork(0, CountedAll: true);
 
         var holds = await RunnerReading.ReadAsync(_directory, cancellationToken, project.Name).ConfigureAwait(false);
 
@@ -5032,25 +5033,31 @@ internal sealed partial class Shell : Window
         }
 
         // Kept even when the read failed, so the count on screen is not quietly reset to zero by a
-        // broker that stopped answering: a surface saying "no archived conversations" because it
+        // broker that stopped answering: a surface saying "nothing is left out" because it
         // could not ask is saying something it does not know. Set only for the project in view.
-        if (conversations.Value is { } page)
+        // Nor is a list asked for before the filter or a switch was changed drawn over the one asked for since: whatever
+        // changes one of them queues a read of its own.
+        var listAsAsked = asked == (ConversationsOf, _showArchived, _showAgentOnly);
+
+        if (listAsAsked && conversations.Value is { } page)
         {
-            _archivedOmitted = page.ArchivedOmitted;
-            _archivedWork = archivedWork;
+            _omitted = page.Omitted;
         }
 
         Agents.Coordinator = coordinator.Value;
         _ = ShowHolds(holds);
         Agents.Show(listed, Catalogue(), registry.Problem, project.Name.Value);
-        Conversations.Show(
-            Ordered(conversations.Value?.Items)?.Where(c => ConversationsOf is not { } only || c.Participants.Contains(only))
-                .ToList(),
-            conversations.Problem,
-            _archivedOmitted,
-            _showArchived,
-            ConversationsOf,
-            _archivedWork);
+
+        if (listAsAsked)
+        {
+            Conversations.Show(
+                Ordered(conversations.Value?.Items),
+                conversations.Problem,
+                _omitted,
+                asked.Only,
+                (KeyCommand.Label(ConversationsView.ShowAgentOnly, KeyCommand.Stroke(Registered, ShowAgentOnlyTitle)),
+                    KeyCommand.Label(ConversationsView.ShowArchived, KeyCommand.Stroke(Registered, ShowArchivedTitle))));
+        }
 
         // **A project read never clears a conversation that is open.** Enter and Escape start this read off the work
         // queue, so on a slow broker it can land after the person has opened a conversation; clearing then left the
@@ -5090,6 +5097,18 @@ internal sealed partial class Shell : Window
     {
         _sort = _sort == SortBy.Activity ? SortBy.Name : SortBy.Activity;
         Said = _sort == SortBy.Name ? "Sorted by name." : "Sorted by most recent activity.";
+
+        Queue(token => Current is { } project ? SelectAsync(project, token) : Task.CompletedTask);
+
+        return Task.CompletedTask;
+    }
+
+    /// <summary>Shows or hides the conversations between agents only, and redraws.</summary>
+    /// <returns>When the list has been redrawn.</returns>
+    private Task ToggleAgentOnly()
+    {
+        _showAgentOnly = !_showAgentOnly;
+        Said = _showAgentOnly ? "Showing agent-to-agent conversations." : "Hiding agent-to-agent conversations.";
 
         Queue(token => Current is { } project ? SelectAsync(project, token) : Task.CompletedTask);
 

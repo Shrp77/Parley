@@ -629,6 +629,7 @@ public sealed class OperatorConsole
     /// <param name="beforeLastActivityUtc">Resume point: only those last active strictly before it.</param>
     /// <param name="beforeId">The identifier at that resume point, breaking ties on the instant.</param>
     /// <param name="includeArchived">Whether to list archived conversations as well.</param>
+    /// <param name="omitAgentOnly">Whether to leave out the conversations the person is not in (<see cref="ConversationSummary.AgentOnly"/>).</param>
     /// <param name="cancellationToken">Cancels the read.</param>
     /// <returns>One page of summaries.</returns>
     public async Task<IReadOnlyList<ConversationSummary>> ListConversationsAsync(
@@ -639,23 +640,28 @@ public sealed class OperatorConsole
         DateTimeOffset? beforeLastActivityUtc = null,
         string? beforeId = null,
         bool includeArchived = false,
+        bool omitAgentOnly = false,
         CancellationToken cancellationToken = default) =>
         await _conversations.ListAsync(
             participant, sinceUtc, untilUtc, limit, beforeLastActivityUtc, beforeId, includeArchived,
-            cancellationToken).ConfigureAwait(false);
+            omitAgentOnly, cancellationToken).ConfigureAwait(false);
 
-    /// <summary>Counts the archived conversations a listing with the same filters left out.</summary>
+    /// <summary>Counts what a listing with the same filters left out, over every page of it.</summary>
     /// <param name="participant">Restrict to conversations this participant is party to, or null for all.</param>
     /// <param name="sinceUtc">Only those last active at or after this instant, if given.</param>
     /// <param name="untilUtc">Only those last active at or before this instant, if given.</param>
+    /// <param name="includeArchived">Whether the listing showed archived conversations.</param>
+    /// <param name="omitAgentOnly">Whether the listing left out the conversations the person is not in (<see cref="ConversationSummary.AgentOnly"/>).</param>
     /// <param name="cancellationToken">Cancels the read.</param>
-    /// <returns>How many were omitted.</returns>
-    public async Task<int> CountArchivedConversationsAsync(
+    /// <returns>How many were left out, of which kind, and how many of them hold work still open.</returns>
+    public async Task<ConversationsOmitted> CountOmittedConversationsAsync(
         AgentName? participant = null,
         DateTimeOffset? sinceUtc = null,
         DateTimeOffset? untilUtc = null,
+        bool includeArchived = false,
+        bool omitAgentOnly = false,
         CancellationToken cancellationToken = default) =>
-        await _conversations.CountArchivedAsync(participant, sinceUtc, untilUtc, cancellationToken)
+        await _conversations.CountOmittedAsync(participant, sinceUtc, untilUtc, includeArchived, omitAgentOnly, cancellationToken)
             .ConfigureAwait(false);
 
     /// <summary>Puts a conversation out of the ordinary listing, or brings it back (§10.2).</summary>

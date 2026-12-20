@@ -543,7 +543,7 @@ public sealed class ProposingTests : IAsyncDisposable
     [Fact]
     public void The_projects_row_counts_what_is_proposed_and_leaves_an_unknown_count_out()
     {
-        var page = new ConversationPage([], null, 0);
+        var page = new ConversationPage([], null, ConversationsOmitted.None);
 
         Assert.EndsWith("· 2 roadmaps proposed, for you to decide", ProjectFigures.Of([], page, proposals: 2).ToString(), StringComparison.Ordinal);
         Assert.DoesNotContain("proposed", ProjectFigures.Of([], page, proposals: 0).ToString(), StringComparison.Ordinal);

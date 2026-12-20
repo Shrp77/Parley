@@ -45,25 +45,46 @@ public sealed record ConversationSummary(
     RoadmapItemRef? Item = null,
     string? Parent = null,
     bool Closed = false,
-    DateTimeOffset? LastClosedUtc = null);
+    DateTimeOffset? LastClosedUtc = null)
+{
+    /// <summary>Whether it is between agents only: somebody is in it, and the person is not.</summary>
+    /// <remarks>
+    /// Who is in it and never its name: a name like <c>c-ff339a783a70</c> is given to any conversation nobody named, the
+    /// person's included. One with nobody in it holds only a placed file, and is not the agents' own. The store asks the
+    /// same in SQL, to leave these out of a listing.
+    /// </remarks>
+    public bool AgentOnly => Participants.Count > 0 && !Participants.Any(PersonSeat.Is);
+}
+
+/// <summary>What a listing of conversations left out, over every page of it.</summary>
+/// <param name="Archived">How many archived ones.</param>
+/// <param name="AgentOnly">How many between agents only, not counting any already in <paramref name="Archived"/>.</param>
+/// <param name="Open">How many of both hold work still open.</param>
+public sealed record ConversationsOmitted(int Archived, int AgentOnly, int Open)
+{
+    /// <summary>A listing that left nothing out.</summary>
+    public static readonly ConversationsOmitted None = new(0, 0, 0);
+
+    /// <summary>How many were left out in all.</summary>
+    public int Total => Archived + AgentOnly;
+}
 
 /// <summary>
-/// One page of conversations, and how many archived ones were left out of it.
+/// One page of conversations, and what was left out of the listing.
 /// </summary>
 /// <param name="Items">This page.</param>
 /// <param name="NextPageToken">
 /// What to pass to get the following page, or <see langword="null"/> at the end.
 /// </param>
-/// <param name="ArchivedOmitted">
-/// How many archived conversations this listing did not show. Zero when archived ones were asked
-/// for, because then none were left out.
+/// <param name="Omitted">
+/// What this listing did not show. A kind that was asked for counts zero, because then none of it was left out.
 /// </param>
 /// <remarks>
 /// <para>
 /// A type of its own rather than <see cref="Page{T}"/> of a summary, because of the third value.
 /// <b>Archiving does not stop a conversation receiving messages</b> — SPEC.md §10.2 is explicit
-/// that nothing else about it changes and no agent is told — so a caller that could not tell
-/// archived conversations existed would be hiding traffic rather than filing it, and would have
+/// that nothing else about it changes and no agent is told — and neither does leaving out a conversation between
+/// agents, so a caller that could not tell they existed would be hiding traffic, and would have
 /// no way to know it was doing so.
 /// </para>
 /// <para>
@@ -74,7 +95,7 @@ public sealed record ConversationSummary(
 public sealed record ConversationPage(
     IReadOnlyList<ConversationSummary> Items,
     string? NextPageToken,
-    int ArchivedOmitted);
+    ConversationsOmitted Omitted);
 
 /// <summary>
 /// One page of a listing, and the token for the next.

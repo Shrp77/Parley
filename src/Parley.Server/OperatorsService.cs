@@ -1542,17 +1542,22 @@ public sealed class OperatorsService : Wire.Operators.OperatorsBase
         var summaries = await Console(
             (console, _, ct) => console.ListConversationsAsync(
                 participant, Parse(request.SinceUtc), Parse(request.UntilUtc), limit, Parse(resumeAt[0]),
-                resumeAt.Length > 1 ? resumeAt[1] : null, request.IncludeArchived, ct),
+                resumeAt.Length > 1 ? resumeAt[1] : null, request.IncludeArchived, request.OmitAgentOnly, ct),
             context).ConfigureAwait(false);
 
-        var omitted = request.IncludeArchived
-            ? 0
+        var omitted = request.IncludeArchived && !request.OmitAgentOnly
+            ? ConversationsOmitted.None
             : await Console(
-                (console, _, ct) => console.CountArchivedConversationsAsync(
-                    participant, Parse(request.SinceUtc), Parse(request.UntilUtc), ct),
+                (console, _, ct) => console.CountOmittedConversationsAsync(
+                    participant, Parse(request.SinceUtc), Parse(request.UntilUtc), request.IncludeArchived, request.OmitAgentOnly, ct),
                 context).ConfigureAwait(false);
 
-        var reply = new Wire.ListConversationsReply { ArchivedOmitted = omitted };
+        var reply = new Wire.ListConversationsReply
+        {
+            ArchivedOmitted = omitted.Archived,
+            AgentOnlyOmitted = omitted.AgentOnly,
+            OpenOmitted = omitted.Open
+        };
 
         foreach (var summary in summaries)
         {
