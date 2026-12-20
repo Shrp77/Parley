@@ -52,7 +52,7 @@ internal sealed partial class Shell
     private static string Describing(MoveReach reach)
     {
         var role = reach.Agent.Name.Role;
-        var points = Moves.Before(role, reach.Projects, reach.Agent.Turns?.RunningSince is not null).Select(point => $"{point.Strong} {point.Then}");
+        var points = Moves.Before(role, reach.Projects, reach.Agent.Turns?.RunningSince is not null, reach.FrozenIn).Select(point => $"{point.Strong} {point.Then}");
 
         return $"{Moves.Intro(role)} {string.Join(' ', points)} You can cancel the move at any step."
             + (reach.Unread.Count == 0 ? "" : $" {Moves.NotReached(reach.Unread)}");
@@ -111,13 +111,15 @@ internal sealed partial class Shell
                 return;
             }
 
+            var frozenIn = (view.Shows ?? move).FrozenIn;
+
             Close();
 
             Queue(async token =>
             {
                 var outcome = await AgentMoving.CancelMoveAsync(_directory, project.Name.Value, agent, token).ConfigureAwait(false);
 
-                Said = Safe.Text(Moves.Cancelled(move.Role, outcome));
+                Said = Safe.Text(Moves.Cancelled(move.Role, outcome, frozenIn));
 
                 if (Current is { } here)
                 {

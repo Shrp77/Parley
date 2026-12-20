@@ -48,6 +48,9 @@ public sealed record RepositoryMove(
     /// <summary>Gets the projects that could not be read.</summary>
     public IReadOnlyList<string> Unread { get; init; } = [];
 
+    /// <summary>Gets the projects where the person had frozen the agent before, so that the end of the move does not start it.</summary>
+    public IReadOnlyList<string> FrozenIn { get; init; } = [];
+
     /// <summary>Gets whether a turn of the agent is running, so what is waited for is its end.</summary>
     public bool InATurn { get; init; }
 
@@ -111,6 +114,7 @@ public sealed record RepositoryMove(
         {
             NotIn = notIn,
             Unread = unread,
+            FrozenIn = [.. rows.Where(row => row.Agent.Move?.StaysFrozen ?? row.Agent.Frozen).Select(row => row.Project)],
             InATurn = rows.Any(row => row.Agent.Turns?.RunningSince is not null),
         };
     }

@@ -246,6 +246,63 @@ public sealed class MovingARepositoryTests : IDisposable
         Assert.False((await person.CancelMoveAsync(Billing, cancellationToken: Ct)).Changed);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task It_says_whether_the_agent_is_still_frozen_when_it_ends(bool frozenBefore)
+    {
+        await using var broker = await LoopbackBroker.StartAsync(Ct);
+        await RegisterAsync(broker);
+        await using var node = await JoinAsync(broker);
+        await PlaceAsync(node, 1, Old);
+        var person = broker.ConnectAsOperator();
+
+        if (frozenBefore)
+        {
+            _ = await person.FreezeAsync(new Wire.FreezeRequest { Agent = Agent }, cancellationToken: Ct);
+        }
+
+        _ = await person.StartMoveAsync(Billing, cancellationToken: Ct);
+        Assert.Equal(frozenBefore, (await RowAsync(broker)).Move.StaysFrozen);
+
+        _ = await person.CancelMoveAsync(Billing, cancellationToken: Ct);
+        Assert.Equal(frozenBefore, (await RowAsync(broker)).FrozenUtc.Length > 0);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_checkout_enrolled_afresh_in_the_same_folder_typed_in_another_case_is_listened_to(bool anyCase)
+    {
+        await using var broker = await LoopbackBroker.StartAsync(Ct);
+
+        await using (await AttachedClient.AttachAsync(broker, Agent, Old, Ct, identity: Guid.NewGuid().ToString()))
+        {
+        }
+
+        await broker.WaitUntilDetachedAsync(Agent, Patience);
+        await using var node = await JoinAsync(broker);
+        _ = await node.Nodes.ReportPlacesAsync(
+            new Wire.PlacesReport
+            {
+                Machine = Here, Sequence = 1, AnyCase = anyCase,
+                Places = { new Wire.AgentPlace { Agent = Agent, Identity = Guid.NewGuid().ToString(), Folder = "c:/SRC/billing" } },
+            },
+            cancellationToken: Ct);
+
+        // Where case tells folders apart it is another checkout, and nothing says where the agent is, so it can't be moved.
+        var start = async () => (await broker.ConnectAsOperator().StartMoveAsync(Billing, cancellationToken: Ct)).Changed;
+
+        if (anyCase)
+        {
+            Assert.True(await start());
+        }
+        else
+        {
+            _ = await Assert.ThrowsAsync<RpcException>(start);
+        }
+    }
+
     [Fact]
     public async Task It_is_refused_where_nothing_could_say_the_folder_is_free()
     {

@@ -162,7 +162,8 @@ phone it is under *More*.
   *· OUT OF CREDIT* or *· USAGE LIMIT*. When its setup is wrong the tag is *OWES 3 · SEE WHAT TO DO*, and
   choosing the agent shows the command that fixes it, or only *See all the steps* where a command alone
   would not. The box at the top counts it as stalled.
-- Some agents owe work but are not stalled. One waiting on somebody else has done what it
+- Some agents owe work but are not stalled. One whose repository you are moving is drawn calm, with *its repository is being moved*.
+  One waiting on somebody else has done what it
   should, unless it is also frozen, stranded or stopped on a refused permission, which only you
   can clear, or its setup is wrong, or Claude can't take its turns for it, or work sent to it is still uncollected: then
   it is stalled, and says why. Where not everything it owes could be read, waiting no longer
@@ -482,7 +483,8 @@ plain letters, so a look-alike name shows as what it is.
 
 *Idle* means attached with no turn and no background work running. *Running* on its own means
 attached, and nobody reports whether it is in a turn, so Parley will not guess. *Frozen* means you
-froze it (the terminal says *frozen by you*, the web lists say *frozen*). These lists show who is working and for how long, not on which conversation:
+froze it (the terminal says *frozen by you*, the web lists say *frozen*). *Moving* means you are moving its repository,
+and beside it is whether its folder may be moved yet. These lists show who is working and for how long, not on which conversation:
 Parley does not record which conversation a turn is for.
 
 **A stop caused by a refused permission is flagged at once,** in Health (`Alt+y`) and on the
@@ -716,13 +718,14 @@ is working in a folder, Windows won't let you move it, and a Mac or Linux lets y
    parley enroll .
    ```
 
-The move ends by itself, and the agent picks up what came for it meanwhile. It works in every project the agent is in.
+The move ends by itself, and the agent picks up what came for it meanwhile. It works in every project the agent is in. If you had frozen the agent
+before the move, it is still frozen afterwards: unfreeze it when you want it to work.
 
 - There is no hurry. The move stays as it is for days, and when the machine or the broker restarts.
 - **Cancel the move** puts the agent back as it was, at any step. If you have already moved the folder, put it back first.
 - If you copied the folder instead of moving it, delete the old one before you run the command. While both are there, Parley takes the
   new one for a copy and refuses it.
-- *A project can't be read* or *devbox is not connected* means Parley can't tell whether the folder is free, so it does not say that it is. Start that broker,
+- *A project can't be read*, with or without its name, or *devbox is not connected* means Parley can't tell whether the folder is free, so it does not say that it is. Start that broker,
   or run `parley up` on that machine.
 - Other programs can have the folder open too, such as an editor or a file window. If the computer says the folder is in use, close them.
 

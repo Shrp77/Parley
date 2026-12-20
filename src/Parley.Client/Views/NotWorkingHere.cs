@@ -247,7 +247,7 @@ public sealed record NotWorkingHere(
         var did = Reason switch
         {
             RestReason.Refused => "Allow it in that repository’s settings, then start it. ",
-            RestReason.Frozen when Moving => $"Its repository is being moved. {Agent.Role}’s page has the steps. ",
+            RestReason.Frozen when Moving => $"Its repository is being moved. See the steps on {Agent.Role}’s page, or in its menu. ",
             RestReason.Frozen when FrozenIn is { } other => $"It is frozen in {other}. Unfreeze it in that project’s Agents list first. ",
             RestReason.Frozen => "It is frozen. Unfreeze it in this project’s Agents list first. ",
             RestReason.Unreachable => $"Parley is not running on its machine, {Agent.Machine}. Check that {Agent.Machine} is on and Parley is "

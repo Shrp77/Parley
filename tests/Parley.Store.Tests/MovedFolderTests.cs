@@ -52,11 +52,11 @@ public sealed class MovedFolderTests : IDisposable
 
         Assert.True((await RowAsync()).KeepFrozen);
         Assert.Empty(await _agents.LapsedAsync(NextRun, Ct));
-        Assert.Equal(new StoredMove(Orders, Then, Folder), Assert.Single(await _folders.AllAsync(Ct)));
+        Assert.Equal(new StoredMove(Orders, Then, Folder), Assert.Single(await _folders.AllAsync(Run, Ct)));
 
         Assert.Equal((true, false), await _folders.EndAsync(Orders, NextRun, Ct));
         Assert.False((await RowAsync()).Frozen);
-        Assert.Empty(await _folders.AllAsync(Ct));
+        Assert.Empty(await _folders.AllAsync(Run, Ct));
         Assert.Equal((false, false), await _folders.EndAsync(Orders, NextRun, Ct));
     }
 
@@ -75,6 +75,8 @@ public sealed class MovedFolderTests : IDisposable
         // Not lapsed while the move stands, whoever made it: the agent would start in a folder being moved.
         Assert.Empty(await _agents.LapsedAsync(NextRun, Ct));
 
+        // Known while it stands, so nobody is told that the agent works again when it does not.
+        Assert.Equal(stays, Assert.Single(await _folders.AllAsync(endedUnder, Ct)).StaysFrozen);
         Assert.Equal((true, stays), await _folders.EndAsync(Orders, endedUnder, Ct));
         Assert.Equal(stays, (await RowAsync()).Frozen);
     }
@@ -85,7 +87,7 @@ public sealed class MovedFolderTests : IDisposable
         _ = await _folders.BeginAsync(Orders, Folder, Then, Run, Ct);
 
         Assert.Equal(1, await _agents.UnfreezeAsync(Orders, Ct));
-        Assert.Empty(await _folders.AllAsync(Ct));
+        Assert.Empty(await _folders.AllAsync(Run, Ct));
     }
 
     [Fact]
@@ -105,7 +107,7 @@ public sealed class MovedFolderTests : IDisposable
         var renamed = AgentName.Create("shipping@test");
         _ = await _agents.RenameAsync(Orders, renamed, cancellationToken: Ct);
 
-        Assert.Equal(renamed, Assert.Single(await _folders.AllAsync(Ct)).Agent);
+        Assert.Equal(renamed, Assert.Single(await _folders.AllAsync(Run, Ct)).Agent);
         Assert.Equal(Then, await _folders.MissingAsync(renamed, Folder, Then.AddDays(2), Ct));
     }
 }

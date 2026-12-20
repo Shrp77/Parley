@@ -226,13 +226,20 @@ public sealed class MovingARepositoryTests
         Assert.Null(seated.Shell.MoveShown);
     }
 
-    [Fact]
-    public async Task Cancelling_from_the_steps_lifts_the_stop_the_move_made()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Cancelling_from_the_steps_lifts_the_stop_the_move_made_and_no_other(bool frozenBefore)
     {
         await using var seated = await Seated.OpenAsync(Ct);
         using var channel = GrpcChannel.ForAddress(seated.Address);
         var node = new Wire.Nodes.NodesClient(channel);
         using var joined = await JoinAsync(node);
+
+        if (frozenBefore)
+        {
+            _ = await seated.Operators.FreezeAsync(AgentName.Create(Agent), keepFrozen: false, Ct);
+        }
 
         await StartAsync(seated);
         Assert.NotNull((await RowAsync(seated)).Move);
@@ -241,8 +248,8 @@ public sealed class MovingARepositoryTests
 
         Assert.Null(seated.Shell.MoveShown);
         Assert.Null((await RowAsync(seated)).Move);
-        Assert.False((await RowAsync(seated)).Frozen);
-        Assert.Equal("The move is cancelled. billing can start again.", seated.Shell.Said);
+        Assert.Equal(frozenBefore, (await RowAsync(seated)).Frozen);
+        Assert.Contains(frozenBefore ? "and it is still frozen there." : "billing can start again.", seated.Shell.Said, StringComparison.Ordinal);
     }
 
     private static async Task<AgentRecord> RowAsync(Seated seated) =>

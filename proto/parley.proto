@@ -1473,6 +1473,7 @@ message AgentMove {
   string from = 2;                 // the folder it is leaving, one line, at most 400 characters
   MoveStep step = 3;
   string stopped_utc = 4;          // when this broker heard the agent's process go; empty when it did not hear it
+  bool stays_frozen = 5;           // the person had frozen it before, so it is still frozen when the move ends
 }
 
 enum MoveStep {

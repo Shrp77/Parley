@@ -226,7 +226,7 @@ public sealed class NotWorkingHereTests
         Assert.True(said.Moving);
         Assert.Null(said.Start);
         Assert.Equal("billing@server-b is not working, and can’t be started now.", said.Head());
-        Assert.StartsWith("Its repository is being moved. billing’s page has the steps. It read this", said.Why(Now), StringComparison.Ordinal);
+        Assert.StartsWith("Its repository is being moved. See the steps on billing’s page, or in its menu. It read this", said.Why(Now), StringComparison.Ordinal);
 
         // Open in the person's own window, where whether it works is not known.
         Assert.Empty(Said(Alone(Row(Ended, outside: true, frozen: true) with { Move = move with { Step = MoveStep.OpenOutside } })));

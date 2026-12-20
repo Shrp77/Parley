@@ -217,6 +217,48 @@ public sealed class RepositoryMoveTests
     }
 
     [Fact]
+    public void A_project_that_could_not_be_listed_keeps_a_move_that_may_stand_there_and_one_taken_off_the_machine_does_not()
+    {
+        // Review, lens 2 run 4 on fa026562: a project whose file is half written was left out of the list, and so counted as read.
+        var shown = One([], Agent(MoveStep.Safe), Agent(MoveStep.Safe));
+        var read = new RunnerRead([], new HashSet<string>(), Complete: false) { Unread = [AgentFreezing.Unlisted], Listed = ["project0"] };
+
+        Assert.Equal(MoveWait.Unread, Assert.Single(RunnerReading.KeptMoves(read, [shown])).Wait);
+        Assert.Empty(RunnerReading.KeptMoves(read with { Listed = ["project0", "project1"] }, [shown]));
+        Assert.Empty(RunnerReading.KeptMoves(read with { Unread = ["elsewhere"] }, [shown]));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void An_agent_the_person_had_frozen_before_is_never_said_to_work_again(bool frozen)
+    {
+        // Review, lens 3 run 4 on fa026562.
+        const string Still = "You froze billing in project1 before the move, and it is still frozen there. It works there again once you unfreeze it.";
+        var there = Agent(MoveStep.Safe);
+        var move = One([], Agent(MoveStep.Safe), there with { Move = there.Move! with { StaysFrozen = frozen } });
+        var done = new RepositoryMoveOutcome(move.Name, [new MovedIn("project0", true, null)]);
+        string[] said =
+        [
+            Moves.Done(new RepositoryMoved(move, "D:/work/billing")).Then,
+            Moves.Cancelled(move.Role, done, move.FrozenIn),
+            Moves.Steps(move, TimeZoneInfo.Utc)[2].After,
+            Moves.Before(move.Role, ["project0", "project1"], working: false, move.FrozenIn)[3].Then,
+        ];
+
+        Assert.Equal(frozen ? ["project1"] : [], move.FrozenIn);
+        Assert.All(said, words => Assert.Equal(frozen, words.EndsWith(Still, StringComparison.Ordinal)));
+        Assert.All(
+            [Moves.Why(move).Then, Moves.Why(move with { Wait = MoveWait.Gone }).Then],
+            words => Assert.Equal(!frozen, words.Contains("until you run the command", StringComparison.Ordinal)));
+        Assert.Equal(!frozen, Moves.BannerBody(move with { Wait = MoveWait.Gone }).Contains("works again", StringComparison.Ordinal));
+
+        // One whose part ended before the others' has no move any more, and is frozen on its row.
+        Assert.Equal(
+            ["project1"], One([], Agent(MoveStep.Safe), Agent(null, folder: "D:/work/billing") with { FrozenUtc = Now }).FrozenIn);
+    }
+
+    [Fact]
     public void A_move_that_has_gone_ended_in_a_new_folder_or_was_cancelled()
     {
         var move = One([], Agent(MoveStep.Safe));

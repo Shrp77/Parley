@@ -463,7 +463,7 @@ public sealed partial class BrokerRuntime : IAsyncDisposable
             _frozen[frozen.Name.Value] = true;
         }
 
-        foreach (var move in new MovedFolderRepository(connection).AllAsync().GetAwaiter().GetResult())
+        foreach (var move in new MovedFolderRepository(connection).AllAsync(RunId).GetAwaiter().GetResult())
         {
             _moves[move.Agent] = move;
         }
@@ -2566,6 +2566,7 @@ public sealed partial class BrokerRuntime : IAsyncDisposable
     /// <param name="machine">The machine the node runs on.</param>
     /// <param name="fallback">The name the node gave it, used when no name holds the identity.</param>
     /// <param name="folder">The checkout's folder, or empty when the node did not say.</param>
+    /// <param name="anyCase">Whether two folders that differ only in the case of their letters are one on that machine.</param>
     /// <param name="cancellationToken">Cancels the read.</param>
     /// <returns>The name, or <see langword="null"/> when <paramref name="fallback"/> is another checkout's here: one that was renamed on its
     /// machine keeps its old name in this store until it attaches, and another may have taken that name there since.</returns>
@@ -2574,7 +2575,7 @@ public sealed partial class BrokerRuntime : IAsyncDisposable
     /// moved, which is what the report is for. One with another identity in the very same folder was enrolled afresh there.
     /// </remarks>
     internal async Task<AgentName?> NameOfCheckoutAsync(
-        AgentIdentity identity, string machine, AgentName fallback, string folder, CancellationToken cancellationToken) =>
+        AgentIdentity identity, string machine, AgentName fallback, string folder, bool anyCase, CancellationToken cancellationToken) =>
         await UseConnectionAsync<AgentName?>(
             async (connection, _, ct) =>
             {
@@ -2588,7 +2589,7 @@ public sealed partial class BrokerRuntime : IAsyncDisposable
                 return folder is { Length: > 0 }
                     && await agents.HoldsAnIdentityAsync(fallback, ct).ConfigureAwait(false)
                     && await agents.WorkspaceOfAsync(fallback, ct).ConfigureAwait(false) is { Length: > 0 } held
-                    && !WorkspacePath.SameRepository(folder, held)
+                    && !WorkspacePath.SameRepository(folder, held, anyCase)
                         ? null
                         : fallback;
             },

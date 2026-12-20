@@ -10,8 +10,18 @@ namespace Parley.Client.Views;
 /// in that project.</param>
 public sealed record RunnerRead(IReadOnlyList<WorkHold> Holds, IReadOnlySet<string> Working, bool Complete)
 {
-    /// <summary>Gets the projects that could not be read.</summary>
+    /// <summary>Gets the projects that could not be read, with <see cref="AgentFreezing.Unlisted"/> first when one could not even be listed.</summary>
     public IReadOnlyList<string> Unread { get; init; } = [];
+
+    /// <summary>Gets every project that was listed, read or not.</summary>
+    public IReadOnlyList<string> Listed { get; init; } = [];
+
+    /// <summary>Whether what a project last said may still be so: it could not be read, or it may be the one that could not be listed.</summary>
+    /// <param name="project">The project.</param>
+    /// <returns>True when nothing in this read speaks for it.</returns>
+    public bool MissedOut(string project) =>
+        Unread.Contains(project, StringComparer.Ordinal)
+        || (Unread.Contains(AgentFreezing.Unlisted, StringComparer.Ordinal) && !Listed.Contains(project, StringComparer.Ordinal));
 
     /// <summary>Gets the moves of a repository that stand (SPEC.md §14).</summary>
     public IReadOnlyList<RepositoryMove> Moves { get; init; } = [];
@@ -83,7 +93,10 @@ public static class RunnerReading
     {
         ArgumentNullException.ThrowIfNull(directory);
 
-        var reads = await Task.WhenAll(directory.Projects.Select(async settings =>
+        // The list and its problem from one look: a project left out of it still runs, so nothing is safe on this read's word.
+        var (listed, unlisted) = directory.Read();
+
+        var reads = await Task.WhenAll(listed.Select(async settings =>
         {
             using var guard = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             guard.CancelAfter(inView is not { } here || settings.Name.Equals(here) ? ReadFor : Glance);
@@ -108,7 +121,11 @@ public static class RunnerReading
 
         var read = reads.Where(one => one.Read).ToList();
         var projects = read.Select(one => (one.Project, one.Agents, one.Waiting)).ToList();
-        IReadOnlyList<string> unread = [.. reads.Where(one => !one.Read).Select(one => one.Project)];
+        IReadOnlyList<string> unread =
+        [
+            .. unlisted is { Length: > 0 } ? [AgentFreezing.Unlisted] : Array.Empty<string>(),
+            .. reads.Where(one => !one.Read).Select(one => one.Project),
+        ];
 
         return new RunnerRead(
             [.. RunnerHolds.From(projects), .. SetupHolds.From(projects)],
@@ -118,6 +135,7 @@ public static class RunnerReading
             unread.Count == 0)
         {
             Unread = unread,
+            Listed = [.. listed.Select(project => project.Name.Value)],
             Moves = RepositoryMove.Every(projects, unread),
             Folders = read
                 .SelectMany(one => one.Agents
@@ -174,7 +192,7 @@ public static class RunnerReading
             .. read.Moves,
             .. shown
                 .Where(move => !move.Projects.Any(standing.Contains)
-                    && move.Projects.Any(at => read.Unread.Contains(at.Project, StringComparer.Ordinal))
+                    && move.Projects.Any(at => read.MissedOut(at.Project))
                     && read.MovedTo(move) is null)
                 .Select(move => move with { Wait = MoveWait.Unread, Unread = read.Unread }),
         ];

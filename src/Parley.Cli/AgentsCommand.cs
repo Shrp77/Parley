@@ -674,7 +674,7 @@ internal sealed class AgentsCommand(Func<BrokerDirectory> open, NodeCatalogue ca
 
         if (unread is { Length: > 0 })
         {
-            unreachable.Add(("A project", unread));
+            unreachable.Add((AgentFreezing.Unlisted, unread));
         }
 
         foreach (var project in projects)

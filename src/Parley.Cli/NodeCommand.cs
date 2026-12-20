@@ -257,9 +257,10 @@ public static class NodeCommand
                 var places = new PlacesTold(new TurnReporter(nodes, request.Machine, output), project);
 
                 // **Read for each telling, never the registry this loop joined with**: that one is kept until the names change, so
-                // after an earlier move it still has the folder the agent was in then, which would end a move that stands.
-                NodeCatalogue? ReadNow() =>
-                    !NodeCatalogue.TryReadFrom(catalogueFile, out var read, out _) ? null
+                // after an earlier move it still has the folder the agent was in then, which would end a move that stands. For a bounded
+                // time, as at a start (SPEC.md §11.6): this loop waits for it, and every agent's starts and stops wait for this loop.
+                async Task<NodeCatalogue?> ReadNowAsync() =>
+                    await SetupsOf(residents).RegistryAsync(catalogueFile).ConfigureAwait(false) is not { } read ? null
                     : onlyAt is not null && project is not null ? read.OnlyAt(project, onlyAt, ownAddress)
                     : read;
 
@@ -334,11 +335,12 @@ public static class NodeCommand
                                 await AnnounceSetupsAsync(residents, named, request.Machine, joined)
                                     .ConfigureAwait(false);
                                 places.Joined = true;
-                                await TellPlacesAsync(places, ReadNow(), residents, string.Empty, cancellationToken).ConfigureAwait(false);
+                                await TellPlacesAsync(places, await ReadNowAsync().ConfigureAwait(false), residents, string.Empty, cancellationToken)
+                                    .ConfigureAwait(false);
                                 break;
 
                             case Wire.NodeCommand.CommandOneofCase.Places:
-                                await TellPlacesAsync(places, ReadNow(), residents, command.Places.Token, cancellationToken)
+                                await TellPlacesAsync(places, await ReadNowAsync().ConfigureAwait(false), residents, command.Places.Token, cancellationToken)
                                     .ConfigureAwait(false);
                                 break;
 

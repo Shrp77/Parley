@@ -9,7 +9,8 @@ namespace Parley.Store;
 /// <param name="Agent">The agent.</param>
 /// <param name="Started">When the person started it.</param>
 /// <param name="From">The folder it is leaving, as its machine's Agents registry had it.</param>
-public sealed record StoredMove(AgentName Agent, DateTimeOffset Started, string From);
+/// <param name="StaysFrozen">Whether the agent is frozen when it ends: the person had frozen it before they started it.</param>
+public sealed record StoredMove(AgentName Agent, DateTimeOffset Started, string From, bool StaysFrozen = false);
 
 /// <summary>When an agent's folder was first found missing, and a person's move of it (SPEC.md §14).</summary>
 /// <param name="connection">The store.</param>
@@ -20,6 +21,9 @@ public sealed class MovedFolderRepository(SqliteConnection connection)
 {
     /// <summary>Whether the freeze that stands is none, or one an earlier run of the broker made and did not keep, which has lapsed.</summary>
     private const string NotFrozen = "(frozen_utc IS NULL OR (keep_frozen = 0 AND frozen_run IS NOT @Run))";
+
+    /// <summary>Whether the freeze that stands goes when the move ends: the move made it, or it has lapsed.</summary>
+    private const string Goes = "(moving_froze = 1 OR " + NotFrozen + ")";
 
     private readonly SqliteConnection _connection = connection ?? throw new ArgumentNullException(nameof(connection));
 
@@ -89,8 +93,6 @@ public sealed class MovedFolderRepository(SqliteConnection connection)
     public async Task<(bool Ended, bool Frozen)> EndAsync(
         AgentName agent, string run, CancellationToken cancellationToken = default)
     {
-        const string Goes = "(moving_froze = 1 OR " + NotFrozen + ")";
-
         var frozen = await _connection.ExecuteScalarAsync<long?>(
             new CommandDefinition(
                 "UPDATE agents SET "
@@ -106,16 +108,18 @@ public sealed class MovedFolderRepository(SqliteConnection connection)
     }
 
     /// <summary>Every move that stands.</summary>
+    /// <param name="run">The run of the broker.</param>
     /// <param name="cancellationToken">Cancels the read.</param>
     /// <returns>The moves.</returns>
-    public async Task<IReadOnlyList<StoredMove>> AllAsync(CancellationToken cancellationToken = default)
+    public async Task<IReadOnlyList<StoredMove>> AllAsync(string run, CancellationToken cancellationToken = default)
     {
-        var rows = await _connection.QueryAsync<(string Name, string Started, string From)>(
+        var rows = await _connection.QueryAsync<(string Name, string Started, string From, bool Goes)>(
             new CommandDefinition(
-                "SELECT name, moving_utc, moving_from FROM agents WHERE moving_utc IS NOT NULL ORDER BY name;",
+                "SELECT name, moving_utc, moving_from, " + Goes + " FROM agents WHERE moving_utc IS NOT NULL ORDER BY name;",
+                new { Run = run },
                 cancellationToken: cancellationToken)).ConfigureAwait(false);
 
-        return [.. rows.Select(row => new StoredMove(AgentName.Create(row.Name), Read(row.Started)!.Value, row.From))];
+        return [.. rows.Select(row => new StoredMove(AgentName.Create(row.Name), Read(row.Started)!.Value, row.From, !row.Goes))];
     }
 
     private static string Stamp(DateTimeOffset at) =>

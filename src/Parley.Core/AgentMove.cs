@@ -24,4 +24,8 @@ public enum MoveStep
 /// <param name="From">The folder it is leaving, on one neutralised line.</param>
 /// <param name="Step">What it waits for now.</param>
 /// <param name="Stopped">When the broker heard the agent's process go, or null when it did not hear it, as after a start of the broker.</param>
-public sealed record AgentMove(DateTimeOffset Started, string From, MoveStep Step, DateTimeOffset? Stopped = null);
+public sealed record AgentMove(DateTimeOffset Started, string From, MoveStep Step, DateTimeOffset? Stopped = null)
+{
+    /// <summary>Gets whether the agent is still frozen when the move ends, because the person had frozen it before they started it.</summary>
+    public bool StaysFrozen { get; init; }
+}

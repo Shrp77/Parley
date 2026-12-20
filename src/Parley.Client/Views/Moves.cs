@@ -59,10 +59,12 @@ public static class Moves
     /// <param name="role">The agent's role.</param>
     /// <param name="projects">The projects that list it.</param>
     /// <param name="working">Whether it is in a turn now.</param>
+    /// <param name="frozenIn">The projects where the person has frozen it, which the move leaves as they are.</param>
     /// <returns>The four points, in order.</returns>
-    public static IReadOnlyList<(string Strong, string Then)> Before(string role, IReadOnlyList<string> projects, bool working)
+    public static IReadOnlyList<(string Strong, string Then)> Before(string role, IReadOnlyList<string> projects, bool working, IReadOnlyList<string> frozenIn)
     {
         ArgumentNullException.ThrowIfNull(projects);
+        ArgumentNullException.ThrowIfNull(frozenIn);
 
         return
         [
@@ -71,7 +73,8 @@ public static class Moves
             ($"Nothing starts it in {AnyOf(projects)}", "until the move is over. New messages are kept."),
             ("Parley says when it is safe.", "Then you move the folder."),
             ("You run one command in the new folder.",
-                $"{role} works again from there{(projects.Count < 2 ? "" : projects.Count == 2 ? ", in both projects" : ", in every project")}."),
+                frozenIn.Count > 0 ? $"That ends the move. {StillFrozen(role, frozenIn)}"
+                : $"{role} works again from there{(projects.Count < 2 ? "" : projects.Count == 2 ? ", in both projects" : ", in every project")}."),
         ];
     }
 
@@ -131,6 +134,7 @@ public static class Moves
         ArgumentNullException.ThrowIfNull(move);
 
         var role = move.Role;
+        var until = move.FrozenIn.Count > 0 ? "" : " until you run the command or cancel";
 
         return move.Wait switch
         {
@@ -140,15 +144,15 @@ public static class Moves
             MoveWait.OpenOutside => ($"Close your own session of {role} first.",
                 $"It is open on {move.Machine}, and Parley did not start it, so Parley will not close it."),
             MoveWait.LeftRunning => ($"A process of {role} is still running on {move.Machine}.",
-                $"Parley was restarted while it ran, so it can’t be asked to stop. End it with Kill process on {role}’s page."),
+                $"Parley was restarted while it ran, so it can’t be asked to stop. End it with Kill process, on {role}’s page or in its menu."),
             MoveWait.NoNode => ($"{move.Machine} is not connected to Parley.",
                 $"So Parley can’t tell whether {role} has stopped. Turn it on, or run `parley up` there."),
             MoveWait.NotEverywhere => ($"The move has not started in {RunnerHolds.Names(move.NotIn)}.",
                 $"Work there could start {role} while you move the folder."),
             MoveWait.Unread => ($"{RunnerHolds.Names(move.Unread)} can’t be read just now.",
                 $"So Parley can’t tell whether work there could start {role}."),
-            MoveWait.Gone => ("", $"{move.From} is not there any more. {role} stays stopped until you run the command or cancel."),
-            _ => ("", $"{role} has stopped, and it stays stopped until you run the command or cancel."),
+            MoveWait.Gone => ("", $"{move.From} is not there any more. {role} stays stopped{until}."),
+            _ => ("", $"{role} has stopped, and it stays stopped{until}."),
         };
     }
 
@@ -210,7 +214,9 @@ public static class Moves
                 ? new(Folder, "Done", $"{move.From} is not there any more.")
                 : new(Folder, "Now", $"Move {move.From} on {move.Machine} to where you want it. If the computer says it is in use, close any other program that has it open."),
             new(Run, gone ? "Now" : "Then", $"Open a terminal in the new folder and run this. {TheDot}", "in the new folder", Command,
-                $"That’s all. The move ends by itself, and {picksUp}."),
+                move.FrozenIn.Count > 0
+                    ? $"That’s all. The move ends by itself. {StillFrozen(role, move.FrozenIn)}"
+                    : $"That’s all. The move ends by itself, and {picksUp}."),
         ];
     }
 
@@ -273,7 +279,7 @@ public static class Moves
                 MoveWait.LeftRunning => "a process of it is still running",
                 MoveWait.NoNode => $"{move.Machine} is not connected",
                 MoveWait.NotEverywhere => $"the move has not started in {RunnerHolds.Names(move.NotIn)}",
-                _ => $"{RunnerHolds.Names(move.Unread)} can’t be read just now",
+                _ => $"{AgentFreezing.Named(move.Unread)} can’t be read just now",
             },
         };
 
@@ -327,7 +333,8 @@ public static class Moves
         return move.Wait switch
         {
             MoveWait.Safe => $"{move.Role} has stopped. Move {move.From} on {move.Machine}, then run one command in the new folder.",
-            MoveWait.Gone => $"Run one command in the new folder on {move.Machine}, and {move.Role} works again.",
+            MoveWait.Gone => $"Run one command in the new folder on {move.Machine}, and "
+                + (move.FrozenIn.Count > 0 ? "the move ends." : $"{move.Role} works again."),
             _ => $"{strong} {then}".Trim(),
         };
     }
@@ -342,6 +349,7 @@ public static class Moves
         var projects = RunnerHolds.Names([.. moved.Was.Projects.Select(at => at.Project)]);
         var waiting = moved.Was.Owes switch
         {
+            _ when moved.Was.FrozenIn.Count > 0 => " " + StillFrozen(moved.Was.Role, moved.Was.FrozenIn),
             0 => "",
             1 => " It is picking up its 1 message.",
             var n => $" It is picking up its {Number(n)} messages.",
@@ -369,12 +377,14 @@ public static class Moves
     /// <summary>What is said once the person has cancelled.</summary>
     /// <param name="role">The agent's role.</param>
     /// <param name="outcome">What the cancel did.</param>
+    /// <param name="frozenIn">The projects where the person had frozen it before the move (<see cref="RepositoryMove.FrozenIn"/>).</param>
     /// <returns>The words.</returns>
-    public static string Cancelled(string role, RepositoryMoveOutcome outcome)
+    public static string Cancelled(string role, RepositoryMoveOutcome outcome, IReadOnlyList<string> frozenIn)
     {
         ArgumentNullException.ThrowIfNull(outcome);
+        ArgumentNullException.ThrowIfNull(frozenIn);
 
-        return outcome.Complete ? $"The move is cancelled. {role} can start again."
+        return outcome.Complete ? $"The move is cancelled. {(frozenIn.Count > 0 ? StillFrozen(role, frozenIn) : $"{role} can start again.")}"
             : outcome.Any ? $"The move is cancelled, but not everywhere, so {role} stays stopped there. {outcome.NotDone}"
             : $"The move was not cancelled. {outcome.NotDone}".TrimEnd();
     }
@@ -407,6 +417,10 @@ public static class Moves
             local.Date == today ? "HH:mm 'today'" : local.Year == today.Year ? "HH:mm 'on' d MMM" : "HH:mm 'on' d MMM yyyy",
             CultureInfo.InvariantCulture);
     }
+
+    // Names the projects: one that was down when the person froze it has no freeze, and its work starts the agent.
+    private static string StillFrozen(string role, IReadOnlyList<string> projects) =>
+        $"You froze {role} in {RunnerHolds.Names(projects)} before the move, and it is still frozen there. It works there again once you unfreeze it.";
 
     private static string AnyOf(IReadOnlyList<string> projects) => projects.Count switch
     {

@@ -97,7 +97,7 @@ public sealed class NodesService : Wire.Nodes.NodesBase
             // Under the name held here, as a setup is: one renamed on its machine is renamed here when it next attaches.
             // And never under a name another checkout holds: its folder would end that one's move with nothing moved.
             var named = AgentIdentity.TryRead(place.Identity, out var checkout)
-                ? await _runtime.NameOfCheckoutAsync(checkout, machine, agent, place.Folder, context.CancellationToken).ConfigureAwait(false)
+                ? await _runtime.NameOfCheckoutAsync(checkout, machine, agent, place.Folder, request.AnyCase, context.CancellationToken).ConfigureAwait(false)
                 : agent;
 
             if (named is { } held)
@@ -193,9 +193,10 @@ public sealed class NodesService : Wire.Nodes.NodesBase
                 var setup = request.Setup.SetupProblem;
 
                 // Under the name held here, as a launch is: one renamed on its machine is renamed here when it next attaches,
-                // and an agent whose setup is wrong does not attach.
+                // and an agent whose setup is wrong does not attach. A setup does not say whether its machine tells case apart, so the
+                // folder is compared as the stricter of the two would.
                 var named = AgentIdentity.TryRead(request.Setup.Identity, out var checkout)
-                    ? await _runtime.NameOfCheckoutAsync(checkout, machine, agent, request.Setup.Folder, context.CancellationToken)
+                    ? await _runtime.NameOfCheckoutAsync(checkout, machine, agent, request.Setup.Folder, anyCase: false, context.CancellationToken)
                         .ConfigureAwait(false)
                     : agent;
 

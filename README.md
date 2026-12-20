@@ -267,8 +267,8 @@ Parley is early. The specification is settling down, and the code is still movin
   project and agent. An agent that owes work and that nothing will move on its own, because it is
   frozen, not running, idle, stranded because its machine's node is gone, stopped on a refused
   permission, held because Claude can't take its turns (signed out, out of credit or at its usage
-  limit), or held because its setup is wrong, is drawn first as stalled, with that reason. One that owes work while it waits on somebody
-  else is drawn calmly, unless it is also frozen, stranded or stopped on a refused permission, which
+  limit), or held because its setup is wrong, is drawn first as stalled, with that reason. One whose repository is being moved is drawn calmly. One that owes work while it waits on somebody
+  else is too, unless it is also frozen, stranded or stopped on a refused permission, which
   only you can clear, or its setup is wrong, or Claude can't take its turns for it, or work sent to it is still uncollected, or not everything it owes could be read. So is one Parley cannot see into: open outside Parley, left running by a node
   that has gone, frozen or not, or one whose turns nobody reports. The filter only chooses what is drawn: whether an agent is
   stalled is worked out from every project it is in. Every box for an agent or a piece of work opens a menu of links to the pages that act

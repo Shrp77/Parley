@@ -32,7 +32,11 @@ public sealed record RepositoryMoveOutcome(AgentName Agent, IReadOnlyList<MovedI
 /// <param name="Projects">The projects that list it, in name order.</param>
 /// <param name="Unread">The projects that could not be read, which may list it too.</param>
 /// <param name="Owes">How many open exchanges wait on it, across the projects read.</param>
-public sealed record MoveReach(AgentRecord Agent, IReadOnlyList<string> Projects, IReadOnlyList<string> Unread, int Owes);
+public sealed record MoveReach(AgentRecord Agent, IReadOnlyList<string> Projects, IReadOnlyList<string> Unread, int Owes)
+{
+    /// <summary>Gets the projects where the person has frozen it, which a move leaves frozen.</summary>
+    public IReadOnlyList<string> FrozenIn { get; init; } = [];
+}
 
 /// <summary>Starts and cancels a move of an agent's repository in every project that lists the agent (SPEC.md §14).</summary>
 /// <remarks>
@@ -84,7 +88,10 @@ public static class AgentMoving
             agent,
             [.. serving.Select(at => at.Project).Order(StringComparer.Ordinal)],
             [.. unreachable.Select(one => one.Project).Order(StringComparer.Ordinal)],
-            owes.Sum());
+            owes.Sum())
+        {
+            FrozenIn = [.. serving.Where(at => at.Frozen).Select(at => at.Project).Order(StringComparer.Ordinal)],
+        };
     }
 
     private static async Task<RepositoryMoveOutcome> ActAsync(

@@ -99,7 +99,7 @@ else if (Model.Before is { } before)
         }
         <p class="move-lede">@Moves.Intro(role)</p>
         <ol class="view-card move-what">
-            @foreach (var (strong, then) in Moves.Before(role, before.Projects, agent.Turns?.RunningSince is not null))
+            @foreach (var (strong, then) in Moves.Before(role, before.Projects, agent.Turns?.RunningSince is not null, before.FrozenIn))
             {
                 <li><strong>@strong</strong> @then</li>
             }

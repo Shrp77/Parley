@@ -21,6 +21,9 @@ public sealed record ServedIn(string Project, AgentName Agent)
 {
     /// <summary>Gets whether a person's move of its repository stands there (SPEC.md §14).</summary>
     public bool Moving { get; init; }
+
+    /// <summary>Gets whether the person has frozen it there, apart from a move that did.</summary>
+    public bool Frozen { get; init; }
 }
 
 /// <summary>What freezing or unfreezing one agent did across every project that serves it.</summary>
@@ -78,6 +81,20 @@ public sealed record FreezeAllOutcome(IReadOnlyList<FreezeOutcome> Agents, strin
 /// </remarks>
 public static class AgentFreezing
 {
+    /// <summary>What a project this machine could not list is called where the ones not read are named: nothing read says its name.</summary>
+    /// <remarks>It may serve the agent, and its broker goes on working while its file cannot be read.</remarks>
+    public const string Unlisted = "A project";
+
+    /// <summary>Projects not read, named in the middle of a sentence.</summary>
+    /// <param name="unread">The projects, with <see cref="Unlisted"/> for any that could not be listed.</param>
+    /// <returns>For example <c>a project and warehouse</c>.</returns>
+    public static string Named(IReadOnlyList<string> unread)
+    {
+        ArgumentNullException.ThrowIfNull(unread);
+
+        return RunnerHolds.Names([.. unread.Select(name => name == Unlisted ? "a project" : name)]);
+    }
+
     /// <summary>The projects that serve the agent the person acts on in one project, and its name in each.</summary>
     /// <param name="directory">The projects and their brokers.</param>
     /// <param name="project">The project the person acts in, whose registry says which agent this is.</param>
@@ -122,7 +139,15 @@ public static class AgentFreezing
         var serving = new List<ServedIn>();
         var unreachable = new List<(string, string)>();
 
-        foreach (var project in directory.Projects)
+        // The list and its problem from one look: a project left out of it may serve the agent, and its broker still runs.
+        var (projects, unlisted) = directory.Read();
+
+        if (unlisted is { Length: > 0 })
+        {
+            unreachable.Add((Unlisted, unlisted));
+        }
+
+        foreach (var project in projects)
         {
             IReadOnlyList<AgentRecord>? registry = string.Equals(project.Name.Value, acting.Name.Value, StringComparison.Ordinal)
                 ? actingRegistry
@@ -143,7 +168,11 @@ public static class AgentFreezing
             }
             else if (registry.FirstOrDefault(a => a.Status == AgentStatus.Active && IsTheSameAgent(row, a)) is { } match)
             {
-                serving.Add(new ServedIn(project.Name.Value, match.Name) { Moving = match.Move is not null });
+                serving.Add(new ServedIn(project.Name.Value, match.Name)
+                {
+                    Moving = match.Move is not null,
+                    Frozen = match.Move?.StaysFrozen ?? match.Frozen,
+                });
             }
         }
 
@@ -185,7 +214,7 @@ public static class AgentFreezing
             ? $"No project that can be reached lists '{agent.Value}'."
             : $"This reaches {string.Join(", ", serving.Select(s => s.Project + As(agent, s.Agent)))}."
               + (unreachable.Count > 0
-                  ? $" It cannot be reached in {string.Join(", ", unreachable.Select(u => u.Project))}, so it is not done there."
+                  ? $" It cannot be reached in {Named([.. unreachable.Select(u => u.Project)])}, so it is not done there."
                   : string.Empty);
     }
 

@@ -122,6 +122,49 @@ public sealed partial class MovingOnTheWebTests
     }
 
     [Fact]
+    public async Task A_project_whose_file_cannot_be_read_keeps_the_folder_from_being_safe_and_is_said_before_and_after_the_start()
+    {
+        // Review, lens 2 run 4 on fa026562: its broker goes on serving and can start the agent, and nothing said that it was left out.
+        using var console = new TwoProjects { WarehouseUnlisted = "projects/warehouse/project.json is not valid JSON." };
+        Both(console, Billing(), Billing());
+        using var client = console.CreateClient();
+
+        Assert.Contains(
+            "A project can’t be read just now, so the move can’t start there.",
+            await GetAsync(client, "/Projects/Move?project=shop&agent=billing@devbox"), StringComparison.Ordinal);
+
+        using var answer = await PressAsync(client, "/Projects/Move?project=shop&agent=billing@devbox", "start");
+
+        Assert.Contains(
+            "The move has started, but not everywhere. A project: projects/warehouse/project.json is not valid JSON.",
+            WebUtility.HtmlDecode(await answer.Content.ReadAsStringAsync(Ct)), StringComparison.Ordinal);
+
+        Both(console, Billing(Wire.MoveStep.Safe), Billing());
+        await console.ReadAgainAsync(Ct);
+        var steps = await GetAsync(client, Steps);
+
+        Assert.Contains("Don’t move the folder yet", steps, StringComparison.Ordinal);
+        Assert.Contains("A project can’t be read just now.", steps, StringComparison.Ordinal);
+        Assert.DoesNotContain(Safe, steps, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Cancelling_the_move_of_an_agent_frozen_before_it_says_that_it_is_still_frozen()
+    {
+        using var console = new TwoProjects();
+        var frozen = Billing(Wire.MoveStep.Safe);
+        frozen.Move.StaysFrozen = true;
+        Both(console, Billing(Wire.MoveStep.Safe), frozen);
+        using var client = console.CreateClient();
+
+        using var answer = await PressAsync(client, Steps, "cancel");
+
+        Assert.Contains(
+            "The move is cancelled. You froze billing in warehouse before the move, and it is still frozen there.",
+            WebUtility.HtmlDecode(await answer.Content.ReadAsStringAsync(Ct)), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task While_it_waits_for_a_turn_only_the_agents_own_page_and_row_say_so_and_nothing_offers_unfreeze()
     {
         using var console = new TwoProjects();
@@ -282,6 +325,9 @@ public sealed partial class MovingOnTheWebTests
 
         public ScriptedExport Warehouse { get; } = new();
 
+        /// <summary>Gets why warehouse is left out of the list of projects, or null when it is listed.</summary>
+        public string? WarehouseUnlisted { get; init; }
+
         /// <summary>Reads every project now, as the next page would once the last read is a few seconds old.</summary>
         public Task ReadAgainAsync(CancellationToken cancellationToken) =>
             Services.GetRequiredService<RunnerBanners>().NowAsync(wait: true, cancellationToken, again: true);
@@ -290,11 +336,13 @@ public sealed partial class MovingOnTheWebTests
             builder.ConfigureServices(services =>
             {
                 services.RemoveAll<BrokerDirectory>();
+                ProjectSettings[] both =
+                [
+                    new(ProjectName.Create("shop"), "shop.db", "http://127.0.0.1:5405", null),
+                    new(ProjectName.Create("warehouse"), "warehouse.db", "http://127.0.0.1:5406", null),
+                ];
                 services.AddSingleton(_ => new BrokerDirectory(
-                    [
-                        new ProjectSettings(ProjectName.Create("shop"), "shop.db", "http://127.0.0.1:5405", null),
-                        new ProjectSettings(ProjectName.Create("warehouse"), "warehouse.db", "http://127.0.0.1:5406", null),
-                    ],
+                    () => new ProjectsRead(WarehouseUnlisted is null ? both : both[..1], WarehouseUnlisted),
                     address => GrpcChannel.ForAddress(address, new GrpcChannelOptions
                     {
                         HttpHandler = address.Contains("5405", StringComparison.Ordinal) ? Shop : Warehouse, DisposeHttpClient = false,

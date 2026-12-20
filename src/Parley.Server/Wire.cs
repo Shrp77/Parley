@@ -156,6 +156,7 @@ internal static class Conversions
                 _ => throw new ArgumentOutOfRangeException(nameof(move), move.Step, "Not a defined step."),
             },
             StoppedUtc = move.Stopped is { } stopped ? Stamp(stopped) : string.Empty,
+            StaysFrozen = move.StaysFrozen,
         };
     }
 

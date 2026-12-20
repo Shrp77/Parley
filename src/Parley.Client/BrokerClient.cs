@@ -91,7 +91,10 @@ public sealed class BrokerClient(Wire.Operators.OperatorsClient operators) : IPa
             Wire.MoveStep.Safe => MoveStep.Safe,
             _ => MoveStep.Stopping,
         },
-        Read(move.StoppedUtc));
+        Read(move.StoppedUtc))
+    {
+        StaysFrozen = move.StaysFrozen,
+    };
 
     /// <summary>Reads how an accepted line was arrived at, off a registry row.</summary>
     /// <param name="source">The wire value.</param>

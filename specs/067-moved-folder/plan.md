@@ -60,7 +60,7 @@ set up in another folder.
 ```text
 src/Parley.Store/Migrations/014_moved_folder.sql   folder_missing_utc, folder_missing_path, moving_utc, moving_from, moving_froze
 src/Parley.Store/AgentRepository.cs                reads and writes them; the lapse leaves a move alone
-proto/parley.proto                                 SetupReport.folder, BeginMove, CancelMove, RegistryRow fields
+proto/parley.proto                                 SetupStanding.folder, StartMove, CancelMove, RegistryRow fields
 src/Parley.Cli/SetupWatch.cs                       the look at every folder
 src/Parley.Cli/NodeCommand.cs                      the retirement and its disk rules go
 src/Parley.Server/BrokerRuntime.cs                 first missing, the end of a move, safe or not

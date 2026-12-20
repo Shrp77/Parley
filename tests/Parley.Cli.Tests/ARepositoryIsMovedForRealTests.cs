@@ -283,11 +283,71 @@ public sealed class ARepositoryIsMovedForRealTests : IAsyncDisposable
         }
     }
 
+    [Fact]
+    public async Task A_registry_another_program_holds_open_does_not_keep_the_node_from_its_other_work()
+    {
+        // Review, lens 1 run 4 on fa026562: asked where its agents are, the node read the registry with no limit, in the loop every start,
+        // stop and restart waits for.
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "an open that waits for another program's lock is Windows'");
+        _ = Directory.CreateDirectory(Old);
+        await EnrolAsync(Old, """{ "alpha": {} }""");
+
+        var heard = new ToldWhere();
+        var builder = Microsoft.AspNetCore.Builder.WebApplication.CreateSlimBuilder();
+        _ = Microsoft.Extensions.DependencyInjection.GrpcServicesExtensions.AddGrpc(builder.Services);
+        _ = Microsoft.Extensions.DependencyInjection.ServiceCollectionServiceExtensions.AddSingleton(builder.Services, heard);
+        _ = Microsoft.AspNetCore.Hosting.WebHostBuilderKestrelExtensions.ConfigureKestrel(
+            builder.WebHost,
+            options => options.Listen(
+                System.Net.IPAddress.Loopback, 0, listen => listen.Protocols = Microsoft.AspNetCore.Server.Kestrel.Core.HttpProtocols.Http2));
+        await using var broker = builder.Build();
+        _ = Microsoft.AspNetCore.Builder.GrpcEndpointRouteBuilderExtensions.MapGrpcService<ToldWhere>(broker);
+        await broker.StartAsync(Ct);
+
+        var address = broker.Urls.Single();
+        using var stopping = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+        using var channel = GrpcChannel.ForAddress(address);
+        var node = NodeCommand.RunAsync(channel, address, Registry, _output, "alpha", _residents, stopping.Token);
+
+        try
+        {
+            await UntilAsync(() => Task.FromResult(heard.Told(Old).Length > 0), "the node never said where it is");
+
+            using (AnAgentThatIsNotSetUpIsNotStartedTests.Holding(Registry))
+            {
+                heard.Ask(new Wire.NodeCommand { Places = new Wire.TellPlaces { Token = "one" } });
+                heard.Ask(new Wire.NodeCommand { Start = new Wire.StartAgent { Agent = "billing@" + NodeCatalogue.Machine } });
+
+                await UntilAsync(() => Task.FromResult(heard.Held), "the start was never answered while the registry was held");
+            }
+        }
+        finally
+        {
+            await stopping.CancelAsync();
+
+            try
+            {
+                _ = await node;
+            }
+            catch (Exception ex) when (ex is OperationCanceledException || ex is RpcException { StatusCode: StatusCode.Cancelled })
+            {
+            }
+        }
+    }
+
     /// <summary>A broker that takes joins and keeps, of each place it is told, how many joins there had been.</summary>
     private sealed class ToldWhere : Wire.Nodes.NodesBase
     {
         private readonly ConcurrentQueue<(int Join, string Folder)> _told = new();
+        private readonly System.Threading.Channels.Channel<Wire.NodeCommand> _asked =
+            System.Threading.Channels.Channel.CreateUnbounded<Wire.NodeCommand>();
+
         private int _joins;
+
+        /// <summary>Gets whether the node has said that another program holds a file it needs.</summary>
+        public bool Held { get; private set; }
+
+        public void Ask(Wire.NodeCommand command) => _asked.Writer.TryWrite(command);
 
         public int[] Told(string folder) => [.. _told.Where(one => one.Folder == folder).Select(one => one.Join)];
 
@@ -295,7 +355,11 @@ public sealed class ARepositoryIsMovedForRealTests : IAsyncDisposable
         {
             _ = Interlocked.Increment(ref _joins);
             await responseStream.WriteAsync(new Wire.NodeCommand { Joined = new Wire.Joined { Machine = request.Machine } }).ConfigureAwait(false);
-            await Task.Delay(Timeout.Infinite, context.CancellationToken).ConfigureAwait(false);
+
+            await foreach (var command in _asked.Reader.ReadAllAsync(context.CancellationToken).ConfigureAwait(false))
+            {
+                await responseStream.WriteAsync(command).ConfigureAwait(false);
+            }
         }
 
         public override Task<Wire.Empty> ReportPlaces(Wire.PlacesReport request, ServerCallContext context)
@@ -308,7 +372,12 @@ public sealed class ARepositoryIsMovedForRealTests : IAsyncDisposable
             return Task.FromResult(new Wire.Empty());
         }
 
-        public override Task<Wire.Empty> ReportTurn(Wire.TurnReport request, ServerCallContext context) => Task.FromResult(new Wire.Empty());
+        public override Task<Wire.Empty> ReportTurn(Wire.TurnReport request, ServerCallContext context)
+        {
+            Held |= request.Setup?.SetupProblem?.Kind == Wire.SetupProblemKind.FileHeld;
+
+            return Task.FromResult(new Wire.Empty());
+        }
     }
 
     /// <summary>Moves the folder as a person does: tried again while Windows is still letting go of what the ended process had open.</summary>

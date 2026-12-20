@@ -115,7 +115,10 @@ public sealed partial class BrokerRuntime
         var place = _places.GetValueOrDefault(agent);
 
         return new AgentMove(
-            move.Started, SetupProblem.Create(SetupProblemKind.FolderMissing, move.From).Path, StepOf(agent, place), place?.Stopped);
+            move.Started, SetupProblem.Create(SetupProblemKind.FolderMissing, move.From).Path, StepOf(agent, place), place?.Stopped)
+        {
+            StaysFrozen = move.StaysFrozen,
+        };
     }
 
     // Why a frozen agent is not started: the person's freeze, or the move that made one.
@@ -167,13 +170,15 @@ public sealed partial class BrokerRuntime
         var started = await UseConnectionAsync(
             async (connection, now, ct) =>
             {
-                if (await new MovedFolderRepository(connection).BeginAsync(agent, from, now, RunId, ct).ConfigureAwait(false) == 0)
+                var moves = new MovedFolderRepository(connection);
+
+                if (await moves.BeginAsync(agent, from, now, RunId, ct).ConfigureAwait(false) == 0)
                 {
                     return false;
                 }
 
                 MarkFrozen(agent, true);
-                _moves[agent] = new StoredMove(agent, now, from);
+                _moves[agent] = (await moves.AllAsync(RunId, ct).ConfigureAwait(false)).Single(move => move.Agent == agent);
 
                 return true;
             },
