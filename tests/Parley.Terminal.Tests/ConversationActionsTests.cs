@@ -250,7 +250,7 @@ public sealed class ConversationActionsTests
     public async Task A_list_asked_for_before_the_switch_was_turned_is_not_drawn_over_the_one_asked_for_since()
     {
         var token = TestContext.Current.CancellationToken;
-        using var holding = new HoldsOneListing();
+        using var holding = new HoldOne("/ListConversations");
         await using var seated = await Seated.OpenAsync(token, through: holding);
 
         _ = await seated.AsksAsync(Seated.Orders, Seated.Billing, "Which field is the price?", "between-them", token);
@@ -258,10 +258,11 @@ public sealed class ConversationActionsTests
         await seated.Shell.Settled;
         seated.Focus<ConversationsRegion>();
 
-        // Off the work queue, as Enter and Escape read; its answer is made, and kept back until the next read is drawn.
-        holding.HoldNext();
+        // Off the work queue, as Enter and Escape read; its listing, asked for with the switch off, is kept back until the
+        // next read is drawn.
+        holding.Arm();
         var late = Walking.GoAsync(seated.Shell, Viewing.Project);
-        await holding.Held.WaitAsync(token);
+        Assert.True(holding.Holding.Wait(TimeSpan.FromSeconds(10), token), "the listing never reached the broker");
         seated.Focus<ConversationsRegion>();
 
         await seated.Shell.Actions().Single(a => a.Label == Shell.ShowAgentOnlyTitle).Run();
@@ -273,34 +274,6 @@ public sealed class ConversationActionsTests
         await seated.Shell.Settled;
 
         Assert.Contains(seated.Shell.Conversations.Conversations, c => c.Id == "between-them");
-    }
-
-    /// <summary>Keeps back the answer to one listing of conversations until it is let go.</summary>
-    private sealed class HoldsOneListing() : DelegatingHandler(new SocketsHttpHandler())
-    {
-        private readonly TaskCompletionSource _held = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        private readonly TaskCompletionSource _let = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        private int _hold;
-
-        internal Task Held => _held.Task;
-
-        internal void HoldNext() => Volatile.Write(ref _hold, 1);
-
-        internal void Release() => _let.TrySetResult();
-
-        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
-        {
-            var answer = await base.SendAsync(request, cancellationToken);
-
-            if (request.RequestUri!.AbsolutePath.EndsWith("/ListConversations", StringComparison.Ordinal)
-                && Interlocked.Exchange(ref _hold, 0) == 1)
-            {
-                _held.TrySetResult();
-                await _let.Task.WaitAsync(cancellationToken);
-            }
-
-            return answer;
-        }
     }
 
     [Fact]

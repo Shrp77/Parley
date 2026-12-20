@@ -74,7 +74,9 @@ Read this before adding or changing a page, a box or a handler in the web consol
   note; any other box draws both key notes and CSS shows one; every button that sends the person's
   words carries `_SendMark`. The terminal always sends on Enter (`specs/051-enter-key/`).
 - **The Conversations list's place (the agent picked, both switches, the order) is one type, `ConversationsPlace`.** Every
-  link and form of the list, and every page it opens and comes back from, takes the place from it and hands it on.
+  link and form that changes the list or acts on its rows takes the place from it and hands it on, and so does the way
+  back from *End selected* and *Destroy* (FR-011 of `specs/068-hide-agent-only/`). A conversation's own page does not
+  keep it.
 - **An agent that read the person's message and stopped is said at the end of the conversation**, with *Start it*
   (`NotWorkingHere`, `specs/059-says-not-working/`). It says *not working*, never *held up*: it does not ask whom the agent waits on in
   other conversations. An attached agent needs a turn known to have ended since it read the message, and while a project cannot be read it *may
