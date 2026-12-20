@@ -153,6 +153,20 @@ public sealed partial class BrokerRuntime
     // Why a frozen agent is not started: the person's freeze, which outlasts a move they start after it, or the move that made one.
     private WakeOutcome Held(AgentName agent) => _moves.TryGetValue(agent, out var move) && !move.StaysFrozen ? WakeOutcome.BeingMoved : WakeOutcome.Frozen;
 
+    /// <summary>Whether the freeze an agent is under is to stop this session's process.</summary>
+    /// <remarks>
+    /// <b>A move's own freeze stops only what works in the folder being moved.</b> Another project may have ended its part and started the
+    /// agent in the new folder before this one's node says where it is now, which ends the move here too (review, lens 1 run 21 on 58fbf704).
+    /// </remarks>
+    private bool FreezeStops(AttachedAgent session) =>
+        session.StartedByParley
+        && !(_moves.TryGetValue(session.Name, out var move)
+            && !move.StaysFrozen
+            && session.Folder is { Length: > 0 } folder
+
+            // In any case: a folder typed another way is the same one on most machines, and taken for another it would never be let go of.
+            && !WorkspacePath.SameRepository(move.From, folder, anyCase: true));
+
     private MoveStep StepOf(AgentName agent, HeldPlace? place)
     {
         if (!_nodes.TryGetValue(agent.Machine, out var node))

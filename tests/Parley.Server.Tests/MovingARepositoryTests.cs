@@ -561,6 +561,59 @@ public sealed class MovingARepositoryTests : IDisposable
         Assert.Equal(Wire.MoveStep.Safe, (await RowAsync(broker)).Move.Step);
     }
 
+    [Theory]
+    [InlineData(New, true, false, false)]
+    [InlineData(New, false, false, false)]
+    [InlineData("c:/SRC/billing", true, false, true)]
+    [InlineData("c:/SRC/billing", false, false, true)]
+    [InlineData(New, true, true, true)]
+    public async Task Its_freeze_stops_what_works_in_the_old_folder_and_not_what_another_project_started_in_the_new_one(
+        string folder, bool attachedFirst, bool frozenBefore, bool stops)
+    {
+        // Review, lens 1 run 21 on 58fbf704: a project whose broker had been away stopped the agent another one had started in its new folder.
+        var identity = Guid.NewGuid().ToString();
+        await using var broker = await LoopbackBroker.StartAsync(Ct);
+        await using (await AttachedClient.AttachAsync(broker, Agent, Old, Ct, identity: identity))
+        {
+        }
+
+        await broker.WaitUntilDetachedAsync(Agent, Patience);
+        await using var node = await JoinAsync(broker);
+        await PlaceAsync(node, 1, Old);
+
+        if (frozenBefore)
+        {
+            _ = await broker.ConnectAsOperator().FreezeAsync(new Wire.FreezeRequest { Agent = Agent }, cancellationToken: Ct);
+        }
+
+        Assert.True((await broker.ConnectAsOperator().StartMoveAsync(Billing, cancellationToken: Ct)).Changed);
+
+        Task<AttachedClient> AttachAsync() => AttachedClient.AttachAsync(broker, Agent, folder, Ct, identity: identity, launchToken: "t-1");
+        async Task LaunchAsync() => _ = await node.Nodes.ReportLaunchAsync(
+            new Wire.LaunchReport { Machine = Here, Agent = Agent, Token = "t-1", Sequence = 2 }, cancellationToken: Ct);
+
+        if (!attachedFirst)
+        {
+            await LaunchAsync();
+        }
+
+        await using var session = await AttachAsync();
+
+        if (attachedFirst)
+        {
+            await LaunchAsync();
+        }
+
+        bool Stopped() => node.Commands.Any(command => command.CommandCase == Wire.NodeCommand.CommandOneofCase.Stop);
+
+        for (var tries = 0; tries < (stops ? 100 : 10) && !Stopped(); tries++)
+        {
+            await Task.Delay(50, Ct);
+        }
+
+        Assert.Equal(stops, Stopped());
+    }
+
     [Fact]
     public async Task A_retirement_ends_it()
     {

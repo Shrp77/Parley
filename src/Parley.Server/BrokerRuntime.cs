@@ -1045,7 +1045,10 @@ public sealed partial class BrokerRuntime : IAsyncDisposable
             // **Started by Parley only by the token its node reported for its latest launch** (SPEC.md §11.7), checked
             // whenever it matters (AttachedAgent.StartedByParley) rather than spent here.
             var attached = new AttachedAgent(
-                this, registration.Name, broker, started, launchToken is { Length: > 0 } ? launchToken : null, processId);
+                this, registration.Name, broker, started, launchToken is { Length: > 0 } ? launchToken : null, processId)
+            {
+                Folder = registration.Workspace,
+            };
 
             // Last, so that a failure above leaves nothing to find. Appended rather than
             // assigned: the name may already be here, and both sessions are real.
@@ -1065,7 +1068,7 @@ public sealed partial class BrokerRuntime : IAsyncDisposable
             // **Frozen while it was starting** (SPEC.md §14): the freeze found no process to stop, because the start a node
             // had already been asked for had not attached yet. It is stopped now, as the freeze would have stopped it, once
             // the turn it came up for is over. Without this it came up and went on working while every surface said frozen.
-            if (_frozen.ContainsKey(registration.Name.Value) && attached.StartedByParley)
+            if (_frozen.ContainsKey(registration.Name.Value) && FreezeStops(attached))
             {
                 _ = RequestStop(registration.Name, restart: false, "a person froze it while it was starting", freeze: true);
             }
@@ -2144,7 +2147,7 @@ public sealed partial class BrokerRuntime : IAsyncDisposable
         // for this very process, and said plainly, because the freeze may have been made while the node was here.
         if (_frozen.ContainsKey(agent.Value)
             && _attached.TryGetValue(agent.Value, out var sessions)
-            && sessions.Any(session => session.StartedByParley)
+            && sessions.Any(FreezeStops)
             && !(_stopAsked.TryGetValue(agent.Value, out var asked)
                  && string.Equals(asked.Launch, token, StringComparison.Ordinal)
                  && _nodes.TryGetValue(machine, out var current)
