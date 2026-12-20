@@ -58,8 +58,19 @@ internal sealed partial class Shell
             + (reach.Unread.Count == 0 ? "" : $" {Moves.NotReached(reach.Unread)}");
     }
 
-    private void StartMoving(ProjectSettings project, AgentName agent) => Queue(async token =>
+    private void StartMoving(ProjectSettings project, AgentName agent, RepositoryMove? standing = null) => Queue(async token =>
     {
+        // Read now: the move may have ended since the steps were drawn, and starting one then would stop an agent that is done moving.
+        if (standing is not null
+            && !RunnerReading.KeptMoves(await RunnerReading.ReadAsync(_directory, token, project.Name).ConfigureAwait(false), [standing]).Any(standing.Same))
+        {
+            Said = Safe.Text(Moves.Over(standing.Role));
+
+            await SelectAsync(project, token).ConfigureAwait(false);
+
+            return;
+        }
+
         var outcome = await AgentMoving.StartMoveAsync(_directory, project.Name.Value, agent, token).ConfigureAwait(false);
 
         Said = Safe.Text(Moves.NotStarted(outcome) ?? Moves.Started(HistoryText.Neutralised(agent.Role)));
@@ -109,9 +120,11 @@ internal sealed partial class Shell
         view.Closing += (_, _) => Close();
         view.StartingThere += (_, _) =>
         {
-            if (ActsIn(view.Shows ?? move) is var (project, agent))
+            var shown = view.Shows ?? move;
+
+            if (ActsIn(shown) is var (project, agent))
             {
-                StartMoving(project, agent);
+                StartMoving(project, agent, shown);
             }
         };
         view.Cancelling += (_, _) =>

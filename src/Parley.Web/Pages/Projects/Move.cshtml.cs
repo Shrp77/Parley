@@ -33,7 +33,10 @@ public sealed class MoveModel(BrokerDirectory directory, RunnerBanners banners) 
     [BindProperty(SupportsGet = true, Name = "steps")]
     public bool Shown { get; set; }
 
-    /// <summary>What a button asks for: <c>start</c> or <c>cancel</c>.</summary>
+    /// <summary>What the button of a standing move that has not started everywhere asks for.</summary>
+    public const string StartThere = "start-there";
+
+    /// <summary>What a button asks for: <c>start</c>, <see cref="StartThere"/> or <c>cancel</c>.</summary>
     [BindProperty, FromForm(Name = "do")]
     public string? Do { get; set; }
 
@@ -101,11 +104,11 @@ public sealed class MoveModel(BrokerDirectory directory, RunnerBanners banners) 
 
         switch (Do)
         {
-            case "start":
+            case "start" or StartThere:
                 var (startsFrom, starts, stands) = await FromAsync(project, agent).ConfigureAwait(false);
 
-                // "There too", of a move that has ended since the page was read: starting one now would stop an agent that is done moving.
-                if (Shown && stands is null)
+                // Of a move that has ended since the page was read: starting one now would stop an agent that is done moving.
+                if (Do == StartThere && stands is null)
                 {
                     return Redirect(AgentPage);
                 }
@@ -131,7 +134,7 @@ public sealed class MoveModel(BrokerDirectory directory, RunnerBanners banners) 
         // What the page draws next must know of the act it has just made.
         _ = await banners.NowAsync(wait: true, HttpContext.RequestAborted, again: true).ConfigureAwait(false);
 
-        if (Do == "start" && notDone is null)
+        if (Do is "start" or StartThere && notDone is null)
         {
             return Redirect(Steps(new ActIn(project.Name.Value, agent.Value)));
         }

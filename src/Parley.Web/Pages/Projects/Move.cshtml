@@ -44,7 +44,7 @@ else if (Model.Move is { } move)
                 }
                 @if (move.Wait == MoveWait.NotEverywhere)
                 {
-                    <form method="post"><button type="submit" name="do" value="start" class="tonal">@Moves.StartThere</button></form>
+                    <form method="post"><button type="submit" name="do" value="@MoveModel.StartThere" class="tonal">@Moves.StartThere</button></form>
                 }
             </div>
         </section>

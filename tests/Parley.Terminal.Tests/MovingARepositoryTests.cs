@@ -193,6 +193,46 @@ public sealed class MovingARepositoryTests
         driving.Escape();
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Starting_it_there_too_asks_only_while_the_move_still_stands(bool ended)
+    {
+        // Review, lenses 1 and 3 run 17 on c2f79bf2: pressed just after the end, it stopped an agent that was done moving.
+        var (here, there) = (new Registry { Reply = Safe("billing@test") }, new Registry { Reply = Safe("billing@test") });
+        (there.Reply.Rows[0].Move, there.Reply.Rows[0].FrozenUtc) = (null, string.Empty);
+        using var driving = Driving.Open(120, 40);
+        using var directory = new BrokerDirectory(
+            [
+                new ProjectSettings(ProjectName.Create("alpha"), string.Empty, "http://127.0.0.1:1", null),
+                new ProjectSettings(ProjectName.Create("beta"), string.Empty, "http://127.0.0.1:2", null),
+            ],
+            address => GrpcChannel.ForAddress(
+                address, new GrpcChannelOptions { HttpHandler = address.EndsWith('1') ? here : there, DisposeHttpClient = false }));
+        using var shell = new Shell(directory) { MailEvery = null, FollowEvery = null };
+
+        driving.Show(shell);
+        await Walking.GoAsync(shell, Viewing.Project);
+        await AgentsOnceAsync(shell);
+        driving.Press(Key.L.WithAlt);
+        var steps = Assert.IsType<MoveView>(driving.App.TopRunnableView);
+
+        if (ended)
+        {
+            foreach (var row in new[] { here.Reply.Rows[0], there.Reply.Rows[0] })
+            {
+                (row.Move, row.FrozenUtc, row.Workspace) = (null, string.Empty, "D:/work/billing");
+            }
+        }
+
+        await driving.PressThenSettleAsync(Key.S.WithAlt, () => shell.Settled);
+
+        Assert.Equal(ended ? (0, 0) : (1, 1), (here.Started, there.Started));
+        Assert.Equal(ended, steps.Ended);
+
+        driving.Escape();
+    }
+
     [Fact]
     public async Task Steps_opened_for_a_move_that_has_ended_never_say_that_the_folder_is_safe()
     {
@@ -250,6 +290,9 @@ public sealed class MovingARepositoryTests
     {
         public Wire.RegistryReply? Reply { get; set; }
 
+        /// <summary>The starts of a move asked for.</summary>
+        public int Started { get; private set; }
+
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             _ = request.Content is null ? [] : await request.Content.ReadAsByteArrayAsync(cancellationToken);
@@ -260,6 +303,7 @@ public sealed class MovingARepositoryTests
                 "/parley.v1.Operators/DescribeWaiting" => new Wire.WaitingReply(),
                 _ => null,
             };
+            Started += request.RequestUri!.AbsolutePath.EndsWith("/StartMove", StringComparison.Ordinal) ? 1 : 0;
             var bytes = reply is null ? [] : Google.Protobuf.MessageExtensions.ToByteArray(reply);
             var framed = new byte[reply is null ? 0 : 5 + bytes.Length];
 

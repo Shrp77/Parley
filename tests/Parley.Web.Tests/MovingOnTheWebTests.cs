@@ -127,7 +127,7 @@ public sealed partial class MovingOnTheWebTests
         said = await GetAsync(client, Steps);
 
         Assert.Contains("The move has not started in warehouse.", said, StringComparison.Ordinal);
-        Assert.Contains("Start it there too", said, StringComparison.Ordinal);
+        Assert.Contains("value=\"start-there\" class=\"tonal\">Start it there too", said, StringComparison.Ordinal);
         Assert.DoesNotContain(Safe, said, StringComparison.Ordinal);
     }
 
@@ -301,6 +301,23 @@ public sealed partial class MovingOnTheWebTests
     }
 
     [Fact]
+    public async Task A_move_cancelled_while_another_project_is_down_can_be_started_again_from_the_same_page()
+    {
+        // Review, lens 1 run 17 on c2f79bf2: its Start was taken for "there too" of a move that had ended, and did nothing without a word.
+        using var console = new TwoProjects();
+        Both(console, Billing(Wire.MoveStep.Safe), Billing());
+        console.Warehouse.FailsOn = "DescribeRegistry";
+        using var client = console.CreateClient();
+        var token = Token().Match(await client.GetStringAsync(new Uri(Steps, UriKind.Relative), Ct)).Groups[1].Value;
+        Both(console, Billing(), Billing());
+
+        using var answer = await client.PostAsync(
+            new Uri(Steps, UriKind.Relative), new FormUrlEncodedContent([new("__RequestVerificationToken", token), new("do", "start")]), Ct);
+
+        Assert.Equal([("start", "billing@devbox")], console.Shop.RepositoryMoves);
+    }
+
+    [Fact]
     public async Task Starting_it_there_too_once_the_move_has_ended_starts_nothing()
     {
         // Review, lens 3 run 16 on 823a7b41: it started a new move of an agent that had just been moved.
@@ -311,7 +328,7 @@ public sealed partial class MovingOnTheWebTests
         Both(console, Billing(folder: "D:/work/billing"), Billing(folder: "D:/work/billing"));
 
         using var answer = await client.PostAsync(
-            new Uri(Steps, UriKind.Relative), new FormUrlEncodedContent([new("__RequestVerificationToken", token), new("do", "start")]), Ct);
+            new Uri(Steps, UriKind.Relative), new FormUrlEncodedContent([new("__RequestVerificationToken", token), new("do", Pages.Projects.MoveModel.StartThere)]), Ct);
 
         Assert.Equal("/Projects/Agent", answer.RequestMessage!.RequestUri!.AbsolutePath);
         Assert.Empty(console.Shop.RepositoryMoves);
