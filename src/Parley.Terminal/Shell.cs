@@ -1591,7 +1591,7 @@ internal sealed partial class Shell : Window
     internal Task BackAsync()
     {
         // **A filter is cleared before anything is left**: Esc on a list showing only one
-        // agent's conversations shows them all again, which is what the note under the list promises. Going back a view
+        // agent's conversations shows every agent's again, which is what the note under the list promises. Going back a view
         // with the filter still set would bring somebody back to a list quietly missing most of its rows.
         if (ConversationsOf is not null)
         {

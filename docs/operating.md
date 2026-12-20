@@ -753,7 +753,8 @@ timezone, sortable either way.
   - *Show agent-to-agent* brings them back, each with who is in it, such as *Between orders and
     billing*. In the terminal it is `Alt+a`. *Filter* has the same switch.
   - What counts is whether you are in it, not its name. Write in one, and it is in your list from then on.
-  - They are hidden again the next time you open the list. A link you copy keeps what you were looking at.
+  - In the web console they are hidden again the next time you open the list; a link you copy keeps what you were
+    looking at. In the terminal they stay shown until you press `Alt+a` again or close it.
   - Nothing else about them changes: agents carry on, and anything that needs you still reaches your Inbox.
 - **Archive** files a conversation out of the list. The count of what is hidden stays on screen,
   because an archived conversation goes on receiving messages, and a message does not un-archive
@@ -768,8 +769,9 @@ timezone, sortable either way.
     web console, below it in the terminal):
     "11 archived conversations are not shown, 2 with work still open." *Show them* or *Show archived*
     in the web console, or *Show archived conversations* in the terminal, lists them again without
-    un-archiving them. The ones between agents are archived too, shown or not, and the page says how
-    many they were: "23 conversations archived. 9 of them were agent-to-agent."
+    un-archiving them. The ones between agents are archived too, listed or not, and the page says how
+    many they were: "23 conversations archived. 9 of them were agent-to-agent." When everything is left
+    out there is no list and no button; show one of the two kinds first.
   - *End selected* closes the ticked conversations for everybody, and that cannot be undone. So it
     opens a page that lists them, asks why, and does nothing until you type `end`. Each
     participant holding open work is told your reason.

@@ -12,15 +12,6 @@
     // The rail heads its commands with this; the page's title is the project's name.
     ViewData["CommandsTitle"] = "Conversations";
 
-    // What every form of the list carries back, so an act leaves the list as it was.
-    void Place()
-    {
-        <input type="hidden" name="participant" value="@Model.Participant" />
-        <input type="hidden" name="showAgentOnly" value="@(Model.ShowAgentOnly ? "true" : "false")" />
-        <input type="hidden" name="showArchived" value="@(Model.ShowArchived ? "true" : "false")" />
-        <input type="hidden" name="sort" value="@Model.Sort" />
-    }
-
     // One link when one kind is left out, one for each when both are.
     var bothLeftOut = Model.Omitted is { Archived: > 0, AgentOnly: > 0 };
 
@@ -127,7 +118,7 @@
                are one click because they reverse. Ending is not: it goes to a page that lists what will end and takes a typed word. *@
             <form id="bulk" method="post" asp-page-handler="Bulk" class="bulk-bar" aria-label="Act on several conversations">
                 <input type="hidden" name="project" value="@Model.Project" />
-                @{ Place(); }
+                <partial name="_ConversationsPlace" model="Model.Place" />
                 <span class="count" id="bulk-count" role="status">None ticked</span>
                 <button type="submit" name="op" value="archive" class="tonal" data-needs-ticks>Archive selected</button>
                 <button type="submit" name="op" value="unarchive" class="tonal" data-needs-ticks>Bring back selected</button>
@@ -177,13 +168,13 @@
                                 <input type="hidden" name="project" value="@Model.Project" />
                                 <input type="hidden" name="id" value="@conversation.Id" />
                                 <input type="hidden" name="archived" value="@(conversation.Archived ? "true" : "false")" />
-                                @{ Place(); }
+                                <partial name="_ConversationsPlace" model="Model.Place" />
                                 <button type="submit" class="tonal">@(conversation.Archived ? "Bring back" : "Archive")</button>
                             </form>
                         </summary>
                         <div class="grid-detail">
                             <p class="between">@string.Join(", ", conversation.Participants.Select(p => p.Value))</p>
-                            <a class="button danger" href="/Conversations/Destroy?project=@Model.Project&amp;id=@conversation.Id">Destroy…</a>
+                            <a class="button danger" href="@Model.Place.Destroy(Model.Project, conversation.Id)">Destroy…</a>
                         </div>
                     </details>
                 }

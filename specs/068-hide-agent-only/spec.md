@@ -60,8 +60,10 @@ The person opens a project's conversations and sees the ones they are in. One li
 - **FR-008**: With an agent picked, the counts are of that agent's conversations, and the line names the agent.
 - **FR-009**: When everything is left out, a card (the terminal: the same words) takes the place of the list.
 - **FR-010**: *Archive all closed* acts on the whole project as before, and says how many were agent-to-agent.
-- **FR-011**: Every link and form on the page carries the agent picked, the sort and both switches.
-- **FR-012**: The page's controls are at least 48px high on a tablet and a phone, and work without a script.
+- **FR-011**: Every link and form on the page carries the agent picked, the sort and both switches, and so does the way
+  back from *End selected* and *Destroy*.
+- **FR-012**: The controls this feature adds, and the filter, bulk and row buttons beside them, are at least 48px high on a
+  tablet and a phone, and work without a script. The sort links, tick boxes and *Destroy* keep the size they had.
 - **FR-013**: Nothing else about a conversation changes: delivery, exchanges, the Inbox and the bell are as before.
 
 ## Success Criteria

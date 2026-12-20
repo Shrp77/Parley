@@ -152,6 +152,43 @@ public sealed class ConversationActionsTests
     }
 
     [Fact]
+    public async Task A_resize_that_began_before_a_newer_list_was_shown_does_not_put_the_older_one_back()
+    {
+        // The resize runs on the loop and the read on a pool thread; this is the order in which the older one finishes last.
+        using var driving = Driving.Open();
+        using var directory = Directory();
+        using var shell = await OnConversationsAsync(driving, directory, Conversation("older"));
+
+        var resizing = shell.Conversations.Showing!;
+        shell.Conversations.Show([Conversation("newer")], null);
+
+        Assert.False(shell.Conversations.Draw(resizing, anew: false));
+        Assert.Equal("newer", Assert.Single(shell.Conversations.Conversations).Id);
+        Assert.Contains("newer", shell.Conversations.List.Source!.ToList().Cast<object>().First().ToString()!, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task The_terminal_leaves_out_what_is_between_agents_until_it_is_asked_for()
+    {
+        await using var seated = await Seated.OpenAsync(TestContext.Current.CancellationToken);
+
+        _ = await seated.AsksAsync(Seated.Orders, Seated.Billing, "Which field is the price?", "between-them", TestContext.Current.CancellationToken);
+        await seated.Shell.RefreshAsync(TestContext.Current.CancellationToken);
+        await seated.Shell.Settled;
+        await Walking.GoAsync(seated.Shell, Viewing.Project);
+        await seated.Shell.Settled;
+        seated.Focus<ConversationsRegion>();
+
+        Assert.Contains(seated.Shell.Conversations.Conversations, c => c.Id == Seated.Conversation);
+        Assert.DoesNotContain(seated.Shell.Conversations.Conversations, c => c.Id == "between-them");
+
+        await seated.Shell.Actions().Single(a => a.Label == Shell.ShowAgentOnlyTitle).Run();
+        await seated.Shell.Settled;
+
+        Assert.Contains(seated.Shell.Conversations.Conversations, c => c.Id == "between-them");
+    }
+
+    [Fact]
     public async Task A_list_left_out_whole_says_so_in_place_of_nothing_here()
     {
         using var driving = Driving.Open();

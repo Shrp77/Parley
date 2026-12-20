@@ -56,7 +56,7 @@ public sealed class AgentsModel(BrokerDirectory directory) : PageModel
     [BindProperty(SupportsGet = true)]
     public int Failed { get; set; }
 
-    /// <summary>How many of those the last bulk act changed were between agents only.</summary>
+    /// <summary>How many of those <i>Archive all closed</i> archived were between agents only; no other act counts them.</summary>
     [BindProperty(SupportsGet = true)]
     public int FiledAgentOnly { get; set; }
 
@@ -114,27 +114,24 @@ public sealed class AgentsModel(BrokerDirectory directory) : PageModel
     /// <param name="sort">The order, or null to leave it.</param>
     /// <param name="pageToken">The page to resume at, or null for the first.</param>
     /// <returns>An address on this console.</returns>
-    /// <remarks>Every link on the page is made here, so none can drop the agent picked, the order or a switch.</remarks>
-    public string Here(bool? archived = null, bool? agentOnly = null, string? sort = null, string? pageToken = null)
-    {
-        var parts = new List<KeyValuePair<string, string?>> { new("project", Project) };
-
-        void Add(string key, string? value)
+    /// <remarks>Every link to this list is made here, so none can drop the agent picked, the order or a switch.</remarks>
+    public string Here(bool? archived = null, bool? agentOnly = null, string? sort = null, string? pageToken = null) =>
+        new ConversationsPlace
         {
-            if (!string.IsNullOrEmpty(value))
-            {
-                parts.Add(new(key, value));
-            }
-        }
+            Participant = Participant,
+            ShowAgentOnly = agentOnly ?? ShowAgentOnly,
+            ShowArchived = archived ?? ShowArchived,
+            Sort = sort ?? Sort,
+        }.List(Project, pageToken);
 
-        Add("participant", Participant);
-        Add("showAgentOnly", agentOnly ?? ShowAgentOnly ? "true" : null);
-        Add("showArchived", archived ?? ShowArchived ? "true" : null);
-        Add("sort", sort ?? Sort);
-        Add("pageToken", pageToken);
-
-        return "/Projects/Agents" + QueryString.Create(parts);
-    }
+    /// <summary>How the list is being looked at now, for the forms and pages that come back to it.</summary>
+    public ConversationsPlace Place => new()
+    {
+        Participant = Participant,
+        ShowAgentOnly = ShowAgentOnly,
+        ShowArchived = ShowArchived,
+        Sort = Sort,
+    };
 
     /// <summary>Why the roster could not be read, when it could not.</summary>
     public string? Problem { get; private set; }
@@ -203,7 +200,7 @@ public sealed class AgentsModel(BrokerDirectory directory) : PageModel
             {
                 FilterProblem =
                     $"'{Participant}' is not a name an agent can have, so it was not used to "
-                    + "narrow this list. Everything in the project is shown.";
+                    + "narrow this list.";
             }
         }
 

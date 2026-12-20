@@ -48,10 +48,10 @@ internal sealed class ConversationsRegion : FrameView
 
     private List<ConversationSummary> _conversations = [];
 
-    /// <summary>Draws what was last shown again, for a pane whose width has changed; null before anything is shown.</summary>
-    private Action? _again;
+    /// <summary>What the rows were drawn from; null before anything is shown. Swapped with the rows.</summary>
+    private Shown? _shown;
 
-    /// <summary>The width the words under the rows were broken to.</summary>
+    /// <summary>The width the words under the rows were broken to. Swapped with the rows.</summary>
     private int _width;
 
     internal ConversationsRegion()
@@ -67,9 +67,9 @@ internal sealed class ConversationsRegion : FrameView
         // The width alone: this is raised for a scroll too.
         _list.ViewportChanged += (_, _) =>
         {
-            if (_list.Viewport.Width != _width)
+            if (_shown is { } shown)
             {
-                _again?.Invoke();
+                Fit(shown);
             }
         };
 
@@ -104,7 +104,7 @@ internal sealed class ConversationsRegion : FrameView
     /// <param name="agent">The agent.</param>
     /// <returns>The note, naming the agent and how to see the rest.</returns>
     internal static string FilteredTo(AgentName agent) =>
-        $"  Only conversations {Safe.Text(agent.Value)} is in. Esc shows them all.";
+        $"  Only conversations {Safe.Text(agent.Value)} is in. Esc shows every agent's.";
 
     /// <summary>Draws a project's conversations.</summary>
     /// <param name="conversations">What the broker said, or null when it could not be asked.</param>
@@ -119,8 +119,41 @@ internal sealed class ConversationsRegion : FrameView
         AgentName? only = null,
         (string AgentOnly, string Archived) keys = default)
     {
-        _width = _list.Viewport.Width;
-        _again = () => Show(conversations, problem, omitted, only, keys);
+        var shown = new Shown(conversations, problem, omitted, only, keys);
+
+        _ = Draw(shown, anew: true);
+
+        // The pane may have been resized while the rows were being made, when the resize had only the older ones to fit.
+        Fit(shown);
+    }
+
+    /// <summary>What was last shown, so a test can stand for a resize that began before something newer was shown.</summary>
+    internal Shown? Showing => _shown;
+
+    /// <summary>Breaks the words under the rows again, when they were broken to a width the pane no longer has.</summary>
+    /// <param name="shown">What the rows were drawn from.</param>
+    private void Fit(Shown shown)
+    {
+        while (_list.Viewport.Width != _width && Draw(shown, anew: false))
+        {
+        }
+    }
+
+    /// <summary>Makes the rows and swaps them in.</summary>
+    /// <param name="shown">What to draw them from.</param>
+    /// <param name="anew">Whether this is something new to show, rather than the same again at another width.</param>
+    /// <returns>Whether they were swapped in.</returns>
+    /// <remarks>
+    /// A read shows its rows from a pool thread while a resize redraws on the loop. <b>A redraw of something no longer
+    /// shown is dropped</b>, and that is decided under the list's own guard, with the swap: decided any earlier, an older
+    /// list could still land on a newer one and stay there.
+    /// </remarks>
+    internal bool Draw(Shown shown, bool anew)
+    {
+        var (conversations, problem, omitted, only, keys) = shown;
+        var width = _list.Viewport.Width;
+
+        IEnumerable<string> Fitted(string line) => line.Length == 0 ? [] : RunnerHelpView.Wrapped([line], width);
 
         var keep = Selected?.Id;
 
@@ -168,17 +201,17 @@ internal sealed class ConversationsRegion : FrameView
         // Something is always on, so that Enter has something to open the moment the region has
         // focus. A list whose selection is null until somebody presses an arrow makes the first
         // Enter do nothing at all, which reads as a surface that has not finished loading.
-        _list.Replace(
+        return _list.Replace(
             [.. lines],
             at >= 0 ? at : summaries.Count > 0 ? 0 : null,
-            also: () => _conversations = summaries);
+            also: () =>
+            {
+                _conversations = summaries;
+                _shown = shown;
+                _width = width;
+            },
+            when: () => anew || ReferenceEquals(_shown, shown));
     }
-
-    /// <summary>A line broken at words to the width this list has now, because a list row does not wrap.</summary>
-    /// <param name="line">The line.</param>
-    /// <returns>Its rows; none for an empty line.</returns>
-    private IEnumerable<string> Fitted(string line) =>
-        line.Length == 0 ? [] : RunnerHelpView.Wrapped([line], _width);
 
     /// <summary>What colour a row earns from where its exchanges stand.</summary>
     /// <param name="row">Which row.</param>
@@ -236,4 +269,17 @@ internal sealed class ConversationsRegion : FrameView
         + $"{conversation.Messages.ToString(CultureInfo.InvariantCulture)} messages  "
         + $"[{(conversation.HasOpenExchange ? Open : Settled)}]  "
         + conversation.LastActivityUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
+
+    /// <summary>What one drawing of the list is made from. Compared by reference: the same words read twice are two.</summary>
+    /// <param name="Conversations">What the broker said, or null when it could not be asked.</param>
+    /// <param name="Problem">Why the broker could not be asked, or null when it could.</param>
+    /// <param name="Omitted">What the broker left out, or null for nothing.</param>
+    /// <param name="Only">The agent the list is filtered to, or null when it is not filtered.</param>
+    /// <param name="Keys">What shows each kind left out, with its key.</param>
+    internal sealed record Shown(
+        IReadOnlyList<ConversationSummary>? Conversations,
+        string? Problem,
+        ConversationsOmitted? Omitted,
+        AgentName? Only,
+        (string AgentOnly, string Archived) Keys);
 }

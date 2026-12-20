@@ -24,6 +24,10 @@ public sealed class EndManyModel(BrokerDirectory directory) : PageModel
     [BindProperty, FromForm]
     public string? Project { get; set; }
 
+    /// <summary>The list this was asked from, to go back to.</summary>
+    [BindProperty, FromForm]
+    public ConversationsPlace Place { get; set; } = new();
+
     /// <summary>The conversations to end.</summary>
     [BindProperty, FromForm]
     public string[] Ids { get; set; } = [];
@@ -64,7 +68,7 @@ public sealed class EndManyModel(BrokerDirectory directory) : PageModel
 
         if (Chosen.Count == 0)
         {
-            return RedirectToPage("/Projects/Agents", new { project = Project });
+            return LocalRedirect(Place.List(Project));
         }
 
         if (Typed is null)

@@ -153,4 +153,64 @@ public sealed partial class AgentOnlyConversationsTests
         Assert.Contains("showAgentOnly=True", back, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("sort=name", back, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public async Task Ending_several_goes_back_to_the_list_it_was_asked_from()
+    {
+        using var console = Console();
+        using var client = console.CreateClient();
+
+        var list = await client.GetStringAsync(new Uri($"/Projects/Agents?project={RoadmapConsole.Project}{Looked}", UriKind.Relative), Ct);
+        var bulk = Regex.Match(list, """<form id="bulk".*?</form>""", RegexOptions.Singleline).Value;
+
+        // The list's own form, then the form of the page it opens, as a browser posts each.
+        var asked = await PostedAsync(client, bulk, [new("ids", "c-ff339a783a70"), new("op", "end")]);
+        AssertGoesBack(asked, "Cancel");
+
+        var ended = await PostedAsync(
+            client, Regex.Match(asked, """<form method="post".*?</form>""", RegexOptions.Singleline).Value, [new("Typed", "end")]);
+        Assert.Contains("1 ended.", ended, StringComparison.Ordinal);
+        AssertGoesBack(ended, "Back to");
+    }
+
+    [Fact]
+    public async Task Destroying_one_goes_back_to_the_list_it_was_asked_from()
+    {
+        using var console = Console();
+        using var client = console.CreateClient();
+
+        var list = await client.GetStringAsync(new Uri($"/Projects/Agents?project={RoadmapConsole.Project}{Looked}", UriKind.Relative), Ct);
+        var door = WebUtility.HtmlDecode(Regex.Match(list, """href="(/Conversations/Destroy[^"]*id=c-ff339a783a70[^"]*)""").Groups[1].Value);
+
+        AssertGoesBack(await client.GetStringAsync(new Uri(door, UriKind.Relative), Ct), "Keep it");
+    }
+
+    private const string Looked = "&participant=orders%40devbox&showAgentOnly=true&showArchived=true&sort=name";
+
+    private static async Task<string> PostedAsync(HttpClient client, string form, KeyValuePair<string, string>[] also)
+    {
+        var fields = Regex.Matches(form, """<input[^>]*name="([^"]+)"[^>]*value="([^"]*)""")
+            .Select(m => new KeyValuePair<string, string>(m.Groups[1].Value, WebUtility.HtmlDecode(m.Groups[2].Value)));
+
+        using var content = new FormUrlEncodedContent([.. fields, .. also]);
+        using var response = await client.PostAsync(new Uri("/Projects/EndMany", UriKind.Relative), content, Ct);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+        return await response.Content.ReadAsStringAsync(Ct);
+    }
+
+    private static void AssertGoesBack(string page, string words)
+    {
+        var link = Regex.Match(page, $"""<a[^>]*href="(/Projects/Agents[^"]*participant=[^"]*)"[^>]*>{words}""");
+
+        Assert.True(link.Success, $"no '{words}' link keeps the agent picked");
+
+        var back = Uri.UnescapeDataString(WebUtility.HtmlDecode(link.Groups[1].Value));
+
+        Assert.Contains("participant=orders@devbox", back, StringComparison.Ordinal);
+        Assert.Contains("showAgentOnly=true", back, StringComparison.Ordinal);
+        Assert.Contains("showArchived=true", back, StringComparison.Ordinal);
+        Assert.Contains("sort=name", back, StringComparison.Ordinal);
+    }
 }

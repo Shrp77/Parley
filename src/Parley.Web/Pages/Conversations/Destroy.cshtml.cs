@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc.RazorPages;
 using Parley.Client;
 using Parley.Client.Views;
 using Parley.Core;
+using Parley.Web.Pages.Projects;
 
 namespace Parley.Web.Pages.Conversations;
 
@@ -32,6 +33,10 @@ public sealed class DestroyModel(BrokerDirectory directory) : PageModel
     /// <summary>Which conversation.</summary>
     [BindProperty(SupportsGet = true)]
     public string? Id { get; set; }
+
+    /// <summary>The list this was asked from, to go back to.</summary>
+    [BindProperty(SupportsGet = true)]
+    public ConversationsPlace Place { get; set; } = new();
 
     /// <summary>The identifier typed back.</summary>
     [BindProperty, FromForm]

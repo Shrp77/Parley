@@ -180,17 +180,26 @@ internal sealed class GuardedList : ListView
     /// <param name="rows">The lines to show.</param>
     /// <param name="selected">Which row to highlight, or null for none.</param>
     /// <param name="also">Anything the rows' appearance is derived from, swapped with them.</param>
-    internal void Replace(IReadOnlyList<string> rows, int? selected, Action? also = null)
+    /// <param name="when">Asked under the guard: whether to replace them at all. Null for always.</param>
+    /// <returns>Whether they were replaced.</returns>
+    internal bool Replace(IReadOnlyList<string> rows, int? selected, Action? also = null, Func<bool>? when = null)
     {
         ArgumentNullException.ThrowIfNull(rows);
 
         lock (_guard)
         {
+            if (when is not null && !when())
+            {
+                return false;
+            }
+
             also?.Invoke();
 
             SetSource(new ObservableCollection<string>([.. rows]));
 
             SelectedItem = selected;
+
+            return true;
         }
     }
 
