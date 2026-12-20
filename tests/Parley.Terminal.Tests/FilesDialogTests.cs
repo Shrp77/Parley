@@ -102,8 +102,7 @@ public sealed class FilesDialogTests : IAsyncDisposable
         using var driving = Driving.Open();
         using var shell = await FilesOnScreen.OpenAsync(driving, _files, _directory.FullName);
 
-        await shell.GoAsync(ViewPlace.Into(ProjectName.Create(FilesOnScreen.Project)));
-        await shell.Settled;
+        await FilesOnScreen.IntoTheProjectAsync(shell);
 
         Assert.Contains(shell.Conversations.Conversations, c => c.Id == "pricing");
 
@@ -166,6 +165,31 @@ internal static class FilesOnScreen
         await shell.Settled;
 
         return shell;
+    }
+
+    /// <summary>Goes into the project and shows the conversations between agents, as a person does with the switch.</summary>
+    /// <param name="shell">The surface.</param>
+    /// <returns>When the list has been drawn with them in it.</returns>
+    /// <remarks>An agent's placement starts a conversation with only that agent in it, which the list leaves out.</remarks>
+    internal static async Task IntoTheProjectAsync(Shell shell)
+    {
+        await shell.GoAsync(ViewPlace.Into(ProjectName.Create(Project)));
+        await shell.Settled;
+
+        for (var pane = 0; pane < 4; pane++)
+        {
+            shell.Focus(pane);
+
+            if (shell.Actions().SingleOrDefault(a => a.Label == Shell.ShowAgentOnlyTitle) is { } show)
+            {
+                await show.Run();
+                await shell.Settled;
+
+                return;
+            }
+        }
+
+        Assert.Fail("no pane of the project view offers the conversations between agents");
     }
 
     /// <summary>Takes the Files action on the projects pane and returns the dialog it opens.</summary>

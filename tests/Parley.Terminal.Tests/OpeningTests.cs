@@ -27,6 +27,7 @@ namespace Parley.Terminal.Tests;
 [Slow]
 public sealed class OpeningTests : IAsyncDisposable
 {
+    private static readonly AgentName Person = AgentName.Create("human-user@test");
     private static readonly AgentName Orders = AgentName.Create("orders@test");
     private static readonly AgentName Billing = AgentName.Create("billing@test");
     private static readonly DateTimeOffset T0 = new(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
@@ -263,11 +264,12 @@ public sealed class OpeningTests : IAsyncDisposable
         var ct = TestContext.Current.CancellationToken;
         var broker = new Broker.Broker(_connection, Parley.Broker.BrokerOptions.Default);
 
-        await broker.StartAsync(Orders, T0, ct);
+        // From the person: the list opens on the person's own conversations.
+        await broker.StartAsync(Person, T0, ct);
         await broker.StartAsync(Billing, T0, ct);
 
         await broker.RequestAsync(
-            Orders, Billing, "model-a",
+            Person, Billing, "model-a",
             $$"""{"ask":"{{said}}"}""",
             T0.AddMinutes(1), conversation, ct);
     }

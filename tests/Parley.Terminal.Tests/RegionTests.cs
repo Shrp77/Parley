@@ -37,6 +37,7 @@ namespace Parley.Terminal.Tests;
 [Slow]
 public sealed class RegionTests : IAsyncDisposable
 {
+    private static readonly AgentName Person = AgentName.Create("human-user@test");
     private static readonly AgentName Orders = AgentName.Create("orders@test");
     private static readonly AgentName Billing = AgentName.Create("billing@test");
     private static readonly DateTimeOffset T0 = new(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
@@ -211,7 +212,7 @@ public sealed class RegionTests : IAsyncDisposable
         Assert.Equal(Viewing.Conversation, shell.Place.Viewing);
         Assert.NotNull(shell.Transcript.Open);
         Assert.Contains("a question for billing", shell.Transcript.Written, StringComparison.Ordinal);
-        Assert.Contains(Orders.Value, shell.Transcript.Written, StringComparison.Ordinal);
+        Assert.Contains(Person.Value, shell.Transcript.Written, StringComparison.Ordinal);
         Assert.Contains(Billing.Value, shell.Transcript.Written, StringComparison.Ordinal);
     }
 
@@ -341,18 +342,19 @@ public sealed class RegionTests : IAsyncDisposable
         Assert.DoesNotContain("\u001b", screen, StringComparison.Ordinal);
     }
 
-    /// <summary>A conversation between two of the seeded agents.</summary>
+    /// <summary>A conversation between the person and one of the seeded agents: the list opens on the person's own.</summary>
     /// <returns>When the broker has recorded it.</returns>
     private async Task SeedAsync()
     {
         var ct = TestContext.Current.CancellationToken;
         var broker = new Broker.Broker(_connection, Parley.Broker.BrokerOptions.Default);
 
+        await broker.StartAsync(Person, T0, ct);
         await broker.StartAsync(Orders, T0, ct);
         await broker.StartAsync(Billing, T0, ct);
 
         await broker.RequestAsync(
-            Orders, Billing, "model-a",
+            Person, Billing, "model-a",
             """{"ask":"a question for billing"}""",
             T0.AddMinutes(1), "chat", ct);
     }
