@@ -64,8 +64,12 @@ internal sealed class SetupWatch(
     /// <param name="cancellationToken">Cancels the wait before a second read.</param>
     /// <returns>What to tell, and whether this holds it for a reason it was not held for before.</returns>
     /// <remarks>One failed read is not a reason: an editor or git may be part-way through writing the file.</remarks>
-    public async Task<(SetupStanding Standing, bool Newly)> LookAsync(
-        AgentIdentity identity, string registry, string folder, CancellationToken cancellationToken)
+    public Task<(SetupStanding Standing, bool Newly)> LookAsync(
+        AgentIdentity identity, string registry, string folder, CancellationToken cancellationToken) =>
+        LookAsync(identity, registry, folder, starts: true, cancellationToken);
+
+    private async Task<(SetupStanding Standing, bool Newly)> LookAsync(
+        AgentIdentity identity, string registry, string folder, bool starts, CancellationToken cancellationToken)
     {
         // Let go before this reading is numbered, so nothing numbered after it says the folder is there because it was before.
         lock (_lock)
@@ -96,7 +100,12 @@ internal sealed class SetupWatch(
 
             if (problem is null)
             {
-                _ = _held.Remove(identity);
+                // Only a start tells that all is right. Anything else leaves what a start holds meanwhile to the loop, which tells it:
+                // let go without a word, it would stand at the broker, and what waits for the agent with it.
+                if (starts)
+                {
+                    _ = _held.Remove(identity);
+                }
 
                 return (new SetupStanding(null, sequence, Starting: true) { Folder = folder }, false);
             }
@@ -160,7 +169,7 @@ internal sealed class SetupWatch(
         }
 
         // Read again, and once more a moment later, before anything is said: a checkout being replaced is missing for an instant.
-        var (standing, newly) = await LookAsync(identity, registry, folder, cancellationToken).ConfigureAwait(false);
+        var (standing, newly) = await LookAsync(identity, registry, folder, starts: false, cancellationToken).ConfigureAwait(false);
 
         return newly ? standing : null;
     }

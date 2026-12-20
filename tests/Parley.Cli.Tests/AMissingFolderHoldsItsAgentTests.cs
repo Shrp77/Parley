@@ -277,6 +277,43 @@ public sealed class AMissingFolderHoldsItsAgentTests : IDisposable
         Assert.False((await watch.LookAsync(identity, registry, second, Ct)).Newly);
     }
 
+    [Fact]
+    public async Task What_a_start_held_while_the_folder_was_looked_for_is_told_to_be_right_once_it_is()
+    {
+        // Review, lens 1 run 19 on 5721997a: the look found the folder back and let go of what the start had told, without a word.
+        var workspace = Path.Combine(_root, "checkout");
+        var (_, identity) = await CatalogueAsync(workspace);
+        var registry = Path.Combine(_root, NodeCatalogue.DefaultFileName);
+        var told = new List<SetupStanding>();
+        var watch = new SetupWatch(
+            TimeProvider.System,
+            (_, standing) =>
+            {
+                told.Add(standing);
+
+                return Task.CompletedTask;
+            },
+            () => false);
+
+        // Nothing else may be wrong with it, or the look would hold it for that.
+        await File.WriteAllTextAsync(
+            Path.Combine(workspace, ".mcp.json"),
+            $$"""{ "mcpServers": { "parley": { "command": "parley-mcp" } }, "{{LaunchConfiguration.IdentityMember}}": "{{identity}}" }""",
+            Ct);
+
+        Directory.Move(workspace, workspace + "-away");
+        var start = watch.LookAsync(identity, registry, workspace, Ct);
+        await Task.Delay(TimeSpan.FromMilliseconds(200), Ct);
+        var look = watch.LookForAsync(identity, registry, workspace, Ct);
+
+        Assert.Equal(SetupProblemKind.FolderMissing, (await start).Standing.Problem!.Kind);
+        Directory.Move(workspace + "-away", workspace);
+        Assert.Null(await look);
+
+        await watch.LookAgainAsync();
+        Assert.Null(Assert.Single(told).Problem);
+    }
+
     private async Task<SqliteConnection> AgentAsync()
     {
         var connection = ParleyDatabase.OpenInMemory();
