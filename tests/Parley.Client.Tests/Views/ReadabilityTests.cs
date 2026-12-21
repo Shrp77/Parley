@@ -108,11 +108,11 @@ public sealed class ReadabilityTests
     {
         // Asserted against a zone the test names, not against the machine's own: a suite running
         // in UTC cannot tell a working conversion from no conversion at all.
-        var zone = TimeZoneInfo.CreateCustomTimeZone(
-            "test-plus-five", TimeSpan.FromHours(5), "test +5", "test +5");
+        var clock = PersonClock.In(TimeZoneInfo.CreateCustomTimeZone(
+            "test-plus-five", TimeSpan.FromHours(5), "test +5", "test +5"));
 
         var payload = """{"ask":"a question"}""";
-        var lines = Reading.Lines([Message("orders@test", "billing@test", payload)], zone);
+        var lines = Reading.Lines([Message("orders@test", "billing@test", payload)], clock);
         var header = lines.Single(l => l.Kind == LineKind.Header);
 
         Assert.Contains("17:00:00", header.Text, StringComparison.Ordinal);

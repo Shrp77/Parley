@@ -1,4 +1,5 @@
 using System.Globalization;
+using Parley.Client.Rendering;
 using Parley.Core;
 
 namespace Parley.Client.Views;
@@ -35,17 +36,17 @@ public sealed record SetupHold(
     public override string? Keep => SetupHolds.Keep(this);
 
     /// <inheritdoc/>
-    public override string Body(TimeZoneInfo zone) => SetupHolds.Body(this, zone);
+    public override string Body(PersonClock clock) => SetupHolds.Body(this, clock);
 
     /// <inheritdoc/>
-    public override FolderQuestion? Question(TimeZoneInfo zone) =>
-        Kind == SetupProblemKind.FolderMissing ? MissingFolders.Question(this, zone) : null;
+    public override FolderQuestion? Question(PersonClock clock) =>
+        Kind == SetupProblemKind.FolderMissing ? MissingFolders.Question(this, clock) : null;
 
     /// <inheritdoc/>
-    public override string Standing(TimeZoneInfo zone) => SetupHolds.Standing(this, zone);
+    public override string Standing(PersonClock clock) => SetupHolds.Standing(this, clock);
 
     /// <inheritdoc/>
-    public override (IReadOnlyList<string> Steps, string? Command) Steps(TimeZoneInfo zone) => SetupHolds.Steps(this);
+    public override (IReadOnlyList<string> Steps, string? Command) Steps(PersonClock clock) => SetupHolds.Steps(this);
 
     /// <inheritdoc/>
     public override bool PastIt(HeldAgent agent, IReadOnlySet<string> read)
@@ -220,15 +221,15 @@ public static class SetupHolds
 
     /// <summary>The banner's line: who cannot work, what waits, that nothing is lost, and what to do.</summary>
     /// <param name="hold">The banner.</param>
-    /// <param name="zone">Where a time is said.</param>
+    /// <param name="clock">Where a time is said.</param>
     /// <returns>The words.</returns>
-    public static string Body(SetupHold hold, TimeZoneInfo zone)
+    public static string Body(SetupHold hold, PersonClock clock)
     {
         ArgumentNullException.ThrowIfNull(hold);
 
         if (hold.Kind == SetupProblemKind.FolderMissing)
         {
-            return MissingFolders.Body(hold, zone);
+            return MissingFolders.Body(hold, clock);
         }
 
         var them = One(hold) ? "it" : "them";
@@ -299,12 +300,12 @@ public static class SetupHolds
 
     /// <summary>How long it has stood, and that the work is kept.</summary>
     /// <param name="hold">The banner.</param>
-    /// <param name="zone">Where the time is said.</param>
+    /// <param name="clock">Where the time is said.</param>
     /// <returns>The words; empty when neither is known.</returns>
-    public static string Standing(SetupHold hold, TimeZoneInfo zone)
+    public static string Standing(SetupHold hold, PersonClock clock)
     {
         ArgumentNullException.ThrowIfNull(hold);
-        ArgumentNullException.ThrowIfNull(zone);
+        ArgumentNullException.ThrowIfNull(clock);
 
         var answers = One(hold) ? "answers" : "answer";
         var kept = hold.Waiting switch
@@ -314,7 +315,7 @@ public static class SetupHolds
             var n => $"Nothing is lost: Parley keeps all {Number(n)} until {Who(hold)} {answers} them.",
         };
 
-        return (hold.Since is { } at ? $"Since {When(at, zone)}. {kept}" : kept).TrimEnd();
+        return (hold.Since is { } at ? $"Since {When(at, clock)}. {kept}" : kept).TrimEnd();
     }
 
     /// <summary>The steps the dialog gives, and the command to copy for the first, or null where none helps.</summary>
@@ -537,11 +538,9 @@ public static class SetupHolds
 
     private static string Number(int n) => n.ToString(CultureInfo.InvariantCulture);
 
-    private static string When(DateTimeOffset at, TimeZoneInfo zone)
+    private static string When(DateTimeOffset at, PersonClock clock)
     {
-        var local = TimeZoneInfo.ConvertTime(at, zone);
-        var today = TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, zone).Date;
-
-        return local.ToString(local.Date == today ? "HH:mm" : "HH:mm 'on' d MMM", CultureInfo.InvariantCulture);
+        return LocalTime.ShortClock(at, clock)
+            + (clock.DayOf(at) == clock.DayOf(DateTimeOffset.UtcNow) ? string.Empty : " on " + LocalTime.DayMonth(at, clock));
     }
 }

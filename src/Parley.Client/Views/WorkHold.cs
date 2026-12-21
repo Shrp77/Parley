@@ -1,3 +1,4 @@
+using Parley.Client.Rendering;
 using Parley.Core;
 
 namespace Parley.Client.Views;
@@ -65,24 +66,24 @@ public abstract record WorkHold(string Machine, IReadOnlyList<HeldAgent> Agents,
     public virtual string Quoted => string.Empty;
 
     /// <summary>The banner's line: who cannot work, what waits, that nothing is lost, and what to do.</summary>
-    /// <param name="zone">Where a time is said.</param>
+    /// <param name="clock">Where a time is said.</param>
     /// <returns>The words.</returns>
-    public abstract string Body(TimeZoneInfo zone);
+    public abstract string Body(PersonClock clock);
 
     /// <summary>How long it has stood, and what becomes of the work; empty when there is nothing to say.</summary>
-    /// <param name="zone">Where a time is said.</param>
+    /// <param name="clock">Where a time is said.</param>
     /// <returns>The words.</returns>
-    public abstract string Standing(TimeZoneInfo zone);
+    public abstract string Standing(PersonClock clock);
 
     /// <summary>The steps, in order, and the command to copy for the first, or null.</summary>
-    /// <param name="zone">Where a time is said.</param>
+    /// <param name="clock">Where a time is said.</param>
     /// <returns>The steps.</returns>
-    public abstract (IReadOnlyList<string> Steps, string? Command) Steps(TimeZoneInfo zone);
+    public abstract (IReadOnlyList<string> Steps, string? Command) Steps(PersonClock clock);
 
     /// <summary>What to ask in place of steps, where the person has to say what happened first; null for every other reason.</summary>
-    /// <param name="zone">Where a time is said.</param>
+    /// <param name="clock">Where a time is said.</param>
     /// <returns>The question, or null.</returns>
-    public virtual FolderQuestion? Question(TimeZoneInfo zone) => null;
+    public virtual FolderQuestion? Question(PersonClock clock) => null;
 
     /// <summary>Whether one of its agents is seen to be past it, so a line may say so once the banner has gone.</summary>
     /// <param name="agent">One of <see cref="Agents"/>.</param>

@@ -87,7 +87,7 @@ internal sealed class RunnerHelpView : TableDialog<RunnerHelpView>, IKeyTable<Ru
     /// <remarks>Two are not joined: each may be for another machine.</remarks>
     internal static string? OnlyCommand(IReadOnlyList<WorkHold> holds)
     {
-        var commands = holds.Select(hold => hold.Steps(TimeZoneInfo.Local).Command).OfType<string>().Distinct(StringComparer.Ordinal).ToList();
+        var commands = holds.Select(hold => hold.Steps(Parley.Client.Rendering.PersonClock.Here).Command).OfType<string>().Distinct(StringComparer.Ordinal).ToList();
 
         return commands.Count == 1 ? commands[0] : null;
     }
@@ -151,12 +151,12 @@ internal sealed class RunnerHelpView : TableDialog<RunnerHelpView>, IKeyTable<Ru
 
     /// <summary>The lines for every machine and reason, one block each.</summary>
     /// <param name="holds">The banners.</param>
-    /// <param name="zone">Where a time is said.</param>
+    /// <param name="clock">Where a time is said.</param>
     /// <returns>The lines.</returns>
-    internal static IReadOnlyList<string> Lines(IReadOnlyList<WorkHold> holds, TimeZoneInfo zone)
+    internal static IReadOnlyList<string> Lines(IReadOnlyList<WorkHold> holds, Parley.Client.Rendering.PersonClock clock)
     {
         ArgumentNullException.ThrowIfNull(holds);
-        ArgumentNullException.ThrowIfNull(zone);
+        ArgumentNullException.ThrowIfNull(clock);
 
         var lines = new List<string>();
 
@@ -175,7 +175,7 @@ internal sealed class RunnerHelpView : TableDialog<RunnerHelpView>, IKeyTable<Ru
 
             lines.Add("  " + hold.Why);
 
-            if (hold.Question(zone) is { } question)
+            if (hold.Question(clock) is { } question)
             {
                 Ask(lines, hold, question);
 
@@ -185,7 +185,7 @@ internal sealed class RunnerHelpView : TableDialog<RunnerHelpView>, IKeyTable<Ru
             lines.Add("  Waiting:");
             lines.AddRange(hold.Agents.Select(agent => $"    {agent.Role}: {RunnerHolds.Owes(agent)}"));
 
-            if (hold.Standing(zone) is { Length: > 0 } standing)
+            if (hold.Standing(clock) is { Length: > 0 } standing)
             {
                 lines.Add("  " + standing);
             }
@@ -195,7 +195,7 @@ internal sealed class RunnerHelpView : TableDialog<RunnerHelpView>, IKeyTable<Ru
                 lines.Add("  Claude said: " + hold.Quoted);
             }
 
-            var (steps, command) = hold.Steps(zone);
+            var (steps, command) = hold.Steps(clock);
 
             for (var i = 0; i < steps.Count; i++)
             {
@@ -275,7 +275,7 @@ internal sealed class RunnerHelpView : TableDialog<RunnerHelpView>, IKeyTable<Ru
 
         var view = new RunnerHelpView(
             holds.Count == 1 ? holds[0].DialogTitle : Several,
-            Lines(holds, TimeZoneInfo.Local),
+            Lines(holds, Parley.Client.Rendering.PersonClock.Here),
             OnlyCommand(holds));
         var session = Prompting.Open(app, view);
 

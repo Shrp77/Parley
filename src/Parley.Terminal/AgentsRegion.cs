@@ -170,7 +170,7 @@ internal sealed class AgentsRegion : FrameView
     {
         ArgumentNullException.ThrowIfNull(hold);
 
-        return Safe.Text($"! {hold.Title}: {hold.Body(TimeZoneInfo.Local)} {hold.Act} (Alt+{SignInKey})");
+        return Safe.Text($"! {hold.Title}: {hold.Body(PersonClock.Here)} {hold.Act} (Alt+{SignInKey})");
     }
 
     /// <summary>Whichever row the person is on, or null when they are on a heading.</summary>
@@ -650,7 +650,7 @@ internal sealed class AgentsRegion : FrameView
         // Its runner cannot take turns (feature 049): the reason, by the one rule every surface uses, after a running turn.
         if (turns is not { RunningSince: not null } && record is not null && RunnerHolds.HeldBy(record) is { } held)
         {
-            return "  — " + Safe.Text(RunnerHolds.State(held, TimeZoneInfo.Local));
+            return "  — " + Safe.Text(RunnerHolds.State(held, PersonClock.Here));
         }
 
         // Its checkout is not set up (feature 065): the reason, and what waits, as its banner counts it.

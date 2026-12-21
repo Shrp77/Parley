@@ -18,7 +18,7 @@ else
         @foreach (var (note, isNew) in Model.Items)
         {
             <li class="@(note.Good ? "notice" : "notice notice-bad")">
-                <time datetime="@note.At.ToString("O", System.Globalization.CultureInfo.InvariantCulture)">@note.At.ToLocalTime().ToString("g", System.Globalization.CultureInfo.CurrentCulture)</time>
+                <time datetime="@note.At.ToString("O", System.Globalization.CultureInfo.InvariantCulture)">@LocalTime.DayMonthYearTime(note.At)</time>
                 @if (isNew)
                 {
                     <span class="notice-new">new</span>

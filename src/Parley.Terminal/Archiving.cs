@@ -267,7 +267,7 @@ internal static class Archiving
         ArgumentNullException.ThrowIfNull(summary);
 
         var when = summary.ArchivedUtc is { } at
-            ? " - archived " + at.ToLocalTime().ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)
+            ? " - archived " + Parley.Client.Rendering.LocalTime.Minute(at)
             : string.Empty;
 
         return Safe.Text(ItemWording.Row(summary) + when);

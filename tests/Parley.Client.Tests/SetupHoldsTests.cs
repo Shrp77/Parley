@@ -1,4 +1,5 @@
 using Parley.Client.Seating;
+using Parley.Client.Rendering;
 using Parley.Client.Views;
 using Parley.Core;
 using Xunit;
@@ -47,7 +48,7 @@ public sealed class SetupHoldsTests
     {
         var renamed = SetupProblem.Create(SetupProblemKind.OldFormat, File, since: Since, calledThere: "invoicing");
         var hold = Assert.Single(SetupHolds.From([("shop", [Agent("billing@devbox", renamed), Agent("orders@devbox", Wrong())], Five())]));
-        var (steps, command) = hold.Steps(TimeZoneInfo.Utc);
+        var (steps, command) = hold.Steps(PersonClock.Utc);
 
         Assert.Equal("parley repair invoicing orders", command);
         Assert.EndsWith("billing is now called invoicing there.", steps[0], StringComparison.Ordinal);
@@ -63,19 +64,19 @@ public sealed class SetupHoldsTests
     public void The_banner_and_its_steps_say_what_the_owner_approved()
     {
         var hold = Assert.Single(SetupHolds.From([("shop", [Agent("billing@devbox", Wrong())], Five())]));
-        var (steps, command) = hold.Steps(TimeZoneInfo.Utc);
+        var (steps, command) = hold.Steps(PersonClock.Utc);
 
         Assert.Equal("billing’s setup is out of date on devbox", hold.Title);
         Assert.Equal(
             "billing can’t work until this is fixed. 5 messages are waiting for it. Nothing is lost. Run one command on devbox, "
             + "and Parley starts the work again.",
-            hold.Body(TimeZoneInfo.Utc));
+            hold.Body(PersonClock.Utc));
         Assert.Equal("What to do", hold.Act);
         Assert.Equal("Fix billing’s setup on devbox", hold.DialogTitle);
         Assert.Equal(
             $"The file {File} is in an old format that Parley no longer accepts, so billing can’t collect its messages.", hold.Why);
         Assert.Equal([File], hold.Paths);
-        Assert.Equal("Since 09:41 on 16 Dec. Nothing is lost: Parley keeps all 5 until billing answers them.", hold.Standing(TimeZoneInfo.Utc));
+        Assert.Equal("Since 09:41 on 16 Dec. Nothing is lost: Parley keeps all 5 until billing answers them.", hold.Standing(PersonClock.Utc));
         Assert.Equal(
             [
                 "On devbox, open a terminal and run this. It puts the file right, then starts billing.",
@@ -98,7 +99,7 @@ public sealed class SetupHoldsTests
     public void The_banner_promises_only_what_its_command_does(SetupProblemKind kind, string ending) =>
         Assert.EndsWith(
             ending,
-            SetupHolds.Body(SetupHolds.Of(AgentName.Create("billing@devbox"), SetupProblem.Create(kind, File), owes: 0), TimeZoneInfo.Utc),
+            SetupHolds.Body(SetupHolds.Of(AgentName.Create("billing@devbox"), SetupProblem.Create(kind, File), owes: 0), PersonClock.Utc),
             StringComparison.Ordinal);
 
     [Fact]
@@ -106,7 +107,7 @@ public sealed class SetupHoldsTests
     {
         var hold = SetupHolds.Of(AgentName.Create("billing@devbox"), SetupProblem.Create(SetupProblemKind.FileHeld, File), owes: 2);
         var (steps, command) = SetupHolds.Steps(hold);
-        var all = string.Join(' ', [SetupHolds.Title(hold), SetupHolds.Body(hold, TimeZoneInfo.Utc), SetupHolds.Why(hold), .. steps]);
+        var all = string.Join(' ', [SetupHolds.Title(hold), SetupHolds.Body(hold, PersonClock.Utc), SetupHolds.Why(hold), .. steps]);
 
         Assert.Null(command);
         Assert.StartsWith("billing’s setup is held open by another program on devbox", all, StringComparison.Ordinal);
@@ -132,7 +133,7 @@ public sealed class SetupHoldsTests
             [("shop", [Agent("orders@devbox", Wrong()), Agent("billing@devbox", Wrong())], [Edge("orders@devbox", 1), Edge("billing@devbox", 2)])]));
 
         Assert.Equal("The setup of billing and orders is out of date on devbox", hold.Title);
-        Assert.Equal("parley repair billing orders", hold.Steps(TimeZoneInfo.Utc).Command);
+        Assert.Equal("parley repair billing orders", hold.Steps(PersonClock.Utc).Command);
         Assert.Empty(hold.Paths);
 
         // Another reason, or another machine, is another banner.
@@ -146,8 +147,8 @@ public sealed class SetupHoldsTests
         foreach (var kind in Enum.GetValues<SetupProblemKind>())
         {
             var hold = Assert.Single(SetupHolds.From([("shop", [Agent("billing@devbox", Wrong(kind, detail: "PARLEY_PROJECT"))], Five())]));
-            var (steps, command) = hold.Steps(TimeZoneInfo.Utc);
-            string[] said = [hold.Title, hold.Body(TimeZoneInfo.Utc), hold.Why, hold.DialogTitle, SetupHolds.Reason(kind), .. steps, hold.Done()];
+            var (steps, command) = hold.Steps(PersonClock.Utc);
+            string[] said = [hold.Title, hold.Body(PersonClock.Utc), hold.Why, hold.DialogTitle, SetupHolds.Reason(kind), .. steps, hold.Done()];
 
             Assert.All(said, words =>
             {

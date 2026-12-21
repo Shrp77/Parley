@@ -157,7 +157,7 @@ public sealed class ReadableSurfaceTests
     }
 
     [Fact]
-    public async Task A_transcript_says_once_that_its_times_are_local()
+    public async Task A_transcript_says_nothing_of_the_zone_its_times_are_in()
     {
         using var driving = Driving.Open();
         using var directory = Directory();
@@ -172,15 +172,9 @@ public sealed class ReadableSurfaceTests
             new ConversationExport([Message("""{"ask":"a question"}""")], []),
             null);
 
-        // Once, not per line: repeating an offset on every message would spend the width a body
-        // needs, and a screen full of times with no zone at all is ambiguous in exactly the way
-        // the export is careful not to be.
-        var written = shell.Transcript.Written;
-
-        Assert.Contains("Times are local", written, StringComparison.Ordinal);
-        Assert.Equal(
-            1,
-            written.Split("Times are local", StringSplitOptions.None).Length - 1);
+        // They are this machine's, written as it writes them, and the person asked for no line saying so (exchange #239).
+        Assert.Contains("Conversation alpha-talk", shell.Transcript.Written, StringComparison.Ordinal);
+        Assert.DoesNotContain("Times are", shell.Transcript.Written, StringComparison.Ordinal);
     }
 
     [Fact]

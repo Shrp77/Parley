@@ -6,7 +6,7 @@
 @{
     ViewData["Refresh"] = "30";
     ViewData["Title"] = Model.Project;
-    ViewData["AsOf"] = Model.AsOf.ToString("HH:mm:ss");
+    ViewData["AsOf"] = LocalTime.Clock(Model.AsOf);
     // Stamped in the title row below, as the data-grid views stamp theirs, rather than above the title by the frame.
     ViewData["AsOfInTitle"] = true;
     // The rail heads its commands with this; the page's title is the project's name.
@@ -147,7 +147,7 @@
                             }
                             <span class="num">@conversation.Messages</span>
                             <span class="when">
-                                @TimeZoneInfo.ConvertTime(conversation.LastActivityUtc, TimeZoneInfo.Local).ToString("d MMM yyyy, HH:mm")
+                                @LocalTime.DayMonthYearTime(conversation.LastActivityUtc)
                                 @if (conversation.HasOpenExchange)
                                 {
                                     @* A question somebody still owes an answer to. Said in words; the tint is only how you find it. *@

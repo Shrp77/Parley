@@ -67,7 +67,7 @@ public sealed class RunnerHeldTests
         Assert.EndsWith("What to do (Alt+l)", rows[0], StringComparison.Ordinal);
         Assert.Contains("its setup is out of date", rows);
         Assert.Contains("  billing@devbox  — its setup is out of date · owes 1", rows);
-        Assert.Contains("       parley repair billing", RunnerHelpView.Lines(region.Holds, TimeZoneInfo.Utc));
+        Assert.Contains("       parley repair billing", RunnerHelpView.Lines(region.Holds, Parley.Client.Rendering.PersonClock.Utc));
         Assert.Equal("parley repair billing", RunnerHelpView.OnlyCommand(region.Holds));
 
         // Two commands are for two machines or two reasons, so neither is copied as if it were the one.
@@ -144,6 +144,6 @@ public sealed class RunnerHeldTests
     {
         Assert.Equal(
             ["Nothing to do: Claude can take turns, and every agent that is read is set up."],
-            RunnerHelpView.Lines([], TimeZoneInfo.Utc));
+            RunnerHelpView.Lines([], Parley.Client.Rendering.PersonClock.Utc));
     }
 }

@@ -626,7 +626,7 @@ public static class ServeCommand
 
         var who = held.Owner is { } owner
             ? "process " + owner.ProcessId.ToString(CultureInfo.InvariantCulture)
-              + ", started " + owner.StartedUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture)
+              + ", started " + Parley.Client.Rendering.LocalTime.Write(owner.StartedUtc)
               + (owner.Build is { } build ? ", parley " + build : string.Empty)
             : "a process whose details could not be read";
 

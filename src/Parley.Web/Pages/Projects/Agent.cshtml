@@ -5,7 +5,7 @@
 @{
     ViewData["Refresh"] = "30";
     ViewData["Title"] = Model.Agent;
-    ViewData["AsOf"] = Model.AsOf.ToString("HH:mm:ss");
+    ViewData["AsOf"] = LocalTime.Clock(Model.AsOf);
 }
 
 @if (Model.Problem is { Length: > 0 } problem)
@@ -90,7 +90,7 @@ else
                 @* The operator's view, and only the operator's: §10.1's agents() withholds this
                    from a peer on purpose. *@
                 <td>@(agent.Workspace is { Length: > 0 } where ? where : "not recorded")@if (agent.Turns?.Setup is { Kind: SetupProblemKind.FolderMissing } missing)
-                    {<span class="workspace-gone">Not there.@(missing.Since is { } first ? $" First found missing at {Parley.Client.Views.Moves.When(first, TimeZoneInfo.Local)}." : "")</span>}</td>
+                    {<span class="workspace-gone">Not there.@(missing.Since is { } first ? $" First found missing at {Parley.Client.Views.Moves.When(first, PersonClock.Here)}." : "")</span>}</td>
             </tr>
             <tr>
                 <th scope="row" abbr="Connected">Connected <details class="info-tip"><summary aria-label="What Connected means" title="What Connected means"><span class="icon" aria-hidden="true">info</span></summary><div class="info-text">Whether its program is attached to Parley right now. <b>no</b> is the usual state of an agent nobody has open: messages for it wait until it next connects.</div></details></th>

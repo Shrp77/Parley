@@ -4165,7 +4165,7 @@ internal sealed partial class Shell : Window
         // What the lines and Alt+l say, since each read builds new lines.
         static string Said(IReadOnlyList<WorkHold> lines) => string.Join(
             '\n',
-            lines.Select(hold => hold.Title + " " + hold.Body(TimeZoneInfo.Local) + " " + hold.Why + " " + hold.Quoted
+            lines.Select(hold => hold.Title + " " + hold.Body(PersonClock.Here) + " " + hold.Why + " " + hold.Quoted
                 + " " + string.Join(',', hold.Agents.Select(agent => agent.Name + ":" + agent.Owes.ToString(System.Globalization.CultureInfo.InvariantCulture)))));
     }
 
@@ -6541,7 +6541,7 @@ internal sealed partial class Shell : Window
         var entries = item.Questions
             .Select((question, at) => (
                 Question: question,
-                Label: $"{at + 1}. {LocalTime.Write(question.AskedUtc)[..16]}  {Safe.Text(Cut(question.Asked))}"
+                Label: $"{at + 1}. {LocalTime.MinuteColumn(question.AskedUtc)}  {Safe.Text(Cut(question.Asked))}"
                     + (question.TodoFrom is null ? string.Empty : $" ({ResultTodos.Tag})")))
             .ToList();
 

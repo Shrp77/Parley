@@ -65,10 +65,10 @@ public sealed class FilesPageTests : IDisposable
         Assert.Contains("2 file(s), 15 B in all.", body, StringComparison.Ordinal);
         Assert.Contains("billing@alpha: 3 placement(s), 30 B", body, StringComparison.Ordinal);
 
-        // Review gate, lens 3 run 3.3: every other time this console shows is local, so these are too, and it says so.
+        // Review gate, lens 3 run 3.3: every other time this console shows is local, so these are too.
         var changed = DateTimeOffset.Parse("2026-09-14T09:00:00Z", System.Globalization.CultureInfo.InvariantCulture);
         Assert.Contains(Parley.Client.Rendering.LocalTime.Write(changed), body, StringComparison.Ordinal);
-        Assert.Contains(System.Net.WebUtility.HtmlEncode(Parley.Client.Rendering.LocalTime.Note()), body, StringComparison.Ordinal);
+        Assert.DoesNotContain("Times are local", body, StringComparison.Ordinal);
     }
 
     [Fact]

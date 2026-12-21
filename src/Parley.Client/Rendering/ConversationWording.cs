@@ -22,15 +22,15 @@ public static class ConversationWording
     /// <summary>A line about one move, as read from one of its two conversations.</summary>
     /// <param name="move">The move.</param>
     /// <param name="conversation">The conversation being read.</param>
-    /// <param name="zone">The zone to say the time in, or null for this machine's.</param>
+    /// <param name="clock">The zone to say the time in, or null for this machine's.</param>
     /// <returns>A sentence naming the other one.</returns>
     /// <remarks>With its date, because it sits among messages in the broker's order and may be days younger than they are.</remarks>
-    public static string MoveLine(MoveRecord move, string conversation, TimeZoneInfo? zone = null)
+    public static string MoveLine(MoveRecord move, string conversation, PersonClock? clock = null)
     {
         ArgumentNullException.ThrowIfNull(move);
 
         var what = Amount(move);
-        var when = TimeZoneInfo.ConvertTime(move.MovedUtc, zone ?? TimeZoneInfo.Local).ToString("d MMM yyyy, HH:mm", CultureInfo.InvariantCulture);
+        var when = LocalTime.DayMonthYearTime(move.MovedUtc, clock);
 
         return string.Equals(move.Source, conversation, StringComparison.Ordinal)
             ? $"{what} moved from here to {move.Destination} on {when}."
@@ -48,17 +48,18 @@ public static class ConversationWording
         return string.Equals(move.Source, conversation, StringComparison.Ordinal) ? move.Destination : move.Source;
     }
 
-    /// <summary>A line about one move for a file somebody takes away, in UTC and naming everything.</summary>
+    /// <summary>A line about one move for a file somebody takes away, naming everything.</summary>
     /// <param name="move">The move.</param>
+    /// <param name="clock">The time the file is written in, or null for the reader's.</param>
     /// <returns>The sentence.</returns>
-    public static string MoveRecordLine(MoveRecord move)
+    public static string MoveRecordLine(MoveRecord move, PersonClock? clock = null)
     {
         ArgumentNullException.ThrowIfNull(move);
 
         var exchanges = string.Join(", ", move.Exchanges.Select(id => id.ToString(CultureInfo.InvariantCulture)));
 
         return $"{Amount(move)} (exchange {exchanges}) moved from {move.Source} to {move.Destination} "
-            + $"by {move.MovedBy} on {move.MovedUtc.ToString("u", CultureInfo.InvariantCulture)}.";
+            + $"by {move.MovedBy} on {LocalTime.Write(move.MovedUtc, clock)}.";
     }
 
     /// <summary>A line about a settled pair split across two conversations (SPEC.md §5.6).</summary>

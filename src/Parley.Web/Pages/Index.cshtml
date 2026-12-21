@@ -6,7 +6,7 @@
     // Not reloaded by the frame: the page refreshes its own grid in place (below), sooner on the agents tab, which is where a
     // person looks to see who is working. A reload drew every placeholder again before it filled them, which flashed.
     ViewData["Title"] = Model.AgentsTab ? (Model.InProject is null ? "All Agents" : "Agents") : "Projects";
-    ViewData["AsOf"] = Model.AsOf.ToString("HH:mm:ss");
+    ViewData["AsOf"] = LocalTime.Clock(Model.AsOf);
 
     // Stamped in the title row below rather than above the grid, where the frame would put it and cost the grid a line.
     ViewData["Grid"] = true;
@@ -479,7 +479,7 @@
                     .then(function (r) { if (!r.ok) { throw new Error(r.status); } return r.text(); })
                     .then(function (text) {
                         if (mine !== heldAsked) { return; }
-                        if (heldAsOf) { heldAsOf.textContent = 'As of ' + new Date().toLocaleTimeString([], { hour12: false }) + '.'; }
+                        if (heldAsOf) { heldAsOf.textContent = 'As of ' + window.parleyClock() + '.'; }
                         if (text === heldLast) { return; }
                         heldLast = text;
                         // Focus inside the view is put back on the same link after the swap, so a keyboard reader is not
@@ -600,7 +600,7 @@
                 fetch(location.pathname + '?' + q.toString(), { cache: 'no-store', credentials: 'same-origin' })
                     .then(function (r) { if (!r.ok) { throw new Error(r.status); } return r.text(); })
                     .then(function (text) {
-                        if (asOf) { asOf.textContent = 'As of ' + new Date().toLocaleTimeString([], { hour12: false }) + '.'; }
+                        if (asOf) { asOf.textContent = 'As of ' + window.parleyClock() + '.'; }
                         if (text === last) { return; }
                         last = text;
 

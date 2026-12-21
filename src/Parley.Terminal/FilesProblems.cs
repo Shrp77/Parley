@@ -108,11 +108,6 @@ internal static class FilesProblems
             FileProblemSaid.DismissingDeletesNothing,
         };
 
-        if (report.Problems.Count > 0)
-        {
-            lines.Add(Parley.Client.Rendering.LocalTime.Note());
-        }
-
         return string.Join('\n', lines);
     }
 
@@ -130,7 +125,7 @@ internal static class FilesProblems
         return "  " + Safe.Text(string.Create(
             CultureInfo.InvariantCulture,
             $"#{problem.Id}  {FileProblemSaid.Kind(problem.Kind)}  {FileProblemSaid.Conversation(problem)}  {problem.Path}  " +
-            $"{Parley.Client.Rendering.LocalTime.Write(problem.RaisedUtc)}{(problem.DismissedUtc is null ? string.Empty : "  (dismissed)")}"));
+            $"{Parley.Client.Rendering.LocalTime.Column(problem.RaisedUtc)}{(problem.DismissedUtc is null ? string.Empty : "  (dismissed)")}"));
     }
 
     /// <summary>Everything said about one problem, for its own dialog.</summary>

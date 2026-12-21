@@ -162,7 +162,7 @@ internal sealed class InboxWindow : TableDialog<InboxWindow>, IKeyTable<InboxWin
             : "owes you an answer";
 
         var said = row.Last is { } last ? Preview(last.PayloadJson) : "its words were removed by retention";
-        var when = row.MovedUtc.ToLocalTime().ToString("d MMM HH:mm", CultureInfo.InvariantCulture);
+        var when = Parley.Client.Rendering.LocalTime.DayMonthTime(row.MovedUtc);
 
         return $"  exchange #{row.Exchange} {row.Agent.Value} in {row.Conversation}, {when}: {where}. {said}";
     }

@@ -1,3 +1,4 @@
+using Parley.Client.Rendering;
 using Parley.Client.Views;
 using Parley.Core;
 using Xunit;
@@ -49,7 +50,7 @@ public sealed class NotWorkingHereTests
         Assert.Equal(RestReason.Stopped, said.Reason);
         Assert.Equal(new ActIn("alpha", "billing@server-b"), said.Start);
         Assert.Equal("billing@server-b is not working.", said.Head());
-        Assert.Equal("It read this at 10:01 and still owes you an answer.", said.Why(Now, zone: TimeZoneInfo.Utc));
+        Assert.Equal("It read this at 10:01 and still owes you an answer.", said.Why(Now, clock: PersonClock.Utc));
     }
 
     [Fact]
@@ -64,7 +65,7 @@ public sealed class NotWorkingHereTests
         Assert.Equal(RestReason.Runner, said.Reason);
         Assert.Null(said.Start);
         Assert.Equal("billing@server-b is not working, and can’t be started now.", said.Head());
-        var why = said.Why(Now, zone: TimeZoneInfo.Utc);
+        var why = said.Why(Now, clock: PersonClock.Utc);
 
         Assert.StartsWith("Claude can’t take its turns here: Claude's usage limit reached, resets at ", why, StringComparison.Ordinal);
         Assert.EndsWith(
@@ -87,12 +88,12 @@ public sealed class NotWorkingHereTests
         Assert.Equal(
             "Starting it can’t help until that is fixed. One command on server-b fixes it and starts billing. "
             + "It has not collected your message yet. It is kept.",
-            said.Why(Now, zone: TimeZoneInfo.Utc));
+            said.Why(Now, clock: PersonClock.Utc));
         Assert.True(NotWorkingHere.Possible(unread, [Owed], Me, [row]));
         Assert.False(NotWorkingHere.Possible(unread, [Owed], Me, [Row(Ended)]));
 
         // One that had read it says when, and one attached somewhere works.
-        Assert.Contains("It read this at 10:01 and still owes you an answer.", Assert.Single(Said(Alone(row))).Why(Now, zone: TimeZoneInfo.Utc), StringComparison.Ordinal);
+        Assert.Contains("It read this at 10:01 and still owes you an answer.", Assert.Single(Said(Alone(row))).Why(Now, clock: PersonClock.Utc), StringComparison.Ordinal);
         Assert.Empty(Said(new RowsEverywhere([row], [new ProjectRows("alpha", [row]), new ProjectRows("beta", [Row(Ended)])], false), unread));
     }
 
@@ -289,8 +290,8 @@ public sealed class NotWorkingHereTests
 
         Assert.Equal("billing@server-b is not working yet.", said.Head(Now));
         Assert.Equal(
-            "You asked for it to start at 10:17. It shows as working here once it begins.", said.Why(Now, asked: Now, zone: TimeZoneInfo.Utc));
-        Assert.StartsWith("The start you asked for at 10:15 did not work. It read this", said.Why(Now, failed: Now.AddMinutes(-2), zone: TimeZoneInfo.Utc), StringComparison.Ordinal);
+            "You asked for it to start at 10:17. It shows as working here once it begins.", said.Why(Now, asked: Now, clock: PersonClock.Utc));
+        Assert.StartsWith("The start you asked for at 10:15 did not work. It read this", said.Why(Now, failed: Now.AddMinutes(-2), clock: PersonClock.Utc), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -298,6 +299,6 @@ public sealed class NotWorkingHereTests
     {
         var said = Assert.Single(Said(Alone(Row(Ended))));
 
-        Assert.StartsWith("It read this on 14 Dec at 10:01", said.Why(Now.AddDays(1), zone: TimeZoneInfo.Utc), StringComparison.Ordinal);
+        Assert.StartsWith("It read this on 14 Dec at 10:01", said.Why(Now.AddDays(1), clock: PersonClock.Utc), StringComparison.Ordinal);
     }
 }

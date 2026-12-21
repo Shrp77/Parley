@@ -157,16 +157,13 @@ public static class TodoEndings
 
     /// <summary>The ending as one short line: how, then when, in the reader's own time.</summary>
     /// <param name="ending">The ending.</param>
-    /// <param name="zone">The zone to show the time in, or <see langword="null"/> for this machine's.</param>
+    /// <param name="clock">The zone to show the time in, or <see langword="null"/> for this machine's.</param>
     /// <returns>For example <c>Done · 16 Dec 14:40</c>.</returns>
-    public static string Line(TodoEnding ending, TimeZoneInfo? zone = null)
+    public static string Line(TodoEnding ending, PersonClock? clock = null)
     {
         ArgumentNullException.ThrowIfNull(ending);
 
-        var when = TimeZoneInfo.ConvertTime(ending.AtUtc, zone ?? TimeZoneInfo.Local)
-            .ToString("d MMM HH:mm", CultureInfo.InvariantCulture);
-
-        return $"{Label(ending)} · {when}";
+        return $"{Label(ending)} · {LocalTime.DayMonthTime(ending.AtUtc, clock)}";
     }
 
     /// <summary>How a to-do ended, in words, without the time.</summary>

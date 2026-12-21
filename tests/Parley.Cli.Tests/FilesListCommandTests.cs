@@ -50,8 +50,8 @@ public sealed class FilesListCommandTests : IAsyncDisposable
 
         Assert.Contains("2 file(s), 24 B in all.", output, StringComparison.Ordinal);
 
-        // The rows' times must not be UTC with no zone, beside a tool whose every other time is local.
-        Assert.Contains(Parley.Client.Rendering.LocalTime.Note(), output, StringComparison.Ordinal);
+        // Times are this machine's, and nothing says so on every list (exchange #239).
+        Assert.DoesNotContain("Times are", output, StringComparison.Ordinal);
     }
 
     [Fact]

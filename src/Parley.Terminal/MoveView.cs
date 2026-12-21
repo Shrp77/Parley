@@ -91,7 +91,7 @@ internal sealed class MoveView : TableDialog<MoveView>, IKeyTable<MoveView>
     internal void Follow(RepositoryMove move)
     {
         _move = move;
-        Say(Lines(move, TimeZoneInfo.Local));
+        Say(Lines(move, Parley.Client.Rendering.PersonClock.Here));
     }
 
     /// <summary>Says that the move has ended.</summary>
@@ -152,23 +152,23 @@ internal sealed class MoveView : TableDialog<MoveView>, IKeyTable<MoveView>
 
     /// <summary>The lines for a move that stands.</summary>
     /// <param name="move">The move.</param>
-    /// <param name="zone">Where a time is said.</param>
+    /// <param name="clock">Where a time is said.</param>
     /// <returns>The lines.</returns>
-    internal static IReadOnlyList<string> Lines(RepositoryMove move, TimeZoneInfo zone)
+    internal static IReadOnlyList<string> Lines(RepositoryMove move, Parley.Client.Rendering.PersonClock clock)
     {
         ArgumentNullException.ThrowIfNull(move);
 
         var (strong, then) = Moves.Why(move);
         var lines = new List<string> { "  " + Moves.Head(move).ToUpperInvariant(), "  " + $"{strong} {then}".Trim() };
 
-        if (Moves.Since(move, zone) is { Length: > 0 } since)
+        if (Moves.Since(move, clock) is { Length: > 0 } since)
         {
             lines.Add("  " + since);
         }
 
         lines.Add(string.Empty);
 
-        foreach (var (step, number) in Moves.Steps(move, zone).Select((step, at) => (step, at + 1)))
+        foreach (var (step, number) in Moves.Steps(move, clock).Select((step, at) => (step, at + 1)))
         {
             lines.Add($"  {number}. {step.Title} — {step.Chip}");
             lines.Add("     " + step.Text);

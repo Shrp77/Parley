@@ -46,6 +46,16 @@ Read this before adding or changing a page, a box or a handler in the web consol
   folders, or not at all) for any request that is not a loopback name from a loopback address with no forwarder's header
   (`FolderLimit`). This machine is never limited, and from another device the limit only narrows.
 
+## Times
+
+- **Every time a person reads is written by `LocalTime`**, in `PersonClock.Here`: the browser's in a request, the machine's in a
+  tool (`specs/060-local-time/`). `TimesAreWrittenInOnePlaceTests` fails on a surface that formats one itself.
+- The browser says its offsets, zone names and date patterns in the `parley.clock` cookie (`Shared/_BrowserClock.cshtml`),
+  because the build is culture-invariant and .NET then knows no IANA zone on Windows and no culture. `BrowserClock` reads
+  it. It is untrusted, since any program on another loopback port can write it: refused whole if anything is wrong, and only ever text.
+- The first page a browser opens is loaded twice, and only a GET ever is. A browser that can't say gets this machine's zone
+  and a note naming it, never the machine's name.
+
 ## Placed files
 
 - A placed image is served to a browser to be shown only by the console's Media

@@ -1,4 +1,5 @@
 using System.Globalization;
+using Parley.Client.Rendering;
 using Parley.Core;
 
 namespace Parley.Client.Views;
@@ -220,7 +221,7 @@ public static class Activities
             { Doing: Doing.Outside, Left: true } => LeftRunning,
             { Doing: Doing.Outside } => Outside,
             { Doing: Doing.Background } => WaitingOnBackground(activity.BackgroundTasks),
-            { Doing: Doing.Held, Problem: { } problem } => RunnerHolds.State(problem, TimeZoneInfo.Local),
+            { Doing: Doing.Held, Problem: { } problem } => RunnerHolds.State(problem, PersonClock.Here),
             { Doing: Doing.Held, Setup: { } setup } => SetupHolds.Reason(setup.Kind),
             _ => string.Empty,
         };
@@ -334,7 +335,7 @@ public static class Activities
         // Its runner cannot take turns (feature 049): first among the stopped, since nothing runs until the cause has gone.
         if (RunnerHolds.HeldBy(agent) is { } problem)
         {
-            return new AgentNow($"{StoppedMark} {RunnerHolds.State(problem, TimeZoneInfo.Local)}", 1, Mark: StoppedMark);
+            return new AgentNow($"{StoppedMark} {RunnerHolds.State(problem, PersonClock.Here)}", 1, Mark: StoppedMark);
         }
 
         if (SetupHolds.HeldBy(agent) is { } setup)

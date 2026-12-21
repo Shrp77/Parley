@@ -123,12 +123,6 @@ internal static class Files
                 $"  {total.Key}: {total.Count()} file(s), {Size(total.Sum(f => f.SizeBytes))}"));
         }
 
-        // The rows' times are local, as the transcript's are, and the zone is said once here rather than on every row.
-        if (files.Count > 0)
-        {
-            lines.Add(LocalTime.Note());
-        }
-
         if (SharedFileListing.NotListedSentenceFor(notListed) is { } sentence)
         {
             lines.Add(sentence);
@@ -156,7 +150,7 @@ internal static class Files
         "  " + Safe.Text(string.Create(
             CultureInfo.InvariantCulture,
             $"{file.ConversationId}/{file.Name.Value}  {Size(file.SizeBytes)}  {file.Sha256.Short}  " +
-            $"{file.PlacedBy?.Value ?? "the person"}  {LocalTime.Write(file.PlacedUtc)}"));
+            $"{file.PlacedBy?.Value ?? "the person"}  {LocalTime.Column(file.PlacedUtc)}"));
 
     /// <summary>A size in the units a person reads.</summary>
     /// <param name="bytes">The size.</param>

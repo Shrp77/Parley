@@ -27,15 +27,15 @@ public sealed class WhoReadAnExchangeTests
     [Fact]
     public void Nobody_having_read_it_says_nothing()
     {
-        Assert.Null(Reading.ReadLine([], 5, TimeZoneInfo.Utc));
-        Assert.Null(Reading.ReadLine(null, 5, TimeZoneInfo.Utc));
-        Assert.Null(Reading.ReadLine([Read("inventory@acme", 6, 1)], 5, TimeZoneInfo.Utc));
+        Assert.Null(Reading.ReadLine([], 5, PersonClock.Utc));
+        Assert.Null(Reading.ReadLine(null, 5, PersonClock.Utc));
+        Assert.Null(Reading.ReadLine([Read("inventory@acme", 6, 1)], 5, PersonClock.Utc));
     }
 
     [Fact]
     public void Readers_are_named_with_when_oldest_first()
     {
-        var line = Reading.ReadLine([Read("later@acme", 5, 9), Read("inventory@acme", 5, 1)], 5, TimeZoneInfo.Utc);
+        var line = Reading.ReadLine([Read("later@acme", 5, 9), Read("inventory@acme", 5, 1)], 5, PersonClock.Utc);
 
         Assert.Equal("Read by inventory@acme at 17 Nov 09:31, later@acme at 17 Nov 09:39", line);
     }
@@ -43,7 +43,7 @@ public sealed class WhoReadAnExchangeTests
     [Fact]
     public void A_search_is_not_a_read_of_an_exchange()
     {
-        Assert.Null(Reading.ReadLine([Read("inventory@acme", null, 1)], 5, TimeZoneInfo.Utc));
+        Assert.Null(Reading.ReadLine([Read("inventory@acme", null, 1)], 5, PersonClock.Utc));
     }
 
     [Fact]
@@ -51,7 +51,7 @@ public sealed class WhoReadAnExchangeTests
     {
         var reads = Enumerable.Range(0, 8).Select(i => Read($"agent{i}@acme", 5, i)).ToList();
 
-        var line = Reading.ReadLine(reads, 5, TimeZoneInfo.Utc);
+        var line = Reading.ReadLine(reads, 5, PersonClock.Utc);
 
         Assert.EndsWith(" and 3 more", line, StringComparison.Ordinal);
         Assert.DoesNotContain("agent5@acme", line, StringComparison.Ordinal);
@@ -62,7 +62,7 @@ public sealed class WhoReadAnExchangeTests
     {
         var reads = new[] { Read("mal@acme", 5, 8, count: 9), Read("spy@acme", 5, 20) };
 
-        var line = Reading.ReadLine(reads, 5, TimeZoneInfo.Utc);
+        var line = Reading.ReadLine(reads, 5, PersonClock.Utc);
 
         Assert.Contains("mal@acme at 17 Nov 09:38 (9 times)", line, StringComparison.Ordinal);
         Assert.Contains("spy@acme at 17 Nov 09:50", line, StringComparison.Ordinal);
@@ -102,7 +102,7 @@ public sealed class WhoReadAnExchangeTests
         var export = new ConversationExport(
             [Request(5)], [], Reads: [new HistoryRead(AgentName.Create("mal@acme"), null, "needle", 1, At, 3)]);
 
-        var screen = Reading.Lines(export, TimeZoneInfo.Utc);
+        var screen = Reading.Lines(export, PersonClock.Utc);
         var text = Transcript.Write("pricing", "acme", export);
 
         Assert.Single(screen, l => l.Text.Contains("Searched the history: mal@acme: 3 searches", StringComparison.Ordinal));
@@ -114,7 +114,7 @@ public sealed class WhoReadAnExchangeTests
     {
         var export = new ConversationExport([Request(5)], [], Reads: [Read("inventory@acme", 5, 2)]);
 
-        var lines = Reading.Lines(export, TimeZoneInfo.Utc);
+        var lines = Reading.Lines(export, PersonClock.Utc);
 
         var annotation = Assert.Single(lines, l => l.Text.Contains("Read by inventory@acme", StringComparison.Ordinal));
         Assert.Equal(LineKind.Annotation, annotation.Kind);
@@ -143,7 +143,7 @@ public sealed class WhoReadAnExchangeTests
             .ToList();
         var export = new ConversationExport([Request(5)], [], Reads: reads);
 
-        Assert.Equal(9, Reading.Lines(export, TimeZoneInfo.Utc).Count(l => l.Text.Contains("Searched the history:", StringComparison.Ordinal)));
+        Assert.Equal(9, Reading.Lines(export, PersonClock.Utc).Count(l => l.Text.Contains("Searched the history:", StringComparison.Ordinal)));
         Assert.Equal(9, Transcript.Write("pricing", "acme", export).Split("Searched the history:").Length - 1);
         Assert.Contains("4 more agents searched", Transcript.Write("pricing", "acme", export), StringComparison.Ordinal);
     }
@@ -167,8 +167,8 @@ public sealed class WhoReadAnExchangeTests
     [Fact]
     public void Exactly_the_named_limit_of_readers_has_no_and_more_and_one_past_it_has()
     {
-        var five = Reading.ReadLine([.. Enumerable.Range(0, HistoryLimits.ReadersNamed).Select(i => Read($"agent{i}@acme", 5, i))], 5, TimeZoneInfo.Utc);
-        var six = Reading.ReadLine([.. Enumerable.Range(0, HistoryLimits.ReadersNamed + 1).Select(i => Read($"agent{i}@acme", 5, i))], 5, TimeZoneInfo.Utc);
+        var five = Reading.ReadLine([.. Enumerable.Range(0, HistoryLimits.ReadersNamed).Select(i => Read($"agent{i}@acme", 5, i))], 5, PersonClock.Utc);
+        var six = Reading.ReadLine([.. Enumerable.Range(0, HistoryLimits.ReadersNamed + 1).Select(i => Read($"agent{i}@acme", 5, i))], 5, PersonClock.Utc);
 
         Assert.DoesNotContain(" more", five, StringComparison.Ordinal);
         Assert.EndsWith(" and 1 more", six, StringComparison.Ordinal);
@@ -177,7 +177,7 @@ public sealed class WhoReadAnExchangeTests
     [Fact]
     public void An_agent_that_read_twice_shows_the_count_and_one_that_read_once_does_not()
     {
-        var line = Reading.ReadLine([Read("twice@acme", 5, 1, count: 2), Read("once@acme", 5, 2)], 5, TimeZoneInfo.Utc);
+        var line = Reading.ReadLine([Read("twice@acme", 5, 1, count: 2), Read("once@acme", 5, 2)], 5, PersonClock.Utc);
 
         Assert.Contains("twice@acme at 17 Nov 09:31 (2 times)", line, StringComparison.Ordinal);
         Assert.DoesNotContain("once@acme at 17 Nov 09:32 (", line, StringComparison.Ordinal);
@@ -193,7 +193,7 @@ public sealed class WhoReadAnExchangeTests
             [Request(5)], [], Reads: [Read("inventory@acme", 5, 2, count: 3), Read("billing@acme", null, 4)]);
 
         Assert.Equal(["billing@acme: 1 search, newest “invoice” (2 matches)"], Reading.SearchLines(export.Reads));
-        Assert.Single(Reading.Lines(export, TimeZoneInfo.Utc), l => l.Text.Contains("Searched the history", StringComparison.Ordinal));
+        Assert.Single(Reading.Lines(export, PersonClock.Utc), l => l.Text.Contains("Searched the history", StringComparison.Ordinal));
         Assert.Equal(1, Transcript.Write("pricing", "acme", export).Split("Searched the history").Length - 1);
     }
 

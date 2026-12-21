@@ -2,7 +2,7 @@
 
 **Feature Branch**: `060-local-time`
 **Created**: 2026-12-15
-**Status**: Draft
+**Status**: Approved, exchange #239, 2026-12-21
 **Input**: The person, in Parley exchanges #238 and #239 (conversation `always-show-messages-in-local-time`): "Messages that
 are in UTC are hard to read (I don't convert it readily in my head). Can you make sure that all date/times are UTC in the
 system, but displayed in the local date/time format and offset in the UI?" Their answers to the questions on exchange #238:
@@ -55,7 +55,8 @@ the zone.
    other option.
 2. **Given** they keep local time, **When** the file is written, **Then** every time in it is in their device's zone, and the
    file's heading names that zone and its offset, so a reader elsewhere can tell.
-3. **Given** they choose UTC, **When** the file is written, **Then** it is as today.
+3. **Given** they choose UTC, **When** the file is written, **Then** its times are UTC, in the device's own date and time format,
+   and the heading says so.
 4. **Given** the export for programs (JSON), **When** it is downloaded, **Then** nothing changes: it stays UTC and asks
    nothing.
 
@@ -80,7 +81,7 @@ date and time format.
 ### Edge Cases
 
 - The browser cannot say its zone (scripts off, or an old browser): times fall back to the broker machine's zone, as today,
-  and the page says once that times are in that machine's time.
+  and the page says once which zone that is, by its name, code and offset, never by the machine's name.
 - The device's clock or zone changes while a page is open (travel, daylight saving): the next draw uses the new zone.
 - Daylight saving: a time in summer shows the summer offset and one in winter the winter offset, each by its own date.
 - A time with no date shown ("14:12") belongs to today in the person's zone; one from another day also shows the day.
@@ -99,9 +100,9 @@ date and time format.
   except the fallback note of the edge case above.
 - **FR-005**: The first draw of a page MUST already show local times; a time must not be seen in one zone and then switch.
 - **FR-006**: The terminal and every `parley` command that prints a time MUST use the machine's zone and its date and time
-  format, keeping columns aligned.
+  format, keeping columns aligned. They carry no note about the zone.
 - **FR-007**: Exporting a conversation as text MUST ask which zone to write: the person's local time (default) or UTC. The
-  file MUST name the zone it used, with its offset.
+  file MUST name the zone it used, with its code and offset, and write every date and time in the device's own format.
 - **FR-008**: The JSON export, everything given to agents, logs, and the wire MUST stay UTC.
 - **FR-009**: Relative times stay as they are.
 

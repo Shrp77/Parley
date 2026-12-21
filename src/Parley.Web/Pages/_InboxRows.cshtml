@@ -29,8 +29,8 @@
         }
         else if (reading is not null)
         {
-            <text>Closed from @reading.FromUtc.ToLocalTime().ToString("d MMM", System.Globalization.CultureInfo.InvariantCulture)
-            to @reading.UntilUtc.ToLocalTime().ToString("d MMM", System.Globalization.CultureInfo.InvariantCulture).</text>
+            <text>Closed from @LocalTime.DayMonth(reading.FromUtc)
+            to @LocalTime.DayMonth(reading.UntilUtc).</text>
         }
         <a href="@Older(Model.Older + 1)">Show older</a>
         @if (Model.Older > 0)
@@ -71,7 +71,7 @@
                     <span role="cell">@project</span>
                     <span role="cell" class="faint">@row.Conversation</span>
                     <span role="cell" class="faint">#@row.Exchange</span>
-                    <span role="cell" class="faint">@((row.Ended?.ClosedUtc ?? row.MovedUtc).ToLocalTime().ToString("d MMM HH:mm", System.Globalization.CultureInfo.InvariantCulture))</span>
+                    <span role="cell" class="faint">@LocalTime.DayMonthTime(row.Ended?.ClosedUtc ?? row.MovedUtc)</span>
                     <span role="cell">
                         @if (row.Standing is { } standing)
                         {

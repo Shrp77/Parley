@@ -1,0 +1,19 @@
+// The drawings of exchange #239 on the built pages (specs/060-local-time). Every name here is invented.
+{
+  "project": "shop",
+  "machine": "devbox",
+  "description": "The online shop.",
+  "agents": [
+    { "role": "orders", "owns": "Order flow and pricing rules for checkout.", "started": "node", "model": "claude-opus-5-5" },
+    { "role": "billing", "owns": "Invoices, tax and refunds.", "started": "node", "model": "claude-opus-5-5" }
+  ],
+  "steps": [
+    { "do": "request", "from": "person", "to": "billing", "conversation": "expired-card-refunds", "label": "refunds",
+      "text": "Where do refunds go today when the original card has expired?" },
+    { "do": "result", "from": "billing", "exchange": "refunds", "outcome": "answered",
+      "text": "They fail, and someone has to pay the customer back by hand." },
+    { "do": "request", "from": "orders", "to": "person", "conversation": "basket-repricing",
+      "text": "Should a basket that is re-priced keep the old price for items already in it?" },
+    { "do": "turn", "agent": "billing", "phase": "working" }
+  ]
+}

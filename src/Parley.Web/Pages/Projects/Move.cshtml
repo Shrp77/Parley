@@ -4,10 +4,10 @@
 @using Parley.Core
 @using Parley.Web.Pages.Shared
 @{
-    var zone = TimeZoneInfo.Local;
+    var clock = PersonClock.Here;
     var role = AgentName.TryCreate(Model.Agent, out var named) ? HistoryText.Neutralised(named.Role) : "the agent";
     ViewData["Title"] = Model.Move is { } titled ? Moves.Title(titled) : Moves.Heading(role);
-    ViewData["AsOf"] = Model.AsOf.ToString("HH:mm:ss");
+    ViewData["AsOf"] = LocalTime.Clock(Model.AsOf);
     ViewData["Move"] = Model.Move;
 
     if (Model.Move is not null)
@@ -38,7 +38,7 @@ else if (Model.Move is { } move)
             <div>
                 <h2>@Moves.Head(move)</h2>
                 <p>@if (strong.Length > 0){<strong>@strong</strong><text> </text>}@then</p>
-                @if (Moves.Since(move, zone) is { Length: > 0 } since)
+                @if (Moves.Since(move, clock) is { Length: > 0 } since)
                 {
                     <p>@since</p>
                 }
@@ -49,7 +49,7 @@ else if (Model.Move is { } move)
             </div>
         </section>
         <ol class="view-card move-steps">
-            @foreach (var (step, number) in Moves.Steps(move, zone).Select((step, at) => (step, at + 1)))
+            @foreach (var (step, number) in Moves.Steps(move, clock).Select((step, at) => (step, at + 1)))
             {
                 <li class="@(step.Chip == "Next" ? "step-next" : null)">
                     @if (step.Chip == "Done")

@@ -1,4 +1,5 @@
 using Parley.Client.Seating;
+using Parley.Client.Rendering;
 using Parley.Client.Views;
 using Parley.Core;
 using Xunit;
@@ -60,7 +61,7 @@ public sealed class RunnerHoldsTests
         Assert.Equal("Claude is signed out on devbox", RunnerHolds.Title(hold));
         Assert.Equal(
             "billing and orders can't take a turn. 3 messages are waiting for them. Nothing is lost. Sign in again on devbox, and Parley starts the work again.",
-            RunnerHolds.Body(hold, TimeZoneInfo.Utc));
+            RunnerHolds.Body(hold, PersonClock.Utc));
         Assert.Equal("Sign in again", RunnerHolds.Act(hold));
     }
 
@@ -80,8 +81,8 @@ public sealed class RunnerHoldsTests
             ["SignedOut@devbox", "OutOfCredit@server", "UsageLimit@server"],
             holds.Select(hold => hold.Key));
         Assert.Equal("Claude reached a usage limit on server", RunnerHolds.Title(holds[2]));
-        Assert.EndsWith("14:00. Nothing needs doing.", RunnerHolds.Body(holds[2], TimeZoneInfo.Utc), StringComparison.Ordinal);
-        Assert.Contains("Add credit to the account Claude uses on server", RunnerHolds.Body(holds[1], TimeZoneInfo.Utc), StringComparison.Ordinal);
+        Assert.EndsWith("14:00. Nothing needs doing.", RunnerHolds.Body(holds[2], PersonClock.Utc), StringComparison.Ordinal);
+        Assert.Contains("Add credit to the account Claude uses on server", RunnerHolds.Body(holds[1], PersonClock.Utc), StringComparison.Ordinal);
     }
 
     [Fact]
