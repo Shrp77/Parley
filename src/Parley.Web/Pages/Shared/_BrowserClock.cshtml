@@ -167,7 +167,7 @@
             setTimeout(function () { document.documentElement.style.visibility = ""; }, 4000);
             // The page opens at the newest message or the one a link names. A browser puts a reloaded page back where it was
             // instead, which here is the top of one nobody saw.
-            try { history.scrollRestoration = "manual"; sessionStorage.setItem(name, "again"); } catch (e) { }
+            try { sessionStorage.setItem(name, "again"); history.scrollRestoration = "manual"; } catch (e) { }
             location.reload();
         } else {
             try {

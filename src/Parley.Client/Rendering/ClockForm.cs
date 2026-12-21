@@ -98,12 +98,17 @@ public sealed class ClockForm
             Figures = Whole(said.Figures)
         };
 
-        // An unclosed quote or a stray escape is a pattern .NET refuses only when it is used, which would be in a page.
+        // An unclosed quote or a stray escape is a pattern .NET refuses only when it is used, which would be in a page. And a
+        // single t writes half of a morning's or an afternoon's first character when it is one that takes two.
         try
         {
             foreach (var pattern in patterns)
             {
-                _ = form.Write(DateTimeOffset.UnixEpoch, Whole(pattern));
+                if (!Readable(form.Write(DateTimeOffset.UnixEpoch, Whole(pattern)), empty: true, longest: int.MaxValue)
+                    || !Readable(form.Write(DateTimeOffset.UnixEpoch.AddHours(12), Whole(pattern)), empty: true, longest: int.MaxValue))
+                {
+                    return null;
+                }
             }
         }
         catch (FormatException)
@@ -124,9 +129,9 @@ public sealed class ClockForm
     private static string Whole(string pattern) => pattern.Length == 1 ? "%" + pattern : pattern;
 
     // A control or a direction mark could reorder or break the line a time stands in.
-    private static bool Readable(string? text, bool empty) =>
+    private static bool Readable(string? text, bool empty, int longest = Longest) =>
         text is not null
-        && text.Length <= Longest
+        && text.Length <= longest
         && (empty || text.Length > 0)
         && text.EnumerateRunes().All(c => c.Value is Joiner or NonJoiner || (Rune.GetUnicodeCategory(c) is not (UnicodeCategory.Control or UnicodeCategory.Format
             or UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator

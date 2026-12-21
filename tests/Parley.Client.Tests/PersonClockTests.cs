@@ -128,6 +128,15 @@ public sealed class PersonClockTests
         Assert.Null(ClockForm.From(Clocks.American with { Figures = pattern }));
 
     [Fact]
+    public void A_pattern_that_would_cut_a_character_in_half_refuses_the_whole_form()
+    {
+        var said = Clocks.American with { Afternoon = char.ConvertFromUtf32(0x1F600) };
+
+        Assert.NotNull(ClockForm.From(said));
+        Assert.Null(ClockForm.From(said with { Clock = "h:mm:ss t" }));
+    }
+
+    [Fact]
     public void Names_are_checked_as_patterns_are()
     {
         Assert.Null(ClockForm.From(Clocks.American with { Months = ["January"] }));
