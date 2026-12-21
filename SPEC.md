@@ -715,7 +715,7 @@ what the sender names, and what it holds — a Request it has received and not y
   it holds. A request can stay held for days while the sender waits on an answer, and what it
   writes about other work meanwhile belongs with that work.
 - **Naming nothing and holding requests from one conversation**, its Request goes into that
-  conversation.
+  conversation. The person's starts a new one instead (principle 2.10).
 - **Naming nothing and holding requests from several**, it is refused, and must name which one the
   Request belongs to.
 - **Holding no request**, a sender may also start a new conversation, by naming one or naming

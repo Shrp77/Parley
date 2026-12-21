@@ -6,7 +6,7 @@ namespace Parley.Store;
 /// Why a Request was refused (SPEC.md §7.3).
 /// </summary>
 /// <remarks>
-/// Every refusal returns something the sender can act on now — the conversations it may name, the
+/// Every refusal returns something the sender can act on now — the conversations it has work open in, the
 /// exchange already carrying the Request, what it already holds open — and none of them asks it to try
 /// again later. A model told to retry later loops or gives up silently.
 /// </remarks>
@@ -180,7 +180,7 @@ public sealed record OpenOutcome
 }
 
 /// <summary>
-/// Which conversation a Request goes into, as §5.0 decides it from what the sender holds.
+/// Which conversation a Request goes into, as §5.0 decides it from what the sender names and holds.
 /// </summary>
 /// <param name="ConversationId">The conversation, when one could be assigned.</param>
 /// <param name="Starts">Whether this Request starts it.</param>

@@ -106,6 +106,7 @@ public sealed class FilesOverTheWireTests
 
         Assert.Equal(Wire.FileRejection.ConversationNotAssignable, refused.Rejection);
         Assert.Equal(["pricing", "refunds"], refused.AssignableConversations.Order(StringComparer.Ordinal));
+        Assert.Contains("any you already take part in", refused.Detail, StringComparison.Ordinal);
 
         var named = await PlaceAsync(billing, "notes.md", Text("x"), conversation: "refunds");
         Assert.Equal(Wire.PlaceOutcome.Placed, named.Outcome);

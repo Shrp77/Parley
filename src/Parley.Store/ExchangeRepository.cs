@@ -320,7 +320,7 @@ public sealed class ExchangeRepository(SqliteConnection connection)
     /// <param name="senderIsPerson">Whether the sender is a person taking part from a seat.</param>
     /// <param name="transaction">The transaction to read within.</param>
     /// <param name="cancellationToken">Cancels the read.</param>
-    /// <returns>The conversation, or the refusal with what the sender may name instead.</returns>
+    /// <returns>The conversation, or the refusal with where the sender has work open.</returns>
     /// <remarks>
     /// <para>
     /// <b>The sender cannot split a line of work by naming something new.</b> Naming nothing, a sender holding

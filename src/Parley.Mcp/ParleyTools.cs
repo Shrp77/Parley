@@ -2804,15 +2804,13 @@ public sealed class ParleyTools
                 Wire.RequestRejection.SenderRetired =>
                     "Your own registration has been retired, so you cannot send new requests. Tell the person " +
                     "you work for.",
-                Wire.RequestRejection.ConversationClosed => outcome.ClosedBy switch
-                {
-                    Wire.ConversationCloser.Person =>
-                        "The person running the deployment closed that conversation. Work worth resuming after " +
-                        "a close is new work: send the request without a conversation_id.",
-                    _ =>
-                        "That conversation is closed. Work worth resuming after a close is new work: send the " +
-                        "request without a conversation_id."
-                },
+                Wire.RequestRejection.ConversationClosed =>
+                    (outcome.ClosedBy == Wire.ConversationCloser.Person
+                        ? "The person running the deployment closed that conversation. "
+                        : "That conversation is closed. ") +
+                    "Work worth resuming after a close is new work: holding no request, send it without a " +
+                    "conversation_id to start a new conversation. While you hold one, a request that names no " +
+                    "conversation goes with it, so leave conversation_id out only if this belongs there.",
                 Wire.RequestRejection.ConversationNotAssignable => outcome.AssignableConversations.Count > 0
                     ? "While you hold requests you cannot start a conversation or write in one you take no part in, and " +
                       "holding them from several you must name one. Put in conversation_id the one this belongs to, of any " +

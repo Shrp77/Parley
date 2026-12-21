@@ -41,7 +41,7 @@ service Agents {
 
   // Sends a Request (section 5.1). `to` is a whole name, reaching one participant, or a bare role,
   // opening one ordinary exchange with each participant registered under it (section 5.5). The
-  // broker assigns the conversation from what the sender holds (section 5.0).
+  // broker assigns the conversation from what the sender names and holds (section 5.0).
   rpc Request(OpenRequest) returns (RequestReply);
 
   rpc Clarify(ClarifyRequest) returns (SayReply);
@@ -78,7 +78,7 @@ service Agents {
   // bytes, and the broker's reply comes once the client has ended its stream. The broker never ends the call while the
   // client may still be sending: a refusal that comes while the bytes arrive reads and discards the rest first, since
   // bytes sent on a call already ended are a fault in the connection they share with every other call. The
-  // conversation is assigned as a Request's is, or is one the placer names and has an open exchange in (section 5.0),
+  // conversation is assigned as a Request's is (section 5.0),
   // and placing makes the placer a participant. A placed file is never changed: a name already holding other content is
   // refused, and a new version takes a new name.
   rpc PlaceFile(stream PlaceFileFrame) returns (stream PlaceFileAnswer);
@@ -188,8 +188,8 @@ message OpenRequest {
   string responder_model = 3;
   string payload_json = 4;       // the ask -- section 5.1
 
-  // The conversation the sender names, or empty. Whether it may name one, and which, depends on the
-  // Requests it holds (section 5.0); the broker refuses the rest and says what it may name.
+  // The conversation the sender names, or empty (section 5.0). It may name any open one it takes part in,
+  // and holding no Request it may name a new one; the broker refuses the rest.
   string conversation_id = 5;
 }
 
