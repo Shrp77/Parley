@@ -73,6 +73,9 @@ Read this before adding or changing a page, a box or a handler in the web consol
   with or without Shift or Ctrl, whatever the choice (exchange 216), and each choice has its own path. A one-line box draws its own
   note; any other box draws both key notes and CSS shows one; every button that sends the person's
   words carries `_SendMark`. The terminal always sends on Enter (`specs/051-enter-key/`).
+- **Every code block has a Copy button in its corner**, drawn by `MarkdownText` for a message and a Markdown file alike and
+  worked by one script, `Shared/_CopyCode.cshtml` (`specs/069-copy-code/`). It holds no text, so Find and *Copy text* never
+  meet it, and it is shown only where the script runs.
 - **The Conversations list's place (the agent picked, both switches, the order) is one type, `ConversationsPlace`.** Every
   link and form that changes the list or acts on its rows takes the place from it and hands it on, and so does the way
   back from *End selected* and *Destroy* (FR-011 of `specs/068-hide-agent-only/`). A conversation's own page does not
