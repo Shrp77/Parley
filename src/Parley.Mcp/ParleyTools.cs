@@ -1528,8 +1528,9 @@ public sealed class ParleyTools
         under a new name. Placing your own file's name again with identical content changes nothing; with
         other content it is refused, and a name another participant placed is refused whatever you send. A
         name that becomes your own file's name once its characters are replaced counts as that name. Remove
-        a file you placed once whoever needed it has it. The conversation is decided as a request's is:
-        leave conversation_id out while you hold requests from one conversation.
+        a file you placed once whoever needed it has it. While you hold
+        requests from one conversation, leave conversation_id out and the file goes there. To place it in
+        another you have an open exchange in, such as one where you asked the question, name that one.
         """)]
     public async Task<JsonNode> FilePlaceAsync(
         [Description("The file to place: a path inside your repository, relative to its root or absolute.")]
@@ -1539,8 +1540,8 @@ public sealed class ParleyTools
             "Characters other than letters A to Z, digits, '.', '_' and '-' become '_'.")]
         string? name = null,
         [Description(
-            "Optional. The conversation it belongs to. Leave it out while you hold requests from one " +
-            "conversation. Letters, digits, '.', '_' and '-'.")]
+            "Optional. The conversation it belongs to: any you have an open exchange in. Left out, it goes to the one " +
+            "you hold requests from. Letters, digits, '.', '_' and '-'.")]
         string? conversation_id = null,
         [Description(ProjectArgument)] string? project = null,
         CancellationToken cancellationToken = default)

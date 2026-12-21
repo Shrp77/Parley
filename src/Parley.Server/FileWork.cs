@@ -951,7 +951,7 @@ internal sealed class FileWork(BrokerRuntime runtime)
             var adapter = await new AgentRepository(connection).AdapterOfAsync(agent, transaction, cancellationToken)
                 .ConfigureAwait(false);
 
-            var assignment = await new ExchangeRepository(connection).AssignConversationAsync(
+            var assignment = await new ExchangeRepository(connection).AssignPlacementAsync(
                 agent,
                 named,
                 senderIsPerson: string.Equals(adapter, PersonSeat.Adapter, StringComparison.Ordinal),
@@ -1232,7 +1232,10 @@ internal sealed class FileWork(BrokerRuntime runtime)
             Detail = closed
                 ? "That conversation is closed, so nothing more can be placed in it. Work worth resuming is new work."
                 : refused.Assignable.Count > 0
-                    ? "You hold requests in more than one conversation, or in a different one: name one of those listed."
+                    ? named is null
+                        ? "You hold requests in more than one conversation, so name the one this file belongs to: one of those listed."
+                        : "You have no open exchange in that conversation, so the file was not placed there. Name one of those "
+                            + "listed, where you have one."
                     : "That conversation is not one you are part of, and not one you can start: it exists without you, "
                         + "or its name is taken. Leave conversation_id out to place the file in a new conversation."
         };

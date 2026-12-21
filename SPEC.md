@@ -788,8 +788,11 @@ agent operation reads or sets it, and nothing cascades along it. Closing or dest
 closes or destroys no other. It outlives either side being destroyed, holding only names. What the first
 message says is what the person left in the box, so what an agent knows of the parent is what that says.
 
-**A placed file takes its conversation by the same rule** (§9.5). An agent names a conversation only
-where it would have to for a Request, a closed conversation is refused, and an agent holding no request
+**A placed file takes its conversation by the same rule, and may go to one place more** (§9.5). An agent may also
+name any conversation it has an open exchange in, whichever side asked, whatever requests it holds elsewhere: an agent
+whose question was answered back can put a file beside its reply. A Request may not, because it starts work and a file
+starts none. The facilitator's question does not count (principle 2.11). A refusal lists every conversation the agent may name. An agent that names none is
+placed as a Request would be, a closed conversation is refused, and an agent holding no request
 that names none, or names one that does not yet exist, starts a new conversation holding the file.
 **No agent starts a conversation under a name reserved for a roadmap item** (§5.7), by Request or by
 file: that conversation is opened by the person, and naming it is refused at assignment.
