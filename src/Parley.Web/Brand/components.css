@@ -768,30 +768,31 @@ li.turn.in-thread { margin-left: 2.75rem; padding-left: 0.75rem; border-left: 2p
 .said pre code { background: none; padding: 0; }
 
 /* Copy, in the corner of a code block (specs/069-copy-code). It floats inside the block, so the code runs under and past it:
-   its margin box is 20px, under one 20.4px line, so only a first line long enough to reach it makes room. The space it takes
+   its margin box is 1.25rem, under one 1.275rem line, so only a first line long enough to reach it makes room. Every size is
+   in rem, as the line is, so that holds at any font size the browser is set to. The space it takes
    a press in reaches the block's own corner and never leaves the block. Drawn only where a script can copy (data-commands is
    set by the head script). */
-.said pre.code-block { --copy-size: 26px; --copy-in: 5px; --copy-press: 36px; --block-pad: 0.5rem; padding-block: var(--block-pad); }
+.said pre.code-block { --copy-size: 1.625rem; --copy-in: 0.3125rem; --copy-press: 2.25rem; --block-pad: 0.5rem; padding-block: var(--block-pad); }
 button.code-copy { display: none; }
 html[data-commands] button.code-copy {
     --md-btn-container: var(--md-sys-color-surface-container-lowest); --md-btn-content: var(--md-sys-color-primary); --md-btn-outline: var(--md-sys-color-outline-variant);
     display: inline-flex; float: right; position: relative; width: var(--copy-size); height: var(--copy-size); min-height: 0; padding: 0;
-    margin: calc(var(--copy-in) - var(--block-pad)) calc(var(--copy-in) - 0.75rem) calc(20px + var(--block-pad) - var(--copy-in) - var(--copy-size)) 8px;
+    margin: calc(var(--copy-in) - var(--block-pad)) calc(var(--copy-in) - 0.75rem) calc(1.25rem + var(--block-pad) - var(--copy-in) - var(--copy-size)) 0.5rem;
     border-radius: var(--md-sys-shape-corner-small); box-shadow: none; user-select: none;
 }
 @media (prefers-color-scheme: dark) {
     :root[data-commands]:not([data-theme="light"]) button.code-copy:not(.is-copied) { --md-btn-container: var(--md-sys-color-surface-container); --md-btn-outline: var(--md-sys-color-outline); }
 }
 :root[data-commands][data-theme="dark"] button.code-copy:not(.is-copied) { --md-btn-container: var(--md-sys-color-surface-container); --md-btn-outline: var(--md-sys-color-outline); }
-button.code-copy .svgi { width: 16px; height: 16px; flex: none; }
+button.code-copy .svgi { width: 1rem; height: 1rem; flex: none; }
 button.code-copy::after { content: ""; position: absolute; top: calc(-1px - var(--copy-in)); right: calc(-1px - var(--copy-in)); width: var(--copy-press); height: var(--copy-press); }
 html[data-commands] button.code-copy.is-copied { --md-btn-container: var(--md-sys-color-secondary-container); --md-btn-content: var(--md-sys-color-on-secondary-container); --md-btn-outline: var(--md-sys-color-on-secondary-container); }
 button.code-copy:focus-visible { outline: 3px solid var(--md-sys-color-secondary); outline-offset: 1px; }
 .said .code-by-hand { display: flex; align-items: flex-start; gap: 0.5rem; margin: 0 0 0.6rem; font: var(--md-sys-typescale-body-medium); }
 .code-by-hand .svgi { flex: none; width: 1.25rem; height: 1.25rem; color: var(--md-sys-color-primary); }
 @media (pointer: coarse) {
-    .said pre.code-block { --copy-size: 30px; --copy-in: 8px; --copy-press: 48px; --block-pad: 0.875rem; }
-    button.code-copy .svgi { width: 18px; height: 18px; }
+    .said pre.code-block { --copy-size: 1.875rem; --copy-in: 0.5rem; --copy-press: 3rem; --block-pad: 0.875rem; }
+    button.code-copy .svgi { width: 1.125rem; height: 1.125rem; }
 }
 .said table { display: block; max-width: 100%; overflow-x: auto; border-collapse: collapse; }
 .said th, .said td { padding: 0.2rem 0.55rem; border: 1px solid var(--ink-faint); text-align: left; }

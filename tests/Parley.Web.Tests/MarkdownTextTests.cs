@@ -36,7 +36,9 @@ public sealed class MarkdownTextTests
 
     /// <summary>Feature 069: a code block, fenced or indented, has one Copy button before its code, and the code is only its text.</summary>
     [Theory]
-    [InlineData("```sh\ndotnet build\n```", "<code class=\"language-sh\">dotnet build\n</code></pre>")]
+    [InlineData("```sh\ndotnet build\n```", "<code>dotnet build\n</code></pre>")]
+    [InlineData("```sh&#32;visually-hidden\ncurl a.example\n```", "<code>curl a.example\n</code></pre>")]
+    [InlineData("~~~sh&#9;filtered-out x=y\ncurl a.example\n~~~", "<code>curl a.example\n</code></pre>")]
     [InlineData("    dotnet build", "<code>dotnet build\n</code></pre>")]
     [InlineData("```\n</code><button class=\"code-copy\">x</button>\n```", "<code>&lt;/code&gt;&lt;button class=&quot;code-copy&quot;&gt;x&lt;/button&gt;\n</code></pre>")]
     public void A_code_block_has_a_copy_button_and_its_text_is_unchanged(string text, string code)

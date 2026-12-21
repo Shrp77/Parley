@@ -14,10 +14,10 @@ over the block so the text keeps its space) and approved on #326. Mockup: `205-c
   seconds, and a screen reader hears *Copied*.
 - **FR-005** Where the browser keeps the clipboard from the page (a plain `http` address), the code is copied as a selection is.
   Where that is refused too, it is left selected and a line under the block says how to copy it.
-- **FR-006** On a touch screen the press area is 48 pixels square, and it never leaves the block.
+- **FR-006** On a touch screen the press area is 48 pixels square at the usual font size, and it never leaves the block.
 - **FR-007** With no script there is no button.
 - **FR-008** A message cannot draw the button, change it or add to what it copies: it is the console's markup and copies only
-  the text the block shows.
+  the text the block shows. The code takes no class or other attribute from the message, so none can hide it.
 
 ## Plan
 

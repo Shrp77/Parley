@@ -361,6 +361,11 @@ public static class MarkdownText
     /// copies what the block's <c>code</c> shows (<c>_CopyCode.cshtml</c>). It comes before the code because it floats, and
     /// it has no text of its own, so a search of the page, or a copy of the whole file, does not find any. A blank block has
     /// none: copying it would only empty the clipboard.
+    /// <para>
+    /// <b>The code takes no attribute from the message.</b> The library writes a fence's info string as a class, and an
+    /// entity in it (<c>sh&amp;#32;visually-hidden</c>) decodes to a space, so a message could give its code any class of this
+    /// console's and hide the words a press would copy.
+    /// </para>
     /// </remarks>
     private sealed class CopiedCodeRenderer : HtmlObjectRenderer<CodeBlock>
     {
@@ -380,7 +385,7 @@ public static class MarkdownText
                 renderer.Write(Button);
             }
 
-            renderer.Write("<code").WriteAttributes(obj).Write('>');
+            renderer.Write("<code>");
             renderer.WriteLeafRawLines(obj, writeEndOfLines: true, escape: true);
             renderer.WriteLine("</code></pre>");
         }
