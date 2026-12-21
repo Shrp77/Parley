@@ -170,9 +170,9 @@ public sealed class ParleyTools
           version, the entry point, the reason. Not your session history, not file contents it could be
           pointed at.
         - Each agent changes only its own repository. Ask the owner to make a change there.
-        - Stay in the conversation. While you hold a request, what you send goes into its conversation
-          and the broker assigns it. Name conversation_id only when you hold requests from several
-          conversations, or to continue one you are already part of.
+        - Stay in the conversation of the work this is about. Leave conversation_id out and it goes with the
+          request you hold. If it is about other work, name that work's conversation: any open one you
+          already take part in. Holding requests from several conversations, always name one.
         """)]
     public async Task<JsonNode> RequestAsync(
         [Description(
@@ -184,8 +184,8 @@ public sealed class ParleyTools
             "obvious. The receiver asks you with parley_clarify if it cannot tell how far it goes.")]
         string ask,
         [Description(
-            "Optional. The conversation this belongs to. Leave it out while you hold requests from one " +
-            "conversation — the broker assigns that one. Letters, digits, '.', '_' and '-'.")]
+            "Optional. The conversation this belongs to: one you already take part in. Left out, it goes with " +
+            "the request you hold, or starts a new one if you hold none. Letters, digits, '.', '_' and '-'.")]
         string? conversation_id = null,
         [Description("Optional. The model that produced this request.")] string? responder_model = null,
         [Description(ProjectArgument)] string? project = null,
@@ -1530,9 +1530,8 @@ public sealed class ParleyTools
         name that becomes your own file's name once its characters are replaced counts as that name. Remove
         a file you placed once whoever needed it has it.
 
-        The conversation is decided as a request's is: leave conversation_id out while you hold requests
-        from one conversation. A file may also go to any other you have an open exchange in, such as one
-        where you asked the question: name that one.
+        The conversation is decided as a request's is: left out, the file goes with the request you hold.
+        If it belongs to other work, name that work's conversation: any open one you already take part in.
         """)]
     public async Task<JsonNode> FilePlaceAsync(
         [Description("The file to place: a path inside your repository, relative to its root or absolute.")]
@@ -1542,8 +1541,8 @@ public sealed class ParleyTools
             "Characters other than letters A to Z, digits, '.', '_' and '-' become '_'.")]
         string? name = null,
         [Description(
-            "Optional. The conversation it belongs to. Leave it out while you hold requests from one conversation and " +
-            "the file belongs there. Letters, digits, '.', '_' and '-'.")]
+            "Optional. The conversation it belongs to: one you already take part in. Left out, it goes with the " +
+            "request you hold, or starts a new one if you hold none. Letters, digits, '.', '_' and '-'.")]
         string? conversation_id = null,
         [Description(ProjectArgument)] string? project = null,
         CancellationToken cancellationToken = default)
@@ -2805,18 +2804,17 @@ public sealed class ParleyTools
                 Wire.RequestRejection.SenderRetired =>
                     "Your own registration has been retired, so you cannot send new requests. Tell the person " +
                     "you work for.",
-                Wire.RequestRejection.ConversationClosed => outcome.ClosedBy switch
-                {
-                    Wire.ConversationCloser.Person =>
-                        "The person running the deployment closed that conversation. Work worth resuming after " +
-                        "a close is new work: send the request without a conversation_id.",
-                    _ =>
-                        "That conversation is closed. Work worth resuming after a close is new work: send the " +
-                        "request without a conversation_id."
-                },
+                Wire.RequestRejection.ConversationClosed =>
+                    (outcome.ClosedBy == Wire.ConversationCloser.Person
+                        ? "The person running the deployment closed that conversation. "
+                        : "That conversation is closed. ") +
+                    "Work worth resuming after a close is new work: holding no request, send it without a " +
+                    "conversation_id to start a new conversation. While you hold one, a request that names no " +
+                    "conversation goes with it, so leave conversation_id out only if this belongs there.",
                 Wire.RequestRejection.ConversationNotAssignable => outcome.AssignableConversations.Count > 0
-                    ? "Everything you send while you hold requests goes into their conversations. Name which " +
-                      "one this belongs to in conversation_id; see may_name."
+                    ? "While you hold requests you cannot start a conversation or write in one you take no part in, and " +
+                      "holding them from several you must name one. Put in conversation_id the one this belongs to, of any " +
+                      "you already take part in; may_name lists those with work of yours still open."
                     : "That conversation is not one you are part of, and not one you can start: it exists without you, " +
                       "or its name is taken. Leave conversation_id out to start a new one.",
                 Wire.RequestRejection.NoSuchRole =>

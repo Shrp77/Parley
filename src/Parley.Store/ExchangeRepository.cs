@@ -314,20 +314,24 @@ public sealed class ExchangeRepository(SqliteConnection connection)
                 new { Agent = agent.Value, Facilitator = Facilitation.Adapter, Frozen = frozen },
                 cancellationToken: cancellationToken)).ConfigureAwait(false);
 
-    /// <summary>Decides which conversation a Request goes into (§5.0).</summary>
-    /// <param name="sender">The participant sending the Request.</param>
+    /// <summary>Decides which conversation a Request, or a placed file, goes into (§5.0).</summary>
+    /// <param name="sender">The participant sending the Request or placing the file.</param>
     /// <param name="named">The conversation the sender named, or <see langword="null"/>.</param>
     /// <param name="senderIsPerson">Whether the sender is a person taking part from a seat.</param>
     /// <param name="transaction">The transaction to read within.</param>
     /// <param name="cancellationToken">Cancels the read.</param>
-    /// <returns>The conversation, or the refusal with what the sender may name instead.</returns>
+    /// <returns>The conversation, or the refusal with where the sender has work open.</returns>
     /// <remarks>
     /// <para>
-    /// <b>The broker decides, and the sender cannot split a line of work by naming something new.</b>
-    /// Holding Requests from one conversation, a sender's Requests go into it and it names nothing.
-    /// Holding them from several, it names one of those. Holding none, it may continue a conversation it
-    /// is already in, or start one. A person may always start one (principle 2.10), because a person is
-    /// where lines of work begin.
+    /// <b>The sender cannot split a line of work by naming something new.</b> Naming nothing, a sender holding
+    /// Requests from one conversation is kept in it, and one holding them from several is told to name one. Holding
+    /// none, it starts a new conversation. A person may always start one (principle 2.10), because a person is where
+    /// lines of work begin.
+    /// </para>
+    /// <para>
+    /// <b>Any sender may name a conversation it already takes part in, whatever it holds.</b> Refused, an agent whose one
+    /// held Request had waited days for the person's answer could write about other work only in that Request's conversation,
+    /// so the words landed where they did not belong (the person's report, exchange #345).
     /// </para>
     /// <para>
     /// A destroyed conversation's identifier is never assignable. §14 keeps it taken so a new line of
@@ -335,7 +339,7 @@ public sealed class ExchangeRepository(SqliteConnection connection)
     /// </para>
     /// <para>
     /// A name reserved for a roadmap item is never assignable to an agent while no conversation holds it (§5.0, §5.7):
-    /// the person opens an item's conversation. Placing a file comes through here too (<see cref="AssignPlacementAsync"/>) and writes no message, so the
+    /// the person opens an item's conversation. Placing a file comes through here too and writes no message, so the
     /// storage rule that refuses an agent's message there until the person has opened an exchange would never see it.
     /// </para>
     /// </remarks>
@@ -356,7 +360,7 @@ public sealed class ExchangeRepository(SqliteConnection connection)
             {
                 0 => new ConversationAssignment(NewConversationId(), Starts: true, Refusal: null),
                 1 => new ConversationAssignment(held[0], Starts: false, Refusal: null),
-                _ => new ConversationAssignment(null, false, OpenOutcome.NotAssignable(held))
+                _ => await NotAssignableAsync(sender, holds: true, transaction, cancellationToken).ConfigureAwait(false)
             };
         }
 
@@ -380,7 +384,7 @@ public sealed class ExchangeRepository(SqliteConnection connection)
 
             if (destroyed || held.Count > 0)
             {
-                return new ConversationAssignment(null, false, OpenOutcome.NotAssignable(held));
+                return await NotAssignableAsync(sender, held.Count > 0, transaction, cancellationToken).ConfigureAwait(false);
             }
 
             if (!senderIsPerson && await _connection.ExecuteScalarAsync<long>(
@@ -390,73 +394,50 @@ public sealed class ExchangeRepository(SqliteConnection connection)
                         transaction,
                         cancellationToken: cancellationToken)).ConfigureAwait(false) > 0)
             {
-                return new ConversationAssignment(null, false, OpenOutcome.NotAssignable(held));
+                return await NotAssignableAsync(sender, held.Count > 0, transaction, cancellationToken).ConfigureAwait(false);
             }
 
             return new ConversationAssignment(named, Starts: true, Refusal: null);
         }
 
-        if (senderIsPerson || held.Contains(named, StringComparer.Ordinal))
+        if (senderIsPerson
+            || await conversations.IsParticipantAsync(named, sender, transaction, cancellationToken).ConfigureAwait(false))
         {
             return new ConversationAssignment(named, Starts: false, Refusal: null);
         }
 
-        if (held.Count == 0
-            && await conversations.IsParticipantAsync(named, sender, transaction, cancellationToken)
-                .ConfigureAwait(false))
-        {
-            return new ConversationAssignment(named, Starts: false, Refusal: null);
-        }
-
-        return new ConversationAssignment(null, false, OpenOutcome.NotAssignable(held));
+        return await NotAssignableAsync(sender, held.Count > 0, transaction, cancellationToken).ConfigureAwait(false);
     }
 
-    /// <summary>Decides which conversation an agent's placed file goes into (§5.0).</summary>
-    /// <param name="placer">The agent placing the file.</param>
-    /// <param name="named">The conversation the agent named, or <see langword="null"/>.</param>
-    /// <param name="senderIsPerson">Whether the placer is a person taking part from a seat, as for a Request.</param>
+    /// <summary>The refusal, with where a sender holding Requests has work open.</summary>
+    /// <param name="sender">The participant refused.</param>
+    /// <param name="holds">Whether it holds any Request.</param>
     /// <param name="transaction">The transaction to read within.</param>
     /// <param name="cancellationToken">Cancels the read.</param>
-    /// <returns>The conversation, or the refusal; to an agent holding requests, with every conversation it may name.</returns>
+    /// <returns>The refusal. To a sender holding nothing it names no conversation: it may leave the name out and start one.</returns>
     /// <remarks>
-    /// A Request's rule (<see cref="AssignConversationAsync"/>), and one thing more: any conversation the agent has an open
-    /// exchange in, whichever side asked, when it names it. An agent whose own question had been answered back could send
-    /// words there and not the picture they were about, because a request held elsewhere was all that counted. A Request
-    /// keeps the narrower rule because it starts work, which an agent must not scatter; a file starts none. The
-    /// facilitator's question does not count here either (principle 2.11). An agent holding no request needs nothing more:
-    /// it may already name any conversation it is in, or start one, so its refusal is a Request's as it stands.
+    /// It lists the conversations with an exchange of the sender's still open, whichever side asked, and not every one it takes
+    /// part in: an agent takes part in every conversation it ever wrote in. The facilitator's question is left out (principle 2.11).
     /// </remarks>
-    public async Task<ConversationAssignment> AssignPlacementAsync(
-        AgentName placer,
-        string? named,
-        bool senderIsPerson,
-        SqliteTransaction? transaction = null,
-        CancellationToken cancellationToken = default)
+    private async Task<ConversationAssignment> NotAssignableAsync(
+        AgentName sender, bool holds, SqliteTransaction? transaction, CancellationToken cancellationToken)
     {
-        var assignment = await AssignConversationAsync(placer, named, senderIsPerson, transaction, cancellationToken)
-            .ConfigureAwait(false);
+        IReadOnlyList<string> open = holds
+            ? (await _connection.QueryAsync<string>(
+                new CommandDefinition(
+                    """
+                    SELECT DISTINCT conversation_id
+                      FROM exchanges
+                     WHERE state = 'OPEN' AND (requester = @Sender OR receiver = @Sender)
+                       AND requester NOT IN (SELECT name FROM agents WHERE adapter = @Facilitator)
+                     ORDER BY conversation_id;
+                    """,
+                    new { Sender = sender.Value, Facilitator = Facilitation.Adapter },
+                    transaction,
+                    cancellationToken: cancellationToken)).ConfigureAwait(false)).AsList()
+            : [];
 
-        if (assignment.Refusal is not { Rejection: RequestRejection.ConversationNotAssignable, Assignable.Count: > 0 })
-        {
-            return assignment;
-        }
-
-        var open = (await _connection.QueryAsync<string>(
-            new CommandDefinition(
-                """
-                SELECT DISTINCT conversation_id
-                  FROM exchanges
-                 WHERE state = 'OPEN' AND (requester = @Placer OR receiver = @Placer)
-                   AND requester NOT IN (SELECT name FROM agents WHERE adapter = @Facilitator)
-                 ORDER BY conversation_id;
-                """,
-                new { Placer = placer.Value, Facilitator = Facilitation.Adapter },
-                transaction,
-                cancellationToken: cancellationToken)).ConfigureAwait(false)).AsList();
-
-        return named is not null && open.Contains(named, StringComparer.Ordinal)
-            ? new ConversationAssignment(named, Starts: false, Refusal: null)
-            : new ConversationAssignment(null, false, OpenOutcome.NotAssignable(open));
+        return new ConversationAssignment(null, false, OpenOutcome.NotAssignable(open));
     }
 
     /// <summary>An identifier for a conversation its starter did not name (§5.0).</summary>
