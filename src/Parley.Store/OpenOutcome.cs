@@ -44,7 +44,7 @@ public enum RequestRejection
     /// The sender may not send into the conversation it named, or named none while holding Requests
     /// from several (§5.0).
     /// </summary>
-    /// <remarks>See <see cref="OpenOutcome.Assignable"/> for the conversations it may name.</remarks>
+    /// <remarks>See <see cref="OpenOutcome.Assignable"/> for those it has work open in.</remarks>
     ConversationNotAssignable,
 
     /// <summary>A Request addressed a role nothing is registered under (§5.5).</summary>
@@ -106,7 +106,7 @@ public sealed record OpenOutcome
     /// </value>
     public IReadOnlyList<AgentName> CyclePath { get; }
 
-    /// <summary>Gets the conversations the sender may name.</summary>
+    /// <summary>Gets the conversations a sender holding Requests has work open in, any of which it may name.</summary>
     /// <value>On <see cref="RequestRejection.ConversationNotAssignable"/>; empty otherwise.</value>
     public IReadOnlyList<string> Assignable { get; }
 
@@ -170,7 +170,7 @@ public sealed record OpenOutcome
         new(null, RequestRejection.ConversationClosed, [], [], [], closedBy);
 
     /// <summary>Creates a refusal for a conversation the sender may not send into.</summary>
-    /// <param name="assignable">The conversations it may name.</param>
+    /// <param name="assignable">The conversations it has work open in, or none when it may start one.</param>
     /// <returns>The refusal.</returns>
     public static OpenOutcome NotAssignable(IReadOnlyList<string> assignable)
     {

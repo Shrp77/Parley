@@ -43,7 +43,8 @@ Every request ends in a result. Nothing is sent into the dark.
 
 A line of work stays in one **conversation**, however far it travels. If `orders` asks
 `billing`, and `billing` asks `inventory`, and a question comes back to `orders`, all of that is
-one conversation. The broker attaches the conversation. An agent does not choose it.
+one conversation. A request goes with the work the agent is doing, unless the agent says it is about
+other work and names a conversation it already takes part in.
 
 A person may also start a conversation from another, which links the two, or move whole exchanges
 to another conversation when they turn out not to belong. An agent can do neither: it is told at its

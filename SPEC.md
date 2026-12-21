@@ -96,15 +96,17 @@ language they are written in.
 10. **A request carries its conversation, and so does everything it causes.** A line of work
     that begins with one request stays in one conversation however far it travels: an agent
     asking another, that one asking a third, a question coming back to the first. The broker
-    attaches the conversation; an agent does not choose it (principle 2.4). Only the person may
+    attaches the conversation (principle 2.4), and an agent names one only to write about other
+    work it already takes part in. Only the person may
     move an exchange to another conversation (§5.0), and everything it causes from then on goes there.
     - An agent writing because of work in one conversation writes in that conversation, even to an
       agent it also has an older open exchange with elsewhere (§5.0).
-    - An agent holding requests from one conversation sends every request it makes into that
-      conversation, naming nothing.
+    - An agent holding requests from one conversation sends a request into that conversation by
+      naming nothing.
     - An agent holding requests from several conversations names which one each new request
-      belongs to. A request that names none, or names a conversation the agent is not part
-      of, is refused.
+      belongs to. A request that names none is refused.
+    - Whatever it holds, an agent may name any open conversation it is part of. A request naming
+      one the agent is not part of is refused.
     - Only a person, or an agent holding no request at all, starts a new conversation. An
       agent partway through a request that finds unrelated work raises it inside that
       conversation, or finishes first.
@@ -704,19 +706,26 @@ their own. A conversation is one line of work: the request that began it and eve
 request caused, however many agents it reaches and however many hops deep it goes
 (principle 2.10).
 
-**The broker decides which conversation a Request belongs to.** The sender does not choose
-it, because a line of work that an agent can split by naming something new is a line of work
-the person running the deployment can no longer follow. What decides it is what the sender
-holds — a Request it has received and not yet sent a Result for:
+**The broker decides which conversation a Request belongs to, and an agent in the middle of a
+request cannot start another**, because a line of work that an agent can split by naming something
+new is a line of work the person running the deployment can no longer follow. What decides it is
+what the sender names, and what it holds — a Request it has received and not yet sent a Result for:
 
-- **Holding requests from one conversation**, a sender's Requests go into that conversation.
-  It names nothing. A Request naming a different conversation is refused.
-- **Holding requests from several conversations**, a sender names which one each Request
-  belongs to. A Request naming none of them, or naming a conversation the sender holds no
-  request in, is refused, and the refusal lists the conversations it may name.
-- **Holding no request**, a sender may start a new conversation, or continue one it is already
-  a participant in by naming it. This is how a person starts work, and how an agent that is
-  not in the middle of anything raises something new.
+- **Naming a conversation it is already a participant in**, a sender's Request goes there, whatever
+  it holds. A request can stay held for days while the sender waits on an answer, and what it
+  writes about other work meanwhile belongs with that work.
+- **Naming nothing and holding requests from one conversation**, its Request goes into that
+  conversation.
+- **Naming nothing and holding requests from several**, it is refused, and must name which one the
+  Request belongs to.
+- **Holding no request**, a sender may also start a new conversation, by naming one or naming
+  nothing. This is how a person starts work, and how an agent that is not in the middle of
+  anything raises something new.
+
+A Request naming a conversation the sender is not a participant in is refused, unless that starts one
+by the last rule or the sender is the person, who may write in any open one. A refusal to a sender
+holding requests lists the conversations it has an exchange open in, other than the facilitator's
+question (principle 2.11). It may name others it takes part in; the list is where its work is.
 
 A Clarify or a Result always takes its exchange's conversation, as it stands when it is written.
 
@@ -724,10 +733,11 @@ A Clarify or a Result always takes its exchange's conversation, as it stands whe
 elsewhere can reach the same agent through it, and the words would land in that older conversation.
 Anything that work in this conversation prompts is a Request in this conversation, however closely
 the older exchange touched the subject. It is sent before the agent's Result, while the agent still
-holds the request it belongs to, naming the conversation if it holds requests from several.
+holds the request it belongs to, naming the conversation if it holds requests from several. A Request
+names another conversation only when it is about that conversation's work.
 
-**The broker cannot enforce that**, because it sees who may write on an exchange and not what prompted
-the words. So what happened is shown instead. `export` reports each Request or Clarify an agent wrote to
+**The broker cannot enforce that**, because it sees who may write on an exchange or in a conversation and
+not what prompted the words. So what happened is shown instead. `export` reports each Request or Clarify an agent wrote to
 another agent in a different conversation when the last message it sent or received before that was in
 this one. It gives names and numbers, no text, and places them after that last message, so a person
 reading this conversation can follow the line of work to where it went. It describes the order
@@ -738,7 +748,7 @@ from the person, or the facilitator, is not reported, since they are not an agen
 where it was raised, and the person is the one who follows the whole line of work, so the person may
 take exchanges out of a conversation into a new one or an open one. What this section refuses an agent
 is the point: a line of work an agent could split is one the person can no longer follow, so no agent
-operation moves an exchange or names where one goes.
+operation moves an exchange.
 
 - **The unit is the whole exchange, messages and all.** A message cannot leave its exchange, or a
   question would read in one conversation and its answer in another. The exchanges of a Request to a
@@ -788,13 +798,8 @@ agent operation reads or sets it, and nothing cascades along it. Closing or dest
 closes or destroys no other. It outlives either side being destroyed, holding only names. What the first
 message says is what the person left in the box, so what an agent knows of the parent is what that says.
 
-**A placed file takes its conversation by the same rule, and may go to one place more** (§9.5). An agent holding
-requests may also name any other conversation it has an open exchange in, whichever side asked, so one whose own
-question was answered back can put a file beside its reply. A Request may not, because it starts work and a file
-starts none. The facilitator's question does not count (principle 2.11). A refusal to an agent holding requests lists
-every conversation it may name. In everything else a file goes where a Request would: a closed conversation is refused,
-and an agent holding no request that names none, or names one that does not yet exist, starts a new conversation
-holding the file.
+**A placed file takes its conversation by the same rule** (§9.5). A closed conversation is refused, and an agent
+holding no request that names none, or names one that does not yet exist, starts a new conversation holding the file.
 **No agent starts a conversation under a name reserved for a roadmap item** (§5.7), by Request or by
 file: that conversation is opened by the person, and naming it is refused at assignment.
 Placing makes the placer a participant, the person as much as an agent: a conversation started by a file has no exchange for
@@ -1519,7 +1524,7 @@ Requests are admitted and into which conversation, and every refusal happens at 
 sending rather than later.
 
 **Admission assigns the conversation first.** Before any other rule, the broker decides which
-conversation a Request belongs to from what the sender holds (§5.0), and refuses a Request that
+conversation a Request belongs to from what the sender names and holds (§5.0), and refuses a Request that
 names a conversation it may not name. Every rule below then applies inside that conversation.
 
 ### 7.1 Pair identity and the request cap
@@ -1634,7 +1639,7 @@ the sender can act on immediately:
 
 | Refusal | What comes back |
 |---|---|
-| Conversation not assignable (§5.0) | The conversations the sender may name, so it sends into the right one. |
+| Conversation not assignable (§5.0) | To a sender holding requests, the conversations it has work open in, so it sends into the right one. To one holding none, nothing: it may start one. |
 | Conversation closed (§5.0) | That the conversation is closed and by whom, so the sender starts new work rather than reviving a settled line. |
 | Request cap reached (§7.1) | The open exchanges it already holds with that participant, so it can see what it is waiting on and whether this Request is among them. |
 | Receiver retired (§14) | That the receiver is retired — by a person — so the sender finds who now owns that work. |
@@ -1725,9 +1730,9 @@ in part.
    participant your Result relied on in `sources`, so the person reading the conversation can
    see whose claim each part is.
 9. **Stay in the conversation.** Everything a Request causes stays in its conversation
-    (principle 2.10). Held by the broker, which assigns the conversation from what you hold and
-    refuses a Request that tries to start or name another (§5.0) — so this is a rule an agent
-    cannot break rather than one it must remember. The person may move an exchange you hold, and
+    (principle 2.10). A Request that names none goes with the request you hold, and one that tries
+    to start another meanwhile is refused (§5.0). About other work, name that work's conversation:
+    any open one you already take part in, whatever else you hold. The person may move an exchange you hold, and
     you are told at your next collection; carry on, and your replies go where the exchange now is.
 10. **Resolve blockers by talking to whoever can resolve them.** Missing information: work out
     who can provide it and ask them; if no agent in the project can, ask the person — the
@@ -3780,7 +3785,7 @@ under a name nothing placed is refused to a placement too, so a placement never 
 person put there; the refusal starts a sweep, which deletes them. The person may remove any file and prune them all
 (§10.2).
 
-**A conversation is assigned as a Request's is, or is one the agent names and has an open exchange in** (§5.0), and a bare name is looked for across the whole
+**A conversation is assigned as a Request's is** (§5.0), and a bare name is looked for across the whole
 location: one match is used, and several is a refusal that does nothing and lists the conversations
 holding the name, so the caller can repeat the call naming one.
 
@@ -3883,7 +3888,7 @@ as a framed record and nothing more (§5.8). §10.2 is what the person running t
 | `read_exchange(exchange_id, after?, project?)` | Read one exchange of this project by number, as a record of the past: its messages in order, each in its own history envelope (§13), its conversation and how it stands. The exchange need not be one the caller took part in; a store is one project, so no read reaches another. One reply carries about 64,000 characters and never fewer than one message; the rest are counted and `after` continues. Changes nothing a participant can observe: nothing is marked delivered, nobody is woken or given a turn, the caller does not become a participant, and no debt or state moves. Refused, with how long to wait, past the rate in §13. A number that names nothing here reads the same whether it never existed, belongs to another project, or was destroyed or pruned, and returns no text. Recorded for the person (§5.8). |
 | `search_history(words, participant?, conversation?, type?, since?, until?, continue_after?, project?)` | Find messages of this project by words, optionally only those from or to one `participant`: every word, at most eight different ones, must occur in the message's text, ignoring the case of the letters A to Z and no other. Words are plain text and no operator is read, and a word with a control, invisible (format or tag) or line-separating character, or that is not well-formed text, is refused. Returns at most 20 matches, newest first, each with its exchange, message, conversation, sender, recipient, kind, time and a snippet of at most 240 characters, never a whole message, and how many more there are; `continue_after` pages. The caller then reads the exchange it needs with `read_exchange`. Changes nothing, as `read_exchange` changes nothing. Recorded for the person with the words and the number of matches (§5.8). |
 | `conclude(conversation_id, finished, project?)` | Say whether you are finished with a discussion. The first call opens a poll; later calls answer one. Saying finished in a roadmap item's conversation is refused, saying only the person closes it (§5.7). |
-| `file_place(path, name?, conversation_id?, project?)` | Place a file from the caller's own repository (`path`; its bytes go to the broker, `name` defaults to the file's own) in a conversation's folder of the file location (§9.5). The conversation is assigned as a Request's is, or is one the caller names and has an open exchange in (§5.0), and placing makes the caller a participant. Returns the conversation, the name placed and, when characters outside the set renamed it, the name asked for, the size and the broker's content hash, and whether the file was placed or already current; or a refusal naming, where one exists, the agent that placed the name, or the file a renamed placement collides with. A name the conversation already holds with other content is refused, whoever placed it: a placed file is never changed, and a new version goes under a new name. A connection to the broker lost during the placement is said apart from any refusal, as `connectiondropped`: lost before the whole file was sent, nothing was placed; lost after, it may have been, and the caller lists the conversation's files before placing it again. |
+| `file_place(path, name?, conversation_id?, project?)` | Place a file from the caller's own repository (`path`; its bytes go to the broker, `name` defaults to the file's own) in a conversation's folder of the file location (§9.5). The conversation is assigned as a Request's is (§5.0), and placing makes the caller a participant. Returns the conversation, the name placed and, when characters outside the set renamed it, the name asked for, the size and the broker's content hash, and whether the file was placed or already current; or a refusal naming, where one exists, the agent that placed the name, or the file a renamed placement collides with. A name the conversation already holds with other content is refused, whoever placed it: a placed file is never changed, and a new version goes under a new name. A connection to the broker lost during the placement is said apart from any refusal, as `connectiondropped`: lost before the whole file was sent, nothing was placed; lost after, it may have been, and the caller lists the conversation's files before placing it again. |
 | `file_fetch(name, to, conversation_id?, expect_sha256?, replace?, project?)` | Write one whole content of a file into the caller's own repository, at `to` (an existing folder keeps the file's name), never over a different file unless `replace` says so. Refused, writing nothing, when the file's hash is not the one expected, and when the destination is not a kind of file that can be placed (`.md`, `.txt`, `.png`, `.jpg`, `.jpeg`, `.gif` or `.webp`), lies under a folder an agent's client reads its configuration from (`.git`, `.claude`, `.github`, `.cursor`, `.codex`, `.gemini`, `.windsurf`, `.clinerules`, `.roo`, `.kiro`, `.amazonq`, `.junie`, `.continue`), or is named as standing instructions (`CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md`, `AGENT.md`, `GEMINI.md`, `CONVENTIONS.md`) at any depth (§13); when it holds a colon, which on Windows names a hidden part of another file; and when it ends in a separator naming a folder that is not there. A file that arrives at the destination while the fetch streams is never written over unless replacing was asked for. Refused as tampered, writing nothing and starting a sweep, when the bytes on disk are not the bytes placed; refused too when the file is held for writing by another program or cannot be read. The adapter verifies what it wrote and reports it, and only then is the fetch recorded, so a gone notice follows if the file later goes (§9.5). Never returns the file's contents. |
 | `file_list(conversation_id?, page_size?, page_token?, project?)` | The files in the location: conversation, name, size, content hash, placer and when, with totals. Paged, and the broker bounds the page whatever is asked for. |
 | `file_remove(files, project?)` | Remove files the caller placed. Every other name is refused, naming its placer, and so is a file whose size or time on disk is not what was placed, which starts a sweep (§9.5), without preventing the rest. |
@@ -3963,9 +3968,9 @@ bare role opens one per registered agent under it and returns all their identifi
 identifier binding them; a full name opens one. Everything downstream is identical, because §5.5
 deliberately declines to introduce a plural exchange.
 
-**A Request takes its conversation from what the caller holds, and no adapter may offer a way
-around that.** The operation accepts a conversation only where §5.0 requires the caller to name
-one, and the broker refuses the rest. An adapter that let an agent choose a fresh conversation
+**A Request takes its conversation as §5.0 says, and no adapter may offer a way
+around that.** The operation passes on the conversation the caller names, and the broker refuses one
+§5.0 does not allow. An adapter that let an agent choose a fresh conversation
 while it held a request would be the split principle 2.10 exists to prevent, reached through a
 parameter.
 

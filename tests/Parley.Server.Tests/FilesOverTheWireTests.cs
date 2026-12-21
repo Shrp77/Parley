@@ -134,28 +134,30 @@ public sealed class FilesOverTheWireTests
         Assert.Equal("local-time", unnamed.ConversationId);
     }
 
-    /// <summary>Only an open exchange opens the way: a conversation the agent has none in is refused, and the reply says where it may place.</summary>
+    /// <summary>Taking part opens the way, and nothing else does: a refusal says where the agent has work open.</summary>
     [Fact]
-    public async Task An_agent_holding_a_request_may_not_place_where_it_has_no_open_exchange()
+    public async Task An_agent_holding_a_request_may_place_only_where_it_takes_part()
     {
         await using var broker = await LoopbackBroker.StartAsync(Ct);
         await using var orders = await AttachedClient.AttachAsync(broker, Orders, cancellationToken: Ct);
         await using var billing = await AttachedClient.AttachAsync(broker, Billing, cancellationToken: Ct);
         await using var inventory = await AttachedClient.AttachAsync(broker, "inventory@alpha", cancellationToken: Ct);
 
-        var started = await PlaceAsync(billing, "first.md", Text("x"), conversation: "no-exchange-here");
+        await PlaceAsync(billing, "first.md", Text("x"), conversation: "joined-by-placing");
+        await PlaceAsync(orders, "theirs.md", Text("x"), conversation: "not-mine");
         await RequestAsync(billing, Orders, "copy-button", "may I build this?");
         await RequestAsync(inventory, Billing, "local-time", "show times locally");
 
-        var refused = await PlaceAsync(billing, "second.md", Text("y"), conversation: "no-exchange-here");
+        var joined = await PlaceAsync(billing, "second.md", Text("y"), conversation: "joined-by-placing");
+        var refused = await PlaceAsync(billing, "second.md", Text("y"), conversation: "not-mine");
         var invented = await PlaceAsync(billing, "second.md", Text("y"), conversation: "never-started");
 
-        Assert.Equal(Wire.PlaceOutcome.Placed, started.Outcome);
+        Assert.Equal(Wire.PlaceOutcome.Placed, joined.Outcome);
         Assert.All(new[] { refused, invented }, reply =>
         {
             Assert.Equal(Wire.FileRejection.ConversationNotAssignable, reply.Rejection);
             Assert.Equal(["copy-button", "local-time"], reply.AssignableConversations);
-            Assert.Contains("you have none in that conversation", reply.Detail, StringComparison.Ordinal);
+            Assert.Contains("You take no part in that conversation", reply.Detail, StringComparison.Ordinal);
         });
     }
 

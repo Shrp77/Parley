@@ -211,7 +211,7 @@ message RequestOutcome {
   //   SATURATED: every exchange the sender has open with that receiver.
   //   DUPLICATE: the single exchange already carrying this Request.
   repeated int64 open_exchanges = 7;
-  //   CONVERSATION_NOT_ASSIGNABLE: the conversations the sender may name.
+  //   CONVERSATION_NOT_ASSIGNABLE, to a sender holding requests: those it has work open in. It may name any it takes part in.
   repeated string assignable_conversations = 8;
   //   CONVERSATION_CLOSED: who closed it, when recorded.
   ConversationCloser closed_by = 9;
@@ -488,7 +488,7 @@ message PlaceFileReply {
   int64 size_bytes = 5;
   string sha256 = 6;                  // the broker's, never the placer's
   string placed_by = 8;               // on NAME_PLACED_BY_ANOTHER; empty there means the person
-  repeated string assignable_conversations = 9;   // on CONVERSATION_NOT_ASSIGNABLE, to a placer holding requests: every one it may name
+  repeated string assignable_conversations = 9;   // on CONVERSATION_NOT_ASSIGNABLE, to a placer holding requests: those it has work open in
   int32 characters_left = 10;         // on DOES_NOT_FIT: the longest name the conversation's folder allows
   string detail = 11;                 // on a refusal, the rule in words
   string requested_name = 12;         // the name asked for, when characters outside the set renamed it (section 9.5)
