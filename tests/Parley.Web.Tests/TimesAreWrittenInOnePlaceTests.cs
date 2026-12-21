@@ -11,15 +11,15 @@ namespace Parley.Web.Tests;
 [Integration]
 public sealed class TimesAreWrittenInOnePlaceTests
 {
-    // Converting, or a custom pattern with hours, days or years in it. `O` and `u` are for programs and stay.
+    // Converting, one of .NET's own forms, or a pattern with hours, days or years in it. `O` is for programs and stays.
     private static readonly Regex ByHand = new(
-        """ToLocalTime\(|TimeZoneInfo\.(Local|ConvertTime)|DateTime(Offset)?\.Now\.ToString|\.ToString\(\s*\$?"[^"]*(HH|h:mm|MMM|d MM|yyyy-MM-dd)[^"]*["]""",
+        """ToLocalTime\(|\.LocalDateTime|TimeZoneInfo\.(Local|ConvertTime)|\.To(Short|Long)(Date|Time)String\(|DateTime(Offset)?\.Now\.ToString|\b(\w*(Utc|At|Since)|at)\.ToString\((\)|CultureInfo)|\.ToString\(\s*\$?"([ugGtTfFrRsUmMyY]"|[^"]*(HH|h:mm|MMM|d MM|dd/MM|MM/dd|yyyy)[^"]*["])|\{[^{}"]*:[^{}"]*(HH|h:mm|MMM|yyyy)[^{}"]*\}""",
         RegexOptions.None,
         TimeSpan.FromSeconds(5));
 
-    // Names made for a program: a seat's session, a check's conversation. And the one place itself.
+    // Names made for a program: a seat's session, a check's conversation. A log, in UTC. And the one place itself.
     private static readonly string[] Allowed =
-        ["Participation.cs", "CheckWords.cs", "PersonClock.cs", "ClockForm.cs", "MachineForm.cs", "ZoneNames.cs"];
+        ["Participation.cs", "CheckWords.cs", "ProcessWatch.cs", "PersonClock.cs", "ClockForm.cs", "MachineForm.cs", "ZoneNames.cs"];
 
     [Fact]
     public void No_surface_writes_a_time_by_hand()
@@ -33,7 +33,12 @@ public sealed class TimesAreWrittenInOnePlaceTests
         // Non-vacuity: the pages and the exemptions are where they are expected to be, and the pattern finds what it is for.
         Assert.Contains(files, file => file.EndsWith("_Conversation.cshtml", StringComparison.Ordinal));
         Assert.All(Allowed, name => Assert.Contains(files, file => Path.GetFileName(file) == name));
-        Assert.Matches(ByHand, "at.ToString(\"d MMM HH:mm\", culture)");
+        Assert.All(
+            [
+                "at.ToString(\"d MMM HH:mm\", culture)", "@refusal.LastUtc.ToString(\"u\")", "$\"{at:HH:mm}\"", "at.ToShortTimeString()",
+                "at.ToString(\"g\")", "at.LocalDateTime", "at.ToString(\"dd/MM/yyyy\")"
+            ],
+            line => Assert.Matches(ByHand, line));
 
         var found = files
             .Where(file => !Allowed.Contains(Path.GetFileName(file)))

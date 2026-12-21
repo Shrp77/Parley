@@ -159,6 +159,6 @@ public static class Placements
 
         return string.Create(
             CultureInfo.InvariantCulture,
-            $"{Placer(file)} placed {file.Name.Value} ({Kind(file)}, {Size(file.SizeBytes)}) at {Rendering.LocalTime.Clock(file.PlacedUtc, clock)}");
+            $"{Placer(file)} placed {file.Name.Value} ({Kind(file)}, {Size(file.SizeBytes)}) at {Rendering.LocalTime.Moment(file.PlacedUtc, clock)}");
     }
 }

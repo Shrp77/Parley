@@ -36,6 +36,24 @@ public sealed class MachineFormTests
     }
 
     [Fact]
+    public void A_month_beside_a_day_is_written_as_its_language_writes_it_there()
+    {
+        var plain = Windows("dddd d. MMMM yyyy", "dd.MM.yyyy", "d. MMMM", "H:mm:ss", "H:mm");
+        var clock = On(MachineForm.FromWindows(what => what == (0x10000000 | 0x43) ? "prosince" : plain(what)));
+
+        Assert.Equal("Monday 14. prosince 2026", LocalTime.Day(Sent, clock));
+    }
+
+    [Fact]
+    public void A_word_for_seconds_goes_with_them()
+    {
+        var form = MachineForm.FromPosix(
+            "%Y/%m/%d", "%H" + (char)0x6642 + "%M" + (char)0x5206 + "%S" + (char)0x79D2, "", Months, [.. Months.Select(m => m[..3])], Days, "AM", "PM");
+
+        Assert.Equal("17" + (char)0x6642 + "05" + (char)0x5206, LocalTime.ShortClock(Sent, On(form)));
+    }
+
+    [Fact]
     public void A_setting_that_cannot_be_read_leaves_the_plain_form() =>
         Assert.Null(MachineForm.FromWindows(_ => null));
 

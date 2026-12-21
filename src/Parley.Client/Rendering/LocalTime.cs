@@ -56,6 +56,22 @@ public static class LocalTime
     /// <returns>For example <c>2:52 PM</c>.</returns>
     public static string ShortClock(DateTimeOffset instant, PersonClock? clock = null) => Say(instant, clock, form => form.ShortClock);
 
+    /// <summary>A time that stands under no day: the time alone when it is today's, and its date as well on any other day.</summary>
+    /// <param name="instant">The instant.</param>
+    /// <param name="clock">Whose time.</param>
+    /// <param name="now">Now, or null to ask.</param>
+    /// <returns>For example <c>2:52:10 PM</c>, or <c>12/14/2026 2:52:10 PM</c>.</returns>
+    public static string Moment(DateTimeOffset instant, PersonClock? clock = null, DateTimeOffset? now = null) =>
+        Today(instant, clock, now) ? Clock(instant, clock) : Write(instant, clock);
+
+    /// <summary><see cref="Moment"/>, to the minute.</summary>
+    /// <param name="instant">The instant.</param>
+    /// <param name="clock">Whose time.</param>
+    /// <param name="now">Now, or null to ask.</param>
+    /// <returns>For example <c>2:52 PM</c>, or <c>12/14/2026 2:52 PM</c>.</returns>
+    public static string ShortMoment(DateTimeOffset instant, PersonClock? clock = null, DateTimeOffset? now = null) =>
+        Today(instant, clock, now) ? ShortClock(instant, clock) : Minute(instant, clock);
+
     /// <summary>The whole day, as a heading says it.</summary>
     /// <param name="instant">The instant.</param>
     /// <param name="clock">Whose time.</param>
@@ -88,6 +104,13 @@ public static class LocalTime
     /// <returns>For example <c>Dec 14, 2026, 2:52 PM</c>.</returns>
     public static string DayMonthYearTime(DateTimeOffset instant, PersonClock? clock = null) =>
         Say(instant, clock, form => form.DayMonthYearTime);
+
+    private static bool Today(DateTimeOffset instant, PersonClock? clock, DateTimeOffset? now)
+    {
+        clock ??= PersonClock.Here;
+
+        return clock.DayOf(instant) == clock.DayOf(now ?? DateTimeOffset.UtcNow);
+    }
 
     private static string Figures(DateTimeOffset instant, PersonClock? clock) => Say(instant, clock, form => form.Figures);
 

@@ -42,6 +42,18 @@ public sealed class PersonClockTests
     }
 
     [Fact]
+    public void A_time_under_no_day_carries_its_date_unless_it_is_todays()
+    {
+        var evening = new DateTimeOffset(2026, 12, 15, 0, 20, 27, TimeSpan.Zero);
+
+        // Already the 15th in UTC, and still the 14th where the person is.
+        Assert.Equal("4:20:27 PM", LocalTime.Moment(evening, Clocks.LosAngeles, evening.AddHours(7)));
+        Assert.Equal("12/14/2026 4:20:27 PM", LocalTime.Moment(evening, Clocks.LosAngeles, evening.AddHours(8)));
+        Assert.Equal("4:20 PM", LocalTime.ShortMoment(evening, Clocks.LosAngeles, evening));
+        Assert.Equal("12/14/2026 4:20 PM", LocalTime.ShortMoment(evening, Clocks.LosAngeles, evening.AddHours(8)));
+    }
+
+    [Fact]
     public void A_time_before_the_first_span_or_at_the_ends_of_time_is_still_written()
     {
         Assert.Equal("12/31/1959 4:00:00 PM", LocalTime.Write(new DateTimeOffset(1960, 1, 1, 0, 0, 0, TimeSpan.Zero), Clocks.LosAngeles));

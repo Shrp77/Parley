@@ -35,8 +35,9 @@ public static class BrowserClock
         MaxDepth = 4
     };
 
-    // One person has one or two browsers, so the last cookie read is nearly always this one.
-    private static (string Cookie, PersonClock? Clock)? _last;
+    // One person has one or two browsers, so the last cookie read is nearly always this one. One object, replaced whole: two
+    // browsers asking at once must never find one's cookie beside the other's clock.
+    private static volatile Kept? _last;
 
     /// <summary>The clock a request's browser says it reads.</summary>
     /// <param name="context">The request.</param>
@@ -57,10 +58,12 @@ public static class BrowserClock
         }
 
         var clock = Read(cookie);
-        _last = (cookie, clock);
+        _last = new Kept(cookie, clock);
 
         return clock;
     }
+
+    private sealed record Kept(string Cookie, PersonClock? Clock);
 
     /// <summary>Whether a request's browser said its time.</summary>
     /// <param name="context">The request.</param>

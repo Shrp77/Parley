@@ -62,6 +62,11 @@ internal sealed record ShotList(string Theme, int Scale, int MaximumBytes, IRead
                 problems.Add($"{shot.File}: theme must be dark or light, or left out for the list's");
             }
 
+            if (!shot.Scripts && (shot.Actions ?? []).Any(a => a.Click is null && a.Wait is null && a.Pause == 0))
+            {
+                problems.Add($"{shot.File}: with scripts off, an action can only be click, wait or pause");
+            }
+
             foreach (var action in shot.Actions ?? [])
             {
                 if (action.Problem() is { } problem)

@@ -310,7 +310,7 @@ public sealed class DetailModel(BrokerDirectory directory, SeatBook seats, Parle
     {
         ArgumentNullException.ThrowIfNull(working);
 
-        return $"started {LocalTime.Clock(working.Since)}, running {Activities.For(working.Since, DateTimeOffset.UtcNow)}";
+        return $"started {LocalTime.Moment(working.Since)}, running {Activities.For(working.Since, DateTimeOffset.UtcNow)}";
     }
 
     /// <summary>What a participant is doing, in the words and mark both surfaces use, or null when there is nothing to say.</summary>
@@ -813,7 +813,7 @@ public sealed class DetailModel(BrokerDirectory directory, SeatBook seats, Parle
         return File(TextExport(Id, Project, export, times), "text/plain; charset=utf-8", $"{Id}.txt");
     }
 
-    /// <summary>The text file the Export TXT link downloads.</summary>
+    /// <summary>The text file Export TXT downloads.</summary>
     /// <param name="id">The conversation.</param>
     /// <param name="project">The project it was read from.</param>
     /// <param name="export">What the broker exported.</param>

@@ -109,7 +109,7 @@ public sealed record InFlightStanding(
     public string Detail => State switch
     {
         AgentState.Working when Since is { } since =>
-            $"A turn has been running since {Rendering.LocalTime.ShortClock(since)}.",
+            $"A turn has been running since {Rendering.LocalTime.ShortMoment(since)}.",
         AgentState.Working => "A turn is running.",
         AgentState.Background =>
             $"Its turn ended while background work it started runs on ({(BackgroundTasks == 1 ? "1 task" : $"{BackgroundTasks.ToString(CultureInfo.InvariantCulture)} tasks")}). "

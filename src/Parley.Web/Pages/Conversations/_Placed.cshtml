@@ -10,12 +10,14 @@
 
    A .md or .txt file is a tile with its first line, read once by TextGlimpses, that opens the viewer (_Viewer, _Document).
 
-   Nothing here differs between two renders of the same file, because the followed region is compared by digest. *@
+   Nothing here differs between two renders of the same file on one day, because the followed region is compared by digest. *@
 @{
     var file = Model.File;
     var name = file.Name.Value;
     var placer = Placements.Placer(file);
-    var when = Parley.Client.Rendering.LocalTime.Clock(file.PlacedUtc);
+    // Under a day's heading the time is enough; Media and the full view have none.
+    var full = Parley.Client.Rendering.LocalTime.Moment(file.PlacedUtc);
+    var when = Model.InMedia ? full : Parley.Client.Rendering.LocalTime.Clock(file.PlacedUtc);
 }
 <figure class="@(Placements.IsImage(file) || !PlacedText.IsText(name) ? "placed-card" : "placed-card ft-card")">
     @if (Placements.IsImage(file))
@@ -24,7 +26,7 @@
         {
             var src = MediaModel.ImageUrl(Url, Model.Project, Model.Conversation, file);
             <a class="thumb" href="@src" target="_blank" rel="noopener" data-full="@src" data-name="@name"
-               data-caption="@($"{name} · placed by {placer} · {Placements.Size(file.SizeBytes)} · {when}")">
+               data-caption="@($"{name} · placed by {placer} · {Placements.Size(file.SizeBytes)} · {full}")">
                 <img src="@src" alt="@($"{name}, placed by {placer}")" loading="lazy" decoding="async" />
             </a>
         }

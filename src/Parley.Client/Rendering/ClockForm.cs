@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text;
 
 namespace Parley.Client.Rendering;
 
@@ -11,6 +12,10 @@ public sealed class ClockForm
 {
     /// <summary>The longest pattern or name taken from a device.</summary>
     public const int Longest = 64;
+
+    // Persian, Malayalam and Sinhala names of days and months are spelt with one of these inside. They reorder nothing.
+    private const int NonJoiner = 0x200C;
+    private const int Joiner = 0x200D;
 
     private readonly DateTimeFormatInfo _names;
 
@@ -123,10 +128,10 @@ public sealed class ClockForm
         text is not null
         && text.Length <= Longest
         && (empty || text.Length > 0)
-        && text.All(c => char.GetUnicodeCategory(c) is not (UnicodeCategory.Control or UnicodeCategory.Format
-            or UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator or UnicodeCategory.Surrogate
+        && text.EnumerateRunes().All(c => c.Value is Joiner or NonJoiner || (Rune.GetUnicodeCategory(c) is not (UnicodeCategory.Control or UnicodeCategory.Format
+            or UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator
             or UnicodeCategory.PrivateUse or UnicodeCategory.OtherNotAssigned)
-            && c != (char)0xFFFD);
+            && c != Rune.ReplacementChar));
 }
 
 /// <summary>What a device says of how it writes a time, before any of it is believed.</summary>

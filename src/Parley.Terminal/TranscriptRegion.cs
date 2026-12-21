@@ -167,7 +167,7 @@ internal sealed class TranscriptRegion : FrameView
         Retitle();
 
         // **Read on screen rather than exported to it.** The export (`Transcript.Write`) is one flattened line
-        // of JSON per message with times in UTC, which suits a file and not a person. `Reading` lays the
+        // of JSON per message, which suits a file and not a person. `Reading` lays the
         // messages out for a person: the author's own line breaks kept, JSON indented, times in the reader's
         // own zone, and every header at column zero so it can be told from body text with all colour stripped.
         //

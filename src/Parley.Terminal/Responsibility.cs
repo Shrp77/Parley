@@ -188,7 +188,7 @@ internal static class Responsibility
             ? $"""
 
 
-               {name} said this, at {When(question.AskedUtc)} local time. These are its words, not this screen's:
+               {name} said this, at {When(question.AskedUtc)}. These are its words, not this screen's:
 
                {Safe.Text(AgentWords.Shortened(answer))}
 

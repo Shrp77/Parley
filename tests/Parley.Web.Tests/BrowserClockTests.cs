@@ -1,4 +1,5 @@
 using System.Net;
+using Microsoft.AspNetCore.Http;
 using Parley.Client.Rendering;
 using Xunit;
 
@@ -72,6 +73,40 @@ public sealed class BrowserClockTests
     }
 
     [Fact]
+    public void A_name_joined_the_way_its_language_writes_it_is_read()
+    {
+        // A Persian Tuesday holds a zero-width non-joiner, and refusing it lost the browser's zone with it.
+        var tuesday = "ab" + (char)0x200C + "cd";
+        var clock = BrowserClock.Read(Cookie(more: DaysWith(tuesday)));
+
+        Assert.NotNull(clock);
+        Assert.StartsWith(tuesday, LocalTime.Day(new DateTimeOffset(2026, 9, 15, 20, 0, 0, TimeSpan.Zero), clock), StringComparison.Ordinal);
+        Assert.Null(BrowserClock.Read(Cookie(more: DaysWith("ab" + (char)0x202E))));
+
+        static string DaysWith(string third) => ",\"D\":[\"a\",\"b\",\"" + third + "\",\"d\",\"e\",\"f\",\"g\"]";
+    }
+
+    [Fact]
+    public async Task Two_browsers_asking_at_once_are_never_given_each_others_time()
+    {
+        var east = Cookie(spans: "[[26297280,600,0]]");
+        var at = new DateTimeOffset(2026, 12, 15, 0, 0, 0, TimeSpan.Zero);
+
+        var wrong = await Task.WhenAll(Enumerable.Range(0, 4).Select(one => Task.Run(
+            () =>
+            {
+                var context = new DefaultHttpContext();
+                context.Request.Headers.Cookie = $"{BrowserClock.Cookie}={Uri.EscapeDataString(one % 2 == 0 ? LosAngeles : east)}";
+                var mine = TimeSpan.FromHours(one % 2 == 0 ? -8 : 10);
+
+                return Enumerable.Range(0, 100_000).Count(_ => BrowserClock.Of(context)?.At(at).Offset != mine);
+            },
+            Ct)));
+
+        Assert.All(wrong, count => Assert.Equal(0, count));
+    }
+
+    [Fact]
     public async Task A_page_is_written_in_the_browsers_time_and_carries_no_note()
     {
         using var console = Said();
@@ -124,7 +159,10 @@ public sealed class BrowserClockTests
         using var console = Said();
         using var client = console.CreateClient();
 
-        Assert.Contains("var asked = \"get\";", await PageAsync(client, Detail, null), StringComparison.Ordinal);
+        var page = await PageAsync(client, Detail, null);
+
+        Assert.Contains("var asked = \"get\";", page, StringComparison.Ordinal);
+        Assert.Contains("if (tell() && asked === \"get\")", page, StringComparison.Ordinal);
     }
 
     private static TranscriptConsole Said()

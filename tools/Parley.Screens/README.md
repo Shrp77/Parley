@@ -151,7 +151,7 @@ It can also have:
 - `headers` sent with every request the page makes. `{ "X-Forwarded-For": "100.64.0.7" }` makes the console treat
   the browser as another device, such as a phone through Tailscale, rather than the machine itself.
 - `zone` and `locale` for a browser somewhere else, such as `Europe/London` and `en-GB`; the machine's own when left out.
-- `scripts: false` for a browser with scripts turned off. It can have no `actions` but clicks and waits.
+- `scripts: false` for a browser with scripts turned off. Its `actions` can only be `click`, `wait` and `pause`.
 - `actions` done before the capture, in order: `click`, `wait`, `scroll` (a selector, or `top`), `hide` (a
   selector to hide), `pause` (milliseconds), or `type` (a selector) with `text`, typed into it key by key, as into a
   filter. Selectors are Playwright's: CSS, `text=...` and the others.

@@ -45,12 +45,16 @@ public static partial class MachineForm
 
         string[] Names(int first, int count) => [.. Enumerable.Range(first, count).Select(at => ask(at) ?? string.Empty)];
 
+        // Beside a day, some languages write the month another way ("3. ledna"), and Windows gives that only when asked for it.
+        const int BesideADay = 0x10000000;
+        string[] months = [.. Enumerable.Range(FirstMonth, 12).Select(at => ask(at | BesideADay) ?? ask(at) ?? string.Empty)];
+
         // Windows counts days from Monday and .NET from Sunday.
         var days = Names(FirstDay, 7);
 
         return Build(
             clock, shortClock, day, Short(monthDay), Short(Weekday().Replace(day, string.Empty).Trim()), figures,
-            Names(FirstMonth, 12), Names(FirstShortMonth, 12), [days[6], .. days[..6]], ask(Morning), ask(Afternoon));
+            months, Names(FirstShortMonth, 12), [days[6], .. days[..6]], ask(Morning), ask(Afternoon));
     }
 
     /// <summary>Builds the form from what <c>nl_langinfo</c> says, whose patterns are <c>strftime</c>'s.</summary>
@@ -202,7 +206,8 @@ public static partial class MachineForm
     [GeneratedRegex(@"[\s,]*d{3,4}[\s,.]*", RegexOptions.CultureInvariant)]
     private static partial Regex Weekday();
 
-    [GeneratedRegex(@"[:.\s]?ss", RegexOptions.CultureInvariant)]
+    // With the word for seconds after it, where a locale writes one, as Japanese does.
+    [GeneratedRegex(@"[:.\s]?ss(\\\p{L})*", RegexOptions.CultureInvariant)]
     private static partial Regex Seconds();
 
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]

@@ -421,9 +421,15 @@ internal sealed class Camera : IAsyncDisposable
             throw new InvalidDataException($"{shot.File}: {url.PathAndQuery} answered {response?.Status.ToString(CultureInfo.InvariantCulture) ?? "nothing"}");
         }
 
-        // With scripts off nothing below can be asked of the page, and it draws the system's theme.
+        // With scripts off nothing can be asked of the page, and it draws the system's theme. The list allows only the actions
+        // that ask nothing of it.
         if (!shot.Scripts)
         {
+            foreach (var action in shot.Actions ?? [])
+            {
+                await DoAsync(page, action).ConfigureAwait(false);
+            }
+
             return page;
         }
 

@@ -576,7 +576,7 @@ internal static class Ownership
 
                 Peers read {now} today.
 
-                {Safe.Text(agent.Value)} proposed this, at {When(proposal)} local time. These are
+                {Safe.Text(agent.Value)} proposed this, at {When(proposal)}. These are
                 its words, not this screen's:
 
                 {Safe.Lines(proposal.Statement)}
@@ -647,10 +647,6 @@ internal static class Ownership
     /// <summary>When a proposal was written, in the reader's own zone.</summary>
     /// <param name="proposal">The proposal.</param>
     /// <returns>The time, to the minute.</returns>
-    /// <remarks>
-    /// Local, and the caller says so in words, because every other time on this surface is local and
-    /// an unmarked UTC beside them would mislead.
-    /// </remarks>
     private static string When(OwnershipProposal proposal) =>
         Parley.Client.Rendering.LocalTime.Minute(proposal.Message.CreatedUtc);
 

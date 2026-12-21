@@ -49,7 +49,8 @@ Read this before adding or changing a page, a box or a handler in the web consol
 ## Times
 
 - **Every time a person reads is written by `LocalTime`**, in `PersonClock.Here`: the browser's in a request, the machine's in a
-  tool (`specs/060-local-time/`). `TimesAreWrittenInOnePlaceTests` fails on a surface that formats one itself.
+  tool (`specs/060-local-time/`). `TimesAreWrittenInOnePlaceTests` looks for
+  one formatted by hand. A time under no day heading is `LocalTime.Moment`, which adds the date when it is not today's.
 - The browser says its offsets, zone names and date patterns in the `parley.clock` cookie (`Shared/_BrowserClock.cshtml`),
   because the build is culture-invariant and .NET then knows no IANA zone on Windows and no culture. `BrowserClock` reads
   it. It is untrusted, since any program on another loopback port can write it: refused whole if anything is wrong, and only ever text.

@@ -124,7 +124,7 @@
 
                         @if (row.Last is { } said)
                         {
-                            <p class="faint">@Speaker.From(said) to @Speaker.To(said), @LocalTime.Clock(said.CreatedUtc):</p>
+                            <p class="faint">@Speaker.From(said) to @Speaker.To(said), @LocalTime.Moment(said.CreatedUtc):</p>
                             <partial name="_MessageBody" model="@Payload.Read(said.PayloadJson)" />
                         }
                         else
