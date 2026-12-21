@@ -40,7 +40,7 @@ namespace Parley.Server;
 /// to interpret.
 /// </para>
 /// </remarks>
-public sealed class BrokerRuntime : IAsyncDisposable
+public sealed partial class BrokerRuntime : IAsyncDisposable
 {
     private readonly SemaphoreSlim _gate = new(1, 1);
 
@@ -74,6 +74,13 @@ public sealed class BrokerRuntime : IAsyncDisposable
     /// </remarks>
     private readonly ConcurrentDictionary<string, (string? Launch, JoinedNode Node)> _stopAsked = new(StringComparer.Ordinal);
 
+    /// <summary>The launch whose going takes its runner's reason with it: the process a person's stop or freeze was sent to.</summary>
+    /// <remarks>
+    /// Taken by that process's release, and only while it is still the agent's current launch; dropped by a restart asked
+    /// after it, which keeps the reason until the new process says (SPEC.md §11.6).
+    /// </remarks>
+    private readonly ConcurrentDictionary<string, string> _forgetWhenGone = new(StringComparer.Ordinal);
+
     /// <summary>The identity each agent was last registered with, so a command for a node can name the checkout.</summary>
     /// <remarks>
     /// A copy, filled when an agent attaches, is renamed or is read for a node that joins, because a wake is not
@@ -99,6 +106,15 @@ public sealed class BrokerRuntime : IAsyncDisposable
     // What each agent's node last said it has running in the background (SPEC.md §11.6), in memory like a running turn.
     private readonly ConcurrentDictionary<AgentName, BackgroundWork> _background = new();
 
+    // Whether each agent's runner can take turns, and why not, as its node said (SPEC.md §11.6), in memory like a running turn.
+    private readonly ConcurrentDictionary<AgentName, HeldProblem> _problems = new();
+    private readonly ConcurrentDictionary<AgentName, HeldSetup> _setups = new();
+    private readonly ConcurrentDictionary<AgentName, TaskCompletionSource> _setupHeard = new();
+
+    // Agents whose setup was wrong when their node left: asked to start at its next join, since it may have been put right, or the
+    // node have started again, with nobody here to hear it.
+    private readonly ConcurrentDictionary<AgentName, bool> _setupLeft = new();
+
     // What each agent has said about its own background tasks (feature 043), in memory, keyed by the caller.
     private readonly ConcurrentDictionary<AgentName, DescribedTasks> _described = new();
 
@@ -115,6 +131,51 @@ public sealed class BrokerRuntime : IAsyncDisposable
     /// on a poll it was asked — a count bounded by the conversations that ever stalled on a vote.
     /// </remarks>
     private readonly ConcurrentDictionary<string, byte> _askedAgain = new(StringComparer.Ordinal);
+
+    /// <summary>Asks again, once a poll, each participant a conversation now waits on for nothing but a vote (§5.0).</summary>
+    /// <param name="conversationId">The conversation that just moved, or <see langword="null"/> for none.</param>
+    /// <param name="cancellationToken">Cancels the read.</param>
+    /// <returns>A task that completes when each has been woken.</returns>
+    /// <remarks>
+    /// Shared by every operation that can close the last work a poll waited behind: an agent's Result, a vote, and the
+    /// person's Close on their last to-do, which is their yes as Mark done is (exchange #251). The bound and its reasons
+    /// are <see cref="TryAskAgain"/>'s.
+    /// </remarks>
+    public async Task WakeSilentVotersAsync(string? conversationId, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrEmpty(conversationId))
+        {
+            return;
+        }
+
+        var silent = await UseConnectionAsync(
+            async (connection, _, ct) => await new ConversationRepository(connection)
+                .GetSilentVotersAsync(conversationId, ct).ConfigureAwait(false),
+            cancellationToken).ConfigureAwait(false);
+
+        foreach (var (voter, polled) in silent)
+        {
+            if (TryAskAgain(conversationId, voter, polled))
+            {
+                await NudgeAsync(voter, cancellationToken).ConfigureAwait(false);
+                _ = RequestAttentionForMail(voter, "a conversation it is in is waiting only on its vote");
+            }
+        }
+    }
+
+    /// <summary>As <see cref="WakeSilentVotersAsync"/>, for the conversation an exchange is in.</summary>
+    /// <param name="exchangeId">The exchange that just closed.</param>
+    /// <param name="cancellationToken">Cancels the read.</param>
+    /// <returns>A task that completes when each has been woken.</returns>
+    public async Task WakeSilentVotersOfAsync(long exchangeId, CancellationToken cancellationToken = default)
+    {
+        var conversation = await UseConnectionAsync(
+            async (connection, _, ct) => await new ExchangeRepository(connection)
+                .GetConversationOfAsync(exchangeId, ct).ConfigureAwait(false),
+            cancellationToken).ConfigureAwait(false);
+
+        await WakeSilentVotersAsync(conversation, cancellationToken).ConfigureAwait(false);
+    }
 
     /// <summary>Claims the one time a silent participant may be asked again in a poll (§5.0).</summary>
     /// <param name="conversationId">The conversation being polled.</param>
@@ -174,6 +235,21 @@ public sealed class BrokerRuntime : IAsyncDisposable
     private readonly ConcurrentDictionary<string, DateTimeOffset> _pending =
         new(StringComparer.Ordinal);
 
+    /// <summary>When something last wanted an agent's attention, whether or not a turn was already coming for it.</summary>
+    /// <remarks>
+    /// For work that crosses a stop asked through another project (SPEC.md §11.1): it is told a turn is coming, and the node's word
+    /// that the stop undid that start arrives a moment later. Written before the claim is tried and read after the claim is let go,
+    /// so one of the two always sees the other.
+    /// </remarks>
+    private readonly ConcurrentDictionary<string, DateTimeOffset> _attentionWanted = new(StringComparer.Ordinal);
+
+    /// <summary>How long before a node's word that a start was undone work still counts as having come after the stop.</summary>
+    /// <remarks>
+    /// This broker never hears when the stop was asked. Longer than the word takes to come, and short, because work that came before
+    /// the stop and is taken for later starts an agent a person has just stopped.
+    /// </remarks>
+    internal static readonly TimeSpan StopCrossing = TimeSpan.FromSeconds(1);
+
     /// <summary>
     /// Machines this broker has already woken agents on for work that was outstanding when it started.
     /// </summary>
@@ -191,7 +267,7 @@ public sealed class BrokerRuntime : IAsyncDisposable
     /// <summary>Cancelled when the broker stops, which ends a restart wake still waiting.</summary>
     private readonly CancellationTokenSource _stopping = new();
 
-    /// <summary>The agents whose freeze lapsed when this broker started, until their machine's node first joins (SPEC.md §14).</summary>
+    /// <summary>The agents whose freeze ended with their start still owed: it lapsed when this broker started, or a move that made it ended (SPEC.md §14).</summary>
     /// <remarks>
     /// <para>
     /// A lapse is an unfreeze nobody was there to act on: no node had joined, so nothing could be started. The first join of the
@@ -201,7 +277,7 @@ public sealed class BrokerRuntime : IAsyncDisposable
     /// <b>The store keeps the lapse until it is paid.</b> The row stays frozen under the earlier run until that turn has been
     /// asked for, and only then is it cleared (<see cref="AgentRepository.ClearLapseAsync"/>), so a broker that starts again
     /// before the join reads the same lapse and owes the same turn. Nothing here reads it as frozen meanwhile: it is never in
-    /// <see cref="_frozen"/>. A person's freeze or unfreeze of the agent takes it out, because either settles the debt itself.
+    /// <see cref="_frozen"/>, so an unfreeze leaves it alone. A person's freeze of the agent takes it out, and so does its purge.
     /// </para>
     /// </remarks>
     private readonly ConcurrentDictionary<string, bool> _lapsed = new(StringComparer.Ordinal);
@@ -294,8 +370,10 @@ public sealed class BrokerRuntime : IAsyncDisposable
     /// </remarks>
     private readonly ConcurrentDictionary<string, bool> _lapseOnLeft = new(StringComparer.Ordinal);
 
-    /// <summary>Makes a wake's claim and its notes one step among wakes.</summary>
+    /// <summary>Makes asking a node for a wake, its claim and its notes one step, among wakes and stops.</summary>
     /// <remarks>
+    /// A claim written after a stop had let go of the claims, for a start that reached the node before that stop, was one nobody
+    /// would let go: the node undoes the start, and new work found one coming.
     /// Two wakes for one agent, a person's Start crossing a message's, could each write its claim and then its note, in an order
     /// that left the note holding one wake's claim and the claim table the other's. The detach then removed nothing and found a
     /// live claim, so it asked for nothing. Nothing inside the lock waits on anything.
@@ -316,6 +394,9 @@ public sealed class BrokerRuntime : IAsyncDisposable
     /// that is not marked to outlast one lapses with it.
     /// </remarks>
     public string RunId { get; } = Guid.NewGuid().ToString("D");
+
+    /// <summary>Gets whether the host has begun stopping, from when its streams close and nothing here says who is running any more.</summary>
+    public bool Closing => Volatile.Read(ref _closing) == 1;
 
     private readonly SqliteConnection _connection;
     private readonly Parley.Broker.Broker _house;
@@ -380,6 +461,11 @@ public sealed class BrokerRuntime : IAsyncDisposable
                      .Where(a => a.Frozen && !lapsedAtStart.Contains(a.Name)))
         {
             _frozen[frozen.Name.Value] = true;
+        }
+
+        foreach (var move in new MovedFolderRepository(connection).AllAsync().GetAwaiter().GetResult())
+        {
+            _moves[move.Agent] = move;
         }
 
         // The two rows the broker writes itself (SPEC.md §12.3), before anything could want to send as, or to, either:
@@ -873,7 +959,8 @@ public sealed class BrokerRuntime : IAsyncDisposable
     /// <returns>The attachment, which the caller disposes when the stream ends.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="registration"/> is null.</exception>
     /// <exception cref="InvalidOperationException">
-    /// The name is held by a different workspace (SPEC.md §4.1.1), or the agent is retired.
+    /// The name is held by a different repository (SPEC.md §4.1.1), a moved one is still attached from its old folder, or
+    /// the agent is retired.
     /// </exception>
     public async Task<AttachedAgent> AttachAsync(
         AgentRecord registration,
@@ -895,26 +982,34 @@ public sealed class BrokerRuntime : IAsyncDisposable
             // for one arrive at whichever happens to be running, and the symptom is a peer
             // receiving replies about a repository it never asked about.
             //
-            // The workspace is the only distinguishing fact available, so a registration that
+            // The workspace is what distinguishes them, so a registration that
             // supplies none cannot be checked. That is the honest limit rather than a reason to
             // guess.
             // Compared through WorkspacePath rather than as text, so two spellings of one directory
             // (`C:/repo`, `C:\repo`) are one repository, and two directories differing only in case on a
             // case-sensitive filesystem are not.
+            //
+            // The identifier settles it when the row holds the same one: that is the repository itself, in a folder it was
+            // moved to. The machine's Agents registry names one folder per identifier, and an adapter in any other attaches
+            // nothing, or lets go within a look when the registry changes under it, so a copy does not come this far. One a node
+            // started stays until the node replaces it (§4.1.2).
             if (registration.Workspace is { Length: > 0 } here
                 && await agents.WorkspaceOfAsync(registration.Name, cancellationToken)
                     .ConfigureAwait(false) is { Length: > 0 } held
-                && !WorkspacePath.SameRepository(here, held))
+                && !WorkspacePath.SameRepository(here, held)
+                && !await HoldsIdentityAsync(agents, registration, cancellationToken).ConfigureAwait(false))
             {
                 // The registered path is not said: the roster withholds every agent's workspace, and a refusal an
                 // agent can provoke with its own .mcp.json must not hand it another's.
                 throw new InvalidOperationException(
                     $"'{registration.Name.Value}' is already registered to another repository, and this " +
                     $"one is attaching from '{here}'. An agent name belongs to one repository: " +
-                    "give this one a different role, or retire the other (the registry on this machine says where it is).");
+                    "give this one a different role, or have the person purge the other, which deletes its conversations " +
+                    "(the registry on this machine says where it is).");
             }
 
             await ReconcileIdentityAsync(agents, registration, cancellationToken).ConfigureAwait(false);
+            await FollowMoveAsync(agents, registration, cancellationToken).ConfigureAwait(false);
 
             if (registration.Identity.Known)
             {
@@ -950,7 +1045,10 @@ public sealed class BrokerRuntime : IAsyncDisposable
             // **Started by Parley only by the token its node reported for its latest launch** (SPEC.md §11.7), checked
             // whenever it matters (AttachedAgent.StartedByParley) rather than spent here.
             var attached = new AttachedAgent(
-                this, registration.Name, broker, started, launchToken is { Length: > 0 } ? launchToken : null, processId);
+                this, registration.Name, broker, started, launchToken is { Length: > 0 } ? launchToken : null, processId)
+            {
+                Folder = registration.Workspace,
+            };
 
             // Last, so that a failure above leaves nothing to find. Appended rather than
             // assigned: the name may already be here, and both sessions are real.
@@ -970,7 +1068,7 @@ public sealed class BrokerRuntime : IAsyncDisposable
             // **Frozen while it was starting** (SPEC.md §14): the freeze found no process to stop, because the start a node
             // had already been asked for had not attached yet. It is stopped now, as the freeze would have stopped it, once
             // the turn it came up for is over. Without this it came up and went on working while every surface said frozen.
-            if (_frozen.ContainsKey(registration.Name.Value) && attached.StartedByParley)
+            if (_frozen.ContainsKey(registration.Name.Value) && FreezeStops(attached))
             {
                 _ = RequestStop(registration.Name, restart: false, "a person froze it while it was starting", freeze: true);
             }
@@ -983,6 +1081,52 @@ public sealed class BrokerRuntime : IAsyncDisposable
         }
     }
 
+    /// <summary>Whether the row of the name an attach gives already holds the identity it presents.</summary>
+    /// <param name="agents">The registry, inside the attach's gate.</param>
+    /// <param name="registration">What the adapter said about itself.</param>
+    /// <param name="cancellationToken">Cancels the read.</param>
+    /// <returns>True when this is the agent the row is about, wherever it attaches from.</returns>
+    private static async Task<bool> HoldsIdentityAsync(
+        AgentRepository agents,
+        AgentRecord registration,
+        CancellationToken cancellationToken) =>
+        registration.Identity.Known
+        && await agents.HolderOfIdentityAsync(registration.Identity, registration.Machine, cancellationToken)
+            .ConfigureAwait(false) is { } holder
+        && holder.Name == registration.Name;
+
+    /// <summary>Records the folder an agent attaches from when its repository was moved (SPEC.md §4.1.1).</summary>
+    /// <param name="agents">The registry, inside the attach's gate.</param>
+    /// <param name="registration">What the adapter said about itself, after every check on whose name it is.</param>
+    /// <param name="cancellationToken">Cancels the work.</param>
+    /// <exception cref="InvalidOperationException">A session is still attached from the recorded folder.</exception>
+    /// <remarks>
+    /// Refused while any session is attached: that one is at work in the old folder, and two folders would be answering as
+    /// one agent.
+    /// </remarks>
+    private async Task FollowMoveAsync(
+        AgentRepository agents,
+        AgentRecord registration,
+        CancellationToken cancellationToken)
+    {
+        if (registration.Workspace is not { Length: > 0 } here
+            || await agents.WorkspaceOfAsync(registration.Name, cancellationToken)
+                .ConfigureAwait(false) is not { Length: > 0 } held
+            || WorkspacePath.SameRepository(here, held))
+        {
+            return;
+        }
+
+        if (_attached.TryGetValue(registration.Name.Value, out var running) && !running.IsEmpty)
+        {
+            throw new InvalidOperationException(
+                $"'{registration.Name.Value}' is still attached from another folder, so it cannot attach from '{here}' yet. " +
+                "If you opened that session, close it. If Parley started it, it is replaced by itself once its work is done; if it keeps something running for good, restart it");
+        }
+
+        _ = await agents.MoveAsync(registration.Name, here, cancellationToken).ConfigureAwait(false);
+    }
+
     /// <summary>
     /// Applies the identity an attach presented: records it, or renames the agent that already holds it (SPEC.md §4.1.1).
     /// </summary>
@@ -990,13 +1134,13 @@ public sealed class BrokerRuntime : IAsyncDisposable
     /// <param name="registration">What the adapter said about itself.</param>
     /// <param name="cancellationToken">Cancels the work.</param>
     /// <exception cref="InvalidOperationException">
-    /// The identity is held by another repository, the old name is attached, or the new name belongs to another agent.
+    /// The old name is attached, the new name belongs to another agent, or either folder is unknown.
     /// </exception>
     /// <remarks>
     /// <para>
-    /// <b>A label, never authority.</b> The identity can only move a row to a new name, and only when the attach comes
-    /// from the same repository on the same machine, by the workspace comparison §4.1.1 already uses for a name. It
-    /// admits nobody the name check would not, so a forged identifier gets a refusal and nothing else.
+    /// <b>A label, never authority.</b> The identity can move a row to a new name and, in <see cref="FollowMoveAsync"/>, to
+    /// a new folder, on the same machine only. What keeps a copy of a repository out is the machine's Agents registry,
+    /// which names one folder per identifier; the broker has no way to tell a forged one (SPEC.md §16).
     /// </para>
     /// <para>
     /// A rename refuses while a session is attached under the old name, because that session would go on reading and
@@ -1029,15 +1173,12 @@ public sealed class BrokerRuntime : IAsyncDisposable
             return;
         }
 
-        if (registration.Workspace is not { Length: > 0 } here
-            || holder.Workspace is not { Length: > 0 } held
-            || !WorkspacePath.SameRepository(here, held))
+        if (registration.Workspace is not { Length: > 0 } || holder.Workspace is not { Length: > 0 })
         {
             throw new InvalidOperationException(
-                $"This repository's identity is already registered here as '{holder.Name.Value}', from another folder, " +
-                $"and '{registration.Name.Value}' is attaching from '{registration.Workspace ?? "no workspace"}'. An identity " +
-                "belongs to one repository on a machine: give this checkout its own, or retire the other (the registry on this " +
-                "machine says where it is).");
+                $"This repository's identity is already registered here as '{holder.Name.Value}', and " +
+                $"'{registration.Name.Value}' cannot take it over, because one of the two did not say which folder it is in. " +
+                "An adapter that reports its folder can.");
         }
 
         if (_attached.TryGetValue(holder.Name.Value, out var running) && !running.IsEmpty)
@@ -1072,6 +1213,19 @@ public sealed class BrokerRuntime : IAsyncDisposable
         {
             _lapseOnLeft[registration.Name.Value] = true;
         }
+
+        // And what its node read of its checkout, with a start still owed for it.
+        if (_setups.TryRemove(holder.Name, out var read))
+        {
+            _setups[registration.Name] = read;
+        }
+
+        if (_setupLeft.TryRemove(holder.Name, out _))
+        {
+            _setupLeft[registration.Name] = true;
+        }
+
+        RenameMove(holder.Name, registration.Name);
 
         _ = _identities.TryRemove(holder.Name, out _);
     }
@@ -1167,6 +1321,8 @@ public sealed class BrokerRuntime : IAsyncDisposable
             throw;
         }
 
+        await EndMovesLeftBehindAsync(joined).ConfigureAwait(false);
+
         // **Scheduled, not awaited**: both wakes wait for processes that outlived the broker to attach again, and the join's
         // reply must not wait with them. The agents whose freeze lapsed at this start are taken here, so a second join does
         // not take them twice. Recorded before the join returns, so a test can wait on it.
@@ -1174,12 +1330,9 @@ public sealed class BrokerRuntime : IAsyncDisposable
 
         // The lapses are only looked at here and taken after the wait: a rename inside it carries the entry to the new name,
         // which is then the one paid (review, lens 1 run A on fc26cb8a).
-        if (restart || LapsedOn(node.Machine).Count > 0)
+        if (restart || LapsedOn(node.Machine).Count > 0 || SetupLeftOn(node.Machine).Count > 0)
         {
-            var machine = node.Machine;
-            var wake = Task.Run(() => WakeOnceReattachedAsync(machine, restart), CancellationToken.None);
-
-            _ = _restartWakes.AddOrUpdate(machine, wake, (_, earlier) => Task.WhenAll(earlier, wake));
+            ScheduleWake(node.Machine, restart);
         }
 
         return joined;
@@ -1191,6 +1344,7 @@ public sealed class BrokerRuntime : IAsyncDisposable
     /// <param name="agent">The agent.</param>
     /// <param name="cancellationToken">Cancels the read.</param>
     /// <param name="because">Why it is asked, as the node's log says it.</param>
+    /// <param name="noted">Whether it counts as new work, for a stop that crosses it.</param>
     /// <returns>What came of asking, or null when it had nothing to do.</returns>
     /// <remarks>
     /// Wider than the restart wake, which asks only about open work owed. Every wake for a frozen agent was declined, so a
@@ -1198,7 +1352,7 @@ public sealed class BrokerRuntime : IAsyncDisposable
     /// nothing is lost. The unfreeze is the one moment that debt can be paid, so mail and polls count here too.
     /// </remarks>
     internal async Task<WakeOutcome?> WakeIfOwingAsync(
-        AgentName agent, CancellationToken cancellationToken, string because = "a person unfroze it and work or mail is waiting for it")
+        AgentName agent, CancellationToken cancellationToken, string because = "a person unfroze it and work or mail is waiting for it", bool noted = true)
     {
         var owes = await UseConnectionAsync(
             async (connection, _, ct) =>
@@ -1211,27 +1365,41 @@ public sealed class BrokerRuntime : IAsyncDisposable
                 + await new ConversationRepository(connection).CountOutstandingPollsAsync(agent, ct).ConfigureAwait(false) > 0),
             cancellationToken).ConfigureAwait(false);
 
-        return owes ? RequestAttentionForMail(agent, because) : null;
+        return owes ? RequestAttention(agent, because, noted) : null;
     }
 
     /// <summary>Pays what a freeze put off, once a person has cleared it (SPEC.md §14).</summary>
     /// <param name="agent">The agent.</param>
+    /// <param name="spared">Whether the freeze was a move's that had left the agent's process alone (<see cref="ForgetMove"/>).</param>
     /// <returns>A task that completes when it has been asked, or found to have nothing to do.</returns>
     /// <remarks>
     /// Not cancelled with the caller: the freeze is already cleared in the store, and a person who closes the page in between must
     /// not leave the agent unfrozen with its mail unasked for.
     /// </remarks>
-    internal async Task UnfrozenAsync(AgentName agent)
+    internal async Task UnfrozenAsync(AgentName agent, bool spared)
     {
-        // Still up as a process Parley started, so the freeze's stop has not taken it yet: remembered, and asked again when it goes.
-        if (_attached.TryGetValue(agent.Value, out var sessions) && sessions.Any(session => session.StartedByParley))
-        {
-            _unfrozenWhileUp[agent.Value] = true;
-        }
+        NoteUnfrozenWhileUp(agent, spared);
 
         _ = await WakeIfOwingAsync(agent, CancellationToken.None).ConfigureAwait(false);
     }
 
+    // Still up as a process Parley started, so the freeze's stop has not taken it yet: remembered, and asked again when it goes.
+    // Not one the freeze spared: no stop waits for it, and the note would undo the person's next one (review, lens 1 run 22 on ef3ad74f).
+    private void NoteUnfrozenWhileUp(AgentName agent, bool spared)
+    {
+        if (!spared && _attached.TryGetValue(agent.Value, out var sessions) && sessions.Any(session => session.StartedByParley))
+        {
+            _unfrozenWhileUp[agent.Value] = true;
+        }
+    }
+
+
+    private void ScheduleWake(string machine, bool restart)
+    {
+        var wake = Task.Run(() => WakeOnceReattachedAsync(machine, restart), CancellationToken.None);
+
+        _ = _restartWakes.AddOrUpdate(machine, wake, (_, earlier) => Task.WhenAll(earlier, wake));
+    }
 
     /// <summary>
     /// Waits for processes that outlived the broker to attach again, then wakes the machine's agents that owe work (§14).
@@ -1254,7 +1422,7 @@ public sealed class BrokerRuntime : IAsyncDisposable
     /// <para>
     /// <b>A lapsed freeze waits too</b>, whatever the resume policy: the broker lifted it at its start, and woken at the join
     /// it started an agent whose editor session or left process had not attached again yet, two sessions in one checkout
-    /// (review, lens 3 run B on d99806d9).
+    /// (review, lens 3 run B on d99806d9). So does the start that the end of a move owes (<see cref="EndMoveAsync"/>).
     /// </para>
     /// </remarks>
     private async Task WakeOnceReattachedAsync(string machine, bool restart)
@@ -1289,6 +1457,29 @@ public sealed class BrokerRuntime : IAsyncDisposable
             }
         }
 
+        foreach (var agent in _nodes.ContainsKey(machine) ? SetupLeftOn(machine) : [])
+        {
+            if (!_setupLeft.TryRemove(agent, out _))
+            {
+                continue;
+            }
+
+            try
+            {
+                // The node reads the checkout again and starts it, or says once more why not.
+                if (await WakeIfOwingAsync(agent, _stopping.Token, "its setup was wrong when its node left, and work or mail is waiting for it")
+                        .ConfigureAwait(false) == WakeOutcome.Unreachable)
+                {
+                    _setupLeft[agent] = true;
+                }
+            }
+            catch (Exception)
+            {
+                // As a lapse: asked again at the machine's next join.
+                _setupLeft[agent] = true;
+            }
+        }
+
         if (restart)
         {
             try
@@ -1318,44 +1509,55 @@ public sealed class BrokerRuntime : IAsyncDisposable
 
         foreach (var agent in lapsed)
         {
-            try
-            {
-                // Nobody to ask after all (the node left as this asked): kept for the next join, never lost (review, lens 1
-                // run 2 on 6fde4ef3).
-                var outcome = await WakeIfOwingAsync(agent, _stopping.Token, "its freeze lapsed when the broker started, and work or mail is waiting for it")
-                    .ConfigureAwait(false);
-
-                if (outcome == WakeOutcome.Unreachable)
-                {
-                    _lapsed[agent.Value] = true;
-
-                    continue;
-                }
-
-                // **Passed over is not paid** (review, lens 2 run C on 5de89187): nothing was started, and the note the
-                // start now waits on is memory. The store keeps the lapse until the left process's detach asks for it.
-                if (outcome == WakeOutcome.LeftRunning)
-                {
-                    _lapseOnLeft[agent.Value] = true;
-
-                    continue;
-                }
-
-                // **Paid, so the stored freeze goes now and not before** (review, lens 1 run A on 6257cf80): until here a
-                // broker that started again read the same lapse and owed the same turn. Guarded on the lapse itself, so a
-                // person who froze the agent again meanwhile keeps that freeze. Not cancelled: the turn has been asked for.
-                _ = await UseConnectionAsync(
-                    (connection, _, ct) => new AgentRepository(connection).ClearLapseAsync(agent, RunId, ct),
-                    CancellationToken.None).ConfigureAwait(false);
-            }
-            catch (Exception)
-            {
-                // As the restart wake: asked for again at the machine's next join, and the store still holds the lapse for a
-                // broker that starts before it. A turn already asked may be asked again then, which is a turn, never a loss.
-                _lapsed[agent.Value] = true;
-            }
+            await PayLapseAsync(agent, "its freeze ended while nothing could start it, and work or mail is waiting for it").ConfigureAwait(false);
         }
     }
+
+    /// <summary>Asks for the start that a freeze which ended owes, and clears it from the store once it has been asked for (SPEC.md §14).</summary>
+    /// <param name="agent">The agent, already taken out of <see cref="_lapsed"/>.</param>
+    /// <param name="because">Why it is asked, as the node's log says it.</param>
+    /// <returns>A task that completes when it is paid, or put back to be paid later; it never faults.</returns>
+    private async Task PayLapseAsync(AgentName agent, string because)
+    {
+        try
+        {
+            // Nobody to ask after all (the node left as this asked): kept for the next join, never lost (review, lens 1
+            // run 2 on 6fde4ef3).
+            var outcome = await WakeIfOwingAsync(agent, _stopping.Token, because).ConfigureAwait(false);
+
+            if (outcome == WakeOutcome.Unreachable)
+            {
+                _lapsed[agent.Value] = true;
+
+                return;
+            }
+
+            // **Passed over is not paid** (review, lens 2 run C on 5de89187): nothing was started, and the note the
+            // start now waits on is memory. The store keeps the lapse until the left process's detach asks for it.
+            if (outcome == WakeOutcome.LeftRunning)
+            {
+                _lapseOnLeft[agent.Value] = true;
+
+                return;
+            }
+
+            // **Paid, so the stored freeze goes now and not before** (review, lens 1 run A on 6257cf80): until here a
+            // broker that started again read the same lapse and owed the same turn. Guarded on the lapse itself, so a
+            // person who froze the agent again meanwhile keeps that freeze. Not cancelled: the turn has been asked for.
+            _ = await UseConnectionAsync(
+                (connection, _, ct) => new AgentRepository(connection).ClearLapseAsync(agent, RunId, ct),
+                CancellationToken.None).ConfigureAwait(false);
+        }
+        catch (Exception)
+        {
+            // As the restart wake: asked for again at the machine's next join, and the store still holds the lapse for a
+            // broker that starts before it. A turn already asked may be asked again then, which is a turn, never a loss.
+            _lapsed[agent.Value] = true;
+        }
+    }
+
+    private List<AgentName> SetupLeftOn(string machine) =>
+        [.. _setupLeft.Keys.Where(agent => string.Equals(agent.Machine, machine, StringComparison.Ordinal))];
 
     /// <summary>The agents on a machine whose freeze lapsed and whose start is still owed.</summary>
     /// <param name="machine">The machine.</param>
@@ -1521,7 +1723,10 @@ public sealed class BrokerRuntime : IAsyncDisposable
     /// agent "working" until then, or put a turn's end past the calendar.
     /// </remarks>
     private bool Plausible(DateTimeOffset startedUtc) =>
-        (startedUtc - Clock.GetUtcNow()).Duration() <= TimeSpan.FromDays(1);
+        (startedUtc - Clock.GetUtcNow()).Duration() <= LongestUnheard;
+
+    /// <summary>The longest turn believed of a node when this broker did not hear it begin, and how far its clock may be from this one's.</summary>
+    private static readonly TimeSpan LongestUnheard = TimeSpan.FromDays(1);
 
     /// <summary>Records that a node's turn for one of its agents ended (SPEC.md §11.6).</summary>
     /// <param name="machine">The reporting node's machine.</param>
@@ -1539,13 +1744,24 @@ public sealed class BrokerRuntime : IAsyncDisposable
     /// <b>An end clears a running turn only if that turn is not newer than it.</b> A slow report of one turn's end arriving
     /// after the next turn's start must not make the agent read as idle while it works.
     /// </para>
+    /// <para>
+    /// <b>The end of a turn held as running here is taken however long it ran.</b> Its start was believed when it was reported, so it is not
+    /// judged again: an agent whose machine slept over a weekend mid-turn read as working until something else ended that. Its length is held to
+    /// a day past this broker's clock, as a start is. Any other end must have begun within a day and have run for no more than one.
+    /// </para>
     /// </remarks>
     public async Task<bool> TurnEndedAsync(
         string machine, AgentName agent, EndedTurn ended, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(ended);
 
-        if (!Plausible(ended.StartedUtc))
+        if (_turns.TryGetValue(agent, out var held) && held.Started == ended.StartedUtc)
+        {
+            var most = Clock.GetUtcNow() - held.Started + LongestUnheard;
+
+            ended = ended.Elapsed > most ? ended with { Elapsed = most } : ended;
+        }
+        else if (!Plausible(ended.StartedUtc) || ended.Elapsed > LongestUnheard)
         {
             return false;
         }
@@ -1602,43 +1818,276 @@ public sealed class BrokerRuntime : IAsyncDisposable
         return true;
     }
 
+    /// <summary>Records what a node says about whether an agent's runner can take turns (SPEC.md §11.6).</summary>
+    /// <param name="machine">The reporting node's machine.</param>
+    /// <param name="agent">The agent.</param>
+    /// <param name="problem">Why it cannot, or null when it answered.</param>
+    /// <param name="sequence">When the node read it, against its other readings.</param>
+    /// <param name="cancellationToken">Cancels the read.</param>
+    /// <returns>Whether the report was accepted.</returns>
+    /// <remarks>
+    /// The same checks background work meets, for the same reasons (<see cref="BackgroundReportedAsync"/>). That it answered
+    /// is held too, as no problem, so a slower report of an earlier failure finds something newer to lose to and does not
+    /// bring the problem back.
+    /// </remarks>
+    public async Task<bool> RunnerReportedAsync(
+        string machine, AgentName agent, RunnerProblem? problem, long sequence, CancellationToken cancellationToken = default)
+    {
+        if (!_nodes.TryGetValue(machine, out var reporter)
+            || await AcceptedTurnAsync(machine, agent, cancellationToken).ConfigureAwait(false) is null)
+        {
+            return false;
+        }
+
+        // As for background work: a report from a connection that has left never overwrites what the one that joined since said.
+        if (!_nodes.TryGetValue(machine, out var current) || !ReferenceEquals(current, reporter))
+        {
+            return false;
+        }
+
+        var said = new HeldProblem(machine, sequence, problem is null ? null : problem with { Since = Clock.GetUtcNow() });
+
+        var held = _problems.AddOrUpdate(
+            agent,
+            said,
+            (_, was) => was.Sequence > sequence
+                ? was
+                : said.Problem is { } now && was.Problem is { } before && before.Kind == now.Kind
+                    ? said with { Problem = now with { Since = before.Since } }
+                    : said);
+
+        // The node may have left meanwhile, and its release swept the table before this landed (TurnStartedAsync).
+        if (!_nodes.TryGetValue(machine, out var still) || !ReferenceEquals(still, reporter))
+        {
+            _ = _problems.TryRemove(new KeyValuePair<AgentName, HeldProblem>(agent, held));
+
+            return false;
+        }
+
+        return held.Sequence == sequence;
+    }
+
+    /// <summary>Why an agent's runner cannot take turns, or null when nothing is known to stop it (SPEC.md §11.6).</summary>
+    /// <param name="agent">The agent.</param>
+    /// <returns>The problem, only while somebody reports the agent's turns: one opened outside Parley has none that Parley
+    /// knows of.</returns>
+    public RunnerProblem? Problem(AgentName agent) =>
+        _problems.TryGetValue(agent, out var held) && TurnsReported(agent) ? held.Problem : null;
+
+    /// <summary>Forgets why an agent's runner could not take turns, once a person has ended, frozen, retired or purged it.</summary>
+    /// <param name="agent">The agent.</param>
+    /// <remarks>
+    /// Called once a stopped or frozen process has gone, and at once for a retirement or purge: nothing tries its runner again
+    /// until something starts it, and its next turn says afresh. Kept, it would hold a banner after the cause had gone, and a
+    /// purged name would hand it to a new agent of that name.
+    /// </remarks>
+    public void ForgetProblem(AgentName agent) => _ = _problems.TryRemove(agent, out _);
+
+    /// <summary>How long a person's start waits for the node to say whether the agent's checkout is set up.</summary>
+    /// <remarks>
+    /// The node reads one small file and answers before it launches anything. Past this the start is answered as it was
+    /// asked; a node that is slow still reports, and every surface then shows the reason.
+    /// </remarks>
+    public static readonly TimeSpan SetupPatience = TimeSpan.FromSeconds(5);
+
+    /// <summary>Records what a node read of an agent's checkout (SPEC.md §11.6).</summary>
+    /// <param name="machine">The reporting node's machine.</param>
+    /// <param name="agent">The agent.</param>
+    /// <param name="problem">Why its tools would have no name, or null when they would.</param>
+    /// <param name="starting">Whether the node is starting it now.</param>
+    /// <param name="sequence">When the node read it, against its other readings.</param>
+    /// <param name="cancellationToken">Cancels the reads.</param>
+    /// <returns>Whether the report was accepted.</returns>
+    /// <remarks>
+    /// <b>While it is wrong, no turn is coming to an agent that is not running, so no claim is kept that one is</b>; and once it is right, the work that waited
+    /// is asked for, with nobody pressing anything. A freeze is honoured there as it is for every wake (<see cref="Ask"/>).
+    /// </remarks>
+    public async Task<bool> SetupReportedAsync(
+        string machine,
+        AgentName agent,
+        SetupProblem? problem,
+        bool starting,
+        long sequence,
+        CancellationToken cancellationToken = default)
+    {
+        // An agent nothing has registered yet can still be started (§10.2), so one its node says it can start counts too.
+        if (!_nodes.TryGetValue(machine, out var reporter)
+            || (await AcceptedTurnAsync(machine, agent, cancellationToken).ConfigureAwait(false) is null
+                && !(string.Equals(agent.Machine, machine, StringComparison.Ordinal) && TurnsReported(agent)))
+            || !_nodes.TryGetValue(machine, out var current)
+            || !ReferenceEquals(current, reporter))
+        {
+            return false;
+        }
+
+        // Read before one already held: it changes nothing here or in the store.
+        if (_setups.TryGetValue(agent, out var later) && later.Sequence > sequence)
+        {
+            return false;
+        }
+
+        // A missing folder's time is the store's, which outlives the node and this broker; any other reason's is when it was heard.
+        var missing = await FolderReadAsync(agent, problem, reporter, sequence, cancellationToken).ConfigureAwait(false);
+
+        SetupProblem? before = null;
+        var said = new HeldSetup(reporter, sequence, problem is null ? null : problem with { Since = missing ?? Clock.GetUtcNow() });
+        var held = _setups.AddOrUpdate(
+            agent,
+            _ =>
+            {
+                before = null;
+
+                return said;
+            },
+            (_, was) =>
+            {
+                before = was.Problem;
+
+                return was.Sequence > sequence
+                    ? was
+                    : missing is null && said.Problem is { } now && was.Problem is { } then && then.Kind == now.Kind
+                        ? said with { Problem = now with { Since = then.Since } }
+                        : said;
+            });
+
+        // The node may have left meanwhile, and its release swept the table before this landed (TurnStartedAsync).
+        if (!_nodes.TryGetValue(machine, out var still) || !ReferenceEquals(still, reporter))
+        {
+            _ = _setups.TryRemove(new KeyValuePair<AgentName, HeldSetup>(agent, held));
+
+            return false;
+        }
+
+        if (held.Sequence != sequence)
+        {
+            return false;
+        }
+
+        // One its node started and has attached is given its turns whatever its setup says, so the turn asked of it is still coming.
+        // Let go here, the claim was made again by every message, and each bought a turn of its own.
+        var attached = _attached.TryGetValue(agent.Value, out var sessions) && sessions.Any(static session => session.StartedByParley);
+
+        if (problem is not null && !attached)
+        {
+            _ = _pending.TryRemove(agent.Value, out _);
+        }
+
+        if (_setupHeard.TryRemove(agent, out var waiting))
+        {
+            _ = waiting.TrySetResult();
+        }
+
+        // Nothing is wrong and the node is not starting it: a start asked for here was undone by a stop asked through another
+        // project, so none is coming and the next work asks again. One its node has attached was asked for a turn, not a start.
+        if (problem is null && before is null && !starting && !attached)
+        {
+            _ = _pending.TryRemove(agent.Value, out _);
+
+            // Work that came as the stop was asked may have been told that start was coming, so it asks for its own. Taken, and not
+            // noted again by that, so a second stop with nothing new does not ask once more.
+            if (_attentionWanted.TryRemove(agent.Value, out var wanted) && (Clock.GetUtcNow() - wanted).Duration() < StopCrossing)
+            {
+                _ = await WakeIfOwingAsync(
+                    agent, CancellationToken.None, "work arrived as it was being stopped through another project", noted: false).ConfigureAwait(false);
+            }
+        }
+
+        if (problem is null && before is not null && !starting)
+        {
+            _ = _pending.TryRemove(agent.Value, out _);
+
+            // Not cancelled with the report: it is recorded, so one sent again would find nothing changed and wake nobody.
+            _ = await WakeIfOwingAsync(agent, CancellationToken.None, "its setup was put right, and work or mail is waiting for it")
+                .ConfigureAwait(false);
+        }
+
+        return true;
+    }
+
+    /// <summary>Why an agent's checkout gives its tools no name, or null when nothing is known to stop it (SPEC.md §11.6).</summary>
+    /// <param name="agent">The agent.</param>
+    /// <returns>The problem, never while a session of the agent is attached: that one took its name before the file changed.</returns>
+    public SetupProblem? Setup(AgentName agent) =>
+        _setups.TryGetValue(agent, out var held) && TurnsReported(agent) && SessionsFor(agent) == 0 ? held.Problem : null;
+
+    /// <summary>Forgets what a node read of an agent's checkout, once a person has purged the agent.</summary>
+    /// <param name="agent">The agent.</param>
+    public void ForgetSetup(AgentName agent)
+    {
+        _ = _setups.TryRemove(agent, out _);
+        _ = _setupLeft.TryRemove(agent, out _);
+    }
+
+    /// <summary>Whether an agent's node, joined now, has read its checkout and found it set up (SPEC.md §11.6).</summary>
+    /// <param name="agent">The agent.</param>
+    /// <returns>False while nothing has been read, which is not the same as nothing being wrong.</returns>
+    public bool SetupRight(AgentName agent) =>
+        _setups.TryGetValue(agent, out var held) && held.Problem is null && TurnsReported(agent);
+
+    /// <summary>A person's start: asks the agent's node, and waits a moment for it to say whether the checkout is set up.</summary>
+    /// <param name="agent">The agent.</param>
+    /// <param name="because">Why, for whoever reads the node's log.</param>
+    /// <param name="cancellationToken">Cancels the wait.</param>
+    /// <returns>Whether a node was asked, and why the agent was not started when its setup is wrong.</returns>
+    public async Task<(bool Asked, SetupProblem? Setup)> StartForPersonAsync(
+        AgentName agent, string because, CancellationToken cancellationToken)
+    {
+        // Listened for before the node is asked, so an answer that comes at once is not missed.
+        var heard = _setupHeard.GetOrAdd(agent, static _ => new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously));
+        var asked = Ask(agent, because, person: true);
+
+        // Only a start is read for: a turn goes to a process that is attached, which has its name.
+        if (asked is not WakeOutcome.Started)
+        {
+            return (asked is WakeOutcome.AlreadyRunning, null);
+        }
+
+        try
+        {
+            await heard.Task.WaitAsync(SetupPatience, Clock, cancellationToken).ConfigureAwait(false);
+        }
+        catch (TimeoutException)
+        {
+            return (true, null);
+        }
+
+        return (true, Setup(agent));
+    }
+
+    /// <summary>A person's restart: asks the agent's node, and waits a moment for it to say whether the checkout is set up.</summary>
+    /// <param name="agent">The agent.</param>
+    /// <param name="because">Why, for whoever reads the node's log.</param>
+    /// <param name="cancellationToken">Cancels the wait.</param>
+    /// <returns>What came of asking, and why the node left it running instead, when its setup is wrong.</returns>
+    public async Task<(StopOutcome Asked, SetupProblem? Setup)> RestartForPersonAsync(
+        AgentName agent, string because, CancellationToken cancellationToken)
+    {
+        var heard = _setupHeard.GetOrAdd(agent, static _ => new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously));
+        var asked = RequestStop(agent, restart: true, because);
+
+        if (asked is not StopOutcome.Sent)
+        {
+            return (asked, null);
+        }
+
+        try
+        {
+            await heard.Task.WaitAsync(SetupPatience, Clock, cancellationToken).ConfigureAwait(false);
+        }
+        catch (TimeoutException)
+        {
+            return (asked, null);
+        }
+
+        // As the node just said it, and not Setup(agent), which says nothing of an agent that is attached.
+        return (asked, _setups.TryGetValue(agent, out var held) ? held.Problem : null);
+    }
+
     /// <summary>When the turn running now for an agent began, or null when none is.</summary>
     /// <param name="agent">The agent.</param>
     /// <returns>The start.</returns>
     public DateTimeOffset? TurnRunningSince(AgentName agent) =>
         _turns.TryGetValue(agent, out var running) ? running.Started : null;
-
-    /// <summary>Retires an agent whose node found its workspace gone where that can be told (SPEC.md §14): on the home disk, beside a folder in use.</summary>
-    /// <param name="machine">The reporting node's machine.</param>
-    /// <param name="agent">The agent it was asked to start.</param>
-    /// <param name="cancellationToken">Cancels the write.</param>
-    /// <returns>Whether the agent was retired by this report.</returns>
-    /// <remarks>
-    /// <para>
-    /// <b>The node looks and the broker decides</b>: the broker never reads an agent's disk, which may be on a machine
-    /// it is not on, so the observation comes from the one process that can make it. The parent-folder check is the
-    /// node's too, so an unmounted drive retires nobody.
-    /// </para>
-    /// <para>
-    /// Only from the node joined for the agent's machine, and never for the person or Parley, whom no node starts — the
-    /// checks a launch report meets. A hostile client on the loopback port could claim a node and retire that machine's
-    /// agents; that is §16's concession, and a person reinstates them.
-    /// </para>
-    /// </remarks>
-    public async Task<bool> WorkspaceGoneAsync(string machine, AgentName agent, CancellationToken cancellationToken = default)
-    {
-        if (PersonSeat.Is(agent)
-            || Facilitation.Is(agent)
-            || !_nodes.ContainsKey(machine)
-            || !string.Equals(agent.Machine, machine, StringComparison.Ordinal))
-        {
-            return false;
-        }
-
-        return await UseConnectionAsync(
-            async (connection, _, ct) => await new AgentRepository(connection).RetireAsync(agent, ct).ConfigureAwait(false) > 0,
-            cancellationToken).ConfigureAwait(false);
-    }
 
     /// <summary>Records that a node is about to start an agent with a token in its environment (SPEC.md §11.7).</summary>
     /// <param name="machine">The reporting node's machine.</param>
@@ -1646,12 +2095,13 @@ public sealed class BrokerRuntime : IAsyncDisposable
     /// <param name="token">The token it chose for this launch.</param>
     /// <param name="sequence">The node's reading number when it launched, so the last process's readings, lower, change
     /// nothing once this lands; 0 when it gave none.</param>
+    /// <param name="freshStart">Whether the agent was not running and was started, rather than restarted or announced again.</param>
     /// <returns>Whether the report was accepted.</returns>
     /// <remarks>
     /// Only from the node joined for the agent's machine, and never for the person or Parley, whom no node starts — the
     /// same checks a turn report meets. A newer launch's token replaces an older one's, which is what a restart is.
     /// </remarks>
-    public bool LaunchReported(string machine, AgentName agent, string token, long sequence = 0)
+    public bool LaunchReported(string machine, AgentName agent, string token, long sequence = 0, bool freshStart = false)
     {
         if (PersonSeat.Is(agent)
             || Facilitation.Is(agent)
@@ -1671,19 +2121,36 @@ public sealed class BrokerRuntime : IAsyncDisposable
         // (ReleaseNodeAsync), and a node that rejoins and announces the process again puts it back. Recorded before the
         // old words are forgotten, so a describe landing in between is said under this launch, not the last.
         _launches[agent] = (token, reporter);
+        PlaceRuns(agent, reporter, sequence);
 
         if (fresh)
         {
             ForgetBackground(machine, agent, token, sequence);
+
+            // **A start lets go of what the last process's runner said; a restart keeps it until the new process says**
+            // (SPEC.md §11.6). Held as nothing known at this launch's reading, as background work is, so a late report of
+            // the last process, numbered lower, cannot bring the reason back to a process that has said nothing yet (review,
+            // lens 2 on 2a1648a0). Told by the node to every project it is in, so none holds it on past the person's start.
+            if (freshStart)
+            {
+                var unknown = new HeldProblem(machine, sequence, null);
+                _ = _problems.AddOrUpdate(
+                    agent,
+                    unknown,
+                    (_, was) => sequence > 0 && was.Sequence > sequence
+                        ? was
+                        : unknown with { Sequence = Math.Max(was.Sequence, sequence) });
+            }
         }
 
         // A freeze made while its node was away asked nobody, and the node's return announces the process again: it is asked
         // to stop now, as the freeze would have (SPEC.md §14). Otherwise it ran on, frozen and given no turns, read on every
         // surface as stopping once its turn ends (review, lens 1 run 3 on 6fde4ef3). Not when this connection already holds a stop
         // for this very process, and said plainly, because the freeze may have been made while the node was here.
-        if (_frozen.ContainsKey(agent.Value)
-            && _attached.TryGetValue(agent.Value, out var sessions)
-            && sessions.Any(session => session.StartedByParley)
+        // The freeze is looked at after its move, which is forgotten after the freeze is lifted: one ending now stops nothing.
+        if (_attached.TryGetValue(agent.Value, out var sessions)
+            && sessions.Any(FreezeStops)
+            && _frozen.ContainsKey(agent.Value)
             && !(_stopAsked.TryGetValue(agent.Value, out var asked)
                  && string.Equals(asked.Launch, token, StringComparison.Ordinal)
                  && _nodes.TryGetValue(machine, out var current)
@@ -2118,6 +2585,40 @@ public sealed class BrokerRuntime : IAsyncDisposable
             },
             cancellationToken).ConfigureAwait(false);
 
+    /// <summary>The name a checkout is registered as, for what a node read of its folder (SPEC.md §14).</summary>
+    /// <param name="identity">The repository's identifier.</param>
+    /// <param name="machine">The machine the node runs on.</param>
+    /// <param name="fallback">The name the node gave it, used when no name holds the identity.</param>
+    /// <param name="folder">The checkout's folder, or empty when the node did not say.</param>
+    /// <param name="anyCase">Whether two folders that differ only in the case of their letters are one on that machine.</param>
+    /// <param name="cancellationToken">Cancels the read.</param>
+    /// <returns>The name, or <see langword="null"/> when <paramref name="fallback"/> is another checkout's here: one that was renamed on its
+    /// machine keeps its old name in this store until it attaches, and another may have taken that name there since.</returns>
+    /// <remarks>
+    /// Unlike <see cref="NameOfAsync"/>, a name whose row holds no identity is taken whatever its folder: that checkout may be the one that
+    /// moved, which is what the report is for. One with another identity in the very same folder was enrolled afresh there.
+    /// </remarks>
+    internal async Task<AgentName?> NameOfCheckoutAsync(
+        AgentIdentity identity, string machine, AgentName fallback, string folder, bool anyCase, CancellationToken cancellationToken) =>
+        await UseConnectionAsync<AgentName?>(
+            async (connection, _, ct) =>
+            {
+                var agents = new AgentRepository(connection);
+
+                if (await agents.HolderOfIdentityAsync(identity, machine, ct).ConfigureAwait(false) is { } holder)
+                {
+                    return holder.Name;
+                }
+
+                return folder is { Length: > 0 }
+                    && await agents.HoldsAnIdentityAsync(fallback, ct).ConfigureAwait(false)
+                    && await agents.WorkspaceOfAsync(fallback, ct).ConfigureAwait(false) is { Length: > 0 } held
+                    && !WorkspacePath.SameRepository(folder, held, anyCase)
+                        ? null
+                        : fallback;
+            },
+            cancellationToken).ConfigureAwait(false);
+
     /// <summary>Whether a token is the one an agent's node reported for its latest launch (SPEC.md §11.7).</summary>
     /// <param name="agent">The agent.</param>
     /// <param name="token">The token an attachment presented, or <see langword="null"/>.</param>
@@ -2175,6 +2676,24 @@ public sealed class BrokerRuntime : IAsyncDisposable
     /// <summary>Whether an attachment presented a launch token that no node now holds (SPEC.md §11.1, §11.7).</summary>
     private static bool Left(AttachedAgent session) =>
         !session.StartedByParley && session.LaunchToken is { Length: > 0 };
+
+    /// <summary>Lets go of every wake asked for an agent so far, which a stop undoes (SPEC.md §11.1).</summary>
+    /// <param name="agent">The agent, whose node holds its process.</param>
+    private void ForgetWakes(AgentName agent)
+    {
+        lock (_claimAndNote)
+        {
+            _ = _turnAsked.TryRemove(agent.Value, out _);
+            _ = _startWanted.TryRemove(agent.Value, out _);
+            _ = _pending.TryRemove(agent.Value, out _);
+            _ = _attentionWanted.TryRemove(agent.Value, out _);
+
+            // A wake passed over while the process read as left running, before its node took it back, is a turn asked before
+            // the stop too (review, lens 1 run A on 5de89187). Only a process a node holds gets here, so a note still owed to an
+            // agent running only as a left process is not dropped by this.
+            _ = _leftPassedOver.TryRemove(agent.Value, out _);
+        }
+    }
 
     /// <summary>Asks the node on an agent's machine to end a process a node that is gone left running (SPEC.md §11.1).</summary>
     /// <param name="agent">The agent.</param>
@@ -2245,8 +2764,8 @@ public sealed class BrokerRuntime : IAsyncDisposable
         && (_attached.TryGetValue(agent.Value, out var sessions) && !sessions.IsEmpty
             // Running: only as a process the node started, by its token (§11.7) — one opened outside is unknown.
             ? sessions.Any(session => session.StartedByParley)
-            // Not running: what the node last said about a process it could start again.
-            : node.Startable.Contains(agent.Role));
+            // Not running: what the node last said about a process it could start again, under this name or a newer one.
+            : node.Can(agent, IdentityOf(agent)));
 
     /// <summary>Checks a turn report and counts the agent's waiting work, or says no.</summary>
     /// <param name="machine">The reporting machine.</param>
@@ -2285,6 +2804,18 @@ public sealed class BrokerRuntime : IAsyncDisposable
     /// <param name="WaitingBefore">What the agent had waiting when it began.</param>
     private sealed record RunningTurn(DateTimeOffset Started, string Machine, long WaitingBefore);
 
+    /// <summary>What a node said about whether an agent's runner can take turns.</summary>
+    /// <param name="Machine">The node that said so, whose leaving ends the claim.</param>
+    /// <param name="Sequence">When the node read it; a later reading from the same node is higher.</param>
+    /// <param name="Problem">Why it cannot, or null when it answered.</param>
+    private sealed record HeldProblem(string Machine, long Sequence, RunnerProblem? Problem);
+
+    /// <summary>What a node read of an agent's checkout.</summary>
+    /// <param name="Node">The connection that said so, whose leaving ends the claim, and not one's that joined meanwhile.</param>
+    /// <param name="Sequence">When the node read it; a later reading from the same node is higher.</param>
+    /// <param name="Problem">Why its tools would have no name, or null when they would.</param>
+    private sealed record HeldSetup(JoinedNode Node, long Sequence, SetupProblem? Problem);
+
     /// <summary>Releases a node when its stream has ended.</summary>
     /// <param name="joined">The join.</param>
     /// <param name="cancellationToken">Cancels the write.</param>
@@ -2296,6 +2827,12 @@ public sealed class BrokerRuntime : IAsyncDisposable
         // Its tokens go before it leaves the list as well as after, so nobody who sees the machine without it still reads a
         // process it started as one it supervises; the pass after catches a launch it reported in between.
         ForgetLaunchesOf(joined);
+
+        // Before it leaves the list: a node that joins the moment the machine is free looks here for whom to start.
+        foreach (var setup in _setups.Where(entry => ReferenceEquals(entry.Value.Node, joined) && entry.Value.Problem is not null))
+        {
+            _setupLeft[setup.Key] = true;
+        }
 
         _ = _nodes.TryRemove(new KeyValuePair<string, JoinedNode>(joined.Machine, joined));
 
@@ -2310,6 +2847,18 @@ public sealed class BrokerRuntime : IAsyncDisposable
         {
             _ = _background.TryRemove(work);
         }
+
+        foreach (var problem in _problems.Where(entry => entry.Value.Machine == joined.Machine).ToList())
+        {
+            _ = _problems.TryRemove(problem);
+        }
+
+        foreach (var setup in _setups.Where(entry => ReferenceEquals(entry.Value.Node, joined)).ToList())
+        {
+            _ = _setups.TryRemove(setup);
+        }
+
+        ForgetPlacesOf(joined);
 
         ForgetLaunchesOf(joined);
 
@@ -2419,7 +2968,7 @@ public sealed class BrokerRuntime : IAsyncDisposable
     /// <param name="frozen">Whether it is frozen now.</param>
     /// <remarks>
     /// Either way a lapse still owed is settled: a new freeze puts the debt off again, to be paid by its own unfreeze or lapse,
-    /// and an unfreeze pays it, so the join that was to pay it does not ask a second time.
+    /// and a purge leaves nobody to pay. An unfreeze of a lapse never comes here: no freeze is in force, and the join pays.
     /// </remarks>
     internal void MarkFrozen(AgentName agent, bool frozen)
     {
@@ -2456,16 +3005,39 @@ public sealed class BrokerRuntime : IAsyncDisposable
     /// </remarks>
     public StopOutcome RequestStop(AgentName agent, bool restart, string because, bool freeze = false)
     {
-        if (PersonSeat.Is(agent)
-            || Facilitation.Is(agent)
-            || !_attached.TryGetValue(agent.Value, out var sessions)
-            || sessions.IsEmpty)
+        if (PersonSeat.Is(agent) || Facilitation.Is(agent))
         {
             return StopOutcome.NotRunning;
         }
 
+        // Only an agent its node holds for its runner is retried by the node, so only such an agent can be between two processes.
+        var retried = !restart && _problems.TryGetValue(agent, out var held) && held.Problem is not null;
+
+        // Or one launched with no session attached: started without Parley's tools, refused, or not attached yet.
+        var launched = !restart && _launches.ContainsKey(agent);
+
+        if (!_attached.TryGetValue(agent.Value, out var sessions) || sessions.IsEmpty)
+        {
+            // Nothing runs it, so nothing is left to try: the reason goes now.
+            if (!restart)
+            {
+                ForgetProblem(agent);
+            }
+
+            // Between the two processes of its node's own retry nothing is attached, and the node would start the second
+            // after the person said stop. Told anyway, the node's retry gives way to it (security pass on 3b742d64). Answered
+            // not running, unless a turn is under way: what was running has gone, and the node says in its log what it did.
+            //
+            // So is a process launched with no session attached: its node holds it still, and may be waiting for its turn to
+            // end to replace it (§11.1), after the person said stop or froze it.
+            return TellWhatIsNotAttached() && launched && TurnRunningSince(agent) is not null ? StopOutcome.Sent : StopOutcome.NotRunning;
+        }
+
         if (sessions.All(session => !session.StartedByParley))
         {
+            // Its node may hold a process of its own beside the one somebody opened, with no session attached.
+            _ = TellWhatIsNotAttached();
+
             return StopOutcome.OpenOutside;
         }
 
@@ -2474,30 +3046,51 @@ public sealed class BrokerRuntime : IAsyncDisposable
         // its turn after the node has the stop writes its note after this clearing, so that note is still there when the
         // process goes; cleared afterwards, the note of a turn the stop was about to take went with the rest, and the message
         // sat unread while its sender was told the agent was running.
+        JoinedNode? node;
+
         lock (_claimAndNote)
         {
-            _ = _turnAsked.TryRemove(agent.Value, out _);
-            _ = _startWanted.TryRemove(agent.Value, out _);
-            _ = _pending.TryRemove(agent.Value, out _);
+            ForgetWakes(agent);
 
-            // A wake passed over while the process read as left running, before its node took it back, is a turn asked before
-            // the stop too (review, lens 1 run A on 5de89187). Only a session a node holds gets here, so a note still owed to an
-            // agent running only as a left process is not dropped by this.
-            _ = _leftPassedOver.TryRemove(agent.Value, out _);
-        }
-
-        if (!_nodes.TryGetValue(agent.Machine, out var node)
-            || !node.RequestStop(agent, IdentityOf(agent), restart, because, freeze))
-        {
-            return StopOutcome.NoNode;
+            if (!_nodes.TryGetValue(agent.Machine, out node)
+                || !node.RequestStop(agent, IdentityOf(agent), restart, because, freeze))
+            {
+                return StopOutcome.NoNode;
+            }
         }
 
         if (!restart)
         {
-            _stopAsked[agent.Value] = (_launches.TryGetValue(agent, out var launch) ? launch.Token : null, node);
+            var stopped = _launches.TryGetValue(agent, out var launch) ? launch.Token : null;
+            _stopAsked[agent.Value] = (stopped, node);
+
+            if (stopped is not null)
+            {
+                _forgetWhenGone[agent.Value] = stopped;
+            }
+        }
+        else
+        {
+            // The node does the latest ending asked, so a stop waiting for the turn is now a restart.
+            _ = _forgetWhenGone.TryRemove(agent.Value, out _);
         }
 
         return StopOutcome.Sent;
+
+        bool TellWhatIsNotAttached()
+        {
+            if (!(retried || launched) || !_nodes.TryGetValue(agent.Machine, out var holder) || !holder.ReportsTurns)
+            {
+                return false;
+            }
+
+            lock (_claimAndNote)
+            {
+                ForgetWakes(agent);
+
+                return holder.RequestStop(agent, IdentityOf(agent), restart: false, because, freeze);
+            }
+        }
     }
 
     /// <summary>
@@ -2519,7 +3112,9 @@ public sealed class BrokerRuntime : IAsyncDisposable
     /// <see cref="WakeOutcome"/>.
     /// </para>
     /// </remarks>
-    public WakeOutcome RequestAttentionForMail(AgentName agent, string because)
+    public WakeOutcome RequestAttentionForMail(AgentName agent, string because) => RequestAttention(agent, because, noted: true);
+
+    private WakeOutcome RequestAttention(AgentName agent, string because, bool noted)
     {
         // Mail for the facilitator is an agent answering it or asking it something back, and the facilitation sweep is
         // what reads it (FacilitateAsync). No node runs the facilitator, so asking one would come back unreachable and
@@ -2544,6 +3139,11 @@ public sealed class BrokerRuntime : IAsyncDisposable
         // The claim is the atomic step, so exactly one caller proceeds.
         var claimed = Clock.GetUtcNow();
 
+        if (noted)
+        {
+            _attentionWanted[agent.Value] = claimed;
+        }
+
         if (!TryClaimAttention(agent, claimed))
         {
             return WakeOutcome.AlreadyComing;
@@ -2553,7 +3153,7 @@ public sealed class BrokerRuntime : IAsyncDisposable
 
         // Open outside Parley is among them: nobody was asked, so a claim left behind told every wake for the next two minutes
         // that a turn was coming when none was, the unfreeze's own wake included.
-        if (outcome is WakeOutcome.Unreachable or WakeOutcome.Frozen or WakeOutcome.OpenOutside or WakeOutcome.LeftRunning)
+        if (outcome is WakeOutcome.Unreachable or WakeOutcome.Frozen or WakeOutcome.BeingMoved or WakeOutcome.OpenOutside or WakeOutcome.LeftRunning)
         {
             // Nothing is coming after all, so the claim is given back rather than left to expire.
             // Holding it would suppress every wake for the next two minutes on the strength
@@ -2761,7 +3361,7 @@ public sealed class BrokerRuntime : IAsyncDisposable
         // marked as coming.
         if (_frozen.ContainsKey(agent.Value))
         {
-            return WakeOutcome.Frozen;
+            return Held(agent);
         }
 
         if (!_nodes.TryGetValue(agent.Machine, out var node))
@@ -2785,21 +3385,28 @@ public sealed class BrokerRuntime : IAsyncDisposable
             return sessions.All(Left) ? WakeOutcome.LeftRunning : WakeOutcome.OpenOutside;
         }
 
-        if (!(running ? node.RequestTurn(agent, IdentityOf(agent), because) : node.RequestStart(agent, IdentityOf(agent), because)))
-        {
-            // The node holds this machine but does not name the role among what it can launch, so
-            // nothing here will run it. Not marked pending: nothing is coming, and marking would
-            // suppress the next wake on the strength of a turn that was never asked for.
-            return WakeOutcome.Unreachable;
-        }
-
         DateTimeOffset claimed;
 
         // A turn asked of a process is one the process may not live to take: noted with the claim it left, and asked for
-        // again as a start once the process has gone (ReleaseAsync). The claim and the notes are written as one step, so the
-        // note always holds the claim that is in the table.
+        // again as a start once the process has gone (ReleaseAsync). The asking, the claim and the notes are one step, so the
+        // note always holds the claim that is in the table, and a stop that reaches the node after the asking lets both go.
         lock (_claimAndNote)
         {
+            // Frozen since the look above: the freeze's own stop may be with the node already, which would make a start asked
+            // after it.
+            if (_frozen.ContainsKey(agent.Value))
+            {
+                return Held(agent);
+            }
+
+            if (!(running ? node.RequestTurn(agent, IdentityOf(agent), because) : node.RequestStart(agent, IdentityOf(agent), because)))
+            {
+                // The node holds this machine but does not name the role among what it can launch, so
+                // nothing here will run it. Not marked pending: nothing is coming, and marking would
+                // suppress the next wake on the strength of a turn that was never asked for.
+                return WakeOutcome.Unreachable;
+            }
+
             claimed = Clock.GetUtcNow();
             _pending[agent.Value] = claimed;
 
@@ -2826,12 +3433,20 @@ public sealed class BrokerRuntime : IAsyncDisposable
                 .Remove(new KeyValuePair<string, DateTimeOffset>(agent.Value, claimed));
             _ = _startWanted.TryRemove(agent.Value, out _);
 
-            if (!node.RequestStart(agent, IdentityOf(agent), because))
+            lock (_claimAndNote)
             {
-                return WakeOutcome.Unreachable;
-            }
+                if (_frozen.ContainsKey(agent.Value))
+                {
+                    return Held(agent);
+                }
 
-            _pending[agent.Value] = Clock.GetUtcNow();
+                if (!node.RequestStart(agent, IdentityOf(agent), because))
+                {
+                    return WakeOutcome.Unreachable;
+                }
+
+                _pending[agent.Value] = Clock.GetUtcNow();
+            }
 
             return WakeOutcome.Started;
         }
@@ -3266,6 +3881,18 @@ public sealed class BrokerRuntime : IAsyncDisposable
             }
 
             return;
+        }
+
+        // **A process a person stopped takes its runner's reason with it**, once it has gone and not before: while it is still
+        // going its row reads running, and a reason gone then would read as Claude working again (review, lens 1 on
+        // d0672fcb). A restart keeps it until the new process says (SPEC.md §11.6).
+        // Not when a launch has been reported since: the reason held now is the new process's, or nothing known at its start.
+        if (attached.LaunchToken is { } gone
+            && _forgetWhenGone.TryRemove(new KeyValuePair<string, string>(attached.Name.Value, gone))
+            && _launches.TryGetValue(attached.Name, out var current)
+            && string.Equals(current.Token, gone, StringComparison.Ordinal))
+        {
+            ForgetProblem(attached.Name);
         }
 
         // The process has gone. Each note is taken whatever the others say, so none is left behind for a later process.

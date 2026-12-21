@@ -715,7 +715,7 @@ internal sealed partial class Shell : Window
     private bool _closed;
     private ViewPlace _place = ViewPlace.Top;
 
-    /// <summary>How the conversations list is ordered, and whether archived ones are in it.</summary>
+    /// <summary>How the conversations list is ordered, and which kinds are in it.</summary>
     /// <remarks>
     /// View state, remembered for the session and never sent to the broker. It is a preference
     /// about looking rather than a fact about the deployment, so two people reading the same
@@ -723,7 +723,9 @@ internal sealed partial class Shell : Window
     /// </remarks>
     private SortBy _sort = SortBy.Activity;
     private bool _showArchived;
-    private int _archivedOmitted;
+    private bool _showAgentOnly;
+    private ConversationsOmitted _omitted = ConversationsOmitted.None;
+
     private readonly Lock _chain = new();
 
     /// <summary>Guards the view tree, which two threads can reach.</summary>
@@ -1589,7 +1591,7 @@ internal sealed partial class Shell : Window
     internal Task BackAsync()
     {
         // **A filter is cleared before anything is left**: Esc on a list showing only one
-        // agent's conversations shows them all again, which is what the note under the list promises. Going back a view
+        // agent's conversations shows every agent's again, which is what the note under the list promises. Going back a view
         // with the filter still set would bring somebody back to a list quietly missing most of its rows.
         if (ConversationsOf is not null)
         {
@@ -1642,15 +1644,15 @@ internal sealed partial class Shell : Window
     /// <summary>The answer that leaves, and throws the line away.</summary>
     internal const string Discard = "Leave and discard the line";
 
-    /// <summary>The agent the conversations list is filtered to, or null when it shows every conversation.</summary>
+    /// <summary>The agent the conversations list is filtered to, or null when no agent is picked.</summary>
     internal AgentName? ConversationsOf { get; private set; }
 
     /// <summary>Shows only the conversations one agent is part of, in the project on screen.</summary>
     /// <param name="agent">The agent.</param>
     /// <returns>When the list has been redrawn.</returns>
     /// <remarks>
-    /// A filter on what the list already reads rather than a new broker call: a conversation's participants come with
-    /// the page, so asking again for a narrower page would be a second answer to one question.
+    /// The broker is asked for that agent's conversations. Narrowing the page already read would miss the ones on later
+    /// pages, and would count what is left out of the whole project beside one agent's list.
     /// </remarks>
     private Task ShowConversationsOf(AgentName agent)
     {
@@ -2626,7 +2628,9 @@ internal sealed partial class Shell : Window
                 .Where(action => action.Key is 'n')
                 .Select(action => (action.Label, action.Run)));
 
-            if (Agents.SelectedStanding is { Running: false, Retired: false, StartableHere: true })
+            // Nothing starts one being moved: its steps, below, are what is offered instead.
+            if (Agents.SelectedStanding is { Running: false, Retired: false, StartableHere: true, Standing: not Standing.Moving }
+                && Agents.SelectedMove is null)
             {
                 entries.Add((StartThisTitle + name.Value, StartSelected));
             }
@@ -2643,30 +2647,55 @@ internal sealed partial class Shell : Window
             {
                 var frozen = Standing.IsFrozen(freezable.Standing);
 
-                entries.Add(((frozen ? UnfreezeThisTitle : FreezeThisTitle) + name.Value, () => FreezeSelected(freeze: !frozen)));
-
-                // The second way to freeze: one a logon does not lift, so the person has to unfreeze it themselves.
-                if (!frozen)
+                // A move's stop is ended by the move, never by an unfreeze that would start the agent in a folder being moved.
+                if (Agents.SelectedMove is { } moving)
                 {
-                    entries.Add((FreezeThisTitle + name.Value + KeepFrozenSuffix, () => FreezeSelected(freeze: true, keepFrozen: true)));
+                    entries.Add((MoveView.Heading, () => ShowMove(moving)));
+                }
+                else if (freezable.Standing != Standing.Moving)
+                {
+                    entries.Add(((frozen ? UnfreezeThisTitle : FreezeThisTitle) + name.Value, () => FreezeSelected(freeze: !frozen)));
+
+                    // The second way to freeze: one a logon does not lift, so the person has to unfreeze it themselves.
+                    if (!frozen)
+                    {
+                        entries.Add((FreezeThisTitle + name.Value + KeepFrozenSuffix, () => FreezeSelected(freeze: true, keepFrozen: true)));
+                    }
+
+                    if (SelectedRecord is { } record && Moves.CannotStart(record) is null)
+                    {
+                        entries.Add((Moves.Act, MoveSelected));
+                    }
                 }
             }
 
             // One a node that is gone left running can be ended, not stopped: nothing holds it to wait for its turn.
             // Frozen or not: a freeze does not make a left process anybody's to stop (review, lens 3 run B on d99806d9).
             if (Agents.SelectedStanding is { Running: true } left
-                && left.Standing is Standing.Left or Standing.FrozenLeft)
+                && (left.Standing is Standing.Left or Standing.FrozenLeft
+
+                    // Being moved is said before either, and its steps send the person here for this.
+                    || (Agents.SelectedMove is not null && SelectedRecord is { Presence: AgentPresence.Running, Unsupervised: true })))
             {
                 entries.Add((KillThisTitle + name.Value, KillSelected));
             }
 
             // Only a process Parley started: one open outside Parley is whoever opened it's, and no node holds it. A frozen
-            // one is neither restarted (the broker refuses it) nor stopped (the freeze already stops it at its turn's end).
+            // one is neither restarted (the broker refuses it) nor stopped (the freeze already stops it at its turn's end). Nor is
+            // one being moved, in a project the move has not reached either: its broker would start it again in the folder.
             else if (Agents.SelectedStanding is { Running: true } running
+                && Agents.SelectedMove is null
                 && running.Standing is not (Standing.Outside or Standing.FrozenOutside)
                 && !Standing.IsFrozen(running.Standing))
             {
                 entries.Add((RestartThisTitle + name.Value, () => StopSelected(restart: true)));
+                entries.Add((StopThisTitle + name.Value, () => StopSelected(restart: false)));
+            }
+
+            // Its node holds it in a turn with no session attached, and may start it again after (SPEC.md §10.2).
+            else if (Agents.SelectedStanding is { FinishingUnattached: true, Retired: false } finishing
+                && !Standing.IsFrozen(finishing.Standing))
+            {
                 entries.Add((StopThisTitle + name.Value, () => StopSelected(restart: false)));
             }
         }
@@ -2706,10 +2735,7 @@ internal sealed partial class Shell : Window
         Queue(async token =>
         {
             Said = await Adding.StartAsync(
-                async (asked, agent, t) => await BrokerDirectory.ReadAsync(async () =>
-                    await new BrokerClient(_directory.ClientFor(asked))
-                        .StartAsync(agent, "a person started it from the room", t).ConfigureAwait(false))
-                    .ConfigureAwait(false),
+                (asked, agent, t) => StartAnswerAsync(asked, agent, "a person started it from the room", t),
                 RegisteredIn,
                 role,
                 project,
@@ -2746,18 +2772,35 @@ internal sealed partial class Shell : Window
 
         Queue(async token =>
         {
-            var started = await BrokerDirectory.ReadAsync(async () =>
-                await new BrokerClient(_directory.ClientFor(project))
-                    .StartAsync(agent, "a person started it from its row", token).ConfigureAwait(false))
-                .ConfigureAwait(false);
+            var started = await StartAnswerAsync(project, agent, "a person started it from its row", token).ConfigureAwait(false);
 
-            Said = started.Problem ?? $"Asked {agent.Value}'s machine to start it.";
+            Said = Starting.Read(agent, started).Problem ?? $"Asked {agent.Value}'s machine to start it.";
 
             await SelectAsync(project, token).ConfigureAwait(false);
         });
 
         return Settled;
     }
+
+    /// <summary>Asks a project's broker to start an agent, for a place that needs only whether it was asked.</summary>
+    /// <param name="project">The project asked.</param>
+    /// <param name="agent">The agent, by its name there.</param>
+    /// <param name="because">Who asked, for the record.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>Whether its node was asked. A start its checkout stopped (feature 065) is a problem, as a broker that did not
+    /// answer is: nothing started, and the words say why.</returns>
+    private async Task<ProjectRead<bool>> AskToStartAsync(
+        ProjectSettings project, AgentName agent, string because, CancellationToken cancellationToken)
+    {
+        var answer = await StartAnswerAsync(project, agent, because, cancellationToken).ConfigureAwait(false);
+
+        return Starting.Read(agent, answer);
+    }
+
+    private Task<ProjectRead<StartAnswer>> StartAnswerAsync(
+        ProjectSettings project, AgentName agent, string because, CancellationToken cancellationToken) =>
+        BrokerDirectory.ReadAsync(() =>
+            new BrokerClient(_directory.ClientFor(project)).StartAsync(agent, because, cancellationToken));
 
     /// <summary>Asks this agent's node to stop it, or restart it, from its row, once the person has read what it costs.</summary>
     /// <param name="restart">Whether to start it again.</param>
@@ -2799,10 +2842,13 @@ internal sealed partial class Shell : Window
                 var asked = await BrokerDirectory.ReadAsync(async () =>
                     restart
                         ? await client.RestartAsync(agent, "a person restarted it from its row", token).ConfigureAwait(false)
-                        : await client.StopAsync(agent, "a person stopped it from its row", token).ConfigureAwait(false))
+                        : new StartAnswer(await client.StopAsync(agent, "a person stopped it from its row", token).ConfigureAwait(false)))
                     .ConfigureAwait(false);
 
-                Said = asked.Problem ?? StoppingWords.Outcome(agent.Value, restart, asked.Value);
+                Said = asked.Problem
+                    ?? (asked.Value?.Setup is { } setup
+                        ? SetupHolds.NotRestarted(agent, setup)
+                        : StoppingWords.Outcome(agent.Value, restart, asked.Value?.Asked ?? false));
 
                 await SelectAsync(project, token).ConfigureAwait(false);
             });
@@ -3463,6 +3509,12 @@ internal sealed partial class Shell : Window
     /// <summary>What hiding them again is called.</summary>
     internal const string HideArchivedTitle = "Hide archived conversations";
 
+    /// <summary>What revealing the ones between agents only is called.</summary>
+    internal const string ShowAgentOnlyTitle = "Show agent-to-agent conversations";
+
+    /// <summary>What hiding those again is called.</summary>
+    internal const string HideAgentOnlyTitle = "Hide agent-to-agent conversations";
+
     /// <summary>What is said while the broker rewrites its store (SPEC.md §9.1).</summary>
     internal const string TidyingSaid =
         "Parley is rewriting its store to clear removed text. Anything sent waits and goes through when it finishes.";
@@ -3645,10 +3697,7 @@ internal sealed partial class Shell : Window
                 // **The project is a parameter rather than the one on screen**, because the start
                 // does not always go to it: a repository another project already starts unattended
                 // is started through that one, which is the only node that names it.
-                async (asked, agent, token) => await BrokerDirectory.ReadAsync(async () =>
-                    await new BrokerClient(_directory.ClientFor(asked))
-                        .StartAsync(agent, "it was just added", token).ConfigureAwait(false))
-                    .ConfigureAwait(false),
+                (asked, agent, token) => StartAnswerAsync(asked, agent, "it was just added", token),
                 RegisteredIn,
                 Queue,
                 async said =>
@@ -4035,7 +4084,9 @@ internal sealed partial class Shell : Window
     /// <remarks>
     /// On the mail watch's interval rather than a timer of its own: a seat is held whenever a project is open. Drawn only
     /// when what the list says has changed, and never over a list from a failed read, so a broker restarting does not
-    /// empty the pane. Checks the project is still in view after the read, as anything drawing from a read does.
+    /// empty the pane. What is said of every project is drawn all the same: a folder is called safe to move nowhere while a
+    /// project can't be read (SPEC.md §14), the one in view above all (review, lens 1 run 12 on 82d80ecc). Checks the project
+    /// is still in view after the read, as anything drawing from a read does.
     /// </remarks>
     private async Task AgentsOnceAsync(CancellationToken cancellationToken)
     {
@@ -4052,15 +4103,30 @@ internal sealed partial class Shell : Window
 
             if (registry.Value is not { } own)
             {
+                var others = await RunnerReading.ReadAsync(_directory, cancellationToken, project.Name).ConfigureAwait(false);
+
+                if (Current?.Name == project.Name && ShowHolds(others))
+                {
+                    Agents.Redraw(Catalogue());
+                }
+
                 return;
             }
 
-            var agents = await TurnsElsewhere.AddAsync(_directory, project, own, cancellationToken).ConfigureAwait(false);
+            // Both read the other projects, each with a glance of patience, so they run together: one down costs one glance.
+            var adding = TurnsElsewhere.AddAsync(_directory, project, own, cancellationToken);
+            var reading = RunnerReading.ReadAsync(_directory, cancellationToken, project.Name);
+            await Task.WhenAll(adding, reading).ConfigureAwait(false);
+            var agents = await adding.ConfigureAwait(false);
+            var holds = await reading.ConfigureAwait(false);
 
             if (Current?.Name != project.Name)
             {
                 return;
             }
+
+            // Claude working again takes its line away here too, as the web console's banners go on their next read.
+            var linesChanged = ShowHolds(holds);
 
             // The words a row draws and the tasks Alt+B lists: an agent naming its task, or one task giving way to another at
             // the same count, changes no activity's words but changes the row (lens 1 run 3 on #115).
@@ -4069,7 +4135,7 @@ internal sealed partial class Shell : Window
                 agents.Select(agent => agent.Name.Value + " " + Activities.Now(agent, DateTimeOffset.UtcNow).Words
                     + " " + string.Join('\u001f', agent.Turns?.Named.Select(task => task.ToString()) ?? [])));
 
-            if (!string.Equals(says, _agentsSaid, StringComparison.Ordinal))
+            if (linesChanged || !string.Equals(says, _agentsSaid, StringComparison.Ordinal))
             {
                 _agentsSaid = says;
                 Agents.Show(agents, Catalogue(), null, project.Name.Value);
@@ -4079,6 +4145,28 @@ internal sealed partial class Shell : Window
         {
             Volatile.Write(ref _agentsQueued, 0);
         }
+    }
+
+    /// <summary>Sets the lines above the agents from a read of every project.</summary>
+    /// <param name="read">The read.</param>
+    /// <returns>Whether what the lines say changed.</returns>
+    /// <remarks>A sign-in is the machine's, so the lines are the same in every project's view, as the web console's banners
+    /// are on every page (FR-005; lens 1 on fedfa432). A line a read could only have missed, its project not read, is kept.
+    /// </remarks>
+    private bool ShowHolds(RunnerRead read)
+    {
+        var next = RunnerReading.Kept(read, Agents.Holds);
+        var changed = !string.Equals(Said(Agents.Holds), Said(next), StringComparison.Ordinal);
+
+        Agents.Holds = next;
+
+        return ShowMoves(read) || changed;
+
+        // What the lines and Alt+l say, since each read builds new lines.
+        static string Said(IReadOnlyList<WorkHold> lines) => string.Join(
+            '\n',
+            lines.Select(hold => hold.Title + " " + hold.Body(TimeZoneInfo.Local) + " " + hold.Why + " " + hold.Quoted
+                + " " + string.Join(',', hold.Agents.Select(agent => agent.Name + ":" + agent.Owes.ToString(System.Globalization.CultureInfo.InvariantCulture)))));
     }
 
     /// <summary>Asks once what is waiting for the seat.</summary>
@@ -4180,8 +4268,8 @@ internal sealed partial class Shell : Window
     /// need one keystroke per agent.
     /// </para>
     /// <para>
-    /// Retired agents are left out, as they are from a broadcast: a person retired them, or their node found their
-    /// workspace gone, and starting them would be this screen undoing that quietly.
+    /// Retired agents are left out, as they are from a broadcast: a person retired them, and starting them would be this
+    /// screen undoing that quietly.
     /// </para>
     /// </remarks>
     internal IReadOnlyList<AgentName> NeverRegistered() =>
@@ -4192,6 +4280,183 @@ internal sealed partial class Shell : Window
             .Select(row => Resolve(row.Name, out var peer) ? (AgentName?)peer : null)
             .OfType<AgentName>(),
     ];
+
+    /// <summary>The key for Start everything that is held up (feature 049): <c>h</c>, as in held.</summary>
+    internal const char HeldKey = 'h';
+
+    /// <summary>What Start everything that is held up is called.</summary>
+    internal const string StartHeldTitle = "Start everything that is held up";
+
+    /// <summary>The dialog of what to do when Claude cannot take turns, while it is open.</summary>
+    internal RunnerHelpView? RunnerHelpShown { get; private set; }
+
+    /// <summary>The dialog's session, while it is open.</summary>
+    internal SessionToken? RunnerHelpSession { get; private set; }
+
+    /// <summary>The moves the key opens the steps of: the selected agent's, then those that need the person.</summary>
+    private IReadOnlyList<RepositoryMove> MovesToOpen() =>
+        [.. new[] { Agents.SelectedMove }.OfType<RepositoryMove>().Concat(Agents.Moves.Where(Moves.NeedsThePerson)).Distinct()];
+
+    /// <summary>Opens what to do about what the lines above the agents say: the one thing there is, or a choice between them.</summary>
+    /// <returns>A completed task.</returns>
+    /// <remarks>Every such line names this one key, so with several the person says which: opening one of them would make the
+    /// other lines untrue.</remarks>
+    private Task OpenWhatToDo()
+    {
+        var holds = Agents.Holds;
+        var moves = MovesToOpen();
+
+        // Two repositories whose agents have one name are told apart by their folders: the choice is found again by its words.
+        var open = moves
+            .Select(move => (
+                Label: $"{Moves.Title(move)} on {move.Machine}" + (moves.Count(other => other.Name == move.Name) > 1 ? $", from {move.From}" : string.Empty),
+                Run: (Func<Task>)(() => ShowMove(move))))
+            .ToList();
+
+        if (holds.Count > 0)
+        {
+            open.Add((holds.Count == 1 ? holds[0].DialogTitle : RunnerHelpView.Several, () => ShowWhatToDo(holds)));
+        }
+
+        if (open.Count == 1)
+        {
+            return open[0].Run();
+        }
+
+        if (App is { } app && open.Count > 0)
+        {
+            var labels = open.Select(one => Safe.Text(one.Label)).ToList();
+            var menu = Prompting.Choose(RunnerHelpView.Heading, "Which of these do you want to see?", labels);
+            var token = Prompting.Open(app, menu);
+
+            menu.Done += (_, chosen) =>
+            {
+                Prompting.Close(app, token);
+
+                if (chosen is not null && labels.IndexOf(chosen) is >= 0 and var at)
+                {
+                    _ = open[at].Run();
+                }
+            };
+        }
+
+        return Task.CompletedTask;
+    }
+
+    /// <summary>The key for what to do, in a conversation, where <c>l</c> goes to a linked one: <c>y</c>, as in why.</summary>
+    /// <remarks>Not <c>h</c>, which starts everything held up on the agents pane: a key that only reads there must not act here.</remarks>
+    internal const char WhatToDoKey = 'y';
+
+    /// <summary>What holds the agents the open conversation says are not set up (feature 065).</summary>
+    internal IReadOnlyList<WorkHold> HeldHere { get; private set; } = [];
+
+    private Task ShowWhatToDo(IReadOnlyList<WorkHold> holds)
+    {
+        if (App is { } app && holds.Count > 0)
+        {
+            (RunnerHelpShown, RunnerHelpSession) = RunnerHelpView.Open(
+                app, holds, command => Said = Copier(app, command) ? "The command was copied." : NotCopied);
+        }
+
+        return Task.CompletedTask;
+    }
+
+    /// <summary>Says under the open conversation which agents cannot answer the person because they are not set up.</summary>
+    /// <param name="project">The project.</param>
+    /// <param name="export">The conversation.</param>
+    /// <param name="waiting">Who waits on whom.</param>
+    /// <param name="me">The person's seat.</param>
+    /// <param name="registry">The project's agents, or null when they could not be read.</param>
+    /// <param name="cancellationToken">Stops the reads.</param>
+    /// <returns>When it has been said, or taken back.</returns>
+    private async Task SayNotSetUpAsync(
+        ProjectSettings project,
+        ConversationExport export,
+        IReadOnlyList<WaitingEdge> waiting,
+        AgentName me,
+        IReadOnlyList<AgentRecord>? registry,
+        CancellationToken cancellationToken)
+    {
+        IReadOnlyList<NotWorkingHere> held = [];
+
+        // The other projects are asked only where one here is not set up: the agent may be open in one of them.
+        if (registry is not null
+            && registry.Any(row => SetupHolds.HeldBy(row) is not null)
+            && NotWorkingHere.Possible(export, waiting, me, registry))
+        {
+            var everywhere = await TurnsElsewhere.ReadAsync(_directory, project, registry, cancellationToken).ConfigureAwait(false);
+
+            held =
+            [
+                .. NotWorkingHere.Of(export, waiting, me, project.Name.Value, everywhere, DateTimeOffset.UtcNow)
+                    .Where(agent => agent.Reason == RestReason.Setup),
+            ];
+        }
+
+        var names = held.Select(agent => agent.Agent).ToHashSet();
+
+        HeldHere = names.Count == 0
+            ? []
+            : SetupHolds.From([(project.Name.Value, [.. registry!.Where(row => names.Contains(row.Name))], waiting)]);
+        Transcript.SayUnder(held, $"{RunnerHelpView.Heading} (Alt+{WhatToDoKey})", DateTimeOffset.UtcNow);
+    }
+
+    /// <summary>Starts every held-up agent that can start now, in every project, and says what became of each.</summary>
+    /// <returns>When the work has been queued.</returns>
+    /// <remarks>
+    /// <b>The console's Start everything</b>: the plan is made from a fresh read when pressed (<see cref="StartEverything"/>),
+    /// and each agent it starts is started as Start it starts one, in the project its offers chose. Nothing is sent, closed or
+    /// moved; the message line says what was done to each agent.
+    /// </remarks>
+    internal Task StartEverythingHeld()
+    {
+        Queue(async cancellationToken =>
+        {
+            var now = DateTimeOffset.UtcNow;
+            var (inputs, unlisted) = await WorkReading.ReadAsync(_directory, now, cancellationToken).ConfigureAwait(false);
+            var plan = StartEverything.Plan(WorkNow.Stalled(inputs, now, null, unlisted));
+            var said = new List<string>();
+
+            foreach (var line in plan)
+            {
+                if (await StartEverything.PressAsync(
+                        _directory, line, "a person started everything that was held up, from the terminal", cancellationToken)
+                        .ConfigureAwait(false) is { } pressed)
+                {
+                    said.Add($"{Safe.Text(line.Agent.Name)}: {Safe.Text(pressed.Said)}");
+                }
+                else
+                {
+                    said.Add(Safe.Text(StartEverything.Says(line)));
+                }
+            }
+
+            // Speaks only of what was read, in the words the web console's confirm page uses: a project that could not be
+            // read, or one the list of projects left out, may hold agents nobody started, so an empty plan there is no
+            // all-clear (lens 3 on 322cc4c0 and a6e1d26f).
+            var unread = StartEverything.UnreadProjects(inputs).Select(Safe.Text).ToList();
+            var notRead = StartEverything.Unread(unread, unlisted);
+
+            if (plan.Count == 0)
+            {
+                said.Insert(0, StartEverything.NothingHeld(unread, unlisted));
+            }
+
+            if (notRead is not null)
+            {
+                said.Add(notRead);
+            }
+
+            Said = string.Join(" ", said);
+
+            if (Current is { } current)
+            {
+                await SelectAsync(current, cancellationToken).ConfigureAwait(false);
+            }
+        });
+
+        return Settled;
+    }
 
     /// <summary>Starts every agent here that has never registered, and says what happened.</summary>
     /// <returns>When the run is over.</returns>
@@ -4212,10 +4477,7 @@ internal sealed partial class Shell : Window
         {
             Said = await Starting.EveryAsync(
                 waiting,
-                (agent, token) => BrokerDirectory.ReadAsync(async () =>
-                    await new BrokerClient(_directory.ClientFor(project))
-                        .StartAsync(agent, "an operator started every unregistered agent", token)
-                        .ConfigureAwait(false)),
+                (agent, token) => AskToStartAsync(project, agent, "an operator started every unregistered agent", token),
                 (agent, token) => RegisteredIn(project, agent, token),
                 Starting.Patience,
                 TimeProvider.System,
@@ -4705,11 +4967,15 @@ internal sealed partial class Shell : Window
             ? await TurnsElsewhere.AddAsync(_directory, project, own, cancellationToken).ConfigureAwait(false)
             : null;
 
+        // The broker narrows it, not this: what it left out is then counted for that agent too, over every page.
+        var asked = (Only: ConversationsOf, Archived: _showArchived, AgentOnly: _showAgentOnly);
         var conversations = await BrokerDirectory.ReadAsync(async () =>
             await client.ConversationsAsync(
-                includeArchived: _showArchived, cancellationToken: cancellationToken)
+                asked.Only, includeArchived: asked.Archived, omitAgentOnly: !asked.AgentOnly, cancellationToken: cancellationToken)
                 .ConfigureAwait(false))
             .ConfigureAwait(false);
+
+        var holds = await RunnerReading.ReadAsync(_directory, cancellationToken, project.Name).ConfigureAwait(false);
 
         // Who merges this project's roadmap checks, marked on its row (SPEC.md §5.7); unread, nobody is marked.
         var coordinator = await BrokerDirectory.ReadAsync(async () =>
@@ -4767,22 +5033,31 @@ internal sealed partial class Shell : Window
         }
 
         // Kept even when the read failed, so the count on screen is not quietly reset to zero by a
-        // broker that stopped answering: a surface saying "no archived conversations" because it
+        // broker that stopped answering: a surface saying "nothing is left out" because it
         // could not ask is saying something it does not know. Set only for the project in view.
-        if (conversations.Value is { } page)
+        // Nor is a list asked for before the filter or a switch was changed drawn over the one asked for since: whatever
+        // changes one of them queues a read of its own.
+        var listAsAsked = asked == (ConversationsOf, _showArchived, _showAgentOnly);
+
+        if (listAsAsked && conversations.Value is { } page)
         {
-            _archivedOmitted = page.ArchivedOmitted;
+            _omitted = page.Omitted;
         }
 
         Agents.Coordinator = coordinator.Value;
+        _ = ShowHolds(holds);
         Agents.Show(listed, Catalogue(), registry.Problem, project.Name.Value);
-        Conversations.Show(
-            Ordered(conversations.Value?.Items)?.Where(c => ConversationsOf is not { } only || c.Participants.Contains(only))
-                .ToList(),
-            conversations.Problem,
-            _archivedOmitted,
-            _showArchived,
-            ConversationsOf);
+
+        if (listAsAsked)
+        {
+            Conversations.Show(
+                Ordered(conversations.Value?.Items),
+                conversations.Problem,
+                _omitted,
+                asked.Only,
+                (KeyCommand.Label(ConversationsView.ShowAgentOnly, KeyCommand.Stroke(Registered, ShowAgentOnlyTitle)),
+                    KeyCommand.Label(ConversationsView.ShowArchived, KeyCommand.Stroke(Registered, ShowArchivedTitle))));
+        }
 
         // **A project read never clears a conversation that is open.** Enter and Escape start this read off the work
         // queue, so on a slow broker it can land after the person has opened a conversation; clearing then left the
@@ -4822,6 +5097,18 @@ internal sealed partial class Shell : Window
     {
         _sort = _sort == SortBy.Activity ? SortBy.Name : SortBy.Activity;
         Said = _sort == SortBy.Name ? "Sorted by name." : "Sorted by most recent activity.";
+
+        Queue(token => Current is { } project ? SelectAsync(project, token) : Task.CompletedTask);
+
+        return Task.CompletedTask;
+    }
+
+    /// <summary>Shows or hides the conversations between agents only, and redraws.</summary>
+    /// <returns>When the list has been redrawn.</returns>
+    private Task ToggleAgentOnly()
+    {
+        _showAgentOnly = !_showAgentOnly;
+        Said = _showAgentOnly ? "Showing agent-to-agent conversations." : "Hiding agent-to-agent conversations.";
 
         Queue(token => Current is { } project ? SelectAsync(project, token) : Task.CompletedTask);
 
@@ -5225,6 +5512,7 @@ internal sealed partial class Shell : Window
 
             view.FollowingUp += (_, row) => FollowUp(app, project, row);
             view.MarkingDone += (_, row) => MarkDone(app, project, row, session);
+            view.ClosingTodo += (_, row) => CloseTodo(app, project, row, session);
         });
 
         return Task.CompletedTask;
@@ -5844,8 +6132,11 @@ internal sealed partial class Shell : Window
     /// <summary>Closes a Request waiting on the person, without answering it.</summary>
     /// <returns>When the dialog has been opened.</returns>
     /// <remarks>
-    /// The same list <see cref="Clarify"/> offers, for the same reason: what is waiting on the person is more than what
-    /// this seat collected.
+    /// The list <see cref="Clarify"/> offers, for the same reason (what is waiting on the person is more than what this seat
+    /// collected), less the to-dos: closing the last one is the person's yes to a waiting poll (SPEC.md §5.0), which this
+    /// dialog does not say, and they have their own Close that does (exchange #251). The list leaves out the to-dos it can
+    /// see; what it cannot (mail collected says nothing of it, the room is this conversation's, and one the person asked
+    /// back on waits on nobody's list of theirs) is refused just before the close by a fresh read of the exchange's own group.
     /// </remarks>
     internal Task CloseRequest()
     {
@@ -5866,14 +6157,15 @@ internal sealed partial class Shell : Window
             return Task.CompletedTask;
         }
 
+        var todos = waiting.Items.SelectMany(item => item.Questions).Where(q => q.TodoFrom is not null).Select(q => q.Exchange).ToHashSet();
         var choices = hold.Delivered
-            .Where(one => one.Owes)
+            .Where(one => one.Owes && !todos.Contains(one.Message.ExchangeId))
             .Select(one => (Label: Participation.Label(one), Exchange: one.Message.ExchangeId, Shown: string.Empty))
             .ToList();
 
         foreach (var item in waiting.Items)
         {
-            foreach (var question in item.Questions.Where(q => choices.All(c => c.Exchange != q.Exchange)))
+            foreach (var question in item.Questions.Where(q => q.TodoFrom is null && choices.All(c => c.Exchange != q.Exchange)))
             {
                 choices.Add(RoomLine(item.Peer, question));
             }
@@ -5881,19 +6173,79 @@ internal sealed partial class Shell : Window
 
         if (choices.Count == 0)
         {
-            Said = "Nothing is waiting on you to close.";
+            Said = TodosWaiting.Count > 0
+                ? $"Nothing but to-dos is waiting on you. {_commands.Label(CloseTodoTitle)} closes one."
+                : "Nothing is waiting on you to close.";
 
             return Task.CompletedTask;
         }
 
         var lines = Numbered(choices).Select(one => (one.Label, one.Exchange)).ToList();
 
-        return ClosingARequest.OpenAsync(app, new BrokerClient(_directory.ClientFor(project)), hold, lines, Queue, async said =>
+        return ClosingARequest.OpenAsync(app, new BrokerClient(_directory.ClientFor(project)), hold, lines, Queue,
+            (exchange, token) => RefusalToCloseWithoutAnswerAsync(project, exchange, token), async said =>
         {
             Said = said;
 
             await SelectAsync(project, _reading.Token).ConfigureAwait(false);
         });
+    }
+
+    /// <summary>Why the person's close without answering must not close an exchange, read from the exchange itself.</summary>
+    /// <param name="project">The project it is in.</param>
+    /// <param name="exchange">The exchange chosen.</param>
+    /// <param name="cancellationToken">Cancels the read.</param>
+    /// <returns>The sentence the person is told, or null to close it.</returns>
+    /// <remarks>
+    /// Any to-do, whoever owes its next move (<see cref="TodoLookup"/>): one the person asked back on is not waiting on them,
+    /// and its close still votes. A read that failed closes nothing rather than guessing, as Close and Mark done do.
+    /// </remarks>
+    private async Task<string?> RefusalToCloseWithoutAnswerAsync(ProjectSettings project, long exchange, CancellationToken cancellationToken)
+    {
+        var todo = await BrokerDirectory.ReadAsync(async () =>
+            await TodoLookup.IsTodoAsync(new BrokerClient(_directory.ClientFor(project)), exchange, cancellationToken)
+                .ConfigureAwait(false)).ConfigureAwait(false);
+
+        if (todo.Problem is { } problem)
+        {
+            return $"Nothing was closed. {problem}";
+        }
+
+        return todo.Value switch
+        {
+            null => "Nothing was closed: it moved to another conversation as it was read. Look again and choose.",
+            true => $"That is a to-do, so nothing was closed. Open its conversation or the Inbox and use {_commands.Label(CloseTodoTitle)} "
+                + "there, which says what it does, while it waits on you; if you asked back on it, the agent answers first.",
+            false => null,
+        };
+    }
+
+    /// <summary>Closes one to-do without an answer, after reading again that it is still one waiting on the person.</summary>
+    /// <param name="project">The project it is in.</param>
+    /// <param name="exchange">The to-do's exchange.</param>
+    /// <param name="cancellationToken">Cancels the close.</param>
+    /// <returns>What happened, in a sentence.</returns>
+    /// <remarks>
+    /// Here, beside <see cref="CloseRequest"/>, because only the shell builds an operator client. The broker's <c>close_request</c> would close any open Request the person is party to, so the same fresh check Mark
+    /// done makes comes first: a stale list or a number that means something else by now closes nothing.
+    /// </remarks>
+    private async Task<string> CloseTodoAsync(ProjectSettings project, long exchange, CancellationToken cancellationToken)
+    {
+        if (Seats?.Held(project.Name.Value) is not { } projectHeld)
+        {
+            return "Closing it acts as you, and you are not seated in this project.";
+        }
+
+        var owed = await OwedNowAsync(project, projectHeld.Seat.Name, cancellationToken).ConfigureAwait(false);
+
+        if (RefusalToCloseTodo(owed, exchange) is { } refused)
+        {
+            return refused;
+        }
+
+        return await ClosingARequest
+            .CloseTodoAsync(new BrokerClient(_directory.ClientFor(project)), projectHeld, exchange, cancellationToken)
+            .ConfigureAwait(false);
     }
 
     /// <summary>Reads one conversation and draws it.</summary>
@@ -5987,6 +6339,7 @@ internal sealed partial class Shell : Window
             // The draft goes with the room: one left from the conversation before would address this one's line to
             // that conversation's recipients, in whichever project it was.
             Drafting = null;
+            HeldHere = [];
             Room.Show([], [], Held is not null);
 
             return;
@@ -6041,6 +6394,8 @@ internal sealed partial class Shell : Window
             : null;
 
         var activity = Activities.Of(export, waiting.Value ?? [], rows);
+
+        await SayNotSetUpAsync(project, export, waiting.Value ?? [], hold.Seat.Name, registry.Value, cancellationToken).ConfigureAwait(false);
 
         Room.Unstarted = UnstartedIn(registry.Value);
 

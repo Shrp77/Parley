@@ -262,6 +262,15 @@ internal static partial class Move
         return changes.Count == 0 ? null : changes;
     }
 
+    /// <summary>Said of a folder where the person had turned Parley down, so it stays turned down.</summary>
+    private const string StillTurnedDown = "still turned down";
+
+    /// <summary>Whether what was done to approvals leaves Claude Code refusing Parley in that folder.</summary>
+    /// <param name="approvals">What <see cref="RenameApprovalsAsync"/> said.</param>
+    /// <returns>True when starting the agent would start it without Parley.</returns>
+    internal static bool TurnedDown(IReadOnlyList<string> approvals) =>
+        approvals.Any(line => line.Contains(StillTurnedDown, StringComparison.Ordinal));
+
     /// <summary>Renames old entries' approvals and refusals in one object that holds both lists.</summary>
     /// <param name="holder">The object, changed in place.</param>
     /// <returns>Each change, in words, empty when there was none.</returns>
@@ -303,7 +312,7 @@ internal static partial class Move
         {
             changes.Add(
                 $"{Disabled}: {Names(wasDisabled)} -> "
-                + (decided ? "taken out" : $"{LaunchConfiguration.EntryKey}, still turned down"));
+                + (decided ? "taken out" : $"{LaunchConfiguration.EntryKey}, {StillTurnedDown}"));
         }
 
         if (decided)

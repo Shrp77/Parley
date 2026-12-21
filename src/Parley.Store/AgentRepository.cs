@@ -152,9 +152,9 @@ public sealed class AgentRepository(SqliteConnection connection)
     /// <returns>Its workspace, or <see langword="null"/>.</returns>
     /// <remarks>
     /// Read at launch so a second repository claiming a name already held can be refused rather
-    /// than quietly sharing an identity with the first (SPEC.md §4.1.1). The workspace is the
-    /// only thing that distinguishes them: two checkouts on one machine agree about the role,
-    /// the machine, and therefore the whole name, and differ only in where they are.
+    /// than quietly sharing an identity with the first (SPEC.md §4.1.1). The workspace
+    /// distinguishes them: two checkouts on one machine agree about the role, the machine, and therefore the whole
+    /// name. One that holds the same identity is the same repository, moved.
     /// </remarks>
     public async Task<string?> WorkspaceOfAsync(
         AgentName name,
@@ -191,6 +191,17 @@ public sealed class AgentRepository(SqliteConnection connection)
         return row is null ? null : new IdentityHolder(AgentName.Create(row.Name), row.Workspace);
     }
 
+    /// <summary>Whether a name's row holds a repository's identifier.</summary>
+    /// <param name="name">The agent.</param>
+    /// <param name="cancellationToken">Cancels the read.</param>
+    /// <returns>True when it does; false when it holds none, or no agent has the name.</returns>
+    public async Task<bool> HoldsAnIdentityAsync(AgentName name, CancellationToken cancellationToken = default) =>
+        await _connection.ExecuteScalarAsync<bool>(
+            new CommandDefinition(
+                "SELECT EXISTS (SELECT 1 FROM agents WHERE name = @Name AND identity IS NOT NULL);",
+                new { Name = name.Value },
+                cancellationToken: cancellationToken)).ConfigureAwait(false);
+
     /// <summary>
     /// Records the identity an agent presented, when the row has none or a different one.
     /// </summary>
@@ -212,6 +223,27 @@ public sealed class AgentRepository(SqliteConnection connection)
                 "UPDATE agents SET identity = @Identity " +
                 "WHERE name = @Name AND (identity IS NULL OR identity <> @Identity);",
                 new { Name = name.Value, Identity = identity.ToString() },
+                cancellationToken: cancellationToken)).ConfigureAwait(false);
+
+    /// <summary>
+    /// Records the folder an agent's repository was moved to (SPEC.md §4.1.1).
+    /// </summary>
+    /// <param name="name">The agent.</param>
+    /// <param name="workspace">The folder it attaches from now.</param>
+    /// <param name="cancellationToken">Cancels the write.</param>
+    /// <returns>One if the row changed, zero if the agent is unknown or retired.</returns>
+    /// <remarks>
+    /// Called only once the caller has matched the identity: the store cannot tell a moved repository from another one. A
+    /// retired row is left as it is, because its attach is about to be refused.
+    /// </remarks>
+    public async Task<int> MoveAsync(
+        AgentName name,
+        string workspace,
+        CancellationToken cancellationToken = default) =>
+        await _connection.ExecuteAsync(
+            new CommandDefinition(
+                "UPDATE agents SET workspace = @Workspace WHERE name = @Name AND status <> 'retired';",
+                new { Name = name.Value, Workspace = workspace },
                 cancellationToken: cancellationToken)).ConfigureAwait(false);
 
     /// <summary>
@@ -680,8 +712,7 @@ public sealed class AgentRepository(SqliteConnection connection)
     /// manifest. <b>The workspace is deliberately not refreshed here</b>, and that asymmetry is
     /// real rather than an oversight: a manifest names where the broker should look for an agent
     /// it may have to invoke, and a launch that says nothing about a workspace must not erase
-    /// that. The consequence is that a moved repository keeps its old recorded path until an
-    /// operator corrects it, which is a known and separate problem.
+    /// that. A moved repository is <see cref="MoveAsync"/>'s, which is called only when the identity matches.
     /// </para>
     /// </remarks>
     public async Task<int> RefreshOwnershipAsync(
@@ -1123,14 +1154,15 @@ public sealed class AgentRepository(SqliteConnection connection)
                 },
                 cancellationToken: cancellationToken)).ConfigureAwait(false);
 
-    /// <summary>Clears a freeze.</summary>
+    /// <summary>Clears a freeze, and cancels a move that stands on it (SPEC.md §14): unfrozen, the agent could start in a folder being moved.</summary>
     /// <param name="name">The agent.</param>
     /// <param name="cancellationToken">Cancels the write.</param>
     /// <returns>One if it was frozen, zero otherwise.</returns>
     public async Task<int> UnfreezeAsync(AgentName name, CancellationToken cancellationToken = default) =>
         await _connection.ExecuteAsync(
             new CommandDefinition(
-                "UPDATE agents SET frozen_utc = NULL, frozen_run = NULL, keep_frozen = 0 WHERE name = @Name AND frozen_utc IS NOT NULL;",
+                "UPDATE agents SET frozen_utc = NULL, frozen_run = NULL, keep_frozen = 0, "
+                + "moving_utc = NULL, moving_from = NULL, moving_froze = NULL WHERE name = @Name AND frozen_utc IS NOT NULL;",
                 new { Name = name.Value },
                 cancellationToken: cancellationToken)).ConfigureAwait(false);
 
@@ -1148,6 +1180,7 @@ public sealed class AgentRepository(SqliteConnection connection)
     /// until its machine's node joins. Cleared here, a second start of the broker before that join found nothing lapsed and the
     /// debt was gone (review, lens 1 run A on 6257cf80). The row stays as it is until <see cref="ClearLapseAsync"/>.
     /// </para>
+    /// <para>One under a move that stands has not lapsed yet: what becomes of it is settled when the move ends (<see cref="MovedFolderRepository.EndAsync"/>).</para>
     /// </remarks>
     public async Task<IReadOnlyList<AgentName>> LapsedAsync(
         string currentRun, CancellationToken cancellationToken = default)
@@ -1155,7 +1188,7 @@ public sealed class AgentRepository(SqliteConnection connection)
         var names = await _connection.QueryAsync<string>(
             new CommandDefinition(
                 "SELECT name FROM agents "
-                + "WHERE frozen_utc IS NOT NULL AND keep_frozen = 0 AND frozen_run IS NOT @Run;",
+                + "WHERE frozen_utc IS NOT NULL AND keep_frozen = 0 AND frozen_run IS NOT @Run AND moving_utc IS NULL;",
                 new { Run = currentRun },
                 cancellationToken: cancellationToken)).ConfigureAwait(false);
 

@@ -2,7 +2,15 @@
    each per page, outside the followed region, so a follow never closes them. The script opens one from a thumbnail or a
    tile and gives focus back to it when it closes; Escape closes either as any dialog, and so does a tap on the backdrop,
    for a person holding a tablet in one hand. Without a script a thumbnail opens the image on its own and a tile opens the
-   file's own page instead, and neither dialog is shown. *@
+   file's own page instead, and neither dialog is shown.
+
+   Each viewer offers Download, and Open on this computer only to a browser on the machine this console runs on
+   (FolderLimit.FromThisMachine), because that opens the file there and nowhere else. The image viewer's Open is offered
+   only for a link that names where opening it posts (data-open: the Files page's rows), and a link that names it also
+   sets where the file viewer's Open posts, so Files keeps its place. *@
+@{
+    var here = Parley.Web.FolderLimit.FromThisMachine(Context);
+}
 <dialog id="viewer" class="viewer" aria-label="Image">
     <form method="dialog" class="viewer-bar">
         <p id="viewer-caption" class="viewer-caption"></p>
@@ -11,6 +19,15 @@
         </button>
     </form>
     <img id="viewer-image" alt="" />
+    <div class="viewer-foot">
+        @if (here)
+        {
+            <form method="post" id="viewer-open" class="viewer-open" asp-antiforgery="true" hidden>
+                <button type="submit" class="quiet"><svg class="svgi" viewBox="0 -960 960 960" width="20" height="20" aria-hidden="true" focusable="false"><path fill="currentColor" d="@Parley.Web.FileIcons.Open" /></svg>Open on this computer</button>
+            </form>
+        }
+        <a id="viewer-download" class="button tonal" download><svg class="svgi" viewBox="0 -960 960 960" width="20" height="20" aria-hidden="true" focusable="false"><path fill="currentColor" d="@Parley.Web.FileIcons.Download" /></svg>Download</a>
+    </div>
 </dialog>
 @* Filled with the file's body, drawn by the console (_Document), each time a tile opens it, and emptied when it closes. *@
 <dialog id="file-viewer" class="fv" aria-labelledby="fv-name"></dialog>
@@ -19,6 +36,8 @@
         var viewer = document.getElementById("viewer");
         var image = document.getElementById("viewer-image");
         var caption = document.getElementById("viewer-caption");
+        var download = document.getElementById("viewer-download");
+        var open = document.getElementById("viewer-open");
         var from = null;
 
         if (!viewer || !viewer.showModal) { return; }
@@ -44,20 +63,36 @@
 
         // Delegated, because the transcript is redrawn as it follows and a listener on each thumbnail would be lost.
         document.addEventListener("click", function (e) {
-            var link = e.target.closest ? e.target.closest("a.thumb[data-full]") : null;
+            var link = e.target.closest ? e.target.closest("a[data-full]") : null;
             if (!link || e.ctrlKey || e.metaKey || e.shiftKey || e.button !== 0) { return; }
             e.preventDefault();
             from = link;
             image.src = link.getAttribute("data-full");
-            image.alt = link.querySelector("img") ? link.querySelector("img").alt : "";
+            image.alt = link.querySelector("img") ? link.querySelector("img").alt : (link.getAttribute("data-name") || "");
             caption.textContent = link.getAttribute("data-caption") || "";
+            download.href = link.getAttribute("data-full");
+            download.setAttribute("download", link.getAttribute("data-name") || "");
+            download.hidden = false;
+            if (open) {
+                open.hidden = !link.hasAttribute("data-open");
+                if (!open.hidden) { open.action = link.getAttribute("data-open"); }
+            }
             viewer.showModal();
         });
 
         viewer.addEventListener("close", function () {
             image.removeAttribute("src");
+            download.removeAttribute("href");
             if (from && document.body.contains(from)) { from.focus(); }
             from = null;
+        });
+
+        // An image the console would not serve in full (past the copy limit, or bytes that are not the image its name says)
+        // says so, and offers no Download of the refusal. Open on this computer stays: it checks the file itself.
+        image.addEventListener("error", function () {
+            if (!image.getAttribute("src")) { return; }
+            caption.textContent = (image.alt || "This file") + " can't be shown here.";
+            download.hidden = true;
         });
 
         // A thumbnail the console would not serve, whose bytes are not the format its name says, becomes a tile.
@@ -84,7 +119,7 @@
         closesOnTheBackdrop(files);
 
         document.addEventListener("click", function (e) {
-            var link = e.target.closest ? e.target.closest("a.ft[data-body]") : null;
+            var link = e.target.closest ? e.target.closest("a[data-body]") : null;
             if (!link || e.ctrlKey || e.metaKey || e.shiftKey || e.button !== 0) { return; }
             e.preventDefault();
             var mine = ++asked;
@@ -102,6 +137,9 @@
                     files.classList.toggle("fv-short", !!files.querySelector(".fv-big"));
                     var copy = files.querySelector(".fv-copy");
                     if (copy) { copy.hidden = false; }
+                    // Opened from a Files row, Open on this computer posts back to that page as it is shown.
+                    var openForm = files.querySelector("form.fv-open-form");
+                    if (openForm && link.hasAttribute("data-open")) { openForm.action = link.getAttribute("data-open"); }
                     tile = link;
                     tileBody = link.getAttribute("data-body");
                     if (!files.open) { files.showModal(); }
@@ -110,6 +148,12 @@
                     // A tile pressed since has its own answer coming, and this one must not take the page from under it.
                     if (mine !== asked) { return; }
                     // The page the tile names shows the same, so a body that could not be had is no dead end.
+                    // A new tab keeps this page's place; where the browser blocks it, this page goes there instead. Not
+                    // "noopener", which makes window.open answer null whether or not the tab opened.
+                    if (link.target === "_blank") {
+                        var tab = window.open(link.href, "_blank");
+                        if (tab) { tab.opener = null; return; }
+                    }
                     (link.target === "_top" ? window.top : window).location.assign(link.href);
                 });
         });
@@ -119,6 +163,8 @@
             var drawn = files.querySelector(".fv-body");
             if (!copy || !drawn) { return; }
             var words = copy.querySelector(".fv-copy-words");
+            // What a code block's own Copy said under it is the console's, not the file's.
+            drawn.querySelectorAll("[data-code-by-hand]").forEach(function (line) { line.remove(); });
             function say(text) { if (words) { words.textContent = text; } }
 
             // The words as drawn: the numbered lines' text without their numbers, which the stylesheet draws (an empty line's
@@ -168,7 +214,7 @@
             files.replaceChildren();
             // A follow may have drawn the transcript again while the file was open, so the tile is found by what it opens.
             if (tile && !document.body.contains(tile) && tileBody) {
-                tile = Array.prototype.find.call(document.querySelectorAll("a.ft[data-body]"), function (a) {
+                tile = Array.prototype.find.call(document.querySelectorAll("a[data-body]"), function (a) {
                     return a.getAttribute("data-body") === tileBody;
                 }) || null;
             }

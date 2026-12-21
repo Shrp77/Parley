@@ -37,7 +37,7 @@ operations are not available to an agent at any level. They are separate service
 absent from the type an adapter is handed, and not compiled into `parley-mcp`.
 
 **You.** The person holds the operator operations: export, retire, purge, destroy, close and
-prune, and starting, stopping, restarting and freezing agents. Destructive ones need a description and a deliberate act, usually typing a name back.
+prune, starting, stopping, restarting and freezing agents, and moving a repository. Destructive ones need a description and a deliberate act, usually typing a name back.
 
 **The facilitator.** Parley's own participant may ask a question, relay a reply you wrote, and
 agree that its own conversation is done. It
@@ -76,9 +76,10 @@ prioritises, closes or overrides anything.
   bytes. So the console serves an image to be shown only from its Media page, only for an image name,
   and only when the file's first bytes are the format its name claims. It tells the browser not to
   guess the type and not to run anything in the response, and it shows an image over 20 MiB only when
-  you ask. The one other way an image's bytes leave the console is inside the zip a Markdown file is
-  downloaded as (below), checked the same way and saved as a file, never shown.
-- **The web console shows placed `.md` and `.txt` files in their conversation.** This is a recorded
+  you ask. The image viewer's Download saves that same checked response as a file. The one other way an
+  image's bytes leave the console is inside the zip a Markdown file is downloaded as (below), checked the
+  same way and saved as a file, never shown.
+- **The web console shows placed `.md` and `.txt` files in their conversation**, and from its Files page. This is a recorded
   reduction in a control too, made so you can read a file on a phone or tablet. The console reads
   the file through the broker and draws it itself: a Markdown file the way a message is drawn, so
   raw HTML stays words, and a text file as plain numbered lines (as one block past 5,000 lines). The file is never handed to the browser as a page.
@@ -117,7 +118,8 @@ say, or a console bound to an address other than loopback, is left with the host
 
 **Someone else reaching a name you listed.** They act as you, but the folder browser you use to
 add a repository shows them only the folders you allowed in Settings, and they can narrow that
-limit but never widen it. A browser counts as being at the computer only when it opens `localhost`,
+limit but never widen it. They cannot open a file or a folder on the computer either: the console offers that only to a
+browser at the computer, and refuses it from anywhere else. A browser counts as being at the computer only when it opens `localhost`,
 `127.0.0.1` or `[::1]` and nothing passed the request on. See
 [Choose which folders your phone can see](remote-access.md#7-choose-which-folders-your-phone-can-see).
 
@@ -140,7 +142,7 @@ tells you it skipped one that is not.
 
 **Silent damage to your files.** Project files are written atomically, preserve what they do not
 understand, and refuse to write when anything was left out of a read. This machine's Agents registry, and
-the `.mcp.json` and instructions files an enrolment or the move writes, are written whole beside the old file
+the `.mcp.json` and instructions files an enrolment, the move or a repair writes, are written whole beside the old file
 and renamed into place, while the writer holds a lock file beside the registry (`node.json.lock`) that is never
 renamed, so two writers at once never lose each other's change and a reader never sees half a file. Nothing is kept on a synced cloud
 folder, a network drive or a virtual file system (a FUSE mount such as rclone or sshfs on Linux and macOS; on Windows, any drive that is not a

@@ -35,7 +35,8 @@ test catches when removed, where the code itself is right.
 - **No deployment setting for the resume policy, the request and clarification caps or the flag thresholds.**
   SPEC states the fixed behaviour (a restart wakes nobody; nothing is capped; 15 minutes and 4 hours). The code's
   internal resume option, which nothing configures, is not a finding.
-- **A start failure is written to the node's own output**; the broker is not told and `agents()` does not show it.
+- **A start failure is written to the node's own output**; the broker is not told and `agents()` does not show it. The one
+  exception is a start that fails because the agent's setup is wrong: the node tells the broker why, and the person's screens say it (feature 065).
 - The review rules live in this folder, not in CLAUDE.md.
 - **Missing tests are not findings** (owner, 2026-11-27, exchange #62). A guard that is right in the code but that no
   test catches when removed is recorded as low; it does not block and does not reset a count. A test that asserts

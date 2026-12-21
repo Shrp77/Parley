@@ -188,6 +188,9 @@ public sealed class OperatorsService : Wire.Operators.OperatorsBase
         {
             await _runtime.NudgeAsync(closed.Requester, context.CancellationToken).ConfigureAwait(false);
             await _runtime.NudgeAsync(closed.Receiver, context.CancellationToken).ConfigureAwait(false);
+
+            // Closing the person's last to-do is their yes, as Mark done is, so a poll may now wait only on silent voters.
+            await _runtime.WakeSilentVotersOfAsync(closed.Id, context.CancellationToken).ConfigureAwait(false);
         }
 
         return new Wire.DidItReply { Changed = closed is not null };
@@ -261,12 +264,12 @@ public sealed class OperatorsService : Wire.Operators.OperatorsBase
     /// the launched adapter registers the one agent it attaches, by §12.3's ordinary route.
     /// </para>
     /// <para>
-    /// A retired agent is not started: retirement — a person's, or a node's on finding the workspace gone — means nothing is routed to it, and
+    /// A retired agent is not started: retirement means nothing is routed to it, and
     /// <c>reinstate</c> is the route that undoes it. An agent the registry does not hold is started, because
     /// nothing about it has been retired.
     /// </para>
     /// </remarks>
-    public override async Task<Wire.DidItReply> Start(Wire.StartRequest request, ServerCallContext context)
+    public override async Task<Wire.StartReply> Start(Wire.StartRequest request, ServerCallContext context)
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
@@ -290,7 +293,7 @@ public sealed class OperatorsService : Wire.Operators.OperatorsBase
 
         if (registry.FirstOrDefault(row => row.Name == agent) is { Status: AgentStatus.Retired })
         {
-            return new Wire.DidItReply { Changed = false };
+            return new Wire.StartReply { Changed = false };
         }
 
         // SPEC.md §14: nothing starts a frozen agent, a person's Start included. Said, not silently declined.
@@ -298,13 +301,34 @@ public sealed class OperatorsService : Wire.Operators.OperatorsBase
         {
             throw new RpcException(new Status(
                 StatusCode.FailedPrecondition,
-                $"'{agent.Value}' is frozen, so nothing starts it. Unfreeze it first."));
+                _runtime.Move(agent) is null
+                    ? $"'{agent.Value}' is frozen, so nothing starts it. Unfreeze it first."
+                    : $"'{agent.Value}' is stopped while its repository is moved, so nothing starts it. Finish the move, or cancel it first."));
         }
 
-        var started = _runtime.RequestAttention(
-            agent, string.IsNullOrWhiteSpace(request.Because) ? "the person asked for it" : request.Because);
+        // Asked by whoever read another run's registry: an agent that outlived that broker may not have attached to this one yet,
+        // so it reads as not running and a second process would start beside it (SPEC.md §11.7).
+        if (request.BrokerRun.Length > 0 && !string.Equals(request.BrokerRun, _runtime.RunId, StringComparison.Ordinal))
+        {
+            throw new RpcException(new Status(
+                StatusCode.FailedPrecondition,
+                "The broker started again meanwhile, so nothing was asked. Look again in a few seconds, and then start it."));
+        }
 
-        return new Wire.DidItReply { Changed = started };
+        // Last, because the sessions read above are dropped as the broker stops.
+        RefuseWhileClosing();
+
+        var (started, setup) = await _runtime.StartForPersonAsync(
+                agent,
+                string.IsNullOrWhiteSpace(request.Because) ? "the person asked for it" : request.Because,
+                context.CancellationToken)
+            .ConfigureAwait(false);
+
+        return new Wire.StartReply
+        {
+            Changed = started && setup is null,
+            SetupProblem = setup is null ? null : Conversions.Out(setup),
+        };
     }
 
     /// <inheritdoc/>
@@ -312,18 +336,26 @@ public sealed class OperatorsService : Wire.Operators.OperatorsBase
     /// The node waits for the current turn to end, so this says only that it was asked (SPEC.md §11.1). The agent is
     /// started again by the next work for it, as any agent is: a freeze or retirement, not this, keeps one out.
     /// </remarks>
-    public override Task<Wire.DidItReply> Stop(Wire.StopRequest request, ServerCallContext context) =>
-        StopOrRestart(request, context, restart: false);
+    public override async Task<Wire.DidItReply> Stop(Wire.StopRequest request, ServerCallContext context) =>
+        new() { Changed = (await StopOrRestart(request, context, restart: false).ConfigureAwait(false)).Changed };
 
     /// <inheritdoc/>
     /// <remarks>
     /// The same as <see cref="Stop"/>, then started again with its launch configuration read afresh. An agent that is
     /// not running is not started by this: that is <see cref="Start"/>.
     /// </remarks>
-    public override Task<Wire.DidItReply> Restart(Wire.StopRequest request, ServerCallContext context) =>
+    public override Task<Wire.StartReply> Restart(Wire.StopRequest request, ServerCallContext context) =>
         StopOrRestart(request, context, restart: true);
 
-    private Task<Wire.DidItReply> StopOrRestart(Wire.StopRequest request, ServerCallContext context, bool restart)
+    private void RefuseWhileClosing()
+    {
+        if (_runtime.Closing)
+        {
+            throw new RpcException(new Status(StatusCode.Unavailable, "This broker is stopping."));
+        }
+    }
+
+    private async Task<Wire.StartReply> StopOrRestart(Wire.StopRequest request, ServerCallContext context, bool restart)
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
@@ -337,13 +369,25 @@ public sealed class OperatorsService : Wire.Operators.OperatorsBase
         {
             throw new RpcException(new Status(
                 StatusCode.FailedPrecondition,
-                $"'{agent.Value}' is frozen, so nothing starts it again. Unfreeze it first."));
+                _runtime.Move(agent) is null
+                    ? $"'{agent.Value}' is frozen, so nothing starts it again. Unfreeze it first."
+                    : $"'{agent.Value}' is stopped while its repository is moved, so nothing starts it again. Finish the move, or cancel it first."));
         }
 
-        return _runtime.RequestStop(agent, restart, because) switch
+        var (asked, setup) = restart
+            ? await _runtime.RestartForPersonAsync(agent, because, context.CancellationToken).ConfigureAwait(false)
+            : (_runtime.RequestStop(agent, restart: false, because), null);
+
+        // Said, not silently left undone (SPEC.md §11.6).
+        if (setup is not null)
         {
-            StopOutcome.Sent => Task.FromResult(new Wire.DidItReply { Changed = true }),
-            StopOutcome.NotRunning => Task.FromResult(new Wire.DidItReply { Changed = false }),
+            return new Wire.StartReply { Changed = false, SetupProblem = Conversions.Out(setup) };
+        }
+
+        return asked switch
+        {
+            StopOutcome.Sent => new Wire.StartReply { Changed = true },
+            StopOutcome.NotRunning => new Wire.StartReply { Changed = false },
             StopOutcome.OpenOutside => throw new RpcException(new Status(
                 StatusCode.FailedPrecondition,
                 // SPEC.md §11.7: a process a node started and a node that is gone still owns is not somebody's editor, and
@@ -452,13 +496,23 @@ public sealed class OperatorsService : Wire.Operators.OperatorsBase
         ArgumentNullException.ThrowIfNull(context);
 
         var agent = Acted(request.Agent);
+        var spared = false;
+
         // Cleared in the same turn at the store as the write, for the reason Freeze marks there.
         var changed = await Console(
             async (console, _, ct) =>
             {
+                // A freeze that lapsed as this broker started is no freeze, though it stays stored until the start it owes has been
+                // asked for (SPEC.md §14). Clearing it here would spend that start beside a process that has not attached again yet.
+                if (!_runtime.IsFrozen(agent))
+                {
+                    return false;
+                }
+
                 var lifted = await console.UnfreezeAgentAsync(agent, ct).ConfigureAwait(false);
 
                 _runtime.MarkFrozen(agent, false);
+                spared = _runtime.ForgetMove(agent);
 
                 return lifted;
             },
@@ -466,10 +520,71 @@ public sealed class OperatorsService : Wire.Operators.OperatorsBase
 
         if (changed)
         {
-            await _runtime.UnfrozenAsync(agent).ConfigureAwait(false);
+            await _runtime.UnfrozenAsync(agent, spared).ConfigureAwait(false);
         }
 
         return new Wire.DidItReply { Changed = changed };
+    }
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// Refused where nothing could say that the folder is free (SPEC.md §14), since a person told nothing would move it under a running
+    /// agent: the node of the agent's machine has not said where it is, or that folder is not there.
+    /// </remarks>
+    public override async Task<Wire.DidItReply> StartMove(Wire.AgentRequest request, ServerCallContext context)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(context);
+
+        var agent = Acted(request.Agent);
+        var registry = await Console((console, _, ct) => console.DescribeRegistryAsync(ct), context).ConfigureAwait(false);
+
+        if (registry.FirstOrDefault(row => row.Name == agent) is not { } row)
+        {
+            throw new RpcException(new Status(
+                StatusCode.NotFound, $"Nothing has registered under '{agent.Value}', so there is nothing to move."));
+        }
+
+        if (row.Status == AgentStatus.Retired)
+        {
+            throw new RpcException(new Status(
+                StatusCode.FailedPrecondition, $"'{agent.Value}' is retired here, so nothing in this project starts it."));
+        }
+
+        if (_runtime.PlaceOf(agent) is not { } folder)
+        {
+            throw new RpcException(new Status(
+                StatusCode.FailedPrecondition,
+                _runtime.NotStartedHere(agent)
+                    ? $"'{agent.Machine}' does not start '{agent.Value}' for this project, so nothing here can say when its folder is safe to move. "
+                      + "Start the move in a project it works in. If it has left this one for good, retire it here."
+                    : $"'{agent.Machine}' is not connected, or has not said yet where '{agent.Value}' is, so Parley can't say when its folder is safe "
+                      + "to move. Run `parley up` there first."));
+        }
+
+        if (_runtime.Setup(agent) is { Kind: SetupProblemKind.FolderMissing })
+        {
+            throw new RpcException(new Status(
+                StatusCode.FailedPrecondition,
+                $"The folder of '{agent.Value}' is not where it was already. Run `parley enroll .` in the folder where it is now."));
+        }
+
+        return new Wire.DidItReply { Changed = await _runtime.StartMoveAsync(agent, folder, context.CancellationToken).ConfigureAwait(false) };
+    }
+
+    /// <inheritdoc/>
+    public override async Task<Wire.DidItReply> CancelMove(Wire.AgentRequest request, ServerCallContext context)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(context);
+
+        var agent = Acted(request.Agent);
+
+        return new Wire.DidItReply
+        {
+            Changed = await _runtime.EndMoveAsync(agent, "a person cancelled the move of its repository, and work or mail is waiting for it")
+                .ConfigureAwait(false),
+        };
     }
 
     /// <inheritdoc/>
@@ -480,6 +595,15 @@ public sealed class OperatorsService : Wire.Operators.OperatorsBase
 
         var agent = Acted(request.Agent);
         var changed = await Console((console, _, ct) => console.RetireAsync(agent, ct), context).ConfigureAwait(false);
+
+        // A retired agent is started by nothing, so nothing will clear why its runner could not work.
+        if (changed)
+        {
+            _runtime.ForgetProblem(agent);
+
+            // Nothing is left to move: its freeze goes too, so that a reinstated agent is not found frozen by a move nobody sees.
+            _ = await _runtime.EndMoveAsync(agent, "it was retired").ConfigureAwait(false);
+        }
 
         return new Wire.DidItReply { Changed = changed };
     }
@@ -660,6 +784,11 @@ public sealed class OperatorsService : Wire.Operators.OperatorsBase
         if (remains.All(row => row.Name != agent))
         {
             _runtime.MarkFrozen(agent, false);
+
+            // Nor why it could not work, which would otherwise be shown for a new agent of that name.
+            _runtime.ForgetProblem(agent);
+            _runtime.ForgetSetup(agent);
+            _ = _runtime.ForgetMove(agent);
         }
 
         // Not cancelled from here: the rows have gone, so their folders go whatever the caller does.
@@ -693,7 +822,7 @@ public sealed class OperatorsService : Wire.Operators.OperatorsBase
                 context.CancellationToken).ConfigureAwait(false))
             .ToDictionary(turn => turn.Agent);
 
-        var reply = new Wire.RegistryReply();
+        var reply = new Wire.RegistryReply { BrokerRun = _runtime.RunId };
         var words = new TaskWordBudget(MostTaskWordBytes);
 
         reply.Rows.AddRange(rows.Select(row => Conversions.Out(row with
@@ -711,7 +840,10 @@ public sealed class OperatorsService : Wire.Operators.OperatorsBase
                 last?.Clean ?? false,
                 last?.PermissionDenials ?? 0,
                 _runtime.BackgroundTasks(row.Name),
-                words.Spend(_runtime.RunningTasks(row.Name))),
+                words.Spend(_runtime.RunningTasks(row.Name)),
+                _runtime.Problem(row.Name),
+                _runtime.Setup(row.Name),
+                _runtime.SetupRight(row.Name)),
             OpenOutside = _runtime.OpenOutside(row.Name),
             Unsupervised = _runtime.Unsupervised(row.Name),
 
@@ -719,7 +851,18 @@ public sealed class OperatorsService : Wire.Operators.OperatorsBase
             // start it owes has been asked for, and it is not a freeze meanwhile, so it is not shown as one.
             FrozenUtc = _runtime.IsFrozen(row.Name) ? row.FrozenUtc : null,
             KeepFrozen = _runtime.IsFrozen(row.Name) && row.KeepFrozen,
+            Move = _runtime.Move(row.Name),
+            NotStartedHere = _runtime.NotStartedHere(row.Name),
+
+            // Where its machine has it now, which is ahead of the store once it was moved and has not attached since. A session
+            // that is attached works where it said.
+            Workspace = _runtime.SessionsFor(row.Name) > 0
+                ? row.Workspace ?? _runtime.PlaceOf(row.Name)
+                : _runtime.PlaceOf(row.Name) ?? row.Workspace,
         })));
+
+        // After the rows, whose sessions are dropped as the broker stops: a running agent would be told as at rest.
+        RefuseWhileClosing();
 
         return reply;
     }
@@ -1399,17 +1542,22 @@ public sealed class OperatorsService : Wire.Operators.OperatorsBase
         var summaries = await Console(
             (console, _, ct) => console.ListConversationsAsync(
                 participant, Parse(request.SinceUtc), Parse(request.UntilUtc), limit, Parse(resumeAt[0]),
-                resumeAt.Length > 1 ? resumeAt[1] : null, request.IncludeArchived, ct),
+                resumeAt.Length > 1 ? resumeAt[1] : null, request.IncludeArchived, request.OmitAgentOnly, ct),
             context).ConfigureAwait(false);
 
-        var omitted = request.IncludeArchived
-            ? 0
+        var omitted = request.IncludeArchived && !request.OmitAgentOnly
+            ? ConversationsOmitted.None
             : await Console(
-                (console, _, ct) => console.CountArchivedConversationsAsync(
-                    participant, Parse(request.SinceUtc), Parse(request.UntilUtc), ct),
+                (console, _, ct) => console.CountOmittedConversationsAsync(
+                    participant, Parse(request.SinceUtc), Parse(request.UntilUtc), request.IncludeArchived, request.OmitAgentOnly, ct),
                 context).ConfigureAwait(false);
 
-        var reply = new Wire.ListConversationsReply { ArchivedOmitted = omitted };
+        var reply = new Wire.ListConversationsReply
+        {
+            ArchivedOmitted = omitted.Archived,
+            AgentOnlyOmitted = omitted.AgentOnly,
+            OpenOmitted = omitted.Open
+        };
 
         foreach (var summary in summaries)
         {

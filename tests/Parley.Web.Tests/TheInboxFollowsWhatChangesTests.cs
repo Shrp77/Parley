@@ -133,4 +133,38 @@ public sealed partial class TheInboxFollowsWhatChangesTests
 
         Assert.Equal("/Inbox?q=invoice&scope=alpha&reloaded=1", url);
     }
+
+    // When Claude's usage limit still stands at the reset, the node reports the same reason with a later time. The In flight
+    // chip says that time, so the fingerprint moves with it, or an open Inbox keeps a time already gone (feature 049).
+    [Fact]
+    public async Task The_fingerprint_moves_when_a_held_agents_usage_limit_resets_later()
+    {
+        using var console = Seated();
+        var now = DateTimeOffset.UtcNow;
+        var orders = new Wire.RegistryRow
+        {
+            Name = Orders,
+            Adapter = "claude-code",
+            Tier = Wire.AgentTier.Full,
+            Status = Wire.AgentStatus.Active,
+            Presence = Wire.AgentPresence.Running,
+            Connected = true,
+            TurnsReported = true,
+            LastTurnEndedUtc = now.AddHours(-1).UtcDateTime.ToString("O", System.Globalization.CultureInfo.InvariantCulture),
+            RunnerProblem = new Wire.RunnerProblem
+            {
+                Kind = Wire.RunnerProblemKind.UsageLimit,
+                ResetsUtc = now.AddMinutes(30).UtcDateTime.ToString("O", System.Globalization.CultureInfo.InvariantCulture),
+                SinceUtc = now.AddMinutes(-10).UtcDateTime.ToString("O", System.Globalization.CultureInfo.InvariantCulture),
+            },
+        };
+        console.Broker.Registry.Add(orders);
+        console.Broker.Edges.Add(new Wire.WaitingEdge { Waiter = Person, WaitedOn = Orders, ExchangeId = 2 });
+        using var client = console.CreateClient();
+
+        var before = await DigestAsync(client);
+        orders.RunnerProblem.ResetsUtc = now.AddHours(5).UtcDateTime.ToString("O", System.Globalization.CultureInfo.InvariantCulture);
+
+        Assert.NotEqual(before, await DigestAsync(client));
+    }
 }

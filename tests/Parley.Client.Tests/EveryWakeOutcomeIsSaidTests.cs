@@ -36,6 +36,16 @@ public sealed class EveryWakeOutcomeIsSaidTests
     }
 
     [Fact]
+    public void A_receiver_being_moved_is_said_to_be_and_not_to_wait_for_an_unfreeze_that_would_end_the_move()
+    {
+        var said = SeatVoice.Waking(Wire.WakeOutcome.BeingMoved, Orders);
+
+        Assert.Contains("its repository is moved", said, StringComparison.Ordinal);
+        Assert.DoesNotContain("freeze", said, StringComparison.Ordinal);
+        Assert.False(SeatVoice.GoesOnUnaided("Sent. " + said));
+    }
+
+    [Fact]
     public void A_request_to_everybody_counts_the_receivers_frozen()
     {
         // The count was added with the frozen words (0.64.39) and no test read it: with it removed, a broadcast to two frozen

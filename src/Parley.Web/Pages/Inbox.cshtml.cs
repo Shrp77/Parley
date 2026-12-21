@@ -40,13 +40,15 @@ public sealed record Pending(
 /// <param name="seats">The seats this console is holding.</param>
 /// <param name="notices">What the console tells the person, which the bell lists.</param>
 /// <param name="stillOpen">What the page last asked about which questions are still open.</param>
+/// <param name="banners">The moves of a repository that stand, so nothing is asked of an agent being moved.</param>
 [RequestSizeLimit(Parley.Web.Pages.Projects.FilesModel.PlaceLimitBytes)]
 [RequestFormLimits(MultipartBodyLengthLimit = Parley.Web.Pages.Projects.FilesModel.PlaceLimitBytes)]
 public sealed class InboxModel(
     BrokerDirectory directory,
     SeatBook seats,
     Parley.Web.Notifications.NotificationLog notices,
-    StillOpenAsks stillOpen) : PageModel
+    StillOpenAsks stillOpen,
+    RunnerBanners banners) : PageModel
 {
     /// <summary>Takes the person's seats back before any post acts on them.</summary>
     /// <param name="context">The handler about to run.</param>
@@ -497,7 +499,12 @@ public sealed class InboxModel(
         }
         else
         {
-            Outcome = await NudgeAsync(new BrokerClient(directory.ClientFor(settings)), agent).ConfigureAwait(false);
+            // In any project: the broker of one a move has not reached would start the agent in the folder being moved.
+            _ = await banners.NowAsync(wait: true, HttpContext.RequestAborted).ConfigureAwait(false);
+
+            Outcome = banners.MoveOf(settings.Name.Value, agent.Value) is not null
+                ? $"Nothing was asked. {Parley.Client.Views.Moves.Held}"
+                : await NudgeAsync(new BrokerClient(directory.ClientFor(settings)), agent).ConfigureAwait(false);
         }
 
         Me = seats.Seats().FirstOrDefault()?.Seat;
@@ -511,8 +518,12 @@ public sealed class InboxModel(
     {
         try
         {
-            return await broker.StartAsync(agent, "a person asked it, from the Inbox, to look at what is waiting for it", HttpContext.RequestAborted)
-                    .ConfigureAwait(false)
+            var answer = await broker.StartAsync(agent, "a person asked it, from the Inbox, to look at what is waiting for it", HttpContext.RequestAborted)
+                .ConfigureAwait(false);
+
+            return answer.Setup is { } setup
+                ? $"{SetupHolds.NotStarted(agent, setup)} {SetupHolds.InOneLine(agent, setup)}"
+                : answer.Asked
                 ? $"'{agent.Value}' was asked to look at its messages now. Its node starts it, or gives it a turn if it is already running."
                 : $"Nothing was asked of '{agent.Value}': it is retired, or no node on its machine is running.";
         }
@@ -629,7 +640,11 @@ public sealed class InboxModel(
 
                 standing = registry.Value is { } rows
                     ? "|" + string.Join(',', rows
-                        .Select(row => $"{row.Name.Value}={InFlightStanding.From(row, [], 0).State}")
+                        // The reason and when a usage limit resets, which the chip's sentence says: a retry that finds the
+                        // limit still standing reports the same reason with a later time (lens 1 on 0b0e3e32).
+                        .Select(row => InFlightStanding.From(row, [], 0) is var said
+                            ? $"{row.Name.Value}={said.State}{said.Setup?.Kind}{said.Problem?.Kind}{said.Problem?.Resets?.ToUnixTimeSeconds()}"
+                            : string.Empty)
                         .Order(StringComparer.Ordinal))
                     : "|?";
             }
@@ -737,6 +752,61 @@ public sealed class InboxModel(
         return Page();
     }
 
+    /// <summary>Closes one to-do without an answer: the Close beside a to-do's Mark done (SPEC.md §5.3, exchange #251).</summary>
+    /// <returns>The page, saying what happened.</returns>
+    /// <remarks>
+    /// <b>A to-do still waiting on the person, and nothing else.</b> The broker's <c>close_request</c> would close any open
+    /// Request the person is party to, and the Inbox's rows keep closing anything else off this page (owner, exchange #133),
+    /// so the same check Mark done makes comes first.
+    /// </remarks>
+    public async Task<IActionResult> OnPostCloseTodoAsync()
+    {
+        var (seat, hold, _, why) = await SeatedAsync().ConfigureAwait(false);
+
+        if (seat is null || hold is null || directory.Find(For) is not { } project)
+        {
+            return await NotSeatedAsync(followUp: false, "closed", why ?? "Your seat in that project could not be taken.").ConfigureAwait(false);
+        }
+
+        var owed = await BrokerDirectory
+            .ReadAsync(async () => await OwedAsync(project, seat.Name, HttpContext.RequestAborted).ConfigureAwait(false))
+            .ConfigureAwait(false);
+
+        if (owed.Problem is { } problem)
+        {
+            Outcome = $"Nothing was closed. {problem}";
+        }
+        else if (owed.Value?.Any(item => item.Message.ExchangeId == Exchange && item.CanMarkDone) != true)
+        {
+            Outcome = "That is not a to-do still waiting on you, so nothing was closed.";
+        }
+        else
+        {
+            var read = await BrokerDirectory.ReadAsync(async () =>
+                await new BrokerClient(directory.ClientFor(project))
+                    .CloseRequestAsync(Exchange, null, HttpContext.RequestAborted)
+                    .ConfigureAwait(false)).ConfigureAwait(false);
+
+            var closed = read is { Reachable: true, Value: true };
+
+            if (closed)
+            {
+                hold.Forget(Exchange);
+            }
+
+            Outcome = !read.Reachable
+                ? read.Problem
+                : closed ? "Closed, and the agent is told." : "That to-do is not open, so nothing changed.";
+            notices.Add(For ?? string.Empty, null, "Inbox", Outcome ?? string.Empty, closed);
+        }
+
+        Me = seat;
+
+        await LoadAsync().ConfigureAwait(false);
+
+        return Page();
+    }
+
     /// <summary>Asks back on one exchange, or replies to what was asked: the row's Ask back or Reply.</summary>
     /// <returns>The page, saying what happened.</returns>
     /// <remarks>
@@ -792,19 +862,43 @@ public sealed class InboxModel(
             return await NotSeatedAsync(followUp: false, "closed", why ?? "This console has no such project.").ConfigureAwait(false);
         }
 
-        var read = await BrokerDirectory.ReadAsync(async () =>
-            await new BrokerClient(directory.ClientFor(project))
-                .CloseRequestAsync(Exchange, null, HttpContext.RequestAborted)
+        // Never a to-do, whoever owes its next move: closing the last one is the person's yes to a waiting poll (SPEC.md §5.0),
+        // which this act does not say, and a to-do has its own Close that does (exchange #251). The form offers none; a post
+        // naming one closes nothing. Read from the exchange itself (TodoLookup), since one the person asked back on is not
+        // waiting on them and its close still votes.
+        var todo = await BrokerDirectory.ReadAsync(async () =>
+            await TodoLookup.IsTodoAsync(new BrokerClient(directory.ClientFor(project)), Exchange, HttpContext.RequestAborted)
                 .ConfigureAwait(false)).ConfigureAwait(false);
 
-        if (read is { Reachable: true, Value: true })
+        if (todo.Problem is { } problem)
         {
-            hold.Forget(Exchange);
+            Outcome = $"Nothing was closed. {problem}";
         }
+        else if (todo.Value is null)
+        {
+            Outcome = "Nothing was closed: it moved to another conversation as it was read. Look again and choose.";
+        }
+        else if (todo.Value == true)
+        {
+            Outcome = "That is a to-do, so nothing was closed. The Close beside its Mark done closes it while it waits on you; "
+                + "if you asked back on it, the agent answers first.";
+        }
+        else
+        {
+            var read = await BrokerDirectory.ReadAsync(async () =>
+                await new BrokerClient(directory.ClientFor(project))
+                    .CloseRequestAsync(Exchange, null, HttpContext.RequestAborted)
+                    .ConfigureAwait(false)).ConfigureAwait(false);
 
-        Outcome = !read.Reachable
-            ? read.Problem
-            : read.Value ? "Closed, and they have been told." : "That request is not open, so nothing changed.";
+            if (read is { Reachable: true, Value: true })
+            {
+                hold.Forget(Exchange);
+            }
+
+            Outcome = !read.Reachable
+                ? read.Problem
+                : read.Value ? "Closed, and they have been told." : "That request is not open, so nothing changed.";
+        }
 
         Me = seat;
 

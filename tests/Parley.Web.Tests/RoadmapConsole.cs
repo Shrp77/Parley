@@ -143,6 +143,9 @@ public sealed class RoadmapBroker : HttpMessageHandler
     /// <summary>What a start is answered with: false for a node that was not asked.</summary>
     public bool StartAccepted { get; set; } = true;
 
+    /// <summary>When set, a start is passed on and the answer never comes: the call ends <c>DEADLINE_EXCEEDED</c>.</summary>
+    public bool StartAnswerLost { get; set; }
+
     /// <summary>
     /// When set, a start is refused as the broker refuses one it will not ask for (a frozen agent, or one open outside
     /// Parley): the call ends <c>FAILED_PRECONDITION</c> with this sentence as its detail.
@@ -302,6 +305,9 @@ public sealed class RoadmapBroker : HttpMessageHandler
     /// <summary>Every operation asked of this broker, by its path.</summary>
     public System.Collections.Concurrent.ConcurrentQueue<string> Paths { get; } = new();
 
+    /// <summary>Every conversation the broker was asked to archive, in order.</summary>
+    public System.Collections.Concurrent.ConcurrentQueue<string> ArchiveAsked { get; } = new();
+
     /// <summary>How many messages the person's seat is told are waiting. This script serves no delivery stream.</summary>
     public int MessagesWaiting { get; set; }
 
@@ -395,6 +401,11 @@ public sealed class RoadmapBroker : HttpMessageHandler
         var body = request.Content is null ? [] : await request.Content.ReadAsByteArrayAsync(cancellationToken);
         var payload = body.Length > 5 ? body.AsSpan(5).ToArray() : [];
 
+        if (request.RequestUri!.AbsolutePath == "/parley.v1.Operators/Archive")
+        {
+            ArchiveAsked.Enqueue(Wire.ConversationRequest.Parser.ParseFrom(payload).ConversationId);
+        }
+
         // The seat: the broker's first event, and then a stream that stays open as long as the seat is held.
         if (Seats && request.RequestUri!.AbsolutePath == "/parley.v1.Agents/Attach")
         {
@@ -472,6 +483,7 @@ public sealed class RoadmapBroker : HttpMessageHandler
                 "/parley.v1.Operators/DescribeWaiting" => new Wire.WaitingReply { Edges = { Edges } },
                 "/parley.v1.Operators/ListConversations" => Listed(Wire.ListConversationsRequest.Parser.ParseFrom(payload)),
                 "/parley.v1.Operators/Export" => Export(Wire.ExportRequest.Parser.ParseFrom(payload).ConversationId),
+                "/parley.v1.Operators/Archive" => new Wire.DidItReply { Changed = true },
                 "/parley.v1.Operators/Implements" => new Wire.ImplementsReply { ProtocolVersion = Parley.Core.ProtocolVersion.Current },
                 "/parley.v1.Operators/SpinOff" => Spun(Wire.SpinOffRequest.Parser.ParseFrom(payload)),
                 "/parley.v1.Operators/AbandonSpinOff" => Taken(Wire.SpinOffRequest.Parser.ParseFrom(payload)),
@@ -561,11 +573,13 @@ public sealed class RoadmapBroker : HttpMessageHandler
         return new Wire.DidItReply { Changed = !AlreadyClosed.Contains(asked.ConversationId) };
     }
 
-    private Wire.DidItReply AskedToStart(Wire.StartRequest asked)
+    private Wire.StartReply AskedToStart(Wire.StartRequest asked)
     {
         Started.Add(asked);
 
-        return new Wire.DidItReply { Changed = StartAccepted };
+        return StartAnswerLost
+            ? throw new Grpc.Core.RpcException(new Grpc.Core.Status(Grpc.Core.StatusCode.DeadlineExceeded, string.Empty))
+            : new Wire.StartReply { Changed = StartAccepted };
     }
 
     private Wire.FreezeReply AskedToFreeze(Wire.FreezeRequest asked)
@@ -799,15 +813,33 @@ public sealed class RoadmapBroker : HttpMessageHandler
     /// <returns>The conversations, and a token when more follow.</returns>
     private Wire.ListConversationsReply Listed(Wire.ListConversationsRequest request)
     {
-        var listed = Conversations.Where(c => !OmitsArchived || request.IncludeArchived || !c.Archived).ToList();
+        // Narrowed to a participant whichever way the switch is, as the real broker does; a conversation that names nobody
+        // is kept, because the Inbox's fixtures name nobody in theirs.
+        var matched = Conversations
+            .Where(c => request.Participant.Length == 0 || c.Participants.Count == 0 || c.Participants.Contains(request.Participant))
+            .ToList();
+        bool Filed(Wire.ConversationSummary c) => OmitsArchived && !request.IncludeArchived && c.Archived;
+        bool AgentsOwn(Wire.ConversationSummary c) => request.OmitAgentOnly && c.Participants.Count > 0
+            && !c.Participants.Any(p => p.StartsWith("human-user@", StringComparison.Ordinal));
+
+        var listed = matched.Where(c => !Filed(c) && !AgentsOwn(c)).ToList();
+        var reply = new Wire.ListConversationsReply
+        {
+            ArchivedOmitted = matched.Count(Filed),
+            AgentOnlyOmitted = matched.Count(c => AgentsOwn(c) && !Filed(c)),
+            OpenOmitted = matched.Count(c => (Filed(c) || AgentsOwn(c)) && c.HasOpenExchange),
+        };
 
         if (ConversationPageSize <= 0)
         {
-            return new Wire.ListConversationsReply { Conversations = { listed } };
+            reply.Conversations.AddRange(listed);
+
+            return reply;
         }
 
         var from = int.TryParse(request.PageToken, NumberStyles.None, CultureInfo.InvariantCulture, out var at) ? at : 0;
-        var reply = new Wire.ListConversationsReply { Conversations = { listed.Skip(from).Take(ConversationPageSize) } };
+
+        reply.Conversations.AddRange(listed.Skip(from).Take(ConversationPageSize));
 
         if (from + ConversationPageSize < listed.Count)
         {

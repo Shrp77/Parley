@@ -68,7 +68,7 @@ public sealed class ALapsedFreezePaysItsMailTests : IDisposable
         Assert.Equal(Orders, command.Start.Agent);
 
         // Nobody unfroze it: the broker's start lifted the freeze, and the node's log says so (review, lens 1 run 2 on 6fde4ef3).
-        Assert.Contains("freeze lapsed", command.Start.Because, StringComparison.Ordinal);
+        Assert.Contains("freeze ended", command.Start.Because, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -315,7 +315,7 @@ public sealed class ALapsedFreezePaysItsMailTests : IDisposable
     }
 
     [Fact]
-    public async Task An_unfreeze_of_a_lapse_still_owed_pays_it_once()
+    public async Task An_unfreeze_of_a_lapse_still_owed_leaves_it_to_be_paid_once_the_wait_is_over()
     {
         await AnsweredWhileFrozenAsync(keep: false, answer: true);
 
@@ -323,10 +323,12 @@ public sealed class ALapsedFreezePaysItsMailTests : IDisposable
         await using var node = await JoinedNodeClient.JoinAsync(
             second, Here, ["orders"], Ct, reportsTurns: true, waitForRestartWake: false);
 
-        // Before the lapse's wait is over: the unfreeze pays, and the join that was to pay asks nothing more.
+        // Before the lapse's wait is over: there is no freeze to lift (SPEC.md §14), and a start made now would be beside any
+        // session that has not attached again yet (exchange #57, review round 8). The join that owes the start makes it.
         var lifted = await second.ConnectAsOperator().UnfreezeAsync(new Wire.AgentRequest { Agent = Orders }, cancellationToken: Ct);
 
-        Assert.True(lifted.Changed);
+        Assert.False(lifted.Changed);
+        Assert.Equal(0, await node.CountCommandsAsync(Briefly));
 
         await second.Runtime.RestartWakeOf(Here).WaitAsync(Patience, Ct);
 

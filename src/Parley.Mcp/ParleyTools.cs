@@ -170,9 +170,9 @@ public sealed class ParleyTools
           version, the entry point, the reason. Not your session history, not file contents it could be
           pointed at.
         - Each agent changes only its own repository. Ask the owner to make a change there.
-        - Stay in the conversation. While you hold a request, what you send goes into its conversation
-          and the broker assigns it. Name conversation_id only when you hold requests from several
-          conversations, or to continue one you are already part of.
+        - Stay in the conversation of the work this is about. Leave conversation_id out and it goes with the
+          request you hold. If it is about other work, name that work's conversation: any open one you
+          already take part in. Holding requests from several conversations, always name one.
         """)]
     public async Task<JsonNode> RequestAsync(
         [Description(
@@ -184,8 +184,8 @@ public sealed class ParleyTools
             "obvious. The receiver asks you with parley_clarify if it cannot tell how far it goes.")]
         string ask,
         [Description(
-            "Optional. The conversation this belongs to. Leave it out while you hold requests from one " +
-            "conversation — the broker assigns that one. Letters, digits, '.', '_' and '-'.")]
+            "Optional. The conversation this belongs to: one you already take part in. Left out, it goes with " +
+            "the request you hold, or starts a new one if you hold none. Letters, digits, '.', '_' and '-'.")]
         string? conversation_id = null,
         [Description("Optional. The model that produced this request.")] string? responder_model = null,
         [Description(ProjectArgument)] string? project = null,
@@ -400,7 +400,7 @@ public sealed class ParleyTools
 
         When the person must do something before the work is finished - merge a pull request, approve a
         deployment, sign in somewhere - put each act in todos, one short line each, verb first: "Merge
-        https://example.com/billing/pull/152". Each waits on the person until they mark it done or answer it,
+        https://example.com/billing/pull/152". Each waits on the person until they mark it done, close it or answer it,
         and you are told when they do. Never leave such a step only in text: a Result closes its exchange, so
         it reads as finished. For anything you need answered first, send the person a parley_request.
         """)]
@@ -421,7 +421,7 @@ public sealed class ParleyTools
         [Description(
             "Optional. Things the person (human-user) must do themselves, one short line each, verb first, for example " +
             "\"Merge https://example.com/billing/pull/152\". Each opens its own exchange waiting on the person, in this conversation, until they " +
-            "mark it done or answer it. At most 10, each one line of at most 300 characters. A command to type goes in a " +
+            "mark it done, close it or answer it. At most 10, each one line of at most 300 characters. A command to type goes in a " +
             "code block in text, and its todo says where to find it: a todo is one line and holds no block. One that cannot be opened is " +
             "named in the reply with not_opened and why; your Result is sent either way.")]
         string[]? todos = null,
@@ -1528,8 +1528,10 @@ public sealed class ParleyTools
         under a new name. Placing your own file's name again with identical content changes nothing; with
         other content it is refused, and a name another participant placed is refused whatever you send. A
         name that becomes your own file's name once its characters are replaced counts as that name. Remove
-        a file you placed once whoever needed it has it. The conversation is decided as a request's is:
-        leave conversation_id out while you hold requests from one conversation.
+        a file you placed once whoever needed it has it.
+
+        The conversation is decided as a request's is: left out, the file goes with the request you hold.
+        If it belongs to other work, name that work's conversation: any open one you already take part in.
         """)]
     public async Task<JsonNode> FilePlaceAsync(
         [Description("The file to place: a path inside your repository, relative to its root or absolute.")]
@@ -1539,8 +1541,8 @@ public sealed class ParleyTools
             "Characters other than letters A to Z, digits, '.', '_' and '-' become '_'.")]
         string? name = null,
         [Description(
-            "Optional. The conversation it belongs to. Leave it out while you hold requests from one " +
-            "conversation. Letters, digits, '.', '_' and '-'.")]
+            "Optional. The conversation it belongs to: one you already take part in. Left out, it goes with the " +
+            "request you hold, or starts a new one if you hold none. Letters, digits, '.', '_' and '-'.")]
         string? conversation_id = null,
         [Description(ProjectArgument)] string? project = null,
         CancellationToken cancellationToken = default)
@@ -2750,6 +2752,8 @@ public sealed class ParleyTools
             "open in a session Parley did not start; it reads your request when somebody there prompts it",
         Wire.WakeOutcome.Frozen =>
             "frozen by the person: it is not started, and it gets your request when it is unfrozen. Nothing is lost",
+        Wire.WakeOutcome.BeingMoved =>
+            "stopped while the person moves its repository to another folder: it gets your request once that is done. Nothing is lost",
 
         // SPEC.md §11.1: nobody has a left process open, so nobody will prompt it; it is started once it has gone.
         Wire.WakeOutcome.LeftRunning =>
@@ -2800,18 +2804,17 @@ public sealed class ParleyTools
                 Wire.RequestRejection.SenderRetired =>
                     "Your own registration has been retired, so you cannot send new requests. Tell the person " +
                     "you work for.",
-                Wire.RequestRejection.ConversationClosed => outcome.ClosedBy switch
-                {
-                    Wire.ConversationCloser.Person =>
-                        "The person running the deployment closed that conversation. Work worth resuming after " +
-                        "a close is new work: send the request without a conversation_id.",
-                    _ =>
-                        "That conversation is closed. Work worth resuming after a close is new work: send the " +
-                        "request without a conversation_id."
-                },
+                Wire.RequestRejection.ConversationClosed =>
+                    (outcome.ClosedBy == Wire.ConversationCloser.Person
+                        ? "The person running the deployment closed that conversation. "
+                        : "That conversation is closed. ") +
+                    "Work worth resuming after a close is new work: holding no request, send it without a " +
+                    "conversation_id to start a new conversation. While you hold one, a request that names no " +
+                    "conversation goes with it, so leave conversation_id out only if this belongs there.",
                 Wire.RequestRejection.ConversationNotAssignable => outcome.AssignableConversations.Count > 0
-                    ? "Everything you send while you hold requests goes into their conversations. Name which " +
-                      "one this belongs to in conversation_id; see may_name."
+                    ? "While you hold requests you cannot start a conversation or write in one you take no part in, and " +
+                      "holding them from several you must name one. Put in conversation_id the one this belongs to, of any " +
+                      "you already take part in; may_name lists those with work of yours still open."
                     : "That conversation is not one you are part of, and not one you can start: it exists without you, " +
                       "or its name is taken. Leave conversation_id out to start a new one.",
                 Wire.RequestRejection.NoSuchRole =>

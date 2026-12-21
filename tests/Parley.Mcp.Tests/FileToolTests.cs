@@ -243,6 +243,11 @@ public sealed class FileToolTests : IDisposable
         _ = await billing.FilePlaceAsync("big.md", conversation_id: "pricing", cancellationToken: Ct);
 
         var target = Path.Combine(OrdersRepository, "x.md");
+
+        // Copied first and moved into place, so a fetch that ends early never finds half a file there.
+        var ready = Path.Combine(OrdersRepository, "ready.tmp");
+        File.Copy(source, ready);
+
         var fetching = orders.FileFetchAsync("big.md", "x.md", conversation_id: "pricing", cancellationToken: Ct);
 
         while (!fetching.IsCompleted && Directory.GetFiles(OrdersRepository, ".parley-*.fetching").Length == 0)
@@ -251,7 +256,7 @@ public sealed class FileToolTests : IDisposable
         }
 
         Assert.False(fetching.IsCompleted, "The fetch finished before its temporary file was seen, so nothing was tested.");
-        File.Copy(source, target);
+        File.Move(ready, target);
 
         var answer = await fetching;
 

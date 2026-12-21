@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc.RazorPages;
 using Parley.Client;
 using Parley.Client.Views;
 using Parley.Core;
+using Parley.Web.Pages.Projects;
 
 namespace Parley.Web.Pages.Conversations;
 
@@ -32,6 +33,10 @@ public sealed class DestroyModel(BrokerDirectory directory) : PageModel
     /// <summary>Which conversation.</summary>
     [BindProperty(SupportsGet = true)]
     public string? Id { get; set; }
+
+    /// <summary>The list this was asked from, to go back to.</summary>
+    [BindProperty(SupportsGet = true)]
+    public ConversationsPlace Place { get; set; } = new();
 
     /// <summary>The identifier typed back.</summary>
     [BindProperty, FromForm]
@@ -124,17 +129,36 @@ public sealed class DestroyModel(BrokerDirectory directory) : PageModel
         var token = HttpContext.RequestAborted;
         var broker = new BrokerClient(directory.ClientFor(project));
 
-        // Read with archived included, because an archived conversation is exactly the kind
-        // somebody is most likely to be destroying and a page that could not find it would say the
-        // conversation was gone when it was only filed away.
-        var listed = await BrokerDirectory.ReadAsync(async () =>
-            await broker.ConversationsAsync(includeArchived: true, cancellationToken: token)
-                .ConfigureAwait(false)).ConfigureAwait(false);
+        var found = await BrokerDirectory.ReadAsync(() => FindAsync(broker, token)).ConfigureAwait(false);
 
-        Problem = listed.Problem;
+        Problem = found.Problem;
+        Conversation = found.Value;
+    }
 
-        Conversation = listed.Value is { } page
-            ? ConversationsView.Rows(page.Items).FirstOrDefault(row => row.Id == Id)
-            : null;
+    /// <summary>Looks for the conversation through every page of the listing.</summary>
+    /// <remarks>
+    /// With archived included, because an archived conversation is exactly the kind somebody is most likely to be
+    /// destroying, and a page that could not find it would say it was gone when it was only filed away. Every page for
+    /// the same reason: the list it was picked from leaves out the agents' own, and any number of those can be newer.
+    /// </remarks>
+    private async Task<ConversationRow?> FindAsync(BrokerClient broker, CancellationToken token)
+    {
+        string? next = null;
+
+        do
+        {
+            var page = await broker.ConversationsAsync(pageToken: next, includeArchived: true, cancellationToken: token)
+                .ConfigureAwait(false);
+
+            if (ConversationsView.Rows(page.Items).FirstOrDefault(row => row.Id == Id) is { } row)
+            {
+                return row;
+            }
+
+            next = page.NextPageToken;
+        }
+        while (!string.IsNullOrEmpty(next));
+
+        return null;
     }
 }

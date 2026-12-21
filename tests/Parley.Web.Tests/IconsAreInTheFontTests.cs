@@ -24,7 +24,7 @@ public sealed class IconsAreInTheFontTests
     {
         "add", "attach_file", "chat_bubble", "check", "chevron_left", "chevron_right", "close", "description", "download",
         "expand_more", "grid_view", "group", "inbox", "info", "map", "monitor_heart", "notifications", "open_in_new",
-        "remove", "settings", "tune", "warning",
+        "remove", "schedule", "settings", "tune", "warning",
     };
 
     private static readonly Regex[] Named =

@@ -35,8 +35,10 @@ minted the first time the repository is enrolled and kept after that.
 **The identity is what an agent is. The name is only what is shown for it.** The agent's server
 reports the identity when it attaches, so an agent can be renamed and keep everything it was party
 to: `parley enroll --rename <folder> --name <role>` changes the name in this machine's registry, and
-each project sees the new name the next time the agent starts. The identity is a label. It is not a
-credential and it lets nobody attach who could not already.
+each project sees the new name the next time the agent starts. A repository that was moved keeps its
+agent the same way: run `parley enroll .` in its new folder, and each project records that folder the
+next time the agent attaches. Every step is in [Running a deployment](operating.md), under "Moving
+a repository". The identity is a label and not a credential. It is how Parley knows an agent again when its name or its folder has changed, and it proves nothing about who is attaching.
 
 ## Upgrading from an older build
 
@@ -45,9 +47,12 @@ in one entry per project. The entries looked like `parley-acme` and `parley-beta
 set the agent's name and project in its `env`. This version keeps all of that in the machine's
 Agents registry instead, and it does not obey the old entries.
 
-So until a repository is moved, its agent is not enrolled. Its Parley tools start, but they attach
-to nothing and say that the repository needs the move. Nothing in your conversations is lost:
+So until a repository is moved, Parley does not start its agent, and says why and what to run. If you
+open a session there yourself, its Parley tools say that the repository needs the move. Nothing in your conversations is lost:
 the move only changes where the machine keeps the name and the projects.
+
+If this machine already has the agent, and only its `.mcp.json` went back to the old format (a
+checkout can do that when the moved file was never committed), run `parley repair <agent>` instead.
 
 There are four steps. The first two do the move. The last two put back the approvals Claude Code
 had for the old entries.
@@ -230,6 +235,7 @@ parley enroll <dir> [--into <project>] [--all | --none] [--describe]
 parley enroll <folder> --into <project> --broker <address>
                                                  include it in a project this machine reaches by address
 parley enroll --move [--apply]                   move repositories from an older build (below)
+parley repair [<agent>...]                       put right the file of an agent already enrolled here
 ```
 
 Enrolling starts nothing by itself. This machine's node starts the agents it holds: `parley up`, with

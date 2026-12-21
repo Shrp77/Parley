@@ -66,6 +66,21 @@ public sealed class StoppingAnAgentTests
         Assert.DoesNotContain("action=restart&", page, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task One_finishing_a_turn_with_no_session_attached_offers_stop()
+    {
+        using var console = new RoadmapConsole();
+        var row = Row(Wire.AgentPresence.Startable, openOutside: false);
+        row.TurnsReported = true;
+        row.TurnRunningSinceUtc = DateTimeOffset.UtcNow.AddMinutes(-3).ToString("O");
+        console.Broker.Registry.Add(row);
+
+        var page = await AgentPageAsync(console);
+
+        Assert.Contains("action=stop&subject=" + Agent, page, StringComparison.Ordinal);
+        Assert.DoesNotContain("action=restart&", page, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData("stop", "next work for it starts it again")]
     [InlineData("restart", "Agents registry afresh")]

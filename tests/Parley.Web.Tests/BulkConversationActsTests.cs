@@ -30,8 +30,8 @@ public sealed partial class BulkConversationActsTests
     /// closed-and-archived.
     /// </summary>
     /// <remarks>
-    /// The idle one is what tells "closed" from "holds nothing open": without it a page that filed every conversation
-    /// nobody ended would pass every count here.
+    /// The idle one is what tells "holds nothing open" from "ended": the person reads a conversation with no "still open"
+    /// tag as closed, so Archive all closed files it too, and a page that filed only what was ended would fail here.
     /// </remarks>
     private static RoadmapConsole Console()
     {
@@ -104,14 +104,88 @@ public sealed partial class BulkConversationActsTests
     }
 
     [Fact]
-    public async Task Archiving_all_closed_takes_only_what_the_broker_says_is_closed_and_not_yet_archived_whatever_is_ticked()
+    public async Task Archiving_all_closed_takes_every_conversation_the_broker_says_holds_nothing_open_and_is_not_archived_whatever_is_ticked()
     {
         using var console = Console();
 
         using var response = await BulkAsync(console, "archiveclosed", "open");
 
-        Assert.Equal(1, Asked(console, Archive));
+        // The idle one and the ended one; never the one with work open, nor the one already archived.
+        Assert.Equal(["idle", "closed"], console.Broker.ArchiveAsked);
         Assert.Equal(0, Asked(console, Unarchive));
+    }
+
+    [Fact]
+    public async Task The_list_says_how_many_archived_conversations_hold_work_still_open()
+    {
+        // Work two agents start in a quiet conversation the person filed reaches neither the person's Inbox nor the list:
+        // the line under the filter is where they see it.
+        using var console = Console();
+
+        console.Broker.OmitsArchived = true;
+        console.Broker.Conversations.Add(new Wire.ConversationSummary { ConversationId = "filed-busy", Archived = true, HasOpenExchange = true });
+
+        using var client = console.CreateClient();
+        var page = await client.GetStringAsync(new Uri($"/Projects/Agents?project={RoadmapConsole.Project}", UriKind.Relative), Ct);
+
+        Assert.Contains("2 archived conversations are not shown, 1 with work still open.", page, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task The_count_of_archived_work_is_left_unsaid_when_nothing_archived_holds_work()
+    {
+        using var console = Console();
+
+        console.Broker.OmitsArchived = true;
+
+        using var client = console.CreateClient();
+        var page = await client.GetStringAsync(new Uri($"/Projects/Agents?project={RoadmapConsole.Project}", UriKind.Relative), Ct);
+
+        Assert.Contains("1 archived conversation is not shown.", page, StringComparison.Ordinal);
+        Assert.DoesNotContain("with work still open", page, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Archiving_all_closed_files_the_agents_own_too_and_says_how_many_they_were()
+    {
+        using var console = Console();
+
+        console.Broker.Conversations.Add(new Wire.ConversationSummary { ConversationId = "c-1", Participants = { "orders@devbox", "billing@devbox" } });
+
+        using var response = await BulkAsync(console, "archiveclosed");
+
+        Assert.Equal(["idle", "closed", "c-1"], console.Broker.ArchiveAsked);
+
+        using var client = console.CreateClient();
+        var page = await client.GetStringAsync(response.Headers.Location, Ct);
+
+        Assert.Contains("<strong>3 conversations archived.</strong> 1 of them was agent-to-agent.", page, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task An_address_cannot_say_more_were_the_agents_own_than_were_changed()
+    {
+        using var console = Console();
+        using var client = console.CreateClient();
+
+        var page = await client.GetStringAsync(
+            new Uri($"/Projects/Agents?project={RoadmapConsole.Project}&did=archived&filed=2&filedAgentOnly=999", UriKind.Relative), Ct);
+
+        Assert.Contains("2 of them were agent-to-agent.", page, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("filed=23&filedAgentOnly=9&failed=2", "</strong> 9 of them were agent-to-agent. 2 could not be changed;")]
+    [InlineData("filed=1&filedAgentOnly=1", "<strong>1 conversation archived.</strong> It was agent-to-agent.")]
+    public async Task What_was_agent_to_agent_is_said_of_the_archived_ones_and_not_of_those_that_failed(string done, string said)
+    {
+        using var console = Console();
+        using var client = console.CreateClient();
+
+        Assert.Contains(
+            said,
+            await client.GetStringAsync(new Uri($"/Projects/Agents?project={RoadmapConsole.Project}&did=archived&{done}", UriKind.Relative), Ct),
+            StringComparison.Ordinal);
     }
 
     [Fact]
@@ -125,8 +199,8 @@ public sealed partial class BulkConversationActsTests
 
         using var response = await BulkAsync(console, "archiveclosed");
 
-        // Only the fixture's one closed conversation that holds nothing.
-        Assert.Equal(1, Asked(console, Archive));
+        // Only the fixture's two that hold nothing.
+        Assert.Equal(2, Asked(console, Archive));
         Assert.Equal(0, Asked(console, Unarchive));
     }
 
@@ -143,8 +217,8 @@ public sealed partial class BulkConversationActsTests
 
         using var response = await BulkAsync(console, "archiveclosed");
 
-        // The fixture's own closed conversation is on the second page, and these two are on the third.
-        Assert.Equal(3, Asked(console, Archive));
+        // The fixture's idle and closed conversations are on the first and second pages, and these two are on the third.
+        Assert.Equal(4, Asked(console, Archive));
         Assert.Equal(0, Asked(console, Unarchive));
     }
 

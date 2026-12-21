@@ -1,5 +1,7 @@
-﻿using Microsoft.AspNetCore.Mvc;
+﻿using System.Globalization;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
+using Microsoft.AspNetCore.WebUtilities;
 using Parley.Core;
 using Parley.Client;
 using Parley.Client.Views;
@@ -39,6 +41,11 @@ public sealed class AgentsModel(BrokerDirectory directory) : PageModel
     [BindProperty(SupportsGet = true)]
     public bool ShowArchived { get; set; }
 
+    /// <summary>Whether conversations between agents only are in the list.</summary>
+    /// <remarks>In the address for the reason <see cref="ShowArchived"/> is.</remarks>
+    [BindProperty(SupportsGet = true)]
+    public bool ShowAgentOnly { get; set; }
+
     /// <summary>How the conversations are ordered.</summary>
     [BindProperty(SupportsGet = true)]
     public string? Sort { get; set; }
@@ -50,6 +57,10 @@ public sealed class AgentsModel(BrokerDirectory directory) : PageModel
     /// <summary>How many the last bulk act could not change.</summary>
     [BindProperty(SupportsGet = true)]
     public int Failed { get; set; }
+
+    /// <summary>How many of those <i>Archive all closed</i> archived were between agents only; no other act counts them.</summary>
+    [BindProperty(SupportsGet = true)]
+    public int FiledAgentOnly { get; set; }
 
     /// <summary>Which bulk act was last done, as one of this page's own two tokens.</summary>
     [BindProperty(SupportsGet = true)]
@@ -70,6 +81,9 @@ public sealed class AgentsModel(BrokerDirectory directory) : PageModel
     /// <summary>How many the status line says were changed, held to what one act can change.</summary>
     public int FiledShown => Math.Clamp(Filed, 0, MostAtOnce);
 
+    /// <summary>How many of them the status line says were between agents only, never more than were changed.</summary>
+    public int FiledAgentOnlyShown => Math.Clamp(FiledAgentOnly, 0, FiledShown);
+
     /// <summary>How many the status line says could not be changed, held to what one act can change.</summary>
     public int FailedShown => Math.Clamp(Failed, 0, MostAtOnce);
 
@@ -82,13 +96,46 @@ public sealed class AgentsModel(BrokerDirectory directory) : PageModel
     /// <summary>The token for the following page, if there is one.</summary>
     public string? NextPageToken { get; private set; }
 
-    /// <summary>What the list says about the archived conversations it is not showing.</summary>
+    /// <summary>What the broker left out of the list, so the page can say so and offer each kind back.</summary>
+    public ConversationsOmitted Omitted { get; private set; } = ConversationsOmitted.None;
+
+    /// <summary>What the list says about the conversations it is not showing.</summary>
     /// <remarks>
-    /// Always rendered when anything is hidden. Archiving does not stop a conversation receiving
-    /// messages and a message does not un-archive it, so without this a busy conversation somebody
-    /// filed away last month is invisible with nothing saying so.
+    /// Always rendered when anything is hidden. A conversation left out goes on receiving messages, so without
+    /// this a busy one is invisible with nothing saying so.
     /// </remarks>
     public string Hidden { get; private set; } = string.Empty;
+
+    /// <summary>What takes the place of the list when everything in it was left out; empty otherwise.</summary>
+    /// <remarks>Only on the first page: an empty later page is the end of a list, not a list with nothing to show.</remarks>
+    public IReadOnlyList<string> AllHidden { get; private set; } = [];
+
+    /// <summary>This list with one thing about it changed and the rest as it is.</summary>
+    /// <param name="archived">Whether archived ones are shown, or null to leave that.</param>
+    /// <param name="agentOnly">Whether those between agents only are shown, or null to leave that.</param>
+    /// <param name="sort">The order, or null to leave it.</param>
+    /// <param name="pageToken">The page to resume at, or null for the first.</param>
+    /// <returns>An address on this console.</returns>
+    /// <remarks>For the links that change one thing. The filter's own chips and <i>Clear</i> take things off instead.</remarks>
+    public string Here(bool? archived = null, bool? agentOnly = null, string? sort = null, string? pageToken = null)
+    {
+        var place = Place;
+
+        place.ShowAgentOnly = agentOnly ?? place.ShowAgentOnly;
+        place.ShowArchived = archived ?? place.ShowArchived;
+        place.Sort = sort ?? place.Sort;
+
+        return place.List(Project, pageToken);
+    }
+
+    /// <summary>How the list is being looked at now, for the forms and pages that come back to it.</summary>
+    public ConversationsPlace Place => new()
+    {
+        Participant = Participant,
+        ShowAgentOnly = ShowAgentOnly,
+        ShowArchived = ShowArchived,
+        Sort = Sort,
+    };
 
     /// <summary>Why the roster could not be read, when it could not.</summary>
     public string? Problem { get; private set; }
@@ -157,13 +204,13 @@ public sealed class AgentsModel(BrokerDirectory directory) : PageModel
             {
                 FilterProblem =
                     $"'{Participant}' is not a name an agent can have, so it was not used to "
-                    + "narrow this list. Everything in the project is shown.";
+                    + "narrow this list.";
             }
         }
 
         var listed = await BrokerDirectory.ReadAsync(async () =>
             await broker.ConversationsAsync(participant, pageToken: PageToken,
-                includeArchived: ShowArchived, cancellationToken: token).ConfigureAwait(false))
+                includeArchived: ShowArchived, omitAgentOnly: !ShowAgentOnly, cancellationToken: token).ConfigureAwait(false))
             .ConfigureAwait(false);
 
         var rows = ConversationsView.Sorted(
@@ -178,7 +225,11 @@ public sealed class AgentsModel(BrokerDirectory directory) : PageModel
         ];
 
         NextPageToken = listed.Value?.NextPageToken;
-        Hidden = ConversationsView.Hidden(listed.Value?.ArchivedOmitted ?? 0, ShowArchived);
+        Omitted = listed.Value?.Omitted ?? ConversationsOmitted.None;
+        Hidden = ConversationsView.Hidden(Omitted, participant);
+        AllHidden = Conversations.Count == 0 && string.IsNullOrEmpty(PageToken)
+            ? ConversationsView.AllHidden(Omitted, participant)
+            : [];
         ConversationProblem = listed.Problem;
         AsOf = DateTimeOffset.Now;
 
@@ -209,21 +260,26 @@ public sealed class AgentsModel(BrokerDirectory directory) : PageModel
             ? await broker.UnarchiveAsync(id, token).ConfigureAwait(false)
             : await broker.ArchiveAsync(id, token).ConfigureAwait(false)).ConfigureAwait(false);
 
-        return RedirectToPage(new { project = Project, showArchived = ShowArchived, sort = Sort });
+        return LocalRedirect(Place.List(Project));
     }
 
     /// <summary>The most conversations one bulk act takes, so a forged form cannot hold the broker for minutes.</summary>
     private const int MostAtOnce = 500;
 
-    /// <summary>Files several conversations away at once, brings them back, or files every closed one.</summary>
+    /// <summary>Files several conversations away at once, brings them back, or files every one with nothing still open.</summary>
     /// <param name="ids">The ticked conversations. Ignored by <c>archiveclosed</c>.</param>
     /// <param name="op"><c>archive</c>, <c>unarchive</c> or <c>archiveclosed</c>.</param>
     /// <returns>The page again, saying how many were changed and how many were not.</returns>
     /// <remarks>
     /// Archiving stays unconfirmed for the reason the single act is: nothing is lost and it reverses. Each is its own
     /// broker call, so one that fails (a conversation destroyed since the page was drawn) is counted and the rest go on.
-    /// <c>archiveclosed</c> asks the broker which are closed rather than trusting the page, so a conversation that
-    /// reopened since the page was drawn is not filed away.
+    /// <c>archiveclosed</c> files every conversation in the project that holds nothing still open, ended or only quiet:
+    /// what the list shows without its "still open" tag, which is what the person means by closed. It ignores the
+    /// list's filter and ticks. It asks the broker rather than trusting the page, so one where work opened before the
+    /// broker was asked is not filed; work that opens between that answer and its own archive is filed with it. A quiet
+    /// one can take new work later: work that involves the person reaches their Inbox, and the line under the filter
+    /// says how many conversations left out hold work still open. It files those between agents only too, shown or not,
+    /// and the page afterwards says how many they were (the person's choice, exchange #312).
     /// </remarks>
     public async Task<IActionResult> OnPostBulkAsync([FromForm] string[] ids, [FromForm] string op)
     {
@@ -237,6 +293,7 @@ public sealed class AgentsModel(BrokerDirectory directory) : PageModel
         var token = HttpContext.RequestAborted;
         var broker = new BrokerClient(directory.ClientFor(project));
         var targets = new List<string>();
+        var agentOnly = new HashSet<string>(StringComparer.Ordinal);
 
         if (string.Equals(op, "archiveclosed", StringComparison.Ordinal))
         {
@@ -253,7 +310,10 @@ public sealed class AgentsModel(BrokerDirectory directory) : PageModel
                     break;
                 }
 
-                targets.AddRange(page.Value.Items.Where(c => c.Closed && !c.Archived && !c.HasOpenExchange).Select(c => c.Id));
+                var closed = page.Value.Items.Where(c => !c.Archived && !c.HasOpenExchange).ToList();
+
+                targets.AddRange(closed.Select(c => c.Id));
+                agentOnly.UnionWith(closed.Where(c => c.AgentOnly).Select(c => c.Id));
                 next = page.Value.NextPageToken;
             }
             while (next is not null && targets.Count < MostAtOnce);
@@ -264,11 +324,11 @@ public sealed class AgentsModel(BrokerDirectory directory) : PageModel
         }
         else
         {
-            return RedirectToPage(new { project = Project, showArchived = ShowArchived, sort = Sort });
+            return LocalRedirect(Place.List(Project));
         }
 
         var restore = string.Equals(op, "unarchive", StringComparison.Ordinal);
-        int done = 0, failed = 0;
+        int done = 0, failed = 0, doneAgentOnly = 0;
 
         foreach (var id in targets.Take(MostAtOnce))
         {
@@ -279,6 +339,7 @@ public sealed class AgentsModel(BrokerDirectory directory) : PageModel
             if (changed.Value == true)
             {
                 done++;
+                doneAgentOnly += agentOnly.Contains(id) ? 1 : 0;
             }
             else
             {
@@ -286,14 +347,12 @@ public sealed class AgentsModel(BrokerDirectory directory) : PageModel
             }
         }
 
-        return RedirectToPage(new
+        return LocalRedirect(QueryHelpers.AddQueryString(Place.List(Project), new Dictionary<string, string?>
         {
-            project = Project,
-            showArchived = ShowArchived,
-            sort = Sort,
-            filed = done,
-            failed,
-            did = restore ? "restored" : "archived"
-        });
+            ["filed"] = done.ToString(CultureInfo.InvariantCulture),
+            ["filedAgentOnly"] = doneAgentOnly.ToString(CultureInfo.InvariantCulture),
+            ["failed"] = failed.ToString(CultureInfo.InvariantCulture),
+            ["did"] = restore ? "restored" : "archived",
+        }));
     }
 }

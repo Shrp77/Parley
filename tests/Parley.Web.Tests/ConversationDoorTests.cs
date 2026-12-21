@@ -81,11 +81,15 @@ public sealed class ConversationDoorTests
             Root(), "src", "Parley.Web", "Pages", "Projects", "Agents.cshtml"));
 
         Assert.Contains("asp-page-handler=\"Archive\"", page, StringComparison.Ordinal);
-        Assert.Contains("href=\"/Conversations/Destroy?", page, StringComparison.Ordinal);
+        Assert.Contains("href=\"@Model.Place.Destroy(Model.Project, conversation.Id)\"", page, StringComparison.Ordinal);
 
         // And archiving does not lose the listing's options on its redirect.
-        Assert.Contains("name=\"showArchived\"", page, StringComparison.Ordinal);
-        Assert.Contains("name=\"sort\"", page, StringComparison.Ordinal);
+        var place = File.ReadAllText(Path.Combine(
+            Root(), "src", "Parley.Web", "Pages", "Projects", "_ConversationsPlace.cshtml"));
+
+        Assert.Contains("_ConversationsPlace", page, StringComparison.Ordinal);
+        Assert.Contains("name=\"showArchived\"", place, StringComparison.Ordinal);
+        Assert.Contains("name=\"sort\"", place, StringComparison.Ordinal);
     }
 
     [Fact]

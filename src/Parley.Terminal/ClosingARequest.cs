@@ -29,6 +29,11 @@ internal static class ClosingARequest
     /// <param name="hold">The person's seat, which stops holding what is closed.</param>
     /// <param name="choices">What is waiting on the person.</param>
     /// <param name="queue">Runs the close off the loop.</param>
+    /// <param name="refusal">
+    /// Why the one chosen must not be closed here, read fresh just before it is, or null to close it: no to-do is closed
+    /// here, whoever owes its next move, since its close can agree to close the conversation (SPEC.md §5.0) and this
+    /// dialog says it stays open. A to-do has its own Close, which says so, while it waits on the person.
+    /// </param>
     /// <param name="done">Says what happened.</param>
     /// <returns>When the first dialog has been opened.</returns>
     internal static Task OpenAsync(
@@ -37,10 +42,12 @@ internal static class ClosingARequest
         SeatHold hold,
         IReadOnlyList<(string Label, long Exchange)> choices,
         Action<Func<CancellationToken, Task>> queue,
+        Func<long, CancellationToken, Task<string?>> refusal,
         Func<string, Task> done)
     {
         ArgumentNullException.ThrowIfNull(app);
         ArgumentNullException.ThrowIfNull(client);
+        ArgumentNullException.ThrowIfNull(refusal);
         ArgumentNullException.ThrowIfNull(hold);
         ArgumentNullException.ThrowIfNull(choices);
         ArgumentNullException.ThrowIfNull(queue);
@@ -82,12 +89,59 @@ internal static class ClosingARequest
                     return;
                 }
 
-                queue(token => CloseAsync(
-                    client, hold, chosen.Exchange, string.IsNullOrWhiteSpace(reason) ? null : reason, token, done));
+                queue(async token =>
+                {
+                    if (await refusal(chosen.Exchange, token).ConfigureAwait(false) is { } refused)
+                    {
+                        await done(refused).ConfigureAwait(false);
+
+                        return;
+                    }
+
+                    await CloseAsync(
+                        client, hold, chosen.Exchange, string.IsNullOrWhiteSpace(reason) ? null : reason, token, done)
+                        .ConfigureAwait(false);
+                });
             };
         };
 
         return Task.CompletedTask;
+    }
+
+    /// <summary>Closes one to-do without an answer, with no reason: the terminal's Close (SPEC.md §5.3, exchange #251).</summary>
+    /// <param name="client">The operator's client for the to-do's project.</param>
+    /// <param name="hold">The person's seat, which stops holding it once it is closed.</param>
+    /// <param name="exchange">The to-do's exchange, already checked to be a to-do still waiting on the person.</param>
+    /// <param name="cancellationToken">Cancels the close.</param>
+    /// <returns>What happened, in a sentence.</returns>
+    /// <remarks>
+    /// One press like Mark done, so no reason is asked: the press is the person's choice not to do it, and the broker's own
+    /// sentence tells the agent. Here because every <c>CloseRequestAsync</c> of this surface is.
+    /// </remarks>
+    internal static async Task<string> CloseTodoAsync(
+        BrokerClient client,
+        SeatHold hold,
+        long exchange,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(client);
+        ArgumentNullException.ThrowIfNull(hold);
+
+        var outcome = await BrokerDirectory.ReadAsync(
+            async () => await client.CloseRequestAsync(exchange, null, cancellationToken).ConfigureAwait(false))
+            .ConfigureAwait(false);
+
+        if (!outcome.Reachable)
+        {
+            return outcome.Problem!;
+        }
+
+        if (outcome.Value)
+        {
+            hold.Forget(exchange);
+        }
+
+        return outcome.Value ? "Closed, and the agent is told." : "That to-do is not open, so nothing changed.";
     }
 
     /// <summary>Closes it and says what happened.</summary>

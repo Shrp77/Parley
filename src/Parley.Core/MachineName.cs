@@ -35,7 +35,8 @@ public static class MachineName
     /// </para>
     /// <para>
     /// The guard that actually holds is the collision check at registration: two machines
-    /// claiming one name are refused and told which node holds it. This override does not weaken
+    /// claiming one name are refused and told which node holds it, unless the second is a copy that holds the agent's own identity
+    /// (SPEC.md §4.1.1). This override does not weaken
     /// that. What it removes is the pretence that a host name is always a stable identity.
     /// </para>
     /// </remarks>

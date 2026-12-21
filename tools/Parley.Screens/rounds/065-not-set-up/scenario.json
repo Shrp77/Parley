@@ -1,0 +1,35 @@
+// Feature 065: billing's .mcp.json went back to the old format, so Parley cannot start it and it owes five answers.
+// orders is stopped and owes one, so Start everything has one it can start. inventory works.
+// Every name and fact here is invented.
+{
+  "project": "shop",
+  "machine": "devbox",
+  "description": "The online shop: checkout, billing and stock.",
+  "agents": [
+    { "role": "orders", "owns": "Order flow and pricing rules for checkout.", "started": "node", "model": "claude-opus-5-5" },
+    { "role": "billing", "owns": "Invoices, tax, refunds and the payment provider integration.", "started": "node", "model": "claude-opus-5-5" },
+    { "role": "inventory", "owns": "Stock levels and the supplier price feed.", "started": "node", "model": "claude-opus-5-5" }
+  ],
+  "steps": [
+    { "do": "turn", "agent": "billing", "phase": "working" },
+    { "do": "turn", "agent": "billing", "phase": "ended" },
+    { "do": "leave", "agent": "billing" },
+    { "do": "request", "from": "person", "to": "billing", "conversation": "invoice-rounding",
+      "text": "Round every invoice line to the cent before adding them up, not after." },
+    { "do": "request", "from": "person", "to": "billing", "conversation": "invoice-rounding",
+      "text": "Any news on the rounding fix?" },
+    { "do": "request", "from": "person", "to": "billing", "conversation": "refunds",
+      "text": "Refund order 1042 to store credit, as decided for expired cards." },
+    { "do": "request", "from": "orders", "to": "billing", "conversation": "basket-tax",
+      "text": "Should the basket page show the tax on its own line, or only inside each price?" },
+    { "do": "request", "from": "inventory", "to": "billing", "conversation": "supplier-credit",
+      "text": "Which invoice should a supplier credit note be set against?" },
+    { "do": "request", "from": "person", "to": "orders", "conversation": "checkout-repricing",
+      "text": "Can checkout re-price a basket when the supplier feed changes mid-session?" },
+    { "do": "turn", "agent": "orders", "phase": "working" },
+    { "do": "turn", "agent": "orders", "phase": "ended" },
+    { "do": "leave", "agent": "orders" },
+    { "do": "turn", "agent": "inventory", "phase": "working" },
+    { "do": "turn", "agent": "billing", "phase": "not-set-up", "name": "C:/src/billing/.mcp.json" }
+  ]
+}

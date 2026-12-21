@@ -33,7 +33,7 @@
         <label for="@Model.Id">@label</label>
     }
     <textarea data-composer id="@Model.Id" name="@Model.Name" rows="@Model.Rows" required="@Model.Required"
-              maxlength="@Model.MaxLength" placeholder="@Model.Placeholder" data-draft="@Model.Draft"
+              maxlength="@Model.MaxLength" placeholder="@Model.Placeholder" data-draft="@Model.Draft" data-one-line="@(Model.OneLine ? "true" : "false")"
               data-mentions="@(Model.Mentions is { } mentions ? string.Join(' ', mentions) : null)">@Model.Value</textarea>
     @if (Model.Attach)
     {
@@ -41,7 +41,12 @@
            (the person's report, 2026-11-26). Shown by the frame's script, which carries what is chosen to the send. *@
         <button type="button" class="attach-pick quiet" hidden><span class="icon" aria-hidden="true">attach_file</span> Add files</button>
     }
-    @if (Model.ShowKeys)
+    @if (Model.ShowKeys && Model.OneLine)
+    {
+        @* One line is not the Enter choice's (exchange 216), so its note does not switch with it. *@
+        <span class="composer-note">@Parley.Web.ComposerBox.KeysOnOneLine</span>
+    }
+    else if (Model.ShowKeys)
     {
         <partial name="_ComposerKeys" />
     }

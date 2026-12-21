@@ -145,7 +145,8 @@ an agent is called.
 An older `.mcp.json` has entries named `parley-<project>`, or sets the agent's name in an entry.
 This version does not obey it: the Parley server starts, attaches nothing, and its tools say to run
 the move. Move it rather than enrolling it again, so the agent keeps its name, its projects and its
-ownership lines:
+ownership lines (if this machine already has the agent and only its file went back, the person
+runs `parley repair <agent>` instead):
 
 ```
 parley enroll --move

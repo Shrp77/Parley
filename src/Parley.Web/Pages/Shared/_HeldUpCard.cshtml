@@ -22,7 +22,23 @@
             <p class="held-why">@stall.Reason — @stall.OwesWords@(stall.Alarm ? ", not being worked on" : "")</p>
         </div>
         <div class="held-agent-acts">
-            @if (GraphMenus.Start(agent) is { } start)
+            @if (stall.Runner is { } runner)
+            {
+                @* Its runner cannot take turns: what moves it is the banner's one act, opened from here. The node starts it
+                   again by itself once Claude answers, so Start it would do nothing. *@
+                var runnerKey = Parley.Client.Views.RunnerHolds.KeyFor(runner.Kind, Parley.Client.Views.StartEverything.Machine(agent));
+                <partial name="_HoldAct" model="new HoldAct(runnerKey, Parley.Client.Views.RunnerHolds.Act(runner.Kind), agent.Name)" />
+            }
+            else if (stall.Setup is { } setup)
+            {
+                @* Its checkout is not set up: Start it can't help until that is fixed (feature 065). *@
+                <partial name="_HoldAct" model="new HoldAct(SetupHolds.KeyFor(setup.Kind, StartEverything.Machine(agent)), SetupHolds.Act, agent.Name)" />
+            }
+            else if (GraphMenus.Move(agent) is { } move)
+            {
+                <a class="button" href="@move.Href"><span class="icon" aria-hidden="true">@move.Icon</span>@move.Label<span class="visually-hidden">: @agent.Name</span></a>
+            }
+            else if (GraphMenus.Start(agent) is { } start)
             {
                 <a class="button" href="@start.Href"><span class="icon" aria-hidden="true">@start.Icon</span>@start.Label<span class="visually-hidden">: @agent.Name</span></a>
             }

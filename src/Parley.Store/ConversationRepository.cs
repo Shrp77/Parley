@@ -167,6 +167,35 @@ public sealed class ConversationRepository(SqliteConnection connection)
                 cancellationToken: cancellationToken));
     }
 
+    /// <summary>Makes the person a participant of a conversation they placed a file in, as an agent's placement does.</summary>
+    /// <param name="conversationId">The conversation.</param>
+    /// <param name="nowUtc">The instant of joining.</param>
+    /// <param name="transaction">The transaction recording the placement.</param>
+    /// <param name="cancellationToken">Cancels the write.</param>
+    /// <remarks>
+    /// A participant is anyone that placed a file in the conversation (SPEC.md §5.0), the person too. The person's file is
+    /// recorded with no placer, so the seat is found by its adapter; a store with no person seat yet joins nobody.
+    /// </remarks>
+    public Task JoinThePersonByPlacingAsync(
+        string conversationId,
+        DateTimeOffset nowUtc,
+        SqliteTransaction? transaction = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(conversationId);
+
+        return _connection.ExecuteAsync(
+            new CommandDefinition(
+                """
+                INSERT INTO conversation_participants (conversation_id, agent, joined_utc)
+                SELECT @Conversation, name, @When FROM agents WHERE adapter = @Adapter
+                ON CONFLICT (conversation_id, agent) DO NOTHING;
+                """,
+                new { Conversation = conversationId, When = ExchangeRow.FormatTimestamp(nowUtc), Adapter = PersonSeat.Adapter },
+                transaction,
+                cancellationToken: cancellationToken));
+    }
+
     /// <summary>Discards a poll in progress and every vote cast in it.</summary>
     /// <param name="conversationId">The conversation.</param>
     /// <param name="transaction">A transaction to write within, or <see langword="null"/>.</param>
@@ -520,6 +549,8 @@ public sealed class ConversationRepository(SqliteConnection connection)
     /// not mean. It is the same <c>closed</c> Result a person's close of a conversation writes, so both sides are told.
     /// <b>Only the person's own.</b> Between two agents a Request is closed by its receiver, or with its conversation:
     /// closing one out from under them from here would also strand what a facilitator's question keeps beside it.
+    /// <b>On a to-do it is the person's Close</b>, and on the last thing they owe or are owed in its conversation it is their
+    /// yes to a poll waiting on them, as Mark done is (SPEC.md §5.0, exchange #251), in this same write.
     /// </remarks>
     public async Task<Exchange?> CloseRequestAsync(
         long exchangeId,
@@ -549,7 +580,7 @@ public sealed class ConversationRepository(SqliteConnection connection)
         }
 
         var payload = RenderClosed(
-            "The person closed this request without an answer.", ConversationCloser.Person, reason);
+            ClosedWords.Request, ConversationCloser.Person, reason);
         var messages = new MessageRepository(_connection);
 
         await messages.AppendAsync(
@@ -566,8 +597,56 @@ public sealed class ConversationRepository(SqliteConnection connection)
             throw new InvalidOperationException($"Exchange {exchange.Id} changed while it was being closed.");
         }
 
+        // A to-do is always the agent's Request to the person, so its receiver is the person; anything else is no to-do, and
+        // the step finds no conversation for it.
+        await AgreeOnTheLastTodoAsync(exchange.Id, exchange.Receiver, nowUtc, scope.Transaction, cancellationToken)
+            .ConfigureAwait(false);
+
         scope.Complete();
         return exchange;
+    }
+
+    /// <summary>
+    /// Counts the person ending the last to-do in a conversation, by Mark done or by Close, as their yes to a poll waiting on
+    /// them (SPEC.md §5.0, §5.3), inside the write that ended it.
+    /// </summary>
+    /// <param name="closed">The exchange that has just closed.</param>
+    /// <param name="person">The person: the to-do's receiver, the only participant who can end one.</param>
+    /// <param name="nowUtc">The instant it closed, which the vote carries.</param>
+    /// <param name="transaction">The write that closed it.</param>
+    /// <param name="cancellationToken">Cancels the reads and writes.</param>
+    /// <returns>A task that completes when the vote, if any, is recorded.</returns>
+    /// <remarks>
+    /// <para>
+    /// <b>No surface lets a person vote</b>, and a poll begun while a to-do waited on them asks them, so without this the
+    /// conversation stayed open after the to-do ended until the person closed it by hand (owner, 2026-12-01, option b; Close
+    /// added in exchange #251). Ending the last thing they owe there says they have nothing left there, which is what agreeing
+    /// to close says.
+    /// </para>
+    /// <para>
+    /// <b>Only a to-do, only a poll still waiting on them, and only once it was the last thing they owed or were owed
+    /// there.</b> With another to-do, a Request of theirs or a question to them still open nothing is voted, because agreement
+    /// would close it unanswered; an answer already given stands; a conversation not being polled is not polled. The vote goes
+    /// through the one poll-answer path, so it is recorded as theirs, and the conversation closes by consensus exactly when it
+    /// would had they voted. In the closing write, so the to-do and the vote are stored together or not at all.
+    /// </para>
+    /// </remarks>
+    public async Task AgreeOnTheLastTodoAsync(
+        long closed,
+        AgentName person,
+        DateTimeOffset nowUtc,
+        SqliteTransaction transaction,
+        CancellationToken cancellationToken = default)
+    {
+        if (await new ExchangeRepository(_connection).ConversationOfLastTodoAsync(closed, person, transaction, cancellationToken)
+                .ConfigureAwait(false) is not { } conversation
+            || !await IsWaitingOnAsync(conversation, person, transaction, cancellationToken).ConfigureAwait(false))
+        {
+            return;
+        }
+
+        _ = await RecordVoteAsync(conversation, person, Vote.Done, nowUtc, transaction, cancellationToken).ConfigureAwait(false);
+        _ = await TryConcludeAsync(conversation, nowUtc, transaction, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -673,7 +752,7 @@ public sealed class ConversationRepository(SqliteConnection connection)
         if (!string.IsNullOrWhiteSpace(reason))
         {
             var trimmed = reason.Trim();
-            text += " Their reason: " + (trimmed.Length > MaxReasonCharacters
+            text += ClosedWords.Reason + (trimmed.Length > MaxReasonCharacters
                 ? string.Concat(trimmed.AsSpan(0, MaxReasonCharacters), "...")
                 : trimmed);
         }
@@ -844,6 +923,7 @@ public sealed class ConversationRepository(SqliteConnection connection)
     /// <param name="beforeLastActivityUtc">Resume point: only those last active strictly before it.</param>
     /// <param name="beforeId">The identifier at that resume point, breaking ties the instant alone cannot.</param>
     /// <param name="includeArchived">Whether to list archived conversations as well.</param>
+    /// <param name="omitAgentOnly">Whether to leave out the conversations the person is not in (<see cref="ConversationSummary.AgentOnly"/>).</param>
     /// <param name="cancellationToken">Cancels the read.</param>
     /// <returns>One page of summaries.</returns>
     /// <remarks>
@@ -865,6 +945,7 @@ public sealed class ConversationRepository(SqliteConnection connection)
         DateTimeOffset? beforeLastActivityUtc = null,
         string? beforeId = null,
         bool includeArchived = false,
+        bool omitAgentOnly = false,
         CancellationToken cancellationToken = default)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(limit);
@@ -922,6 +1003,11 @@ public sealed class ConversationRepository(SqliteConnection connection)
                   JOIN activity a ON a.id = c.id
                   LEFT JOIN closes cl ON cl.id = c.id
                  WHERE (@IncludeArchived OR c.archived_utc IS NULL)
+                   AND (NOT @OmitAgentOnly
+                        OR NOT EXISTS (SELECT 1 FROM conversation_participants p WHERE p.conversation_id = c.id)
+                        OR EXISTS (SELECT 1 FROM conversation_participants p
+                                    WHERE p.conversation_id = c.id
+                                      AND substr(p.agent, 1, length(@Person)) = @Person))
                    AND (@Participant IS NULL
                         OR EXISTS (SELECT 1 FROM conversation_participants p
                                     WHERE p.conversation_id = c.id
@@ -942,7 +1028,9 @@ public sealed class ConversationRepository(SqliteConnection connection)
                     Before = Format(beforeLastActivityUtc),
                     BeforeId = beforeId ?? string.Empty,
                     Limit = limit,
-                    IncludeArchived = includeArchived
+                    IncludeArchived = includeArchived,
+                    OmitAgentOnly = omitAgentOnly,
+                    Person = PersonPrefix
                 },
                 cancellationToken: cancellationToken)).ConfigureAwait(false);
 
@@ -990,23 +1078,40 @@ public sealed class ConversationRepository(SqliteConnection connection)
         return summaries;
     }
 
-    /// <summary>Counts the archived conversations a listing with the same filters would have omitted.</summary>
+    /// <summary>How the person's name begins in every project, so SQL asks what <see cref="PersonSeat.Is"/> asks.</summary>
+    private const string PersonPrefix = PersonSeat.Role + "@";
+
+    private sealed class OmittedRow
+    {
+        public int Archived { get; init; }
+
+        public int AgentOnly { get; init; }
+
+        public int Open { get; init; }
+    }
+
+    /// <summary>Counts what a listing with the same filters leaves out, over every page of it.</summary>
     /// <param name="participant">Restrict to conversations this participant is party to, or null for all.</param>
     /// <param name="sinceUtc">Only those last active at or after this instant, if given.</param>
     /// <param name="untilUtc">Only those last active at or before this instant, if given.</param>
+    /// <param name="includeArchived">Whether to list archived conversations as well.</param>
+    /// <param name="omitAgentOnly">Whether to leave out the conversations the person is not in (<see cref="ConversationSummary.AgentOnly"/>).</param>
     /// <param name="cancellationToken">Cancels the read.</param>
-    /// <returns>How many were left out.</returns>
+    /// <returns>How many were left out, of which kind, and how many of them hold work still open.</returns>
     /// <remarks>
-    /// Across the whole filtered set rather than per page, and part of the listing contract: archiving
-    /// does not stop a conversation receiving messages, so a surface that could not tell archived ones
-    /// existed would be hiding traffic.
+    /// Across the whole filtered set rather than per page, and part of the listing contract: a conversation that is
+    /// left out goes on receiving messages, so a surface that could not tell it existed would be hiding traffic. One
+    /// that is both archived and the agents' own is counted once, as archived, while archived ones are left out.
     /// </remarks>
-    public async Task<int> CountArchivedAsync(
+    public async Task<ConversationsOmitted> CountOmittedAsync(
         AgentName? participant = null,
         DateTimeOffset? sinceUtc = null,
         DateTimeOffset? untilUtc = null,
-        CancellationToken cancellationToken = default) =>
-        await _connection.ExecuteScalarAsync<int>(
+        bool includeArchived = false,
+        bool omitAgentOnly = false,
+        CancellationToken cancellationToken = default)
+    {
+        var row = await _connection.QuerySingleAsync<OmittedRow>(
             new CommandDefinition(
                 """
                 WITH messaged AS (
@@ -1022,25 +1127,44 @@ public sealed class ConversationRepository(SqliteConnection connection)
                         OR EXISTS (SELECT 1 FROM conversation_participants p WHERE p.conversation_id = c.id)
                         OR EXISTS (SELECT 1 FROM shared_files f WHERE f.conversation_id = c.id)
                         OR EXISTS (SELECT 1 FROM conversation_moves mv WHERE mv.source = c.id)
+                ),
+                matched AS (
+                    SELECT (NOT @IncludeArchived AND c.archived_utc IS NOT NULL) AS archived,
+                           (@OmitAgentOnly
+                            AND EXISTS (SELECT 1 FROM conversation_participants p WHERE p.conversation_id = c.id)
+                            AND NOT EXISTS (SELECT 1 FROM conversation_participants p
+                                             WHERE p.conversation_id = c.id
+                                               AND substr(p.agent, 1, length(@Person)) = @Person)) AS agent_only,
+                           EXISTS (SELECT 1 FROM exchanges e
+                                    WHERE e.conversation_id = c.id
+                                      AND e.state = 'OPEN') AS is_open
+                      FROM conversations c
+                      JOIN activity a ON a.id = c.id
+                     WHERE (@Participant IS NULL
+                            OR EXISTS (SELECT 1 FROM conversation_participants p
+                                        WHERE p.conversation_id = c.id
+                                          AND p.agent = @Participant))
+                       AND (@Since IS NULL OR a.last_utc >= @Since)
+                       AND (@Until IS NULL OR a.last_utc <= @Until)
                 )
-                SELECT count(*)
-                  FROM conversations c
-                  JOIN activity a ON a.id = c.id
-                 WHERE c.archived_utc IS NOT NULL
-                   AND (@Participant IS NULL
-                        OR EXISTS (SELECT 1 FROM conversation_participants p
-                                    WHERE p.conversation_id = c.id
-                                      AND p.agent = @Participant))
-                   AND (@Since IS NULL OR a.last_utc >= @Since)
-                   AND (@Until IS NULL OR a.last_utc <= @Until);
+                SELECT coalesce(sum(archived), 0)                                 AS Archived,
+                       coalesce(sum(agent_only AND NOT archived), 0)              AS AgentOnly,
+                       coalesce(sum((archived OR agent_only) AND is_open), 0)     AS Open
+                  FROM matched;
                 """,
                 new
                 {
                     Participant = participant?.Value,
                     Since = Format(sinceUtc),
-                    Until = Format(untilUtc)
+                    Until = Format(untilUtc),
+                    IncludeArchived = includeArchived,
+                    OmitAgentOnly = omitAgentOnly,
+                    Person = PersonPrefix
                 },
                 cancellationToken: cancellationToken)).ConfigureAwait(false);
+
+        return new ConversationsOmitted(row.Archived, row.AgentOnly, row.Open);
+    }
 
     /// <summary>Puts a conversation out of the ordinary listing, or brings it back.</summary>
     /// <param name="conversationId">The conversation.</param>

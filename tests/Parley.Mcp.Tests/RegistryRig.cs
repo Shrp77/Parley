@@ -104,6 +104,15 @@ internal sealed class RegistryRig : IDisposable
         Save();
     }
 
+    /// <summary>Says an enrolled agent is in another folder, as <c>parley enroll .</c> does there, keeping its inclusions.</summary>
+    /// <param name="identity">Which agent.</param>
+    /// <param name="workspace">Its new folder.</param>
+    public void Move(AgentIdentity identity, string workspace)
+    {
+        ((JsonObject)_agents[identity.ToString()]!)["workspace"] = workspace;
+        Save();
+    }
+
     /// <summary>Withdraws an agent from one project on this machine.</summary>
     /// <param name="identity">Which agent.</param>
     /// <param name="project">The project.</param>

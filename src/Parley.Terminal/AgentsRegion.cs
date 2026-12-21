@@ -143,6 +143,36 @@ internal sealed class AgentsRegion : FrameView
     /// <summary>What is said above the rows while an agent is being added, or null when none is.</summary>
     internal string? Enrolling { get; set; }
 
+    /// <summary>Every machine and reason Claude cannot take turns for, among the agents of every project (feature 049): a
+    /// sign-in is a machine's, so each project's view shows the same lines.</summary>
+    /// <remarks>Set by the surface from its read of every project (<see cref="RunnerReading"/>), before <see cref="Show"/>
+    /// draws it: one line each above the rows, as the console's banner, saying the key that opens what to do.</remarks>
+    internal IReadOnlyList<WorkHold> Holds { get; set; } = [];
+
+    /// <summary>Every move of a repository that stands (feature 067), in every project: the folder is the machine's.</summary>
+    /// <remarks>Set with <see cref="Holds"/>. A line above the rows says one only while the person has something to do for it; the
+    /// agent's own row always does.</remarks>
+    internal IReadOnlyList<RepositoryMove> Moves { get; set; } = [];
+
+    /// <summary>The move of the agent under the cursor, or null.</summary>
+    internal RepositoryMove? SelectedMove => Selected is { } row ? MoveOf(row) : null;
+
+    private RepositoryMove? MoveOf(AgentRow row) =>
+        _project is { } project ? Moves.FirstOrDefault(move => move.Is(project, row.Name)) : null;
+
+    /// <summary>The key for what to do when Claude cannot take turns, which the line names: <c>l</c>, as in log in.</summary>
+    internal const char SignInKey = 'l';
+
+    /// <summary>The line above the rows for one machine and reason.</summary>
+    /// <param name="hold">The banner.</param>
+    /// <returns><c>! Claude is signed out on devbox: billing can't take a turn. … What to do (Alt+l)</c>.</returns>
+    private static string BannerLine(WorkHold hold)
+    {
+        ArgumentNullException.ThrowIfNull(hold);
+
+        return Safe.Text($"! {hold.Title}: {hold.Body(TimeZoneInfo.Local)} {hold.Act} (Alt+{SignInKey})");
+    }
+
     /// <summary>Whichever row the person is on, or null when they are on a heading.</summary>
     /// <remarks>
     /// Read through <see cref="_at"/> rather than by arithmetic. Headings and a broker's complaint
@@ -177,8 +207,12 @@ internal sealed class AgentsRegion : FrameView
             }
         }
 
-        Show(Registry, catalogue, _problem, _project);
+        Redraw(catalogue);
     }
+
+    /// <summary>Draws the rows last shown again, with what is said above and on them as it stands now.</summary>
+    /// <param name="catalogue">What this machine can start now.</param>
+    internal void Redraw(NodeCatalogue catalogue) => Show(Registry, catalogue, _problem, _project);
 
     /// <summary>Takes every activity off the rows, once whatever was working has finished.</summary>
     /// <remarks>
@@ -370,6 +404,23 @@ internal sealed class AgentsRegion : FrameView
             tone.Add(Colours.Bad);
         }
 
+        // **Claude cannot take turns on a machine** (feature 049): said above everything, in the colour of bad news, until
+        // the agents can work. A line, not a row: nothing is done to a machine from here but what its key opens.
+        foreach (var hold in Holds)
+        {
+            lines.Add(BannerLine(hold));
+            map.Add(null);
+            tone.Add(Colours.Bad);
+        }
+
+        // A repository being moved, only while the person has something to do for it: good news once the folder may be moved.
+        foreach (var move in Moves.Where(Client.Views.Moves.NeedsThePerson))
+        {
+            lines.Add(Safe.Text($"{Client.Views.Moves.BannerTitle(move)}. {MoveView.Heading} (Alt+{SignInKey})"));
+            map.Add(null);
+            tone.Add(Client.Views.Moves.CanMove(move) ? Colours.Good : Colours.Warn);
+        }
+
         // **An agent being added is on this pane while it is added.** A line above the rows, not a row: it has no
         // name the broker knows yet, so nothing can be done to it, and it is gone as soon as the add is over.
         if (Enrolling is { } enrolling)
@@ -504,6 +555,7 @@ internal sealed class AgentsRegion : FrameView
         return standing is null ? null
             : standing.Seat ? Colours.Seated
             : standing.Retired ? Colours.Bad
+            : standing.Held || standing.Standing == Standing.Moving ? Colours.Warn
             : standing.Running ? Colours.Good
             : standing.StartableHere ? Colours.Warn
             : Colours.Quiet;
@@ -523,6 +575,8 @@ internal sealed class AgentsRegion : FrameView
         Seats => 0,
         Standing.Working => 1,
         Standing.StoppedRefused => 1,
+        Standing.Moving => 1,
+        RunnerHolds.SignedOutReason or RunnerHolds.OutOfCreditReason or RunnerHolds.UsageLimitReason => 1,
         Standing.Ready => 2,
         Standing.Running => 2,
         Standing.NeverRun => 3,
@@ -531,8 +585,12 @@ internal sealed class AgentsRegion : FrameView
         Standing.NoMachine => 7,
         Standing.NeverRunStuck => 8,
         Standing.Retired => 10,
+        _ when SetupReasons.Contains(heading) => 1,
         _ => 5,
     };
+
+    private static readonly HashSet<string> SetupReasons =
+        new(Enum.GetValues<SetupProblemKind>().Select(SetupHolds.Reason), StringComparer.Ordinal);
 
     /// <summary>How one row reads.</summary>
     /// <param name="row">The row.</param>
@@ -580,7 +638,29 @@ internal sealed class AgentsRegion : FrameView
         }
 
         // How long, on the row, because the heading already says what.
-        var turns = Registry.FirstOrDefault(record => record.Name.Value == row.Name)?.Turns;
+        var record = Registry.FirstOrDefault(record => record.Name.Value == row.Name);
+        var turns = record?.Turns;
+
+        // A person is moving its repository: whether its folder may be moved yet comes before anything else about it.
+        if (MoveOf(row) is { } move)
+        {
+            return "  — " + Safe.Text(Client.Views.Moves.InALine(move));
+        }
+
+        // Its runner cannot take turns (feature 049): the reason, by the one rule every surface uses, after a running turn.
+        if (turns is not { RunningSince: not null } && record is not null && RunnerHolds.HeldBy(record) is { } held)
+        {
+            return "  — " + Safe.Text(RunnerHolds.State(held, TimeZoneInfo.Local));
+        }
+
+        // Its checkout is not set up (feature 065): the reason, and what waits, as its banner counts it.
+        if (record is not null && SetupHolds.HeldBy(record) is { } setup)
+        {
+            var owes = Holds.SelectMany(hold => hold.Agents).FirstOrDefault(agent => agent.Name == row.Name)?.Owes ?? 0;
+
+            return "  — " + Safe.Text(SetupHolds.Reason(setup.Kind)
+                + (owes > 0 ? $" · owes {owes.ToString(System.Globalization.CultureInfo.InvariantCulture)}" : string.Empty));
+        }
 
         return turns switch
         {

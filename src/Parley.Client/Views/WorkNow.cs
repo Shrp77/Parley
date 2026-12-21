@@ -108,6 +108,8 @@ public sealed record ActIn(string Project, string Name);
 /// in a project whose own row is not frozen, so that project's broker stops it.</param>
 /// <param name="Restart">Where Restart after its turn is offered, or null: where Stop is, and only when no row is frozen and
 /// every project's registry was read.</param>
+/// <param name="Turn">Where a person's Start gives it a turn rather than a process, or null: its process is attached under a
+/// node with nothing to do, the guards <paramref name="Start"/> has hold, and its runner can take turns (feature 049).</param>
 /// <param name="Frozen">Whether a person froze it in any project it serves.</param>
 /// <param name="Projects">How many projects serve it, so a link names its project where there is more than one.</param>
 /// <param name="Unread">Every project the console serves whose registry could not be read, in order: a freeze on the agent
@@ -136,16 +138,24 @@ public sealed record AgentOffers(
     IReadOnlyList<string> Unread,
     bool Unlisted = false,
     bool Withheld = false,
-    bool StartWithheld = false)
+    bool StartWithheld = false,
+    ActIn? Turn = null)
 {
+    /// <summary>Gets whether a person is moving its repository in any project it serves (SPEC.md §14), so that its steps, and not
+    /// Unfreeze, are what moves it on.</summary>
+    public bool Moving { get; init; }
+
     /// <summary>Why Start or Restart is withheld, in one plain line, or null where nothing was withheld.</summary>
+    public string? Unknown => Withheld && Missing is { } missing ? missing + ", so a freeze there is not known" : null;
+
+    /// <summary>Which projects could not be read, in plain words, or null where every one was.</summary>
     /// <remarks>Neutralised as it is built: a project's name keeps to its grammar today, but the line is drawn text and must
     /// not depend on where every part of it came from.</remarks>
-    public string? Unknown
+    internal string? Missing
     {
         get
         {
-            if (!Withheld || (Unread.Count == 0 && !Unlisted))
+            if (Unread.Count == 0 && !Unlisted)
             {
                 return null;
             }
@@ -159,7 +169,7 @@ public sealed record AgentOffers(
                 _ => named,
             };
 
-            return HistoryText.Neutralised(why + ", so a freeze there is not known");
+            return HistoryText.Neutralised(why);
         }
     }
 
@@ -176,30 +186,48 @@ public sealed record AgentOffers(
 
 /// <summary>Why an agent that owes work is drawn though nothing runs for it (feature 044).</summary>
 /// <param name="Owes">How many open exchanges wait on it, across the projects drawn.</param>
-/// <param name="Reason">Why nothing is doing them, as the console says it, in the order they are tried: <c>left running by a
+/// <param name="Reason">Why nothing is doing them, as the console says it, in the order they are tried: <c>its repository is being moved</c>, <c>left running by a
 /// node that is gone, Parley cannot tell whether it is working</c> and <c>open outside Parley, Parley cannot tell whether it is
 /// working</c> (each led by <c>frozen, </c> where a row is frozen), <c>frozen</c>, <c>stranded, its machine's node is gone</c>,
+/// a runner that cannot take turns in <see cref="RunnerHolds.State"/>'s words (feature 049),
 /// <c>stopped, N permissions refused</c> (<c>1 permission</c> for one), <c>waiting on R</c> or <c>waiting on you</c> (with
 /// <c> and N more</c> for several), <c>running, whether it is working is not known</c>, <c>idle</c> and <c>not running</c>.
-/// Alarmed: frozen, stranded, stopped, idle and not running.</param>
+/// Alarmed: frozen, stranded, a runner that cannot take turns, stopped, idle and not running.</param>
 /// <param name="Mark">The console's mark for that state.</param>
 /// <param name="Alarm">Whether nothing will move the work on its own, so it is drawn as a stall and first. False for an agent
-/// waiting on somebody else, which is doing what it should, and for one whose turns nobody reports, which is not known.</param>
+/// waiting on somebody else, which is doing what it should, for one whose repository the person is moving, and for one whose turns nobody reports, which is not known.</param>
 /// <param name="Partial">Whether fewer of the exchanges it owes were read than it owes, a read bounded or failed, so what was
 /// sent to it is not all known.</param>
 public sealed record AgentStall(int Owes, string Reason, string Mark, bool Alarm, bool Partial = false)
 {
+    /// <summary>Gets why its runner cannot take turns, where that is the reason (feature 049); null otherwise.</summary>
+    /// <remarks>Its words are <see cref="Reason"/>; this says which banner it belongs to, and that Sign in again, not Start it,
+    /// is what moves it.</remarks>
+    public RunnerProblem? Runner { get; init; }
+
+    /// <summary>Gets what is wrong with its checkout, where that is the reason (feature 065); null otherwise.</summary>
+    public SetupProblem? Setup { get; init; }
+
     /// <summary>How much it owes, in words: <c>owes 3 exchanges</c>, and <c>, not all read</c> where they were not.</summary>
     public string OwesWords =>
         (Owes == 1 ? "owes 1 exchange" : $"owes {Owes.ToString(System.Globalization.CultureInfo.InvariantCulture)} exchanges")
         + (Partial ? ", not all read" : "");
 
     /// <summary>The line a stalled agent's box draws under its state: <c>OWES 3 · NOT BEING WORKED ON</c>, or
-    /// <c>OWES 3+ · NOT BEING WORKED ON</c> where not all it owes was read.</summary>
+    /// <c>OWES 3+ · NOT BEING WORKED ON</c> where not all it owes was read; where Claude cannot take its turns, that reason
+    /// instead: <c>OWES 3 · CAN'T SIGN IN</c>, <c>· OUT OF CREDIT</c> or <c>· USAGE LIMIT</c> (feature 049); where its checkout is not set up,
+    /// <c>OWES 3 · SEE WHAT TO DO</c>, since the line above it says the reason (feature 065).</summary>
     /// <remarks>Short enough for the box: the plus says there may be more than was read, and the words, the tooltip and the list
     /// say "not all read".</remarks>
     public string Tag =>
-        $"OWES {Owes.ToString(System.Globalization.CultureInfo.InvariantCulture)}" + (Partial ? "+" : "") + (Alarm ? " · NOT BEING WORKED ON" : "");
+        $"OWES {Owes.ToString(System.Globalization.CultureInfo.InvariantCulture)}" + (Partial ? "+" : "") + (Runner?.Kind switch
+        {
+            RunnerProblemKind.SignedOut => " · CAN'T SIGN IN",
+            RunnerProblemKind.OutOfCredit => " · OUT OF CREDIT",
+            RunnerProblemKind.UsageLimit => " · USAGE LIMIT",
+            _ when Setup is not null => " · SEE WHAT TO DO",
+            _ => Alarm ? " · NOT BEING WORKED ON" : "",
+        });
 
     /// <summary>The whole sentence, for the tooltip and the list.</summary>
     public string Words => $"{Mark} {Reason} — {OwesWords}{(Alarm ? ", not being worked on" : "")}";
@@ -307,6 +335,7 @@ public sealed record ProjectProblem(string Project, string Problem, bool Unreach
 /// on somebody or not known to be working.</param>
 /// <param name="Hidden">How many agents the filters leave in are at work in no project and owe nothing in what is chosen,
 /// and are left out.</param>
+/// <param name="Outside">The agents at work that the filter leaves out, each where it is at work, in order of name.</param>
 /// <param name="Projects">Every project the console serves, for the filter.</param>
 /// <param name="Agents">Every agent name that could be at work, for the filter.</param>
 /// <param name="Problems">Each project that could not be read, or not in full.</param>
@@ -317,6 +346,7 @@ public sealed record ProjectProblem(string Project, string Problem, bool Unreach
 public sealed record WorkPicture(
     IReadOnlyList<WorkingAgent> Working,
     int Hidden,
+    IReadOnlyList<ActIn> Outside,
     IReadOnlyList<string> Projects,
     IReadOnlyList<string> Agents,
     IReadOnlyList<ProjectProblem> Problems,
@@ -435,6 +465,7 @@ public static class WorkNow
 
         var working = new List<WorkingAgent>();
         var hidden = 0;
+        var outside = new List<ActIn>();
 
         foreach (var group in rows)
         {
@@ -446,6 +477,13 @@ public static class WorkNow
 
             if (standings.Count == 0)
             {
+                // Left out whole, but never in silence while it works: a filter that hides the work reads as no work (exchange #228).
+                if (all.Where(s => AtWork(s.Now)).OrderBy(s => s.Now.Working ? 0 : 1).ThenBy(s => s.Input.Project, StringComparer.Ordinal)
+                    .FirstOrDefault() is { Agent: { } busy } at)
+                {
+                    outside.Add(new ActIn(at.Input.Project, busy.Name.Value));
+                }
+
                 continue;
             }
 
@@ -521,7 +559,9 @@ public static class WorkNow
 
         var (boxes, edges, height) = narrow ? LayNarrow(working) : LayWide(working);
 
-        return new WorkPicture(working, hidden, allProjects, allAgents, problems, boxes, edges, narrow ? Narrow : Wide, height);
+        outside.Sort((a, b) => string.CompareOrdinal(a.Name, b.Name));
+
+        return new WorkPicture(working, hidden, outside, allProjects, allAgents, problems, boxes, edges, narrow ? Narrow : Wide, height);
     }
 
     /// <summary>Cuts what was asked to one line that fits a box.</summary>
@@ -755,7 +795,8 @@ public static class WorkNow
     internal static string Key(AgentRecord agent) =>
         agent.Identity.Known ? $"{agent.Identity}@{agent.Name.Machine}" : agent.Name.Value;
 
-    private static bool Counts(AgentRecord agent) =>
+    /// <summary>Whether a surface counts the agent: the person, Parley and a retired agent are never held up.</summary>
+    internal static bool Counts(AgentRecord agent) =>
         !agent.Facilitator && !PersonSeat.Is(agent.Name) && agent.Status != AgentStatus.Retired;
 
     private static bool AtWork(AgentNow now) =>
@@ -763,7 +804,7 @@ public static class WorkNow
 
     /// <summary>How many open exchanges wait on the agent in one project's wait-for graph, which holds one edge for each, on
     /// whoever holds the next word (SPEC.md §7.2).</summary>
-    private static int Owes(IReadOnlyList<WaitingEdge>? waiting, AgentName agent) =>
+    internal static int Owes(IReadOnlyList<WaitingEdge>? waiting, AgentName agent) =>
         waiting is null ? 0 : waiting.Where(e => e.WaitedOn == agent).Select(e => e.ExchangeId).Distinct().Count();
 
     /// <summary>Where an agent sorts: a stall, then work under way, then background work, then work owed by an agent
@@ -853,6 +894,10 @@ public static class WorkNow
         var nodeless = rows.Any(r => r.Agent.OpenOutside || r.Agent.Unsupervised);
         var running = rows.Any(r => r.Agent.Presence == AgentPresence.Running);
 
+        // A turn for an agent its runner holds would meet the same refusal; its node starts it again once Claude works
+        // (feature 049). Restart stays, since a person may restart it once they have signed in.
+        var runnerHeld = rows.Any(r => RunnerHolds.HeldBy(r.Agent) is not null);
+
         ActIn? First(Func<AgentRecord, bool> may) =>
             ordered.FindIndex(r => may(r.Agent)) is var at and >= 0 ? new ActIn(posts[at].Project, posts[at].Name) : null;
 
@@ -860,8 +905,10 @@ public static class WorkNow
 
         // What every row alone allows; then nothing of it while a freeze somewhere is not known.
         var mayStart = stalled && !frozen && !nodeless && !running ? First(CanAsk) : null;
-        var stop = nodeless ? null : First(Held);
-        var mayRestart = frozen ? null : stop;
+        var held = nodeless ? null : First(Held);
+        var stop = held ?? (nodeless ? null : First(agent => agent.FinishingUnattached && !agent.Frozen));
+        var mayRestart = frozen ? null : held;
+        var mayTurn = stalled && !frozen && !nodeless && !runnerHeld ? First(Held) : null;
         var withheld = !known && (mayStart is not null || mayRestart is not null);
 
         return (posts, new AgentOffers(
@@ -874,7 +921,47 @@ public static class WorkNow
             unread,
             unlisted,
             withheld,
-            !known && mayStart is not null));
+            !known && mayStart is not null,
+            known ? mayTurn : null)
+        {
+            Moving = rows.Any(r => r.Agent.Move is not null),
+        });
+    }
+
+    /// <summary>Why an agent is at rest though it owes an answer, and what it may be offered, for one agent and whomever it waits
+    /// on elsewhere.</summary>
+    /// <param name="rows">Every project's row of the agent, each with its project.</param>
+    /// <param name="home">The project it is shown in, where an act is asked first.</param>
+    /// <param name="unread">Every project whose registry could not be read.</param>
+    /// <param name="unlisted">Whether the list of projects left one out because it could not be read.</param>
+    /// <param name="now">Now.</param>
+    /// <returns>Its rest, or null while it is at work in any project, or where that is not known.</returns>
+    /// <remarks>
+    /// <b>The stall's own reasons and the one decision about offers</b>, asked of one agent. It says only that nothing is doing the
+    /// work, not that the work is held up, which is <see cref="Stalled"/>'s to say: that also asks whom the agent waits on, in
+    /// every conversation.
+    /// </remarks>
+    internal static (AgentStall Stall, AgentOffers Offers)? AtRest(
+        IReadOnlyList<(string Project, AgentRecord Agent)> rows,
+        string home,
+        IReadOnlyList<string> unread,
+        bool unlisted,
+        DateTimeOffset now)
+    {
+        if (rows.Count == 0 || rows.Any(r => !Counts(r.Agent) || AtWork(Activities.Now(r.Agent, now))))
+        {
+            return null;
+        }
+
+        var stall = Stall([.. rows.Select(r => (r.Agent, (IReadOnlyList<WaitingEdge>)[]))], 1, uncollected: false, partial: false);
+
+        // A move is calm and still nothing running, so a conversation it owes an answer says so. Not beside a process nobody gives
+        // turns to: whether that one is working is not known.
+        var moving = rows.Any(r => r.Agent.Move is not null) && !rows.Any(r => r.Agent.OpenOutside || r.Agent.Unsupervised);
+
+        return stall.Alarm || moving
+            ? (stall, Offer(rows, home, [home], stalled: true, unread, unlisted).Offers)
+            : null;
     }
 
     /// <summary>Why an agent that owes work has nothing running for it: the first reason that holds, across its rows, which
@@ -887,7 +974,8 @@ public static class WorkNow
     /// whose node is gone: no process is connected, so nothing is working, and nothing can start one.
     /// </para>
     /// <para>
-    /// A last turn that ended on refused permissions comes next, ahead of waiting, as a freeze and a stranded machine do: only
+    /// A runner that cannot take turns comes next (feature 049): Claude is signed out, out of credit or at a limit on its
+    /// machine, so no turn will run to ask again. A last turn that ended on refused permissions follows, ahead of waiting, as a freeze and a stranded machine do: only
     /// the person can move it, whatever else it waits on (the owner's decision, lens 1 on PR 120).
     /// </para>
     /// <para>
@@ -958,11 +1046,17 @@ public static class WorkNow
     private static bool TurnsOnTheRead(IReadOnlyList<(AgentRecord Agent, IReadOnlyList<WaitingEdge> Waiting)> rows) =>
         Decided(rows, 0, partial: false) is null && WaitsOn(rows).Count > 0;
 
-    /// <summary>The reasons that come before waiting, which nothing read of the agent's owed work can change: left running,
-    /// open outside Parley, frozen, stranded, refused permissions. Null where none holds.</summary>
+    /// <summary>The reasons that come before waiting, which nothing read of the agent's owed work can change: being moved, left running,
+    /// open outside Parley, frozen, stranded, a checkout that is not set up, a runner that cannot take turns, refused permissions. Null where none holds.</summary>
     private static AgentStall? Decided(
         IReadOnlyList<(AgentRecord Agent, IReadOnlyList<WaitingEdge> Waiting)> rows, int owes, bool partial)
     {
+        // A person is moving its folder: what that waits for is on its own page, and nothing is wrong.
+        if (rows.Any(r => r.Agent.Move is not null))
+        {
+            return new AgentStall(owes, "its repository is being moved", Activities.NotRunningMark, Alarm: false, partial);
+        }
+
         var frozen = rows.Any(r => r.Agent.Frozen) ? "frozen, " : "";
 
         if (rows.Any(r => r.Agent.Unsupervised))
@@ -985,7 +1079,24 @@ public static class WorkNow
             return new AgentStall(owes, "stranded, its machine's node is gone", Activities.StoppedMark, Alarm: true, partial);
         }
 
+        // Its checkout is not set up (feature 065): nothing runs it, and nothing can until a person puts that right.
+        if (SetupHolds.HeldAcross(rows.Select(r => r.Agent)) is { } setup)
+        {
+            return new AgentStall(owes, SetupHolds.Reason(setup.Kind), Activities.StoppedMark, Alarm: true, partial) { Setup = setup };
+        }
+
         var running = rows.Where(r => r.Agent.Presence == AgentPresence.Running).ToList();
+
+        // Its runner cannot take turns (feature 049): ahead of refused permissions, since no turn will run to ask again,
+        // and after a freeze, which is the person's own choice and says more than the reason does.
+        if (running.Select(r => RunnerHolds.HeldBy(r.Agent)).FirstOrDefault(p => p is not null) is { } problem)
+        {
+            return new AgentStall(owes, RunnerHolds.State(problem, TimeZoneInfo.Local), Activities.StoppedMark, Alarm: true, partial)
+            {
+                Runner = problem,
+            };
+        }
+
         var refused = running.Select(r => r.Agent.Turns?.LastPermissionDenials ?? 0).DefaultIfEmpty(0).Max();
 
         if (refused > 0)

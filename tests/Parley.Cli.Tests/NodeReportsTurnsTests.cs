@@ -144,6 +144,35 @@ public sealed class NodeReportsTurnsTests
     }
 
     [Fact]
+    public async Task A_turn_past_its_time_ended_when_the_agent_finished_not_when_the_node_gave_up()
+    {
+        // A message the agent collected after the node gave up was read as collected after the turn had ended (feature 059).
+        using var connection = ParleyDatabase.OpenInMemory();
+        var (broker, nodes, joined) = await JoinedAsync(connection);
+
+        await using (broker)
+        await using (joined)
+        {
+            var asked = DateTimeOffset.UtcNow;
+
+            var outcome = await new TurnReporter(nodes, Machine, TextWriter.Null).RunAsync(
+                Billing,
+                async began =>
+                {
+                    await began();
+
+                    return Outcome() with { TimedOut = true, Elapsed = TimeSpan.FromMilliseconds(10) };
+                },
+                _ => Task.Delay(TimeSpan.FromSeconds(1), TestContext.Current.CancellationToken));
+
+            var after = await StandingAsync(broker);
+
+            Assert.Equal(TimeSpan.FromMilliseconds(10), outcome.Elapsed);
+            Assert.True(after.LastEnded >= asked.AddMilliseconds(900), $"the end was put at {after.LastEnded:O}, and the turn began after {asked:O}");
+        }
+    }
+
+    [Fact]
     public async Task A_turn_that_never_began_is_not_reported()
     {
         // Cancelled while it queued: nothing ran, so there is no turn to record.

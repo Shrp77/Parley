@@ -103,6 +103,7 @@ internal sealed class Seated : IAsyncDisposable
     /// <param name="followEvery">How often the open conversation is read again, or null (the default) not to follow.</param>
     /// <param name="withBeta">Whether to add a second project, beta, on its own broker, for what must not cross projects.</param>
     /// <param name="root">A deployment folder to follow, so what the terminal reads there (settings.json) is real; none by default.</param>
+    /// <param name="through">What every call to the broker goes through, so a test can hold an answer back; nothing by default.</param>
     /// <returns>The fixture.</returns>
     internal static async Task<Seated> OpenAsync(
         CancellationToken cancellationToken,
@@ -112,7 +113,8 @@ internal sealed class Seated : IAsyncDisposable
         TimeSpan? mailEvery = null,
         TimeSpan? followEvery = null,
         bool withBeta = false,
-        string? root = null)
+        string? root = null,
+        HttpMessageHandler? through = null)
     {
         var connection = ParleyDatabase.OpenInMemory();
         var agents = new AgentRepository(connection);
@@ -154,7 +156,9 @@ internal sealed class Seated : IAsyncDisposable
         }
 
         var directory = root is null
-            ? new BrokerDirectory(projects, address => GrpcChannel.ForAddress(address))
+            ? new BrokerDirectory(projects, address => through is null
+                ? GrpcChannel.ForAddress(address)
+                : GrpcChannel.ForAddress(address, new GrpcChannelOptions { HttpHandler = through }))
             : BrokerDirectory.FollowingRoot(root, address => GrpcChannel.ForAddress(address));
 
         var seats = new SeatBook(directory.AgentsFor);
@@ -184,18 +188,14 @@ internal sealed class Seated : IAsyncDisposable
         Assert.NotNull(shell.Held);
         Assert.True(PersonSeat.Is(shell.Held!.Seat.Name), $"seated as '{shell.Held.Seat.Name}'");
 
-        var speaking = new Broker.Broker(connection, Parley.Broker.BrokerOptions.Default);
-
-        await speaking.StartAsync(Orders, T0, cancellationToken).ConfigureAwait(false);
-
-        var sent = await speaking.RequestAsync(
+        var sent = await SpeakAsync(broker, Orders, T0, speaking => speaking.RequestAsync(
             Orders,
             shell.Held!.Seat.Name,
             "model-a",
             """{"ask":"is the build green?"}""",
             T0.AddMinutes(1),
             Conversation,
-            cancellationToken).ConfigureAwait(false);
+            cancellationToken), cancellationToken).ConfigureAwait(false);
 
         Assert.True(sent.Exchange is not null, $"the fixture's request was refused: {sent.Admission.Rejection}");
 
@@ -208,6 +208,24 @@ internal sealed class Seated : IAsyncDisposable
     /// <summary>The person's seat, as the broker named it.</summary>
     internal AgentName Person => _seats.Known(Walking.Alpha.Value)!.Name;
 
+    /// <summary>Does one thing as a participant, straight on the store, in the broker's own turn.</summary>
+    /// <remarks>
+    /// Never on the connection directly: the surface under test is reading through the same broker meanwhile, and a SQLite
+    /// connection does not survive two threads. That failed two smoke runs at random, in <c>SqliteConnection.RemoveCommand</c>.
+    /// </remarks>
+    private static Task<T> SpeakAsync<T>(
+        LoopbackOperator broker, AgentName who, DateTimeOffset at, Func<Broker.Broker, Task<T>> say, CancellationToken cancellationToken) =>
+        broker.Runtime.UseConnectionAsync(
+            async (connection, _, token) =>
+            {
+                var speaking = new Broker.Broker(connection, Parley.Broker.BrokerOptions.Default);
+
+                await speaking.StartAsync(who, at, token).ConfigureAwait(false);
+
+                return await say(speaking).ConfigureAwait(false);
+            },
+            cancellationToken);
+
     /// <summary>Sends a request straight to the broker, as somebody other than this surface.</summary>
     /// <param name="from">Who asks: an agent, or the person on another surface.</param>
     /// <param name="to">Who is asked.</param>
@@ -218,18 +236,14 @@ internal sealed class Seated : IAsyncDisposable
     internal async Task<long> AsksAsync(
         AgentName from, AgentName to, string ask, string conversation, CancellationToken cancellationToken)
     {
-        var speaking = new Broker.Broker(_connection, Parley.Broker.BrokerOptions.Default);
-
-        await speaking.StartAsync(from, DateTimeOffset.UtcNow, cancellationToken).ConfigureAwait(false);
-
-        var sent = await speaking.RequestAsync(
+        var sent = await SpeakAsync(_broker, from, DateTimeOffset.UtcNow, speaking => speaking.RequestAsync(
             from,
             to,
             "model-a",
             System.Text.Json.JsonSerializer.Serialize(new { ask }),
             DateTimeOffset.UtcNow,
             conversation,
-            cancellationToken).ConfigureAwait(false);
+            cancellationToken), cancellationToken).ConfigureAwait(false);
 
         Assert.True(sent.Exchange is not null, $"the request was refused: {sent.Admission.Rejection}");
 
@@ -244,22 +258,32 @@ internal sealed class Seated : IAsyncDisposable
     /// <returns>When it is stored.</returns>
     internal async Task ClarifiesAsync(AgentName from, long exchange, string text, CancellationToken cancellationToken)
     {
-        var speaking = new Broker.Broker(_connection, Parley.Broker.BrokerOptions.Default);
-
-        await speaking.StartAsync(from, DateTimeOffset.UtcNow, cancellationToken).ConfigureAwait(false);
-
-        var said = await speaking.ClarifyAsync(
+        var said = await SpeakAsync(_broker, from, DateTimeOffset.UtcNow, speaking => speaking.ClarifyAsync(
             exchange, from, "model-a", System.Text.Json.JsonSerializer.Serialize(new { text }), DateTimeOffset.UtcNow,
-            cancellationToken).ConfigureAwait(false);
+            cancellationToken), cancellationToken).ConfigureAwait(false);
 
         Assert.True(said.Stored, $"the clarification was refused: {said.Error}");
     }
+
+    /// <summary>Has an agent say a conversation is finished, straight to the broker, which begins a poll.</summary>
+    /// <param name="from">The agent.</param>
+    /// <param name="conversation">The conversation.</param>
+    /// <param name="cancellationToken">Stops the write.</param>
+    /// <returns>When it is stored.</returns>
+    internal async Task ConcludesAsync(AgentName from, string conversation, CancellationToken cancellationToken) =>
+        _ = await SpeakAsync(
+            _broker,
+            from,
+            DateTimeOffset.UtcNow,
+            speaking => speaking.ConcludeAsync(conversation, from, finished: true, DateTimeOffset.UtcNow, cancellationToken),
+            cancellationToken).ConfigureAwait(false);
 
     /// <summary>Beta's person seat, as beta's broker holds it.</summary>
     /// <param name="cancellationToken">Stops the read.</param>
     /// <returns>The seat's name.</returns>
     internal async Task<AgentName> BetaPersonAsync(CancellationToken cancellationToken) =>
-        (await new AgentRepository(_beta!.Value.Connection).PersonAsync(cancellationToken: cancellationToken).ConfigureAwait(false))
+        (await _beta!.Value.Broker.Runtime.UseConnectionAsync(
+            (connection, _, token) => new AgentRepository(connection).PersonAsync(cancellationToken: token), cancellationToken).ConfigureAwait(false))
         ?? throw new InvalidOperationException("beta's broker holds no person seat");
 
     /// <summary>Sends a request straight to beta's broker, as an agent there.</summary>
@@ -273,13 +297,9 @@ internal sealed class Seated : IAsyncDisposable
     internal async Task<long> BetaAsksAsync(
         AgentName from, AgentName to, string ask, string conversation, CancellationToken cancellationToken)
     {
-        var speaking = new Broker.Broker(_beta!.Value.Connection, Parley.Broker.BrokerOptions.Default);
-
-        await speaking.StartAsync(from, DateTimeOffset.UtcNow, cancellationToken).ConfigureAwait(false);
-
-        var sent = await speaking.RequestAsync(
+        var sent = await SpeakAsync(_beta!.Value.Broker, from, DateTimeOffset.UtcNow, speaking => speaking.RequestAsync(
             from, to, "model-a", System.Text.Json.JsonSerializer.Serialize(new { ask }), DateTimeOffset.UtcNow, conversation,
-            cancellationToken).ConfigureAwait(false);
+            cancellationToken), cancellationToken).ConfigureAwait(false);
 
         Assert.True(sent.Exchange is not null, $"the request was refused: {sent.Admission.Rejection}");
 
@@ -295,18 +315,14 @@ internal sealed class Seated : IAsyncDisposable
     internal async Task<IReadOnlyList<long>> ResultsWithTodosAsync(
         AgentName from, long exchange, IReadOnlyList<string> todos, CancellationToken cancellationToken)
     {
-        var speaking = new Broker.Broker(_connection, Parley.Broker.BrokerOptions.Default);
-
-        await speaking.StartAsync(from, DateTimeOffset.UtcNow, cancellationToken).ConfigureAwait(false);
-
-        var said = await speaking.ResultAsync(
+        var said = await SpeakAsync(_broker, from, DateTimeOffset.UtcNow, speaking => speaking.ResultAsync(
             exchange,
             from,
             "model-a",
             """{"outcomes":[{"id":"request","outcome":"done","text":"Fixed; it is in a pull request."}]}""",
             DateTimeOffset.UtcNow,
             cancellationToken,
-            todos: todos).ConfigureAwait(false);
+            todos: todos), cancellationToken).ConfigureAwait(false);
 
         Assert.True(said.Succeeded, $"the result was refused: {said.Error}");
 
@@ -332,18 +348,14 @@ internal sealed class Seated : IAsyncDisposable
     /// </remarks>
     internal async Task AskAsync(AgentName to, string conversation, CancellationToken cancellationToken, bool go = true)
     {
-        var speaking = new Broker.Broker(_connection, Parley.Broker.BrokerOptions.Default);
-
-        await speaking.StartAsync(to, T0, cancellationToken).ConfigureAwait(false);
-
-        var sent = await speaking.RequestAsync(
+        var sent = await SpeakAsync(_broker, to, T0, speaking => speaking.RequestAsync(
             Shell.Held!.Seat.Name,
             to,
             "human",
             $$"""{"ask":"which of you should I talk to in {{conversation}}?"}""",
             T0.AddMinutes(2),
             conversation,
-            cancellationToken).ConfigureAwait(false);
+            cancellationToken), cancellationToken).ConfigureAwait(false);
 
         Assert.True(sent.Exchange is not null, $"the request was refused: {sent.Admission.Rejection}");
 

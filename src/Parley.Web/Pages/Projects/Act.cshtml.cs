@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc.RazorPages;
 using Parley.Core;
 using Parley.Client;
 using Parley.Client.Seating;
+using Parley.Client.Views;
 using Parley.Setup;
 
 namespace Parley.Web.Pages.Projects;
@@ -21,7 +22,8 @@ namespace Parley.Web.Pages.Projects;
 /// <param name="directory">
 /// The projects and their brokers. No seat is needed: Parley asks an agent what it owns, not the person.
 /// </param>
-public sealed class ActModel(BrokerDirectory directory) : PageModel
+/// <param name="banners">What the banners say, so the answer to a start its setup stopped gives the same count.</param>
+public sealed class ActModel(BrokerDirectory directory, RunnerBanners banners) : PageModel
 {
     /// <summary>Which project.</summary>
     [BindProperty(SupportsGet = true)]
@@ -111,6 +113,9 @@ public sealed class ActModel(BrokerDirectory directory) : PageModel
     /// <summary>What happened, once it has.</summary>
     public string? Outcome { get; private set; }
 
+    /// <summary>What stopped a start, when its checkout did (feature 065): why, what waits, and the steps that fix it.</summary>
+    public SetupHold? Setup { get; private set; }
+
     /// <summary>The projects a freeze or an unfreeze of the agent reaches, said before the person agrees.</summary>
     public string? Reaches { get; private set; }
 
@@ -191,6 +196,9 @@ public sealed class ActModel(BrokerDirectory directory) : PageModel
 
             Reaches = AgentFreezing.Reach(reached, serving, unreachable);
 
+            // A move keeps it stopped, so neither is offered: an unfreeze would end the move.
+            Offered = !serving.Any(at => at.Moving);
+
             // What holds its process, so the words before a freeze promise only the stop that can happen.
             var held = await BrokerDirectory.ReadAsync(async () =>
                 await new BrokerClient(directory.ClientFor(project)).RegistryAsync(HttpContext.RequestAborted)
@@ -201,6 +209,11 @@ public sealed class ActModel(BrokerDirectory directory) : PageModel
                 FreezingLeft = running.Unsupervised;
                 FreezingOutside = !running.Unsupervised && running.OpenOutside;
             }
+        }
+
+        if (Verb is "start" or "restart" && AgentName.TryCreate(Subject, out var starting))
+        {
+            Offered = !await MovingAsync(project, starting).ConfigureAwait(false);
         }
 
         // What it owes, as the terminal's dialog says it: the debt is what makes the difference between retiring and
@@ -232,6 +245,8 @@ public sealed class ActModel(BrokerDirectory directory) : PageModel
 
             "reinstate" => ($"'{Subject}' will be routed to again. " + AgentWithdrawal.Reinstated, false),
 
+            "start" or "restart" when !Offered => (Parley.Client.Views.Moves.Held, false),
+
             "start" => ($"The node on '{Subject}'s machine is asked to start it. It costs no turn. A retired agent is "
                       + "not started, and nothing can be asked of a machine whose node is not running.", false),
 
@@ -242,6 +257,8 @@ public sealed class ActModel(BrokerDirectory directory) : PageModel
 
             // Not destructive: nothing it owes is closed, moved or answered, and Unfreeze undoes it. What is lost is only what its
             // process was doing once its turn has ended, which is said.
+            "freeze" or "unfreeze" when !Offered => (Parley.Client.Views.Moves.Held, false),
+
             "freeze" => (Parley.Client.Rendering.FreezingWords.Freezing(Subject, leftRunning: FreezingLeft, openOutside: FreezingOutside) + " " + FreezeReach(), false),
 
             "unfreeze" => (Parley.Client.Rendering.FreezingWords.Unfreezing(Subject) + " " + FreezeReach(), false),
@@ -379,7 +396,10 @@ public sealed class ActModel(BrokerDirectory directory) : PageModel
 
                 "retire" or "reinstate" or "purge" => Withdraw(project, broker, agent, token),
 
-                "start" => DescribeStart(broker.StartAsync(agent, "a person asked from the web UI", token)),
+                "start" or "restart" when await MovingAsync(project, agent).ConfigureAwait(false) =>
+                    Task.FromResult($"Nothing was asked. {Parley.Client.Views.Moves.Held}"),
+
+                "start" => StartedAsync(project, broker, agent, token),
 
                 "freeze" => FreezeOne(project, agent, freeze: true, token),
 
@@ -389,10 +409,10 @@ public sealed class ActModel(BrokerDirectory directory) : PageModel
 
                 "uncoordinate" => Said(CoordinatorActs.ClearAsync(broker, agent, token)),
 
-                "stop" => DescribeStop(agent, restart: false, broker.StopAsync(agent, "a person stopped it from the web UI", token)),
+                "stop" => DescribeStop(agent, broker.StopAsync(agent, "a person stopped it from the web UI", token)),
 
-                "restart" => DescribeStop(
-                    agent, restart: true, broker.RestartAsync(agent, "a person restarted it from the web UI", token)),
+                "restart" => DescribeRestart(
+                    agent, broker.RestartAsync(agent, "a person restarted it from the web UI", token)),
 
                 "kill" => DescribeKill(agent, broker.KillAsync(agent, "a person ended it from the web UI", token)),
 
@@ -431,12 +451,41 @@ public sealed class ActModel(BrokerDirectory directory) : PageModel
     private static async Task<string> Said(Task<(string Said, bool Refused)> act) =>
         (await act.ConfigureAwait(false)).Said;
 
-    // What a start reports is that a node was asked, never that the agent is running: whether it attaches and registers is
-    // a different question, so a screen must not predict a registration.
-    private static async Task<string> DescribeStart(Task<bool> start) =>
-        await start.ConfigureAwait(false)
-            ? "Its node was asked to start it."
-            : "Nothing was asked: it is retired, so reinstate it first, or no node on its machine is running.";
+    // In any project: the broker of one the move has not reached knows nothing of it, and would start the agent in the folder.
+    private async Task<bool> MovingAsync(ProjectSettings project, AgentName agent)
+    {
+        _ = await banners.NowAsync(wait: true, HttpContext.RequestAborted).ConfigureAwait(false);
+
+        return banners.MoveOf(project.Name.Value, agent.Value) is not null;
+    }
+
+    private async Task<string> StartedAsync(ProjectSettings project, BrokerClient broker, AgentName agent, CancellationToken token)
+    {
+        var start = await StartAsync(broker, agent, token).ConfigureAwait(false);
+
+        if (start.Setup is not { } setup)
+        {
+            return start.Said;
+        }
+
+        // The count its banner says, over every project; this project's alone where no banner was read yet.
+        await banners.NowAsync(wait: true, token).ConfigureAwait(false);
+
+        var owes = banners.Unready(project.Name.Value, agent.Value)?.Owes
+            ?? (await broker.WaitingAsync(token).ConfigureAwait(false)).Where(edge => edge.WaitedOn == agent).Select(edge => edge.ExchangeId).Distinct().Count();
+
+        Setup = SetupHolds.Of(agent, setup, owes);
+
+        return SetupHolds.NotStarted(agent, setup);
+    }
+
+    /// <summary>A person's Start of one agent from the web console (<see cref="StartEverything.StartAsync"/>).</summary>
+    /// <param name="broker">The project's broker.</param>
+    /// <param name="agent">The agent, by its name there.</param>
+    /// <param name="token">Cancels the call.</param>
+    /// <returns>Whether its node was asked, what happened, in a sentence, and what is wrong when its setup stopped it.</returns>
+    internal static Task<StartSaid> StartAsync(BrokerClient broker, AgentName agent, CancellationToken token) =>
+        StartEverything.StartAsync(broker, agent, "a person asked from the web UI", token);
 
     private string FreezeReach() => Reaches ?? string.Empty;
 
@@ -456,11 +505,17 @@ public sealed class ActModel(BrokerDirectory directory) : PageModel
             return $"'{Project}' could not be read, so nothing was {(freeze ? "frozen" : "unfrozen")}. {problem}";
         }
 
-        if (all.Agents.Count == 0)
+        // One a move holds here is not one of those to freeze here, though it may have been frozen in another project.
+        var tried = all.Agents.Count(agent => !all.Moving.Contains(agent.Agent));
+
+        if (tried == 0)
         {
-            return freeze
-                ? $"Nothing to freeze: every agent in '{Project}' is already frozen, or none is registered."
-                : $"Nothing to unfreeze: no agent in '{Project}' is frozen.";
+            return (freeze
+                    ? $"Nothing to freeze: every agent in '{Project}' is already frozen, or none is registered."
+                    : $"Nothing to unfreeze: no {(all.Moving.Count > 0 ? "other " : string.Empty)}agent in '{Project}' is frozen.")
+                + string.Concat(all.Agents.Where(o => !o.Complete).Select(o => $" '{o.Agent.Value}': {AgentFreezing.Describe(o)}"))
+                + AgentFreezing.Elsewhere(all, Project ?? string.Empty, freeze)
+                + AgentFreezing.StillMoving(all);
         }
 
         // Counted by what was done, never by what was tried, and by what was done in this project: an agent frozen here whose
@@ -469,7 +524,7 @@ public sealed class ActModel(BrokerDirectory directory) : PageModel
             done => done.Problem is null && string.Equals(done.Project, Project, StringComparison.Ordinal)));
         var incomplete = all.Agents.Count - all.Done;
 
-        return $"{here} of {all.Agents.Count} {(all.Agents.Count == 1 ? "agent" : "agents")} {(freeze ? "frozen" : "unfrozen")} in '{Project}'."
+        return $"{here} of {tried} {(tried == 1 ? "agent" : "agents")} {(freeze ? "frozen" : "unfrozen")} in '{Project}'."
             + (incomplete > 0
                 ? $" {incomplete} {(incomplete == 1 ? "was" : "were")} not {(freeze ? "frozen" : "unfrozen")} in every project that serves {(incomplete == 1 ? "it" : "them")}: "
                   + string.Join(' ', all.Agents.Where(o => !o.Complete).Select(o => $"'{o.Agent.Value}': {AgentFreezing.Describe(o)}"))
@@ -481,7 +536,8 @@ public sealed class ActModel(BrokerDirectory directory) : PageModel
                 .Select(o => $" '{o.Agent.Value}': {AgentFreezing.Describe(o)}"))
             // One process serves every project an agent is in, so the act reached the others too: said by name, so the person
             // knows an agent frozen for another project's sake was released there (review, lens 2 run B on 44c8e1e6).
-            + AgentFreezing.Elsewhere(all, Project ?? string.Empty, freeze);
+            + AgentFreezing.Elsewhere(all, Project ?? string.Empty, freeze)
+            + AgentFreezing.StillMoving(all);
     }
 
     // A refusal is said as the act that was refused, never as a read that failed, which is what the containment around every
@@ -498,8 +554,17 @@ public sealed class ActModel(BrokerDirectory directory) : PageModel
         }
     }
 
-    private static async Task<string> DescribeStop(AgentName agent, bool restart, Task<bool> asked) =>
-        Parley.Client.Rendering.StoppingWords.Outcome(agent.Value, restart, await asked.ConfigureAwait(false));
+    private static async Task<string> DescribeStop(AgentName agent, Task<bool> asked) =>
+        Parley.Client.Rendering.StoppingWords.Outcome(agent.Value, restart: false, await asked.ConfigureAwait(false));
+
+    private static async Task<string> DescribeRestart(AgentName agent, Task<StartAnswer> asked)
+    {
+        var answer = await asked.ConfigureAwait(false);
+
+        return answer.Setup is { } setup
+            ? SetupHolds.NotRestarted(agent, setup)
+            : Parley.Client.Rendering.StoppingWords.Outcome(agent.Value, restart: true, answer.Asked);
+    }
 
     /// <summary>Writes the line where it takes effect, then records that a person accepted it.</summary>
     /// <param name="project">The project open on this page, whose inclusion in this machine's registry holds the line.</param>

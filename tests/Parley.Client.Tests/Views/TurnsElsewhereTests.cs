@@ -91,11 +91,16 @@ public sealed class TurnsElsewhereTests
             address => GrpcChannel.ForAddress(address, new GrpcChannelOptions { HttpHandler = hangs, DisposeHttpClient = false }));
         AgentRecord[] registry = [Row("billing@here", Idle, Identity)];
 
-        var rows = await TurnsElsewhere
-            .AddAsync(directory, projects[0], registry, TestContext.Current.CancellationToken)
-            .WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
+        // Each look gives up after a second, and on a busy machine the first can end before its call has left the channel.
+        for (var look = 0; look < 10 && !hangs.Asked; look++)
+        {
+            var rows = await TurnsElsewhere
+                .AddAsync(directory, projects[0], registry, TestContext.Current.CancellationToken)
+                .WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
 
-        Assert.Equal(registry, rows);
+            Assert.Equal(registry, rows);
+        }
+
         Assert.True(hangs.Asked, "the other project was never asked");
     }
 

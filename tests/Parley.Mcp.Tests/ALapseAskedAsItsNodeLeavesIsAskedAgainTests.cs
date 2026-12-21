@@ -86,7 +86,7 @@ public sealed class ALapseAskedAsItsNodeLeavesIsAskedAgainTests : IDisposable
             Assert.True(second.Commands.TryRead(out var command), "the lapse whose asking found no node was not asked for again");
             Assert.Equal(Wire.NodeCommand.CommandOneofCase.Start, command.CommandCase);
             Assert.Equal(Orders.Value, command.Start.Agent);
-            Assert.Contains("freeze lapsed", command.Start.Because, StringComparison.Ordinal);
+            Assert.Contains("freeze ended", command.Start.Because, StringComparison.Ordinal);
         }
         finally
         {

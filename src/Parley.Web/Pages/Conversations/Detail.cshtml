@@ -336,7 +336,17 @@ else
 @* Submitted by "Mark as done" on a message, which sits in the followed region. *@
 <form method="post" id="mark-done" asp-page-handler="MarkDone" asp-route-project="@Model.Project" asp-route-id="@Model.Id" hidden>
     <input type="hidden" name="Finishing" id="finishing" value="" />
+    <input type="hidden" name="Pressed" value="MarkDone" />
 </form>
+@* Submitted by Close on a to-do, which sits in the followed region too (exchange 251). *@
+<form method="post" id="close-todo" asp-page-handler="CloseTodo" asp-route-project="@Model.Project" asp-route-id="@Model.Id" hidden>
+    <input type="hidden" name="Finishing" id="closing" value="" />
+    <input type="hidden" name="Pressed" value="CloseTodo" />
+</form>
+
+@* Submitted by "Start it" on an agent that stopped, which sits in the followed region. *@
+<form method="post" id="start-agent" asp-page-handler="Start" asp-route-project="@Model.Project" asp-route-id="@Model.Id" hidden></form>
+<p id="not-working-said" class="visually-hidden" role="status"></p>
 </div>
 </div>
 
@@ -573,6 +583,129 @@ else
     </script>
 
     <script>
+        // Start it, on an agent that read the person's message and stopped (feature 059). With no script the button sends its form
+        // and the page is drawn again. Here it is sent without leaving the page, and the conversation read at once says what came of it.
+        (function () {
+            var region = document.getElementById("followed");
+            var form = document.getElementById("start-agent");
+            var said = document.getElementById("not-working-said");
+
+            if (!region || !form || !said || !window.fetch) { return; }
+
+            // The agent whose button has the focus. The region is replaced under it, which drops the focus on the page's body.
+            var on = null;
+
+            // Why the last press from this page did not reach the console, by agent: the conversation read next cannot know it.
+            var trouble = {};
+
+            function agentOf(button) { return button.closest("li").getAttribute("data-agent"); }
+
+            function startOf(target) { return target && target.closest ? target.closest("button[data-start]") : null; }
+
+            // The tile itself counts: the focus goes to it when the turn begins, and is kept there through the next redraw.
+            document.addEventListener("focusin", function (e) {
+                var b = startOf(e.target);
+                var tile = !b && e.target.matches && e.target.matches("li.turn.working, li.turn.notworking");
+
+                on = b ? agentOf(b) : tile ? e.target.getAttribute("data-agent") : null;
+            });
+            document.addEventListener("pointerdown", function (e) { if (!startOf(e.target)) { on = null; } });
+
+            function now() {
+                var states = {};
+
+                region.querySelectorAll("li.turn.working").forEach(function (li) { states[li.getAttribute("data-agent")] = ""; });
+                region.querySelectorAll("li.turn.notworking").forEach(function (li) {
+                    states[li.getAttribute("data-agent")] = li.querySelector(".nw-head").textContent + " " + li.querySelector(".nw-why").textContent;
+                });
+
+                return states;
+            }
+
+            var before = now();
+
+            document.addEventListener("parley:followed", function () {
+                Object.keys(trouble).forEach(function (agent) {
+                    var li = document.getElementById("notworking-" + agent);
+
+                    // Until it works, or is starting after all: the console took the press before it failed.
+                    if (li && li.querySelector("button[type=submit]")) { li.querySelector(".nw-why").textContent = trouble[agent]; }
+                    else { delete trouble[agent]; }
+                });
+
+                var after = now();
+
+                // Once for each change, and never for one that was there when the page opened.
+                var news = Object.keys(after).filter(function (a) { return after[a] !== before[a] && (after[a] || before[a]); })
+                    .map(function (a) { return after[a] || a + " is working."; });
+
+                before = after;
+
+                if (news.length) { said.textContent = news.join(" "); }
+
+                if (on && (!document.activeElement || document.activeElement === document.body)) {
+                    var li = document.getElementById("notworking-" + on) || document.getElementById("working-" + on);
+                    var to = li && (li.querySelector("button[data-start]") || li);
+
+                    if (to === li && li) { li.tabIndex = -1; }
+                    if (to) { to.focus({ preventScroll: true }); }
+                }
+            });
+
+            region.addEventListener("click", function (e) {
+                var button = startOf(e.target);
+
+                if (!button) { return; }
+
+                e.preventDefault();
+
+                if (button.getAttribute("aria-disabled") === "true") { return; }
+
+                var agent = agentOf(button);
+                var data = new FormData(form);
+
+                on = agent;
+                delete trouble[agent];
+                data.append("agent", agent);
+                data.append("followed", "true");
+                button.setAttribute("aria-disabled", "true");
+                button.setAttribute("aria-label", "Starting " + agent);
+                button.innerHTML = '<span class="sending-spin" aria-hidden="true"></span> Starting…';
+
+                window.parleyPost(form.action, data)
+                    .catch(function (failure) {
+                        var li = document.getElementById("notworking-" + agent);
+                        var why = !failure.status ? "This page could not reach the console, so the start may not have been asked."
+                            : failure.status < 500 ? "The console refused this page (" + failure.status + "), so nothing was started. Reload the page and try again."
+                            : "The console failed (" + failure.status + "), so the start may not have been asked.";
+
+                        trouble[agent] = why;
+                        if (li) { li.querySelector(".nw-why").textContent = why; }
+                        before = now();
+                        said.textContent = why;
+                    })
+                    .then(function () {
+                        // Read again whatever came of it, and drawn even if it reads as it did: the button is not left saying Starting.
+                        region.setAttribute("data-seen", "");
+                        if (window.parleyFollowNow) { window.parleyFollowNow(); }
+                    });
+            });
+        })();
+    </script>
+    <script>
+        // This conversation's address without any handler in it: what Mark done and Close post to once they set theirs, and
+        // what the place a press saves is kept for, so the press and the page answering it agree. A handler already in the
+        // address (a link can carry one, in any case, since the server reads the key that way) would otherwise come first.
+        window.parleyHere = function () {
+            var url = new URL(location.href);
+
+            Array.from(url.searchParams.keys())
+                .filter(function (key) { return key.toLowerCase() === "handler"; })
+                .forEach(function (key) { url.searchParams.delete(key); });
+
+            return url;
+        };
+
         // Following the conversation, the way the terminal's open transcript does. Progressive
         // enhancement: with no script the page is the conversation as it was when it was read, and
         // says when that was.
@@ -604,7 +737,8 @@ else
             // much and is still reading back. On screen means clear of the composer, which is pinned over the window's
             // bottom edge. Anywhere else the reader is not moved at all.
             function newest() {
-                var turns = region.querySelectorAll("li.turn");
+                // What a filter hides has no place on the page, so it would always read as on screen.
+                var turns = region.querySelectorAll("li.turn:not(.filtered-out)");
                 return turns.length ? turns[turns.length - 1] : null;
             }
 
@@ -767,7 +901,57 @@ else
             // Opened at the newest message, unless the address names one to go to. Again once everything has loaded,
             // because fonts and the recipients tree change the height after the first look, and a message just sent
             // (this page is the answer to that post) must be the one on screen.
-            if (!window.location.hash) {
+            // Except after Mark done, Mark as done or Close (exchange 257): the person asked for the page not to move, even when
+            // the Result adds an entry at the end, so the page that answers the press puts the entry pressed back where it was
+            // on screen. The press saved which and where. Per tab, used once, good for a minute, and only by this same
+            // conversation, opened with no message named in its address, when that entry is on it: anything else (a link to
+            // a message, a post answered by another page, a press that never landed) opens as any page does.
+            var holdKey = "parley:held-entry";
+
+            function page() { var url = window.parleyHere(); return url.pathname + url.search; }
+
+            window.parleyHeldEntry = {
+                hold: function (button) {
+                    var entry = button.closest("li.turn[id]");
+
+                    if (!entry) { return; }
+
+                    try {
+                        sessionStorage.setItem(holdKey, JSON.stringify({ page: page(), id: entry.id, top: entry.getBoundingClientRect().top, at: Date.now() }));
+                    } catch (ignored) { /* No storage: the page opens at the newest message, as before. */ }
+                }
+            };
+
+            function take() {
+                try {
+                    var saved = JSON.parse(sessionStorage.getItem(holdKey) || "null");
+
+                    sessionStorage.removeItem(holdKey);
+
+                    return saved
+                        && !window.location.hash
+                        && saved.page === page()
+                        && typeof saved.id === "string"
+                        && typeof saved.top === "number"
+                        && Date.now() - saved.at < 60000
+                        && document.getElementById(saved.id) ? saved : null;
+                } catch (ignored) {
+                    return null;
+                }
+            }
+
+            var kept = take();
+
+            function stay() {
+                var again = document.getElementById(kept.id);
+
+                if (again) { jump(window.scrollY + again.getBoundingClientRect().top - kept.top); }
+            }
+
+            if (kept) {
+                stay();
+                window.addEventListener("load", stay);
+            } else if (!window.location.hash) {
                 tail();
                 window.addEventListener("load", tail);
             }
@@ -1285,6 +1469,15 @@ else
 
             function clear() { field.value = ""; bar.hidden = true; outcome.value = ""; outcome.hidden = true; }
 
+            // This page's address with its handler set, never added: a handler already in the address (a link can carry one,
+            // in any case, since the server reads the key that way) would otherwise come first and run instead, so Close could
+            // send Mark done or Mark done close. The server refuses a mismatch too: each form says which button it is.
+            function postTo(handler) {
+                var url = window.parleyHere();
+                url.searchParams.set("handler", handler);
+                return url.pathname + url.search;
+            }
+
             document.addEventListener("click", function (e) {
                 var done = e.target.closest ? e.target.closest("button.mark-done") : null;
 
@@ -1293,10 +1486,26 @@ else
                 var marker = document.getElementById("mark-done");
 
                 // Back to the address this page was opened at, so an embedded page stays embedded.
-                marker.action = location.pathname + location.search + "&handler=MarkDone";
+                marker.action = postTo("MarkDone");
                 document.getElementById("finishing").value = done.getAttribute("data-exchange");
+                if (window.parleyHeldEntry) { window.parleyHeldEntry.hold(done); }
                 done.disabled = true;
                 marker.submit();
+            });
+
+            document.addEventListener("click", function (e) {
+                var close = e.target.closest ? e.target.closest("button.close-todo") : null;
+
+                if (!close) { return; }
+
+                var closer = document.getElementById("close-todo");
+
+                // As Mark done: back to the address this page was opened at, so an embedded page stays embedded.
+                closer.action = postTo("CloseTodo");
+                document.getElementById("closing").value = close.getAttribute("data-exchange");
+                if (window.parleyHeldEntry) { window.parleyHeldEntry.hold(close); }
+                close.disabled = true;
+                closer.submit();
             });
 
             document.addEventListener("click", function (e) {

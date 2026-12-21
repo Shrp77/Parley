@@ -75,7 +75,7 @@ internal sealed class FileWork(BrokerRuntime runtime)
     /// <returns>A task that completes when the reply has been sent and the client's stream has ended.</returns>
     /// <remarks>
     /// The person's file is recorded with no placer, which is what "the person's" is in the store, and is counted
-    /// against nobody. It joins nobody to the conversation: the person reads every conversation already.
+    /// against nobody. It makes the person a participant, as an agent's placement makes the agent one (SPEC.md §5.0).
     /// </remarks>
     public async Task PlaceAsPersonAsync(
         IAsyncStreamReader<Wire.PlaceFileFrame> frames,
@@ -1061,10 +1061,13 @@ internal sealed class FileWork(BrokerRuntime runtime)
             await files.RecordPlacedTimeAsync(stored!, ticks, transaction, cancellationToken).ConfigureAwait(false);
         }
 
-        if (placer is { } agent && placed.Outcome is PlaceOutcome.Placed or PlaceOutcome.AlreadyCurrent)
+        if (placed.Outcome is PlaceOutcome.Placed or PlaceOutcome.AlreadyCurrent)
         {
-            await new ConversationRepository(connection).JoinByPlacingAsync(conversation, agent, nowUtc, transaction, cancellationToken)
-                .ConfigureAwait(false);
+            var conversations = new ConversationRepository(connection);
+
+            await (placer is { } agent
+                ? conversations.JoinByPlacingAsync(conversation, agent, nowUtc, transaction, cancellationToken)
+                : conversations.JoinThePersonByPlacingAsync(conversation, nowUtc, transaction, cancellationToken)).ConfigureAwait(false);
         }
 
         transaction.Commit();
@@ -1229,7 +1232,11 @@ internal sealed class FileWork(BrokerRuntime runtime)
             Detail = closed
                 ? "That conversation is closed, so nothing more can be placed in it. Work worth resuming is new work."
                 : refused.Assignable.Count > 0
-                    ? "You hold requests in more than one conversation, or in a different one: name one of those listed."
+                    ? named is null
+                        ? "You hold requests in more than one conversation, so name the one this file belongs to: any you already "
+                            + "take part in; those listed are the ones with work of yours still open."
+                        : "You take no part in that conversation, and while you hold requests you cannot start one. Name one you "
+                            + "already take part in; those listed are the ones with work of yours still open."
                     : "That conversation is not one you are part of, and not one you can start: it exists without you, "
                         + "or its name is taken. Leave conversation_id out to place the file in a new conversation."
         };

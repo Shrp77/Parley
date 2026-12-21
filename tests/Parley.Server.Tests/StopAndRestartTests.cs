@@ -5,7 +5,7 @@ using Wire = Parley.Transport;
 namespace Parley.Server.Tests;
 
 /// <summary>
-/// A person stopping or restarting an agent (SPEC.md §10.2 <c>stop</c>, <c>restart</c>; §11.1, the fourth way an agent
+/// A person stopping or restarting an agent (SPEC.md §10.2 <c>stop</c>, <c>restart</c>; §11.1, the third way an agent
 /// ends).
 /// </summary>
 /// <remarks>
@@ -41,11 +41,11 @@ public sealed class StopAndRestartTests
         var operators = broker.ConnectAsOperator();
         var request = new Wire.StopRequest { Agent = Agent, Because = "stuck" };
 
-        var reply = restart
-            ? await operators.RestartAsync(request, cancellationToken: Ct)
-            : await operators.StopAsync(request, cancellationToken: Ct);
+        var changed = restart
+            ? (await operators.RestartAsync(request, cancellationToken: Ct)).Changed
+            : (await operators.StopAsync(request, cancellationToken: Ct)).Changed;
 
-        Assert.True(reply.Changed);
+        Assert.True(changed);
 
         var command = await node.WaitForCommandAsync(TimeSpan.FromSeconds(5));
 
@@ -65,11 +65,11 @@ public sealed class StopAndRestartTests
         var operators = broker.ConnectAsOperator();
         var request = new Wire.StopRequest { Agent = Agent };
 
-        var reply = restart
-            ? await operators.RestartAsync(request, cancellationToken: Ct)
-            : await operators.StopAsync(request, cancellationToken: Ct);
+        var changed = restart
+            ? (await operators.RestartAsync(request, cancellationToken: Ct)).Changed
+            : (await operators.StopAsync(request, cancellationToken: Ct)).Changed;
 
-        Assert.False(reply.Changed);
+        Assert.False(changed);
         await Assert.ThrowsAsync<TimeoutException>(() => node.WaitForCommandAsync(Briefly));
     }
 

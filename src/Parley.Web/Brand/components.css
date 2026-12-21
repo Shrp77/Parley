@@ -766,12 +766,53 @@ li.turn.in-thread { margin-left: 2.75rem; padding-left: 0.75rem; border-left: 2p
 .said pre { padding: 0.5rem 0.75rem; overflow-x: auto; background: var(--md-sys-color-surface-container-highest); border-radius: var(--md-sys-shape-corner-small); }
 .said code { font-family: var(--md-ref-typeface-mono); font-size: 0.92em; background: var(--md-sys-color-surface-container-highest); border-radius: var(--md-sys-shape-corner-extra-small); padding: 0.05em 0.25em; }
 .said pre code { background: none; padding: 0; }
+
+/* Copy, in the corner of a code block (specs/069-copy-code). It floats inside the block, so the code runs under and past it:
+   its margin box is 1.25rem, under one 1.275rem line, so only a first line long enough to reach it makes room. Every size is
+   in rem, as the line is, so that holds at any font size the browser is set to. The space it takes
+   a press in reaches the block's own corner and never leaves the block. Drawn only where a script can copy (data-commands is
+   set by the head script). */
+.said pre.code-block { --copy-size: 1.625rem; --copy-in: 0.3125rem; --copy-press: 2.25rem; --block-pad: 0.5rem; padding-block: var(--block-pad); }
+button.code-copy { display: none; }
+html[data-commands] button.code-copy {
+    --md-btn-container: var(--md-sys-color-surface-container-lowest); --md-btn-content: var(--md-sys-color-primary); --md-btn-outline: var(--md-sys-color-outline-variant);
+    display: inline-flex; float: right; position: relative; width: var(--copy-size); height: var(--copy-size); min-height: 0; padding: 0;
+    margin: calc(var(--copy-in) - var(--block-pad)) calc(var(--copy-in) - 0.75rem) calc(1.25rem + var(--block-pad) - var(--copy-in) - var(--copy-size)) 0.5rem;
+    border-radius: var(--md-sys-shape-corner-small); box-shadow: none; user-select: none;
+}
+@media (prefers-color-scheme: dark) {
+    :root[data-commands]:not([data-theme="light"]) button.code-copy:not(.is-copied) { --md-btn-container: var(--md-sys-color-surface-container); --md-btn-outline: var(--md-sys-color-outline); }
+}
+:root[data-commands][data-theme="dark"] button.code-copy:not(.is-copied) { --md-btn-container: var(--md-sys-color-surface-container); --md-btn-outline: var(--md-sys-color-outline); }
+button.code-copy .svgi { width: 1rem; height: 1rem; flex: none; }
+button.code-copy::after { content: ""; position: absolute; top: calc(-1px - var(--copy-in)); right: calc(-1px - var(--copy-in)); width: var(--copy-press); height: var(--copy-press); }
+html[data-commands] button.code-copy.is-copied { --md-btn-container: var(--md-sys-color-secondary-container); --md-btn-content: var(--md-sys-color-on-secondary-container); --md-btn-outline: var(--md-sys-color-on-secondary-container); }
+button.code-copy:focus-visible { outline: 3px solid var(--md-sys-color-secondary); outline-offset: 1px; }
+.said .code-by-hand { display: flex; align-items: flex-start; gap: 0.5rem; margin: 0 0 0.6rem; font: var(--md-sys-typescale-body-medium); }
+.code-by-hand .svgi { flex: none; width: 1.25rem; height: 1.25rem; color: var(--md-sys-color-primary); }
+@media (pointer: coarse) {
+    .said pre.code-block { --copy-size: 1.875rem; --copy-in: 0.5rem; --copy-press: 3rem; --block-pad: 0.875rem; }
+    button.code-copy .svgi { width: 1.125rem; height: 1.125rem; }
+}
 .said table { display: block; max-width: 100%; overflow-x: auto; border-collapse: collapse; }
 .said th, .said td { padding: 0.2rem 0.55rem; border: 1px solid var(--ink-faint); text-align: left; }
 
 /* An agent working on an answer: drawn as an entry, quieter than one, and replaced by the answer. */
 .turn.working .bubble { opacity: 0.75; border-style: dashed; }
 .turn.working .arrow { font-style: italic; }
+
+/* An agent that read the person's message and stopped (feature 059). Told from a message and from a working agent by its words and
+   shape: a hollow badge, a solid outline, no coloured edge. Nothing is lost, so nothing is red. */
+li.turn.notworking { align-items: flex-start; }
+.notworking .who { background: transparent; color: var(--md-sys-color-on-surface-variant); border: 2px solid var(--md-sys-color-outline); box-sizing: border-box; }
+.nw-tile { flex: 1 1 auto; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem 1rem; padding: 0.75rem 0.95rem; border: 1px solid var(--md-sys-color-outline); border-radius: var(--md-sys-shape-corner-medium); background: var(--md-sys-color-surface-container-lowest); }
+.nw-icon { flex: 0 0 auto; width: 1.5rem; height: 1.5rem; color: var(--md-sys-color-on-surface); }
+.nw-text { flex: 1 1 16rem; min-width: 0; display: flex; gap: 0.7rem; }
+.nw-text p { margin: 0; }
+.nw-head { font-size: 1rem; line-height: 1.5rem; color: var(--md-sys-color-on-surface); font-weight: 650; overflow-wrap: anywhere; }
+.nw-text .nw-why { margin-top: 0.1rem; font-size: 0.9rem; line-height: 1.35rem; color: var(--md-sys-color-on-surface-variant); }
+.nw-tile button, .pg-outside button { flex: 0 0 auto; min-height: 2.5rem; margin: 0; }
+.nw-tile button[aria-disabled="true"] { cursor: default; background: transparent; color: var(--md-sys-color-on-surface-variant); box-shadow: none; }
 
 .because, .field {
     margin: 0.45rem 0 0;
@@ -1169,7 +1210,7 @@ td code, td.path { overflow-wrap: anywhere; }
 .inbox-views a[aria-current="page"] { background: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); border-color: transparent; font-weight: 600; }
 .chip-state { display: inline-block; padding: 0 0.55rem; border-radius: 999px; font-size: 0.8rem; font-weight: 600; background: var(--md-sys-color-surface-container-high); }
 .chip-state.state-working, .chip-state.state-background { background: var(--md-sys-color-primary-container); color: var(--md-sys-color-on-primary-container); }
-.chip-state.state-cannotstart, .chip-state.flag { background: var(--md-sys-color-error-container); color: var(--md-sys-color-on-error-container); }
+.chip-state.state-cannotstart, .chip-state.state-cannotwork, .chip-state.flag { background: var(--md-sys-color-error-container); color: var(--md-sys-color-on-error-container); }
 .inbox-window { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
 .inbox-window input { width: 6rem; }
 .inbox-changed { margin: 0; padding: 0.5rem 1.1rem; border-radius: var(--radius); background: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); }
@@ -1254,6 +1295,14 @@ body.pg-docked { padding-right: min(46rem, 100vw); }
 .pg-filters { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; margin-bottom: 0.6rem; }
 .pg-filters .filter-chips { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.4rem; }
 .pg-filters button.chip { cursor: pointer; }
+/* An agent at work that the filter leaves out (feature 059). */
+.pg-outside { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1rem; margin: 0 0 0.6rem; padding: 0.6rem 0.6rem 0.6rem 0.9rem; border: 1px solid var(--md-sys-color-outline); border-radius: var(--md-sys-shape-corner-medium); background: var(--md-sys-color-surface-container-high); }
+.pg-outside .nw-text { align-items: center; }
+.pg-outside .pg-outside-mark { flex: 0 0 auto; width: 1.1rem; height: 1.1rem; color: var(--md-sys-color-primary); }
+.pg-outside .nw-head { font-size: 0.95rem; line-height: 1.35rem; }
+.pg-outside .nw-why { font-size: 0.85rem; line-height: 1.2rem; }
+@media (hover: none), (max-width: 64rem) { .nw-tile button, .pg-outside button { min-height: 3rem; } }
+@media (max-width: 37.5rem) { .nw-tile button { width: 100%; } .pg-outside .nw-text { flex-basis: 11rem; } }
 .pg-filter > summary { list-style: none; display: inline-flex; align-items: center; gap: 0.3rem; cursor: pointer; }
 .pg-filter > summary::-webkit-details-marker { display: none; }
 .pg-filter-body { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(12rem, 100%), 1fr)); gap: 0.6rem 1rem; margin-top: 0.5rem; padding: 0.6rem 0.8rem; border: 1px solid var(--md-sys-color-outline-variant); border-radius: var(--md-sys-shape-corner-medium); background: var(--md-sys-color-surface-container-low); }
@@ -1811,6 +1860,32 @@ form.dropping { outline: 2px dashed var(--accent); outline-offset: -4px; }
 .recipients li.subgroup > details > ul { margin-left: 0.3rem; padding-left: 0.5rem; gap: 0.35rem; }
 .recipients .msgs { grid-column: -1; grid-row: 1 / span 2; font-size: 0.72rem; font-weight: 600; color: var(--ink-soft); background: var(--page); border: 1px solid var(--rule); border-radius: 999px; padding: 0 0.5rem; min-width: 1.4rem; text-align: center; }
 .reply-line { margin: 0.5rem 0 0; }
+.reply-line .todo-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.6rem; margin: 0; }
+.reply-line .todo-acts > strong { margin-right: 0.3rem; }
+
+/* A to-do waiting on the person (spec 063, exchange 251): Mark done the stronger, Close beside it, then what each sends. */
+.todo-open { margin: 0.6rem 0 0; }
+@media (max-width: 37.5rem) { .todo-open .todo-acts > strong { flex-basis: 100%; } }
+.todo-open button.tonal, .todo-open button.quiet { min-height: 2.25rem; padding: 0 1rem 0 0.8rem; gap: 0.4rem; }
+.todo-open button.tonal { --md-btn-container: var(--md-sys-color-tertiary-container); --md-btn-content: var(--md-sys-color-on-tertiary-container); }
+.todo-open button.close-todo { --md-btn-content: var(--md-sys-color-on-surface-variant); --md-btn-outline: var(--md-sys-color-outline-variant); }
+.todo-open .composer-note { margin: 0.5rem 0 0; font: var(--md-sys-typescale-body-small); color: var(--md-sys-color-on-surface-variant); max-width: 46rem; }
+.todo-open .composer-note b { font-weight: 600; color: var(--md-sys-color-on-surface); }
+
+/* How a to-do ended, on its own entry where its buttons were: done in the to-do's tertiary family, any other end neutral. */
+.todo-state {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    margin: 0.6rem 0 0;
+    padding: 0.25rem 0.85rem 0.25rem 0.6rem;
+    border-radius: var(--md-sys-shape-corner-small);
+    font: var(--md-sys-typescale-label-large);
+    background: var(--md-sys-color-surface-container-high);
+    color: var(--md-sys-color-on-surface-variant);
+}
+.todo-state .when { font-weight: 400; }
+.todo-state.done { background: var(--md-sys-color-tertiary-container); color: var(--md-sys-color-on-tertiary-container); }
 .reply-to { cursor: pointer; border-radius: 999px; padding: 0.25rem 0.9rem; font-size: 0.85rem; font-weight: 600; color: var(--ink); background: none; border: 1px solid var(--accent); }
 .composer-replying { display: flex; align-items: center; gap: 0.8rem; margin: 0.4rem 0; padding: 0.4rem 0.8rem; border-left: 3px solid var(--accent); background: var(--quiet-wash); }
 .composer-replying[hidden] { display: none; }
@@ -2047,7 +2122,15 @@ details.dgrid-row[open] > summary, details.dgrid-row[open] > summary:hover {
 .viewer::backdrop { background: var(--md-ext-scrim); }
 .viewer-bar { display: flex; align-items: center; gap: 0.5rem; padding: 0.5rem 0.5rem 0.5rem 1rem; }
 .viewer-caption { flex: 1 1 auto; margin: 0; font: var(--md-sys-typescale-body-medium); overflow-wrap: anywhere; }
-.viewer img { display: block; max-width: min(96vw, 80rem); max-height: calc(94vh - 3.5rem); margin: 0 auto; object-fit: contain; }
+/* A column, so the bar and the foot keep their height and the image takes what is left, however tall it is. */
+.viewer[open] { display: flex; flex-direction: column; }
+.viewer-bar, .viewer-foot { flex: 0 0 auto; }
+.viewer img { display: block; flex: 1 1 auto; min-height: 0; max-width: min(96vw, 80rem); max-height: calc(94vh - 8rem); margin: 0 auto; object-fit: contain; }
+.viewer-foot { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 0.5rem; padding: 0.5rem 1rem 0.75rem; }
+.viewer-foot form { margin: 0; padding: 0; border: 0; background: none; }
+.viewer-foot .button, .viewer-foot button { min-height: 2.5rem; display: inline-flex; align-items: center; gap: 0.5rem; }
+@media (pointer: coarse) { .viewer-foot .button, .viewer-foot button { min-height: 3rem; } }
+.viewer-foot [hidden] { display: none; }
 ol.points .verdict, .tag, .msgs, .moved-note, .moved-notes li, li.day {
     display: inline-flex;
     align-items: center;
@@ -3017,6 +3100,9 @@ form.mark-done {
 }
 form.mark-done .todo-origin { flex: 1 1 100%; margin: 0; }
 form.mark-done .composer-note { margin: 0; color: inherit; opacity: 0.85; }
+form.mark-done .composer-note b { font-weight: 600; }
+form.mark-done .todo-buttons { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+form.mark-done button.close-todo { --md-btn-content: var(--md-sys-color-on-tertiary-container); --md-btn-outline: color-mix(in srgb, var(--md-sys-color-on-tertiary-container) 45%, transparent); }
 .todo-or { margin: 0.75rem 0 0.25rem; font: var(--md-sys-typescale-label-large); color: var(--md-sys-color-on-surface-variant); }
 
 /* The Inbox's one reply box (owner, exchanges 130 and 133): the box, then Add files on the left and the two sends on the
@@ -3491,6 +3577,7 @@ dialog.fv::backdrop { background: var(--md-ext-scrim); }
 .fv-gap { flex: 1 1 auto; }
 .fv-foot button, .fv-foot .button { display: inline-flex; align-items: center; gap: 0.5rem; }
 .fv-foot .button { text-decoration: none; }
+.fv-foot [hidden] { display: none; }
 .fv-foot-zip .fv-zip-line {
     flex: 1 0 100%; display: flex; align-items: center; gap: 0.4rem; margin: 0 0 0.1rem;
     font: var(--md-sys-typescale-body-small); color: var(--md-sys-color-on-surface-variant); justify-content: flex-end;
@@ -3941,3 +4028,151 @@ html[data-commands] .page-commands.pc-main-more.page-commands .panel-strip { fle
     html[data-commands] .page-commands.pc-pinned-strip { --pc-fade: var(--md-sys-color-surface-container); }
     html[data-commands] .view-title.pc-pinned-title { --pc-fade: var(--md-sys-color-surface-container-high); }
 }
+
+/* ---- A runner that cannot take turns (feature 049) ---------------------------------------------------------------
+   One banner a machine and reason, on every page, in the error container: it stays until the agents can work. Its one
+   button opens the steps as a dialog; with no script they open in place, under the banner. */
+.runner-banner { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem 1rem; margin: 0 0 1rem; padding: 1rem 1.25rem; border-radius: var(--md-sys-shape-corner-large); background: var(--md-sys-color-error-container); color: var(--md-sys-color-on-error-container); overflow-wrap: anywhere; }
+.runner-banner-mark { font-size: 1.75rem; }
+.runner-banner-text { flex: 1 1 16rem; min-width: 0; }
+.runner-banner-text p { margin: 0; }
+.runner-banner-title { font: var(--md-sys-typescale-title-medium); }
+.runner-banner-body { font: var(--md-sys-typescale-body-medium); }
+.runner-help { flex: none; }
+.runner-help[open] { flex-basis: 100%; }
+.runner-help > summary { list-style: none; cursor: pointer; }
+.runner-help > summary::-webkit-details-marker { display: none; }
+.runner-banner-act { --md-btn-container: var(--md-sys-color-error); --md-btn-content: var(--md-sys-color-on-error); min-height: 2.5rem; padding: 0 1.5rem; border-radius: var(--md-sys-shape-corner-full); background: var(--md-sys-color-error); color: var(--md-sys-color-on-error); display: inline-flex; align-items: center; font: var(--md-sys-typescale-label-large); }
+.runner-help-body { margin-top: 1rem; color: var(--md-sys-color-on-surface); background: var(--md-sys-color-surface-container-high); border-radius: var(--md-sys-shape-corner-medium); padding: 1rem 1.25rem; }
+.runner-dialog { width: min(34rem, 94vw); }
+.runner-dialog .runner-help-body { margin: 0; padding: 0; background: none; }
+.runner-help-title { display: flex; align-items: center; gap: 0.5rem; font: var(--md-sys-typescale-headline-small); margin: 0 0 0.5rem; }
+.runner-help-title .icon { color: var(--md-sys-color-error); font-size: 1.75rem; }
+.runner-waiting { margin: 1rem 0; padding: 0.75rem 1rem; border-radius: var(--md-sys-shape-corner-medium); background: var(--md-sys-color-surface-container-highest); }
+.runner-waiting-head { margin: 0 0 0.25rem; font: var(--md-sys-typescale-title-small); }
+.runner-waiting ul { margin: 0 0 0.5rem; padding-left: 1.25rem; }
+.runner-said { margin: 0; }
+.runner-said code { white-space: normal; overflow-wrap: anywhere; }
+.runner-steps { margin: 0; padding-left: 1.5rem; }
+.runner-steps > li { margin: 0 0 0.75rem; }
+.runner-steps p { margin: 0 0 0.5rem; }
+.runner-command { display: flex; align-items: center; gap: 0.5rem; padding: 0.5rem 0.75rem; border-radius: var(--md-sys-shape-corner-small); background: var(--md-sys-color-surface-container-lowest); }
+.runner-command code { flex: 1; font-size: 1.05rem; }
+.runner-help-acts { text-align: right; margin: 0.5rem 0 0; }
+.runner-done { display: flex; align-items: center; gap: 0.5rem; margin: 0 0 1rem; padding: 0.5rem 1rem; border-radius: var(--md-sys-shape-corner-medium); background: var(--md-sys-color-tertiary-container); color: var(--md-sys-color-on-tertiary-container); }
+/* An agent whose checkout is not set up (feature 065). */
+/* The command breaks only between its words, and fits one line in the dialog on a tablet. */
+.runner-command .tok { white-space: nowrap; }
+.runner-command code { overflow-wrap: anywhere; font-size: 0.95rem; }
+.runner-command .button { flex: none; }
+.setup-keep { display: flex; gap: 0.5rem; margin: 0.25rem 0 0; padding-top: 0.75rem; border-top: 1px solid var(--md-sys-color-outline-variant); color: var(--md-sys-color-on-surface-variant); font: var(--md-sys-typescale-body-medium); }
+.setup-keep .icon { font-size: 1.25rem; }
+.setup-mark { color: var(--md-sys-color-error); }
+/* The graph's menu: the fix comes first, above the ordinary entries. */
+.setup-fix { margin: 0.25rem 0.75rem 0.5rem; padding: 0.75rem; border-radius: var(--md-sys-shape-corner-medium); background: var(--md-sys-color-surface-container-highest); display: grid; gap: 0.5rem; }
+.setup-fix p { margin: 0; font: var(--md-sys-typescale-body-medium); }
+.setup-fix .runner-command code { font-size: 0.85rem; }
+.setup-fix > .button { justify-self: start; }
+/* The agents list: a held-up row says why, in words, at every width. */
+.dgrid[data-load="agents"] .dgrid-line > .setup-line { grid-column: 2 / -1; grid-row: auto; justify-self: start; display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.75rem; }
+.setup-why { color: var(--md-sys-color-error); font-weight: 600; }
+/* The answer to Start. */
+.setup-answer { border-color: var(--md-sys-color-error); box-shadow: inset 4px 0 0 var(--md-sys-color-error), var(--md-sys-elevation-1); max-width: 48rem; padding: 1.1rem 1.25rem; }
+.setup-answer-head { display: flex; align-items: center; gap: 0.5rem; margin-top: 0; font: var(--md-sys-typescale-title-medium); }
+.setup-answer-head .icon { color: var(--md-sys-color-error); }
+.setup-answer .runner-help-body { margin: 0; padding: 0; background: none; }
+.setup-state { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; }
+.start-everything { border-left: 4px solid var(--md-sys-color-primary); }
+.start-everything ul { list-style: none; padding: 0; margin: 0.5rem 0 0.75rem; }
+.start-everything li { display: flex; gap: 0.5rem; align-items: baseline; margin: 0 0 0.35rem; }
+.start-everything { padding: 1.1rem 1.25rem 0.6rem; }
+.start-everything h2, .start-everything h3 { margin-top: 0; }
+.start-everything ul > li { padding: 0; background: none; border: 0; box-shadow: none; align-items: center; }
+
+/* ---- A folder that is missing, and a repository on the move (feature 067) ---- */
+/* Where is the folder now? The likeliest answer first, in its own card; the others quiet, below. */
+.where-main { margin: 0 0 1rem; padding: 1rem; border: 2px solid var(--md-sys-color-primary); border-radius: var(--md-sys-shape-corner-medium); }
+.where-main > h3 { font: var(--md-sys-typescale-title-large); margin: 0 0 0.5rem; }
+.where-main > p { margin: 0 0 0.5rem; }
+.where-main > p:last-child { margin: 0.75rem 0 0; }
+.where-other { display: grid; gap: 0.75rem; margin: 0; }
+.where-other > div { padding-top: 0.75rem; border-top: 1px solid var(--md-sys-color-outline-variant); }
+.where-other dt { font: var(--md-sys-typescale-title-small); }
+.where-other dd { margin: 0.15rem 0 0; }
+.where-acts { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0.5rem 0 0; }
+.runner-dialog:has(.where-main) { width: min(40rem, 94vw); max-height: 94dvh; }
+.runner-help-body:has(.where-main) .runner-waiting { margin: 0.75rem 0 1rem; }
+.runner-help-body:has(.where-main) .runner-waiting p { margin: 0; }
+.workspace-gone { display: block; color: var(--md-sys-color-error); font-weight: 600; }
+/* A move is not a problem, so nothing about it is in the error colour. */
+.move, .move-lede { max-width: 48rem; }
+.move-lede { margin: 0 0 1rem; }
+.move-now { display: flex; gap: 1rem; align-items: flex-start; padding: 1.1rem 1.25rem; margin: 0 0 1rem; box-shadow: inset 4px 0 0 var(--md-sys-color-primary), var(--md-sys-elevation-1); }
+.move-now > .icon { flex: none; font-size: 1.75rem; color: var(--md-sys-color-primary); }
+.move-now h2 { margin: 0 0 0.35rem; font: var(--md-sys-typescale-title-large); color: inherit; }
+.move-now p { margin: 0 0 0.35rem; }
+.move-now p:last-child { margin: 0; }
+.move-now.move-safe { background: var(--md-sys-color-tertiary-container); color: var(--md-sys-color-on-tertiary-container); border: 2px solid var(--md-ext-color-present); box-shadow: none; padding: 1.35rem 1.25rem; align-items: center; }
+.move-now.move-safe > .icon { display: grid; place-items: center; width: 3.5rem; height: 3.5rem; border-radius: 50%; font-size: 2.25rem; background: var(--md-ext-color-present); color: var(--md-sys-color-surface); }
+.move-now.move-safe h2 { font: var(--md-sys-typescale-headline-small); font-size: 1.75rem; line-height: 2.1rem; font-weight: 600; }
+.move-steps { list-style: none; margin: 0 0 1rem; padding: 0.5rem 1.25rem; }
+.move-steps > li { display: grid; grid-template-columns: 1.75rem minmax(0, 1fr); gap: 0 1rem; padding: 0.9rem 0; }
+.move-steps > li + li { border-top: 1px solid var(--md-sys-color-outline-variant); }
+.move-steps h3 { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.75rem; min-height: 1.75rem; margin: 0; font: var(--md-sys-typescale-title-medium); }
+.move-steps p { margin: 0.25rem 0 0; }
+.move-steps .runner-command { margin: 0.6rem 0; border: 1px solid var(--md-sys-color-outline-variant); }
+.move-steps .state-mark { font-weight: 700; }
+.move-steps .state-mark .icon { font-size: 1.1rem; }
+.move-steps .step-next :is(h3, p) { color: var(--md-sys-color-on-surface-variant); }
+.move-steps .chip-state { font: var(--md-sys-typescale-label-medium); }
+.move-tip { display: flex; gap: 0.5rem; }
+.move-tip > .icon { flex: none; font-size: 1.25rem; }
+.move-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1rem; margin: 0 0 1rem; }
+.move-foot > div { flex: 1 1 18rem; }
+.move-foot p { margin: 0; color: var(--md-sys-color-on-surface-variant); }
+.move-why { font-weight: 600; color: var(--md-sys-color-on-surface); display: inline-flex; align-items: center; gap: 0.35rem; }
+.move-why .icon { font-size: 1.2rem; flex: none; }
+/* The same banner, calm: it is drawn only when the move waits for the person. */
+.runner-banner.move-banner { background: var(--md-sys-color-tertiary-container); color: var(--md-sys-color-on-tertiary-container); }
+.move-banner .runner-banner-act { background: var(--md-sys-color-primary); color: var(--md-sys-color-on-primary); }
+.move-what { margin: 0 0 1rem; padding: 1rem 1.25rem 1rem 2.5rem; }
+.move-what li { margin: 0 0 0.6rem; padding-left: 0.25rem; }
+.move-what li:last-child { margin: 0; }
+.move .facts { margin: 0 0 1rem; }
+@media (hover: none), (max-width: 64rem) {
+  .runner-banner-act, .runner-command .button, .where-acts .button, .runner-help-acts .button, .move-foot .button, .setup-state .button, .setup-line .button { min-height: 3rem; }
+  html[data-commands] .page-commands.page-commands :is(.rail-link, .pc-more > summary), main nav.page-links a { min-height: 3rem; }
+  .info-tip > summary { position: relative; }
+  .info-tip > summary::after { content: ""; position: absolute; inset: -0.625rem; }
+}
+/* A quiet pill and number still show on a dark card, and a phone keeps the mark beside its words. */
+.move-steps :is(.chip-state, .state-mark):not(.state-working) { background: var(--md-sys-color-surface-container-highest); }
+.setup-state > :is(.setup-why, .move-why) { flex: 0 1 auto; max-width: calc(100% - 2.75rem); }
+
+/* ---- The Conversations list: what it leaves out, and who is in one between agents (feature 068) ---- */
+.not-shown { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.15rem 1.25rem; margin: 0; }
+.not-shown a { font-weight: 600; }
+/* Short of the last column, whose button reaches down into this line. */
+.grid .between-agents { grid-column: 2 / -2; grid-row: 2; display: flex; align-items: center; gap: 0.35rem; margin-top: -0.95rem; font-size: 0.85rem; font-weight: 400; color: var(--md-sys-color-on-surface-variant); }
+.between-agents .icon { flex: none; font-size: 1.1rem; }
+@container grid (max-width: 40rem) {
+    .select-grid .grid-row > summary:has(.between-agents) .when { grid-row: 3; margin-top: -0.4rem; }
+}
+/* The longest of the switches: a phone set to larger text is narrower than its words on one line. */
+.view .conversations .view-filters .toggle { max-width: 100%; white-space: normal; }
+.all-hidden { max-width: 40rem; padding: 1.25rem 1.5rem; }
+.all-hidden h2 { margin: 0 0 0.5rem; font: var(--md-sys-typescale-title-large); color: inherit; }
+.all-hidden p { margin: 0 0 0.35rem; }
+.all-hidden .acts { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 1rem 0 0; }
+@media (hover: none), (max-width: 64rem) {
+    .not-shown { align-items: center; gap: 0 1.25rem; }
+    .not-shown > span { flex: 1 1 100%; }
+    .not-shown a { display: inline-flex; align-items: center; min-height: 3rem; }
+    .all-hidden .button { min-height: 3rem; }
+    .conversations :is(.filters-fold > summary, .view-filters button, .view-filters .button, .bulk-bar button, .row-act button, .filter-chips .chip),
+    html[data-commands] main:has(.conversations) .page-commands.page-commands .rail-act > summary { min-height: 3rem; }
+    .conversations .view-filters .toggle { min-height: 3rem; }
+    .conversations .select-grid .grid-row .name { padding-block: 0.875rem; }
+    .grid .between-agents { margin-top: -1.35rem; }
+}
+@media (max-width: 37.5rem) { .view .conversations .view-filters .toggle { flex: 1 1 100%; } }

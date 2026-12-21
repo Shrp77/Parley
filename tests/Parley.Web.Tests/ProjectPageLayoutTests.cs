@@ -58,7 +58,7 @@ public sealed class ProjectPageLayoutTests
     {
         var markup = File.ReadAllText(RepositoryPath("src/Parley.Web/Pages/Projects/Agents.cshtml"));
 
-        Assert.Contains("class=\"button danger\" href=\"/Conversations/Destroy", markup, StringComparison.Ordinal);
+        Assert.Contains("class=\"button danger\" href=\"@Model.Place.Destroy(", markup, StringComparison.Ordinal);
     }
 
     private static string RepositoryPath(string relative)

@@ -325,7 +325,7 @@ public sealed class AnAgentsActsAreDecidedAcrossProjectsTests
         using var gaveUp = CancellationTokenSource.CreateLinkedTokenSource(Ct);
         gaveUp.CancelAfter(TimeSpan.FromMilliseconds(300));
 
-        var reading = Parley.Web.Pages.WorkReading.ReadAsync(directory, DateTimeOffset.UtcNow, gaveUp.Token);
+        var reading = Parley.Client.Views.WorkReading.ReadAsync(directory, DateTimeOffset.UtcNow, gaveUp.Token);
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => reading.WaitAsync(TimeSpan.FromSeconds(20), Ct));
         Assert.Equal(0, asked);
@@ -410,7 +410,7 @@ public sealed class AnAgentsActsAreDecidedAcrossProjectsTests
             [new ProjectSettings(ProjectName.Create("shop"), "shop.db", "http://127.0.0.1:5405", null)],
             address => GrpcChannel.ForAddress(address, new GrpcChannelOptions { HttpHandler = handler, DisposeHttpClient = false }));
 
-        var reading = Parley.Web.Pages.WorkReading.ReadAsync(directory, now, gaveUp.Token);
+        var reading = Parley.Client.Views.WorkReading.ReadAsync(directory, now, gaveUp.Token);
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => reading.WaitAsync(TimeSpan.FromSeconds(20), Ct));
         Assert.True(handler.Cancelled, $"The scenario never reached {cancelledDuring}.");
@@ -779,7 +779,7 @@ public sealed class AnAgentsActsAreDecidedAcrossProjectsTests
 
         var fragment = WebUtility.HtmlDecode(await client.GetStringAsync(new Uri("/Graph?agent=orders%40pc", UriKind.Relative), Ct));
 
-        Assert.Contains("Nothing is being worked on right now in what is chosen, and no agent there owes work.", fragment, StringComparison.Ordinal);
+        Assert.Contains("In this filter, nothing is being worked on and no agent owes work.", fragment, StringComparison.Ordinal);
         Assert.Contains("No agent is working in what is chosen, and none owes work there.", fragment, StringComparison.Ordinal);
         Assert.DoesNotContain("No agent is working, and none owes work.", fragment, StringComparison.Ordinal);
     }
@@ -936,7 +936,7 @@ public sealed class AnAgentsActsAreDecidedAcrossProjectsTests
 
         Assert.Contains("Project: warehouse", fragment, StringComparison.Ordinal);
         Assert.DoesNotContain("data-pg-node=\"a:orders@pc\"", fragment, StringComparison.Ordinal);
-        Assert.Contains("In what could be read, nothing is being worked on right now in what is chosen", fragment, StringComparison.Ordinal);
+        Assert.Contains("In this filter, in what could be read, nothing is being worked on", fragment, StringComparison.Ordinal);
         Assert.Contains("could not be listed and was not read.", fragment, StringComparison.Ordinal);
     }
 
@@ -979,7 +979,7 @@ public sealed class AnAgentsActsAreDecidedAcrossProjectsTests
             [new ProjectSettings(ProjectName.Create("shop"), "shop.db", "http://127.0.0.1:5405", null)],
             address => GrpcChannel.ForAddress(address, new GrpcChannelOptions { HttpHandler = broker, DisposeHttpClient = false }));
 
-        return (await Parley.Web.Pages.WorkReading.ReadAsync(directory, now, Ct)).Inputs;
+        return (await Parley.Client.Views.WorkReading.ReadAsync(directory, now, Ct)).Inputs;
     }
 
     /// <summary>Answers every call, and cancels the read the first time one call to <paramref name="path"/> is answered.</summary>

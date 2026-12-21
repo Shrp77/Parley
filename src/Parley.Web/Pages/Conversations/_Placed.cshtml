@@ -23,7 +23,7 @@
         @if (Placements.ShownInline(file))
         {
             var src = MediaModel.ImageUrl(Url, Model.Project, Model.Conversation, file);
-            <a class="thumb" href="@src" target="_blank" rel="noopener" data-full="@src"
+            <a class="thumb" href="@src" target="_blank" rel="noopener" data-full="@src" data-name="@name"
                data-caption="@($"{name} · placed by {placer} · {Placements.Size(file.SizeBytes)} · {when}")">
                 <img src="@src" alt="@($"{name}, placed by {placer}")" loading="lazy" decoding="async" />
             </a>

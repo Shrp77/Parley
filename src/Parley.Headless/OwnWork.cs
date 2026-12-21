@@ -6,6 +6,8 @@ namespace Parley.Headless;
 /// <param name="TurnBegan">A turn the agent began on its own, because background work it started finished.</param>
 /// <param name="TurnEnded">That turn ended; given when it began, and how it ended.</param>
 /// <param name="BackgroundChanged">What it has running in the background now: how many tasks, and each it could name.</param>
+/// <param name="RunnerStood">Whether its runner can take turns: told each time a turn fails because it cannot, and once when
+/// it first answers, or answers again after that. Null to be told nothing.</param>
 /// <remarks>
 /// <para>
 /// <b>Why it exists</b>: an agent that starts sub-agents or commands in the background ends its turn with its reply while
@@ -20,7 +22,8 @@ namespace Parley.Headless;
 public sealed record OwnWork(
     Func<DateTimeOffset, Task> TurnBegan,
     Func<DateTimeOffset, TurnOutcome, Task> TurnEnded,
-    Func<BackgroundSnapshot, Task> BackgroundChanged);
+    Func<BackgroundSnapshot, Task> BackgroundChanged,
+    Func<RunnerStanding, Task>? RunnerStood = null);
 
 /// <summary>What an agent has running in the background, as its runner last listed it.</summary>
 /// <param name="Count">How many tasks the runner listed.</param>

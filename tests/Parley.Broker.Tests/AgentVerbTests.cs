@@ -207,6 +207,20 @@ public sealed class AgentVerbTests : IDisposable
     }
 
     [Fact]
+    public async Task A_receiver_holding_work_may_write_about_other_work_in_the_conversation_it_belongs_to()
+    {
+        // The person's report (exchange #345): refused, the words went into the held Request's conversation, where they
+        // did not belong.
+        var asked = await Send(Requests.Request("may I build this?"), from: Billing, to: Inventory, conversationId: "copy-button");
+        Assert.True((await Result(asked.Request!.ExchangeId, from: Inventory, minute: 2)).Succeeded);
+        await Send(conversationId: "local-time");
+
+        var merged = await Send(Requests.Request("it has merged"), from: Billing, to: Inventory, conversationId: "copy-button");
+
+        Assert.Equal("copy-button", merged.Request!.ConversationId);
+    }
+
+    [Fact]
     public async Task A_person_may_start_a_conversation_whatever_it_holds()
     {
         // Principle 2.10: a person is where lines of work begin.

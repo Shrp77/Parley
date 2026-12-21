@@ -157,7 +157,9 @@ code, changes its own repository if the answer needs a change, and sends a resul
 reads the result and carries on.
 
 Neither agent read or edited the other's files. Open the project in the web console or the
-terminal, find the conversation, and read the whole exchange. You can answer an agent's question
+terminal. The conversation is between the two agents, so the list leaves it out and says so: choose
+*Show them* (in the terminal, press `Tab` until you are in the conversations list, then `Alt+a`). Open it
+and read the whole exchange. You can answer an agent's question
 or send an agent work yourself from the box at the bottom of a conversation. The Inbox gathers
 what agents asked you, and follows what you sent until it is answered.
 
@@ -169,8 +171,8 @@ what agents asked you, and follows what you sent until it is answered.
   restart, check where the repository is: Parley refuses one on a synced cloud folder (OneDrive,
   Google Drive, Dropbox, iCloud Drive, Box), a network drive or a virtual file system, or reached through a
   link or a `subst` letter to one. Move it to a folder on this machine's own disk.
-- **"No broker is listening."** The broker is not running. `parley autostart status` says
-  whether it is set up. `parley autostart install` sets it up and starts it.
+- **"No broker is listening."** The broker is not running. `parley broker start` starts it.
+  If that says nothing is set up, `parley autostart install` sets it up and starts it.
 - **An agent answers from its own repository and guesses.** It has not been told it has peers.
   Check that its instructions have a Peers section, which enrolling adds. Name the peers in it by
   hand, or with `/parley:write-peers` if you use the plugin. See
@@ -180,7 +182,8 @@ what agents asked you, and follows what you sent until it is answered.
   [Configuration](configuration.md#starting-agents-without-anybody-opening-them)). If the agent
   is frozen, nothing starts it until you unfreeze it, or until the broker next starts unless you
   asked the freeze to outlast that. If you sent it something yourself and it has
-  not looked, **Ask to look now** on that row of the web console's Inbox gives it a turn.
+  not looked, **Ask to look now** on that row of the web console's Inbox gives it a turn. It is not
+  offered while Claude cannot take turns on the agent's machine, since that turn would stop the same way.
 - **Agents stop attaching after an upgrade.** A broker and an adapter whose protocol versions
   differ do not work together. Install on the machine running the broker **and** on every
   machine running agents, then restart the sessions. The agent's adapter says which version the broker

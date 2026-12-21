@@ -71,7 +71,7 @@ public sealed class BackgroundWorkOutlastsARejoinTests : IAsyncDisposable
             Path.Combine(workspace, ".mcp.json"),
             $$"""
             {
-              "mcpServers": { "parley-alpha": { "command": "parley-mcp", "env": { "PARLEY_AGENT": "billing", "PARLEY_PROJECT": "alpha" } } },
+              "mcpServers": { "parley": { "command": "parley-mcp" } },
               "parleyAgentId": "{{identity}}"
             }
             """,
@@ -119,7 +119,7 @@ public sealed class BackgroundWorkOutlastsARejoinTests : IAsyncDisposable
                 Path.Combine(workspace + "-other", ".mcp.json"),
                 $$"""
                 {
-                  "mcpServers": { "parley-alpha": { "command": "parley-mcp", "env": { "PARLEY_AGENT": "inventory", "PARLEY_PROJECT": "alpha" } } },
+                  "mcpServers": { "parley": { "command": "parley-mcp" } },
                   "parleyAgentId": "{{second}}"
                 }
                 """,

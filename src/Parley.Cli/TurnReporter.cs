@@ -31,6 +31,9 @@ internal sealed class TurnReporter(Wire.Nodes.NodesClient nodes, string machine,
 {
     private static readonly TimeSpan Patience = TimeSpan.FromSeconds(5);
 
+    /// <summary>Gets the machine this reports for.</summary>
+    internal string Machine => machine;
+
     /// <summary>How long a report whose deadline passed goes on being tried.</summary>
     /// <remarks>
     /// Several times the longest rewrite measured (19 s, a 445 MB store on a busy disk; lens 1 run 115), and short enough
@@ -130,6 +133,10 @@ internal sealed class TurnReporter(Wire.Nodes.NodesClient nodes, string machine,
                     {
                         // The node is stopping: the end is said now, as it was before, rather than never.
                     }
+
+                    // How long it really ran. A broker dates the turn's end from this (SPEC.md §11.6): given the node's patience
+                    // instead, an end came before messages the agent collected in that same turn.
+                    outcome = late with { Elapsed = DateTimeOffset.UtcNow - started };
                 }
 
                 await ReportEndAsync(agent, started, outcome).ConfigureAwait(false);
@@ -191,6 +198,88 @@ internal sealed class TurnReporter(Wire.Nodes.NodesClient nodes, string machine,
             stillTrue);
     }
 
+    /// <summary>Reports whether an agent's runner can take turns (SPEC.md §11.6).</summary>
+    /// <param name="agent">The agent, as this project names it.</param>
+    /// <param name="standing">How the runner stands.</param>
+    /// <returns>A task that completes when it has been reported, or could not be.</returns>
+    /// <remarks>Retried whatever has been said since: the broker drops one older than it holds.</remarks>
+    internal Task RunnerAsync(Parley.Core.AgentName agent, Parley.Headless.RunnerStanding standing)
+    {
+        ArgumentNullException.ThrowIfNull(standing);
+
+        return SendAsync(new Wire.TurnReport
+        {
+            Machine = machine,
+            Agent = agent.Value,
+            Runner = new Wire.RunnerStanding
+            {
+                RunnerProblem = standing.Problem is { } problem ? Said(problem) : null,
+                Sequence = standing.Sequence,
+            },
+        });
+    }
+
+    /// <summary>Reports whether an agent's checkout is set up (SPEC.md §11.6).</summary>
+    /// <param name="agent">The agent, as this project names it.</param>
+    /// <param name="identity">Its identity, by which a broker finds one it still holds under an older name.</param>
+    /// <param name="standing">What was read.</param>
+    /// <returns>A task that completes when it has been reported, or could not be.</returns>
+    /// <remarks>Retried whatever has been said since: the broker drops one older than it holds.</remarks>
+    internal Task SetupAsync(Parley.Core.AgentName agent, Parley.Core.AgentIdentity identity, SetupStanding standing)
+    {
+        ArgumentNullException.ThrowIfNull(standing);
+
+        return SendAsync(new Wire.TurnReport
+        {
+            Machine = machine,
+            Agent = agent.Value,
+            Setup = new Wire.SetupStanding
+            {
+                SetupProblem = standing.Problem is { } problem ? Said(problem) : null,
+                Sequence = standing.Sequence,
+                Starting = standing.Starting,
+                Identity = identity.ToString(),
+                Folder = standing.Folder,
+            },
+        });
+    }
+
+    private static Wire.SetupProblem Said(Parley.Core.SetupProblem problem) => new()
+    {
+        Kind = problem.Kind switch
+        {
+            Parley.Core.SetupProblemKind.OldFormat => Wire.SetupProblemKind.OldFormat,
+            Parley.Core.SetupProblemKind.FileMissing => Wire.SetupProblemKind.FileMissing,
+            Parley.Core.SetupProblemKind.FileUnreadable => Wire.SetupProblemKind.FileUnreadable,
+            Parley.Core.SetupProblemKind.RefusedSetting => Wire.SetupProblemKind.RefusedSetting,
+            Parley.Core.SetupProblemKind.SettingTwice => Wire.SetupProblemKind.SettingTwice,
+            Parley.Core.SetupProblemKind.NoIdentity => Wire.SetupProblemKind.NoIdentity,
+            Parley.Core.SetupProblemKind.RegistryUnreadable => Wire.SetupProblemKind.RegistryUnreadable,
+            Parley.Core.SetupProblemKind.NotEnrolled => Wire.SetupProblemKind.NotEnrolled,
+            Parley.Core.SetupProblemKind.OtherFolder => Wire.SetupProblemKind.OtherFolder,
+            Parley.Core.SetupProblemKind.FolderMissing => Wire.SetupProblemKind.FolderMissing,
+            Parley.Core.SetupProblemKind.FileHeld => Wire.SetupProblemKind.FileHeld,
+            Parley.Core.SetupProblemKind.FolderUnreadable => Wire.SetupProblemKind.FolderUnreadable,
+            _ => Wire.SetupProblemKind.Unspecified,
+        },
+        Path = problem.Path,
+        Detail = problem.Detail,
+        CalledThere = problem.CalledThere,
+    };
+
+    private static Wire.RunnerProblem Said(Parley.Core.RunnerProblem problem) => new()
+    {
+        Kind = problem.Kind switch
+        {
+            Parley.Core.RunnerProblemKind.SignedOut => Wire.RunnerProblemKind.SignedOut,
+            Parley.Core.RunnerProblemKind.OutOfCredit => Wire.RunnerProblemKind.OutOfCredit,
+            Parley.Core.RunnerProblemKind.UsageLimit => Wire.RunnerProblemKind.UsageLimit,
+            _ => Wire.RunnerProblemKind.Unspecified,
+        },
+        Message = problem.Message,
+        ResetsUtc = problem.Resets is { } resets ? Stamp(resets) : string.Empty,
+    };
+
     private Task ReportEndAsync(Parley.Core.AgentName agent, DateTimeOffset started, TurnOutcome? outcome) =>
         SendAsync(new Wire.TurnReport
         {
@@ -199,7 +288,8 @@ internal sealed class TurnReporter(Wire.Nodes.NodesClient nodes, string machine,
             Ended = new Wire.TurnEnded
             {
                 StartedUtc = Stamp(started),
-                ElapsedMs = (long)(outcome?.Elapsed ?? (DateTimeOffset.UtcNow - started)).TotalMilliseconds,
+                // Never below nothing, which a clock set back would give: a broker ignores such an end, and the turn would read as running.
+                ElapsedMs = (long)Math.Max(0, (outcome?.Elapsed ?? (DateTimeOffset.UtcNow - started)).TotalMilliseconds),
                 Clean = outcome?.Succeeded ?? false,
                 TimedOut = outcome?.TimedOut ?? false,
                 ProcessDied = outcome?.ProcessDied ?? false,
@@ -213,6 +303,7 @@ internal sealed class TurnReporter(Wire.Nodes.NodesClient nodes, string machine,
     /// <param name="agent">The agent about to be started.</param>
     /// <param name="sequence">The node's reading number for this launch, taken before the process starts and given to every
     /// project told of it (<see cref="ReportRunningAsync"/>); 0 to take the next.</param>
+    /// <param name="freshStart">Whether the agent was not running and is started, rather than restarted (SPEC.md §11.6).</param>
     /// <returns>The environment to add to the process: its launch token.</returns>
     /// <remarks>
     /// <b>Reported before the process starts</b>, so the broker knows the token when the adapter presents it; and, like a
@@ -220,7 +311,8 @@ internal sealed class TurnReporter(Wire.Nodes.NodesClient nodes, string machine,
     /// Parley, which is honest about what it knows. A fresh token each launch, so a process left from an earlier launch of
     /// the agent cannot pass for the new one.
     /// </remarks>
-    internal async Task<IReadOnlyDictionary<string, string>> LaunchAsync(Parley.Core.AgentName agent, long sequence = 0)
+    internal async Task<IReadOnlyDictionary<string, string>> LaunchAsync(
+        Parley.Core.AgentName agent, long sequence = 0, bool freshStart = false)
     {
         var token = Guid.NewGuid().ToString("N");
 
@@ -240,6 +332,7 @@ internal sealed class TurnReporter(Wire.Nodes.NodesClient nodes, string machine,
                         Agent = agent.Value,
                         Token = token,
                         Sequence = sequence,
+                        FreshStart = freshStart,
                     },
                     deadline: deadline))
                 .ConfigureAwait(false);
@@ -283,7 +376,18 @@ internal sealed class TurnReporter(Wire.Nodes.NodesClient nodes, string machine,
 
                 // A rejoin clears the broker's count of background work; work still running would read as idle until it
                 // ended, which has no bound (review, lens 1 run 2 on ae1d0e0f).
-                if (resident.Background is { Count: > 0 } work && Parley.Core.AgentName.TryJoin(role, machine, out var named))
+                if (!Parley.Core.AgentName.TryJoin(role, machine, out var named))
+                {
+                    continue;
+                }
+
+                // The broker forgot it when the node left. Only a problem: nothing is what it holds already.
+                if (resident.Standing is { Problem: not null } standing)
+                {
+                    await RunnerAsync(named, standing).ConfigureAwait(false);
+                }
+
+                if (resident.Background is { Count: > 0 } work)
                 {
                     // **Sent at the launch's number when it was read before it.** The broker that lost the node takes the
                     // announcement as a new launch and holds nothing running at that number, and a reading numbered earlier
@@ -306,6 +410,7 @@ internal sealed class TurnReporter(Wire.Nodes.NodesClient nodes, string machine,
     /// <param name="workspace">The checkout's folder, which the broker holds the name to (lens 2 run 111).</param>
     /// <param name="stillRunning">Whether the process started with <paramref name="token"/> is still the one running.</param>
     /// <param name="sequence">The node's reading number to announce it at; 0 to take the next.</param>
+    /// <param name="freshStart">Whether the process was just started for an agent that was not running (SPEC.md §11.6).</param>
     /// <returns>A task that completes when it has been reported, or could not be.</returns>
     /// <remarks>
     /// <para>
@@ -323,7 +428,13 @@ internal sealed class TurnReporter(Wire.Nodes.NodesClient nodes, string machine,
     /// </para>
     /// </remarks>
     internal async Task ReportRunningAsync(
-        Parley.Core.AgentIdentity identity, string role, string token, string workspace, Func<bool> stillRunning, long sequence = 0)
+        Parley.Core.AgentIdentity identity,
+        string role,
+        string token,
+        string workspace,
+        Func<bool> stillRunning,
+        long sequence = 0,
+        bool freshStart = false)
     {
         if (!Parley.Core.AgentName.TryJoin(role, machine, out var named))
         {
@@ -350,6 +461,7 @@ internal sealed class TurnReporter(Wire.Nodes.NodesClient nodes, string machine,
                         // process's late reading must lose to it there too (lens 1 run 3 on #115). For a process the
                         // broker already knows it changes nothing.
                         Sequence = sequence,
+                        FreshStart = freshStart,
                     },
                     deadline: deadline),
                     stillRunning)
@@ -371,20 +483,36 @@ internal sealed class TurnReporter(Wire.Nodes.NodesClient nodes, string machine,
     internal static bool Current(Parley.Headless.ResidentAgent resident, string token) =>
         resident.IsAlive && string.Equals(resident.IssuedToken, token, StringComparison.Ordinal);
 
-    /// <summary>Tells the broker an agent's workspace is gone, it is on the disk holding the person's home folder, with the folder above it still there, in use, no mount folder and reached through no link (SPEC.md §14).</summary>
-    /// <param name="agent">The agent it was asked to start.</param>
-    /// <returns>Whether the broker retired it, or null when it could not be told.</returns>
-    internal async Task<bool?> WorkspaceGoneAsync(Parley.Core.AgentName agent)
+    /// <summary>Tells the broker where each agent of the project is and whether it runs (SPEC.md §14).</summary>
+    /// <param name="agents">The agents.</param>
+    /// <param name="sequence">When they were read, in the order every reading of this node is numbered.</param>
+    /// <param name="answers">The token of the question this answers, or empty.</param>
+    /// <returns>Whether it was told.</returns>
+    internal async Task<bool> PlacesAsync(IReadOnlyCollection<AgentIs> agents, long sequence, string answers)
     {
+        var report = new Wire.PlacesReport
+        {
+            Machine = machine, Sequence = sequence, Answers = answers, AnyCase = Parley.Configuration.LocalFolder.AnyCase,
+        };
+
+        foreach (var agent in agents)
+        {
+            if (Parley.Core.AgentName.TryJoin(agent.Role, machine, out var named))
+            {
+                report.Places.Add(new Wire.AgentPlace
+                {
+                    Agent = named.Value, Identity = agent.Identity.ToString(), Folder = agent.Folder, Running = agent.Running,
+                    Found = agent.Found,
+                });
+            }
+        }
+
 #pragma warning disable CA1031 // A report that cannot be sent is noted, as every report from a node is.
         try
         {
-            var reply = await PatientlyAsync(async deadline => await nodes.ReportWorkspaceGoneAsync(
-                    new Wire.WorkspaceGoneReport { Machine = machine, Agent = agent.Value },
-                    deadline: deadline))
-                .ConfigureAwait(false);
+            _ = await PatientlyAsync(async deadline => await nodes.ReportPlacesAsync(report, deadline: deadline)).ConfigureAwait(false);
 
-            return reply.Retired;
+            return true;
         }
         catch (Exception failure)
         {
@@ -392,10 +520,9 @@ internal sealed class TurnReporter(Wire.Nodes.NodesClient nodes, string machine,
                 ? rpc.Status.Detail is { Length: > 0 } detail ? detail : rpc.StatusCode.ToString()
                 : failure.Message;
 
-            await output.WriteLineAsync($"  {agent.Value}: could not tell the broker its workspace is gone — {Inert.Line(why)}")
-                .ConfigureAwait(false);
+            await output.WriteLineAsync($"  could not tell the broker where its agents are — {Inert.Line(why)}").ConfigureAwait(false);
 
-            return null;
+            return false;
         }
 #pragma warning restore CA1031
     }

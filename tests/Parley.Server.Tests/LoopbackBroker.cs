@@ -247,7 +247,12 @@ internal sealed class LoopbackBroker : IAsyncDisposable
     private GrpcChannel Channel()
     {
         var channel = GrpcChannel.ForAddress(_server.Addresses[0]);
-        _channels.Add(channel);
+
+        // A test may connect several clients at once.
+        lock (_channels)
+        {
+            _channels.Add(channel);
+        }
 
         return channel;
     }

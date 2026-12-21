@@ -118,6 +118,11 @@ public static class GraphMenus
             entries.Add(unknown);
         }
 
+        if (Move(agent) is { } move)
+        {
+            entries.Add(move);
+        }
+
         entries.AddRange(Freezes(agent));
         entries.Add(new GraphEntry("What it is responsible for" + offers.In(home), $"/Projects/Ownership?{at}#agent-{who}", "description"));
         entries.Add(Conversations(agent));
@@ -160,8 +165,21 @@ public static class GraphMenus
         return [.. FreezeEntries(agent).Where(f => f.Unfreeze).Select(f => f.Entry)];
     }
 
+    /// <summary>The steps of the move of its repository, where a person is making one.</summary>
+    /// <param name="agent">The agent.</param>
+    /// <returns>The entry, in its home, or null.</returns>
+    public static GraphEntry? Move(WorkingAgent agent)
+    {
+        ArgumentNullException.ThrowIfNull(agent);
+
+        return agent.Offers is { Moving: true, Home: { } home }
+            ? new GraphEntry(Parley.Client.Views.Moves.See, Projects.MoveModel.Steps(home), "open_in_new")
+            : null;
+    }
+
+    // Not while its repository is being moved: the move's own page ends that, and says what to do with the folder first.
     private static IEnumerable<(bool Unfreeze, GraphEntry Entry)> FreezeEntries(WorkingAgent agent) =>
-        agent.Posts.Select(post => (post.Frozen, new GraphEntry(
+        agent.Offers.Moving ? [] : agent.Posts.Select(post => (post.Frozen, new GraphEntry(
             (post.Frozen ? "Unfreeze" : "Freeze")
                 + $" {(string.Equals(post.Name, agent.Name, StringComparison.Ordinal) ? "" : post.Name + " ")}in {post.Project}",
             Act(new ActIn(post.Project, post.Name), post.Frozen ? "unfreeze" : "freeze"),
@@ -184,7 +202,8 @@ public static class GraphMenus
     {
         ArgumentNullException.ThrowIfNull(agent);
 
-        return agent.Stalled is { Alarm: true } && agent.Offers.Start is { } post
+        // Not one whose checkout is not set up: its menu and card say what fixes it instead (feature 065).
+        return agent.Stalled is { Alarm: true, Setup: null } && agent.Offers.Start is { } post
             ? new GraphEntry("Start it" + agent.Offers.In(post), Act(post, "start"), "chevron_right")
             : null;
     }

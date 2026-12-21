@@ -71,6 +71,12 @@ else
         }
         @foreach (var turn in Model.Turns())
         {
+            @* A message that says only how a to-do ended is not an entry: the to-do's own entry says it (SPEC.md §5.3). *@
+            if (Model.Folded(turn))
+            {
+                continue;
+            }
+
             var message = turn[0];
             var said = Payload.Read(message.PayloadJson);
 
@@ -105,7 +111,8 @@ else
             }
             var on = DateOnly.FromDateTime(
                 TimeZoneInfo.ConvertTime(message.CreatedUtc, TimeZoneInfo.Local).DateTime);
-            var ghost = turn.All(Model.ClosedUnfinished);
+            @* A to-do the person closed is not faded: its state says how it ended, as a done one's does. *@
+            var ghost = turn.All(Model.ClosedUnfinished) && !turn.All(m => Model.IsTodo(m.ExchangeId));
 
             @* A date only where the date changes, the way a messenger marks a new day. The
                times come from the machines the agents run on, so this follows the record rather
@@ -186,23 +193,53 @@ else
                         @* Shown only while picking, by the page's script. Every exchange of a send to several goes together. *@
                         <label class="move-pick"><input type="checkbox" data-exchanges="@string.Join(' ', turn.Select(m => m.ExchangeId))" aria-label="Move this entry" /> Move</label>
                     </p>
+                    @if (Model.EndingOf(message) is { } ending)
+                    {
+                        @* How a to-do ended, and when, where its buttons were (SPEC.md §5.3, exchange #251). *@
+                        var endedAt = TimeZoneInfo.ConvertTime(ending.AtUtc, TimeZoneInfo.Local);
+                        <p class="todo-state@(ending.Kind == Parley.Client.Rendering.TodoEndKind.Done ? " done" : null)"
+                           title="@Parley.Client.Rendering.TodoEndings.Label(ending) on @endedAt.ToString("dddd, d MMMM yyyy 'at' HH:mm", System.Globalization.CultureInfo.InvariantCulture).@(ending.Kind == Parley.Client.Rendering.TodoEndKind.Settled ? null : " The agent was told.")">
+                            <svg class="svgi" viewBox="0 -960 960 960" width="18" height="18" aria-hidden="true" focusable="false"><path fill="currentColor" d="@Parley.Web.TodoIcons.For(ending.Kind)" /></svg>
+                            <span>@Parley.Client.Rendering.TodoEndings.Label(ending)</span>
+                            <span class="when">· @endedAt.ToString("d MMM HH:mm", System.Globalization.CultureInfo.InvariantCulture)</span>
+                        </p>
+                    }
                     @if (turn.FirstOrDefault(Model.AwaitsReply) is { } waiting)
                     {
                         @* The person chooses which question their words answer; the console never guesses (SPEC.md 5.6). *@
-                        <p class="reply-line">
+                        var todo = Model.IsOpenTodo(waiting.ExchangeId);
+                        <div class="reply-line@(todo ? " todo-open" : null)">
+                        <p class="todo-acts">
                             <strong>Waiting on you</strong>
-                            <button type="button" class="reply-to" data-exchange="@waiting.ExchangeId" data-agent="@waiting.From.Value" data-request="@(Model.OpenedByAnAgent(waiting.ExchangeId) ? "1" : "0")">Reply to this</button>
                             @* One press sends the Done Result with no words, as the Inbox's Done does (owner, exchanges #133 and
                                #144). Only on an agent's Request: on the person's own, where the agent asked back, only that
-                               agent sends the Result. Closing without answering is on All Agents' Held-up work alone.
-                               A button rather than a form here: a form carries an antiforgery token that differs at every
+                               agent sends the Result. On a to-do, Close sits beside it (exchange #251) and closes it without
+                               an answer; on any other Request closing without answering is on All Agents' Held-up work alone.
+                               Buttons rather than forms here: a form carries an antiforgery token that differs at every
                                render, and this region is compared by digest, so it would be replaced every few seconds. The
-                               form it submits sits outside the region. *@
+                               forms they submit sit outside the region. *@
                             @if (Model.OpenedByAnAgent(waiting.ExchangeId))
                             {
-                                <button type="button" class="mark-done quiet" data-exchange="@waiting.ExchangeId">Mark as done</button>
+                                @if (todo)
+                                {
+                                    <button type="button" class="mark-done tonal" data-exchange="@waiting.ExchangeId"><svg class="svgi" viewBox="0 -960 960 960" width="18" height="18" aria-hidden="true" focusable="false"><path fill="currentColor" d="@Parley.Web.TodoIcons.Check" /></svg> Mark done</button>
+                                }
+                                else
+                                {
+                                    <button type="button" class="mark-done quiet" data-exchange="@waiting.ExchangeId">Mark as done</button>
+                                }
                             }
+                            @if (todo)
+                            {
+                                <button type="button" class="close-todo quiet" data-exchange="@waiting.ExchangeId"><svg class="svgi" viewBox="0 -960 960 960" width="18" height="18" aria-hidden="true" focusable="false"><path fill="currentColor" d="@Parley.Web.TodoIcons.Closed" /></svg> Close</button>
+                            }
+                            <button type="button" class="reply-to" data-exchange="@waiting.ExchangeId" data-agent="@waiting.From.Value" data-request="@(Model.OpenedByAnAgent(waiting.ExchangeId) ? "1" : "0")">Reply to this</button>
                         </p>
+                        @if (todo)
+                        {
+                            <p class="composer-note"><b>Mark done</b> tells @waiting.From.Value it is done, under your name. <b>Close</b> closes it without an answer. Either way @waiting.From.Value is told, and this entry shows how it ended; nothing is added below. @Parley.Core.ResultTodos.AgreesToClose</p>
+                        }
+                        </div>
                     }
                     @if (Model.SettledBy(message) is { Length: > 0 } settled)
                     {
@@ -250,6 +287,58 @@ else
                 </div>
             </li>
         }
+        @* An agent that read the person's message and stopped (feature 059). Its button belongs to a form outside this region, so the
+           form's token is no part of the digest, and it works with no script. *@
+        @foreach (var rest in Model.NotWorkingNow)
+        {
+            var name = rest.Who.Agent.Value;
+            <li id="@($"notworking-{name}")" data-agent="@name" data-to="" class="turn notworking">
+                <div class="who" aria-hidden="true">@Palette.BadgeFor(rest.Who.Agent)</div>
+
+                <div class="nw-tile">
+                    <div class="nw-text">
+                        <svg class="nw-icon@(rest.Who.Reason == Parley.Client.Views.RestReason.Setup ? " setup-mark" : "")" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" focusable="false">
+                            @switch (rest.Icon)
+                            {
+                                case "lock":
+                                    <rect x="5" y="11" width="14" height="9" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" />
+                                    break;
+                                case "warning":
+                                    <path d="M12 4 2.8 20h18.4z" stroke-linejoin="round" /><path d="M12 10v4.5M12 17.2v.1" />
+                                    break;
+                                case "off":
+                                    <rect x="3" y="5" width="18" height="12" rx="2" /><path d="M8 20h8M4 2l17 19" />
+                                    break;
+                                default:
+                                    <circle cx="12" cy="12" r="9" /><rect x="9" y="9" width="6" height="6" fill="currentColor" stroke="none" />
+                                    break;
+                            }
+                        </svg>
+                        <div>
+                            <p class="nw-head">@rest.Head</p>
+                            <p class="nw-why">@rest.Why</p>
+                        </div>
+                    </div>
+                    @if (rest.Who.Setup is { } setup)
+                    {
+                        @* What to do stands where Start it would be: a start can't help (feature 065). An embedded page has no
+                           banner of its own, so there it opens the agent's page, which has one. *@
+                        <partial name="_HoldAct" model='new Parley.Web.Pages.Shared.HoldAct(
+                            Parley.Client.Views.SetupHolds.KeyFor(setup.Kind, rest.Who.Agent.Machine), Parley.Client.Views.SetupHolds.Act, name, "tonal",
+                            Parley.Web.ConsoleHost.Embedded(Context) ? $"/Projects/Agent?project={Uri.EscapeDataString(Model.Project ?? string.Empty)}&agent={Uri.EscapeDataString(name)}" : null)' />
+                    }
+                    else if (rest.Starting is not null)
+                    {
+                        <button type="button" class="tonal" data-start aria-disabled="true" aria-label="Starting @name"><span class="sending-spin" aria-hidden="true"></span> Starting…</button>
+                    }
+                    else if (rest.Who.Start is not null)
+                    {
+                        <button type="submit" form="start-agent" name="agent" value="@name" data-start
+                                class="@(rest.Who.Reason == Parley.Client.Views.RestReason.Refused ? "quiet" : "tonal")" aria-label="Start it: @name">Start it</button>
+                    }
+                </div>
+            </li>
+        }
         @foreach (var move in movesToNote.Concat(Model.Moves.Where(m => m.FirstMessage is null)))
         {
             <li class="moved-note">
@@ -276,10 +365,16 @@ else
         @{ var railDay = default(DateOnly?); }
         @foreach (var turn in Model.Turns())
         {
+            @* A message that says only how a to-do ended is not an entry: the to-do's own entry says it (SPEC.md §5.3). *@
+            if (Model.Folded(turn))
+            {
+                continue;
+            }
+
             var message = turn[0];
             var on = DateOnly.FromDateTime(
                 TimeZoneInfo.ConvertTime(message.CreatedUtc, TimeZoneInfo.Local).DateTime);
-            var closedByPerson = turn.All(Model.ClosedUnfinished);
+            var closedByPerson = turn.All(Model.ClosedUnfinished) && !turn.All(m => Model.IsTodo(m.ExchangeId));
 
             if (railDay != on)
             {

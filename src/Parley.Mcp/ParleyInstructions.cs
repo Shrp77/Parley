@@ -96,7 +96,8 @@ public static class ParleyInstructions
           ask again with parley_clarify; on a request of yours to them, reply with parley_clarify, and they close
           it. If a new request answers or makes moot questions you asked, name those in settles and say so. A person
           asking you to explain a question has not answered it: answer them and leave it open.
-        - Keep each message in the conversation of the work that prompted it. parley_clarify stays in its
+        - Keep each message in the conversation of the work that prompted it: name that conversation when it is
+          not the one of the request you hold. parley_clarify stays in its
           exchange's conversation, so use it only for what that exchange asked. For anything else,
           send a parley_request instead, before your parley_result, while you still hold the request.
         - If you and other agents have agreed how to get something done as a list of steps, put it forward
@@ -105,7 +106,7 @@ public static class ParleyInstructions
           or reasons. It only proposes; the person decides, and work still reaches you as a request.
         - When you start a background sub-agent or command, say what it is doing with
           parley_describe_background, in a few plain words, so the person can see it.
-        - Everything a request leads to stays in its conversation; the broker assigns it. Only the person can
+        - What a request leads to stays in its conversation, and goes there if you name none. Only the person can
           move an exchange to another conversation. parley_inbox tells you if one of yours moved; carry on.
         - Send what the receiver needs for its part, not everything you know. A message past 16000
           characters still goes, and you are told it was long; past 512000 it is refused. Very long

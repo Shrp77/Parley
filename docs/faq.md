@@ -46,18 +46,29 @@ The request waits. If its machine has the repository listed as startable, a node
 agent and the request is there when it arrives. If it is not listed, the request waits until
 somebody opens that repository, and Parley flags it to you as not collected.
 
+## What if I move an agent's repository to another folder?
+
+Choose **Move this repository** on the agent's page first. Parley stops the agent and tells you when the folder is safe to move. Move
+it, then run `parley enroll .` in the new folder, and the agent works from there.
+
+If you have moved it already, run the same command in the new folder. Until you do, Parley says on every page that the folder is not where it
+was, unless you have frozen the agent, and keeps the agent's messages. [Running a deployment](operating.md) has every step.
+
 ## What if an agent never answers?
 
 Nothing times out, so nothing is quietly dropped. Work that stops moving is flagged to you, and
 you can start the agent, ask it, or close the conversation with a reason. If you sent it something
-and it has not looked, **Ask to look now** in the web console's Inbox gives it a turn.
+and it has not looked, **Ask to look now** in the web console's Inbox gives it a turn, unless Claude
+cannot take turns on its machine: then the row says so, and it takes the work up once Claude works.
 
 ## How do I stop an agent, or keep it from starting?
 
-Press Enter on its row in the terminal, or open its page in the web console. **Stop** ends its
-process once its current turn is over, but the next work for it starts it again. **Freeze** keeps
+Press Enter on its row in the terminal, or open its page in the web console. Or type
+`parley agents stop <agent>` or `parley agents freeze <agent>`. **Stop** ends its
+process once its current turn is over, or after 20 minutes if the turn runs longer, but the next work for it starts it again. **Freeze** keeps
 it stopped: nothing starts it until you unfreeze it, or until the broker next starts (a logon, a
-reboot, an install or a crash), unless you asked for the freeze to outlast that. Its work waits either way. To keep agents
+reboot, an install or a crash), unless you asked for the freeze to outlast that, which the terminal and the web console offer and the
+command does not. Its work waits either way. To keep agents
 from starting straight away after you restart a machine, freeze them and ask for the freeze to
 outlast the restart.
 
@@ -133,6 +144,16 @@ Yes. Enrol the repository once on a machine, then add it to as many projects as 
 projects it is in is kept on the machine, in its Agents registry. Either project can start it
 unattended, and two asking at once still start one process, so there are never two models editing
 one checkout. Its tools take a `project` to say which one an action is for.
+
+## An agent starts but never answers. What do I do?
+
+Every page and `parley agents` say why when its setup is wrong and what to do, with the command to run where one helps.
+You can also run `parley repair`. It lists the agents on this machine and marks any whose setup Parley refuses.
+Type its number, and Parley puts the setup right and starts the agent. If you know the name, type
+`parley repair billing`. If the agent's project keeps `.mcp.json` in git, commit that file
+afterwards, or the old one can come back.
+
+If the list says `ok` beside it, its setup is not the reason. Run `parley agents` to see what it is doing.
 
 ## I upgraded and my agents are not enrolled any more. What do I do?
 

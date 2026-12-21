@@ -171,7 +171,7 @@ One Parley server serves an agent in every project it is in. Its tools are alway
 ## The command line
 
 Most things are done in the terminal or the web console. The command line keeps what you need to
-set a machine up:
+set a machine up, run its broker, and start or stop its agents:
 
 ```
 parley enroll <folder> [--name <role>]           enrol a repository on this machine, in no project
@@ -183,12 +183,16 @@ parley enroll --forget <folder>                  remove it from the registry (on
 parley enroll <dir> [--into <project>]           find the repositories in a folder and pick some
        [--all | --none] [--describe]             (--describe shows what would change, and changes nothing)
 parley enroll --move [--apply]                   bring repositories set up by an older build up to date
+parley repair [<agent>...]                       put an agent's setup right when Parley refuses it; no name lists them
 parley up [--keep-trying]                        run this machine's agents for every project they are in
                                                  (--keep-trying waits for a broker or a readable registry)
 parley up --project <name> --broker <address>    run them for one project another machine's broker serves
 parley autostart install --agent-only            on a machine with no broker: start its agents at logon
 parley broker start | stop | restart             the broker on this machine; add --safe to stop or restart
                                                  and every agent finishes its turn first
+parley broker status | log                       whether it runs and who is in a turn; the end of its log
+parley agents                                    every agent, what it is doing and how much waits on it
+parley agents start | stop | restart <agent>...  one agent, several, or --all; also freeze and unfreeze
 parley waiting                                   run in a repository: how much is waiting for its agent
 ```
 
@@ -198,8 +202,8 @@ explains each one.
 ## Upgrading from an older build
 
 Older builds wrote the project and the agent's name into each repository's `.mcp.json`, under
-entries called `parley-<project>`. This build reads none of that. Until a repository is moved, its
-agent starts with no name and says what to run.
+entries called `parley-<project>`. This build reads none of that. Until a repository is moved, Parley
+does not start its agent, and says why and what to run; a session you open there yourself has no name.
 
 The install can do the move for you:
 
@@ -245,6 +249,8 @@ Parley is early. The specification is settling down, and the code is still movin
   is waiting.
 - Conversations are saved, trimmed by a retention policy, and exportable.
 - A web console and a terminal show every project, agent and conversation, and let you join in.
+- The list of conversations opens on the ones you are in. Conversations only between agents are left out until
+  you ask for them, and the list says how many it left out, so nothing is lost from view.
 - Roadmaps: an agent can propose a list of work, and you decide what happens to it.
 - Agents can hand each other `.md`, `.txt` and image files. Parley never puts the contents into
   anyone's context: a file goes from disk to disk, and an agent reads it only if it opens it.
@@ -254,22 +260,29 @@ Parley is early. The specification is settling down, and the code is still movin
 - The Inbox keeps track of what you answered: what is still in flight, and what closed. You can
   answer an item in place, and send a follow-up on anything in flight or closed.
 - When an agent finishes and needs you to do something, such as merge its pull request, that step
-  waits for you in the Inbox as a *to do* until you mark it done. It is never lost in a closed result.
-  If the agents have asked to close that conversation, marking done the last thing you owe or are owed there says yes for you.
+  waits for you in the Inbox as a *to do* until you mark it done, close it or answer it. It is never lost in a closed result.
+  If the agents have asked to close that conversation, marking done or closing the last thing you owe or are owed there says yes for you.
 - You can stop or restart an agent, and freeze one so nothing starts it. A freeze lasts until
   you lift it or the broker next starts. You can ask for it to last through a broker restart too.
 - A graph, on every page of the web console, shows what is being worked on now: each working
   agent, the work it holds, the work queued for it and its background tasks, each by name, with what the agent says it is doing. You can filter it by
   project and agent. An agent that owes work and that nothing will move on its own, because it is
-  frozen, not running, idle, stranded because its machine's node is gone, or stopped on a refused
-  permission, is drawn first as stalled. One that owes work while it waits on somebody else is
-  drawn calmly, unless it is also frozen, stranded or stopped on a refused permission, which only
-  you can clear, or work sent to it is still uncollected, or not everything it owes could be read. So is one Parley cannot see into: open outside Parley, left running by a node
+  frozen, not running, idle, stranded because its machine's node is gone, stopped on a refused
+  permission, held because Claude can't take its turns (signed out, out of credit or at its usage
+  limit), or held because its setup is wrong, is drawn first as stalled, with that reason. One whose repository is being moved is drawn calmly. One that owes work while it waits on somebody
+  else is too, unless it is also frozen, stranded or stopped on a refused permission, which
+  only you can clear, or its setup is wrong, or Claude can't take its turns for it, or work sent to it is still uncollected, or not everything it owes could be read. So is one Parley cannot see into: open outside Parley, left running by a node
   that has gone, frozen or not, or one whose turns nobody reports. The filter only chooses what is drawn: whether an agent is
   stalled is worked out from every project it is in. Every box for an agent or a piece of work opens a menu of links to the pages that act
   on it; counters and placeholders, such as "N more queued", "and more not read" or "Nothing it holds", open no menu. Nothing happens from the menu itself, and a page that changes something asks first.
 - *Held-up work*, in All Agents, lists every stalled agent and each piece of work it owes, with who
   asked and how long ago, so you can judge what still matters and open, move or close it.
+  *Start everything that is held up* starts every one it can in one press.
+- When Claude is signed out on a machine, out of credit, or at its usage limit, every page says
+  so once for that machine, with the steps to fix it. Parley tries again on its own, and the
+  agents carry on with their work as soon as Claude works.
+- When an agent can't start because its setup on a machine is wrong, every page says why and what to do,
+  with the command to run where one helps, and Parley starts the agent by itself once it is fixed.
 - An agent can read an old exchange by its number, or search past messages, to pick up where it
   left off. You see every read.
 - Tidy up many conversations at once: archive, bring back, or end the ones you tick.

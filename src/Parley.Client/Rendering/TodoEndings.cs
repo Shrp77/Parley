@@ -1,0 +1,242 @@
+using System.Globalization;
+using Parley.Core;
+
+namespace Parley.Client.Rendering;
+
+/// <summary>How a to-do ended, as its entry shows it (SPEC.md §5.3).</summary>
+public enum TodoEndKind
+{
+    /// <summary>The person marked it done.</summary>
+    Done,
+
+    /// <summary>The person answered it in words, outcome <c>answered</c>.</summary>
+    Answered,
+
+    /// <summary>The person answered it in words, outcome <c>acknowledged</c>.</summary>
+    Acknowledged,
+
+    /// <summary>The person closed it without an answer (<c>close_request</c>).</summary>
+    Closed,
+
+    /// <summary>Its conversation was closed while it was open.</summary>
+    ClosedWithConversation,
+
+    /// <summary>The agent settled it as its own question to the person (SPEC.md §5.6).</summary>
+    Settled,
+
+    /// <summary>It closed blocked. No surface lets the person send that today; drawn honestly if a store holds one.</summary>
+    Blocked,
+}
+
+/// <summary>How one to-do ended and when.</summary>
+/// <param name="Kind">How.</param>
+/// <param name="AtUtc">When its exchange closed.</param>
+/// <param name="SettledBy">For <see cref="TodoEndKind.Settled"/>, the exchange that settled it; otherwise <see langword="null"/>.</param>
+/// <param name="Agent">The agent that handed it over, when the record says.</param>
+public sealed record TodoEnding(TodoEndKind Kind, DateTimeOffset AtUtc, long? SettledBy = null, AgentName? Agent = null);
+
+/// <summary>
+/// How each to-do in a conversation ended, and which messages say nothing more than that (SPEC.md §5.3), for every surface
+/// that draws a conversation for the person.
+/// </summary>
+/// <remarks>
+/// <para>
+/// <b>The end of a to-do is a fact about the to-do</b> (owner, exchange #251). Mark done can come days later, far below the
+/// to-do, so the web console and the terminal show how it ended on the to-do's own entry, and draw no entry for the message
+/// that only said so. One rule here, so the two surfaces cannot fold different messages.
+/// </para>
+/// <para>
+/// <b>From the broker's record, never a peer's words</b> (§13). A to-do is known by its group, which only the broker writes;
+/// a broker notice by its responder, which only the broker may write (§9.3). The only words compared are the person's own
+/// Result's, against Mark done's fixed words, and a broker notice's, against the broker's own fixed sentence.
+/// </para>
+/// <para>
+/// <b>Drawing only.</b> Exports, <c>read_exchange</c> and every delivery keep every message: a record is not a view.
+/// </para>
+/// </remarks>
+public static class TodoEndings
+{
+    /// <summary>How a to-do ended, or <see langword="null"/> while it is open or for any exchange that is not a to-do.</summary>
+    /// <param name="snapshot">The exchange.</param>
+    /// <param name="export">The conversation it is in, for the message that ended it.</param>
+    /// <returns>The ending.</returns>
+    public static TodoEnding? Of(ExchangeSnapshot snapshot, ConversationExport export)
+    {
+        ArgumentNullException.ThrowIfNull(snapshot);
+        ArgumentNullException.ThrowIfNull(export);
+
+        if (!ResultTodos.IsTodo(snapshot.RequestGroup) || snapshot.State == ExchangeState.Open || snapshot.ClosedUtc is not { } at)
+        {
+            return null;
+        }
+
+        var kind = snapshot.Outcome switch
+        {
+            ExchangeOutcome.Complete => CompleteKind(snapshot.ExchangeId, export),
+            ExchangeOutcome.Closed => ClosedKind(snapshot.ExchangeId, export),
+            ExchangeOutcome.Settled => TodoEndKind.Settled,
+            ExchangeOutcome.Blocked => TodoEndKind.Blocked,
+            // A closed exchange with no outcome is a store older than outcomes; the person's Result is all that closes a to-do.
+            _ => TodoEndKind.Done,
+        };
+
+        return new TodoEnding(kind, at, kind == TodoEndKind.Settled ? snapshot.SettledBy : null, snapshot.Requester);
+    }
+
+    /// <summary>Every to-do in a conversation that has ended, by exchange.</summary>
+    /// <param name="export">The conversation.</param>
+    /// <returns>Each ended to-do's ending.</returns>
+    public static IReadOnlyDictionary<long, TodoEnding> All(ConversationExport export)
+    {
+        ArgumentNullException.ThrowIfNull(export);
+
+        var endings = new Dictionary<long, TodoEnding>();
+
+        foreach (var snapshot in export.Exchanges)
+        {
+            if (Of(snapshot, export) is { } ending)
+            {
+                endings[snapshot.ExchangeId] = ending;
+            }
+        }
+
+        return endings;
+    }
+
+    /// <summary>Whether a message is not drawn as an entry, because its to-do's state already says all it says.</summary>
+    /// <param name="message">A message of the conversation.</param>
+    /// <param name="export">The conversation.</param>
+    /// <returns>
+    /// <see langword="true"/> for the person's one-press Mark done Result and the broker's <c>closed</c> Results, on a to-do
+    /// that has ended.
+    /// </returns>
+    /// <remarks>
+    /// A Result carrying any other words of the person's is drawn, as every answer is: those words are something said, not a
+    /// state (FR-003), and so is a broker notice carrying the reason the person gave for closing. Nothing folds once
+    /// retention has taken the to-do's Request: what is left is drawn, and the state sits on the first of it
+    /// (<see cref="CarriesState"/>).
+    /// </remarks>
+    public static bool Folds(Message message, ConversationExport export)
+    {
+        ArgumentNullException.ThrowIfNull(message);
+        ArgumentNullException.ThrowIfNull(export);
+
+        if (message.Type != MessageType.Result
+            || export.Exchanges.FirstOrDefault(e => e.ExchangeId == message.ExchangeId) is not { } snapshot
+            || !ResultTodos.IsTodo(snapshot.RequestGroup)
+            || snapshot.State == ExchangeState.Open
+            // The state is drawn on the to-do's own Request; once retention has taken that, what is left is all that shows.
+            || !export.Messages.Any(m => m.ExchangeId == message.ExchangeId && m.Type == MessageType.Request))
+        {
+            return false;
+        }
+
+        // The broker's notice, unless it carries the reason the person gave: those are their words, and they are drawn.
+        if (string.Equals(message.ResponderModel, Responder.Broker, StringComparison.Ordinal))
+        {
+            return !PayloadShape.Spoken(message.PayloadJson).Contains(ClosedWords.Reason, StringComparison.Ordinal);
+        }
+
+        return PersonSeat.Is(message.From) && IsMarkDone(message.PayloadJson);
+    }
+
+    /// <summary>
+    /// Whether a message is the one its to-do's state is drawn on: the to-do's Request, or, once retention has taken that,
+    /// the first of its messages that is left (SPEC.md §5.3).
+    /// </summary>
+    /// <param name="message">A message of the conversation.</param>
+    /// <param name="export">The conversation.</param>
+    /// <returns><see langword="true"/> for the earliest message of its exchange here.</returns>
+    public static bool CarriesState(Message message, ConversationExport export)
+    {
+        ArgumentNullException.ThrowIfNull(message);
+        ArgumentNullException.ThrowIfNull(export);
+
+        return !export.Messages.Any(m => m.ExchangeId == message.ExchangeId && m.Id < message.Id);
+    }
+
+    /// <summary>The ending as one short line: how, then when, in the reader's own time.</summary>
+    /// <param name="ending">The ending.</param>
+    /// <param name="zone">The zone to show the time in, or <see langword="null"/> for this machine's.</param>
+    /// <returns>For example <c>Done · 16 Dec 14:40</c>.</returns>
+    public static string Line(TodoEnding ending, TimeZoneInfo? zone = null)
+    {
+        ArgumentNullException.ThrowIfNull(ending);
+
+        var when = TimeZoneInfo.ConvertTime(ending.AtUtc, zone ?? TimeZoneInfo.Local)
+            .ToString("d MMM HH:mm", CultureInfo.InvariantCulture);
+
+        return $"{Label(ending)} · {when}";
+    }
+
+    /// <summary>How a to-do ended, in words, without the time.</summary>
+    /// <param name="ending">The ending.</param>
+    /// <returns>The words.</returns>
+    public static string Label(TodoEnding ending)
+    {
+        ArgumentNullException.ThrowIfNull(ending);
+
+        return ending.Kind switch
+        {
+            TodoEndKind.Done => "Done",
+            TodoEndKind.Answered => "Answered",
+            TodoEndKind.Acknowledged => "Acknowledged",
+            TodoEndKind.Closed => "Closed",
+            TodoEndKind.ClosedWithConversation => "Closed with the conversation",
+            TodoEndKind.Settled when ending.SettledBy is { } by => ending.Agent is { } agent
+                ? string.Create(CultureInfo.InvariantCulture, $"Settled by {agent.Value} in exchange #{by}")
+                : string.Create(CultureInfo.InvariantCulture, $"Settled in exchange #{by}"),
+            TodoEndKind.Settled => "Settled",
+            _ => "Blocked",
+        };
+    }
+
+    /// <summary>Whether a Result is Mark done's: one outcome, <c>done</c>, and the fixed words or none.</summary>
+    /// <param name="payloadJson">The Result's payload.</param>
+    /// <returns><see langword="true"/> for Mark done's shape.</returns>
+    private static bool IsMarkDone(string payloadJson)
+    {
+        if (!PayloadShape.TryReadOutcomes(payloadJson, out var outcomes) || outcomes is not [{ Outcome: Outcome.Done }])
+        {
+            return false;
+        }
+
+        var said = PayloadShape.Spoken(payloadJson);
+
+        return said.Length == 0 || string.Equals(said, ResultTodos.DoneWords, StringComparison.Ordinal);
+    }
+
+    /// <summary>How a to-do that completed ended, from the person's Result.</summary>
+    private static TodoEndKind CompleteKind(long exchangeId, ConversationExport export)
+    {
+        var result = export.Messages.LastOrDefault(m =>
+            m.ExchangeId == exchangeId && m.Type == MessageType.Result && PersonSeat.Is(m.From)
+            && !string.Equals(m.ResponderModel, Responder.Broker, StringComparison.Ordinal));
+
+        // Pruned by retention: the record still says it completed, and only the person's Result completes a to-do.
+        if (result is null || !PayloadShape.TryReadOutcomes(result.PayloadJson, out var outcomes) || outcomes.Count == 0)
+        {
+            return TodoEndKind.Done;
+        }
+
+        return outcomes[0].Outcome switch
+        {
+            Outcome.Answered => TodoEndKind.Answered,
+            Outcome.Acknowledged => TodoEndKind.Acknowledged,
+            _ => TodoEndKind.Done,
+        };
+    }
+
+    /// <summary>Whether a to-do that closed was the person's Close or went with its conversation.</summary>
+    private static TodoEndKind ClosedKind(long exchangeId, ConversationExport export)
+    {
+        var notice = export.Messages.LastOrDefault(m =>
+            m.ExchangeId == exchangeId && m.Type == MessageType.Result
+            && string.Equals(m.ResponderModel, Responder.Broker, StringComparison.Ordinal));
+
+        // Pruned by retention: Close is the one way the person ends a to-do without an answer, so say that.
+        return notice is null || PayloadShape.Spoken(notice.PayloadJson).StartsWith(ClosedWords.Request, StringComparison.Ordinal)
+            ? TodoEndKind.Closed
+            : TodoEndKind.ClosedWithConversation;
+    }
+}

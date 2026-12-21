@@ -149,7 +149,7 @@
                         <input type="checkbox" role="switch" id="held-calm" data-held-calm aria-describedby="held-calm-note" />
                         <span>Also list work that is waiting</span>
                     </label>
-                    <p class="held-note" id="held-calm-note">On somebody else, or on an agent open outside Parley, left running by a node that is gone, or whose turns nobody reports. None of it is stalled.</p>
+                    <p class="held-note" id="held-calm-note">On somebody else, or on an agent open outside Parley, left running by a node that is gone, whose repository you are moving, or whose turns nobody reports. None of it is stalled.</p>
                 </div>
                 <div class="held-body" data-held-view>
                     <p class="faint" role="status">Reading what is held up…</p>
@@ -345,6 +345,26 @@
             t.innerHTML = text.trim();
             return t.content;
         }
+
+        // Where Claude cannot take turns: the frame drew what was last read, without waiting, so it is asked for now and
+        // while the page stays open. Replaced only when it changed, so an open dialog's banner is not drawn again under it.
+        var runnerBanners = document.querySelector('[data-runner-banners]');
+        // Compared with the last markup taken, never with innerHTML, which the browser writes back in its own encoding.
+        var runnerLast = null;
+        function runnerRefresh() {
+            if (!runnerBanners) { return; }
+            var q = new URLSearchParams();
+            q.set('handler', 'RunnerBanners');
+            fetch(location.pathname + '?' + q.toString(), { cache: 'no-store', credentials: 'same-origin' })
+                .then(function (r) { if (!r.ok) { throw new Error(r.status); } return r.text(); })
+                .then(function (text) {
+                    var fresh = text.trim();
+                    if (runnerLast === null && fresh === '' && runnerBanners.children.length === 0) { runnerLast = fresh; return; }
+                    if (fresh !== runnerLast) { runnerLast = fresh; runnerBanners.innerHTML = fresh; }
+                }).catch(function () { });
+        }
+        runnerRefresh();
+        setInterval(runnerRefresh, 30000);
 
         // The count on the Inbox entry, which the frame leaves for this page to ask for. This also takes the person's seat.
         var badge = document.querySelector('[data-inbox-badge]');

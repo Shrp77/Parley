@@ -145,7 +145,7 @@ public sealed class OneAdapterTests : IDisposable
     [Theory]
     [InlineData("""{ "parley-acme": { "command": "parley-mcp", "env": { "PARLEY_AGENT": "infra" } } }""")]
     [InlineData("""{ "parley": { "command": "parley-mcp", "env": { "PARLEY_AGENT": "infra", "PARLEY_PROJECT": "acme" } } }""")]
-    public async Task An_old_launch_configuration_starts_with_no_name_and_every_tool_names_the_move(string entries)
+    public async Task An_old_launch_configuration_starts_with_no_name_and_every_tool_names_the_repair(string entries)
     {
         await using var acme = await LoopbackBroker.StartAsync();
         var (folder, identity) = _rig.Checkout("infra", entries);
@@ -158,8 +158,52 @@ public sealed class OneAdapterTests : IDisposable
         Assert.Equal(default, options.Agent);
         Assert.Contains("from before the Agents registry", options.NotEnrolled, StringComparison.Ordinal);
 
-        await AssertEveryToolSaysAsync(options, "Run 'parley enroll --move'");
+        // By the name this machine holds it under: the person is asked for no folder (feature 065).
+        await AssertEveryToolSaysAsync(options, "a person runs 'parley repair infra'");
         Assert.Equal(0, acme.Runtime.SessionsFor(Infra));
+    }
+
+    [Theory]
+    [InlineData("""{ "mcpServers": { "parley-acme": { "command": "parley-mcp", "env": { "PARLEY_AGENT": "infra" } } } }""")]
+    [InlineData("""{ "mcpServers": { "parley": { "command": "parley-mcp" } } }""")]
+    [InlineData("""{ "mcpServers": { "parley": { "command": "parley-mcp", "env": { "PARLEY_BROKER": "http://127.0.0.1:1" } } } }""")]
+    [InlineData(null)]
+    public void A_file_that_lost_something_names_the_repair_where_this_machine_holds_the_folder(string? text)
+    {
+        var (folder, identity) = _rig.Checkout("infra");
+        var file = Path.Combine(folder, LaunchConfiguration.FileName);
+
+        _rig.Enrol(identity, "infra", folder);
+
+        if (text is null)
+        {
+            File.Delete(file);
+        }
+        else
+        {
+            File.WriteAllText(file, text);
+        }
+
+        Assert.Contains("'parley repair infra'", ServerOptions.Read(_rig.Variables, folder).NotEnrolled, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void An_old_launch_configuration_this_machine_does_not_hold_there_names_the_move(bool heldElsewhere)
+    {
+        var (folder, identity) = _rig.Checkout(
+            "infra", """{ "parley-acme": { "command": "parley-mcp", "env": { "PARLEY_AGENT": "infra" } } }""");
+
+        if (heldElsewhere)
+        {
+            _rig.Enrol(identity, "infra", _rig.Checkout("other").Folder);
+        }
+
+        var said = ServerOptions.Read(_rig.Variables, folder).NotEnrolled;
+
+        Assert.Contains("Run 'parley enroll --move'", said, StringComparison.Ordinal);
+        Assert.DoesNotContain("parley repair", said, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -584,6 +628,81 @@ public sealed class OneAdapterTests : IDisposable
 
         Assert.Equal("notenrolled", said["refused"]!.GetValue<string>());
         Assert.Contains("not enrolled", said["why"]!.GetValue<string>(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_session_left_in_the_folder_its_agent_moved_from_lets_go_and_the_new_folders_session_is_let_in()
+    {
+        // A folder can be moved under a running session. Left attached, that session kept the new one out, and took the
+        // agent back to the old folder whenever the new one closed (SPEC.md §4.1.1).
+        await using var acme = await LoopbackBroker.StartAsync();
+        var options = Included(("acme", acme.Address, null));
+        var moved = _rig.Checkout("infra-moved").Folder;
+
+        File.Copy(
+            Path.Combine(options.Workspace!, LaunchConfiguration.FileName),
+            Path.Combine(moved, LaunchConfiguration.FileName),
+            overwrite: true);
+
+        await using var old = await AdapterLinks.StartAsync(options, Look, Ct);
+
+        Assert.Equal(1, acme.Runtime.SessionsFor(Infra));
+
+        _rig.Move(options.Identity, moved);
+
+        await Eventually(() => old.Projects.Count == 0 && acme.Runtime.SessionsFor(Infra) == 0);
+
+        var said = await new ParleyTools(old).InboxAsync(cancellationToken: Ct);
+
+        Assert.Equal("moved", said["refused"]!.GetValue<string>());
+        Assert.Contains("open the agent in its new folder", said["why"]!.GetValue<string>(), StringComparison.Ordinal);
+
+        await using (var now = await AdapterLinks.StartAsync(ServerOptions.Read(_rig.Variables, moved), Look, Ct))
+        {
+            Assert.Equal(LinkState.Attached, now.Projects.Single().State);
+        }
+
+        // Its looks go on, and none takes the agent back.
+        await Eventually(() => acme.Runtime.SessionsFor(Infra) == 0);
+        Assert.Empty(old.LookOnce());
+        Assert.Equal(0, acme.Runtime.SessionsFor(Infra));
+
+        // The folder moved back: the session goes on without a restart.
+        _rig.Move(options.Identity, options.Workspace!);
+        await Eventually(() => old.Projects.Any(project => project.State == LinkState.Attached));
+    }
+
+    [Fact]
+    public async Task A_session_a_node_started_keeps_its_agent_after_a_move_until_the_node_ends_it()
+    {
+        // Letting go by itself, it did so in mid-turn: its Result was refused and nothing answered what it had collected.
+        await using var acme = await LoopbackBroker.StartAsync();
+        var options = Included(("acme", acme.Address, null)) with { LaunchToken = "started-by-a-node" };
+        var moved = _rig.Checkout("infra-moved").Folder;
+
+        File.Copy(
+            Path.Combine(options.Workspace!, LaunchConfiguration.FileName),
+            Path.Combine(moved, LaunchConfiguration.FileName),
+            overwrite: true);
+
+        await using (var old = await AdapterLinks.StartAsync(options, Look, Ct))
+        {
+            _rig.Move(options.Identity, moved);
+
+            for (var looks = 0; looks < 5; looks++)
+            {
+                _ = old.LookOnce();
+            }
+
+            Assert.Equal(LinkState.Attached, old.Projects.Single().State);
+            Assert.Null((await new ParleyTools(old).InboxAsync(cancellationToken: Ct))["refused"]);
+            Assert.Equal(1, acme.Runtime.SessionsFor(Infra));
+        }
+
+        await Eventually(() => acme.Runtime.SessionsFor(Infra) == 0);
+
+        await using var now = await AdapterLinks.StartAsync(ServerOptions.Read(_rig.Variables, moved), Look, Ct);
+        Assert.Equal(LinkState.Attached, now.Projects.Single().State);
     }
 
     [Fact]

@@ -129,7 +129,7 @@ projects. Nothing is reinstalled and nothing restarts.
 
 Apart from `parley broker`, which starts and stops it, every other command that reads or changes a project is a client of the broker that `parley serve` runs. It connects to the
 project it acts on, or to the address given with `--broker` or `PARLEY_BROKER`, which is where a
-terminal's commands connect. It is never an agent's setting: an agent's projects and their
+terminal's commands connect; `parley agents` takes neither, and acts on this machine's own projects. It is never an agent's setting: an agent's projects and their
 addresses are in this machine's Agents registry.
 
 A user-level supervisor stops the broker when you sign out. That suits a machine somebody works
@@ -178,7 +178,7 @@ held. `PARLEY_BROKER` set in your own terminal is not the entry's, and works as 
 and writes this file owes the others, and how to move a repository from an older build: `parley
 enroll --move` shows the plan and changes nothing, and `parley enroll --move --apply` does it. An
 install can do it for you: `install.ps1 -Migrate -Yes` on Windows, or `install.sh --migrate --yes`
-on Linux and macOS.
+on Linux and macOS. For an agent this machine already has, `parley repair <agent>` puts the file right.
 
 ## The Agents registry
 
@@ -337,7 +337,7 @@ With no project named, it joins every project this machine's agents are in, each
 broker. Leave it running. Ctrl+C stops the node and every agent it started. An agent is also told
 to quit when you retire it. Taking an agent out of a project disconnects it from that project
 within a minute. You can also stop, restart or freeze one
-agent from the terminal or the web console; see
+agent from the terminal or the web console, or with `parley agents`; see
 [Running a deployment](operating.md#stopping-and-restarting-an-agent).
 
 **It responds and does not initiate.** A node starts agents that have something waiting: a result

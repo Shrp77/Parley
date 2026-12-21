@@ -267,6 +267,33 @@ public sealed class TurnReportingTests
         Assert.Empty(row.TurnRunningSinceUtc);
     }
 
+    [Theory]
+    [InlineData(60, 60)]
+    [InlineData(24 * 365 * 400L, 84)]
+    public async Task The_end_of_a_turn_held_as_running_is_taken_however_long_it_ran(long hoursSaid, int hoursKept)
+    {
+        // A machine that slept over a weekend mid-turn read as working until something else ended that. A length no turn can have had is
+        // held to a day past the broker's clock.
+        var clock = new StubClock(T0);
+        await using var broker = await LoopbackBroker.StartAsync(Ct, clock: clock);
+        await using var node = await JoinedNodeClient.JoinAsync(broker, Here, ["billing"], Ct, reportsTurns: true);
+        await using var agent = await LaunchedAsync(broker, node);
+
+        await node.Nodes.ReportTurnAsync(Started(Here, Agent, T0), cancellationToken: Ct);
+
+        clock.Now = T0.AddHours(60);
+
+        var report = Ended(Here, Agent, T0);
+        report.Ended.ElapsedMs = hoursSaid * 60 * 60 * 1000;
+
+        await node.Nodes.ReportTurnAsync(report, cancellationToken: Ct);
+
+        var row = await RowAsync(broker, Agent);
+
+        Assert.Empty(row.TurnRunningSinceUtc);
+        Assert.Equal(T0.AddHours(hoursKept), DateTimeOffset.Parse(row.LastTurnEndedUtc, System.Globalization.CultureInfo.InvariantCulture));
+    }
+
     [Fact]
     public async Task Turns_are_reported_only_for_an_agent_the_node_can_start()
     {
