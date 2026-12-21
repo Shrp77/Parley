@@ -1,4 +1,5 @@
 using System.Globalization;
+using Parley.Client.Rendering;
 using Parley.Core;
 
 namespace Parley.Client.Views;
@@ -160,14 +161,14 @@ public static class Moves
 
     /// <summary>Since when it has waited, and what ends the wait; empty once it is safe.</summary>
     /// <param name="move">The move.</param>
-    /// <param name="zone">Where the time is said.</param>
+    /// <param name="clock">Where the time is said.</param>
     /// <returns>The words.</returns>
-    public static string Since(RepositoryMove move, TimeZoneInfo zone)
+    public static string Since(RepositoryMove move, PersonClock clock)
     {
         ArgumentNullException.ThrowIfNull(move);
 
         return CanMove(move) ? string.Empty
-            : $"Waiting since {When(move.Started, zone)}. " + move.Wait switch
+            : $"Waiting since {When(move.Started, clock)}. " + move.Wait switch
             {
                 MoveWait.NotEverywhere => "This stays so until you start the move there too.",
                 MoveWait.OpenOutside => "This changes by itself once the session is closed.",
@@ -183,9 +184,9 @@ public static class Moves
 
     /// <summary>The three steps, as they stand.</summary>
     /// <param name="move">The move.</param>
-    /// <param name="zone">Where a time is said.</param>
+    /// <param name="clock">Where a time is said.</param>
     /// <returns>The steps, in order.</returns>
-    public static IReadOnlyList<MoveLine> Steps(RepositoryMove move, TimeZoneInfo zone)
+    public static IReadOnlyList<MoveLine> Steps(RepositoryMove move, PersonClock clock)
     {
         ArgumentNullException.ThrowIfNull(move);
 
@@ -222,7 +223,7 @@ public static class Moves
 
         return
         [
-            new(stop, "Done", $"It {(move.Stopped is { } at ? $"stopped at {When(at, zone)}" : "has stopped")}. Nothing can start it in {projects}."),
+            new(stop, "Done", $"It {(move.Stopped is { } at ? $"stopped at {When(at, clock)}" : "has stopped")}. Nothing can start it in {projects}."),
             gone
                 ? new(Folder, "Done", $"{move.From} is not there any more.")
                 : new(Folder, "Now", $"Move {move.From} on {move.Machine} to where you want it. If the computer says it is in use, close any other program that has it open."),
@@ -425,18 +426,18 @@ public static class Moves
 
     /// <summary>A moment as a sentence says it: <c>09:14 today</c>, <c>14:20 on 29 Nov</c>, with the year when it is another.</summary>
     /// <param name="at">When.</param>
-    /// <param name="zone">Where it is said.</param>
+    /// <param name="clock">Where it is said.</param>
     /// <returns>The words.</returns>
-    public static string When(DateTimeOffset at, TimeZoneInfo zone)
+    public static string When(DateTimeOffset at, PersonClock clock)
     {
-        ArgumentNullException.ThrowIfNull(zone);
+        ArgumentNullException.ThrowIfNull(clock);
 
-        var local = TimeZoneInfo.ConvertTime(at, zone);
-        var today = TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, zone).Date;
+        var day = clock.DayOf(at);
+        var today = clock.DayOf(DateTimeOffset.UtcNow);
 
-        return local.ToString(
-            local.Date == today ? "HH:mm 'today'" : local.Year == today.Year ? "HH:mm 'on' d MMM" : "HH:mm 'on' d MMM yyyy",
-            CultureInfo.InvariantCulture);
+        return LocalTime.ShortClock(at, clock)
+            + (day == today ? " today"
+                : " on " + (day.Year == today.Year ? LocalTime.DayMonth(at, clock) : LocalTime.DayMonthYear(at, clock)));
     }
 
     // Names the projects: one that was down when the person froze it has no freeze, and its work starts the agent.

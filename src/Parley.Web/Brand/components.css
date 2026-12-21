@@ -2160,6 +2160,25 @@ ol.points .label { font: var(--md-sys-typescale-label-medium); }
 .export-list { padding: 0.5rem 0; }
 .export-list a { display: flex; align-items: center; min-height: 3rem; padding: 0 1rem; font: var(--md-sys-typescale-label-large); color: var(--md-sys-color-on-surface); }
 .export-list a:hover { background: color-mix(in srgb, var(--md-sys-color-on-surface) var(--md-sys-state-hover), transparent); }
+/* Export TXT opens its one question in the menu (specs/060-local-time). */
+.export-text > summary { display: flex; align-items: center; min-height: 3rem; padding: 0 1rem; font: var(--md-sys-typescale-label-large); color: var(--md-sys-color-on-surface); cursor: pointer; list-style: none; white-space: nowrap; }
+.export-text > summary::-webkit-details-marker { display: none; }
+.export-text > summary:hover, .export-text[open] > summary { background: color-mix(in srgb, var(--md-sys-color-on-surface) var(--md-sys-state-hover), transparent); }
+.export-text form { margin: 0; padding: 0.75rem 1rem 1rem; background: none; border: 0; border-bottom: 1px solid var(--md-sys-color-outline-variant); border-radius: 0; box-shadow: none; }
+.export-list:has(.export-text[open]) { width: 18rem; }
+/* The panel is a layer of its own under the message box, so an open menu lifts the whole of it. */
+.convo-panel:has(.export-menu[open]) { z-index: 30; }
+.export-text fieldset { margin: 0; padding: 0; border: 0; }
+.export-text legend { padding: 0; font: var(--md-sys-typescale-label-medium); color: var(--md-sys-color-on-surface-variant); }
+.export-text label { display: flex; align-items: center; gap: 0.75rem; min-height: 3rem; font: var(--md-sys-typescale-label-large); color: var(--md-sys-color-on-surface); cursor: pointer; }
+.export-text small { display: block; font: var(--md-sys-typescale-body-small); color: var(--md-sys-color-on-surface-variant); }
+.export-text button { width: 100%; margin-top: 0.5rem; justify-content: center; }
+/* Against the panel's right edge where there is no room to its right. */
+@media (max-width: 599px) {
+    .convo-actions { position: relative; }
+    .export-menu { position: static; }
+    .export-list { left: auto; right: 0; }
+}
 .bell-list { padding: 0.5rem 1rem; }
 .mention-list li { min-height: 3rem; display: flex; align-items: center; padding: 0 1rem; border-radius: 0; }
 

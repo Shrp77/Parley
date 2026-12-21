@@ -103,11 +103,6 @@ internal static class Media
             lines.Add(CannotDraw);
         }
 
-        if (images.Count + others.Count > 0)
-        {
-            lines.Add(LocalTime.Note());
-        }
-
         return Safe.Lines(string.Join('\n', lines));
     }
 
@@ -117,7 +112,7 @@ internal static class Media
     internal static string Row(SharedFile file) =>
         "  " + Safe.Text(string.Create(
             CultureInfo.InvariantCulture,
-            $"[{Placements.Kind(file)}] {file.Name.Value}  {Placements.Size(file.SizeBytes)}  {Placements.Placer(file)}  {LocalTime.Write(file.PlacedUtc)}"));
+            $"[{Placements.Kind(file)}] {file.Name.Value}  {Placements.Size(file.SizeBytes)}  {Placements.Placer(file)}  {LocalTime.Column(file.PlacedUtc)}"));
 
     private static void Show(
         IApplication app,

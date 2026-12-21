@@ -86,6 +86,13 @@ instead, and that is not remembered.
 On a phone the menu is a bar along the bottom of the screen, with your main places on it
 (three, or four inside a project) and *More* holding the rest.
 
+**Times are yours.** Every date and time is in the time zone of the device you are using, written the way its browser
+writes them, with a 12-hour or a 24-hour clock. The computer running Parley may be somewhere else; that makes no
+difference. If you read on a tablet in London, a message sent just after midnight there is under the new day, even while it
+is still evening where Parley runs. The browser tells the console its time zone in a small cookie. If scripts or
+cookies are off it can't, so the console uses the zone of the computer it runs on and says so at the top of the page: "Times are
+Eastern Standard Time (EST, UTC-05:00)."
+
 **Where a page puts its commands.** You choose it on **Settings**, under *Appearance*, in the
 *Page commands* card. Each choice has a small picture of a page that shows where the buttons sit:
 
@@ -348,6 +355,9 @@ roadmap check's *Ask N agents*, and a merge's *Send … the answers now* and *As
 ```
 parley
 ```
+
+Times in the terminal, and in what `parley` prints, are this computer's, written as its own date and time settings write
+them.
 
 `parley` on its own opens the terminal, and `parley terminal` forwards to it without reading the
 arguments. `parley-terminal` works identically if you would rather type it. On a machine that does
@@ -801,7 +811,10 @@ timezone, sortable either way.
   join the conversation. A line goes once the agent has not read again for the retention age cap
   (thirty days unless your broker sets another, see
   [Configuration](configuration.md#retention)).
-- **Export** writes a conversation whole to a file you own.
+- **Export** writes a conversation whole to a file you own. *Export TXT* asks which time to write in it: *My time*, which is
+  chosen already and says which zone that is, or *UTC*, which is the same for everyone. Press *Download*. Say you are in
+  Los Angeles and send the file to somebody in London: its second line says "Times are Pacific Standard Time (PST,
+  UTC-08:00).", so they know whose 2:52 PM it was. *Export JSON* is for other programs, and is always UTC.
 - **Close** ends a conversation. You can do this when the participants have not agreed. You give
   a reason, and it is recorded.
 - **Answer in the conversation.** A message waiting on you is marked where it was said, so you read

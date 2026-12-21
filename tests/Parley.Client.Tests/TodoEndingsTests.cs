@@ -9,7 +9,7 @@ namespace Parley.Client.Tests;
 /// </summary>
 /// <remarks>
 /// One rule for the web console and the terminal (<see cref="TodoEndings"/>), so each case is held here once, and the
-/// terminal's layout (<see cref="Reading.Lines(ConversationExport, TimeZoneInfo?, string?, IReadOnlyList{SharedFile}?)"/>)
+/// terminal's layout (<see cref="Reading.Lines(ConversationExport, PersonClock?, string?, IReadOnlyList{SharedFile}?)"/>)
 /// is held to it.
 /// </remarks>
 [Unit]
@@ -140,7 +140,7 @@ public sealed class TodoEndingsTests
             var pruned = export with { Messages = [.. export.Messages.Skip(1)] };
 
             Assert.All(pruned.Messages, message => Assert.False(TodoEndings.Folds(message, pruned)));
-            Assert.NotEmpty(Reading.Lines(pruned, TimeZoneInfo.Utc));
+            Assert.NotEmpty(Reading.Lines(pruned, PersonClock.Utc));
         }
     }
 
@@ -153,7 +153,7 @@ public sealed class TodoEndingsTests
         Assert.True(TodoEndings.CarriesState(pruned.Messages[0], pruned));
         Assert.False(TodoEndings.CarriesState(export.Messages[1], export));
 
-        var lines = Reading.Lines(pruned, TimeZoneInfo.Utc);
+        var lines = Reading.Lines(pruned, PersonClock.Utc);
 
         Assert.Contains(lines, line => line.Kind == LineKind.Annotation && line.Text.Trim() == "Done · 16 Dec 14:40" && line.Message == 2);
     }
@@ -166,7 +166,7 @@ public sealed class TodoEndingsTests
 
         Assert.Equal(TodoEndKind.Closed, TodoEndings.Of(export.Exchanges[0], export)!.Kind);
         Assert.All(export.Messages.Skip(1), message => Assert.False(TodoEndings.Folds(message, export)));
-        Assert.Contains(Reading.Lines(export, TimeZoneInfo.Utc), line => line.Text.Contains("already merged by hand", StringComparison.Ordinal));
+        Assert.Contains(Reading.Lines(export, PersonClock.Utc), line => line.Text.Contains("already merged by hand", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -204,8 +204,8 @@ public sealed class TodoEndingsTests
     {
         var ending = new TodoEnding(TodoEndKind.Done, Ended);
 
-        Assert.Equal("Done · 16 Dec 14:40", TodoEndings.Line(ending, TimeZoneInfo.Utc));
-        Assert.Equal("Closed · 16 Dec 14:40", TodoEndings.Line(ending with { Kind = TodoEndKind.Closed }, TimeZoneInfo.Utc));
+        Assert.Equal("Done · 16 Dec 14:40", TodoEndings.Line(ending, PersonClock.Utc));
+        Assert.Equal("Closed · 16 Dec 14:40", TodoEndings.Line(ending with { Kind = TodoEndKind.Closed }, PersonClock.Utc));
     }
 
     [Fact]
@@ -213,7 +213,7 @@ public sealed class TodoEndingsTests
     {
         var export = Export(ExchangeOutcome.Complete, [PersonsResult("done", ResultTodos.DoneWords)]);
 
-        var lines = Reading.Lines(export, TimeZoneInfo.Utc);
+        var lines = Reading.Lines(export, PersonClock.Utc);
 
         Assert.Single(lines, line => line.Kind == LineKind.Header);
         Assert.DoesNotContain(lines, line => line.Message == 2);
@@ -225,7 +225,7 @@ public sealed class TodoEndingsTests
     {
         var export = Export(ExchangeOutcome.Complete, [PersonsResult("answered", "Not needed: merged already.")]);
 
-        var lines = Reading.Lines(export, TimeZoneInfo.Utc);
+        var lines = Reading.Lines(export, PersonClock.Utc);
 
         Assert.Equal(2, lines.Count(line => line.Kind == LineKind.Header));
         Assert.Contains(lines, line => line.Text.Trim() == "Answered · 16 Dec 14:40");

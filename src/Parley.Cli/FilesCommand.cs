@@ -179,16 +179,13 @@ public sealed class FilesCommand(
                     $"  {Inert.Line(file.Name.Value),-40} {Size(file.SizeBytes),10}  " +
                     $"{(options.Full ? file.Sha256.Value : file.Sha256.Short)}  " +
                     $"{(file.PlacedBy is { } placer ? placer.Value : "the person"),-24} " +
-                    $"{LocalTime.Write(file.PlacedUtc)}")).ConfigureAwait(false);
+                    $"{LocalTime.Column(file.PlacedUtc)}")).ConfigureAwait(false);
             }
         }
 
         await _output.WriteLineAsync(string.Create(
             CultureInfo.InvariantCulture,
             $"{files.Count} file(s), {Size(files.Sum(f => f.SizeBytes))} in all.")).ConfigureAwait(false);
-
-        // Local, as every other time this tool and the screens show a person, and said once rather than per row.
-        await _output.WriteLineAsync(LocalTime.Note()).ConfigureAwait(false);
 
         await NotListedAsync(last).ConfigureAwait(false);
         await PlacementsAsync(last.Placements).ConfigureAwait(false);
@@ -444,11 +441,6 @@ public sealed class FilesCommand(
             {
                 await _output.WriteLineAsync("  " + Inert.Line(line)).ConfigureAwait(false);
             }
-        }
-
-        if (report.Problems.Count > 0)
-        {
-            await _output.WriteLineAsync(LocalTime.Note()).ConfigureAwait(false);
         }
 
         await _output.WriteLineAsync(Inert.Line(FileProblemSaid.Quarantine(report.Quarantine))).ConfigureAwait(false);

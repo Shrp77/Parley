@@ -1,3 +1,4 @@
+using Parley.Client.Rendering;
 using Parley.Client.Views;
 using Parley.Core;
 using Xunit;
@@ -43,7 +44,7 @@ public sealed class RepositoryMoveTests
         Assert.Equal(["project1"], notIn.NotIn);
 
         // Nor is it said to be covered while the agent has yet to stop.
-        Assert.Contains("start it in project0.", Moves.Steps(One([], Agent(MoveStep.Stopping), Agent(null)), TimeZoneInfo.Utc)[0].Text, StringComparison.Ordinal);
+        Assert.Contains("start it in project0.", Moves.Steps(One([], Agent(MoveStep.Stopping), Agent(null)), PersonClock.Utc)[0].Text, StringComparison.Ordinal);
         Assert.Equal(MoveWait.Unread, One(["warehouse"], Agent(MoveStep.Safe)).Wait);
     }
 
@@ -121,14 +122,14 @@ public sealed class RepositoryMoveTests
             string[] said =
             [
                 Moves.Head(move), Moves.BannerTitle(move), Moves.BannerBody(move), Moves.InALine(move), Moves.Cancelling(move),
-                Moves.Why(move).Then, .. Moves.Steps(move, TimeZoneInfo.Utc).Select(step => step.Text),
+                Moves.Why(move).Then, .. Moves.Steps(move, PersonClock.Utc).Select(step => step.Text),
             ];
 
             Assert.Equal(may, Moves.CanMove(move));
             Assert.Equal(!may, Moves.Head(move).StartsWith("Don’t", StringComparison.Ordinal));
             Assert.Equal(!may, Moves.InALine(move).StartsWith("don’t", StringComparison.Ordinal));
             Assert.Equal(!may, Moves.BannerTitle(move).StartsWith("Don’t", StringComparison.Ordinal));
-            Assert.Equal(may, Moves.Steps(move, TimeZoneInfo.Utc).Any(step => step.Command is not null));
+            Assert.Equal(may, Moves.Steps(move, PersonClock.Utc).Any(step => step.Command is not null));
             Assert.All(said, words =>
             {
                 Assert.NotEmpty(words);
@@ -153,7 +154,7 @@ public sealed class RepositoryMoveTests
     public void The_steps_read_as_the_person_approved_them()
     {
         var move = One([], Agent(MoveStep.Safe), Agent(MoveStep.Safe));
-        var steps = Moves.Steps(move, TimeZoneInfo.Utc);
+        var steps = Moves.Steps(move, PersonClock.Utc);
 
         Assert.Equal(["Done", "Now", "Then"], steps.Select(step => step.Chip));
         Assert.Equal("It stopped at 09:31 on 20 Dec 2025. Nothing can start it in project0 or project1.", steps[0].Text);
@@ -236,7 +237,7 @@ public sealed class RepositoryMoveTests
     public void A_wait_that_only_the_person_ends_is_never_said_to_change_by_itself()
     {
         // Review, lens 3 run 15 on 08fed748: not started in one project, the steps said to wait for what never comes.
-        static string Since(RepositoryMove move) => Moves.Since(move, TimeZoneInfo.Utc);
+        static string Since(RepositoryMove move) => Moves.Since(move, PersonClock.Utc);
 
         Assert.EndsWith("This stays so until you start the move there too.", Since(One([], Agent(MoveStep.Safe), Agent(null))), StringComparison.Ordinal);
         Assert.EndsWith("by itself once the session is closed.", Since(One([], Agent(MoveStep.OpenOutside))), StringComparison.Ordinal);
@@ -262,7 +263,7 @@ public sealed class RepositoryMoveTests
         var standing = Assert.Single(RunnerReading.KeptMoves(read with { Moves = [One(["project1"], Agent(MoveStep.Stopping))] }, [shown]));
         Assert.Equal(["project1"], standing.NotIn);
         Assert.Equal(shown.Projects, standing.Projects);
-        Assert.Contains("Nothing new can start it in project0.", Moves.Steps(standing, TimeZoneInfo.Utc)[0].Text, StringComparison.Ordinal);
+        Assert.Contains("Nothing new can start it in project0.", Moves.Steps(standing, PersonClock.Utc)[0].Text, StringComparison.Ordinal);
 
         Assert.Empty(RunnerReading.KeptMoves(read, [standing]));
         Assert.Empty(RunnerReading.KeptMoves(read, [shown]));
@@ -294,7 +295,7 @@ public sealed class RepositoryMoveTests
         [
             Moves.Done(new RepositoryMoved(move, "D:/work/billing")).Then,
             Moves.Cancelled(move.Role, done, move),
-            Moves.Steps(move, TimeZoneInfo.Utc)[2].After,
+            Moves.Steps(move, PersonClock.Utc)[2].After,
             Moves.Before(move.Role, ["project0", "project1"], working: false, move.FrozenIn)[3].Then,
         ];
 
@@ -340,8 +341,8 @@ public sealed class RepositoryMoveTests
         };
         var kept = Assert.Single(RunnerReading.Kept(read, shown));
 
-        Assert.Equal(Assert.Single(SetupHolds.From([("warehouse", [Missing("orders@devbox", "E:/code/orders", 11)], [])])).Body(TimeZoneInfo.Utc),
-            kept.Body(TimeZoneInfo.Utc));
+        Assert.Equal(Assert.Single(SetupHolds.From([("warehouse", [Missing("orders@devbox", "E:/code/orders", 11)], [])])).Body(PersonClock.Utc),
+            kept.Body(PersonClock.Utc));
         Assert.Contains("E:/code/orders", kept.Why, StringComparison.Ordinal);
 
         // Nor is it kept beside the reason it has now in a project that was read.

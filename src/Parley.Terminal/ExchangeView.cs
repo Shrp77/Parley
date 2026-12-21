@@ -76,7 +76,7 @@ internal sealed class ExchangeView : TableDialog<ExchangeView>, IKeyTable<Exchan
 
             foreach (var message in detail.Messages)
             {
-                lines.Add(Safe.Text($"  {message.From.Value} to {message.To.Value}, {message.Type}, {LocalTime.Clock(message.CreatedUtc)}:"));
+                lines.Add(Safe.Text($"  {message.From.Value} to {message.To.Value}, {message.Type}, {LocalTime.Moment(message.CreatedUtc)}:"));
 
                 var payload = Payload.Read(message.PayloadJson);
                 var text = payload.Raw ?? string.Join(

@@ -287,6 +287,9 @@ const int Unavailable = 69;    // EX_UNAVAILABLE
 
 var arguments = new List<string>(args);
 
+// What this prints for a person is in this machine's time, written as its own settings write it (specs/060-local-time).
+Parley.Client.Rendering.PersonClock.UseMachineForm();
+
 // **A surface's own flags are the surface's to answer.** `parley terminal` and `parley web-ui` forward the command line
 // to tools installed apart from this one, so the two questions below are not answered here for them:
 // the terminal's version is the one fact somebody asks when the two may have been installed at

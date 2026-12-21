@@ -272,7 +272,7 @@ internal sealed class ConversationsRegion : FrameView
         + $"({string.Join(", ", conversation.Participants.Select(p => Safe.Text(p.Value)))})  "
         + $"{conversation.Messages.ToString(CultureInfo.InvariantCulture)} messages  "
         + $"[{(conversation.HasOpenExchange ? Open : Settled)}]  "
-        + conversation.LastActivityUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
+        + Parley.Client.Rendering.LocalTime.MinuteColumn(conversation.LastActivityUtc);
 
     /// <summary>What one drawing of the list is made from. Compared by reference: the same words read twice are two.</summary>
     /// <param name="Conversations">What the broker said, or null when it could not be asked.</param>

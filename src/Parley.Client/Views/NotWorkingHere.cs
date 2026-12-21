@@ -1,4 +1,5 @@
 using System.Globalization;
+using Parley.Client.Rendering;
 using Parley.Core;
 
 namespace Parley.Client.Views;
@@ -223,13 +224,13 @@ public sealed record NotWorkingHere(
     /// <param name="now">Now.</param>
     /// <param name="asked">When a person asked for a start that has not yet begun a turn, or null.</param>
     /// <param name="failed">When a person asked for a start that did not take, or null.</param>
-    /// <param name="zone">The zone the times are shown in, or null for this machine's.</param>
+    /// <param name="clock">The zone the times are shown in, or null for this machine's.</param>
     /// <returns>What can be done, then when it read the message.</returns>
-    public string Why(DateTimeOffset now, DateTimeOffset? asked = null, DateTimeOffset? failed = null, TimeZoneInfo? zone = null)
+    public string Why(DateTimeOffset now, DateTimeOffset? asked = null, DateTimeOffset? failed = null, PersonClock? clock = null)
     {
         if (asked is { } at)
         {
-            return $"You asked for it to start {When(at, now, zone)}. It shows as working here once it begins.";
+            return $"You asked for it to start {When(at, now, clock)}. It shows as working here once it begins.";
         }
 
         if (Reason == RestReason.Setup && Setup is { } setup)
@@ -238,7 +239,7 @@ public sealed record NotWorkingHere(
                 + (SetupHolds.Mends(setup.Kind) ? $"One command on {Agent.Machine} fixes it and starts {Agent.Role}. " : string.Empty)
                 + Uncollected switch
                 {
-                    0 => $"It read this {When(Read, now, zone)} and still owes you an answer.",
+                    0 => $"It read this {When(Read, now, clock)} and still owes you an answer.",
                     1 => "It has not collected your message yet. It is kept.",
                     var n => $"It has not collected your {n.ToString(CultureInfo.InvariantCulture)} messages yet. They are kept.",
                 };
@@ -255,13 +256,13 @@ public sealed record NotWorkingHere(
             RestReason.Unsure => $"{Unknown}, so Parley can’t tell whether it is working there. ",
             RestReason.NotKnown => $"{Unknown ?? "A project could not be read, so a freeze there is not known"}. ",
             RestReason.Runner when Runner is { } problem =>
-                $"Claude can’t take its turns here: {RunnerHolds.State(problem, zone ?? TimeZoneInfo.Local)}. The banner at the "
+                $"Claude can’t take its turns here: {RunnerHolds.State(problem, clock ?? PersonClock.Here)}. The banner at the "
                 + "top says what to do, and Parley starts it again by itself once Claude works. ",
             _ => string.Empty,
         };
 
-        return (failed is { } tried ? $"The start you asked for {When(tried, now, zone)} did not work. " : string.Empty)
-            + did + $"It read this {When(Read, now, zone)} and still owes you an answer.";
+        return (failed is { } tried ? $"The start you asked for {When(tried, now, clock)} did not work. " : string.Empty)
+            + did + $"It read this {When(Read, now, clock)} and still owes you an answer.";
     }
 
     /// <summary>One agent the person waits on here.</summary>
@@ -303,13 +304,11 @@ public sealed record NotWorkingHere(
     }
 
     /// <summary>When, as short as it can be: the time of day today, with the day before it on any other.</summary>
-    private static string When(DateTimeOffset at, DateTimeOffset now, TimeZoneInfo? zone)
+    private static string When(DateTimeOffset at, DateTimeOffset now, PersonClock? clock)
     {
-        var local = TimeZoneInfo.ConvertTime(at, zone ?? TimeZoneInfo.Local);
-        var today = TimeZoneInfo.ConvertTime(now, zone ?? TimeZoneInfo.Local);
+        clock ??= PersonClock.Here;
 
-        return local.Date == today.Date
-            ? "at " + local.ToString("HH:mm", CultureInfo.InvariantCulture)
-            : "on " + local.ToString("d MMM", CultureInfo.InvariantCulture) + " at " + local.ToString("HH:mm", CultureInfo.InvariantCulture);
+        return (clock.DayOf(at) == clock.DayOf(now) ? "at " : "on " + LocalTime.DayMonth(at, clock) + " at ")
+            + LocalTime.ShortClock(at, clock);
     }
 }

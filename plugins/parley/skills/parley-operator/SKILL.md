@@ -33,7 +33,7 @@ every action with its key. **F3** opens a project's configuration (Auto Accept a
 
 | What the person wants | Terminal | Web UI |
 |---|---|---|
-| Read a whole conversation | Open it from a project's conversations list; with the cursor in that list, Alt+a lists the ones only between agents too. Alt+c copies all of it to the clipboard; Alt+m copies one message. | The conversation's page, from the project's *Conversations* page; *Show agent-to-agent* or *Show them* there lists the ones only between agents. Export, then Export TXT, saves it as a file. |
+| Read a whole conversation | Open it from a project's conversations list; with the cursor in that list, Alt+a lists the ones only between agents too. Alt+c copies all of it to the clipboard; Alt+m copies one message. | The conversation's page, from the project's *Conversations* page; *Show agent-to-agent* or *Show them* there lists the ones only between agents. Export, Export TXT, then Download saves it as a file, in the time zone chosen there. |
 | Close a conversation its participants have not closed | Conversations list (Alt+a there shows the ones only between agents, for this and the rows below), Alt+f (*Close this conversation now*). It asks for a reason, and each participant holding work is told. | Health page, "close it" beside the flag; or tick it on the project's Conversations page and choose *End selected…*. |
 | Start a new conversation from one you are reading | In the conversation, Alt+b, on the message under the cursor. | *Spin off* on the message, or in the panel. |
 | Move entries to another conversation | In the conversation, Alt+v. It lists everything that would go first. | *Move entries* in the panel, then tick them. |
@@ -301,7 +301,7 @@ environment the broker was started with: three days idle and thirty days maximum
 A conversation that was closed waits out the same idle period as one that went quiet.
 
 **It removes text permanently.** If a discussion is worth keeping, the person should save it first
-(Alt+c in the terminal, or Export, then Export TXT, in the web UI). That copy is a file they own,
+(Alt+c in the terminal, or Export, Export TXT, then Download, in the web UI). That copy is a file they own,
 and it is the only one that outlives the policy.
 
 A floor bounds it the other way, and is not configurable. Nothing on an exchange that is still

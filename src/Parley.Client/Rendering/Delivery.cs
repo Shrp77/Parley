@@ -31,19 +31,19 @@ public static class Delivery
 
     /// <summary>Says whether one message has been collected, and when.</summary>
     /// <param name="message">The message.</param>
-    /// <param name="zone">The zone to write the time in, or null for the machine's own.</param>
+    /// <param name="clock">The zone to write the time in, or null for the machine's own.</param>
     /// <returns>A few words for the header.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="message"/> is null.</exception>
     /// <remarks>
     /// In the header rather than on a line of its own: it is one fact about the message, it is
     /// short, and a transcript with a second annotation line per message would be mostly annotation.
     /// </remarks>
-    public static string Of(Message message, TimeZoneInfo? zone = null)
+    public static string Of(Message message, PersonClock? clock = null)
     {
         ArgumentNullException.ThrowIfNull(message);
 
         return message.DeliveredUtc is { } when
-            ? $"collected {LocalTime.Write(when, zone)}"
+            ? $"collected {LocalTime.Write(when, clock)}"
             : Waiting;
     }
 }

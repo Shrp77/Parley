@@ -53,7 +53,7 @@ public sealed class FilesDialogTests : IAsyncDisposable
         Assert.Contains("2 file(s), 24 B", list.Described, StringComparison.Ordinal);
         Assert.Contains("Placed so far:", list.Described, StringComparison.Ordinal);
         Assert.Contains(Billing + ": 2 placement(s), 24 B", list.Described, StringComparison.Ordinal);
-        Assert.Contains(Parley.Client.Rendering.LocalTime.Note(), list.Described, StringComparison.Ordinal);
+        Assert.DoesNotContain("Times are", list.Described, StringComparison.Ordinal);
 
         var rows = FilesOnScreen.Rows(list);
 

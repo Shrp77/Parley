@@ -94,7 +94,7 @@ public static class Reading
 
     /// <summary>Lays out one conversation.</summary>
     /// <param name="messages">Its messages, in the order the broker recorded them.</param>
-    /// <param name="zone">The zone to render times in, or null for the machine's own.</param>
+    /// <param name="clock">The zone to render times in, or null for the machine's own.</param>
     /// <returns>The lines, in order.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="messages"/> is null.</exception>
     /// <remarks>
@@ -112,7 +112,7 @@ public static class Reading
     /// </remarks>
     public static IReadOnlyList<TranscriptLine> Lines(
         IReadOnlyList<Message> messages,
-        TimeZoneInfo? zone = null)
+        PersonClock? clock = null)
     {
         ArgumentNullException.ThrowIfNull(messages);
 
@@ -126,7 +126,7 @@ public static class Reading
             }
 
             lines.Add(new TranscriptLine(
-                Header(message, zone),
+                Header(message, clock),
                 LineKind.Header,
                 Palette.SlotFor(message.From),
                 message.Id));
@@ -142,7 +142,7 @@ public static class Reading
 
     /// <summary>Lays a conversation out for reading, with what each reply settled beneath it (SPEC.md §5.6).</summary>
     /// <param name="export">The conversation: its messages and the state of its exchanges.</param>
-    /// <param name="zone">The zone to render times in, or <see langword="null"/> for this machine's.</param>
+    /// <param name="clock">The zone to render times in, or <see langword="null"/> for this machine's.</param>
     /// <param name="conversation">The conversation being read, for what moved in or out of it; <see langword="null"/> leaves that out.</param>
     /// <param name="files">
     /// The conversation's placed files, each drawn as a line where its placement time falls (SPEC.md §9.5); <see langword="null"/>
@@ -155,7 +155,7 @@ public static class Reading
     /// way <see cref="Settled"/> finds them, beneath the reply that closed them.
     /// </remarks>
     public static IReadOnlyList<TranscriptLine> Lines(
-        ConversationExport export, TimeZoneInfo? zone = null, string? conversation = null, IReadOnlyList<SharedFile>? files = null)
+        ConversationExport export, PersonClock? clock = null, string? conversation = null, IReadOnlyList<SharedFile>? files = null)
     {
         ArgumentNullException.ThrowIfNull(export);
 
@@ -180,7 +180,7 @@ public static class Reading
         var endings = TodoEndings.All(export);
         var shown = export.Messages.Where(m => !TodoEndings.Folds(m, export)).ToList();
 
-        foreach (var line in Lines(shown, zone))
+        foreach (var line in Lines(shown, clock))
         {
             if (line.Kind == LineKind.Header && line.Message is { } at)
             {
@@ -191,12 +191,12 @@ public static class Reading
 
                 while (moves.Count > 0 && moves.Peek().FirstMessage <= at)
                 {
-                    lines.Add(new TranscriptLine(Pad(ConversationWording.MoveLine(moves.Dequeue(), conversation!, zone)), LineKind.Annotation, null));
+                    lines.Add(new TranscriptLine(Pad(ConversationWording.MoveLine(moves.Dequeue(), conversation!, clock)), LineKind.Annotation, null));
                 }
 
                 foreach (var file in Files.Placements.Before(placed, byId[at].CreatedUtc))
                 {
-                    lines.Add(new TranscriptLine(Pad(Files.Placements.Line(file, zone)), LineKind.Annotation, null));
+                    lines.Add(new TranscriptLine(Pad(Files.Placements.Line(file, clock)), LineKind.Annotation, null));
                 }
             }
 
@@ -221,10 +221,10 @@ public static class Reading
 
             if (endings.TryGetValue(message.ExchangeId, out var ending) && TodoEndings.CarriesState(message, export))
             {
-                lines.Add(new TranscriptLine(Pad(TodoEndings.Line(ending, zone)), LineKind.Annotation, null, id));
+                lines.Add(new TranscriptLine(Pad(TodoEndings.Line(ending, clock)), LineKind.Annotation, null, id));
             }
 
-            if (message.Type == MessageType.Request && readsBy[message.ExchangeId].ToList() is { Count: > 0 } ofExchange && ReadLine(ofExchange, zone) is { } read)
+            if (message.Type == MessageType.Request && readsBy[message.ExchangeId].ToList() is { Count: > 0 } ofExchange && ReadLine(ofExchange, clock) is { } read)
             {
                 lines.Add(new TranscriptLine(Pad(read), LineKind.Annotation, null, id));
             }
@@ -232,7 +232,7 @@ public static class Reading
 
         foreach (var file in placed)
         {
-            lines.Add(new TranscriptLine(Pad(Files.Placements.Line(file, zone)), LineKind.Annotation, null));
+            lines.Add(new TranscriptLine(Pad(Files.Placements.Line(file, clock)), LineKind.Annotation, null));
         }
 
         // What the project's agents searched the history for, for the person only (SPEC.md §5.8).
@@ -250,7 +250,7 @@ public static class Reading
 
             foreach (var move in moves.Concat((export.Moves ?? []).Where(m => m.FirstMessage is null)))
             {
-                lines.Add(new TranscriptLine(Pad(ConversationWording.MoveLine(move, conversation, zone)), LineKind.Annotation, null));
+                lines.Add(new TranscriptLine(Pad(ConversationWording.MoveLine(move, conversation, clock)), LineKind.Annotation, null));
             }
 
             foreach (var pair in export.SettledElsewhere ?? [])
@@ -334,24 +334,24 @@ public static class Reading
     /// <summary>Who read an exchange, as one sentence beneath its first message (SPEC.md §5.8).</summary>
     /// <param name="reads">What the export carries of what agents read.</param>
     /// <param name="exchangeId">The exchange.</param>
-    /// <param name="zone">The zone the times are shown in, or <see langword="null"/> for this machine's.</param>
+    /// <param name="clock">The zone the times are shown in, or <see langword="null"/> for this machine's.</param>
     /// <returns>For example <c>Read by billing@acme at 09:30</c>, or <see langword="null"/> when nobody read it.</returns>
     /// <remarks>
     /// Said to the person only: no agent can read who read what. At most five readers are named and the rest counted.
     /// </remarks>
-    public static string? ReadLine(IReadOnlyList<HistoryRead>? reads, long exchangeId, TimeZoneInfo? zone) =>
-        ReadLine((reads ?? []).Where(r => r.ExchangeId == exchangeId).ToList(), zone);
+    public static string? ReadLine(IReadOnlyList<HistoryRead>? reads, long exchangeId, PersonClock? clock) =>
+        ReadLine((reads ?? []).Where(r => r.ExchangeId == exchangeId).ToList(), clock);
 
     /// <summary>The same line from the reads of one exchange already picked out.</summary>
     /// <param name="ofExchange">The tally rows of one exchange: one for each agent that read it.</param>
-    /// <param name="zone">The zone the times are shown in, or <see langword="null"/> for this machine's.</param>
+    /// <param name="clock">The zone the times are shown in, or <see langword="null"/> for this machine's.</param>
     /// <returns>The line, or <see langword="null"/> when nobody read it.</returns>
     /// <remarks>
     /// The store keeps one row for each agent and exchange with how often, so an agent reading a great deal is one entry and
     /// cannot push another out of the line. Callers drawing a long conversation pick the rows out once, by exchange, and
     /// call this for each request, so the cost does not grow with requests times rows.
     /// </remarks>
-    public static string? ReadLine(IReadOnlyList<HistoryRead> ofExchange, TimeZoneInfo? zone)
+    public static string? ReadLine(IReadOnlyList<HistoryRead> ofExchange, PersonClock? clock)
     {
         ArgumentNullException.ThrowIfNull(ofExchange);
 
@@ -360,12 +360,11 @@ public static class Reading
             return null;
         }
 
-        zone ??= TimeZoneInfo.Local;
 
         var readers = ofExchange.OrderBy(r => r.CreatedUtc).ToList();
 
         var named = readers.Take(HistoryLimits.ReadersNamed).Select(r =>
-            $"{r.Reader.Value} at {TimeZoneInfo.ConvertTime(r.CreatedUtc, zone).ToString("d MMM HH:mm", CultureInfo.InvariantCulture)}"
+            $"{r.Reader.Value} at {LocalTime.DayMonthTime(r.CreatedUtc, clock)}"
             + (r.Count > 1 ? $" ({r.Count} times)" : string.Empty));
 
         return "Read by " + string.Join(", ", named) + (readers.Count > HistoryLimits.ReadersNamed ? $" and {readers.Count - HistoryLimits.ReadersNamed} more" : string.Empty);
@@ -489,15 +488,15 @@ public static class Reading
 
     /// <summary>Who said this to whom, and when.</summary>
     /// <param name="message">The message.</param>
-    /// <param name="zone">The zone to render the time in.</param>
+    /// <param name="clock">The zone to render the time in.</param>
     /// <returns>The header line.</returns>
     /// <remarks>
     /// <b>The recipient is in the header, unlike the type and the state.</b> A conversation is a set of pairwise
     /// exchanges (SPEC.md §5.0), so one line said to three agents is three messages — and which of them a
     /// message is addressed to is the one thing a reader cannot work out from the words.
     /// </remarks>
-    private static string Header(Message message, TimeZoneInfo? zone) =>
-        $"{LocalTime.Write(message.CreatedUtc, zone)}  {Speaker.From(message)} -> {Speaker.To(message)}";
+    private static string Header(Message message, PersonClock? clock) =>
+        $"{LocalTime.Write(message.CreatedUtc, clock)}  {Speaker.From(message)} -> {Speaker.To(message)}";
 
     /// <summary>The words of a message, broken as its author wrote them.</summary>
     /// <param name="payloadJson">The payload, as the store holds it.</param>

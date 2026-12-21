@@ -31,7 +31,7 @@ public sealed class TheTextExportSaysWhatExportReturnsTests
                 "pricing", Gone, 7, [AgentName.Create("orders@test"), AgentName.Create("billing@test")])));
 
         Assert.StartsWith("Conversation pricing in project alpha", written, StringComparison.Ordinal);
-        Assert.Contains("Destroyed on 2026-11-01 09:00:00Z.", written, StringComparison.Ordinal);
+        Assert.Contains($"Destroyed on {Parley.Client.Rendering.LocalTime.Write(new DateTimeOffset(2026, 11, 1, 9, 0, 0, TimeSpan.Zero))}.", written, StringComparison.Ordinal);
         Assert.Contains("It held 7 messages, between orders@test, billing@test.", written, StringComparison.Ordinal);
 
         // Not the preamble of a conversation that had messages and showed none.
@@ -44,7 +44,7 @@ public sealed class TheTextExportSaysWhatExportReturnsTests
         var written = Written(new ConversationExport([], [], null, new RoadmapItemRef(3, 1, "Launch\nForged: line", 2, false)));
         var lines = written.Split(Environment.NewLine);
 
-        Assert.Equal("Roadmap: item 2 of #1 Launch\\nForged: line", lines[1]);
+        Assert.Equal("Roadmap: item 2 of #1 Launch\\nForged: line", lines[2]);
     }
 
     [Fact]

@@ -1,4 +1,5 @@
 using System.Globalization;
+using Parley.Client.Rendering;
 
 namespace Parley.Client.Views;
 
@@ -32,12 +33,12 @@ internal static class MissingFolders
         : $"The folders of {Who(hold)} on {hold.Machine} are not where they were";
 
     /// <summary>The banner's line.</summary>
-    internal static string Body(SetupHold hold, TimeZoneInfo zone)
+    internal static string Body(SetupHold hold, PersonClock clock)
     {
         var one = One(hold);
         var looked = one
-            ? $"Parley looks for it in {hold.Problem.Path}{(hold.Since is { } at ? $", and first found it missing at {Moves.When(at, zone)}" : "")}."
-            : hold.Since is { } first ? $"Parley first found one missing at {Moves.When(first, zone)}." : "Parley can’t find them.";
+            ? $"Parley looks for it in {hold.Problem.Path}{(hold.Since is { } at ? $", and first found it missing at {Moves.When(at, clock)}" : "")}."
+            : hold.Since is { } first ? $"Parley first found one missing at {Moves.When(first, clock)}." : "Parley can’t find them.";
         var waiting = hold.Waiting == 0 ? "" : $" {Messages(hold.Waiting)} waiting for {(one ? Who(hold) : "them")}.";
 
         return $"{looked}{waiting} Nothing is lost. "
@@ -53,7 +54,7 @@ internal static class MissingFolders
         : $"The folders of these agents on {hold.Machine} are not there, so the agents can’t work. Parley can’t tell where they went.";
 
     /// <summary>What waits, and the answers.</summary>
-    internal static FolderQuestion Question(SetupHold hold, TimeZoneInfo zone)
+    internal static FolderQuestion Question(SetupHold hold, PersonClock clock)
     {
         var one = One(hold);
         var who = Who(hold);
@@ -68,9 +69,9 @@ internal static class MissingFolders
                 _ => $"Nothing is lost: Parley keeps them all until {who} {(one ? "answers" : "answer")} them.",
             },
             one
-                ? hold.Since is { } at ? [$"Parley first found the folder missing at {Moves.When(at, zone)}. It may have moved before that."] : []
+                ? hold.Since is { } at ? [$"Parley first found the folder missing at {Moves.When(at, clock)}. It may have moved before that."] : []
                 : [.. hold.Agents.Select(agent => agent.Role
-                    + (agent.Setup is { } setup ? $": {setup.Path}{(setup.Since is { } since ? $", first found missing at {Moves.When(since, zone)}" : "")}" : ""))],
+                    + (agent.Setup is { } setup ? $": {setup.Path}{(setup.Since is { } since ? $", first found missing at {Moves.When(since, clock)}" : "")}" : ""))],
             [
                 new(one ? "I moved it" : "I moved them",
                     $"On {hold.Machine}, open a terminal {Where(hold)} and run this{(one ? "" : " in each")}. {Moves.TheDot}",

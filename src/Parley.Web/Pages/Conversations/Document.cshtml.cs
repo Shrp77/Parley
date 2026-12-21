@@ -268,7 +268,7 @@ public sealed class DocumentModel(BrokerDirectory directory) : PageModel
         return new PlacedImage(
             image.Name.Value,
             address,
-            $"{image.Name.Value} · placed by {Placements.Placer(image)} · {Placements.Size(image.SizeBytes)} · {Parley.Client.Rendering.LocalTime.Clock(image.PlacedUtc)}",
+            $"{image.Name.Value} · placed by {Placements.Placer(image)} · {Placements.Size(image.SizeBytes)} · {Parley.Client.Rendering.LocalTime.Moment(image.PlacedUtc)}",
             shown ? null : Placements.Size(image.SizeBytes));
     }
 

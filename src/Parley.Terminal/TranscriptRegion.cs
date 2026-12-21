@@ -18,7 +18,7 @@ namespace Parley.Terminal;
 /// second renderer, and the two would disagree about visibility on the day it mattered.
 /// </para>
 /// <para>
-/// <b>It does not draw <see cref="Transcript.Write(string, string, ConversationExport)"/></b>, which is the export: one flattened line of JSON
+/// <b>It does not draw <see cref="Transcript.Write(string, string, ConversationExport, PersonClock)"/></b>, which is the export: one flattened line of JSON
 /// per message.
 /// </para>
 /// <para>
@@ -167,7 +167,7 @@ internal sealed class TranscriptRegion : FrameView
         Retitle();
 
         // **Read on screen rather than exported to it.** The export (`Transcript.Write`) is one flattened line
-        // of JSON per message with times in UTC, which suits a file and not a person. `Reading` lays the
+        // of JSON per message, which suits a file and not a person. `Reading` lays the
         // messages out for a person: the author's own line breaks kept, JSON indented, times in the reader's
         // own zone, and every header at column zero so it can be told from body text with all colour stripped.
         //
@@ -477,8 +477,8 @@ internal sealed class TranscriptRegion : FrameView
     /// <para>
     /// A heading of its own before the messages, because the export's heading said which
     /// conversation and in which project, and losing that would make a screenshot of a transcript
-    /// unattributable. The zone is said once rather than on every line: repeating an offset per
-    /// message would spend the width a message body needs.
+    /// unattributable. No line says which zone the times are in: they are this machine's, written as it writes them
+    /// (specs/060-local-time).
     /// </para>
     /// <para>
     /// <b>Kept as lines rather than flattened to a string</b>, so the sender's colour slot — which
@@ -491,11 +491,6 @@ internal sealed class TranscriptRegion : FrameView
     [
         new TranscriptLine(
             $"Conversation {conversationId} in project {project}", LineKind.Header, null),
-        // Body rather than an annotation, and the difference is emphasis. `Reading` makes an
-        // annotation for one thing — who was *not* party to a message — the one fact on a transcript
-        // recoverable from nowhere else, drawn to be noticed. The zone this surface renders times in is a
-        // note about the rendering.
-        new TranscriptLine(new string(' ', Reading.Indent) + LocalTime.Note(), LineKind.Body, null),
         .. Related(export),
         new TranscriptLine(string.Empty, LineKind.Blank, null),
         .. Reading.Lines(export, conversation: conversationId, files: files),
@@ -594,7 +589,7 @@ internal sealed class TranscriptRegion : FrameView
         // wanted is a message -- so Enter would otherwise do nothing on the keystroke straight after it.
         //
         // **The first row that is a message, which is not row zero.** A transcript opens with its own
-        // preamble -- the conversation, the project, the zone the times are in -- and those rows belong to no
+        // preamble -- the conversation and the project -- and those rows belong to no
         // message, so landing on one would be a cursor sitting where Enter does nothing.
         if (_folded && _lines.SelectedItem is null && _owners.FindIndex(owner => owner is not null) is >= 0 and var first)
         {

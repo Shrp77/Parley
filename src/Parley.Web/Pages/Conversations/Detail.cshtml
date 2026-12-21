@@ -3,7 +3,7 @@
 @using Parley.Core
 @{
     ViewData["Title"] = $"Conversation {Model.Id}";
-    ViewData["AsOf"] = Model.AsOf.ToString("HH:mm:ss");
+    ViewData["AsOf"] = LocalTime.Clock(Model.AsOf);
     ViewData["Project"] = Model.Project;
     ViewData["Conversation"] = Model.Id;
     // The rail heads its commands with this; the conversation's name is in the top bar.
@@ -96,7 +96,6 @@
                 }
                 <p class="as-of">
                     In the order the broker recorded them. Times come from the agents' machines.
-                    @Parley.Client.Rendering.LocalTime.Note()
                 </p>
             </details>
 
@@ -119,7 +118,22 @@
                     </summary>
                     <div class="export-list">
                         @* Built by the page's URL helper, so a value is encoded and cannot add a parameter of its own. *@
-                        <a href="@Url.Page("/Conversations/Detail", "Transcript", new { project = Model.Project, id = Model.Id })" download title="The conversation as a text file, with who saw what noted on it, whether it was destroyed and the roadmap item it belongs to">Export TXT</a>
+                        @* A file is read later and elsewhere, so it asks which time to write (specs/060-local-time). The form is
+                           a GET that names its handler in a field, because a GET form replaces its address's query. *@
+                        <details class="export-text">
+                            <summary title="The conversation as a text file, with who saw what noted on it, whether it was destroyed and the roadmap item it belongs to">Export TXT</summary>
+                            <form method="get" action="/Conversations/Detail">
+                                <input type="hidden" name="handler" value="Transcript" />
+                                <input type="hidden" name="project" value="@Model.Project" />
+                                <input type="hidden" name="id" value="@Model.Id" />
+                                <fieldset>
+                                    <legend>Times in</legend>
+                                    <label><input type="radio" name="times" value="mine" checked /> <span>My time<small>@PersonClock.Here.Zone(DateTimeOffset.UtcNow)</small></span></label>
+                                    <label><input type="radio" name="times" value="utc" /> <span>UTC<small>The same for everyone</small></span></label>
+                                </fieldset>
+                                <button type="submit" class="button tonal"><span class="icon" aria-hidden="true">download</span>Download</button>
+                            </form>
+                        </details>
                         <a href="@Url.Page("/Conversations/Detail", "Raw", new { project = Model.Project, id = Model.Id })" download title="The messages and exchanges as the broker holds them, the destroyed record and the roadmap item, as JSON for another program">Export JSON</a>
                     </div>
                 </details>

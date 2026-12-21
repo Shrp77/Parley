@@ -274,7 +274,7 @@
                             <span class="faint from-machine">@@@item.Message.From.Machine</span>
                         </span>
                         <span role="cell" class="ig-conv">@(item.Message.ConversationId is { Length: > 0 } c ? c : "") <span class="faint ig-project">@projectName</span></span>
-                        <span role="cell" class="ig-when faint">@item.Message.CreatedUtc.ToLocalTime().ToString("d MMM HH:mm", System.Globalization.CultureInfo.InvariantCulture)</span>
+                        <span role="cell" class="ig-when faint">@LocalTime.DayMonthTime(item.Message.CreatedUtc)</span>
                         @* A to-do is known from the broker's record of its exchange (SPEC.md §5.3), never from its words; what asking
                            did, from the record of the ask (StillOpen.MarkFor). Nothing here is an error, so nothing is in its colour. *@
                         <span role="cell" class="ig-status">

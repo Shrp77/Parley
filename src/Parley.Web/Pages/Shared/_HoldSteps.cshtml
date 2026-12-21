@@ -3,12 +3,12 @@
 @* Why, what waits and the steps: one drawing for the banner's dialog and for the answer to a start (feature 065). Every path
    and word the runner said is somebody else's text: neutralised and on one line already, and encoded as all text is. *@
 @{
-    var zone = TimeZoneInfo.Local;
-    var (steps, command) = Model.Steps(zone);
-    var standing = Model.Standing(zone);
+    var clock = PersonClock.Here;
+    var (steps, command) = Model.Steps(clock);
+    var standing = Model.Standing(clock);
 }
 <p><partial name="_HoldText" model="HoldText.Split(Model.Why, Model.Paths)" /></p>
-@if (Model.Question(zone) is { } question)
+@if (Model.Question(clock) is { } question)
 {
     @* Parley can't tell where a missing folder went, so it asks: the likeliest answer first, in its own card (feature 067). *@
     <div class="runner-waiting">

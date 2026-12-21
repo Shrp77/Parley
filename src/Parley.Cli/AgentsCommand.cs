@@ -317,8 +317,8 @@ internal sealed class AgentsCommand(Func<BrokerDirectory> open, NodeCatalogue ca
             await output.WriteLineAsync(
                 $"{Environment.NewLine}{move.Name.Value}: {Moves.InALine(move)}."
                 + (Moves.CanMove(move)
-                    ? $" {Moves.Steps(move, TimeZoneInfo.Local)[^1].Text}{Environment.NewLine}    {Moves.Command}"
-                        + (move.FrozenIn.Count > 0 ? $"{Environment.NewLine}{Moves.Steps(move, TimeZoneInfo.Local)[^1].After}" : string.Empty)
+                    ? $" {Moves.Steps(move, Parley.Client.Rendering.PersonClock.Here)[^1].Text}{Environment.NewLine}    {Moves.Command}"
+                        + (move.FrozenIn.Count > 0 ? $"{Environment.NewLine}{Moves.Steps(move, Parley.Client.Rendering.PersonClock.Here)[^1].After}" : string.Empty)
                     : string.Empty)
                 + (away.Count > 0
                     ? $"{Environment.NewLine}{move.Role} is also in {string.Join(", ", away)}, on another broker: work from there can still start it. "
@@ -599,7 +599,7 @@ internal sealed class AgentsCommand(Func<BrokerDirectory> open, NodeCatalogue ca
     private static string HowTo(SetupHold hold)
     {
         // Where a missing folder went is the person's to say, so the likeliest answer is given with the others' first words.
-        if (hold.Question(TimeZoneInfo.Local) is { } question)
+        if (hold.Question(Parley.Client.Rendering.PersonClock.Here) is { } question)
         {
             var moved = question.Answers[0];
 

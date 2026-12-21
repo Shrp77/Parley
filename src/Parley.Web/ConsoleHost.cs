@@ -240,6 +240,14 @@ public static class ConsoleHost
             await next(context).ConfigureAwait(false);
         });
 
+        // Every time on a page is in the browser's zone and written its way, as its own cookie says (specs/060-local-time).
+        app.Use(async (context, next) =>
+        {
+            Parley.Client.Rendering.PersonClock.Use(BrowserClock.Of(context));
+
+            await next(context).ConfigureAwait(false);
+        });
+
         app.MapRazorPages();
         MapBrand(app);
 

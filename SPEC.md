@@ -4135,6 +4135,12 @@ and every participant holding one is told. A conversation ends by consensus or b
 2.9). It reads across every participant, which is exactly why it is an operator operation: it is
 the one query that would breach §10.1 if an adapter ever surfaced it.
 
+**A time is stored, carried and given to an agent in UTC, and shown to a person in their own.** A surface writes every time
+a person reads in the zone of the device they read it on, in the form that device writes a date and a time, and a day is
+that person's day. Where a surface cannot learn the zone it says which one it used, by name and offset. A text file made
+from an `export` names the zone its times are in, because it is read later and by others: the person chooses their own time
+or UTC. An export made for a program stays in UTC.
+
 `conversations` exists because `export` takes an identifier, and a person needs to find one. A
 conversation is named by whoever started it or given an identifier by the broker (§5.0), so the list
 is how a person reaches one they did not start.

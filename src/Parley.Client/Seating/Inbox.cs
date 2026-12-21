@@ -109,14 +109,14 @@ public sealed record InFlightStanding(
     public string Detail => State switch
     {
         AgentState.Working when Since is { } since =>
-            $"A turn has been running since {since.ToLocalTime().ToString("HH:mm", CultureInfo.InvariantCulture)}.",
+            $"A turn has been running since {Rendering.LocalTime.ShortMoment(since)}.",
         AgentState.Working => "A turn is running.",
         AgentState.Background =>
             $"Its turn ended while background work it started runs on ({(BackgroundTasks == 1 ? "1 task" : $"{BackgroundTasks.ToString(CultureInfo.InvariantCulture)} tasks")}). "
             + "It carries on when that work finishes.",
         AgentState.Idle => "No turn is running, and it has not replied.",
         AgentState.CannotWork when Problem is { } problem =>
-            $"Claude can't take its turns here: {RunnerHolds.State(problem, TimeZoneInfo.Local)}. It takes this up once Claude works again.",
+            $"Claude can't take its turns here: {RunnerHolds.State(problem, Rendering.PersonClock.Here)}. It takes this up once Claude works again.",
         AgentState.CannotWork when Setup is not null =>
             "It can’t collect this until that is fixed. The banner at the top says what to do. Parley then starts it by itself.",
         AgentState.Running => "Its turns are not reported, so Parley cannot say whether it is working.",

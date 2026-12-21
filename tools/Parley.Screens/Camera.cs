@@ -357,9 +357,10 @@ internal sealed class Camera : IAsyncDisposable
             IsMobile = phone,
             HasTouch = phone,
 
-            // The machine's own time zone and locale, deliberately: the console writes times on the server in the
-            // machine's zone, and a page's script writes others in the browser's, so a browser in another zone would
-            // put two clocks on one screen.
+            // The machine's own unless the shot names another: every time on a page is the browser's (specs/060-local-time).
+            TimezoneId = shot.Zone,
+            Locale = shot.Locale,
+            JavaScriptEnabled = shot.Scripts,
         }).ConfigureAwait(false);
 
         try
@@ -418,6 +419,18 @@ internal sealed class Camera : IAsyncDisposable
         if (response is not { Ok: true })
         {
             throw new InvalidDataException($"{shot.File}: {url.PathAndQuery} answered {response?.Status.ToString(CultureInfo.InvariantCulture) ?? "nothing"}");
+        }
+
+        // With scripts off nothing can be asked of the page, and it draws the system's theme. The list allows only the actions
+        // that ask nothing of it.
+        if (!shot.Scripts)
+        {
+            foreach (var action in shot.Actions ?? [])
+            {
+                await DoAsync(page, action).ConfigureAwait(false);
+            }
+
+            return page;
         }
 
         // The storage keys are the console's own; if it renames one, the theme silently stops applying. Checked here

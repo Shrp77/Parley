@@ -1,4 +1,5 @@
 using System.Globalization;
+using Parley.Client.Rendering;
 using Parley.Core;
 
 namespace Parley.Client.Views;
@@ -39,13 +40,13 @@ public sealed record RunnerHold(
     public override string Quoted => Message;
 
     /// <inheritdoc/>
-    public override string Body(TimeZoneInfo zone) => RunnerHolds.Body(this, zone);
+    public override string Body(PersonClock clock) => RunnerHolds.Body(this, clock);
 
     /// <inheritdoc/>
-    public override string Standing(TimeZoneInfo zone) => Since is { } since ? $"Since {RunnerHolds.At(since, zone)}." : "";
+    public override string Standing(PersonClock clock) => Since is { } since ? $"Since {RunnerHolds.At(since, clock)}." : "";
 
     /// <inheritdoc/>
-    public override (IReadOnlyList<string> Steps, string? Command) Steps(TimeZoneInfo zone) => RunnerHolds.Steps(this, zone);
+    public override (IReadOnlyList<string> Steps, string? Command) Steps(PersonClock clock) => RunnerHolds.Steps(this, clock);
 
     /// <inheritdoc/>
     public override bool PastIt(HeldAgent agent, IReadOnlySet<string> read)
@@ -188,12 +189,12 @@ public static class RunnerHolds
 
     /// <summary>The banner's line: who cannot work, what waits, that nothing is lost, and what to do.</summary>
     /// <param name="hold">The banner.</param>
-    /// <param name="zone">Where the reset time is said.</param>
+    /// <param name="clock">Where the reset time is said.</param>
     /// <returns>The words.</returns>
-    public static string Body(RunnerHold hold, TimeZoneInfo zone)
+    public static string Body(RunnerHold hold, PersonClock clock)
     {
         ArgumentNullException.ThrowIfNull(hold);
-        ArgumentNullException.ThrowIfNull(zone);
+        ArgumentNullException.ThrowIfNull(clock);
 
         var who = Names(hold.Agents.Select(agent => agent.Role).ToList());
         var waiting = hold.Waiting switch
@@ -206,7 +207,7 @@ public static class RunnerHolds
         {
             RunnerProblemKind.SignedOut => " Sign in again on " + hold.Machine + ", and Parley starts the work again.",
             RunnerProblemKind.OutOfCredit => " Add credit to the account Claude uses on " + hold.Machine + ", and Parley starts the work again.",
-            _ when hold.Resets is { } at => $" Work starts again by itself at {At(at, zone)}. Nothing needs doing.",
+            _ when hold.Resets is { } at => $" Work starts again by itself at {At(at, clock)}. Nothing needs doing.",
             _ => " Work starts again by itself once the limit resets. Nothing needs doing.",
         };
 
@@ -238,12 +239,12 @@ public static class RunnerHolds
 
     /// <summary>The steps the dialog gives, in order, each one plain sentence; the command, where there is one, is apart.</summary>
     /// <param name="hold">The banner.</param>
-    /// <param name="zone">Where the reset time is said.</param>
+    /// <param name="clock">Where the reset time is said.</param>
     /// <returns>The steps, and the command to copy for the first, or null.</returns>
-    public static (IReadOnlyList<string> Steps, string? Command) Steps(RunnerHold hold, TimeZoneInfo zone)
+    public static (IReadOnlyList<string> Steps, string? Command) Steps(RunnerHold hold, PersonClock clock)
     {
         ArgumentNullException.ThrowIfNull(hold);
-        ArgumentNullException.ThrowIfNull(zone);
+        ArgumentNullException.ThrowIfNull(clock);
 
         var them = Names(hold.Agents.Select(agent => agent.Role).ToList());
         var collect = hold.Waiting switch
@@ -263,7 +264,7 @@ public static class RunnerHolds
                 ([$"Add credit to the account Claude uses on {hold.Machine}, where you manage that account.", after], null),
             _ =>
                 ([hold.Resets is { } at
-                    ? $"Wait. The limit resets at {At(at, zone)}, and Parley tries again from then by itself."
+                    ? $"Wait. The limit resets at {At(at, clock)}, and Parley tries again from then by itself."
                     : "Wait. Parley tries again by itself every few minutes until the limit has reset.",
                   $"Once Claude answers, it restarts {them}{collect}."],
                  null),
@@ -308,15 +309,15 @@ public static class RunnerHolds
 
     /// <summary>The agent's held-up words: <c>can't sign in to Claude</c>.</summary>
     /// <param name="problem">Why its runner cannot take turns.</param>
-    /// <param name="zone">Where the reset time is said.</param>
+    /// <param name="clock">Where the reset time is said.</param>
     /// <returns>The words, which say the machine nowhere: the agent's name says it.</returns>
-    public static string State(RunnerProblem problem, TimeZoneInfo zone)
+    public static string State(RunnerProblem problem, PersonClock clock)
     {
         ArgumentNullException.ThrowIfNull(problem);
-        ArgumentNullException.ThrowIfNull(zone);
+        ArgumentNullException.ThrowIfNull(clock);
 
         return problem.Resets is { } at && problem.Kind == RunnerProblemKind.UsageLimit
-            ? $"{Reason(problem.Kind)}, resets at {At(at, zone)}"
+            ? $"{Reason(problem.Kind)}, resets at {At(at, clock)}"
             : Reason(problem.Kind);
     }
 
@@ -382,18 +383,15 @@ public static class RunnerHolds
 
     /// <summary>The time a limit resets, in the person's zone: today as <c>14:00</c>, another day with its date.</summary>
     /// <param name="at">When.</param>
-    /// <param name="zone">Where it is said.</param>
+    /// <param name="clock">Where it is said.</param>
     /// <returns>The words.</returns>
-    public static string At(DateTimeOffset at, TimeZoneInfo zone)
+    public static string At(DateTimeOffset at, PersonClock clock)
     {
-        ArgumentNullException.ThrowIfNull(zone);
+        ArgumentNullException.ThrowIfNull(clock);
 
-        var local = TimeZoneInfo.ConvertTime(at, zone);
-        var today = TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, zone).Date;
-
-        return local.Date == today
-            ? local.ToString("HH:mm", CultureInfo.InvariantCulture)
-            : local.ToString("d MMM HH:mm", CultureInfo.InvariantCulture);
+        return clock.DayOf(at) == clock.DayOf(DateTimeOffset.UtcNow)
+            ? LocalTime.ShortClock(at, clock)
+            : LocalTime.DayMonthTime(at, clock);
     }
 
     /// <summary>Names in a sentence: <c>billing</c>, <c>billing and orders</c>, <c>billing, orders and website</c>.</summary>

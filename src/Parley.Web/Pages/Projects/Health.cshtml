@@ -4,7 +4,7 @@
 @{
     ViewData["Refresh"] = "60";
     ViewData["Title"] = $"Health of {Model.Project}";
-    ViewData["AsOf"] = Model.AsOf.ToString("HH:mm:ss");
+    ViewData["AsOf"] = LocalTime.Clock(Model.AsOf);
 }
 
 <h1>Health of @Model.Project</h1>
@@ -171,7 +171,7 @@ else
                         <td>@refusal.Refusals</td>
                         <td>@refusal.Worst characters</td>
                         <td>@refusal.Cap</td>
-                        <td>@refusal.LastUtc.ToString("u")</td>
+                        <td>@LocalTime.DayMonthTime(refusal.LastUtc)</td>
                     </tr>
                 }
                 </tbody>

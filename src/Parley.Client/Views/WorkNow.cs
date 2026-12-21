@@ -1,3 +1,4 @@
+using Parley.Client.Rendering;
 using Parley.Core;
 
 namespace Parley.Client.Views;
@@ -1091,7 +1092,7 @@ public static class WorkNow
         // and after a freeze, which is the person's own choice and says more than the reason does.
         if (running.Select(r => RunnerHolds.HeldBy(r.Agent)).FirstOrDefault(p => p is not null) is { } problem)
         {
-            return new AgentStall(owes, RunnerHolds.State(problem, TimeZoneInfo.Local), Activities.StoppedMark, Alarm: true, partial)
+            return new AgentStall(owes, RunnerHolds.State(problem, PersonClock.Here), Activities.StoppedMark, Alarm: true, partial)
             {
                 Runner = problem,
             };

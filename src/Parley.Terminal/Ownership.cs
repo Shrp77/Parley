@@ -1,4 +1,3 @@
-﻿using System.Globalization;
 using Parley.Client;
 using Parley.Client.Rendering;
 using Parley.Core;
@@ -577,7 +576,7 @@ internal static class Ownership
 
                 Peers read {now} today.
 
-                {Safe.Text(agent.Value)} proposed this, at {When(proposal)} local time. These are
+                {Safe.Text(agent.Value)} proposed this, at {When(proposal)}. These are
                 its words, not this screen's:
 
                 {Safe.Lines(proposal.Statement)}
@@ -648,15 +647,8 @@ internal static class Ownership
     /// <summary>When a proposal was written, in the reader's own zone.</summary>
     /// <param name="proposal">The proposal.</param>
     /// <returns>The time, to the minute.</returns>
-    /// <remarks>
-    /// Local, and the caller says so in words, because every other time on this surface is local and
-    /// an unmarked UTC beside them would mislead.
-    /// The culture is invariant so the spelling does not move with the machine.
-    /// </remarks>
     private static string When(OwnershipProposal proposal) =>
-        proposal.Message.CreatedUtc
-            .ToLocalTime()
-            .ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
+        Parley.Client.Rendering.LocalTime.Minute(proposal.Message.CreatedUtc);
 
     /// <summary>Writes the line where it takes effect, then records that a person accepted it.</summary>
     /// <param name="client">The operator's client for this project.</param>

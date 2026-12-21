@@ -1,3 +1,4 @@
+using Parley.Client.Rendering;
 using Parley.Client.Views;
 using Parley.Core;
 using Xunit;
@@ -28,14 +29,14 @@ public sealed class MissingFolderWordsTests
         Assert.Equal(
             "Parley looks for it in C:/src/billing, and first found it missing at 14:20 on 29 Nov 2025. 3 messages are waiting for billing. "
             + "Nothing is lost. If you moved the folder, one command puts this right.",
-            hold.Body(TimeZoneInfo.Utc));
+            hold.Body(PersonClock.Utc));
         Assert.Equal("Parley found billing’s folder again on devbox. Parley is starting it for its 3 messages.", hold.Done());
     }
 
     [Fact]
     public void The_question_puts_the_likeliest_answer_first_and_offers_to_retire_only_for_a_folder_deleted_on_purpose()
     {
-        var question = Hold(3, "billing").Question(TimeZoneInfo.Utc)!;
+        var question = Hold(3, "billing").Question(PersonClock.Utc)!;
 
         Assert.Equal("3 messages are waiting for billing.", question.Waiting);
         Assert.Equal(["Parley first found the folder missing at 14:20 on 29 Nov 2025. It may have moved before that."], question.FirstMissing);
@@ -55,17 +56,17 @@ public sealed class MissingFolderWordsTests
     public void With_nothing_waiting_it_never_says_that_messages_are()
     {
         var hold = Hold(0, "billing");
-        var question = hold.Question(TimeZoneInfo.Utc)!;
+        var question = hold.Question(PersonClock.Utc)!;
 
         Assert.Equal("Nothing is waiting for billing.", question.Waiting);
-        Assert.DoesNotContain("0 messages", hold.Body(TimeZoneInfo.Utc) + string.Concat(question.Answers.Select(answer => answer.Text + answer.After)), StringComparison.Ordinal);
+        Assert.DoesNotContain("0 messages", hold.Body(PersonClock.Utc) + string.Concat(question.Answers.Select(answer => answer.Text + answer.After)), StringComparison.Ordinal);
     }
 
     [Fact]
     public void With_several_each_is_named_with_its_own_folder()
     {
         var hold = Hold(1, "billing", "orders");
-        var question = hold.Question(TimeZoneInfo.Utc)!;
+        var question = hold.Question(PersonClock.Utc)!;
 
         Assert.Equal("The folders of billing and orders on devbox are not where they were", hold.Title);
         Assert.Equal(
@@ -77,5 +78,5 @@ public sealed class MissingFolderWordsTests
     [Fact]
     public void No_other_reason_asks_a_question() =>
         Assert.All(Enum.GetValues<SetupProblemKind>().Where(kind => kind != SetupProblemKind.FolderMissing), kind =>
-            Assert.Null(SetupHolds.Of(AgentName.Create("billing@devbox"), SetupProblem.Create(kind, "C:/src/billing"), 1).Question(TimeZoneInfo.Utc)));
+            Assert.Null(SetupHolds.Of(AgentName.Create("billing@devbox"), SetupProblem.Create(kind, "C:/src/billing"), 1).Question(PersonClock.Utc)));
 }

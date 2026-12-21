@@ -71,6 +71,7 @@
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <partial name="_BrowserClock" />
     @* The theme and density the person chose on the Settings page, set before the stylesheet is read so a page never
        flashes in the other theme. Kept in this browser; with no script, or nothing chosen, the system's theme is used. *@
     <script>
@@ -463,6 +464,11 @@
             @if (ViewData["AsOf"] is string asOf && ViewData["Grid"] is not true && ViewData["AsOfInTitle"] is not true)
             {
                 <span class="as-of" role="status">As of @asOf.</span>
+            }
+            @if (!Parley.Web.BrowserClock.Known(Context))
+            {
+                @* Only for a browser that did not say its own time: scripts or cookies are off, or what it said could not be read. *@
+                <span class="as-of">@Parley.Client.Rendering.PersonClock.Here.Note()</span>
             }
         </span>
         <nav aria-label="Console">

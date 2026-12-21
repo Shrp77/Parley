@@ -1,4 +1,5 @@
 using System.Globalization;
+using Parley.Client.Rendering;
 using Parley.Core;
 
 namespace Parley.Client.Files;
@@ -150,14 +151,14 @@ public static class Placements
 
     /// <summary>One placement as a line of a transcript.</summary>
     /// <param name="file">The file.</param>
-    /// <param name="zone">The reader's zone, or <see langword="null"/> for this machine's.</param>
+    /// <param name="clock">The reader's zone, or <see langword="null"/> for this machine's.</param>
     /// <returns>Who placed what, its kind and size, and when. Not yet made safe to draw.</returns>
-    public static string Line(SharedFile file, TimeZoneInfo? zone = null)
+    public static string Line(SharedFile file, PersonClock? clock = null)
     {
         ArgumentNullException.ThrowIfNull(file);
 
         return string.Create(
             CultureInfo.InvariantCulture,
-            $"{Placer(file)} placed {file.Name.Value} ({Kind(file)}, {Size(file.SizeBytes)}) at {Rendering.LocalTime.Clock(file.PlacedUtc, zone)}");
+            $"{Placer(file)} placed {file.Name.Value} ({Kind(file)}, {Size(file.SizeBytes)}) at {Rendering.LocalTime.Moment(file.PlacedUtc, clock)}");
     }
 }

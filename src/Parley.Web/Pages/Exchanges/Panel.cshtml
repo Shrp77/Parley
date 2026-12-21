@@ -37,7 +37,7 @@
                         <strong>@Parley.Client.Rendering.Speaker.From(message)</strong>
                         <span class="arrow">to</span>
                         <strong>@Parley.Client.Rendering.Speaker.To(message)</strong>
-                        <span class="stamp">@message.Type, @Parley.Client.Rendering.LocalTime.Clock(message.CreatedUtc)</span>
+                        <span class="stamp">@message.Type, @Parley.Client.Rendering.LocalTime.Moment(message.CreatedUtc)</span>
                     </p>
                     <partial name="_MessageBody" model="@Parley.Client.Rendering.Payload.Read(message.PayloadJson)" />
                 </li>
