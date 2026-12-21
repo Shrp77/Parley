@@ -1,0 +1,109 @@
+@* The Copy button on every code block (specs/069-copy-code), which MarkdownText draws. Listened for on the document, so a
+   block that arrives later (a followed conversation, a file opened in the viewer, an exchange opened in place) works too. *@
+<script>
+    (function () {
+        var tick = "@TodoIcons.Check";
+        var waiting = new WeakMap();
+
+        // Said to a screen reader from inside the open dialog where there is one: everything outside it is silent.
+        function announce(button, words) {
+            var host = button.closest("dialog") || document.body;
+            var line = host.querySelector(":scope > [data-copy-said]");
+            if (!line) {
+                line = document.createElement("div");
+                line.className = "visually-hidden";
+                line.setAttribute("role", "status");
+                line.setAttribute("data-copy-said", "");
+                host.appendChild(line);
+            }
+            line.textContent = "";
+            setTimeout(function () { line.textContent = words; }, 50);
+        }
+
+        function byHandLine(block) {
+            var next = block.nextElementSibling;
+            return next && next.hasAttribute("data-code-by-hand") ? next : null;
+        }
+
+        function copied(button) {
+            var path = button.querySelector("path");
+            var before = waiting.get(button);
+            if (before) { clearTimeout(before.timer); }
+            var icon = before ? before.icon : path.getAttribute("d");
+            path.setAttribute("d", tick);
+            button.classList.add("is-copied");
+            var line = byHandLine(button.closest("pre"));
+            if (line) { line.remove(); }
+            announce(button, "Copied");
+            waiting.set(button, {
+                icon: icon,
+                timer: setTimeout(function () {
+                    path.setAttribute("d", icon);
+                    button.classList.remove("is-copied");
+                    waiting.delete(button);
+                }, 2000)
+            });
+        }
+
+        // The clipboard is offered only to a secure page, and a console opened by its address on a tablet is plain http. There
+        // the code is selected where it stands and copied as a selection is, as plain text; where even that is refused it is
+        // left selected, and a line says how to copy it.
+        function select(button, code, text) {
+            var chosen = window.getSelection();
+            var range = document.createRange();
+            range.selectNodeContents(code);
+            chosen.removeAllRanges();
+            chosen.addRange(range);
+
+            var put = false;
+            function plain(e) {
+                if (!e.clipboardData) { return; }
+                e.clipboardData.setData("text/plain", text);
+                e.preventDefault();
+                e.stopImmediatePropagation();
+                put = true;
+            }
+
+            var ran = false;
+            document.addEventListener("copy", plain, true);
+            try { ran = document.execCommand("copy"); } catch (x) { ran = false; }
+            document.removeEventListener("copy", plain, true);
+
+            if (ran && put) {
+                chosen.removeAllRanges();
+                copied(button);
+                return;
+            }
+
+            var block = button.closest("pre");
+            var line = byHandLine(block);
+            if (!line) {
+                line = document.createElement("p");
+                line.className = "code-by-hand";
+                line.setAttribute("data-code-by-hand", "");
+                line.innerHTML = '<svg class="svgi" viewBox="0 -960 960 960" aria-hidden="true" focusable="false"><path fill="currentColor" d="@FileIcons.Info"/></svg><span></span>';
+                block.after(line);
+            }
+            var says = window.matchMedia("(pointer: coarse)").matches
+                ? "The code is selected. Press and hold it, then choose Copy."
+                : "The code is selected. Press " + (/Mac/.test(navigator.platform) ? "Cmd" : "Ctrl") + "+C to copy it.";
+            line.lastElementChild.textContent = says;
+            announce(button, says);
+        }
+
+        document.addEventListener("click", function (e) {
+            var button = e.target instanceof Element ? e.target.closest("button.code-copy") : null;
+            var code = button && button.parentNode.querySelector("code");
+            if (!code) { return; }
+
+            // The code's own text, without the line break that ends its last line: pasted into a terminal, that would run it.
+            var text = code.textContent.replace(/\n$/, "");
+
+            if (navigator.clipboard && window.isSecureContext) {
+                navigator.clipboard.writeText(text).then(function () { copied(button); }, function () { select(button, code, text); });
+            } else {
+                select(button, code, text);
+            }
+        });
+    })();
+</script>

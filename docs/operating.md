@@ -316,6 +316,10 @@ conversation's images as a grid and its other files as a list, newest first.
 
 In the box, each agent on the To line is a chip. Its **x** takes that agent off the To line.
 
+Every block of code or commands has a **Copy** icon in its corner. Tap it, and a tick shows that the code is on your
+clipboard, ready to paste. If your browser doesn't allow that, the code is selected for you, and a line under it says how
+to copy it.
+
 When an agent writes `exchange #351`, or `exchanges #349 and #351`, each number is a button that
 opens that exchange under the line it is on.
 
