@@ -7,7 +7,7 @@ namespace Parley.Client.Rendering;
 /// <para>
 /// <b>The one place.</b> A person reads a conversation in Parley without converting anything, whichever machine runs it
 /// (specs/060-local-time), and a page or a screen that formats a time itself is where that stops being true.
-/// <c>TimesAreWrittenInOnePlaceTests</c> holds it.
+/// <c>TimesAreWrittenInOnePlaceTests</c> looks for one.
 /// </para>
 /// <para>
 /// <b>The stored value never changes.</b> Everything in the store, sent to an agent or logged is UTC; this is a rendering

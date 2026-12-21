@@ -467,7 +467,7 @@
             }
             @if (!Parley.Web.BrowserClock.Known(Context))
             {
-                @* Only for a browser that could not say its own time: scripts or cookies are off. *@
+                @* Only for a browser that did not say its own time: scripts or cookies are off, or what it said could not be read. *@
                 <span class="as-of">@Parley.Client.Rendering.PersonClock.Here.Note()</span>
             }
         </span>

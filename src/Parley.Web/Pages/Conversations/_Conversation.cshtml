@@ -40,9 +40,15 @@ else if (Model.Messages.Count == 0)
     @* A conversation a file started has no message yet (SPEC.md §9.5), and the file is still what is in it. *@
     @if (Model.Files.Count > 0)
     {
+        var started = default(DateOnly?);
         <ol class="transcript">
             @foreach (var file in Model.Files)
             {
+                if (started != PersonClock.Here.DayOf(file.PlacedUtc))
+                {
+                    started = PersonClock.Here.DayOf(file.PlacedUtc);
+                    <li class="day">@LocalTime.Day(file.PlacedUtc)</li>
+                }
                 <li class="placed" id="@Parley.Web.Pages.Conversations.MediaModel.Anchor(file)" data-agent="@Parley.Client.Files.Placements.Placer(file)" data-to="">
                     <partial name="_Placed" model="new Parley.Web.Pages.Conversations.PlacedItem(file, Model.Project, Model.Id!, Tile: Model.Tiles.For(file))" />
                 </li>
