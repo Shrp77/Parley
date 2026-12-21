@@ -1234,8 +1234,8 @@ internal sealed class FileWork(BrokerRuntime runtime)
                 : refused.Assignable.Count > 0
                     ? named is null
                         ? "You hold requests in more than one conversation, so name the one this file belongs to: one of those listed."
-                        : "You have no open exchange in that conversation, so the file was not placed there. Name one of those "
-                            + "listed, where you have one."
+                        : "While you hold requests, a file goes only where you have an open exchange with another participant, "
+                            + "and you have none in that conversation. Name one of those listed."
                     : "That conversation is not one you are part of, and not one you can start: it exists without you, "
                         + "or its name is taken. Leave conversation_id out to place the file in a new conversation."
         };

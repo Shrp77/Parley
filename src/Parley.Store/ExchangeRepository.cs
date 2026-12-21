@@ -335,7 +335,7 @@ public sealed class ExchangeRepository(SqliteConnection connection)
     /// </para>
     /// <para>
     /// A name reserved for a roadmap item is never assignable to an agent while no conversation holds it (§5.0, §5.7):
-    /// the person opens an item's conversation. Placing a file comes through here too and writes no message, so the
+    /// the person opens an item's conversation. Placing a file comes through here too (<see cref="AssignPlacementAsync"/>) and writes no message, so the
     /// storage rule that refuses an agent's message there until the person has opened an exchange would never see it.
     /// </para>
     /// </remarks>
@@ -417,13 +417,14 @@ public sealed class ExchangeRepository(SqliteConnection connection)
     /// <param name="senderIsPerson">Whether the placer is a person taking part from a seat, as for a Request.</param>
     /// <param name="transaction">The transaction to read within.</param>
     /// <param name="cancellationToken">Cancels the read.</param>
-    /// <returns>The conversation, or the refusal with every conversation the agent may name.</returns>
+    /// <returns>The conversation, or the refusal; to an agent holding requests, with every conversation it may name.</returns>
     /// <remarks>
     /// A Request's rule (<see cref="AssignConversationAsync"/>), and one thing more: any conversation the agent has an open
     /// exchange in, whichever side asked, when it names it. An agent whose own question had been answered back could send
     /// words there and not the picture they were about, because a request held elsewhere was all that counted. A Request
     /// keeps the narrower rule because it starts work, which an agent must not scatter; a file starts none. The
-    /// facilitator's question does not count here either (principle 2.11).
+    /// facilitator's question does not count here either (principle 2.11). An agent holding no request needs nothing more:
+    /// it may already name any conversation it is in, or start one, so its refusal is a Request's as it stands.
     /// </remarks>
     public async Task<ConversationAssignment> AssignPlacementAsync(
         AgentName placer,
@@ -435,7 +436,7 @@ public sealed class ExchangeRepository(SqliteConnection connection)
         var assignment = await AssignConversationAsync(placer, named, senderIsPerson, transaction, cancellationToken)
             .ConfigureAwait(false);
 
-        if (assignment.Refusal is not { Rejection: RequestRejection.ConversationNotAssignable })
+        if (assignment.Refusal is not { Rejection: RequestRejection.ConversationNotAssignable, Assignable.Count: > 0 })
         {
             return assignment;
         }

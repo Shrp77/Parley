@@ -155,8 +155,26 @@ public sealed class FilesOverTheWireTests
         {
             Assert.Equal(Wire.FileRejection.ConversationNotAssignable, reply.Rejection);
             Assert.Equal(["copy-button", "local-time"], reply.AssignableConversations);
-            Assert.StartsWith("You have no open exchange in that conversation", reply.Detail, StringComparison.Ordinal);
+            Assert.Contains("you have none in that conversation", reply.Detail, StringComparison.Ordinal);
         });
+    }
+
+    /// <summary>Holding nothing, an agent may still start a conversation, so its refusal says so rather than sending the file to an unrelated one.</summary>
+    [Fact]
+    public async Task An_agent_holding_no_request_is_not_sent_to_the_conversation_of_its_open_question()
+    {
+        await using var broker = await LoopbackBroker.StartAsync(Ct);
+        await using var orders = await AttachedClient.AttachAsync(broker, Orders, cancellationToken: Ct);
+        await using var billing = await AttachedClient.AttachAsync(broker, Billing, cancellationToken: Ct);
+
+        await PlaceAsync(orders, "theirs.md", Text("x"), conversation: "not-mine");
+        await RequestAsync(billing, Orders, "copy-button", "may I build this?");
+
+        var refused = await PlaceAsync(billing, "notes.md", Text("y"), conversation: "not-mine");
+
+        Assert.Equal(Wire.FileRejection.ConversationNotAssignable, refused.Rejection);
+        Assert.Empty(refused.AssignableConversations);
+        Assert.Contains("Leave conversation_id out", refused.Detail, StringComparison.Ordinal);
     }
 
     [Theory]
