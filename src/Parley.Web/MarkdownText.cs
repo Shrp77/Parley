@@ -260,6 +260,7 @@ public static class MarkdownText
             var renderer = new HtmlRenderer(written);
 
             Pipeline.Setup(renderer);
+            renderer.ObjectRenderers.ReplaceOrAdd<CodeBlockRenderer>(new CopiedCodeRenderer());
             renderer.Render(document);
             written.Flush();
 
@@ -351,6 +352,37 @@ public static class MarkdownText
             {
                 throw new DrawnTooMuch();
             }
+        }
+    }
+
+    /// <summary>Draws a code block with the console's Copy button in its corner.</summary>
+    /// <remarks>
+    /// The button is this console's own markup, the same for every block, and holds none of the message's text; a press
+    /// copies what the block's <c>code</c> shows (<c>_CopyCode.cshtml</c>). It comes before the code because it floats, and
+    /// it has no text of its own, so a search of the page, or a copy of the whole file, does not find any. A blank block has
+    /// none: copying it would only empty the clipboard.
+    /// </remarks>
+    private sealed class CopiedCodeRenderer : HtmlObjectRenderer<CodeBlock>
+    {
+        private const string Button =
+            "<button type=\"button\" class=\"code-copy\" title=\"Copy\" aria-label=\"Copy\">" +
+            "<svg class=\"svgi\" viewBox=\"0 -960 960 960\" aria-hidden=\"true\" focusable=\"false\">" +
+            "<path fill=\"currentColor\" d=\"" + FileIcons.Copy + "\"/></svg></button>";
+
+        /// <inheritdoc />
+        protected override void Write(HtmlRenderer renderer, CodeBlock obj)
+        {
+            renderer.EnsureLine();
+            renderer.Write("<pre class=\"code-block\">");
+
+            if (!string.IsNullOrWhiteSpace(obj.Lines.ToString()))
+            {
+                renderer.Write(Button);
+            }
+
+            renderer.Write("<code").WriteAttributes(obj).Write('>');
+            renderer.WriteLeafRawLines(obj, writeEndOfLines: true, escape: true);
+            renderer.WriteLine("</code></pre>");
         }
     }
 

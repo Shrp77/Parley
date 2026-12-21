@@ -28,11 +28,43 @@ public sealed class MarkdownTextTests
     [InlineData("- one\n- two", "<li>one</li>")]
     [InlineData("1. one\n2. two", "<ol>")]
     [InlineData("> quoted", "<blockquote>")]
-    [InlineData("```\nblock\n```", "<pre><code>block")]
+    [InlineData("```\nblock\n```", "<code>block\n</code></pre>")]
     [InlineData("| a | b |\n|---|---|\n| 1 | 2 |", "<td>1</td>")]
     [InlineData("first\nsecond", "<br")]
     public void Formatting_is_drawn(string text, string expected) =>
         Assert.Contains(expected, Html(text), StringComparison.Ordinal);
+
+    /// <summary>Feature 069: a code block, fenced or indented, has one Copy button before its code, and the code is only its text.</summary>
+    [Theory]
+    [InlineData("```sh\ndotnet build\n```", "<code class=\"language-sh\">dotnet build\n</code></pre>")]
+    [InlineData("    dotnet build", "<code>dotnet build\n</code></pre>")]
+    [InlineData("```\n</code><button class=\"code-copy\">x</button>\n```", "<code>&lt;/code&gt;&lt;button class=&quot;code-copy&quot;&gt;x&lt;/button&gt;\n</code></pre>")]
+    public void A_code_block_has_a_copy_button_and_its_text_is_unchanged(string text, string code)
+    {
+        var html = Html(text);
+
+        Assert.StartsWith("<pre class=\"code-block\"><button type=\"button\" class=\"code-copy\" title=\"Copy\" aria-label=\"Copy\"><svg", html, StringComparison.Ordinal);
+        Assert.Contains("</svg></button>" + code, html, StringComparison.Ordinal);
+        Assert.Equal(2, html.Split("<button").Length);
+    }
+
+    [Theory]
+    [InlineData("Set `Currency` first.")]
+    [InlineData("```\n\n```")]
+    [InlineData("```\n```")]
+    public void Code_in_a_sentence_and_a_blank_block_have_no_copy_button(string text) =>
+        Assert.DoesNotContain("code-copy", Html(text), StringComparison.Ordinal);
+
+    [Fact]
+    public void A_placed_files_code_block_has_the_same_button()
+    {
+        using var written = new StringWriter();
+
+        MarkdownText.RenderFile("```\ndotnet build\n```", Every).WriteTo(written, HtmlEncoder.Default);
+
+        Assert.Equal(Html("```\ndotnet build\n```"), written.ToString());
+        Assert.Contains("code-copy", written.ToString(), StringComparison.Ordinal);
+    }
 
     [Theory]
     [InlineData("<script>alert(1)</script>", "<script")]
