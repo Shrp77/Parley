@@ -78,8 +78,9 @@ service Agents {
   // bytes, and the broker's reply comes once the client has ended its stream. The broker never ends the call while the
   // client may still be sending: a refusal that comes while the bytes arrive reads and discards the rest first, since
   // bytes sent on a call already ended are a fault in the connection they share with every other call. The
-  // conversation is assigned as a Request's is (section 5.0), and placing makes the placer a participant. A placed
-  // file is never changed: a name already holding other content is refused, and a new version takes a new name.
+  // conversation is assigned as a Request's is, or is one the placer names and has an open exchange in (section 5.0),
+  // and placing makes the placer a participant. A placed file is never changed: a name already holding other content is
+  // refused, and a new version takes a new name.
   rpc PlaceFile(stream PlaceFileFrame) returns (stream PlaceFileAnswer);
 
   // Streams one whole file: a header and then bytes, or a refusal instead of the header. A refusal can also follow the
@@ -487,7 +488,7 @@ message PlaceFileReply {
   int64 size_bytes = 5;
   string sha256 = 6;                  // the broker's, never the placer's
   string placed_by = 8;               // on NAME_PLACED_BY_ANOTHER; empty there means the person
-  repeated string assignable_conversations = 9;   // on CONVERSATION_NOT_ASSIGNABLE, as a Request's refusal carries
+  repeated string assignable_conversations = 9;   // on CONVERSATION_NOT_ASSIGNABLE, to a placer holding requests: every one it may name
   int32 characters_left = 10;         // on DOES_NOT_FIT: the longest name the conversation's folder allows
   string detail = 11;                 // on a refusal, the rule in words
   string requested_name = 12;         // the name asked for, when characters outside the set renamed it (section 9.5)

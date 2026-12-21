@@ -111,6 +111,72 @@ public sealed class FilesOverTheWireTests
         Assert.Equal(Wire.PlaceOutcome.Placed, named.Outcome);
     }
 
+    /// <summary>
+    /// The person's report (exchange #327): an agent holding a request in one conversation had its question in another
+    /// answered back, and could send words there but not the picture they were about.
+    /// </summary>
+    [Fact]
+    public async Task An_agent_may_place_where_it_has_an_open_question_while_it_holds_a_request_elsewhere()
+    {
+        await using var broker = await LoopbackBroker.StartAsync(Ct);
+        await using var orders = await AttachedClient.AttachAsync(broker, Orders, cancellationToken: Ct);
+        await using var billing = await AttachedClient.AttachAsync(broker, Billing, cancellationToken: Ct);
+        await using var inventory = await AttachedClient.AttachAsync(broker, "inventory@alpha", cancellationToken: Ct);
+
+        await RequestAsync(billing, Orders, "copy-button", "may I build this?");
+        await RequestAsync(inventory, Billing, "local-time", "show times locally");
+
+        var beside = await PlaceAsync(billing, "picture.md", Text("x"), conversation: "copy-button");
+        var unnamed = await PlaceAsync(billing, "notes.md", Text("y"));
+
+        Assert.Equal(Wire.PlaceOutcome.Placed, beside.Outcome);
+        Assert.Equal("copy-button", beside.ConversationId);
+        Assert.Equal("local-time", unnamed.ConversationId);
+    }
+
+    /// <summary>Only an open exchange opens the way: a conversation the agent has none in is refused, and the reply says where it may place.</summary>
+    [Fact]
+    public async Task An_agent_holding_a_request_may_not_place_where_it_has_no_open_exchange()
+    {
+        await using var broker = await LoopbackBroker.StartAsync(Ct);
+        await using var orders = await AttachedClient.AttachAsync(broker, Orders, cancellationToken: Ct);
+        await using var billing = await AttachedClient.AttachAsync(broker, Billing, cancellationToken: Ct);
+        await using var inventory = await AttachedClient.AttachAsync(broker, "inventory@alpha", cancellationToken: Ct);
+
+        var started = await PlaceAsync(billing, "first.md", Text("x"), conversation: "no-exchange-here");
+        await RequestAsync(billing, Orders, "copy-button", "may I build this?");
+        await RequestAsync(inventory, Billing, "local-time", "show times locally");
+
+        var refused = await PlaceAsync(billing, "second.md", Text("y"), conversation: "no-exchange-here");
+        var invented = await PlaceAsync(billing, "second.md", Text("y"), conversation: "never-started");
+
+        Assert.Equal(Wire.PlaceOutcome.Placed, started.Outcome);
+        Assert.All(new[] { refused, invented }, reply =>
+        {
+            Assert.Equal(Wire.FileRejection.ConversationNotAssignable, reply.Rejection);
+            Assert.Equal(["copy-button", "local-time"], reply.AssignableConversations);
+            Assert.Contains("you have none in that conversation", reply.Detail, StringComparison.Ordinal);
+        });
+    }
+
+    /// <summary>Holding nothing, an agent may still start a conversation, so its refusal says so rather than sending the file to an unrelated one.</summary>
+    [Fact]
+    public async Task An_agent_holding_no_request_is_not_sent_to_the_conversation_of_its_open_question()
+    {
+        await using var broker = await LoopbackBroker.StartAsync(Ct);
+        await using var orders = await AttachedClient.AttachAsync(broker, Orders, cancellationToken: Ct);
+        await using var billing = await AttachedClient.AttachAsync(broker, Billing, cancellationToken: Ct);
+
+        await PlaceAsync(orders, "theirs.md", Text("x"), conversation: "not-mine");
+        await RequestAsync(billing, Orders, "copy-button", "may I build this?");
+
+        var refused = await PlaceAsync(billing, "notes.md", Text("y"), conversation: "not-mine");
+
+        Assert.Equal(Wire.FileRejection.ConversationNotAssignable, refused.Rejection);
+        Assert.Empty(refused.AssignableConversations);
+        Assert.Contains("Leave conversation_id out", refused.Detail, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData("PriceSnapshot.cs", Wire.FileRejection.ExtensionNotAllowed)]
     [InlineData("../escape.txt", Wire.FileRejection.BadName)]

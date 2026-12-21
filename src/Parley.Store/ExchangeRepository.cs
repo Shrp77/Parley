@@ -335,7 +335,7 @@ public sealed class ExchangeRepository(SqliteConnection connection)
     /// </para>
     /// <para>
     /// A name reserved for a roadmap item is never assignable to an agent while no conversation holds it (§5.0, §5.7):
-    /// the person opens an item's conversation. Placing a file comes through here too and writes no message, so the
+    /// the person opens an item's conversation. Placing a file comes through here too (<see cref="AssignPlacementAsync"/>) and writes no message, so the
     /// storage rule that refuses an agent's message there until the person has opened an exchange would never see it.
     /// </para>
     /// </remarks>
@@ -409,6 +409,54 @@ public sealed class ExchangeRepository(SqliteConnection connection)
         }
 
         return new ConversationAssignment(null, false, OpenOutcome.NotAssignable(held));
+    }
+
+    /// <summary>Decides which conversation an agent's placed file goes into (§5.0).</summary>
+    /// <param name="placer">The agent placing the file.</param>
+    /// <param name="named">The conversation the agent named, or <see langword="null"/>.</param>
+    /// <param name="senderIsPerson">Whether the placer is a person taking part from a seat, as for a Request.</param>
+    /// <param name="transaction">The transaction to read within.</param>
+    /// <param name="cancellationToken">Cancels the read.</param>
+    /// <returns>The conversation, or the refusal; to an agent holding requests, with every conversation it may name.</returns>
+    /// <remarks>
+    /// A Request's rule (<see cref="AssignConversationAsync"/>), and one thing more: any conversation the agent has an open
+    /// exchange in, whichever side asked, when it names it. An agent whose own question had been answered back could send
+    /// words there and not the picture they were about, because a request held elsewhere was all that counted. A Request
+    /// keeps the narrower rule because it starts work, which an agent must not scatter; a file starts none. The
+    /// facilitator's question does not count here either (principle 2.11). An agent holding no request needs nothing more:
+    /// it may already name any conversation it is in, or start one, so its refusal is a Request's as it stands.
+    /// </remarks>
+    public async Task<ConversationAssignment> AssignPlacementAsync(
+        AgentName placer,
+        string? named,
+        bool senderIsPerson,
+        SqliteTransaction? transaction = null,
+        CancellationToken cancellationToken = default)
+    {
+        var assignment = await AssignConversationAsync(placer, named, senderIsPerson, transaction, cancellationToken)
+            .ConfigureAwait(false);
+
+        if (assignment.Refusal is not { Rejection: RequestRejection.ConversationNotAssignable, Assignable.Count: > 0 })
+        {
+            return assignment;
+        }
+
+        var open = (await _connection.QueryAsync<string>(
+            new CommandDefinition(
+                """
+                SELECT DISTINCT conversation_id
+                  FROM exchanges
+                 WHERE state = 'OPEN' AND (requester = @Placer OR receiver = @Placer)
+                   AND requester NOT IN (SELECT name FROM agents WHERE adapter = @Facilitator)
+                 ORDER BY conversation_id;
+                """,
+                new { Placer = placer.Value, Facilitator = Facilitation.Adapter },
+                transaction,
+                cancellationToken: cancellationToken)).ConfigureAwait(false)).AsList();
+
+        return named is not null && open.Contains(named, StringComparer.Ordinal)
+            ? new ConversationAssignment(named, Starts: false, Refusal: null)
+            : new ConversationAssignment(null, false, OpenOutcome.NotAssignable(open));
     }
 
     /// <summary>An identifier for a conversation its starter did not name (§5.0).</summary>
