@@ -174,9 +174,10 @@
                 if (sessionStorage.getItem(name)) {
                     sessionStorage.removeItem(name);
                     addEventListener("load", function () {
+                        // First, because a badly encoded link stops what follows.
+                        setTimeout(function () { history.scrollRestoration = "auto"; }, 0);
                         var target = location.hash.length > 1 ? document.getElementById(decodeURIComponent(location.hash.slice(1))) : null;
                         if (target) { target.scrollIntoView(); }
-                        setTimeout(function () { history.scrollRestoration = "auto"; }, 0);
                     });
                 }
             } catch (e) { }
