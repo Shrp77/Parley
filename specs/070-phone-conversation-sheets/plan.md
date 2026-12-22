@@ -62,10 +62,11 @@ on a tablet and a desktop gains the same numbers. That is the one change outside
   freshly loaded conversation, the top, smoothly). So `history.scrollRestoration` is set to `manual` just before the
   push, which the sheet's entry inherits, and closing never moves the page by itself. After the traversal, in a
   `setTimeout` (a replace made inside `popstate` is overridden by the rest of the traversal), `settleSheet()` sets
-  restoration back to `auto` and, if a jump was kept, goes straight to that message with smooth scrolling off and puts it
-  back on the address, so it is `:target` again; a jump still sliding when the sheet closed would otherwise stop partway.
-  A traversal can clear `:target` a moment after its last event, so 700 ms later it is checked once more and restored in
-  place.
+  restoration back to `auto` and, if a jump was kept, puts it back on the address and scrolls to the message with an
+  instant scroll (`behavior: "instant"`), so it is `:target` again; the address's own scroll would be smooth, and a jump
+  still sliding when the sheet closed would carry on past the message. A traversal was seen to clear `:target` about half a
+  second after its last event, so 700 ms later (`targetRecheckMs`) it is checked once more and restored without moving
+  the page from where it then is.
 - A reload keeps `history.state` but opens no sheet, so a mark found on load is cleared; otherwise the next sheet's Back
   would land on it and be taken for a jump inside a sheet.
 - Swipe down: pointer events on the handle and the sheet's head; a drag down of more than 25% of the sheet's height, or a
@@ -73,8 +74,8 @@ on a tablet and a desktop gains the same numbers. That is the one change outside
 - Tapping a waiting line: `putAway(href)`, which replaces the sheet's entry with the jump and takes the sheet's mark off
   it, so one entry is left and Back never reopens the sheet. The entry before it keeps `manual` restoration, so Back to
   it leaves the scroll alone (it cannot be reached to reset). A line for the message already in the address gives the
-  entry back instead and lands on it, since replacing the entry with the same address would leave a Back that goes
-  nowhere.
+  entry back instead and lands on it: replacing the entry with that same address changes nothing and, when no jump was
+  made inside the sheet, would leave a Back that goes nowhere.
 
 ### The draft (FR-007)
 

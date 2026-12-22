@@ -2312,25 +2312,37 @@ else
             // back on the address, which the move took back to the one before the sheet, and goes straight to that message:
             // a jump still sliding when the sheet closed was stopped where it was. The message is the target again, and the
             // browser has its restoration back. A traversal can still clear the target a moment after its last event, so it
-            // is looked at once more.
+            // is looked at once more (targetRecheckMs).
             function holdScroll() { try { window.history.scrollRestoration = "manual"; } catch (e) { } }
 
             function restoreScroll() { try { window.history.scrollRestoration = "auto"; } catch (e) { } }
 
-            function landOn(to) {
+            // To the message `to`, made the target: at its place, or, given `y`, kept at that scroll position. The address's
+            // own scroll is smooth, as the page's style is, so an instant scroll follows it; that also stops a jump made
+            // inside the sheet that was still sliding when it closed, which would otherwise carry on past the message.
+            function landOn(to, y) {
                 var at = document.getElementById(to.slice(1));
-                var root = document.documentElement;
 
                 if (!at || entry) { return; }
 
-                root.style.scrollBehavior = "auto";
-                if (location.hash !== to || !at.matches(":target")) {
-                    location.replace(to);
-                } else {
-                    at.scrollIntoView();
+                if (location.hash !== to || !at.matches(":target")) { location.replace(to); }
+
+                try {
+                    if (typeof y === "number") {
+                        window.scrollTo({ top: y, behavior: "instant" });
+                    } else {
+                        at.scrollIntoView({ behavior: "instant", block: "start" });
+                    }
+                } catch (e) {
+                    // A browser that does not know "instant" refuses the options; the plain call is the best it has.
+                    if (typeof y === "number") { window.scrollTo(0, y); } else { at.scrollIntoView(); }
                 }
-                root.style.scrollBehavior = "";
             }
+
+            // The second look is about half a second after the move's events have all fired, which is when a traversal was
+            // seen (Edge, 2026-12) to clear the target. It keeps the page where it is then, so a person who has scrolled
+            // since is not moved.
+            var targetRecheckMs = 700;
 
             function settleSheet() {
                 var to = landed;
@@ -2344,13 +2356,8 @@ else
                     window.setTimeout(function () {
                         var at = document.getElementById(to.slice(1));
 
-                        if (location.hash === to && at && !at.matches(":target")) {
-                            var y = window.scrollY;
-
-                            landOn(to);
-                            window.scrollTo(0, y);
-                        }
-                    }, 700);
+                        if (location.hash === to && at && !at.matches(":target")) { landOn(to, window.scrollY); }
+                    }, targetRecheckMs);
                 }, 0);
             }
 
@@ -2392,8 +2399,8 @@ else
 
                     // The sheet's own entry is given back, or becomes the jump, so Back afterwards never reopens the sheet.
                     // Given back, the popstate listener settles the page where the sheet left it. A jump to the message
-                    // already in the address is given back too, landing on it, since replacing the entry with the same
-                    // address would leave a Back that goes nowhere.
+                    // already in the address is given back too, landing on it: replacing the entry with that same address
+                    // changes nothing and, when no jump was made inside the sheet, leaves a Back that goes nowhere.
                     if (window.history.state && window.history.state.parleySheet) {
                         if (typeof jump === "string" && jump !== location.hash) {
                             landed = null;
