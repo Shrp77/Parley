@@ -126,7 +126,7 @@
           "pause": 600
         },
         {
-          "click": ".msg-info > summary >> nth=-3"
+          "click": ".msg-info > summary >> nth=-5"
         },
         {
           "pause": 400

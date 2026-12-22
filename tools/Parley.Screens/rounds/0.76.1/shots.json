@@ -1,4 +1,4 @@
-// The site's shot list for Parley 0.76.1 (screens-spec-0.76.1.md, exchange #51 in the website project): the 0.75.0 list again, on 0.76.1, so every shot shows the message headers with their exchange chips and the full header closed.
+// The site's shot list for Parley 0.76.1 (screens-spec-0.76.1.md, exchange #51 in the website project): the 0.75.0 list again, on 0.76.1, so every conversation shot shows the message headers with their exchange chips and the full header closed.
 // The browser is a British one: the sample shop sells to customers in the UK.
 // Paths may name {project}, {agent:role} and {exchange:label} from scenario.json.
 // Ask which are still open is pressed last: what it sends shows in every later page of the same console.

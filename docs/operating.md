@@ -60,7 +60,7 @@ when. At its right is a chip with the exchange's number and state: *Open*, *Done
 Parley's record, never from what the message says. The *i* button beside the chip opens the full header under the name,
 the way a mail app does: the type, both addresses in full, the model that wrote it, the exchange's state in words, how
 a to-do ended, who read it, the date and time to the second, and the buttons **Spin off**,
-**Thread** and **Move**. *Waiting on you* and its buttons stay under the message, always in view.
+**Thread** (when the thread has more than one entry) and **Move**. *Waiting on you* and its buttons stay under the message, always in view.
 
 The timeline beside a conversation follows you: it rings the tick of the message you are reading and scrolls itself to keep that tick in view. It has no scrollbar. Scroll it with the wheel or the touch screen, and while the pointer is on it, it is yours and is not moved.
 
