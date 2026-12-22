@@ -2284,9 +2284,9 @@ else
 
                 try {
                     if (entry) {
-                        window.history.replaceState({ parleySheet: name }, "");
+                        mark(name);
                     } else {
-                        // Before the push, so the entry the sheet will be closed back onto is manual too (see settleSheet()).
+                        // Before the push, so the entry the sheet will be closed back onto is manual too (see holdScroll()).
                         holdScroll();
                         window.history.pushState({ parleySheet: name }, "");
                         entry = true;
@@ -2307,9 +2307,14 @@ else
 
                     // A browser may fire popstate for the jump itself, during it or just after: neither is Back.
                     jumping = true;
-                    location.replace(href);
-                    window.history.replaceState({ parleySheet: name }, "");
-                    jumping = false;
+
+                    try {
+                        location.replace(href);
+                        mark(name);
+                    } finally {
+                        jumping = false;
+                    }
+
                     landed = href;
                 } else {
                     location.hash = href;
@@ -2342,6 +2347,8 @@ else
             // Whether the entry the person is on is a sheet's, and taking that mark off it, with the browser's restoration
             // given back: an entry left marked with no sheet out would make the next sheet's Back read as a jump.
             function marked() { return !!(window.history.state && window.history.state.parleySheet); }
+
+            function mark(name) { try { window.history.replaceState({ parleySheet: name }, ""); } catch (e) { } }
 
             function unmark() {
                 try { window.history.replaceState(null, ""); } catch (e) { }
@@ -2443,8 +2450,9 @@ else
                     // changes nothing and, when no jump was made inside the sheet, leaves a Back that goes nowhere.
                     if (marked()) {
                         if (typeof jump === "string" && jump !== location.hash) {
-                            // The mark comes off first, so landOn's replace leaves this entry plain; it lands at once
-                            // rather than sliding the transcript under the finger that tapped the line.
+                            // The mark comes off now, not in landOn's next frame, so the entry is plain even if a sheet
+                            // opens before it lands; it lands at once rather than sliding the transcript under the finger
+                            // that tapped the line.
                             landed = null;
                             unmark();
                             landOn(jump);
@@ -2470,8 +2478,8 @@ else
 
             // Back is a move off the sheet's entry, to one that is not a sheet's: it closes the sheet. Arriving on a sheet's
             // entry is not Back. With a sheet out that is a jump's own move; with none, it is Forward onto the entry of a
-            // sheet already closed, which opens nothing, so its mark comes off as on a load (and the browser restores that
-            // entry's scroll, as Forward does). Any move onto an unmarked entry settles the page (with no jump kept, that
+            // sheet already closed, which opens nothing, so its mark comes off as on a load; the page stays where it is, since
+            // that entry's restoration was left manual. Any move onto an unmarked entry settles the page (with no jump kept, that
             // only gives the browser its restoration back). Where the person is now is read from the history itself, not
             // the event: a jump's own popstate carries the state of the moment it began, before the sheet's mark was put
             // back on its entry, and a browser may fire it inside the jump, which `jumping` covers. A close's
