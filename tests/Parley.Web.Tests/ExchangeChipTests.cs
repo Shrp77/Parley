@@ -30,6 +30,43 @@ public sealed class ExchangeChipTests
         return await client.GetStringAsync(PageUri, Ct);
     }
 
+    private static string Stylesheet() =>
+        File.ReadAllText(ScriptSource.RepositoryPath("src/Parley.Web/Brand/components.css")).Replace("\r\n", "\n", StringComparison.Ordinal);
+
+    /// <summary>The body of the block that starts at <paramref name="opening"/>, to its matching closing brace.</summary>
+    private static string Block(string css, string opening)
+    {
+        var at = css.IndexOf(opening, StringComparison.Ordinal);
+
+        Assert.True(at >= 0, $"no block {opening}");
+
+        var open = css.IndexOf('{', at);
+        var depth = 0;
+
+        for (var i = open; i < css.Length; i++)
+        {
+            depth += css[i] switch { '{' => 1, '}' => -1, _ => 0 };
+
+            if (depth == 0)
+            {
+                return css[(open + 1)..i];
+            }
+        }
+
+        throw new InvalidOperationException($"the block {opening} never closes");
+    }
+
+    /// <summary>The declarations of the first rule whose whole selector is <paramref name="selector"/>, at the start of a line.</summary>
+    private static string Rule(string css, string selector)
+    {
+        var found = Regex.Match(
+            css, "^[ \\t]*" + Regex.Escape(selector) + "\\s*\\{(?<body>[^}]*)\\}", RegexOptions.Multiline, TimeSpan.FromSeconds(2));
+
+        Assert.True(found.Success, $"no rule {selector}");
+
+        return found.Groups["body"].Value;
+    }
+
     /// <summary>One entry of the transcript, from its row to the end of it.</summary>
     private static string Entry(string page, long id)
     {
@@ -138,23 +175,108 @@ public sealed class ExchangeChipTests
     }
 
     [Fact]
-    public void A_name_in_the_header_is_never_cut_short_at_any_width()
+    public void A_name_in_the_header_is_never_cut_short_nor_squeezed_to_a_letter_a_line()
     {
         // A full address is shown because the role alone could read as someone else; an ellipsis would hide the part that
-        // tells them apart, so no rule for the header's names may clip them.
-        var css = File.ReadAllText(ScriptSource.RepositoryPath("src/Parley.Web/Brand/components.css"));
+        // tells them apart, so no rule for the header's names or the details' values may clip them. Nor may one lower the
+        // narrowest they can be drawn (overflow-wrap: anywhere, min-width: 0): a row beside the chips then gave them no room,
+        // and "You" was drawn a letter a line. They wrap only where a reader expects, and a word wider than the card breaks.
         var rules = Regex.Matches(
-            css,
-            "(?<selector>[^{};/]*\\.msg-(?:from|to|sub|who)\\b[^{};]*)\\{(?<body>[^}]*)\\}",
+            Stylesheet(),
+            "(?<selector>[^{};/]*(?:\\.msg-(?:from|to|sub|who)\\b|\\.msg-info dd\\b)[^{};]*)\\{(?<body>[^}]*)\\}",
             RegexOptions.None,
             TimeSpan.FromSeconds(2));
 
         Assert.NotEmpty(rules);
         foreach (Match rule in rules)
         {
-            Assert.DoesNotContain("ellipsis", rule.Groups["body"].Value, StringComparison.Ordinal);
-            Assert.DoesNotContain("nowrap", rule.Groups["body"].Value, StringComparison.Ordinal);
+            var body = rule.Groups["body"].Value;
+
+            Assert.DoesNotContain("ellipsis", body, StringComparison.Ordinal);
+            Assert.DoesNotContain("nowrap", body, StringComparison.Ordinal);
+            Assert.DoesNotContain("anywhere", body, StringComparison.Ordinal);
+            Assert.DoesNotMatch("min-width:\\s*0", body);
         }
+
+        foreach (var selector in new[] { ".msg-from", ".msg-to", ".msg-info dd" })
+        {
+            Assert.Contains("overflow-wrap: break-word", Rule(Stylesheet(), selector), StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public void On_a_phone_the_names_keep_a_column_of_their_own_and_the_chips_their_widest_word()
+    {
+        var phone = Block(Stylesheet(), "@media (max-width: 37.49rem) {\n    .msg-head {");
+
+        // The names never take less than a few words' width beside the chips: with less, the chips move under them.
+        var basis = Regex.Match(Rule(phone, ".msg-who"), "flex: 1 1 (?<rem>[0-9.]+)rem", RegexOptions.None, TimeSpan.FromSeconds(2));
+
+        Assert.True(basis.Success, "the names on a phone have no flex basis of their own");
+        Assert.True(double.Parse(basis.Groups["rem"].Value, System.Globalization.CultureInfo.InvariantCulture) >= 4, "the names may be squeezed under 4rem");
+
+        // The chips' column is as wide as its widest word could make it, so a change of state never moves the words.
+        var room = Rule(phone, ".msg-head .chips::after");
+
+        Assert.Contains("content: attr(data-room)", room, StringComparison.Ordinal);
+        Assert.Contains("visibility: hidden", room, StringComparison.Ordinal);
+        Assert.Contains("height: 0", room, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_narrow_card_gives_the_names_its_width_and_the_details_one_column()
+    {
+        var css = Stylesheet();
+
+        // A card too narrow for names, chips and the info button side by side: the names flow around the button and the
+        // chips have a row of their own, a column at the right, so the header's height never depends on a chip's word.
+        Assert.Contains("container: msg-top / inline-size", Rule(css, ".msg-top"), StringComparison.Ordinal);
+
+        var narrow = Block(css, "@container msg-top (max-width:");
+
+        Assert.Contains("display: block", Rule(narrow, ".msg-head"), StringComparison.Ordinal);
+        Assert.Contains("float: right", Rule(narrow, ".msg-head::before"), StringComparison.Ordinal);
+        Assert.Contains("clear: right", Rule(narrow, ".msg-head .chips"), StringComparison.Ordinal);
+        Assert.Contains("flex-direction: column", Rule(narrow, ".msg-head .chips"), StringComparison.Ordinal);
+
+        // Where the details' values would have under 8rem beside their labels, each label sits above its value.
+        Assert.Contains("container: msg-info / inline-size", Rule(css, ".msg-info .info"), StringComparison.Ordinal);
+        Assert.Contains(
+            "grid-template-columns: minmax(0, 1fr)",
+            Rule(Block(css, "@container msg-info (max-width: 16.25rem)"), ".msg-info dl"),
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_full_address_may_break_after_its_at_and_to_you_stays_whole()
+    {
+        using var console = new TranscriptConsole();
+
+        console.Broker.Request(1, "you@test", Person, "Gross or net?");
+        console.Broker.Request(2, Person, Orders, "Same words.");
+        console.Broker.Request(3, Person, Billing, "Same words.");
+
+        var page = await PageAsync(console);
+        var single = Head(Entry(page, 1));
+        var several = Head(Entry(page, 2));
+
+        Assert.Contains("<strong class=\"msg-from\">you@<wbr>test</strong>", single, StringComparison.Ordinal);
+        Assert.Contains("<span class=\"msg-to\">to&nbsp;<span class=\"to-names\">you</span>", single, StringComparison.Ordinal);
+        Assert.Contains("you@<wbr>test", Info(Entry(page, 1)), StringComparison.Ordinal);
+        Assert.Contains("<span class=\"to-count\">2&nbsp;agents</span>", several, StringComparison.Ordinal);
+
+        // The chips' room is the widest word the newest of them could say, and only the stylesheet reads it.
+        Assert.Contains("<p class=\"chips\" data-room=\"#3 &#xB7; Blocked\">", several, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_name_drawn_to_break_after_its_at_stays_text()
+    {
+        using var written = new StringWriter();
+
+        NameBreaks.At("<b>x</b>@y@z").WriteTo(written, System.Text.Encodings.Web.HtmlEncoder.Default);
+
+        Assert.Equal("&lt;b&gt;x&lt;/b&gt;@<wbr>y@<wbr>z", written.ToString());
     }
 
     [Fact]
