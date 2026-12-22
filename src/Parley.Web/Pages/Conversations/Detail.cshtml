@@ -1600,6 +1600,7 @@ else
                 document.getElementById("finishing").value = done.getAttribute("data-exchange");
                 if (window.parleyHeldEntry) { window.parleyHeldEntry.hold(done); }
                 done.disabled = true;
+                // Read by the sheets' posting(): a sheet closed while this posts must not move the history.
                 window.parleyPosting = true;
                 marker.submit();
             });
@@ -1616,6 +1617,7 @@ else
                 document.getElementById("closing").value = close.getAttribute("data-exchange");
                 if (window.parleyHeldEntry) { window.parleyHeldEntry.hold(close); }
                 close.disabled = true;
+                // Read by the sheets' posting(): a sheet closed while this posts must not move the history.
                 window.parleyPosting = true;
                 closer.submit();
             });
@@ -2447,13 +2449,21 @@ else
             // move through the history would cancel the post: a Mark as done would be lost with its button left pressed,
             // a Send with files delivered with its words and files left in the box to go twice. So a sheet closed then
             // takes its mark off its entry and gives nothing back; a jump to a message still lands, as a move within the
-            // page cancels nothing. A post ends in another page, unless a move through the history cancels it (the phone's
-            // Back, which closes the sheet): the popstate listener clears the flag there, and only there, as a jump's
-            // own popstate cancels nothing. The browser's Stop says nothing to the page, so after a stopped post the
-            // flag stays until the page is loaded again, and each sheet closed meanwhile leaves its entry, one Back that
-            // moves nowhere. A form that only reads (Export's GET) is not a post and sets nothing. Mark as done and Close
-            // post by form.submit(), which fires no submit event: they set window.parleyPosting themselves.
+            // page cancels nothing. A post ends in another page, unless a Back or a Forward cancels it, as any of them
+            // does, with a sheet out or not: a browser with the Navigation API names such a move a traversal, which a jump
+            // or a link within the page never is, and the flag comes off there. A browser without it is only told of the
+            // Back that closes a sheet (the popstate listener). The browser's Stop says nothing to the page, so after a
+            // stopped post, or a post cancelled where the page is not told, the flag stays until the page is loaded again,
+            // and each sheet closed meanwhile leaves its entry, one Back that moves nowhere. A form that only reads
+            // (Export's GET) is not a post and sets nothing. The flag is the window's because Mark as done and Close, in
+            // another script, post by form.submit(), which fires no submit event: they set window.parleyPosting themselves.
             function posting() { return window.parleyPosting === true; }
+
+            if (window.navigation && typeof window.navigation.addEventListener === "function") {
+                window.navigation.addEventListener("navigate", function (e) {
+                    if (e.navigationType === "traverse") { window.parleyPosting = false; }
+                });
+            }
 
             window.addEventListener("submit", function (e) {
                 var form = e.target;
@@ -2483,7 +2493,8 @@ else
                     entry = false;
 
                     // The sheet's own entry is given back, or becomes the jump, so Back afterwards never reopens the sheet;
-                    // while a post is on its way it is only unmarked, as nothing may move then (posting()). Given back, the
+                    // while a post is on its way (posting()) it is unmarked and nothing is given back, and a jump still
+                    // lands, as a move within the page cancels nothing. Given back, the
                     // popstate listener settles the page where the sheet left it. A jump to the message already in the
                     // address is given back too, landing on it: replacing the entry with that same address changes nothing
                     // and, when no jump was made inside the sheet, leaves a Back that goes nowhere.
