@@ -2992,7 +2992,8 @@ html[data-enter="newline"] .keys-newline { display: inline; }
     /* Above the command bar, which lies just under it, so what the bell opens is drawn over the bar. */
     header { z-index: 31; }
     .rail:has(.rail-more[open]) { z-index: 45; }
-    header nav { flex: none; flex-wrap: nowrap; gap: 0.5rem; }
+    /* No gap between the bar's buttons: each is a full 48px target already, and a phone's width goes to the title. */
+    header nav { flex: none; flex-wrap: nowrap; gap: 0; }
     .seat-who { min-height: 3rem; white-space: nowrap; }
     .bell > summary { min-width: 3rem; min-height: 3rem; }
 
@@ -4335,8 +4336,7 @@ html[data-commands] .page-commands.pc-main-more.page-commands .panel-strip { fle
     .sheets #panel-body .convo-links li:last-child > a { border-bottom: 0; }
 
     /* Details: the name and its item, then a row for each of the conversation's commands with what it holds. */
-    .sheets[data-pop="about"] #panel-body .convo-frame > summary { list-style: none; pointer-events: none; }
-    .sheets[data-pop="about"] #panel-body .convo-frame > summary::-webkit-details-marker { display: none; }
+    .sheets[data-pop="about"] #panel-body .convo-frame > summary { pointer-events: none; }
     .sheets[data-pop="about"] #panel-body .convo-frame > summary::before { content: none; }
     .sheets[data-pop="about"] #panel-body .convo-frame h1 { margin: 0.25rem 0; font: var(--md-sys-typescale-title-medium); overflow-wrap: anywhere; }
     .sheets[data-pop="about"] #panel-body .convo-actions { display: flex; flex-direction: column; align-items: stretch; gap: 0; margin-top: 0.5rem; }
@@ -4359,9 +4359,8 @@ html[data-commands] .page-commands.pc-main-more.page-commands .panel-strip { fle
     /* The rows above would draw the panel's own close button among them; the sheet has its X. */
     .sheets[data-pop="about"] #panel-body .convo-actions #panel-close { display: none; }
     .sheets[data-pop="about"] #panel-body .item-of > a { display: flex; align-items: center; min-height: 3rem; }
-    .sheets[data-pop="about"] #panel-body .export-menu > summary { width: 100%; }
     .sheets[data-pop="about"] #panel-body .export-list { position: static; margin: 0.25rem 0 0.5rem 2.75rem; box-shadow: none; }
-    .sheets[data-pop="about"] #panel-body .export-list a, .sheets[data-pop="about"] #panel-body .export-list summary { display: flex; align-items: center; min-height: 3rem; }
+    .sheets[data-pop="about"] #panel-body .export-list a { display: flex; align-items: center; min-height: 3rem; }
     .sheets[data-pop="about"] #panel-body .export-text button { min-height: 3rem; }
     .sheets[data-pop="about"] #panel-body .history-searches { margin-top: 0.75rem; }
     .sheets[data-pop="about"] #panel-body .history-searches h2 { font: var(--md-sys-typescale-title-small); }
