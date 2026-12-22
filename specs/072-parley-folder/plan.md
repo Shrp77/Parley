@@ -53,8 +53,9 @@ existing declining sentence. All of it happens under the same lock, so no lock f
 
 Withdrawing still writes no repository file (SPEC §4.1.2); `AgentWithdrawal.TheFiles`' sentence stays true.
 
-The terminal's add path names `CLAUDE.md` always (`Adding.cs:169`) while `parley enroll` and the web page choose
-`CLAUDE.md` or `AGENTS.md`. That is older than this feature; recorded, not changed here.
+The terminal's add path named `CLAUDE.md` always while `parley enroll` and the web page choose `CLAUDE.md` or `AGENTS.md`.
+That was older than this feature, and is changed here: the terminal asks `EnrollCommand.InstructionsFile` both to describe
+and to write, so every surface puts the pointer where SPEC §4.1.2 says.
 
 ## The command moves an old section
 
@@ -77,8 +78,9 @@ The roster is no longer written anywhere: the command no longer calls `parley_ag
 - Before resolving a default destination, the adapter makes `.parley/files/` as enrolment does (folder checks, no link)
   and writes `.parley/files/.gitignore` if it is missing, so a repository not yet enrolled again still keeps fetched files
   out of git. A `.gitignore` already there is never written over.
-- `NotADestination` refuses a first part equal to `.parley` (ordinal, ignoring case, matched as a whole part so the
-  `.parley-<guid>.fetching` temporary names are untouched) unless the second part is `files` and a file name follows. The
+- `NotADestination` refuses a part equal to `.parley` at any depth (ordinal, ignoring case, matched as a whole part so the
+  `.parley-<guid>.fetching` temporary names are untouched) unless it is the first part, the second is `files` and a file
+  name follows. A nested `sub/.parley/files/x.md` is refused: only the root's files folder is given the ignore file. The
   refusal is the existing `notadestination` code and sentence, with `.parley` named in the tool's description and SPEC
   §10.1's list as "`.parley`, except its `files` folder".
 - The temporary `.parley-<guid>.fetching` file is made beside the destination as today, so a default fetch's temporary

@@ -198,6 +198,21 @@ public sealed class EnrollmentPlanTests
     }
 
     [Fact]
+    public void A_subsection_of_the_projects_own_under_the_pointer_is_part_of_the_section_and_left_alone()
+    {
+        // SPEC.md §4.1.2: a `## Peers` section that is not the one pointer line is never rewritten, and a project's own
+        // lines belong after the frame in `.parley/peers.md`. A `###` under the pointer is inside the section, so the
+        // section is not the pointer alone: the file is left exactly as found and the plan says to run the command.
+        var instructions = "# Orders\n\n" + EnrollmentPlan.Pointer + "\n### Boundaries\n\nAsk billing before changing totals.\n";
+
+        var plan = EnrollmentPlan.Describe(Entry(), null, instructions, false);
+
+        Assert.Null(plan.Instructions);
+        Assert.Contains(EnrollmentPlan.OlderPeersNote, plan.Notes);
+        Assert.DoesNotContain("instructions: already points to .parley/peers.md", plan.Notes);
+    }
+
+    [Fact]
     public void A_deeper_peers_heading_is_the_projects_own_and_gets_the_pointer_beside_it()
     {
         var plan = EnrollmentPlan.Describe(Entry(), null, "# Orders\n\n### Peers of the build\n\nText.\n", false);

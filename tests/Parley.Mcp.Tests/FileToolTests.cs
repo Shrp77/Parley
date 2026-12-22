@@ -139,6 +139,10 @@ public sealed class FileToolTests : IDisposable
     [InlineData(".parley/files")]
     [InlineData(".PARLEY/peers.md")]
     [InlineData(".parley/notes/x.md")]
+    [InlineData("sub/.parley/peers.md")]
+    [InlineData("sub/.PARLEY/x.md")]
+    [InlineData("sub/.parley/files/x.md")]
+    [InlineData(".parley/files/.parley/x.md")]
     public async Task A_fetch_is_never_written_as_configuration_hooks_or_code(string destination)
     {
         // Found by review, round 62: a peer's file was written wherever the destination said, a settings file holding a
