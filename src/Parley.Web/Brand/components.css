@@ -1650,8 +1650,9 @@ li.turn { scroll-margin-top: calc(var(--frame) + var(--cmd-h, 0px) + 1rem); }
 
 li.turn.kin .bubble { border-left-width: 7px; }
 
-/* The message actually chosen, told apart from its kin. */
-li.turn:target .bubble {
+/* The message actually chosen, told apart from its kin. `jumped-to` is the same mark set by the page itself when a sheet
+   closes on a message, since a history move can clear :target some time after it lands (Detail.cshtml, landOn). */
+li.turn:target .bubble, li.turn.jumped-to .bubble {
     border-color: var(--ink-soft);
     box-shadow: 0 0 0 3px var(--quiet-wash);
 }
@@ -4276,7 +4277,6 @@ html[data-commands] .page-commands.pc-main-more.page-commands .panel-strip { fle
         box-shadow: var(--md-sys-elevation-3);
         transition: transform var(--md-sys-motion-duration-short) var(--md-sys-motion-easing-standard);
     }
-    .convo-page.sheets[data-pop] .convo-panel { z-index: 50; }
     .convo-page.sheets.panel-closed[data-pop]:not([data-pop="find"]) .sheet-scrim { position: fixed; inset: 0; z-index: 49; display: block; background: var(--md-ext-scrim); }
     html:has(.convo-page.sheets[data-pop]:not([data-pop="find"])) { overflow: hidden; }
 
@@ -4338,7 +4338,6 @@ html[data-commands] .page-commands.pc-main-more.page-commands .panel-strip { fle
     .sheets #panel-body .waiting-step { position: static; background: none; }
 
     /* Linked: what this one came from and what was started from it, each a row. */
-    .sheets[data-pop="linked"] #panel-body .convo-links { display: block; }
     .sheets #panel-body .convo-links p { margin: 0.75rem 0 0; font: var(--md-sys-typescale-title-small); color: var(--md-sys-color-primary); }
     .sheets #panel-body .convo-links p > a { display: flex; align-items: center; min-height: 3rem; font: var(--md-sys-typescale-body-large); }
     .sheets #panel-body .convo-links ul { margin: 0; padding: 0; list-style: none; }
@@ -4367,11 +4366,10 @@ html[data-commands] .page-commands.pc-main-more.page-commands .panel-strip { fle
     }
     .sheets[data-pop="about"] #panel-body .convo-actions .file-button > :is(.icon, .sheet-glyph) { grid-row: 1 / span 2; display: block; width: 1.5rem; height: 1.5rem; font-size: 1.5rem; color: var(--md-sys-color-on-surface-variant); }
     .sheets[data-pop="about"] #panel-body .convo-actions .sheet-sub { display: block; grid-column: 2; font: var(--md-sys-typescale-body-small); color: var(--ink-soft); }
-    .sheets[data-pop="about"] #panel-body .convo-actions #panel-close { display: none; }
-    .sheets[data-pop="about"] #panel-body .export-menu { display: block; }
     .sheets[data-pop="about"] #panel-body .export-menu > summary { width: 100%; }
     .sheets[data-pop="about"] #panel-body .export-list { position: static; margin: 0.25rem 0 0.5rem 2.75rem; box-shadow: none; }
     .sheets[data-pop="about"] #panel-body .export-list a, .sheets[data-pop="about"] #panel-body .export-list summary { display: flex; align-items: center; min-height: 3rem; }
+    .sheets[data-pop="about"] #panel-body .export-text button { min-height: 3rem; }
     .sheets[data-pop="about"] #panel-body .history-searches { margin-top: 0.75rem; }
     .sheets[data-pop="about"] #panel-body .history-searches h2 { font: var(--md-sys-typescale-title-small); }
     .sheets[data-pop="about"] #panel-body .history-searches li { padding: 0.25rem 0; }
@@ -4395,7 +4393,6 @@ html[data-commands] .page-commands.pc-main-more.page-commands .panel-strip { fle
         border-radius: 0;
         box-shadow: var(--md-sys-elevation-2);
     }
-    body:has(.convo-page.sheets[data-pop="find"]) .top-find { display: inline-grid; }
     .sheets[data-pop="find"] #panel-body .find { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 0.25rem 0.5rem; padding: 0; background: none; border: 0; }
     .sheets[data-pop="find"] #panel-body .find label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
     .sheets[data-pop="find"] #panel-body .find input { min-height: 3rem; padding: 0 1.25rem; border: 0; border-radius: var(--md-sys-shape-corner-full); background: var(--md-sys-color-surface-container-highest); font: var(--md-sys-typescale-body-large); }

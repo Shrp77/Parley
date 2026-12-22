@@ -2331,21 +2331,32 @@ else
             // Leaving a sheet's entry is a move through the history, and a browser puts the page back where that entry was
             // scrolled: for the entry a conversation opened on, the top, smoothly. While a sheet holds an entry the history's
             // scroll restoration is manual, so closing it never moves the page by itself. settleSheet() then, once the move
-            // is over (a replace made inside popstate is undone by the rest of it), puts the last jump made inside the sheet
-            // back on the address, which the move took back to the one before the sheet, and goes straight to that message:
-            // a jump still sliding when the sheet closed was stopped where it was. The message is the target again, and the
-            // browser has its restoration back. A traversal can still clear the target a moment after its last event, so it
-            // is looked at once more (targetRecheckMs).
+            // is over (a replace made inside popstate is undone by the rest of it), gives the browser its restoration back
+            // and puts the last jump made inside the sheet back on the address, which the move took back to the one before
+            // the sheet, and goes straight to that message (landOn).
             function holdScroll() { try { window.history.scrollRestoration = "manual"; } catch (e) { } }
 
             function restoreScroll() { try { window.history.scrollRestoration = "auto"; } catch (e) { } }
 
-            // To the message `to`, made the target: at its place, or, given `y`, kept at that scroll position; nothing if a
-            // sheet has opened since. A jump made inside the sheet may still be sliding when it closes, and Edge lets no
-            // scroll stop it, an instant one included, so it would carry on past the message: the page is kept from
+            // The message a closed sheet landed on is marked `jumped-to`, which the stylesheet rings as it rings :target: a
+            // history move was seen (Edge, 2026-12) to clear :target as late as a second and a half after it lands, with no
+            // event to catch it by. The mark goes with the next jump.
+            function markJumped(at) {
+                [].forEach.call(document.querySelectorAll("li.turn.jumped-to"), function (el) { if (el !== at) { el.classList.remove("jumped-to"); } });
+                if (at) { at.classList.add("jumped-to"); }
+            }
+
+            window.addEventListener("hashchange", function () {
+                var at = document.querySelector("li.turn.jumped-to");
+
+                if (at && location.hash !== "#" + at.id) { markJumped(null); }
+            });
+
+            // To the message `to`, made the target, marked and put at its place; nothing if a sheet has opened since. A jump made inside the sheet may still be sliding when it closes, and Edge
+            // lets no scroll stop it, an instant one included, so it would carry on past the message: the page is kept from
             // scrolling for one frame, which ends the slide, and then lands. The address's own scroll is smooth, as the
             // page's style is, so an instant scroll follows it.
-            function landOn(to, y) {
+            function landOn(to) {
                 var root = document.documentElement;
 
                 if (entry) { return; }
@@ -2361,23 +2372,15 @@ else
 
                     if (location.hash !== to || !at.matches(":target")) { location.replace(to); }
 
+                    markJumped(at);
                     try {
-                        if (typeof y === "number") {
-                            window.scrollTo({ top: y, behavior: "instant" });
-                        } else {
-                            at.scrollIntoView({ behavior: "instant", block: "start" });
-                        }
+                        at.scrollIntoView({ behavior: "instant", block: "start" });
                     } catch (e) {
                         // A browser that does not know "instant" refuses the options; the plain call is the best it has.
-                        if (typeof y === "number") { window.scrollTo(0, y); } else { at.scrollIntoView(); }
+                        at.scrollIntoView();
                     }
                 });
             }
-
-            // The second look is about half a second after the move's events have all fired, which is when a traversal was
-            // seen (Edge, 2026-12) to clear the target. It keeps the page where it is then, so a person who has scrolled
-            // since is not moved.
-            var targetRecheckMs = 700;
 
             function settleSheet() {
                 var to = landed;
@@ -2385,14 +2388,7 @@ else
                 landed = null;
                 window.setTimeout(function () {
                     restoreScroll();
-                    if (!to) { return; }
-
-                    landOn(to);
-                    window.setTimeout(function () {
-                        var at = document.getElementById(to.slice(1));
-
-                        if (location.hash === to && at && !at.matches(":target")) { landOn(to, window.scrollY); }
-                    }, targetRecheckMs);
+                    if (to) { landOn(to); }
                 }, 0);
             }
 
