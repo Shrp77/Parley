@@ -108,6 +108,23 @@ public sealed class PhoneConversationSheetsTests
     }
 
     [Fact]
+    public async Task A_waiting_line_with_no_message_to_go_to_names_its_exchange_too()
+    {
+        using var console = Waiting();
+
+        // Retention took the question's words: the exchange is still open and waits on the person, with nothing to link to.
+        console.Broker.Messages.RemoveAll(m => m.ExchangeId == 1);
+        using var client = console.CreateClient();
+
+        var page = await client.GetStringAsync(PageUri, Ct);
+        var waiting = Section(page, "<section class=\"waiting-on-you\"", "</section>");
+        var line = Regex.Match(waiting, """<span class="waiting-line">[\s\S]*?</span></span>""", RegexOptions.None, Patience);
+
+        Assert.True(line.Success, "the question with no message is not drawn as a plain line");
+        Assert.Contains("Exchange #1 · a question for you", line.Value, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Each_line_in_other_conversations_names_its_conversation_and_exchange()
     {
         using var console = Waiting();

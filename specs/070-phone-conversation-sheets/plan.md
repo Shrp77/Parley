@@ -83,7 +83,7 @@ The composer is covered, not removed or re-rendered, so its text stays; the exis
 
 ### The version (FR-001)
 
-`_Layout.cshtml`: `.build` becomes `<span class="long-label">parley-web-ui</span><span class="short-label">Web</span> 0.75.0`
+`_Layout.cshtml`: `.build` becomes `<span class="long-label">parley-web-ui</span><span class="short-label">Web</span> 0.76.0`
 (the console's existing long/short label pair), and the phone rule that hides `.build` is removed. The stamps column takes
 both lines, as the mockup shows.
 
