@@ -71,9 +71,10 @@ other conversations; tap a line to go to that message. *Details* holds the conve
 Spin off, Move entries, what the agents searched the history for, and the console's version. Close a sheet with its X,
 by swiping it down, by tapping the dimmed page, or with your phone's Back button. Your unsent words in the message box
 are kept. *Find* is the magnifier in the top bar: the bar becomes the search field, with *Show only some* beside it and
-arrows to step through what it found. The version of the console is in the top bar, under the time when the bar shows it. A conversation shown inside a roadmap item keeps its panel and strip instead, since it has no top bar. With scripts off,
+arrows to step through what it found. The version of the console is in the top bar, under the time when the bar shows it. With scripts off,
 the panel's parts come after the conversation instead. On a tablet or a computer the panel's list of what waits on you
-names each exchange number too.
+names each exchange number too. One conversation on a phone is different: one shown inside a roadmap item has no top bar,
+so it has no buttons or sheets; it keeps its panel and its strip of commands.
 
 **Being at the seat is an open connection and nothing else.** There is no heartbeat. A surface
 nobody has touched for twenty minutes drops its connection, because an open tab is not a person
@@ -125,7 +126,7 @@ Eastern Standard Time (EST, UTC-05:00)."
 
 On a phone a conversation's commands are not in any of these places, whatever you chose: they are the buttons above the
 message box and the magnifier in the top bar. A conversation shown inside a roadmap item is the exception: it keeps its
-strip and panel, as on a wider window.
+own strip of commands, as it does at every width.
 
 In every choice but *Side menu*, a conversation's commands are pinned at the top of the
 conversation, so they stay in reach while you read. The choice is kept in this browser only, so
