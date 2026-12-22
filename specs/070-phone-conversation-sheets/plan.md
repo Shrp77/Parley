@@ -70,9 +70,8 @@ on a tablet and a desktop gains the same numbers. That is the one change outside
   instant scroll (`behavior: "instant"`), so it is `:target` again; the address's own scroll would be smooth. A jump still
   sliding when the sheet closed (Find's tick, Next) would carry on past the message, and Edge lets no scroll stop it, an
   instant one included, so `landOn()` first keeps the root from scrolling (`overflow: hidden`) for one frame, which ends
-  the slide, and lands in the next frame, once that is lifted. A traversal was seen to clear `:target` up to a
-  second and a half after its last event, with no event to catch it by, so `landOn()` also marks the message
-  `jumped-to`, which the stylesheet rings as it rings `:target`; the mark goes with the next hash change.
+  the slide, and lands in the next frame, once that is lifted. (The live follow redraws the
+  transcript and so drops `:target` on any page at any width; that is older than this feature and not handled here.)
 - A reload keeps `history.state` but opens no sheet, so a mark found on load is cleared; otherwise the next sheet's Back
   would land on it and be taken for a jump inside a sheet.
 - Swipe down: pointer events on the handle and the sheet's head; a drag down of more than 25% of the sheet's height, or a

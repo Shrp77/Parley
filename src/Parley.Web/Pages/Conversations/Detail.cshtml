@@ -2338,24 +2338,10 @@ else
 
             function restoreScroll() { try { window.history.scrollRestoration = "auto"; } catch (e) { } }
 
-            // The message a closed sheet landed on is marked `jumped-to`, which the stylesheet rings as it rings :target: a
-            // history move was seen (Edge, 2026-12) to clear :target as late as a second and a half after it lands, with no
-            // event to catch it by. The mark goes with the next jump.
-            function markJumped(at) {
-                [].forEach.call(document.querySelectorAll("li.turn.jumped-to"), function (el) { if (el !== at) { el.classList.remove("jumped-to"); } });
-                if (at) { at.classList.add("jumped-to"); }
-            }
-
-            window.addEventListener("hashchange", function () {
-                var at = document.querySelector("li.turn.jumped-to");
-
-                if (at && location.hash !== "#" + at.id) { markJumped(null); }
-            });
-
-            // To the message `to`, made the target, marked and put at its place; nothing if a sheet has opened since. A jump made inside the sheet may still be sliding when it closes, and Edge
-            // lets no scroll stop it, an instant one included, so it would carry on past the message: the page is kept from
-            // scrolling for one frame, which ends the slide, and then lands. The address's own scroll is smooth, as the
-            // page's style is, so an instant scroll follows it.
+            // To the message `to`, made the target and put at its place; nothing if a sheet has opened since. A jump made
+            // inside the sheet may still be sliding when it closes, and Edge lets no scroll stop it, an instant one included,
+            // so it would carry on past the message: the page is kept from scrolling for one frame, which ends the slide,
+            // and then lands. The address's own scroll is smooth, as the page's style is, so an instant scroll follows it.
             function landOn(to) {
                 var root = document.documentElement;
 
@@ -2372,7 +2358,6 @@ else
 
                     if (location.hash !== to || !at.matches(":target")) { location.replace(to); }
 
-                    markJumped(at);
                     try {
                         at.scrollIntoView({ behavior: "instant", block: "start" });
                     } catch (e) {

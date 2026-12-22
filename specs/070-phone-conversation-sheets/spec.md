@@ -46,7 +46,7 @@ somewhere that makes sense on a small screen"). Option A of the mockups chosen o
   a tick, a link) keeps the sheet open, and closing it leaves the page at the message jumped to.
 - **FR-007** A sheet covers the message box while it is open. The unsent words in the box are kept.
 - **FR-008** A sheet is no taller than the window less the top bar, and scrolls inside itself.
-- **FR-009** Every row and button in a sheet is at least 48 pixels tall. Only the console's own colours are used.
+- **FR-009** Every row and button that can be tapped in a sheet is at least 48 pixels tall. Only the console's own colours are used.
 
 ### Waiting on you
 
