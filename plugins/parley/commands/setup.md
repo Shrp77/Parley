@@ -112,8 +112,8 @@ Enrolling:
   servers in it are left alone. Enrolling again, on another machine or into another project,
   leaves a `.mcp.json` that is already right as it is, and writes only the Parley files below
   that are missing;
-- adds one line under a `## Peers` heading to `CLAUDE.md` (or `AGENTS.md` if that is what the
-  project uses), pointing the agent to `.parley/peers.md`, when the file has no `## Peers` section.
+- adds one line under a `## Peers` heading to `CLAUDE.md` (or `AGENTS.md` where only that one
+  is there), pointing the agent to `.parley/peers.md`, when the file has no `## Peers` section.
   An older section is left exactly as found, and the command says to run `/parley:write-peers`;
 - writes `.parley/peers.md`, which tells the agent how to work with its peers, and
   `.parley/files/.gitignore`, which keeps files fetched into `.parley/files/` out of git, each only

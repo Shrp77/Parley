@@ -83,7 +83,7 @@ listing; an agent cannot, and should not pretend to.
 ## 3. Is the pointer there, and does `.parley/peers.md` hold today's frame?
 
 Read the `## Peers` section of this repository's standing instructions - `CLAUDE.md` at the
-repository root, or `AGENTS.md` if that is what the project uses - and `.parley/peers.md`. No
+repository root, or `AGENTS.md` where only that one is there - and `.parley/peers.md`. No
 roster is kept in either any longer: `parley_agents` gives it, so there is nothing to compare
 against it. Four findings:
 

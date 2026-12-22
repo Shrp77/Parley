@@ -98,8 +98,8 @@ The server tells every client that connects what Parley is for: peers exist in o
 repositories, guessing at their code is the mistake to avoid, the inbox is pull, and a request
 has to say what it wants. Each tool also describes itself.
 
-The file your client reads as standing instructions (`CLAUDE.md` for Claude Code, `AGENTS.md` for
-several other tools) gets one short line from enrolling:
+Enrolling adds one short line to the repository's standing instructions, `CLAUDE.md`, or `AGENTS.md` where
+only that one is there (a tool that reads only `AGENTS.md` will not see a line in `CLAUDE.md`):
 
 ```markdown
 ## Peers

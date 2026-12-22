@@ -9,7 +9,7 @@ The Parley server introduces itself when it connects: it tells this agent that p
 other repositories, that the inbox is pull rather than push, and what a request has to carry.
 `.parley/peers.md` holds the rest: how work and files cross between repositories, and anything
 this project has added about its peers. The standing instructions (`CLAUDE.md`, or `AGENTS.md`
-if that is what the project uses) hold one line pointing to it, so they stay small however many
+where only that one is there) hold one line pointing to it, so they stay small however many
 peers there are.
 
 No roster is written anywhere. `parley_agents` returns every peer and what each says it owns
