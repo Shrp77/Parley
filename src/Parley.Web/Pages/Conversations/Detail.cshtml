@@ -2302,7 +2302,7 @@ else
             // hashchange as any jump is; the sheet's mark is put back on the entry it replaced. Where it landed is kept, so
             // closing the sheet leaves the page there (the popstate listener below).
             function toHash(href) {
-                if (entry && window.history.state && window.history.state.parleySheet) {
+                if (entry && marked()) {
                     var name = window.history.state.parleySheet;
 
                     // A browser may fire popstate for the jump itself, during it or just after: neither is Back.
@@ -2332,12 +2332,21 @@ else
             // Leaving a sheet's entry is a move through the history, and a browser puts the page back where that entry was
             // scrolled: for the entry a conversation opened on, the top, smoothly. While a sheet holds an entry the history's
             // scroll restoration is manual, so closing it never moves the page by itself. settleSheet() then, once the move
-            // is over (a replace made inside popstate is undone by the rest of it), gives the browser its restoration back
+            // is over (a jump made inside popstate keeps its address but loses its scroll and target to the rest of it), gives the browser its restoration back
             // and puts the last jump made inside the sheet back on the address, which the move took back to the one before
             // the sheet, and goes straight to that message (landOn).
             function holdScroll() { try { window.history.scrollRestoration = "manual"; } catch (e) { } }
 
             function restoreScroll() { try { window.history.scrollRestoration = "auto"; } catch (e) { } }
+
+            // Whether the entry the person is on is a sheet's, and taking that mark off it, with the browser's restoration
+            // given back: an entry left marked with no sheet out would make the next sheet's Back read as a jump.
+            function marked() { return !!(window.history.state && window.history.state.parleySheet); }
+
+            function unmark() {
+                try { window.history.replaceState(null, ""); } catch (e) { }
+                restoreScroll();
+            }
 
             // To the message `to`, made the target and put at its place; nothing if a sheet has opened since. A jump made
             // inside the sheet may still be sliding when it closes, and Edge lets no scroll stop it, an instant one included,
@@ -2378,12 +2387,9 @@ else
                 }, 0);
             }
 
-            // A reload keeps the history's state but opens no sheet: a mark left on this entry would make the next sheet's
-            // Back land on it and be taken for a jump inside a sheet.
-            if (window.history.state && window.history.state.parleySheet) {
-                try { window.history.replaceState(null, ""); } catch (e) { }
-                restoreScroll();
-            }
+            // A load of this entry (a reload, or coming back to it from another page) keeps the history's state but opens
+            // no sheet, so a mark on it comes off.
+            if (marked()) { unmark(); }
 
             // A link to a place in this page, followed while a sheet is open, goes the same way.
             document.addEventListener("click", function (e) {
@@ -2435,13 +2441,12 @@ else
                     // Given back, the popstate listener settles the page where the sheet left it. A jump to the message
                     // already in the address is given back too, landing on it: replacing the entry with that same address
                     // changes nothing and, when no jump was made inside the sheet, leaves a Back that goes nowhere.
-                    if (window.history.state && window.history.state.parleySheet) {
+                    if (marked()) {
                         if (typeof jump === "string" && jump !== location.hash) {
                             // The mark comes off first, so landOn's replace leaves this entry plain; it lands at once
                             // rather than sliding the transcript under the finger that tapped the line.
                             landed = null;
-                            window.history.replaceState(null, "");
-                            restoreScroll();
+                            unmark();
                             landOn(jump);
                         } else {
                             if (typeof jump === "string") { landed = jump; }
@@ -2464,21 +2469,19 @@ else
             }
 
             // Back is a move off the sheet's entry, to one that is not a sheet's: it closes the sheet. Arriving on a sheet's
-            // entry is not Back: a close's history.back() that lands after a new sheet pushed its own (a quick close and open)
-            // must not shut it. Any move onto an unmarked entry settles the page (with no jump kept, that only gives the
-            // browser its restoration back). Where the person is now is read from the history itself, not the event: a
-            // jump's own popstate carries the state of the moment it began, before the sheet's mark was put back on its
-            // entry, and a browser may fire it inside the jump, which `jumping` covers. Forward onto the entry of a sheet
-            // already closed opens nothing, so its mark comes off, as on a reload: kept, the next sheet's Back would land on
-            // it and be taken for a jump, and the sheet would stay.
+            // entry is not Back. With a sheet out that is a jump's own move; with none, it is Forward onto the entry of a
+            // sheet already closed, which opens nothing, so its mark comes off as on a load (and the browser restores that
+            // entry's scroll, as Forward does). Any move onto an unmarked entry settles the page (with no jump kept, that
+            // only gives the browser its restoration back). Where the person is now is read from the history itself, not
+            // the event: a jump's own popstate carries the state of the moment it began, before the sheet's mark was put
+            // back on its entry, and a browser may fire it inside the jump, which `jumping` covers. A close's
+            // history.back() still on its way when another sheet opens lands before both entries and closes that one too;
+            // it takes two inputs a few milliseconds apart, and the quiet window drops a tap that quick.
             window.addEventListener("popstate", function () {
                 if (jumping) { return; }
 
-                if (window.history.state && window.history.state.parleySheet) {
-                    if (!entry) {
-                        try { window.history.replaceState(null, ""); } catch (e) { }
-                        restoreScroll();
-                    }
+                if (marked()) {
+                    if (!entry) { unmark(); }
 
                     return;
                 }

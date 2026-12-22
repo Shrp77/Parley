@@ -65,15 +65,16 @@ on a tablet and a desktop gains the same numbers. That is the one change outside
 - Leaving the sheet's entry is a history traversal, and a browser restores the scroll the entry it lands on saved (for a
   freshly loaded conversation, the top, smoothly). So `history.scrollRestoration` is set to `manual` just before the
   push, which the sheet's entry inherits, and closing never moves the page by itself. After the traversal, in a
-  `setTimeout` (a replace made inside `popstate` is overridden by the rest of the traversal), `settleSheet()` sets
+  `setTimeout` (a jump made inside `popstate` keeps its address but loses its scroll and `:target` to the rest of the traversal), `settleSheet()` sets
   restoration back to `auto` and, if a jump was kept, puts it back on the address and scrolls to the message with an
   instant scroll (`behavior: "instant"`), so it is `:target` again; the address's own scroll would be smooth. A jump still
   sliding when the sheet closed (Find's tick, Next) would carry on past the message, and Edge lets no scroll stop it, an
   instant one included, so `landOn()` first keeps the root from scrolling (`overflow: hidden`) for one frame, which ends
   the slide, and lands in the next frame, once that is lifted. (The live follow redraws the
   transcript and so drops `:target` on any page at any width; that is older than this feature and not handled here.)
-- A reload keeps `history.state` but opens no sheet, and so does Forward onto the entry of a sheet already closed, so a
-  mark found on load, or arrived on with no sheet out, is cleared; otherwise the next sheet's Back
+- A load of the page (a reload, or coming back from another page) keeps `history.state` but opens no sheet, and so does
+  Forward onto the entry of a sheet already closed, so a mark found on load, or arrived on with no sheet out, is cleared
+  (`unmark()`, the one place that does it); otherwise the next sheet's Back
   would land on it and be taken for a jump inside a sheet.
 - For 450 ms after a sheet or Find's bar closes (`quietMs`) taps are let go by: the page moves under the finger that
   closed it, and the second tap of a double tap would otherwise land on whatever comes there, a one-press Mark as done or
