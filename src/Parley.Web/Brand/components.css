@@ -4230,6 +4230,11 @@ html[data-commands] .page-commands.pc-main-more.page-commands .panel-strip { fle
         pointer-events: none;
     }
     .phone-dock .dock-button { pointer-events: auto; }
+    /* On a page too short for both, such as a new conversation at large text, the box rises over the dock to keep its
+       foot on the bar: it is drawn above the dock then, so its handle still hides it. The handle's touch area reaches
+       down into the box rather than up, so it stays clear of the dock's buttons, and is as tall as it was. */
+    .convo-page.sheets .phone-dock ~ .composer { z-index: 4; }
+    .convo-page.sheets .phone-dock ~ .composer .composer-toggle::before { inset: -0.5rem -0.5rem -1.5rem; }
     .convo-page.sheets .phone-dock + .composer { margin-top: 0; }
     .dock-button {
         --md-btn-container: var(--md-sys-color-secondary-container);
