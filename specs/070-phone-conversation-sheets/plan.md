@@ -58,13 +58,14 @@ on a tablet and a desktop gains the same numbers. That is the one change outside
   entry with no such mark (read from `history.state`, not the event) is Back, and closes the sheet; the page stays.
   Closing it by any other way gives the entry back with `history.back()`, only when the current entry is the sheet's own,
   so the next Back leaves the page rather than reopening the sheet. While the page posts a form (Mark as done, Close, a
-  Send with files), a move through the history would cancel the post, so the page marks itself as posting, and a sheet
+  Send with files), a move through the history would cancel the post, so the page sets a posting flag, and a sheet
   closed then only takes its mark off and gives nothing back; a jump from a waiting line still lands, as a move within
-  the page cancels nothing. Only a new page (or a page brought back from the back-forward cache) clears that mark. A
+  the page cancels nothing. Only a new page (or a page brought back from the back-forward cache) clears the flag. A
   Back, a Forward or the browser's Stop may have cancelled the post, but the page cannot tell: a Back pressed a few
-  milliseconds after the tap looks to the page like one that cancelled the post, yet leaves it going, and a mark
-  cleared there let the next sheet closed cancel it. Kept on after a cancelled post, the mark only costs each sheet
-  closed until a reload one Back that moves nowhere.
+  milliseconds after the tap looks to the page like one that cancelled the post, yet leaves it going, and a flag
+  cleared there let the next sheet closed cancel it. Kept on after a cancelled post, the flag only costs each sheet
+  closed until the page is loaded again one Back that stays on the page (after a jump inside the sheet, that Back takes
+  the jump's message off the address).
 - A jump inside an open sheet (Next or Previous in Waiting on you, a tick or a link in the transcript with Find open) does
   not add an entry: `toHash()` replaces the sheet's entry with the jump (`location.replace`, a real fragment navigation, so
   the message is scrolled to and becomes `:target`) and puts the sheet's mark back on it. A `jumping` flag covers a
