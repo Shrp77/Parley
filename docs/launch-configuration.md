@@ -261,8 +261,10 @@ For each repository, enrolling:
 3. With `--into`, includes it in that project and starts it once so that it registers there.
    Including an agent already enrolled asks for nothing the registry holds, and changes no
    repository file.
-4. Appends a `## Peers` block to the repository's instructions file if it has none. A `## Peers`
-   section already there is never rewritten.
+4. Appends a `## Peers` heading and one line pointing to `.parley/peers.md` to the repository's
+   instructions file if it has no `## Peers` section, and writes `.parley/peers.md` and
+   `.parley/files/.gitignore` if they are missing. A `## Peers` section already there is never
+   rewritten; an older one is named, and `/parley:write-peers` moves it to `.parley/peers.md`.
 
 The whole set is checked before anything is written. Two repositories with one name, two names
 over one folder, a folder that is not there, a folder not on this machine's own disks, and a name
