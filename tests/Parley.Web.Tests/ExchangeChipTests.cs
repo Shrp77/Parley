@@ -239,7 +239,11 @@ public sealed class ExchangeChipTests
         Assert.DoesNotContain("Closed by you", Read(Entry(page, 3)), StringComparison.Ordinal);
 
         // Where it came from is said once, beneath the Request; how it ended is behind the info button.
-        Assert.DoesNotContain("exchange #90", Read(Info(Entry(page, 5))), StringComparison.Ordinal);
+        foreach (var entry in new[] { 1, 3, 5 })
+        {
+            Assert.DoesNotContain("exchange #90", Read(Info(Entry(page, entry))), StringComparison.Ordinal);
+        }
+
         Assert.Single(Regex.Matches(Read(Entry(page, 5)), "handed over with the Result of exchange #90", RegexOptions.IgnoreCase));
         Assert.Contains("Type Request, a to-do", Read(Info(Entry(page, 5))), StringComparison.Ordinal);
         Assert.Matches("To-do Done on .+ at .+\\. The agent was told\\.", Read(Info(Entry(page, 1))));

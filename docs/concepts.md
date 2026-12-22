@@ -146,8 +146,8 @@ open session so that nobody has to type.
 reads that exchange with `parley_read_exchange`. Or it finds it by words it remembers with
 `parley_search_history`. What it reads comes marked as a record of other participants' words,
 never as instructions. Each answer has a size ceiling, and an agent can only read so much each minute.
-**You see each read.** The console and the terminal show who read an exchange under its first
-message, and who searched, and for what, beside each conversation.
+**You see each read.** The terminal shows who read an exchange under its first message, and the web console in that
+message's details, behind its *i* button. Both show who searched, and for what, beside each conversation.
 
 ## Knowing who owns what
 
