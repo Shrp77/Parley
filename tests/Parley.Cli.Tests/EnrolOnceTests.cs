@@ -190,8 +190,28 @@ public sealed class EnrolOnceTests : IDisposable
     }
 
     [Fact]
-    public async Task One_still_in_its_projects_that_was_given_a_Peers_block_is_told_to_fill_it_in()
+    public async Task One_still_in_its_projects_with_an_older_Peers_section_is_told_to_move_it()
     {
+        var infra = Checkout("infra");
+        var (code, said, complained) = await EnrollAsync(infra, "--into", "acme");
+        Assert.True(code == 0, $"exit {code}\n{complained}\n{said}");
+        await File.WriteAllTextAsync(
+            Path.Combine(infra, "CLAUDE.md"), "## Peers\n\n- `billing` says it owns invoicing.\n", Ct);
+
+        (code, said, complained) = await EnrollAsync(infra);
+
+        Assert.True(code == 0, $"exit {code}\n{complained}\n{said}");
+        Assert.Contains("infra is still in acme.", said, StringComparison.Ordinal);
+        Assert.Contains(
+            "Last, run /parley:write-peers in each one whose instructions file has an older ## Peers section",
+            said,
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task One_given_the_pointer_is_told_nothing_about_write_peers()
+    {
+        // No roster is written into a repository any longer, so a fresh pointer leaves nothing to fill in (spec 072).
         var infra = Checkout("infra");
         var (code, said, complained) = await EnrollAsync(infra, "--into", "acme");
         Assert.True(code == 0, $"exit {code}\n{complained}\n{said}");
@@ -201,7 +221,7 @@ public sealed class EnrolOnceTests : IDisposable
 
         Assert.True(code == 0, $"exit {code}\n{complained}\n{said}");
         Assert.Contains("infra is still in acme.", said, StringComparison.Ordinal);
-        Assert.Contains("Last, run /parley:write-peers", said, StringComparison.Ordinal);
+        Assert.DoesNotContain("write-peers", said, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -256,7 +276,7 @@ public sealed class EnrolOnceTests : IDisposable
         }
 
         Assert.Equal(
-            new[] { "CLAUDE.md", ".mcp.json", ".git" }.Order(StringComparer.Ordinal),
+            new[] { "CLAUDE.md", ".mcp.json", ".git", ".parley" }.Order(StringComparer.Ordinal),
             Directory.EnumerateFileSystemEntries(infra).Select(Path.GetFileName).Order(StringComparer.Ordinal));
     }
 

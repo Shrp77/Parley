@@ -122,11 +122,11 @@ public sealed class EnrollmentPlanTests
     }
 
     [Fact]
-    public void An_existing_peers_section_is_never_rewritten()
+    public void An_older_peers_section_is_never_rewritten_and_the_note_says_to_move_it()
     {
         // The block holds three kinds of line and only two belong to any tool. Nothing here can
         // tell a rule the project added from the roster it was added about, and the thing that
-        // cannot tell is the thing about to delete it.
+        // cannot tell is the thing about to delete it; the command that reads the lines moves it (spec 072, FR-006).
         const string instructions = """
             # Orders
 
@@ -138,18 +138,127 @@ public sealed class EnrollmentPlanTests
         var plan = EnrollmentPlan.Describe(Entry(), null, instructions, false);
 
         Assert.Null(plan.Instructions);
-        Assert.Contains(plan.Notes, n => n.Contains("left untouched", StringComparison.Ordinal));
+        Assert.Contains(
+            "instructions: has an older ## Peers section; run /parley:write-peers to move it to .parley/peers.md",
+            plan.Notes);
     }
 
     [Fact]
-    public void The_frame_is_appended_to_instructions_that_have_no_peers_section()
+    public void The_pointer_is_appended_to_instructions_that_have_no_peers_section()
     {
         var plan = EnrollmentPlan.Describe(Entry(), null, "# Orders\n\nExisting guidance.\n", false);
 
+        Assert.Equal("# Orders\n\nExisting guidance.\n\n" + EnrollmentPlan.Pointer, plan.Instructions);
+        Assert.Contains("instructions: append the line pointing to .parley/peers.md", plan.Notes);
+    }
+
+    [Fact]
+    public void A_new_instructions_file_holds_the_pointer_alone()
+    {
+        var plan = EnrollmentPlan.Describe(Entry(), null, null, false);
+
+        Assert.Equal(EnrollmentPlan.Pointer, plan.Instructions);
+    }
+
+    [Fact]
+    public void The_pointer_is_one_short_line_naming_the_peers_file_and_loading_nothing()
+    {
+        // Spec 072, FR-002 and SC-001: at most 200 bytes whatever the number of peers, naming the file, and no `@` import,
+        // which would load the file into every session.
+        Assert.True(
+            System.Text.Encoding.UTF8.GetByteCount(EnrollmentPlan.Pointer) <= 200,
+            $"the pointer is {System.Text.Encoding.UTF8.GetByteCount(EnrollmentPlan.Pointer)} bytes");
+        Assert.Contains("`.parley/peers.md`", EnrollmentPlan.PointerLine, StringComparison.Ordinal);
+        Assert.DoesNotContain("@", EnrollmentPlan.Pointer, StringComparison.Ordinal);
+        Assert.StartsWith(EnrollmentPlan.PeersHeading + "\n", EnrollmentPlan.Pointer, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Instructions_already_pointing_to_the_peers_file_are_left_alone()
+    {
+        var instructions = "# Orders\r\n\r\n" + EnrollmentPlan.Pointer.ReplaceLineEndings("\r\n") + "\r\n## Later\r\n\r\nMore.\r\n";
+
+        var plan = EnrollmentPlan.Describe(Entry(), null, instructions, false);
+
+        Assert.Null(plan.Instructions);
+        Assert.Contains("instructions: already points to .parley/peers.md", plan.Notes);
+        Assert.DoesNotContain(EnrollmentPlan.OlderPeersNote, plan.Notes);
+    }
+
+    [Fact]
+    public void A_pointer_section_with_a_line_added_to_it_is_an_older_section()
+    {
+        // A line the project put under the pointer is the project's, and only the command can move it.
+        var instructions = "# Orders\n\n" + EnrollmentPlan.Pointer + "- Ask billing before changing totals.\n";
+
+        var plan = EnrollmentPlan.Describe(Entry(), null, instructions, false);
+
+        Assert.Null(plan.Instructions);
+        Assert.Contains(EnrollmentPlan.OlderPeersNote, plan.Notes);
+    }
+
+    [Fact]
+    public void A_deeper_peers_heading_is_the_projects_own_and_gets_the_pointer_beside_it()
+    {
+        var plan = EnrollmentPlan.Describe(Entry(), null, "# Orders\n\n### Peers of the build\n\nText.\n", false);
+
         Assert.NotNull(plan.Instructions);
-        Assert.StartsWith("# Orders", plan.Instructions, StringComparison.Ordinal);
-        Assert.Contains("Existing guidance.", plan.Instructions, StringComparison.Ordinal);
-        Assert.Contains("The roster has not been read yet", plan.Instructions, StringComparison.Ordinal);
+        Assert.EndsWith(EnrollmentPlan.Pointer, plan.Instructions, StringComparison.Ordinal);
+        Assert.Contains("### Peers of the build", plan.Instructions, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void The_peers_file_and_the_files_ignore_are_created_when_missing()
+    {
+        var plan = EnrollmentPlan.Describe(Entry(), null, null, false);
+
+        Assert.Equal(EnrollmentPlan.Frame, plan.PeersFile);
+        Assert.Equal("*\n!.gitignore\n", plan.FilesIgnore);
+        Assert.Contains(".parley/peers.md: create with the peers frame", plan.Notes);
+        Assert.Contains(".parley/files/.gitignore: create, so fetched files stay out of git", plan.Notes);
+    }
+
+    [Fact]
+    public void The_peers_file_and_the_files_ignore_already_there_are_never_written_over()
+    {
+        var plan = EnrollmentPlan.Describe(Entry(), null, null, false, hasPeersFile: true, hasFilesIgnore: true);
+
+        Assert.Null(plan.PeersFile);
+        Assert.Null(plan.FilesIgnore);
+        Assert.Contains(".parley/peers.md: already there; left as it is", plan.Notes);
+        Assert.Contains(".parley/files/.gitignore: already there; left as it is", plan.Notes);
+    }
+
+    [Fact]
+    public void An_older_section_still_gets_the_peers_file_and_the_ignore()
+    {
+        // The command fills the peers file with the project's lines when it moves the section; enrolment writes the frame
+        // so an agent reading the pointer the command will leave finds the file.
+        var plan = EnrollmentPlan.Describe(Entry(), null, "## Peers\n\n- `billing` says it owns invoicing.\n", false);
+
+        Assert.Null(plan.Instructions);
+        Assert.Equal(EnrollmentPlan.Frame, plan.PeersFile);
+        Assert.NotNull(plan.FilesIgnore);
+    }
+
+    [Fact]
+    public void The_peers_frame_holds_no_roster_and_stays_small()
+    {
+        // Spec 072, FR-003 and the independent test of story 1: at most 1.2 KB, no peer's name or ownership line, and no
+        // placeholder asking for a roster.
+        var frame = EnrollmentPlan.Frame;
+
+        Assert.True(System.Text.Encoding.UTF8.GetByteCount(frame) <= 1200, $"the frame is {frame.Length} characters");
+        Assert.DoesNotContain("says it owns", frame, StringComparison.Ordinal);
+        Assert.DoesNotContain("roster has not been read", frame, StringComparison.Ordinal);
+        Assert.DoesNotContain("\n- ", frame, StringComparison.Ordinal);
+
+        foreach (var needed in (string[])
+            ["`parley_agents`", "only the text of a request", "`parley_read_exchange`", "`parley_search_history`",
+             "`parley_file_place`", "`parley_file_fetch`", "Do not guess at what these repositories do"])
+        {
+            Assert.Contains(needed, frame, StringComparison.Ordinal);
+        }
     }
 
     [Fact]
@@ -197,25 +306,18 @@ public sealed class EnrollmentPlanTests
     }
 
     [Fact]
-    public void The_frame_keeps_the_line_saying_the_inbox_is_pull()
-    {
-        // The line most easily lost to a paragraph that looks like boilerplate, and the one that
-        // separates an agent which collects its messages from one sitting connected beside them.
-        var plan = EnrollmentPlan.Describe(Entry(), null, null, false);
-
-        Assert.Contains("pull rather than push", plan.Instructions, StringComparison.Ordinal);
-    }
-
-    [Fact]
     public void Enrolling_a_repository_twice_changes_nothing_the_second_time()
     {
         // Re-running against a partly configured set is the ordinary case, not the exception:
         // somebody adds two repositories to a manifest of eleven and runs it again.
         var first = EnrollmentPlan.Describe(Entry(), null, null, false);
-        var second = EnrollmentPlan.Describe(Entry(), first.LaunchConfiguration, first.Instructions, false);
+        var second = EnrollmentPlan.Describe(
+            Entry(), first.LaunchConfiguration, first.Instructions, false, hasPeersFile: true, hasFilesIgnore: true);
 
         Assert.Null(second.LaunchConfiguration);
         Assert.Null(second.Instructions);
+        Assert.Null(second.PeersFile);
+        Assert.Null(second.FilesIgnore);
         Assert.Contains(second.Notes, n => n.Contains("already correct", StringComparison.Ordinal));
     }
 

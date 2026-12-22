@@ -75,9 +75,10 @@ public sealed class DescribedWritesTests : IDisposable
             entry, "alpha", catalogue, Path.Combine(workspace, Adding.Instructions),
             token, manifest);
 
+        // Whole paths, not names: `.parley/peers.md` is named in the instructions line's own description, so a name alone
+        // was found there even when the file itself was not described (spec 072).
         var appeared = Directory.GetFiles(workspace, "*", SearchOption.AllDirectories)
             .Except(before)
-            .Select(Path.GetFileName)
             .ToList();
 
         // Non-vacuous first: if enrolment stopped writing into the repository at all, the check

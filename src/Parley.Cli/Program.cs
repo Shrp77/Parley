@@ -218,10 +218,10 @@ const string Help = """
 
     Enrolling a repository is the consent to start it: an enrolled checkout can be started by a
     peer's request in a project it is in, with nobody watching. The command says so, and names the
-    count, before it configures anything. It never composes an owns line and never rewrites a
-    `## Peers` section it did not write. Reading the roster is still /parley:write-peers, run once
-    per repository after the last one has registered -- every agent that registers makes every
-    block already written stale.
+    count, before it configures anything. It never composes an owns line. A repository's standing
+    instructions gain one `## Peers` line pointing to .parley/peers.md, which is written with
+    .parley/files/.gitignore when either is missing; no roster is written anywhere. An older
+    `## Peers` section is left as it is and named: /parley:write-peers moves it to .parley/peers.md.
 
     project names deployments so that a machine running more than one stops being told its paths
     a flag at a time. Each project carries a store and an endpoint. What this machine can start is

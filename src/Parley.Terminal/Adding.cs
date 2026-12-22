@@ -145,7 +145,7 @@ internal static class Adding
     /// <param name="project">The project it would join.</param>
     /// <returns>The paths, and what each would gain.</returns>
     /// <remarks>
-    /// Lists the three files in the order <c>Enrolment</c> writes them. The catalogue is shared by
+    /// Lists the files in the order <c>Enrolment</c> writes them. The catalogue is shared by
     /// every project on the machine, so its line is always described.
     /// </remarks>
     internal static string Describe(
@@ -153,8 +153,12 @@ internal static class Adding
         $"{Safe.Text(Enrolment.LaunchPath(workspace))}{Environment.NewLine}"
         + "    which agent this repository is, and Parley's server, if it does not say already; no name and no project"
         + $"{Environment.NewLine}{Safe.Text(Path.Combine(workspace, Instructions))}{Environment.NewLine}"
-        + $"    a '{EnrollmentPlan.PeersHeading}' section, if it has none, telling the agent how to "
-        + "use Parley"
+        + $"    a '{EnrollmentPlan.PeersHeading}' section, if it has none, with one line telling the agent to read "
+        + ".parley/peers.md"
+        + $"{Environment.NewLine}{Safe.Text(ParleyFolder.PeersOf(workspace))}{Environment.NewLine}"
+        + "    how to work with the other repositories' agents, if it is not there already"
+        + $"{Environment.NewLine}{Safe.Text(ParleyFolder.IgnoreOf(workspace))}{Environment.NewLine}"
+        + "    keeps the files a fetch puts in .parley/files out of git, if it is not there already"
         + $"{Environment.NewLine}{Safe.Text(catalogueFile)}{Environment.NewLine}"
         + $"    its name on this machine, and a line saying it is in '{Safe.Text(project)}', so this machine may start "
         + "it when a question arrives for it there"

@@ -84,7 +84,9 @@ public sealed class ProbeFifteenTests : IDisposable
             },
             Enrolled,
             null,
-            false);
+            false,
+            hasPeersFile: true,
+            hasFilesIgnore: true);
 
         var notes = string.Join(" ", plan.Notes);
 

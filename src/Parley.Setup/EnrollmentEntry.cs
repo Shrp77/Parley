@@ -92,6 +92,8 @@ public sealed record EnrollmentEntry(
 /// <param name="Identity">
 /// Which agent this repository is: the one it already declared, or the one this enrolment mints for it.
 /// </param>
+/// <param name="PeersFile">The contents of a new <c>.parley/peers.md</c>, or null when one is already there.</param>
+/// <param name="FilesIgnore">The contents of a new <c>.parley/files/.gitignore</c>, or null when one is already there.</param>
 /// <remarks>
 /// <b><see cref="Identity"/> is reported rather than passed in, because the repository is where it lives.</b>
 /// A checkout that already carries one keeps it — that is what makes a move or a rename cost
@@ -103,4 +105,6 @@ public sealed record RepositoryPlan(
     string? LaunchConfiguration,
     string? Instructions,
     bool AddsNodeEntry,
-    AgentIdentity Identity = default);
+    AgentIdentity Identity = default,
+    string? PeersFile = null,
+    string? FilesIgnore = null);

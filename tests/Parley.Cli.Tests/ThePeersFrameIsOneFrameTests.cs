@@ -3,11 +3,11 @@ using Xunit;
 
 namespace Parley.Cli.Tests;
 
-/// <summary>That the Peers frame enrolment writes and the one <c>/parley:write-peers</c> writes say the same.</summary>
+/// <summary>That the peers frame enrolment writes and the one <c>/parley:write-peers</c> writes say the same.</summary>
 /// <remarks>
-/// The plugin's command tells an agent to keep the frame as enrolment wrote it, so a paragraph in one and not the other
-/// is lost or gained every time the roster is refreshed. The to-do paragraph was once in the plugin only (lens 3). Each
-/// frame is read as its paragraphs, leaving out the roster lines, which are the one part meant to differ.
+/// Both write <c>.parley/peers.md</c>'s frame, so a paragraph in one and not the other is lost or gained every time the
+/// command refreshes the file. The to-do paragraph was once in the plugin only (lens 3). Each frame is read as its
+/// paragraphs, every line of them: neither holds a roster any longer (spec 072), so no line is meant to differ.
 /// </remarks>
 [Integration]
 public sealed class ThePeersFrameIsOneFrameTests
@@ -19,7 +19,7 @@ public sealed class ThePeersFrameIsOneFrameTests
     [
         .. text.ReplaceLineEndings("\n").Split("\n\n", StringSplitOptions.RemoveEmptyEntries)
             .Select(paragraph => paragraph.Trim())
-            .Where(paragraph => paragraph.Length > 0 && !paragraph.StartsWith("- ", StringComparison.Ordinal)),
+            .Where(paragraph => paragraph.Length > 0),
     ];
 
     [Fact]
