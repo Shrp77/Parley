@@ -37,8 +37,9 @@ draws that part dropping from the top. This feature keeps that one mechanism and
 - `about`: `.convo-head` (name, roadmap item, Files, Media, Export, Spin off, Move), and on a phone also
   `.history-searches` and a version footer in Settings' words (`parley-web-ui 0.76.0, speaking protocol 0.30`, drawn in
   `#panel-body`, shown only on a phone).
-- `find`: on a phone, not a sheet: `.find` and `#filter` laid over the top bar (fixed at `top: 0`, the bar's height,
-  scrolling inside if the filter opens), with a close button. Opened by a magnifier the layout draws in the top bar when the
+- `find`: on a phone, not a sheet: `.find` laid over the top bar (fixed at the top, as tall as its content and never
+  taller than the window, scrolling inside), with a close button, a step (Previous, Next and "N of M found", which keeps
+  its message across a follow and a filter change) and a Show only some button that unfolds `#filter` under it. Opened by a magnifier the layout draws in the top bar when the
   page sets `ViewData["TopBarFind"] = true`, shown only on a phone.
 
 ### Exchange numbers in the waiting list (FR-010, FR-012)

@@ -2441,6 +2441,17 @@ else
                 }
             }, true);
 
+            // While the page is being left (a Mark as done, a Close or a Send with files posting, or any other load under
+            // way), a move through the history would cancel that load: a Mark as done would be lost with its button left
+            // pressed, a Send with files delivered with its words and files left in the box to go twice. So a sheet closed
+            // then only takes its mark off its entry and moves nothing. beforeunload is heard for every load the page
+            // starts, form.submit() included, which fires no submit event. A load that turns out to be a download (Export)
+            // leaves the page here with the flag set: a sheet closed after it leaves its entry in the history, so one Back
+            // later moves nowhere, which costs nothing.
+            var unloading = false;
+
+            window.addEventListener("beforeunload", function () { unloading = true; });
+
             function putAway(jump) {
                 if (sheetMode() && popped()) { quietUntil = performance.now() + quietMs; }
                 window.clearTimeout(leaving);
@@ -2464,7 +2475,11 @@ else
                     // already in the address is given back too, landing on it: replacing the entry with that same address
                     // changes nothing and, when no jump was made inside the sheet, leaves a Back that goes nowhere.
                     if (marked()) {
-                        if (typeof jump === "string" && jump !== location.hash) {
+                        if (unloading) {
+                            // No move, not even a jump's: the page that answers the load replaces this one.
+                            landed = null;
+                            unmark();
+                        } else if (typeof jump === "string" && jump !== location.hash) {
                             // The mark comes off now, not in landOn's next frame, so the entry is plain even if a sheet
                             // opens before it lands; it lands at once rather than sliding the transcript under the finger
                             // that tapped the line.

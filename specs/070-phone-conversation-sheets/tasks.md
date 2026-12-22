@@ -5,7 +5,8 @@ Plan: [plan.md](plan.md). Watch each new test fail first.
 ## Version (US1)
 
 - [x] T001 Test: the layout draws the version with its long and short labels. Then `_Layout.cshtml` `.build` with
-  `long-label`/`short-label`, and remove the phone rule that hides `.build` (`components.css` ~2979).
+  `long-label`/`short-label`, and remove the phone rule that hides `.build` (`components.css` ~2979). Later: a page with
+  no time read shows the version under the project's name instead (`.build-under`), so the name keeps its width.
 
 ## Exchange numbers in the waiting list (US3)
 

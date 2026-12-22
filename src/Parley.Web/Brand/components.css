@@ -4230,14 +4230,17 @@ html[data-commands] .page-commands.pc-main-more.page-commands .panel-strip { fle
         pointer-events: none;
     }
     .phone-dock .dock-button { pointer-events: auto; }
-    /* The box is drawn above the dock. Where both fit, they do not meet; on a page too short for both, such as a new
-       conversation at large text, the box rises over the dock to keep its foot on the bar, and its handle stays
-       uncovered, so a tap hides the box and brings the dock back into view. */
+    /* The box is drawn above the dock. Where both fit, the dock's foot touches the box's edge; on a page too short for
+       both, such as a new conversation at large text, the box rises over the dock to keep its foot on the bar, and its
+       handle stays uncovered, so a tap hides the box and brings the dock back into view. */
     .convo-page.sheets .phone-dock + .composer { margin-top: 0; z-index: 4; }
-    /* The handle's touch area reaches 1rem above the box's edge, no further than the dock's bottom padding, so it
-       never takes a dock button's tap; it reaches no further into the box than it always has (the rule above
-       .composer-toggle::before), so the first recipient's remove button keeps what it had. */
+    /* The handle's touch area reaches 1rem above the box's edge, the depth of the dock's bottom padding, so where the
+       two only touch it takes no dock button's tap. Where the box has risen over the dock it takes the lower edge of
+       the buttons near the middle; a tap there hides the box, which uncovers them. It reaches no further into the box
+       than the base rule for .composer-toggle::before, so the first recipient's remove button keeps what it had. */
     .convo-page.sheets .phone-dock + .composer .composer-toggle::before { top: -0.5rem; }
+    /* "New message" stands above the dock, not on it: the dock is 4.5rem tall (its padding and a 3rem button). */
+    body:has(.convo-page.sheets .phone-dock:not([hidden])) .new-below { bottom: calc(var(--composer-h, 9rem) + var(--bar-h) + 5rem); }
     .dock-button {
         --md-btn-container: var(--md-sys-color-secondary-container);
         --md-btn-content: var(--md-sys-color-on-secondary-container);
