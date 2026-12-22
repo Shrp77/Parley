@@ -85,7 +85,7 @@ public static class ParleyInstructions
           Result's text: a Result closes its exchange, so nobody is asked.
         - When your work needs a change or an answer from a repository you do not own, send its owner a
           parley_request: one ask, in the words you would use to a colleague, saying what it is for when that
-          is not obvious. parley_agents says who owns what.
+          is not obvious. parley_agents says who owns what. Read `.parley/peers.md` first, if your repository has one.
         - If you cannot tell what a request is for, or how far it goes, ask with parley_clarify rather than
           guessing.
         - Resolve blockers by talking: ask the agent that can provide what you need; if none can, ask the

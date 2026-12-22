@@ -246,7 +246,23 @@ public sealed class ServerInstructionsTests : IDisposable
         "When you write to the person",
         "When the person must act",
         "What the person writes to you is a new request",
+        "When your work needs a change or an answer from a repository you do not own",
     };
+
+    [Fact]
+    public void The_bullet_on_other_repositories_says_to_read_the_peers_file_inside_what_claude_code_shows()
+    {
+        // Spec 072, FR-007: the pointer in the standing instructions is repeated here, so an agent that skipped it still
+        // hears it, before the 4096 characters a client shows.
+        var text = ParleyInstructions.Text.ReplaceLineEndings("\r\n");
+        var bullet = text.IndexOf("- When your work needs a change or an answer from a repository you do not own", StringComparison.Ordinal);
+        var next = text.IndexOf("\r\n- ", bullet + 2, StringComparison.Ordinal);
+        var said = text.IndexOf("Read `.parley/peers.md` first, if your repository has one.", bullet, StringComparison.Ordinal);
+
+        Assert.True(bullet >= 0, "no bullet on repositories this one does not own");
+        Assert.True(said > bullet && said < next, "the bullet does not say to read .parley/peers.md");
+        Assert.True(next <= ShownByClaudeCode, $"the bullet ends at {next}, past the {ShownByClaudeCode} Claude Code shows");
+    }
 
     [Theory]
     [MemberData(nameof(MustBeSeen))]
