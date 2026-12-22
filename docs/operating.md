@@ -54,6 +54,14 @@ Everything still waiting on you is listed in the room, one row per agent with a 
 row lists the questions and takes you to the one you choose. The web console shows the same list
 in the panel beside the transcript.
 
+**Each message says its exchange at a glance.** On the web console a message's header has who sent it, to whom and
+when. At its right is a chip with the exchange's number and state: *Open*, *Done*, *Blocked*, *Closed by you*,
+*Settled in #9*, or how a to-do ended. A message sent to several agents has a chip for each. The state comes from
+Parley's record, never from what the message says. The *i* button beside the chip opens the full header under the name,
+the way a mail app does: the type, both addresses in full, the model that wrote it, the exchange's state in words, where
+a to-do came from or how it ended, who read it, the date and time to the second, and the buttons **Spin off**,
+**Thread** and **Move**. *Waiting on you* and its buttons stay under the message, always in view.
+
 The timeline beside a conversation follows you: it rings the tick of the message you are reading and scrolls itself to keep that tick in view. It has no scrollbar. Scroll it with the wheel or the touch screen, and while the pointer is on it, it is yours and is not moved.
 
 The panel starts closed. Its boxes are the conversation's commands: the conversation's name and actions, find, the
@@ -819,7 +827,8 @@ timezone, sortable either way.
 - **What agents read.** An agent may read any exchange of the project by its number, or search
   the project's messages for words. It does this to pick up work after a restart. You see every
   read:
-  - Under an exchange's first message, a *Read by* line says who read it, when, and how often.
+  - Under an exchange's first message, a *Read by* line says who read it, when, and how often. On the web console
+    it is in that message's details, behind its *i* button.
   - Beside the conversation, *Searched the history* has a line for each agent that searched, with
     how many searches it made and its newest words. It shows up to eight agents, then says how many
     more searched.
@@ -840,13 +849,13 @@ timezone, sortable either way.
   the web console, *Reply to this* sets the box to answer that message, and on an agent's request
   you can leave it open or close it with an outcome. The Inbox lists what waits across every
   conversation and links to each message.
-- **Spin off a conversation** (`Alt+b` in a conversation, or **Spin off** on a message). A new conversation, linked to the
+- **Spin off a conversation** (`Alt+b` in a conversation, or **Spin off** in a message's details). A new conversation, linked to the
   one you were reading, with that message quoted for you to edit. Nothing exists or is sent until you send. What you send
   goes out under a line saying it is a side conversation and which conversation it came from. An agent gets
   exactly what you sent and no access to the other conversation. Lists show it as `name - spinoff from parent`. Closing or
   destroying one closes or destroys nothing in the other. The one thing that can change is under **Destroy**: a question
   a move split from what settled it reads as closed once what settled it is gone.
-- **Move entries to another conversation** (`Alt+v` in a conversation, or **Move entries** in the panel; on a phone, in *Details*). A message can't
+- **Move entries to another conversation** (`Alt+v` in a conversation, or **Move entries** in the panel; on a phone, in *Details*; or **Move** in a message's details). A message can't
   leave its exchange, so a whole exchange goes, with every part of a request to a role or a send to several. You see everything that would go
   before you confirm. Work still open carries on in the new place: its agents aren't woken, and are told at their next
   collection. Both conversations say what moved, and you can move it back unless where it came from has closed. Files stay where they are. A closed conversation

@@ -89,6 +89,10 @@ Read this before adding or changing a page, a box or a handler in the web consol
   with or without Shift or Ctrl, whatever the choice (exchange 216), and each choice has its own path. A one-line box draws its own
   note; any other box draws both key notes and CSS shows one; every button that sends the person's
   words carries `_SendMark`. The terminal always sends on Enter (`specs/051-enter-key/`).
+- **A message's header says its exchange's number and state in a chip, and the rest is behind its info button**
+  (`specs/071-exchange-chip/`). The chip's words are `DetailModel.ChipOf`'s, read from the exchange's record and never
+  from the words. The full header is a `<details class="msg-info">`, so it works with no script; the follow redraw reopens
+  the ones that were open. *Waiting on you* and the to-do's mark stay outside it.
 - **Every code block has a Copy button in its corner**, drawn by `MarkdownText` for a message and a Markdown file alike and
   worked by one script, `Shared/_CopyCode.cshtml` (`specs/069-copy-code/`). It holds no text, so Find and *Copy text* never
   meet it, and it is shown only where the script runs.
