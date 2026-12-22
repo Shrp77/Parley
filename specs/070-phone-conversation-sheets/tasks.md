@@ -25,7 +25,8 @@ Plan: [plan.md](plan.md). Watch each new test fail first.
   `.convo-head`, `.history-searches` and the version footer; 48px rows; the pinned strip hidden in a conversation.
 - [x] T008 Closing: X, scrim, Escape (existing), Back through `pushState`/`popstate`, swipe down on the handle; a waiting
   line's jump puts the sheet away. Focus in and back.
-- [x] T009 The panel is closed on a phone whatever is remembered, and a phone never writes the remembered value.
+- [x] T009 The panel is closed on a phone whatever is remembered, and a phone never writes the remembered value (a page
+  framed in a roadmap item excepted, FR-002).
 
 ## Find in the top bar (US2)
 

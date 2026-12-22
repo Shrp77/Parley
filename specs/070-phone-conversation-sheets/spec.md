@@ -21,7 +21,7 @@ somewhere that makes sense on a small screen"). Option A of the mockups chosen o
 ### Version
 
 - **FR-001** On a phone the top bar shows the console's version, under the time it was read where the top bar shows
-  that time, as `Web 0.76.0` (the build's own number), on every page. Nothing else in the top bar is lost to it. A tablet
+  that time, as `Web 0.76.0` (the build's own number), on every page with a top bar (a conversation framed in a roadmap item has none). Nothing else in the top bar is lost to it. A tablet
   and a desktop show the same build as `parley-web-ui 0.76.0`.
 
 ### The conversation page at rest
@@ -29,7 +29,7 @@ somewhere that makes sense on a small screen"). Option A of the mockups chosen o
 - **FR-002** On a phone the conversation page has no bar above the transcript: the *Waiting on you* pill and the dots menu are
   not drawn there, and the side panel is never offered, opened or remembered as open. The strip of ticks stays. A
   conversation framed in a roadmap item is the exception: it has no top bar for Find to go to, so it keeps its panel and
-  strip as before, and has no sheets.
+  strip, and has no sheets.
 - **FR-003** Three buttons sit in one row just above the message box: **Waiting on you** with the number waiting, **Linked**
   with the number of linked conversations, and **Details**. A count of nothing is not drawn. Linked is drawn only when there is a
   linked conversation. On a destroyed conversation only Linked and Details are drawn.

@@ -27,6 +27,8 @@ draws that part dropping from the top. This feature keeps that one mechanism and
    the panel* nowhere (FR-002).
 4. **The panel is never open on a phone.** The inline script and `apply()` treat a phone as closed whatever is remembered,
    and never write the remembered value from a phone. A tablet and a desktop keep `parley-convo-panel(-narrow)` as today.
+   A page framed in a roadmap item (`body.embed`) is excepted (FR-002): it gets no `.sheets`, so the remembered value
+   applies and is written as on a wider window.
 
 ### The sheets' contents
 
