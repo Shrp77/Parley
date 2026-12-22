@@ -4295,7 +4295,6 @@ html[data-commands] .page-commands.pc-main-more.page-commands .panel-strip { fle
     .sheet-handle { position: absolute; top: 0.5rem; left: 50%; width: 2rem; height: 0.25rem; margin-left: -1rem; border-radius: var(--md-sys-shape-corner-full); background: var(--md-sys-color-outline); opacity: 0.6; }
     .sheet-title { display: flex; align-items: center; gap: 0.6rem; min-width: 0; margin: 0; font: var(--md-sys-typescale-title-large); color: var(--md-sys-color-on-surface); }
     .sheet-close { width: 3rem; height: 3rem; }
-    .sheet-count { color: var(--md-sys-color-on-primary); background: var(--md-sys-color-primary); }
 
     /* What each sheet holds. Linked has the conversation's links alone. Details has its name, its item and its commands,
        what the agents searched the history for, and at its foot the build; its links are in Linked. Waiting on you says so

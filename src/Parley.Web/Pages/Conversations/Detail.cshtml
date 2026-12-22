@@ -2400,19 +2400,21 @@ else
 
             // A sheet goes at once, and what it covered moves under the finger that closed it (a jump, or the page settling):
             // a second tap of a double tap would land on whatever comes there, a Mark as done or a Close among them, which
-            // act at one press. So for a moment after a sheet closes, taps are let go by.
+            // act at one press. So for a moment after a sheet or Find's bar closes, taps are let go by. Only a pointer's
+            // click is: a key's click (detail 0) lands where focus is, and the page's own clicks (reveal() lifting the
+            // filter) must still go through.
             var quietUntil = 0;
             var quietMs = 450;
 
             window.addEventListener("click", function (e) {
-                if (Date.now() < quietUntil) {
+                if (e.isTrusted && e.detail > 0 && performance.now() < quietUntil) {
                     e.preventDefault();
                     e.stopPropagation();
                 }
             }, true);
 
             function putAway(jump) {
-                if (sheetMode() && popped()) { quietUntil = Date.now() + quietMs; }
+                if (sheetMode() && popped()) { quietUntil = performance.now() + quietMs; }
                 window.clearTimeout(leaving);
                 kept = false;
                 still(false);

@@ -22,7 +22,7 @@ draws that part dropping from the top. This feature keeps that one mechanism and
    width, top corners rounded, `max-height: calc(100dvh - var(--frame))`, scrolling inside, above the composer and the
    bottom bar, over a scrim. A handle and an X head it (drawn once in `#panel-body`, shown only on a phone while popped).
 3. **The pinned strip goes on a phone.** The placer still moves the commands into the page; on a phone CSS hides the pinned
-   strip (`.page-commands.pc-pinned-strip` in a conversation). Each of its commands has a new home: *Waiting* and *This
+   strip (every `.page-commands`, and a rail's `.panel-strip`, on a `.sheets` page). Each of its commands has a new home: *Waiting* and *This
    conversation* in the dock, *Find* and *Show only some* in the top bar's search, *Who to write to* on the composer, *Open
    the panel* nowhere (FR-002).
 4. **The panel is never open on a phone.** The inline script and `apply()` treat a phone as closed whatever is remembered,
@@ -74,9 +74,10 @@ on a tablet and a desktop gains the same numbers. That is the one change outside
   transcript and so drops `:target` on any page at any width; that is older than this feature and not handled here.)
 - A reload keeps `history.state` but opens no sheet, so a mark found on load is cleared; otherwise the next sheet's Back
   would land on it and be taken for a jump inside a sheet.
-- For 450 ms after a sheet closes (`quietMs`) taps are let go by: the page moves under the finger that closed it, and
-  the second tap of a double tap would otherwise land on whatever comes there, a one-press Mark as done or Close among
-  them.
+- For 450 ms after a sheet or Find's bar closes (`quietMs`) taps are let go by: the page moves under the finger that
+  closed it, and the second tap of a double tap would otherwise land on whatever comes there, a one-press Mark as done or
+  Close among them. Only a pointer's click is dropped (trusted, `detail` above 0): a key's click lands where focus is, and
+  the page's own clicks, such as `reveal()` lifting the filter for a waiting line's message, still go through.
 - Swipe down: pointer events on the handle and the sheet's head; a drag down of more than 25% of the sheet's height, or a
   fast flick, closes it; less springs back.
 - Tapping a waiting line: `putAway(href)`, which takes the sheet's mark off its entry and lands on the message at once
