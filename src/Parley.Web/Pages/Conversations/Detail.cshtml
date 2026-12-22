@@ -48,7 +48,8 @@
         try {
             (function () {
                 var narrow = window.matchMedia("(max-width: 90rem)").matches;
-                if (window.matchMedia("(max-width: 37.49rem)").matches) {
+                // A framed page, inside a roadmap, has no sheets, so it keeps its panel as it always did.
+                if (!document.body.classList.contains("embed") && window.matchMedia("(max-width: 37.49rem)").matches) {
                     document.getElementById("convo-page").classList.add("panel-closed");
                     return;
                 }
@@ -216,8 +217,8 @@
     {
         <partial name="_FollowedSide" model="Model" />
     }
-    @* The foot of a phone's Details sheet: which build this is, as Settings says it (feature 070). *@
-    <p class="sheet-foot">Parley web console @Parley.Web.WebBuild.Version · protocol @Parley.Core.ProtocolVersion.Current</p>
+    @* The foot of a phone's Details sheet: which build this is, in Settings' words (feature 070). *@
+    <p class="sheet-foot">parley-web-ui @Parley.Web.WebBuild.Version, speaking protocol @Parley.Core.ProtocolVersion.Current</p>
     </div>
 </aside>
 
@@ -2161,14 +2162,14 @@ else
 
                 try { chosen = window.localStorage.getItem(remembered()); } catch (e) { }
 
-                var closed = phone.matches || chosen !== "open";
+                var closed = sheetMode() || chosen !== "open";
 
                 page.classList.toggle("panel-closed", closed);
                 if (!closed) { putAway(); }
             }
 
             function setClosed(closed) {
-                if (phone.matches) { closed = true; } else {
+                if (sheetMode()) { closed = true; } else {
                     try {
                         window.localStorage.setItem(remembered(), closed ? "closed" : "open");
                     } catch (e) { }
@@ -2265,16 +2266,44 @@ else
                 } catch (e) { }
             }
 
-            // To a message by its anchor; to the one already in the address, again, since the person scrolled away from it.
+            // To a message by its anchor. While a sheet holds its history entry, a jump rewrites that entry rather than adding
+            // one: a new entry's popstate would read as Back and close the sheet, and leave the sheet's entry behind it, so
+            // Next in Waiting on you, a tick in the timeline or a link in the transcript would each shut what the person is using.
+            function toHash(href) {
+                if (entry && window.history.state && window.history.state.parleySheet) {
+                    var at = document.getElementById(href.slice(1));
+
+                    window.history.replaceState(window.history.state, "", href);
+                    if (at) { at.scrollIntoView(); }
+                    window.dispatchEvent(new HashChangeEvent("hashchange"));
+                } else {
+                    location.hash = href;
+                }
+            }
+
+            // To the one already in the address, again, since the person scrolled away from it.
             function go(href) {
                 if (href === location.hash) {
                     var at = document.getElementById(href.slice(1));
 
                     if (at) { at.scrollIntoView(); }
                 } else {
-                    location.hash = href;
+                    toHash(href);
                 }
             }
+
+            // A link to a place in this page, followed while a sheet is open, goes the same way.
+            document.addEventListener("click", function (e) {
+                if (!entry || e.defaultPrevented || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) { return; }
+
+                var link = e.target.closest ? e.target.closest('a[href^="#"]') : null;
+                var href = link ? link.getAttribute("href") : "";
+
+                if (href.length < 2 || href === location.hash || !document.getElementById(href.slice(1))) { return; }
+
+                e.preventDefault();
+                toHash(href);
+            });
 
             function putAway(jump) {
                 window.clearTimeout(leaving);
@@ -2316,13 +2345,14 @@ else
                 if (back) { back.focus({ preventScroll: true }); }
             }
 
-            window.addEventListener("popstate", function () {
-                if (entry && popped()) {
+            // Back is a move off the sheet's entry, to one that is not a sheet's. Arriving on a sheet's entry is not Back: a
+            // close's history.back() that lands after a new sheet pushed its own (a quick close and open) must not shut it.
+            window.addEventListener("popstate", function (e) {
+                if (entry && popped() && !(e.state && e.state.parleySheet)) {
                     entry = false;
                     close();
                 }
             });
-
             function leave() {
                 if (kept) { return; }
                 window.clearTimeout(leaving);
@@ -2559,7 +2589,7 @@ else
                 if (href === location.hash) {
                     document.getElementById(href.slice(1)).scrollIntoView();
                 } else {
-                    location.hash = href;
+                    toHash(href);
                 }
             });
 

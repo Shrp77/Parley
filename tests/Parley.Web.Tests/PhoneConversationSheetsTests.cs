@@ -194,7 +194,7 @@ public sealed class PhoneConversationSheetsTests
         var page = await client.GetStringAsync(PageUri, Ct);
         var body = Section(page, "id=\"panel-body\"", "class=\"convo-main\"");
 
-        Assert.Contains($"Parley web console {WebBuild.Version} · protocol {ProtocolVersion.Current}", body, StringComparison.Ordinal);
+        Assert.Contains($"parley-web-ui {WebBuild.Version}, speaking protocol {ProtocolVersion.Current}", body, StringComparison.Ordinal);
     }
 
     [Fact]

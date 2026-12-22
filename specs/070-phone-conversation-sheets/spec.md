@@ -30,8 +30,9 @@ somewhere that makes sense on a small screen"). Option A of the mockups chosen o
 - **FR-003** Three buttons sit in one row just above the message box: **Waiting on you** with the number waiting, **Linked**
   with the number of linked conversations, and **Details**. A count of nothing is not drawn. Linked is drawn only when there is a
   linked conversation. On a destroyed conversation only Linked and Details are drawn.
-- **FR-004** Find is a magnifier in the top bar. Pressed, the top bar becomes a search field with the same behaviour as today's
-  Find (matches, next, previous, the filter), and a close button returns the bar. The keyboard never covers the field.
+- **FR-004** Find is a magnifier in the top bar. Pressed, the top bar becomes a search field with today's Find and filter, and,
+  on a phone only, up and down arrows that step through the matches. A close button returns the bar. The keyboard never
+  covers the field.
 - **FR-005** Who to write to stays on the message box, and nowhere else on a phone.
 
 ### The sheets

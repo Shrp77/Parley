@@ -33,7 +33,8 @@ draws that part dropping from the top. This feature keeps that one mechanism and
 - `waiting`: `.waiting-on-you` and `#elsewhere`, as today, plus the exchange numbers below.
 - `linked` (new pop name): `.convo-links`. Linked's count is the number of links, drawn by the server on the button.
 - `about`: `.convo-head` (name, roadmap item, Files, Media, Export, Spin off, Move), and on a phone also
-  `.history-searches` and a version footer (`Web 0.75.0`, drawn in `#panel-body`, shown only on a phone).
+  `.history-searches` and a version footer in Settings' words (`parley-web-ui 0.76.0, speaking protocol 0.30`, drawn in
+  `#panel-body`, shown only on a phone).
 - `find`: on a phone, not a sheet: `.find` and `#filter` laid over the top bar (fixed at `top: 0`, the bar's height,
   scrolling inside if the filter opens), with a close button. Opened by a magnifier the layout draws in the top bar when the
   page sets `ViewData["TopBarFind"] = true`, shown only on a phone.

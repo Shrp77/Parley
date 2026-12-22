@@ -4214,7 +4214,7 @@ html[data-commands] .page-commands.pc-main-more.page-commands .panel-strip { fle
     /* Whatever the layout: in the Side menu layout too the strip would be a bar under the top bar. */
     body:has(.convo-page.sheets) .rail-actions:has(.panel-strip) { display: none; }
     body:has(.convo-page.sheets) { --cmd-h: 0px !important; }
-    #panel-open { display: none; }
+    body:has(.convo-page.sheets) #panel-open { display: none; }
 
     /* With no script the panel is open, as it always was there: its sections are plain content under the transcript,
        so the conversation still comes first and nothing is lost (FR-019). A script closes it on a phone. */

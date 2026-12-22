@@ -71,7 +71,9 @@ other conversations; tap a line to go to that message. *Details* holds the conve
 Spin off, Move entries, what the agents searched the history for, and the console's version. Close a sheet with its X,
 by swiping it down, by tapping the dimmed page, or with your phone's Back button. Your unsent words in the message box
 are kept. *Find* is the magnifier in the top bar: the bar becomes the search field, with *Show only some* beside it and
-arrows to step through what it found. The version of the console is in the top bar, under the time.
+arrows to step through what it found. The version of the console is in the top bar, under the time. With scripts off,
+the panel's parts come after the conversation instead. On a tablet or a computer the panel's list of what waits on you
+names each exchange number too.
 
 **Being at the seat is an open connection and nothing else.** There is no heartbeat. A surface
 nobody has touched for twenty minutes drops its connection, because an open tab is not a person
