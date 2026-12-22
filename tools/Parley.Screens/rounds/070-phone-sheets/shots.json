@@ -1,0 +1,693 @@
+// Feature 070: a conversation on a phone (360, 412 and 448 wide: at rest, each sheet, find), and the same conversation
+// on a desktop and a tablet in every commands layout, to show them unchanged but for the exchange numbers.
+{
+  "theme": "light",
+  "scale": 1,
+  "maximumBytes": 0,
+  "shots": [
+    {
+      "file": "rest-360.png",
+      "width": 360,
+      "height": 740,
+      "path": "/Conversations/Detail?project={project}&id=UI-refresh-and-fixes-for-small-screens",
+      "shows": "at rest at 360 wide: the version in the top bar, the three buttons above the message box",
+      "storage": {
+        "parley-convo-composer": "closed"
+      },
+      "actions": [
+        {
+          "pause": 600
+        }
+      ]
+    },
+    {
+      "file": "rest-open-box-360.png",
+      "width": 360,
+      "height": 740,
+      "path": "/Conversations/Detail?project={project}&id=UI-refresh-and-fixes-for-small-screens",
+      "shows": "at rest at 360 wide with the message box open",
+      "actions": [
+        {
+          "pause": 600
+        }
+      ]
+    },
+    {
+      "file": "waiting-360.png",
+      "width": 360,
+      "height": 740,
+      "path": "/Conversations/Detail?project={project}&id=UI-refresh-and-fixes-for-small-screens",
+      "shows": "the waiting sheet at 360 wide",
+      "storage": {
+        "parley-convo-composer": "closed"
+      },
+      "actions": [
+        {
+          "pause": 400
+        },
+        {
+          "click": ".phone-dock [data-pop=\"waiting\"]"
+        },
+        {
+          "pause": 500
+        }
+      ]
+    },
+    {
+      "file": "linked-360.png",
+      "width": 360,
+      "height": 740,
+      "path": "/Conversations/Detail?project={project}&id=UI-refresh-and-fixes-for-small-screens",
+      "shows": "the linked sheet at 360 wide",
+      "storage": {
+        "parley-convo-composer": "closed"
+      },
+      "actions": [
+        {
+          "pause": 400
+        },
+        {
+          "click": ".phone-dock [data-pop=\"linked\"]"
+        },
+        {
+          "pause": 500
+        }
+      ]
+    },
+    {
+      "file": "details-360.png",
+      "width": 360,
+      "height": 740,
+      "path": "/Conversations/Detail?project={project}&id=UI-refresh-and-fixes-for-small-screens",
+      "shows": "the details sheet at 360 wide",
+      "storage": {
+        "parley-convo-composer": "closed"
+      },
+      "actions": [
+        {
+          "pause": 400
+        },
+        {
+          "click": ".phone-dock [data-pop=\"about\"]"
+        },
+        {
+          "pause": 500
+        }
+      ]
+    },
+    {
+      "file": "find-360.png",
+      "width": 360,
+      "height": 740,
+      "path": "/Conversations/Detail?project={project}&id=UI-refresh-and-fixes-for-small-screens",
+      "shows": "find in the top bar at 360 wide, after a word and a step",
+      "storage": {
+        "parley-convo-composer": "closed"
+      },
+      "actions": [
+        {
+          "pause": 400
+        },
+        {
+          "click": ".top-find"
+        },
+        {
+          "type": "#find",
+          "text": "ticks"
+        },
+        {
+          "pause": 500
+        },
+        {
+          "click": "[data-find-step=\"1\"]"
+        },
+        {
+          "pause": 500
+        }
+      ]
+    },
+    {
+      "file": "rest-412.png",
+      "width": 412,
+      "height": 915,
+      "path": "/Conversations/Detail?project={project}&id=UI-refresh-and-fixes-for-small-screens",
+      "shows": "at rest at 412 wide: the version in the top bar, the three buttons above the message box",
+      "storage": {
+        "parley-convo-composer": "closed"
+      },
+      "actions": [
+        {
+          "pause": 600
+        }
+      ]
+    },
+    {
+      "file": "rest-open-box-412.png",
+      "width": 412,
+      "height": 915,
+      "path": "/Conversations/Detail?project={project}&id=UI-refresh-and-fixes-for-small-screens",
+      "shows": "at rest at 412 wide with the message box open",
+      "actions": [
+        {
+          "pause": 600
+        }
+      ]
+    },
+    {
+      "file": "waiting-412.png",
+      "width": 412,
+      "height": 915,
+      "path": "/Conversations/Detail?project={project}&id=UI-refresh-and-fixes-for-small-screens",
+      "shows": "the waiting sheet at 412 wide",
+      "storage": {
+        "parley-convo-composer": "closed"
+      },
+      "actions": [
+        {
+          "pause": 400
+        },
+        {
+          "click": ".phone-dock [data-pop=\"waiting\"]"
+        },
+        {
+          "pause": 500
+        }
+      ]
+    },
+    {
+      "file": "linked-412.png",
+      "width": 412,
+      "height": 915,
+      "path": "/Conversations/Detail?project={project}&id=UI-refresh-and-fixes-for-small-screens",
+      "shows": "the linked sheet at 412 wide",
+      "storage": {
+        "parley-convo-composer": "closed"
+      },
+      "actions": [
+        {
+          "pause": 400
+        },
+        {
+          "click": ".phone-dock [data-pop=\"linked\"]"
+        },
+        {
+          "pause": 500
+        }
+      ]
+    },
+    {
+      "file": "details-412.png",
+      "width": 412,
+      "height": 915,
+      "path": "/Conversations/Detail?project={project}&id=UI-refresh-and-fixes-for-small-screens",
+      "shows": "the details sheet at 412 wide",
+      "storage": {
+        "parley-convo-composer": "closed"
+      },
+      "actions": [
+        {
+          "pause": 400
+        },
+        {
+          "click": ".phone-dock [data-pop=\"about\"]"
+        },
+        {
+          "pause": 500
+        }
+      ]
+    },
+    {
+      "file": "find-412.png",
+      "width": 412,
+      "height": 915,
+      "path": "/Conversations/Detail?project={project}&id=UI-refresh-and-fixes-for-small-screens",
+      "shows": "find in the top bar at 412 wide, after a word and a step",
+      "storage": {
+        "parley-convo-composer": "closed"
+      },
+      "actions": [
+        {
+          "pause": 400
+        },
+        {
+          "click": ".top-find"
+        },
+        {
+          "type": "#find",
+          "text": "ticks"
+        },
+        {
+          "pause": 500
+        },
+        {
+          "click": "[data-find-step=\"1\"]"
+        },
+        {
+          "pause": 500
+        }
+      ]
+    },
+    {
+      "file": "rest-448.png",
+      "width": 448,
+      "height": 997,
+      "path": "/Conversations/Detail?project={project}&id=UI-refresh-and-fixes-for-small-screens",
+      "shows": "at rest at 448 wide: the version in the top bar, the three buttons above the message box",
+      "storage": {
+        "parley-convo-composer": "closed"
+      },
+      "actions": [
+        {
+          "pause": 600
+        }
+      ]
+    },
+    {
+      "file": "rest-open-box-448.png",
+      "width": 448,
+      "height": 997,
+      "path": "/Conversations/Detail?project={project}&id=UI-refresh-and-fixes-for-small-screens",
+      "shows": "at rest at 448 wide with the message box open",
+      "actions": [
+        {
+          "pause": 600
+        }
+      ]
+    },
+    {
+      "file": "waiting-448.png",
+      "width": 448,
+      "height": 997,
+      "path": "/Conversations/Detail?project={project}&id=UI-refresh-and-fixes-for-small-screens",
+      "shows": "the waiting sheet at 448 wide",
+      "storage": {
+        "parley-convo-composer": "closed"
+      },
+      "actions": [
+        {
+          "pause": 400
+        },
+        {
+          "click": ".phone-dock [data-pop=\"waiting\"]"
+        },
+        {
+          "pause": 500
+        }
+      ]
+    },
+    {
+      "file": "linked-448.png",
+      "width": 448,
+      "height": 997,
+      "path": "/Conversations/Detail?project={project}&id=UI-refresh-and-fixes-for-small-screens",
+      "shows": "the linked sheet at 448 wide",
+      "storage": {
+        "parley-convo-composer": "closed"
+      },
+      "actions": [
+        {
+          "pause": 400
+        },
+        {
+          "click": ".phone-dock [data-pop=\"linked\"]"
+        },
+        {
+          "pause": 500
+        }
+      ]
+    },
+    {
+      "file": "details-448.png",
+      "width": 448,
+      "height": 997,
+      "path": "/Conversations/Detail?project={project}&id=UI-refresh-and-fixes-for-small-screens",
+      "shows": "the details sheet at 448 wide",
+      "storage": {
+        "parley-convo-composer": "closed"
+      },
+      "actions": [
+        {
+          "pause": 400
+        },
+        {
+          "click": ".phone-dock [data-pop=\"about\"]"
+        },
+        {
+          "pause": 500
+        }
+      ]
+    },
+    {
+      "file": "no-script-448.png",
+      "width": 448,
+      "height": 997,
+      "path": "/Conversations/Detail?project={project}&id=UI-refresh-and-fixes-for-small-screens",
+      "shows": "a phone with no script: the panel's sections under the transcript",
+      "scripts": false,
+      "actions": [
+        {
+          "pause": 400
+        }
+      ]
+    },
+    {
+      "file": "find-448.png",
+      "width": 448,
+      "height": 997,
+      "path": "/Conversations/Detail?project={project}&id=UI-refresh-and-fixes-for-small-screens",
+      "shows": "find in the top bar at 448 wide, after a word and a step",
+      "storage": {
+        "parley-convo-composer": "closed"
+      },
+      "actions": [
+        {
+          "pause": 400
+        },
+        {
+          "click": ".top-find"
+        },
+        {
+          "type": "#find",
+          "text": "ticks"
+        },
+        {
+          "pause": 500
+        },
+        {
+          "click": "[data-find-step=\"1\"]"
+        },
+        {
+          "pause": 500
+        }
+      ]
+    },
+    {
+      "file": "find-filter-448.png",
+      "width": 448,
+      "height": 997,
+      "path": "/Conversations/Detail?project={project}&id=UI-refresh-and-fixes-for-small-screens",
+      "shows": "find with the filter open at 448",
+      "storage": {
+        "parley-convo-composer": "closed"
+      },
+      "actions": [
+        {
+          "pause": 400
+        },
+        {
+          "click": ".top-find"
+        },
+        {
+          "click": "#find-filter"
+        },
+        {
+          "pause": 500
+        }
+      ]
+    },
+    {
+      "file": "jumped-448.png",
+      "width": 448,
+      "height": 997,
+      "path": "/Conversations/Detail?project={project}&id=UI-refresh-and-fixes-for-small-screens",
+      "shows": "after tapping a to-do in the waiting sheet: sheet gone, message in view",
+      "storage": {
+        "parley-convo-composer": "closed"
+      },
+      "actions": [
+        {
+          "pause": 400
+        },
+        {
+          "click": ".phone-dock [data-pop=\"waiting\"]"
+        },
+        {
+          "pause": 400
+        },
+        {
+          "click": "#panel-body a[data-waiting] >> nth=0"
+        },
+        {
+          "pause": 800
+        }
+      ]
+    },
+    {
+      "file": "details-130-448.png",
+      "width": 448,
+      "height": 997,
+      "path": "/Conversations/Detail?project={project}&id=UI-refresh-and-fixes-for-small-screens",
+      "shows": "details at 448 (for the 130% stylesheet run)",
+      "storage": {
+        "parley-convo-composer": "closed"
+      },
+      "actions": [
+        {
+          "pause": 400
+        },
+        {
+          "click": ".phone-dock [data-pop=\"about\"]"
+        },
+        {
+          "pause": 500
+        }
+      ]
+    },
+    {
+      "file": "desktop-main-more.png",
+      "width": 1280,
+      "height": 900,
+      "path": "/Conversations/Detail?project={project}&id=UI-refresh-and-fixes-for-small-screens",
+      "shows": "the conversation on a desktop with the main-more layout, as before",
+      "storage": {
+        "parley-convo-composer": "closed",
+        "parley.commands": "main-more"
+      },
+      "actions": [
+        {
+          "pause": 600
+        }
+      ]
+    },
+    {
+      "file": "tablet-main-more.png",
+      "width": 800,
+      "height": 1280,
+      "path": "/Conversations/Detail?project={project}&id=UI-refresh-and-fixes-for-small-screens",
+      "shows": "the conversation on a tablet with the main-more layout, as before",
+      "storage": {
+        "parley-convo-composer": "closed",
+        "parley.commands": "main-more"
+      },
+      "actions": [
+        {
+          "pause": 600
+        }
+      ]
+    },
+    {
+      "file": "desktop-toolbar.png",
+      "width": 1280,
+      "height": 900,
+      "path": "/Conversations/Detail?project={project}&id=UI-refresh-and-fixes-for-small-screens",
+      "shows": "the conversation on a desktop with the toolbar layout, as before",
+      "storage": {
+        "parley-convo-composer": "closed",
+        "parley.commands": "toolbar"
+      },
+      "actions": [
+        {
+          "pause": 600
+        }
+      ]
+    },
+    {
+      "file": "tablet-toolbar.png",
+      "width": 800,
+      "height": 1280,
+      "path": "/Conversations/Detail?project={project}&id=UI-refresh-and-fixes-for-small-screens",
+      "shows": "the conversation on a tablet with the toolbar layout, as before",
+      "storage": {
+        "parley-convo-composer": "closed",
+        "parley.commands": "toolbar"
+      },
+      "actions": [
+        {
+          "pause": 600
+        }
+      ]
+    },
+    {
+      "file": "desktop-pinned.png",
+      "width": 1280,
+      "height": 900,
+      "path": "/Conversations/Detail?project={project}&id=UI-refresh-and-fixes-for-small-screens",
+      "shows": "the conversation on a desktop with the pinned layout, as before",
+      "storage": {
+        "parley-convo-composer": "closed",
+        "parley.commands": "pinned"
+      },
+      "actions": [
+        {
+          "pause": 600
+        }
+      ]
+    },
+    {
+      "file": "tablet-pinned.png",
+      "width": 800,
+      "height": 1280,
+      "path": "/Conversations/Detail?project={project}&id=UI-refresh-and-fixes-for-small-screens",
+      "shows": "the conversation on a tablet with the pinned layout, as before",
+      "storage": {
+        "parley-convo-composer": "closed",
+        "parley.commands": "pinned"
+      },
+      "actions": [
+        {
+          "pause": 600
+        }
+      ]
+    },
+    {
+      "file": "desktop-filters.png",
+      "width": 1280,
+      "height": 900,
+      "path": "/Conversations/Detail?project={project}&id=UI-refresh-and-fixes-for-small-screens",
+      "shows": "the conversation on a desktop with the filters layout, as before",
+      "storage": {
+        "parley-convo-composer": "closed",
+        "parley.commands": "filters"
+      },
+      "actions": [
+        {
+          "pause": 600
+        }
+      ]
+    },
+    {
+      "file": "tablet-filters.png",
+      "width": 800,
+      "height": 1280,
+      "path": "/Conversations/Detail?project={project}&id=UI-refresh-and-fixes-for-small-screens",
+      "shows": "the conversation on a tablet with the filters layout, as before",
+      "storage": {
+        "parley-convo-composer": "closed",
+        "parley.commands": "filters"
+      },
+      "actions": [
+        {
+          "pause": 600
+        }
+      ]
+    },
+    {
+      "file": "desktop-rail.png",
+      "width": 1280,
+      "height": 900,
+      "path": "/Conversations/Detail?project={project}&id=UI-refresh-and-fixes-for-small-screens",
+      "shows": "the conversation on a desktop with the rail layout, as before",
+      "storage": {
+        "parley-convo-composer": "closed",
+        "parley.commands": "rail"
+      },
+      "actions": [
+        {
+          "pause": 600
+        }
+      ]
+    },
+    {
+      "file": "tablet-rail.png",
+      "width": 800,
+      "height": 1280,
+      "path": "/Conversations/Detail?project={project}&id=UI-refresh-and-fixes-for-small-screens",
+      "shows": "the conversation on a tablet with the rail layout, as before",
+      "storage": {
+        "parley-convo-composer": "closed",
+        "parley.commands": "rail"
+      },
+      "actions": [
+        {
+          "pause": 600
+        }
+      ]
+    },
+    {
+      "file": "desktop-waiting.png",
+      "width": 1280,
+      "height": 900,
+      "path": "/Conversations/Detail?project={project}&id=UI-refresh-and-fixes-for-small-screens",
+      "shows": "the waiting pop on a desktop, its lines naming their exchanges",
+      "storage": {
+        "parley-convo-composer": "closed"
+      },
+      "actions": [
+        {
+          "pause": 600
+        },
+        {
+          "click": ".panel-strip [data-pop=\"waiting\"]"
+        },
+        {
+          "pause": 600
+        }
+      ]
+    },
+    {
+      "file": "desktop-panel-open.png",
+      "width": 1280,
+      "height": 900,
+      "path": "/Conversations/Detail?project={project}&id=UI-refresh-and-fixes-for-small-screens",
+      "shows": "the panel open on a desktop",
+      "storage": {
+        "parley-convo-composer": "closed",
+        "parley-convo-panel": "open",
+        "parley-convo-panel-narrow": "open"
+      },
+      "actions": [
+        {
+          "pause": 600
+        }
+      ]
+    },
+    {
+      "file": "tablet-waiting.png",
+      "width": 800,
+      "height": 1280,
+      "path": "/Conversations/Detail?project={project}&id=UI-refresh-and-fixes-for-small-screens",
+      "shows": "the waiting pop on a tablet, its lines naming their exchanges",
+      "storage": {
+        "parley-convo-composer": "closed"
+      },
+      "actions": [
+        {
+          "pause": 600
+        },
+        {
+          "click": ".panel-strip [data-pop=\"waiting\"]"
+        },
+        {
+          "pause": 600
+        }
+      ]
+    },
+    {
+      "file": "tablet-panel-open.png",
+      "width": 800,
+      "height": 1280,
+      "path": "/Conversations/Detail?project={project}&id=UI-refresh-and-fixes-for-small-screens",
+      "shows": "the panel open on a tablet",
+      "storage": {
+        "parley-convo-composer": "closed",
+        "parley-convo-panel": "open",
+        "parley-convo-panel-narrow": "open"
+      },
+      "actions": [
+        {
+          "pause": 600
+        }
+      ]
+    }
+  ]
+}

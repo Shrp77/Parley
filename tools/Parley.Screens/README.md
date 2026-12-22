@@ -120,6 +120,8 @@ then lists steps in order. Each step is one act a broker understands:
 | `turn` | The node reports a turn | `agent`, `phase` (`working`, `ended`, `background`, `signed-out`, `not-set-up` with the file as `name`, or `folder-missing` with the folder as `name`); `tasks` for background, and `labels`, the runner's label for each task, which get the ids `t1`, `t2` and on |
 | `describe` | An agent says what one of its background tasks is doing | `agent`, `task` (its id), `name`; `text` (a description) and `link` optional |
 | `leave` | An agent's connection closes | `agent` |
+| `spinoff` | The person spins a new conversation off another | `conversation` (the one it came from), `name` (the new one, which must not exist yet) |
+| `search` | An agent searches the history, which the person is shown on the conversation's page | `agent`, `text` (the words) |
 
 An agent's `started` is `node` (its node started it, so it can be stopped and given turns), `outside` (opened
 outside Parley) or `gone` (registered, then gone). Its optional `model` is the model its messages say wrote them.
