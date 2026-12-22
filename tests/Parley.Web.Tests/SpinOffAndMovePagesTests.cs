@@ -1005,6 +1005,24 @@ public sealed class SpinOffAndMovePagesTests
     }
 
     [Fact]
+    public async Task A_message_whose_exchange_lives_in_another_conversation_still_says_its_number()
+    {
+        // The meta line said "exchange N" only beside a state, and the state comes from this conversation's export, which
+        // leaves out an exchange whose home is elsewhere; so the number vanished on exactly those entries (exchange #359).
+        using var console = new TranscriptConsole();
+        console.Broker.Request(1, Orders, Billing, "here");
+        console.Broker.Request(7, Billing, Orders, "answered from elsewhere");
+        console.Broker.Exchanges.RemoveAll(e => e.ExchangeId == 7);
+        using var client = console.CreateClient();
+
+        var page = await client.GetStringAsync(At($"/Conversations/Detail?project={Project}&id=shared"), Ct);
+        var entry = page[page.IndexOf("id=\"m7\"", StringComparison.Ordinal)..];
+
+        Assert.Contains(" · exchange 7</span>", entry[..entry.IndexOf("</li>", StringComparison.Ordinal)], StringComparison.Ordinal);
+        Assert.Contains(" · exchange 1, still open, awaiting a result</span>", page, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task A_note_after_the_newest_message_is_drawn_and_any_export_file_carries_it()
     {
         using var console = new TranscriptConsole();

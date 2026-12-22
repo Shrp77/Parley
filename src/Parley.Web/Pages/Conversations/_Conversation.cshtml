@@ -177,9 +177,13 @@ else
                         {
                             <span> · exchanges @string.Join(", ", turn.Select(m => m.ExchangeId))</span>
                         }
-                        else if (Model.StateOf(message) is { Length: > 0 } state)
+                        else
                         {
-                            <span> · exchange @message.ExchangeId, @state</span>
+                            @* The number always, as the person finds an entry by it (exchange #359). The state only when this
+                               conversation's export carries the exchange: one an agent answered here from another
+                               conversation (SPEC.md §5.0) lives there, and its state is read there. *@
+                            var state = Model.StateOf(message);
+                            <span> · exchange @message.ExchangeId@(state.Length > 0 ? ", " + state : null)</span>
                         }
                         <span> · written by @message.ResponderModel</span>
                         @if (message.Type == Parley.Core.MessageType.Request && Model.ReadsOf(message.ExchangeId) is { Length: > 0 } seenBy)
