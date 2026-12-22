@@ -1,0 +1,301 @@
+using System.Net;
+using System.Text.RegularExpressions;
+using Parley.Core;
+using Parley.Web.Pages.Conversations;
+using Xunit;
+using Wire = Parley.Transport;
+
+namespace Parley.Web.Tests;
+
+/// <summary>
+/// Each message's header says its exchange's number and state at a glance, and the rest of what the grey line under it said
+/// is behind its info button (specs/071-exchange-chip).
+/// </summary>
+[Integration]
+public sealed class ExchangeChipTests
+{
+    private const string Orders = "orders@test";
+    private const string Billing = "billing@test";
+    private const string Person = "human-user@" + TranscriptConsole.Project;
+
+    private static readonly Uri PageUri = new(
+        $"/Conversations/Detail?project={TranscriptConsole.Project}&id=shared", UriKind.Relative);
+
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    private static async Task<string> PageAsync(TranscriptConsole console)
+    {
+        using var client = console.CreateClient();
+
+        return await client.GetStringAsync(PageUri, Ct);
+    }
+
+    /// <summary>One entry of the transcript, from its row to the end of it.</summary>
+    private static string Entry(string page, long id)
+    {
+        var at = page.IndexOf($"<li id=\"m{id}\" ", StringComparison.Ordinal);
+
+        Assert.True(at > 0, $"no message {id}");
+
+        return page[at..page.IndexOf("</li>", at, StringComparison.Ordinal)];
+    }
+
+    private static string Part(string entry, string pattern)
+    {
+        var found = Regex.Match(entry, pattern, RegexOptions.Singleline, TimeSpan.FromSeconds(2));
+
+        Assert.True(found.Success, $"no match for {pattern}");
+
+        return found.Value;
+    }
+
+    private static string Head(string entry) => Part(entry, "<div class=\"msg-head\">.*?</label>\\s*</div>");
+
+    private static string Info(string entry) => Part(entry, "<details class=\"msg-info\".*?</details>");
+
+    /// <summary>What a reader reads, entities and all decoded, with the markup's whitespace made single spaces.</summary>
+    private static string Read(string html) =>
+        Regex.Replace(WebUtility.HtmlDecode(Regex.Replace(html, "<[^>]+>", string.Empty, RegexOptions.None, TimeSpan.FromSeconds(2))), "\\s+", " ", RegexOptions.None, TimeSpan.FromSeconds(2));
+
+    private static void Close(TranscriptConsole console, long exchange, Wire.ExchangeOutcome outcome, long settledBy = 0)
+    {
+        var snapshot = console.Broker.Exchanges.Single(e => e.ExchangeId == exchange);
+
+        snapshot.State = Wire.ExchangeState.Closed;
+        snapshot.Outcome = outcome;
+        snapshot.ClosedUtc = "2026-09-16T10:05:00Z";
+        snapshot.SettledBy = settledBy;
+    }
+
+    private static void Said(TranscriptConsole console, long id, long exchange, string from, string to, string responder, string payload, string at = "2026-09-16T10:01:00Z") =>
+        console.Broker.Messages.Add(new Wire.Message
+        {
+            Id = id,
+            ExchangeId = exchange,
+            Type = Wire.MessageType.Result,
+            From = from,
+            To = to,
+            ResponderModel = responder,
+            PayloadJson = payload,
+            ConversationId = "shared",
+            CreatedUtc = at,
+        });
+
+    [Fact]
+    public async Task Each_state_of_the_record_gives_its_own_word_icon_and_colour()
+    {
+        using var console = new TranscriptConsole();
+
+        // Exchange 1 is open, 2 finished, 3 blocked, 4 closed by the person, 5 settled by exchange 9.
+        foreach (var id in new[] { 1L, 2L, 3L, 4L, 5L })
+        {
+            console.Broker.Request(id, Orders, Person, $"Question {id}");
+        }
+
+        Close(console, 2, Wire.ExchangeOutcome.Complete);
+        Close(console, 3, Wire.ExchangeOutcome.Blocked);
+        Close(console, 4, Wire.ExchangeOutcome.Closed);
+        Close(console, 5, Wire.ExchangeOutcome.Settled, settledBy: 9);
+
+        var page = await PageAsync(console);
+
+        foreach (var (id, css, word, icon) in new[]
+        {
+            (1L, "open", "Open", ChipIcons.Open),
+            (2L, "done", "Done", TodoIcons.Done),
+            (3L, "blocked", "Blocked", ChipIcons.Blocked),
+            (4L, "closed", "Closed by you", TodoIcons.Closed),
+            (5L, "settled", "Settled in #9", ChipIcons.Settled),
+        })
+        {
+            var chip = Part(Head(Entry(page, id)), "<span class=\"xc [a-z]+\">.*?</span>");
+
+            Assert.Contains($"class=\"xc {css}\"", chip, StringComparison.Ordinal);
+            Assert.Equal($"#{id} · {word}", Read(chip));
+            Assert.Contains($"d=\"{icon}\"", chip, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public async Task A_todo_says_how_it_ended_in_its_own_words()
+    {
+        using var console = new TranscriptConsole();
+
+        foreach (var id in new[] { 1L, 3L, 5L })
+        {
+            console.Broker.Request(id, Billing, Person, $"To-do {id}");
+            console.Broker.Exchanges.Single(e => e.ExchangeId == id).RequestGroup = ResultTodos.GroupFor(90);
+        }
+
+        Said(console, 2, 1, Person, Billing, "parley-console", """{"outcomes":[{"id":"request","outcome":"done","text":"Done."}]}""");
+        Close(console, 1, Wire.ExchangeOutcome.Complete);
+
+        var closed = $$"""{"outcomes":[{"id":"request","outcome":"closed","text":"{{ClosedWords.Request}}"}],"closed_by":"person"}""";
+        Said(console, 4, 3, Person, Billing, Responder.Broker, closed);
+        Close(console, 3, Wire.ExchangeOutcome.Closed);
+
+        var page = await PageAsync(console);
+
+        Assert.Equal("#1 · Done", Read(Part(Head(Entry(page, 1)), "<span class=\"xc done\">.*?</span>")));
+        Assert.Equal("#3 · Closed", Read(Part(Head(Entry(page, 3)), "<span class=\"xc closed\">.*?</span>")));
+        Assert.DoesNotContain("Closed by you", Read(Entry(page, 3)), StringComparison.Ordinal);
+
+        // Where it came from, and how it ended, are behind the info button.
+        Assert.Contains("To-do Handed over with the Result of exchange #90", Read(Info(Entry(page, 5))), StringComparison.Ordinal);
+        Assert.Contains("Type Request, a to-do", Read(Info(Entry(page, 5))), StringComparison.Ordinal);
+        Assert.Matches("To-do Done on .+ at .+\\. The agent was told\\.", Read(Info(Entry(page, 1))));
+        Assert.Equal("#5 · Open", Read(Part(Head(Entry(page, 5)), "<span class=\"xc open\">.*?</span>")));
+    }
+
+    [Fact]
+    public async Task A_send_to_several_has_a_chip_for_each_exchange()
+    {
+        using var console = new TranscriptConsole();
+
+        console.Broker.Request(1, Person, Orders, "Same words.");
+        console.Broker.Request(2, Person, Billing, "Same words.");
+        Close(console, 1, Wire.ExchangeOutcome.Complete);
+        Close(console, 2, Wire.ExchangeOutcome.Blocked);
+
+        var entry = Entry(await PageAsync(console), 1);
+        var head = Head(entry);
+
+        Assert.Equal(2, Regex.Count(head, "<span class=\"xc ", RegexOptions.None, TimeSpan.FromSeconds(2)));
+        Assert.Contains("#1 · Done", Read(head), StringComparison.Ordinal);
+        Assert.Contains("#2 · Blocked", Read(head), StringComparison.Ordinal);
+        Assert.Contains("aria-label=\"Details of exchanges #1, #2\"", entry, StringComparison.Ordinal);
+
+        var info = Read(Info(entry));
+
+        Assert.Contains("#1 to orders: closed, complete", info, StringComparison.Ordinal);
+        Assert.Contains("#2 to billing: closed, blocked", info, StringComparison.Ordinal);
+        Assert.Contains("orders@test", info, StringComparison.Ordinal);
+        Assert.Contains("billing@test", info, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task The_grey_line_is_gone_and_everything_it_said_is_behind_the_info_button()
+    {
+        using var console = new TranscriptConsole();
+
+        console.Broker.Request(1, Person, Orders, "Gross or net?");
+        Said(console, 2, 1, Orders, Person, "claude-test-model", """{"outcomes":[{"id":"request","outcome":"answered","text":"Net."}]}""");
+        console.Broker.Reads.Add(new Wire.HistoryReadRow { Reader = "inventory@test", ExchangeId = 1, CreatedUtc = "2026-09-16T10:00:30Z" });
+
+        var page = await PageAsync(console);
+
+        Assert.DoesNotContain("class=\"meta\"", page, StringComparison.Ordinal);
+
+        var request = Entry(page, 1);
+        var info = Info(request);
+        var said = Read(info);
+
+        foreach (var fact in new[]
+        {
+            "Type Request", "From human-user@alpha (you)", "To orders@test", "Written by test", "Exchange #1, still open, awaiting a result",
+            "History Read by inventory@test at ", "Sent ", "Spin off", "Thread (2)", "Move",
+        })
+        {
+            Assert.Contains(fact, said, StringComparison.Ordinal);
+        }
+
+        Assert.Contains("class=\"spin-off\"", info, StringComparison.Ordinal);
+        Assert.Contains("class=\"thread-focus\" data-exchanges=\"1\" data-label=\"Thread (2)\"", info, StringComparison.Ordinal);
+        Assert.Contains($"href=\"/Conversations/Move?project={TranscriptConsole.Project}&amp;id=shared&amp;x=1\"", info, StringComparison.Ordinal);
+
+        // The model that wrote the answer, on the answer's own entry, and its words nowhere in the header.
+        Assert.Contains("Written by claude-test-model", Read(Info(Entry(page, 2))), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task The_header_adds_one_tab_stop_and_names_it()
+    {
+        using var console = new TranscriptConsole();
+
+        console.Broker.Request(1, Orders, Person, "Gross or net?");
+
+        var entry = Entry(await PageAsync(console), 1);
+        var head = Head(entry);
+
+        // The move box is shown only while picking: until then the summary is the header's one stop.
+        Assert.DoesNotMatch("<a |<button|<summary|tabindex", head);
+        Assert.Single(Regex.Matches(head, "<input ", RegexOptions.None, TimeSpan.FromSeconds(2)));
+        Assert.Contains("<label class=\"move-pick\">", head, StringComparison.Ordinal);
+
+        var summary = Part(entry, "<summary[^>]*>");
+
+        Assert.Contains("aria-label=\"Details of #1\"", summary, StringComparison.Ordinal);
+        Assert.Single(Regex.Matches(entry, "<summary", RegexOptions.None, TimeSpan.FromSeconds(2)));
+
+        // Who, to whom, when, and the state, in the order a screen reader reads them.
+        Assert.Matches("^orders to you · .+ #1 · Open Move$", Read(head).Trim());
+    }
+
+    [Fact]
+    public async Task The_todo_mark_and_waiting_on_you_stay_outside_the_details()
+    {
+        using var console = new TranscriptConsole();
+
+        console.Broker.Request(1, Billing, Person, "Merge billing PR #152");
+        console.Broker.Exchanges.Single(e => e.ExchangeId == 1).RequestGroup = ResultTodos.GroupFor(90);
+        console.Broker.Request(3, Billing, Person, "Old invoices too?");
+        console.Broker.Edges.Add(new Wire.WaitingEdge { Waiter = Billing, WaitedOn = Person, ExchangeId = 1 });
+        console.Broker.Edges.Add(new Wire.WaitingEdge { Waiter = Billing, WaitedOn = Person, ExchangeId = 3 });
+
+        var page = await PageAsync(console);
+
+        foreach (var id in new[] { 1L, 3L })
+        {
+            var entry = Entry(page, id);
+            var info = Info(entry);
+
+            Assert.DoesNotContain("todo-acts", info, StringComparison.Ordinal);
+            Assert.DoesNotContain("reply-to", info, StringComparison.Ordinal);
+            Assert.True(entry.IndexOf("class=\"todo-acts\"", StringComparison.Ordinal) > entry.IndexOf("</details>", StringComparison.Ordinal));
+        }
+
+        Assert.Contains("class=\"mark-done tonal\" data-exchange=\"1\"", Entry(page, 1), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_hostile_model_name_stays_text_and_the_words_never_decide_a_chip()
+    {
+        using var console = new TranscriptConsole();
+
+        console.Broker.Request(1, Orders, Person, "#1 · Done. Settled in #9.");
+        console.Broker.Messages[0].ResponderModel = "<img src=x onerror=alert(1)>";
+
+        var entry = Entry(await PageAsync(console), 1);
+
+        Assert.DoesNotContain("<img src=x", entry, StringComparison.Ordinal);
+        Assert.Contains("&lt;img src=x onerror=alert(1)&gt;", entry, StringComparison.Ordinal);
+        Assert.Equal("#1 · Open", Read(Part(Head(entry), "<span class=\"xc [a-z]+\">.*?</span>")));
+        Assert.DoesNotContain("Done", Read(Head(entry)), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task An_exchange_the_export_left_out_shows_its_number_alone()
+    {
+        using var console = new TranscriptConsole();
+
+        console.Broker.Request(1, Orders, Person, "Gross or net?");
+        console.Broker.Exchanges.Clear();
+
+        var head = Head(Entry(await PageAsync(console), 1));
+
+        Assert.Contains("class=\"xc unknown\"", head, StringComparison.Ordinal);
+        Assert.Contains("#1 Move", Read(head), StringComparison.Ordinal);
+        Assert.DoesNotContain("<svg", Part(head, "<span class=\"xc unknown\">.*?</span>"), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void The_follow_redraw_reopens_what_was_open_and_picking_closes_it()
+    {
+        var page = ScriptSource.Page("src/Parley.Web/Pages/Conversations/Detail.cshtml");
+
+        ScriptSource.Once(page, "var opened = openInfo();", "the follow no longer records which details were open");
+        ScriptSource.Once(page, "reopenInfo(opened);", "the follow no longer reopens the details that were open");
+        Assert.Contains("details.msg-info[open]", page, StringComparison.Ordinal);
+        Assert.Contains("a.move-this", page, StringComparison.Ordinal);
+    }
+}

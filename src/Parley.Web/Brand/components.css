@@ -4430,3 +4430,123 @@ html[data-commands] .page-commands.pc-main-more.page-commands .panel-strip { fle
     }
     .sheets .move-bar button { min-height: 3rem; }
 }
+
+/* ---- A message's header (feature 071) ----------------------------------------------------------------------------------
+   Who, to whom and when on the left; each exchange's number and state at the right, then the info button. The button is
+   the summary of a <details> drawn over the header's right edge, and what it opens sits under the header and above the
+   words, as a mail app shows its full header (specs/071-exchange-chip, mockups a1 to a5). Every colour is a token. */
+.msg-top { position: relative; }
+.msg-head {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-height: 2.5rem;
+    margin: -0.25rem 0 0.25rem;
+    padding-right: 2.75rem;
+}
+/* On a wide page the names, the chips and the time are one row: the time after the chips, as the mockup has it. */
+.msg-who, .msg-sub { display: contents; }
+.msg-who { margin: 0; }
+.msg-from { order: 1; font: var(--md-sys-typescale-title-small); color: var(--md-sys-color-on-surface); white-space: nowrap; }
+.msg-to { order: 2; margin-right: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--md-sys-typescale-body-small); color: var(--md-sys-color-on-surface-variant); }
+.msg-to .to-count, .msg-sep { display: none; }
+.msg-head .chips { order: 3; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0.25rem; margin: 0; }
+.msg-head .stamp { order: 4; font: var(--md-sys-typescale-body-small); color: var(--md-sys-color-on-surface-variant); white-space: nowrap; }
+.msg-head .move-pick { order: 5; margin-left: 0; }
+
+/* The chip: a label, not a button. An icon and a word say the state; colour only adds to them (FR-002). */
+.xc {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    height: 1.75rem;
+    padding: 0 0.625rem 0 0.375rem;
+    border: 1px solid transparent;
+    border-radius: var(--md-sys-shape-corner-small);
+    font: var(--md-sys-typescale-label-large);
+    white-space: nowrap;
+}
+.xc b { font-weight: 700; }
+.xc svg { flex: none; }
+.xc.unknown { padding-left: 0.625rem; background: var(--md-sys-color-surface-container-high); color: var(--md-sys-color-on-surface-variant); }
+.xc.open { background: var(--md-sys-color-primary-container); color: var(--md-sys-color-on-primary-container); }
+.xc.blocked { background: var(--md-sys-color-error-container); color: var(--md-sys-color-on-error-container); }
+.xc.done { background: var(--md-sys-color-surface-container-highest); color: var(--md-sys-color-on-surface-variant); }
+.xc.closed, .xc.settled { background: transparent; border-color: var(--md-sys-color-outline-variant); color: var(--md-sys-color-on-surface-variant); }
+
+/* The info button: a 48px target drawn as a 40px circle, filled while the details are open. */
+details.msg-info > summary {
+    position: absolute;
+    top: -0.5rem;
+    right: -0.5rem;
+    display: grid;
+    place-items: center;
+    width: 3rem;
+    height: 3rem;
+    list-style: none;
+    cursor: pointer;
+    border-radius: var(--md-sys-shape-corner-full);
+    color: var(--md-sys-color-on-surface-variant);
+}
+details.msg-info > summary::-webkit-details-marker { display: none; }
+details.msg-info > summary:focus-visible { outline: 3px solid var(--md-sys-color-primary); outline-offset: -2px; }
+details.msg-info .ib { display: grid; place-items: center; width: 2.5rem; height: 2.5rem; border-radius: var(--md-sys-shape-corner-full); }
+details.msg-info > summary:hover .ib { background: color-mix(in srgb, currentColor var(--md-sys-state-hover), transparent); }
+details.msg-info[open] .ib { background: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); }
+
+/* What opens: the header in full. */
+.msg-info .info {
+    margin: 0.25rem 0 0.5rem;
+    padding: 0.625rem 0.75rem 0.25rem;
+    border-radius: var(--md-sys-shape-corner-medium);
+    background: var(--md-sys-color-surface-container);
+    font: var(--md-sys-typescale-body-medium);
+    color: var(--md-sys-color-on-surface);
+}
+.msg-info dl { display: grid; grid-template-columns: 7.5rem minmax(0, 1fr); gap: 0.375rem 0.75rem; margin: 0; }
+.msg-info dt { padding-top: 0.125rem; font: var(--md-sys-typescale-label-medium); color: var(--md-sys-color-on-surface-variant); }
+.msg-info dd { margin: 0; overflow-wrap: anywhere; }
+.msg-info dd.history-read { color: var(--md-sys-color-on-surface); }
+.msg-info .info-line { display: block; }
+.msg-info .info-acts { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0.625rem -0.25rem 0.375rem; }
+.msg-info .info-acts > :is(a, button) {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-height: 3rem;
+    padding: 0 1rem 0 0.75rem;
+    border: 1px solid var(--md-sys-color-outline);
+    border-radius: var(--md-sys-shape-corner-full);
+    background: transparent;
+    color: var(--md-sys-color-primary);
+    font: var(--md-sys-typescale-label-large);
+    text-decoration: none;
+}
+.msg-info .info-acts > :is(a, button):hover { background-image: linear-gradient(color-mix(in srgb, currentColor var(--md-sys-state-hover), transparent) 0 0); text-decoration: none; }
+/* The thread button's words are its script's to change, so its icon is drawn beside them rather than inside. */
+.msg-info .info-acts > .thread-focus::before {
+    content: "";
+    width: 1.25rem;
+    height: 1.25rem;
+    background: currentColor;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M6 4v9a3 3 0 0 0 3 3h10M15 12l4 4-4 4' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+.picking details.msg-info > summary { display: none; }
+.picking .msg-head { padding-right: 0; }
+
+/* A phone: the names over "to you · 9:23 PM" on the left, the chips stacked at the right, and every target 48px (FR-008). */
+@media (max-width: 37.49rem) {
+    .msg-head { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; min-height: 3rem; margin-top: -0.375rem; }
+    .msg-who { display: block; min-width: 0; }
+    .msg-from { display: block; overflow: hidden; text-overflow: ellipsis; }
+    .msg-sub { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--md-sys-typescale-body-small); color: var(--md-sys-color-on-surface-variant); }
+    .msg-to { margin: 0; overflow: visible; }
+    .msg-sep { display: inline; }
+    .msg-head .stamp { font: inherit; }
+    .msg-head .chips { flex-direction: column; align-items: flex-end; }
+    li.turn .msg-to:has(.to-count) .to-names { display: none; }
+    li.turn .msg-to .to-count { display: inline; }
+    details.msg-info > summary { top: -0.375rem; }
+    .msg-info dl { grid-template-columns: 5.75rem minmax(0, 1fr); }
+    .msg-head .move-pick { min-height: 3rem; }
+}

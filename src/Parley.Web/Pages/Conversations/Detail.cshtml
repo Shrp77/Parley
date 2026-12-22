@@ -887,13 +887,30 @@ else
                 });
             }
 
+            // **A message's details stay open across a read** (specs/071-exchange-chip). The region is replaced whole, so a
+            // <details> the reader opened would close at every change; which were open is kept by the turn they belong to, and
+            // the open attribute is no part of the digest, which the server computes over what it rendered.
+            function openInfo() {
+                return [].map.call(region.querySelectorAll("details.msg-info[open]"), function (d) { return d.getAttribute("data-turn"); });
+            }
+
+            function reopenInfo(turns) {
+                turns.forEach(function (turn) {
+                    var again = turn ? region.querySelector("details.msg-info[data-turn=\"" + turn + "\"]") : null;
+
+                    if (again) { again.open = true; }
+                });
+            }
+
             function apply(fresh, freshSide) {
                 var bottom = atBottom();
                 var end = pageEnd();
                 var held = anchor();
                 var kept = window.parleyTree ? window.parleyTree.snapshot() : null;
+                var opened = openInfo();
 
                 replaceRegion(fresh);
+                reopenInfo(opened);
 
                 if (side && freshSide) { side.replaceChildren.apply(side, moved(freshSide)); }
 
@@ -2829,16 +2846,32 @@ else
                 said.textContent = many === 0 ? "Tick what you want to move." : many === 1 ? "1 exchange picked." : many + " exchanges picked.";
             }
 
+            // Picking shows each entry's tick box beside its chips with every header's details closed (FR-005), so what is
+            // ticked is what is in view.
             function picking(on) {
                 page.classList.toggle("picking", on);
                 bar.hidden = !on;
 
                 if (!on) { picked = {}; }
 
+                if (on) { document.querySelectorAll("details.msg-info[open]").forEach(function (d) { d.open = false; }); }
+
                 show();
             }
 
             start.addEventListener("click", function (e) { e.preventDefault(); picking(true); });
+
+            // A message's own Move starts picking with that entry ticked. With no script it is a link to the Move page with
+            // the entry picked, which asks the same way. Delegated, because the transcript is replaced as it is followed.
+            document.addEventListener("click", function (e) {
+                var link = e.target.closest ? e.target.closest("a.move-this") : null;
+
+                if (!link || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) { return; }
+
+                e.preventDefault();
+                picked[link.getAttribute("data-exchanges")] = true;
+                picking(true);
+            });
             document.getElementById("move-cancel").addEventListener("click", function () { picking(false); });
 
             document.addEventListener("change", function (e) {

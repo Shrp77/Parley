@@ -140,6 +140,8 @@ else
             var continues = threadStart.Id != message.Id;
             var interrupted = continues && !lastExchanges.Contains(message.ExchangeId);
             var threadSize = Model.ThreadSize(turn);
+            var chips = turn.Select(Model.ChipOf).ToList();
+            var exchangeList = string.Join(' ', turn.Select(m => m.ExchangeId));
 
             lastExchanges = [.. turn.Select(m => m.ExchangeId)];
 
@@ -156,46 +158,86 @@ else
                             <strong>@threadStart.From.Value</strong>: @Parley.Web.Pages.Conversations.DetailModel.ThreadExcerpt(threadStart)
                         </a>
                     }
-                    <p class="attribution">
-                        <strong>@Speaker.From(message)</strong>
-                        <span class="arrow">to</span>
-                        @* One send to several agents is one message, so every recipient is named here. *@
-                        <strong>@string.Join(", ", turn.Select(m => Speaker.To(m)))</strong>
-                        @* The reader's own clock (specs/060-local-time). What is stored stays UTC. *@
-                        <span class="stamp">@Parley.Client.Rendering.LocalTime.Clock(message.CreatedUtc)</span>
-                    </p>
+                    @* The header, as a mail app shows one (specs/071-exchange-chip): who, to whom and when on the left, and at the right
+                       each exchange's number and state, read from its record. Everything else is behind the info button, the summary
+                       of the <details> below it, so it works with no script and is the header's one tab stop. *@
+                    <div class="msg-top">
+                        <div class="msg-head">
+                            <p class="msg-who">
+                                <strong class="msg-from">@Parley.Web.Pages.Conversations.DetailModel.ShortFrom(message)</strong>
+                                <span class="msg-sub">
+                                    @* One send to several agents is one message: a phone says how many, a wider page names them. *@
+                                    <span class="msg-to">to <span class="to-names">@string.Join(", ", turn.Select(Parley.Web.Pages.Conversations.DetailModel.ShortTo))</span>@if (turn.Count > 1)
+                                    {<span class="to-count">@turn.Count agents</span>}</span><span class="msg-sep" aria-hidden="true"> · </span>
+                                    @* The reader's own clock (specs/060-local-time). What is stored stays UTC. *@
+                                    <span class="stamp">@Parley.Client.Rendering.LocalTime.ShortClock(message.CreatedUtc)</span>
+                                </span>
+                            </p>
+                            <p class="chips">
+                                @foreach (var chip in chips)
+                                {
+                                    <span class="xc @chip.Css">@if (chip.Icon is { } icon)
+                                    {<svg viewBox="0 -960 960 960" width="18" height="18" aria-hidden="true" focusable="false"><path fill="currentColor" d="@icon" /></svg>}<b>#@chip.Exchange</b>@(chip.Word.Length > 0 ? " · " + chip.Word : null)</span>
+                                }
+                            </p>
+                            @* Shown only while picking, by the page's script. Every exchange of a send to several goes together. *@
+                            <label class="move-pick"><input type="checkbox" data-exchanges="@exchangeList" aria-label="Move this entry" /> Move</label>
+                        </div>
+                        <details class="msg-info" data-turn="@($"m{message.Id}")">
+                            <summary aria-label="@(turn.Count > 1 ? "Details of exchanges " + string.Join(", ", turn.Select(m => $"#{m.ExchangeId}")) : $"Details of #{message.ExchangeId}")"
+                                     title="Details"><span class="ib"><svg viewBox="0 -960 960 960" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="@Parley.Web.TodoIcons.Info" /></svg></span></summary>
+                            <div class="info">
+                                <dl>
+                                    <dt>Type</dt>
+                                    <dd>@Model.TypeOf(turn)</dd>
+                                    <dt>From</dt>
+                                    <dd>@Parley.Web.Pages.Conversations.DetailModel.Address(Speaker.From(message), message.From)</dd>
+                                    <dt>To</dt>
+                                    <dd>
+                                        @foreach (var to in turn)
+                                        {
+                                            <span class="info-line">@Parley.Web.Pages.Conversations.DetailModel.Address(Speaker.To(to), to.To)</span>
+                                        }
+                                    </dd>
+                                    <dt>Written by</dt>
+                                    <dd>@message.ResponderModel</dd>
+                                    <dt>@(turn.Count > 1 ? "Exchanges" : "Exchange")</dt>
+                                    <dd>
+                                        @foreach (var each in turn)
+                                        {
+                                            var state = Model.StateOf(each);
+                                            <span class="info-line">#@each.ExchangeId@(turn.Count > 1 ? " to " + Parley.Web.Pages.Conversations.DetailModel.ShortTo(each) : null)@(state.Length > 0 ? (turn.Count > 1 ? ": " : ", ") + state : null)</span>
+                                        }
+                                    </dd>
+                                    @if (Model.TodoLineOf(message) is { Length: > 0 } todoLine)
+                                    {
+                                        <dt>To-do</dt>
+                                        <dd>@todoLine</dd>
+                                    }
+                                    @if (message.Type == Parley.Core.MessageType.Request && Model.ReadsOf(message.ExchangeId) is { Length: > 0 } seenBy)
+                                    {
+                                        @* What an agent read of the past is shown here to the person only (SPEC.md §5.8). *@
+                                        <dt>History</dt>
+                                        <dd class="history-read">@seenBy</dd>
+                                    }
+                                    <dt>Sent</dt>
+                                    <dd>@LocalTime.Day(message.CreatedUtc), @LocalTime.Clock(message.CreatedUtc)</dd>
+                                </dl>
+                                <div class="info-acts">
+                                    <a class="spin-off" target="_top" href="@Url.Page("/Conversations/SpinOff", new { project = Model.Project, id = Model.Id, from = message.Id })"><svg viewBox="0 -960 960 960" width="20" height="20" aria-hidden="true" focusable="false"><path fill="currentColor" d="@Parley.Web.Pages.Conversations.ChipIcons.SpinOff" /></svg> Spin off</a>
+                                    @if (threadSize > 1)
+                                    {
+                                        @* The script reads the label and says "Show everything" while a thread is shown. *@
+                                        <button type="button" class="thread-focus" data-exchanges="@exchangeList" data-label="Thread (@threadSize)">Thread (@threadSize)</button>
+                                    }
+                                    @* With no script, the Move page with this entry picked; with one, picking on this page with it ticked. *@
+                                    <a class="move-this" target="_top" data-exchanges="@exchangeList" href="@(Url.Page("/Conversations/Move", new { project = Model.Project, id = Model.Id }) + string.Concat(turn.Select(m => $"&x={m.ExchangeId}")))"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><path fill="currentColor" d="@Parley.Web.Pages.Conversations.ChipIcons.Move24" /></svg> Move</a>
+                                </div>
+                            </div>
+                        </details>
+                    </div>
 
                     <partial name="_MessageBody" model="said" />
-
-                    <p class="meta">
-                        @if (ghost)
-                        {
-                            <span class="tag">closed by a person</span>
-                        }
-                        @message.Type
-                        @if (turn.Count > 1)
-                        {
-                            <span> · exchanges @string.Join(", ", turn.Select(m => m.ExchangeId))</span>
-                        }
-                        else if (Model.StateOf(message) is { Length: > 0 } state)
-                        {
-                            <span> · exchange @message.ExchangeId, @state</span>
-                        }
-                        <span> · written by @message.ResponderModel</span>
-                        @if (message.Type == Parley.Core.MessageType.Request && Model.ReadsOf(message.ExchangeId) is { Length: > 0 } seenBy)
-                        {
-                            @* What an agent read of the past is shown here to the person only (SPEC.md §5.8). *@
-                            <span class="history-read"> · @seenBy</span>
-                        }
-                        <span> · <a class="spin-off" target="_top" href="@Url.Page("/Conversations/SpinOff", new { project = Model.Project, id = Model.Id, from = message.Id })">Spin off</a></span>
-                        @if (threadSize > 1)
-                        {
-                            @* The script reads the label and says "Show everything" while a thread is shown. *@
-                            <span> · <button type="button" class="thread-focus" data-exchanges="@string.Join(' ', turn.Select(m => m.ExchangeId))" data-label="Thread (@threadSize)">Thread (@threadSize)</button></span>
-                        }
-                        @* Shown only while picking, by the page's script. Every exchange of a send to several goes together. *@
-                        <label class="move-pick"><input type="checkbox" data-exchanges="@string.Join(' ', turn.Select(m => m.ExchangeId))" aria-label="Move this entry" /> Move</label>
-                    </p>
                     @if (Model.EndingOf(message) is { } ending)
                     {
                         @* How a to-do ended, and when, where its buttons were (SPEC.md §5.3, exchange #251). *@

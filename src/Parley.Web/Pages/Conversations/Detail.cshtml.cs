@@ -714,6 +714,130 @@ public sealed class DetailModel(BrokerDirectory directory, SeatBook seats, Parle
     public bool ClosedUnfinished(Message message) =>
         Exchanges.TryGetValue(message.ExchangeId, out var snapshot) && snapshot.Outcome == ExchangeOutcome.Closed;
 
+    /// <summary>The chip at the right of a message's header: its exchange's number and how that exchange stands.</summary>
+    /// <param name="message">The message.</param>
+    /// <returns>The chip; <see cref="ChipKind.Unknown"/>, its number alone, when the export did not include the exchange.</returns>
+    /// <remarks>
+    /// Read from the exchange's record, as <see cref="StateOf"/> is, never from the messages (FR-010). A to-do says how it
+    /// ended in the words its own entry uses (<see cref="TodoEndings"/>), so a to-do the person closed reads Closed and not
+    /// Closed by you, which is what any other exchange a person closed says.
+    /// </remarks>
+    public ExchangeChip ChipOf(Message message)
+    {
+        ArgumentNullException.ThrowIfNull(message);
+
+        var id = message.ExchangeId;
+
+        if (!Exchanges.TryGetValue(id, out var snapshot))
+        {
+            return new ExchangeChip(id, ChipKind.Unknown, string.Empty, null);
+        }
+
+        if (snapshot.State == ExchangeState.Open)
+        {
+            return new ExchangeChip(id, ChipKind.Open, "Open", ChipIcons.Open);
+        }
+
+        if (ResultTodos.IsTodo(snapshot.RequestGroup) && Endings.TryGetValue(id, out var ending))
+        {
+            return ending.Kind switch
+            {
+                TodoEndKind.Done or TodoEndKind.Answered or TodoEndKind.Acknowledged =>
+                    new ExchangeChip(id, ChipKind.Done, TodoEndings.Label(ending), TodoIcons.For(TodoEndKind.Done)),
+                TodoEndKind.Closed => new ExchangeChip(id, ChipKind.Closed, "Closed", TodoIcons.For(ending.Kind)),
+                TodoEndKind.ClosedWithConversation => new ExchangeChip(id, ChipKind.Closed, "Closed", TodoIcons.For(ending.Kind)),
+                TodoEndKind.Settled => Settled(id, ending.SettledBy),
+                _ => new ExchangeChip(id, ChipKind.Blocked, "Blocked", ChipIcons.Blocked),
+            };
+        }
+
+        return snapshot.Outcome switch
+        {
+            ExchangeOutcome.Complete => new ExchangeChip(id, ChipKind.Done, "Done", TodoIcons.Done),
+            ExchangeOutcome.Blocked => new ExchangeChip(id, ChipKind.Blocked, "Blocked", ChipIcons.Blocked),
+            ExchangeOutcome.Closed => new ExchangeChip(id, ChipKind.Closed, "Closed by you", TodoIcons.Closed),
+            ExchangeOutcome.Settled => Settled(id, snapshot.SettledBy),
+            _ => new ExchangeChip(id, ChipKind.Done, "Closed", TodoIcons.Done),
+        };
+
+        static ExchangeChip Settled(long id, long? by) => new(
+            id,
+            ChipKind.Settled,
+            by is { } other ? string.Create(System.Globalization.CultureInfo.InvariantCulture, $"Settled in #{other}") : "Settled",
+            ChipIcons.Settled);
+    }
+
+    /// <summary>Who wrote a message, as its header says it at a glance: a role, You, or Parley.</summary>
+    /// <param name="message">The message.</param>
+    /// <returns>The short name; the full address is in the header's details.</returns>
+    /// <remarks>From the attribution and the address, as <see cref="Speaker.From"/> is, never from the words.</remarks>
+    public static string ShortFrom(Message message)
+    {
+        ArgumentNullException.ThrowIfNull(message);
+
+        var full = Speaker.From(message);
+
+        return !string.Equals(full, message.From.Value, StringComparison.Ordinal) ? full
+            : PersonSeat.Is(message.From) ? "You"
+            : message.From.Role;
+    }
+
+    /// <summary>Who a message was for, as its header says it at a glance: a role, you, or Parley.</summary>
+    /// <param name="message">The message.</param>
+    /// <returns>The short name.</returns>
+    public static string ShortTo(Message message)
+    {
+        ArgumentNullException.ThrowIfNull(message);
+
+        return Facilitation.Is(message.To) ? Facilitation.DisplayName
+            : PersonSeat.Is(message.To) ? "you"
+            : message.To.Role;
+    }
+
+    /// <summary>An address in full, as the header's details give it, saying which is the person's.</summary>
+    /// <param name="name">The full name the transcript draws.</param>
+    /// <param name="agent">The address it stands for.</param>
+    /// <returns>For example <c>human-user@alpha (you)</c>.</returns>
+    public static string Address(string name, AgentName agent) =>
+        PersonSeat.Is(agent) && string.Equals(name, agent.Value, StringComparison.Ordinal) ? name + " (you)" : name;
+
+    /// <summary>What kind of message an entry is, as the header's details say it.</summary>
+    /// <param name="turn">The entry: one message, or a Request sent to several.</param>
+    /// <returns>For example <c>Request, a to-do</c> or <c>Request, sent to 2 agents</c>.</returns>
+    public string TypeOf(IReadOnlyList<Message> turn)
+    {
+        ArgumentNullException.ThrowIfNull(turn);
+
+        var message = turn[0];
+        var kind = message.Type.ToString();
+
+        return turn.Count > 1 ? string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{kind}, sent to {turn.Count} agents")
+            : message.Type == MessageType.Request && IsTodo(message.ExchangeId) ? kind + ", a to-do"
+            : kind;
+    }
+
+    /// <summary>Where a to-do came from, or how it ended, for the header's details.</summary>
+    /// <param name="message">The message.</param>
+    /// <returns>The sentence, or empty for a message that is not a to-do's Request.</returns>
+    /// <remarks>The ending in the words of its mark on the entry, with the day and time that mark leaves to its title.</remarks>
+    public string TodoLineOf(Message message)
+    {
+        ArgumentNullException.ThrowIfNull(message);
+
+        if (EndingOf(message) is { } ending)
+        {
+            return TodoEndings.Label(ending) + " on " + LocalTime.Day(ending.AtUtc, PersonClock.Here) + " at "
+                + LocalTime.ShortClock(ending.AtUtc, PersonClock.Here) + "."
+                + (ending.Kind == TodoEndKind.Settled ? string.Empty : " The agent was told.");
+        }
+
+        return message.Type == MessageType.Request
+            && Exchanges.TryGetValue(message.ExchangeId, out var snapshot)
+            && ResultTodos.RaisedBy(snapshot.RequestGroup) is { } raisedBy
+            ? string.Create(System.Globalization.CultureInfo.InvariantCulture, $"Handed over with the Result of exchange #{raisedBy}")
+            : string.Empty;
+    }
+
     /// <summary>Where a following page asks for the conversation again.</summary>
     public string FollowPath =>
         $"/Conversations/Detail?project={Uri.EscapeDataString(Project ?? string.Empty)}"
