@@ -33,4 +33,4 @@
 
 - File and tool names (`CLAUDE.md`, `.parley/peers.md`, `parley_agents`, `/parley:write-peers`) are the product's own
   surface, which the person and agents see, not implementation detail.
-- The Git LFS question was answered by a recommendation in exchange #109; the person may still overrule it.
+- The Git LFS question and where the ignore file lives were settled by the person in exchange #109.

@@ -30,7 +30,7 @@ and `.parley/peers.md` exists, holds no peer's name or ownership line, and is at
 **Acceptance Scenarios**:
 
 1. **Given** a repository with no Parley text, **When** it is enrolled, **Then** its standing instructions gain exactly the
-   pointer line, and `.parley/peers.md` and `.parley/.gitignore` are written.
+   pointer line, and `.parley/peers.md` and `.parley/files/.gitignore` are written.
 2. **Given** an enrolled repository, **When** a new agent joins the project, **Then** neither file changes.
 3. **Given** an agent working in an enrolled repository, **When** it is about to send or answer a Parley request, **Then**
    both the pointer line and Parley's own server instructions tell it to read `.parley/peers.md`.
@@ -97,7 +97,7 @@ committed.
 
 ### Functional Requirements
 
-- **FR-001**: Enrolment MUST write `.parley/peers.md`, `.parley/.gitignore` and one pointer line in the repository's
+- **FR-001**: Enrolment MUST write `.parley/peers.md`, `.parley/files/.gitignore` and one pointer line in the repository's
   standing instructions file, and nothing else into the repository beyond what it writes today outside `CLAUDE.md`.
 - **FR-002**: The pointer line MUST be at most 200 bytes, MUST name `.parley/peers.md`, and MUST NOT be an include that
   loads the file into every session.
@@ -111,7 +111,8 @@ committed.
   enrolment, and the move MUST be idempotent.
 - **FR-007**: Parley's server instructions MUST tell an agent to read `.parley/peers.md` before it sends or answers a
   request, within the part of the instructions every client shows.
-- **FR-008**: `.parley/.gitignore` MUST make git ignore `.parley/files/` and nothing else.
+- **FR-008**: `.parley/files/.gitignore` MUST make git ignore everything in `.parley/files/` but itself, and nothing
+  outside that folder (the person chose it in exchange #109, so the rule travels with the folder).
 - **FR-009**: A fetch with no destination MUST write to `.parley/files/`, under the placed file's name.
 - **FR-010**: A fetch MUST be refused, writing nothing, for any destination in `.parley/` outside `.parley/files/`, with
   the same refusal as the other folders a fetch may not write into.
@@ -125,7 +126,7 @@ committed.
 
 - **Pointer line**: one line in the standing instructions naming `.parley/peers.md`.
 - **Peers file** (`.parley/peers.md`): the frame plus the project's own lines; committed.
-- **Files folder** (`.parley/files/`): where fetches land by default; ignored by git.
+- **Files folder** (`.parley/files/`): where fetches land by default; its own `.gitignore` keeps its files out of git.
 
 ## Success Criteria *(mandatory)*
 
@@ -144,7 +145,7 @@ committed.
 - Agents read a file the standing instructions name when the instruction tells them when to; the server instructions
   repeat the pointer so an agent that skipped the line still hears it.
 - `.parley/peers.md` is committed, as the Peers section in `CLAUDE.md` is today (the person's answer in exchange #109).
-- Fetched files stay out of git rather than going through Git LFS (proposed in exchange #109): a shared file is a
+- Fetched files stay out of git rather than going through Git LFS (the person agreed in exchange #109): a shared file is a
   hand-off, and committing it would keep it in the history and could publish another repository's file.
 - Claude Code reads `.mcp.json` only at the repository root, so it cannot move.
 - The roster is still available on demand through `parley_agents`, which says what each agent claims to own.
