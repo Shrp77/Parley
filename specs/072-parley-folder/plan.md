@@ -116,3 +116,29 @@ CLAUDE.md rule "Never add a committed Peers block to this file" stays true: no r
 `VersionPrefix` minor bump (0.77.0 after 070's 0.76.0): enrolment writes different files and `file_fetch`'s contract
 changes. Protocol version unchanged (the tool's argument is the adapter's, not the broker's wire). After the merge, tell
 the agent that asked in exchange #108 the version, so repositories run `/parley:write-peers` again.
+
+## Where the build departed from this plan
+
+Recorded as the code forced or settled them, so the plan and the code agree.
+
+- **One folder helper, in `Parley.Configuration`** (`ParleyFolder`): the folder's names, the ignore text, `Make` (the
+  folder checks) and `MakeFiles` (both folders and the ignore file). Enrolment and the adapter both make the folder, and the
+  adapter may not reference `Parley.Setup`, so the checks live where both can reach them. `EnrollmentPlan.FilesIgnore`
+  names the same constant.
+- **`EnrollmentPlan.Describe` takes what is already there as two arguments** (`hasPeersFile`, `hasFilesIgnore`), asked by
+  `Enrolment.ParleyFilesThere` under the lock, so the plan stays a pure function. `RepositoryPlan` gains `PeersFile` and
+  `FilesIgnore` (null when the file is left as found).
+- **A `.parley` or `.parley/files` that is a link, a file or off this machine is declined with a sentence, and the rest of
+  the enrolment goes on**, as a linked instructions file is. Nothing is written in or through the refused folder; the
+  launch configuration and the pointer are still written.
+- **A fetch naming a path in `.parley/files/` makes the folder as a default fetch does** (checks and ignore file), not
+  only a fetch with no destination, so the plain create no longer makes a `.parley` with no ignore file.
+- **`parley enroll`'s closing steps name `/parley:write-peers` only for a repository whose plan said it has an older
+  section** (`EnrollmentPlan.OlderPeersNote`). The paragraph about reading the roster once at the end is gone: no roster is
+  written, so there is no order to keep.
+- **The frame was written here**, from FR-003 and the paragraphs this plan keeps; the draft in exchange #108 was not read
+  for it. It is 1,015 bytes and starts `# Peers`, since it is a file of its own.
+- **The ignore-everything edge case** (a repository's own `.gitignore` ignoring `.parley/`) is handled by the command,
+  which asks `git check-ignore` and tells the person; enrolment does not check it.
+- **This repository also gets `.parley/files/.gitignore`**, as enrolment would write it.
+- **Version 0.77.0** as planned, though this branch was cut at 0.75.0 before 070's 0.76.0 merged.
