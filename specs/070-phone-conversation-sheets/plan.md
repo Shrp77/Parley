@@ -74,10 +74,13 @@ on a tablet and a desktop gains the same numbers. That is the one change outside
   transcript and so drops `:target` on any page at any width; that is older than this feature and not handled here.)
 - A reload keeps `history.state` but opens no sheet, so a mark found on load is cleared; otherwise the next sheet's Back
   would land on it and be taken for a jump inside a sheet.
+- For 450 ms after a sheet closes (`quietMs`) taps are let go by: the page moves under the finger that closed it, and
+  the second tap of a double tap would otherwise land on whatever comes there, a one-press Mark as done or Close among
+  them.
 - Swipe down: pointer events on the handle and the sheet's head; a drag down of more than 25% of the sheet's height, or a
   fast flick, closes it; less springs back.
-- Tapping a waiting line: `putAway(href)`, which replaces the sheet's entry with the jump and takes the sheet's mark off
-  it, so one entry is left and Back never reopens the sheet. The entry before it keeps `manual` restoration, so Back to
+- Tapping a waiting line: `putAway(href)`, which takes the sheet's mark off its entry and lands on the message at once
+  through `landOn()` (replacing the entry with the jump, not sliding the transcript under the finger), so one entry is left and Back never reopens the sheet. The entry before it keeps `manual` restoration, so Back to
   it leaves the scroll alone (it cannot be reached to reset). A line for the message already in the address gives the
   entry back instead and lands on it: replacing the entry with that same address changes nothing and, when no jump was
   made inside the sheet, would leave a Back that goes nowhere.

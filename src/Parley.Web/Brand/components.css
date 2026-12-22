@@ -4336,7 +4336,7 @@ html[data-commands] .page-commands.pc-main-more.page-commands .panel-strip { fle
     .sheets #panel-body section > ul > li { padding: 0; background: none; border: 0; border-radius: 0; box-shadow: none; }
     .sheets #panel-body .waiting-step { position: static; background: none; }
 
-    /* Linked: what this one came from and what was started from it, each a row (the panel's own rule lays them out in a line). */
+    /* Linked: what this one came from and what was started from it, each a row (they are a <nav>, which the site's own `nav` rule lays out in a line). */
     .sheets[data-pop="linked"] #panel-body .convo-links { display: block; }
     .sheets #panel-body .convo-links p { margin: 0.75rem 0 0; font: var(--md-sys-typescale-title-small); color: var(--md-sys-color-primary); }
     .sheets #panel-body .convo-links p > a { display: flex; align-items: center; min-height: 3rem; font: var(--md-sys-typescale-body-large); }

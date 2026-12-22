@@ -2193,8 +2193,9 @@ else
             // for a keyboard and for a touch screen, which has no pointer to rest.
             //
             // A phone's buttons above the message box and its top bar's Find are the same pops (feature 070). What it
-            // brings out is a sheet, a dialog over the dimmed page with an entry in the history, so the phone's Back
-            // closes it and leaves the page where it is. Focus goes into it, and back to the button that opened it.
+            // brings out has an entry in the history, so the phone's Back closes it and leaves the page where it is; a
+            // button's is a sheet, a dialog over the dimmed page, while Find's is its bar and dims nothing. Focus goes into
+            // it, and back to the button that opened it.
             var body = document.getElementById("panel-body");
             var strip = [].slice.call(document.querySelectorAll(".panel-strip [data-pop]"));
             var pops = strip.concat([].slice.call(document.querySelectorAll(".phone-dock [data-pop], [data-pop-topbar]")));
@@ -2211,7 +2212,7 @@ else
 
             function popped() { return page.getAttribute("data-pop"); }
 
-            // The strip's buttons on a wider window, the dock's and the top bar's on a phone.
+            // The strip's buttons on a wider window or a framed page, the dock's and the top bar's on a phone.
             function mine(button) { return (strip.indexOf(button) < 0) === sheetMode(); }
 
             // The sheet's name is its button's, and Waiting on you says how many, as the button does.
@@ -2397,7 +2398,21 @@ else
                 toHash(href);
             });
 
+            // A sheet goes at once, and what it covered moves under the finger that closed it (a jump, or the page settling):
+            // a second tap of a double tap would land on whatever comes there, a Mark as done or a Close among them, which
+            // act at one press. So for a moment after a sheet closes, taps are let go by.
+            var quietUntil = 0;
+            var quietMs = 450;
+
+            window.addEventListener("click", function (e) {
+                if (Date.now() < quietUntil) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                }
+            }, true);
+
             function putAway(jump) {
+                if (sheetMode() && popped()) { quietUntil = Date.now() + quietMs; }
                 window.clearTimeout(leaving);
                 kept = false;
                 still(false);
@@ -2420,10 +2435,12 @@ else
                     // changes nothing and, when no jump was made inside the sheet, leaves a Back that goes nowhere.
                     if (window.history.state && window.history.state.parleySheet) {
                         if (typeof jump === "string" && jump !== location.hash) {
+                            // The mark comes off first, so landOn's replace leaves this entry plain; it lands at once
+                            // rather than sliding the transcript under the finger that tapped the line.
                             landed = null;
-                            location.replace(jump);
                             window.history.replaceState(null, "");
                             restoreScroll();
+                            landOn(jump);
                         } else {
                             if (typeof jump === "string") { landed = jump; }
                             window.history.back();
@@ -2658,7 +2675,11 @@ else
                 // Empty rather than 0 when only other conversations have something waiting, which shows no badge.
                 if (count) { count.textContent = links.length > 0 ? links.length : ""; }
 
-                if (docked) { docked.textContent = links.length > 0 ? String(links.length) : ""; }
+                // The dock counts every line the sheet lists, as the server does: a question whose message is not held here has
+                // a line but no link to step to.
+                var lines = links.length + document.querySelectorAll(".waiting-on-you .waiting-line").length;
+
+                if (docked) { docked.textContent = lines > 0 ? String(lines) : ""; }
 
                 if (sheetMode() && popped() === "waiting") { named("waiting"); }
 
