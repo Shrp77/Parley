@@ -484,7 +484,8 @@ cross between repositories, how to read a past exchange, how to hand over and fe
 repository but to ask. It holds no roster, so a participant joining changes no repository's files, and no peer's words
 are read in another repository as instruction. It is committed, and a project may add its own lines after the frame.
 `.parley/files/.gitignore` holds `*` and `!.gitignore`, so a file fetched there (`file_fetch`, §10.1) stays out of git.
-Each of the three is written only where nothing is: a file already there is left as found. A `## Peers` section that is
+The two `.parley` files are created only where nothing is: a file already there is left as found. The pointer is
+written into a new instructions file, or appended to one that has no `## Peers` section. A `## Peers` section that is
 not that one line is never rewritten, because only a reader of its lines can tell a line the project added from the frame
 and roster a tool wrote; the plan names it, and the plugin's `/parley:write-peers` moves the project's lines into
 `.parley/peers.md` word for word and leaves the line in its place. Nothing is written through a `.parley` or

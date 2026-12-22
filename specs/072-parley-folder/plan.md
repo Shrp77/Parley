@@ -31,7 +31,7 @@ No protocol message, schema or migration changes. The wire changes only in `file
   without the roster placeholder. It keeps the paragraphs the server instructions lose past Claude Code's 4096-character cut
   (reading an exchange, handing over a file) and drops the two the instructions already say before it (the inbox is pull;
   to-dos). `ThePeersFrameIsOneFrameTests` keeps comparing it with the block in `write-peers.md`.
-- **The files folder's ignore** (`EnrollmentPlan.FilesIgnore`): `*` then `!.gitignore`, so the folder's own rule is the one
+- **The files folder's ignore** (`ParleyFolder.FilesIgnore`): `*` then `!.gitignore`, so the folder's own rule is the one
   committed file in it.
 
 ## Enrolment
@@ -88,9 +88,9 @@ The roster is no longer written anywhere: the command no longer calls `parley_ag
 
 ## The server instructions
 
-One sentence in the "When your work needs a change or an answer from a repository you do not own" bullet: "Read
-`.parley/peers.md` first, if your repository has one." It sits well inside the first 4096 characters (that bullet ends near
-2,830). `ServerInstructionsTests.MustBeSeen` gets the phrase.
+One sentence at the end of the opening paragraph, before every bullet, so it covers answering as well as sending:
+"Before you send or answer a request, read `.parley/peers.md` if your repository has one." It ends well inside the first
+4096 characters, and `ServerInstructionsTests` holds it there.
 
 ## This repository
 
@@ -123,8 +123,8 @@ Recorded as the code forced or settled them, so the plan and the code agree.
 
 - **One folder helper, in `Parley.Configuration`** (`ParleyFolder`): the folder's names, the ignore text, `Make` (the
   folder checks) and `MakeFiles` (both folders and the ignore file). Enrolment and the adapter both make the folder, and the
-  adapter may not reference `Parley.Setup`, so the checks live where both can reach them. `EnrollmentPlan.FilesIgnore`
-  names the same constant.
+  adapter may not reference `Parley.Setup`, so the checks live where both can reach them. The ignore text is
+  `ParleyFolder.FilesIgnore` alone; `EnrollmentPlan` keeps no copy of it.
 - **`EnrollmentPlan.Describe` takes what is already there as two arguments** (`hasPeersFile`, `hasFilesIgnore`), asked by
   `Enrolment.ParleyFilesThere` under the lock, so the plan stays a pure function. `RepositoryPlan` gains `PeersFile` and
   `FilesIgnore` (null when the file is left as found).

@@ -151,7 +151,7 @@ public static class Enrolment
     /// Asked of each path itself, following no link: something there that is a link, or cannot be read, is left as found
     /// rather than written over.
     /// </remarks>
-    public static (bool Peers, bool FilesIgnore) ParleyFilesThere(string workspace) =>
+    internal static (bool Peers, bool FilesIgnore) ParleyFilesThere(string workspace) =>
         (ParleyFolder.There(ParleyFolder.PeersOf(workspace)), ParleyFolder.There(ParleyFolder.IgnoreOf(workspace)));
 
     /// <summary>Writes the <c>.parley</c> files a plan decided, each only where nothing is.</summary>

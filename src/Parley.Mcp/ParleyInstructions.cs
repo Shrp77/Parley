@@ -55,6 +55,7 @@ public static class ParleyInstructions
         Parley connects you to the agents that own the other repositories in each Parley project this
         repository is in, and to the person running it, so that work spanning repositories gets done. You
         change only your own repository; work crosses between repositories as requests and results.
+        Before you send or answer a request, read `.parley/peers.md` if your repository has one.
 
         - Call parley_inbox when you start work, and whenever you are told work is waiting. What you owe
           comes first. A <channel> event from this server is that telling: it carries only counts, never
@@ -85,7 +86,7 @@ public static class ParleyInstructions
           Result's text: a Result closes its exchange, so nobody is asked.
         - When your work needs a change or an answer from a repository you do not own, send its owner a
           parley_request: one ask, in the words you would use to a colleague, saying what it is for when that
-          is not obvious. parley_agents says who owns what. Read `.parley/peers.md` first, if your repository has one.
+          is not obvious. parley_agents says who owns what.
         - If you cannot tell what a request is for, or how far it goes, ask with parley_clarify rather than
           guessing.
         - Resolve blockers by talking: ask the agent that can provide what you need; if none can, ask the

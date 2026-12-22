@@ -207,6 +207,7 @@ public sealed class ServerInstructionsTests : IDisposable
     [InlineData("Call parley_inbox when you start work")]
     [InlineData("it carries only counts")]
     [InlineData("so stopping silently strands the work.")]
+    [InlineData("read `.parley/peers.md` if your repository has one.")]
     public void What_an_agent_most_needs_is_within_what_claude_code_shows(string phrase)
     {
         // Claude Code shows only the first 4096 characters of a server's instructions. 034's multi-project bullet, put
@@ -250,18 +251,22 @@ public sealed class ServerInstructionsTests : IDisposable
     };
 
     [Fact]
-    public void The_bullet_on_other_repositories_says_to_read_the_peers_file_inside_what_claude_code_shows()
+    public void The_instructions_say_to_read_the_peers_file_before_sending_or_answering_inside_what_claude_code_shows()
     {
         // Spec 072, FR-007: the pointer in the standing instructions is repeated here, so an agent that skipped it still
-        // hears it, before the 4096 characters a client shows.
+        // hears it, before the 4096 characters a client shows. In the opening paragraph rather than one bullet, because
+        // it is about answering a request as much as sending one; it was once only in the bullet on asking another
+        // repository, and an agent answering was never told.
+        const string Sentence = "Before you send or answer a request, read `.parley/peers.md` if your repository has one.";
         var text = ParleyInstructions.Text.ReplaceLineEndings("\r\n");
-        var bullet = text.IndexOf("- When your work needs a change or an answer from a repository you do not own", StringComparison.Ordinal);
-        var next = text.IndexOf("\r\n- ", bullet + 2, StringComparison.Ordinal);
-        var said = text.IndexOf("Read `.parley/peers.md` first, if your repository has one.", bullet, StringComparison.Ordinal);
+        var said = text.IndexOf(Sentence, StringComparison.Ordinal);
+        var firstBullet = text.IndexOf("\r\n- ", StringComparison.Ordinal);
 
-        Assert.True(bullet >= 0, "no bullet on repositories this one does not own");
-        Assert.True(said > bullet && said < next, "the bullet does not say to read .parley/peers.md");
-        Assert.True(next <= ShownByClaudeCode, $"the bullet ends at {next}, past the {ShownByClaudeCode} Claude Code shows");
+        Assert.True(said >= 0, "the instructions do not say to read .parley/peers.md before sending or answering");
+        Assert.True(said < firstBullet, "the sentence is inside a bullet, so it reads as about that bullet's case only");
+        Assert.True(
+            said + Sentence.Length <= ShownByClaudeCode,
+            $"the sentence ends at {said + Sentence.Length}, past the {ShownByClaudeCode} Claude Code shows");
     }
 
     [Theory]

@@ -25,10 +25,10 @@ public static class ParleyFolder
     public const string FilesName = "files";
 
     /// <summary>The name of the peers text inside it.</summary>
-    public const string PeersName = "peers.md";
+    private const string PeersName = "peers.md";
 
     /// <summary>The name of the files folder's own ignore file.</summary>
-    public const string IgnoreName = ".gitignore";
+    private const string IgnoreName = ".gitignore";
 
     /// <summary>What the files folder's ignore file holds: everything in the folder but itself.</summary>
     /// <remarks>

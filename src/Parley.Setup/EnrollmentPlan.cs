@@ -134,9 +134,6 @@ public static class EnrollmentPlan
     public const string OlderPeersNote =
         "instructions: has an older ## Peers section; run /parley:write-peers to move it to .parley/peers.md";
 
-    /// <summary>What <c>.parley/files/.gitignore</c> holds: everything in that folder but itself.</summary>
-    public const string FilesIgnore = ParleyFolder.FilesIgnore;
-
     /// <summary>
     /// How two workspace paths are compared for being the same directory.
     /// </summary>
@@ -331,7 +328,8 @@ public static class EnrollmentPlan
     /// </exception>
     /// <remarks>
     /// <para>
-    /// <b>Enrolling twice changes no repository file the second time (SPEC.md §4.1.2).</b> A file that already declares
+    /// <b>Enrolling twice changes no repository file the second time (SPEC.md §4.1.2)</b>, once the first has written the
+    /// <c>.parley</c> files and the pointer line; a repository enrolled before them gains them. A file that already declares
     /// an identity and holds a <c>parley</c> entry this tooling recognises is left exactly as it is, whatever else that
     /// entry carries: the identity and the entry are the same on every machine, so enrolling a second machine, or
     /// including the agent in another project, has nothing to say to the repository.
@@ -514,7 +512,7 @@ public static class EnrollmentPlan
         }
         else
         {
-            ignoreOutput = FilesIgnore;
+            ignoreOutput = ParleyFolder.FilesIgnore;
             notes.Add(".parley/files/.gitignore: create, so fetched files stay out of git");
         }
 
