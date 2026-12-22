@@ -3038,8 +3038,9 @@ html[data-enter="newline"] .keys-newline { display: inline; }
     /* The graph is under More; its tab would sit over the page's text. */
     .pg-tab { display: none; }
 
-    /* A conversation's tools are a row under its name, above it, so its messages have the whole width. The panel is
-       drawn above the message box, so what an icon brings out is not hidden under it, and it ends above the box. */
+    /* A framed conversation's tools are a row under its name, above it, so its messages have the whole width, and what an
+       icon brings out ends above the message box. An unframed page with script has sheets instead (feature 070, below),
+       which override where a part is drawn; these still place the bar of entries being moved. */
     .convo-page.panel-closed { grid-template-columns: minmax(0, 1fr); }
     .convo-panel { z-index: 3; }
     /* Solid, and close under the top bar, so the messages scrolling beneath it do not show through or past it. */
@@ -4218,7 +4219,7 @@ html[data-commands] .page-commands.pc-main-more.page-commands .panel-strip { fle
 
     /* With no script the panel is open, as it always was there: its sections are plain content under the transcript,
        so the conversation still comes first and nothing is lost (FR-019). A script closes it on a phone. */
-    .convo-page:not(.panel-closed) .convo-panel { order: 1; }
+    body:not(.embed) .convo-page:not(.panel-closed) .convo-panel { order: 1; }
 
     /* The dock: one row just above the message box, stuck to it as the transcript scrolls. */
     .convo-page.sheets .phone-dock:not([hidden]) {

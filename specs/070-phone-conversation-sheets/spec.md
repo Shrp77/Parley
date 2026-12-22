@@ -20,7 +20,7 @@ somewhere that makes sense on a small screen"). Option A of the mockups chosen o
 
 ### Version
 
-- **FR-001** On a phone the top bar shows the console's version under the time it was read, as `Web 0.75.0` (the build's own
+- **FR-001** On a phone the top bar shows the console's version under the time it was read, as `Web 0.76.0` (the build's own
   number), on every page. Nothing else in the top bar is lost to it. A tablet and a desktop keep `parley-web-ui 0.75.0`.
 
 ### The conversation page at rest
