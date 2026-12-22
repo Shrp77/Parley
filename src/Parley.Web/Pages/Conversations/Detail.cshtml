@@ -1458,17 +1458,23 @@ else
                 return found;
             }
 
+            // On a phone the find bar steps through the messages it marked, in the order of the transcript, and says which
+            // it is on (feature 070). The step is drawn hidden until there is something to step through. Where it is
+            // (`on`) is worked out again from the message it is on (`onId`) after every search: a search runs again on
+            // every follow (which draws the transcript afresh, and a working agent's line changes each minute) and on
+            // every filter change, and the step stays on that message while it is still found. Any edit to the box, or
+            // Escape, starts the step again.
+            var step = document.getElementById("find-step");
+            var at = document.getElementById("find-at");
+            var on = -1;
+            var onId = null;
+
             function run() {
                 var rail = document.querySelector(".timeline");
                 var turns = [].slice.call(document.querySelectorAll("li.turn:not(.filtered-out)"));
                 var needle = box.value.trim().toLowerCase();
 
                 if (!rail) { return; }
-
-                // The message the step is on, by its id: a search runs again on every follow (a working agent's line
-                // changes each minute) and on every filter change, and the step stays on that message if it is still
-                // found. New words in the box start the step again (the input handler).
-                var was = on >= 0 ? (document.querySelectorAll("li.turn.hit")[on] || {}).id : null;
 
                 strip(document);
                 // Every message loses its mark, a hidden one too: a filter applied since the last search must not leave
@@ -1501,8 +1507,9 @@ else
                     if (tick) { tick.classList.add("hit"); }
                 });
 
-                if (was) {
-                    on = [].map.call(document.querySelectorAll("li.turn.hit"), function (t) { return t.id; }).indexOf(was);
+                if (onId) {
+                    on = [].map.call(document.querySelectorAll("li.turn.hit"), function (t) { return t.id; }).indexOf(onId);
+                    if (on < 0) { onId = null; }
                 }
 
                 rail.classList.add("searching");
@@ -1514,16 +1521,10 @@ else
                         : hits + " messages contain that, marked in the timeline.";
             }
 
-            // On a phone the find bar steps through the messages it marked, in the order of the transcript, and says which
-            // it is on (feature 070). The step is drawn hidden until there is something to step through.
-            var step = document.getElementById("find-step");
-            var at = document.getElementById("find-at");
-            var on = -1;
-
             function stepped() {
                 var hits = document.querySelectorAll("li.turn.hit").length;
 
-                if (on >= hits) { on = -1; }
+                if (on >= hits) { on = -1; onId = null; }
                 if (step) { step.hidden = hits === 0; }
                 if (at) { at.textContent = hits === 0 ? "" : on < 0 ? hits + " found" : (on + 1) + " of " + hits + " found"; }
             }
@@ -1537,6 +1538,7 @@ else
                 var by = Number(button.getAttribute("data-find-step"));
 
                 on = on < 0 ? (by > 0 ? 0 : hits.length - 1) : (on + by + hits.length) % hits.length;
+                onId = hits[on].id;
                 hits[on].scrollIntoView({ block: "center" });
                 stepped();
             });
@@ -1548,11 +1550,12 @@ else
             box.addEventListener("input", function () {
                 window.clearTimeout(pending);
                 on = -1;
+                onId = null;
                 pending = window.setTimeout(run, 150);
             });
 
             box.addEventListener("keydown", function (e) {
-                if (e.key === "Escape") { box.value = ""; run(); }
+                if (e.key === "Escape") { box.value = ""; onId = null; run(); }
             });
 
             document.addEventListener("parley:followed", run);

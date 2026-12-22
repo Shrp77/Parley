@@ -4390,7 +4390,6 @@ html[data-commands] .page-commands.pc-main-more.page-commands .panel-strip { fle
     .sheets[data-pop="find"] #panel-body .find label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
     .sheets[data-pop="find"] #panel-body .find input { min-height: 3rem; padding: 0 1.25rem; border: 0; border-radius: var(--md-sys-shape-corner-full); background: var(--md-sys-color-surface-container-highest); font: var(--md-sys-typescale-body-large); }
     .sheets[data-pop="find"] #panel-body :is(.find-close, .find-filter) { display: inline-grid; width: 3rem; height: 3rem; color: var(--md-sys-color-on-surface); }
-    .sheets[data-pop="find"] #panel-body .panel-tools:has(#filter[hidden]) .find-filter { display: none; }
     .sheets.find-filtering[data-pop="find"] #panel-body .find-filter { background: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); }
     .sheets[data-pop="find"] #panel-body .found { grid-column: 1 / -1; padding: 0 0.75rem; }
     .sheets[data-pop="find"] #panel-body .find-step:not([hidden]) { grid-column: 1 / -1; display: flex; align-items: center; gap: 0.25rem; padding: 0 0.25rem 0 1rem; border-radius: var(--md-sys-shape-corner-large); background: var(--md-sys-color-surface-container); }
