@@ -201,6 +201,24 @@ internal sealed class Seeder : IAsyncDisposable
                 _roadmaps[step.Proposal!] = confirmed.RoadmapId;
                 break;
 
+            case StepKind.SpinOff:
+                var linked = await _operators.SpinOffAsync(
+                    new Wire.SpinOffRequest { Parent = step.Conversation!, Child = step.Name! },
+                    cancellationToken: cancellationToken).ConfigureAwait(false);
+
+                if (linked.Refused.Length > 0)
+                {
+                    throw new InvalidOperationException("the broker did not link the spin-off: " + linked.Refused);
+                }
+
+                break;
+
+            case StepKind.Search:
+                _ = await _agents.SearchHistoryAsync(
+                    new Wire.SearchHistoryRequest { AskingAs = _scenario.NameOf(step.Agent!), Words = step.Text! },
+                    cancellationToken: cancellationToken).ConfigureAwait(false);
+                break;
+
             case StepKind.Coordinate:
                 var named = await _operators.SetCoordinatorAsync(
                     new Wire.SetCoordinatorRequest { Agent = _scenario.NameOf(step.Agent!) },

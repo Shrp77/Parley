@@ -341,7 +341,7 @@
            Inside the sections, so moving by landmark finds the whole bar. *@
         <details class="rail-more">
             <summary title="More" aria-current="@(more.Any(item => item.Current) ? "page" : null)">
-                @* Drawn, as the conversation's magnifier is: the console's cut-down icon font has neither of these glyphs. *@
+                @* Drawn: the console's cut-down icon font has no three dots (more_horiz). *@
                 <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="5" cy="12" r="2" fill="currentColor"/><circle cx="12" cy="12" r="2" fill="currentColor"/><circle cx="19" cy="12" r="2" fill="currentColor"/></svg>
                 <span class="rail-label">More</span>
             </summary>
@@ -454,13 +454,17 @@
                     <span class="crumb-sep" aria-hidden="true">/</span>
                     <span class="crumb-here" title="@inConversation">@inConversation</span>
                 }
+                @* On a phone page with no time read, the build goes under the project rather than beside it, so the name keeps
+                   its width (feature 070). The stylesheet draws one of the two build lines, never both. *@
+                <span class="build-under" title="The web console build">Web @Parley.Web.WebBuild.Version</span>
             </span>
         }
         @* Which build is running and when the page's facts were read, stacked at the right of the top bar, small and out of
            the way (the person's feedback on feature 042). The build is how a person tells an install has taken. A page whose
-           title row says when it was read, or whose grid does, draws that there instead. *@
+           title row says when it was read, or whose grid does, draws that there instead. A phone names it shortly, under
+           the time, rather than not at all (feature 070). *@
         <span class="stamps">
-            <span class="build" title="The web console build">parley-web-ui @Parley.Web.WebBuild.Version</span>
+            <span class="build" title="The web console build"><span class="long-label">parley-web-ui</span><span class="short-label">Web</span> @Parley.Web.WebBuild.Version</span>
             @if (ViewData["AsOf"] is string asOf && ViewData["Grid"] is not true && ViewData["AsOfInTitle"] is not true)
             {
                 <span class="as-of" role="status">As of @asOf.</span>
@@ -472,6 +476,13 @@
             }
         </span>
         <nav aria-label="Console">
+            @if (ViewData["TopBarFind"] is true)
+            {
+                @* A page that can be searched, on a phone: the bar becomes the search field, so the keyboard never covers
+                   it (feature 070). The page's own script shows it and opens its find; the stylesheet shows it only on a
+                   phone. Drawn as the strip's magnifier is, so the two look the same (the icon font's `search` would do as well). *@
+                <button type="button" class="icon-btn top-find" data-pop="find" data-pop-topbar aria-controls="panel-body" aria-expanded="false" aria-label="Find in this conversation" title="Find in this conversation" hidden><svg class="strip-glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="10" cy="10" r="6" fill="none" stroke="currentColor" stroke-width="2"/><path d="M14.5 14.5 20 20" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+            }
             @{
                 var unread = Notices.Unread();
                 var recent = Notices.Latest(8);
