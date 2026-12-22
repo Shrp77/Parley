@@ -1465,9 +1465,14 @@ else
 
                 if (!rail) { return; }
 
+                // The message the step is on, by its id: a search runs again on every follow (a working agent's line
+                // changes each minute) and on every filter change, and the step stays on that message if it is still
+                // found. New words in the box start the step again (the input handler).
+                var was = on >= 0 ? (document.querySelectorAll("li.turn.hit")[on] || {}).id : null;
+
                 strip(document);
                 // Every message loses its mark, a hidden one too: a filter applied since the last search must not leave
-                // the step counting and landing on messages it hid. Each search steps from the start again.
+                // the step counting and landing on messages it hid.
                 document.querySelectorAll("li.turn.hit").forEach(function (t) { t.classList.remove("hit"); });
                 on = -1;
                 document.querySelectorAll(".tick.hit").forEach(function (t) {
@@ -1495,6 +1500,10 @@ else
 
                     if (tick) { tick.classList.add("hit"); }
                 });
+
+                if (was) {
+                    on = [].map.call(document.querySelectorAll("li.turn.hit"), function (t) { return t.id; }).indexOf(was);
+                }
 
                 rail.classList.add("searching");
 
